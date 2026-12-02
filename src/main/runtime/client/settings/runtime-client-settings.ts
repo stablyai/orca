@@ -10,13 +10,11 @@ import {
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
-import { SOURCE_CONTROL_LAUNCH_ACTION_IDS } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { applyNativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -24,9 +22,11 @@ import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/termi
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
-import { applyAgentStatusHooksEnabled } from '../../../agent-hooks/installation/managed-agent-hook-controls'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+// oxfmt-ignore
+import { noteClientDeclines, removePendingClientDeclines, runtimeClientUpdateTouchesHooks } from './runtime-client-hook-reconcile'
+import { agentHookConsentPatch } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
@@ -35,17 +35,20 @@ import {
   type AgentLaunchSettings,
   type AgentLaunchSettingsMutation
 } from '../../../../shared/agent-launch/choices/agent-launch-settings'
-import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
-import type {
-  RuntimeClientSettings,
-  RuntimeClientSettingsUpdate,
-  RuntimeClientSourceControlAi,
-  RuntimeHostDisplayLabelOverrides
+import {
+  buildRuntimeClientSettingsPatch,
+  projectHostNotificationSettings,
+  projectRuntimeClientSettingsUpdateReply,
+  type RuntimeClientSettings,
+  type RuntimeClientSettingsUpdate,
+  type RuntimeHostDisplayLabelOverrides
 } from './runtime-client-settings-shape'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
+import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
+import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 
 /** Which Orca cloud services this host registered; headless hosts register none. */
 export type RuntimeSharingServicePresence = {
@@ -75,6 +78,7 @@ export class RuntimeClientSettingsController {
     // Older clients read permission from composed argument text, before a stored choice existed.
     const launchProfile = composeAgentLaunchProfile(settings, process.platform)
     return {
+      ...projectHostOwnedSettings(settings),
       defaultTuiAgent: settings.defaultTuiAgent ?? null,
       newWorkspaceSetupOnly: false,
       disabledTuiAgents: settings.disabledTuiAgents ?? [],
@@ -82,8 +86,7 @@ export class RuntimeClientSettingsController {
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
       agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
-      // Always present, so a client can tell this host accepts the setting (older hosts omit it).
-      codexShareHistoryAcrossAccounts: settings.codexShareHistoryAcrossAccounts !== false,
+      agentHookConsent: settings.agentHookConsent ?? {},
       claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled !== false,
       // Mobile honors this Copy option; absence from older hosts means on (#19770).
       terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
@@ -125,13 +128,9 @@ export class RuntimeClientSettingsController {
         : { artifactSharingEnabled: isArtifactSharingEnabled(settings) }),
       worktreeVisibilityDefaults: settings.worktreeVisibilityDefaults ?? { external: 'hide' },
       workspaceCleanupPolicy: settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules(),
-      // Always present, so a client can tell this host accepts the setting (older hosts omit it).
-      deleteChatHistoryWithWorkspace: settings.deleteChatHistoryWithWorkspace === true,
       ...(this.sharingServices?.skills() === false
         ? {}
         : { agentSkillSharingEnabled: isAgentSkillSharingEnabled(settings) }),
-      nativeChatAutoContinueAfterUsageLimit:
-        settings.nativeChatAutoContinueAfterUsageLimit === true,
       machineName: settings.machineName ?? '',
       // A paired browser dictates through this host, which refuses unless these allow it.
       voice: {
@@ -143,6 +142,8 @@ export class RuntimeClientSettingsController {
       nativeChatQueueFollowUps: nativeChatQueueFollowUps(settings),
       // Resolved, so a phone can tell a reported value from an older host's absence.
       nativeChatCiResultLines: nativeChatShowsCiResultLines(settings),
+      hostNotifications: projectHostNotificationSettings(settings.notifications),
+      trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
       sourceControlAi: projectSourceControlLaunchRecipes(settings),
@@ -155,45 +156,30 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  async update(updates: RuntimeClientSettingsUpdate): Promise<RuntimeClientSettings> {
+  async update(updates: RuntimeClientSettingsUpdate) {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
     const beforeSettings = this.store.getSettings()
-    const before = beforeSettings.agentStatusHooksEnabled !== false
-    const { agentDefaultArgs, agentDefaultEnv, ...otherUpdates } = updates
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
       {
-        ...otherUpdates,
-        // An older client writes Arguments as it reads them, flag included.
-        ...(agentDefaultArgs !== undefined || agentDefaultEnv !== undefined
-          ? legacyLaunchTextUpdates(
-              beforeSettings,
-              { agentDefaultArgs, agentDefaultEnv },
-              process.platform
-            )
-          : {}),
-        ...(updates.defaultTuiAgent !== undefined ? { newWorkspaceSetupOnly: false } : {})
+        ...buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
+        ...agentHookConsentPatch(beforeSettings.agentHookConsent, updates.agentHookConsent)
       },
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
     await getClaudeAgentViewService().reconcile(settings)
-    if (updates.worktreeVisibilityDefaults !== undefined) {
+    // Nesting moves the worktree roots the base-directory watcher follows.
+    if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
     }
-    if (
-      // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
-      updates.agentStatusHooksEnabled === true ||
-      (typeof updates.agentStatusHooksEnabled === 'boolean' &&
-        before !== updates.agentStatusHooksEnabled) ||
-      (updates.disabledTuiAgents !== undefined &&
-        !haveSameDisabledTuiAgents(beforeSettings.disabledTuiAgents, settings.disabledTuiAgents))
-    ) {
+    if (runtimeClientUpdateTouchesHooks(updates, beforeSettings, settings)) {
+      noteClientDeclines(updates)
       await this.reconcileManagedAgentHooks()
     }
-    return this.get()
+    return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
   }
 
   getTerminalQuickCommands(): TerminalQuickCommand[] {
@@ -297,9 +283,12 @@ export class RuntimeClientSettingsController {
       if (!settings) {
         return
       }
+      const { applyAgentStatusHooksEnabled } =
+        await import('../../../agent-hooks/installation/managed-agent-hook-controls')
+      // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
+      const keepSharedEntries = isWslHostOrcadProcess()
       await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
-        // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
-        keepSharedEntries: isWslHostOrcadProcess(),
+        keepSharedEntries,
         shouldHydrateShellPath: getAppEnvironment().isPackaged(),
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) => {
@@ -307,26 +296,9 @@ export class RuntimeClientSettingsController {
           return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
         }
       })
+      await removePendingClientDeclines(this.store, keepSharedEntries)
     })
     this.reconciliationTail = reconciliation.catch(() => {})
     return reconciliation
-  }
-}
-
-function projectSourceControlLaunchRecipes(
-  settings: Partial<Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi'>>
-): RuntimeClientSourceControlAi {
-  const { enabled, actions } = normalizeSourceControlAiSettings(
-    settings.sourceControlAi,
-    settings.commitMessageAi
-  )
-  return {
-    enabled,
-    actions: Object.fromEntries(
-      SOURCE_CONTROL_LAUNCH_ACTION_IDS.flatMap((actionId) => {
-        const recipe = actions?.[actionId]
-        return recipe ? [[actionId, recipe]] : []
-      })
-    )
   }
 }

@@ -11,8 +11,13 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'workspaceHostOrder',
   // A phone-width browser and a desktop window each choose their own left sidebar, and old hosts reject the unknown key.
   'sidebarOpen',
+  // UI zoom scales the window it is set in; a browser's choice would rescale the desktop's windows.
+  'uiZoomLevel',
   // Activity bar placement is a per-viewport layout choice like sidebarOpen; older hosts reject the new key.
   'activityBarPosition',
+  'activityBarOrder',
+  'activityBarBotOrder',
+  'activityBarHidden',
   // Sidebar model badges are a client display choice; older hosts reject the new key.
   'showAgentModels',
   // Agent View filters and presentation belong to each client's host catalog and viewport.
@@ -25,6 +30,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'hideBotCreatedWorkspaces',
   'botSidebarView',
   'botChatFolds',
+  'botItemActivityMarks',
+  'activityMarkSeeds',
   'agentsShowChildAgents',
   'agentsCompactMode',
   'agentsShowSearch',

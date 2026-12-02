@@ -29,7 +29,9 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
+import { normalizeBotItemOwner, type BotItemOwner } from '../../bots/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
+import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
 import {
   NATIVE_CHAT_IMAGE_LABEL_ENGLISH,
   nativeChatImageLabel,
@@ -68,6 +70,8 @@ export type QueuedMessageCard = {
   /** The typed fact the returned card's submission settled with; read like its `rejection`. */
   returnedRejection?: UnreadAgentSessionFailureFact
   from?: AgentMessageSource
+  /** Owning bot preserved on an edited item-mail card after `from` is removed. */
+  itemOwner?: BotItemOwner
   /** Typed by someone other than the host's owner, on their paired computer. */
   typedByOther?: OtherPersonTypist
 }
@@ -97,6 +101,7 @@ export function queuedMessageSteersIn(
 ): boolean {
   return (
     message.steers === true &&
+    !queuedMessageIsWaitingAgentMail(message) &&
     message.state === 'waiting' &&
     !message.paused &&
     session.agentWorking === true &&
@@ -136,25 +141,26 @@ export function projectQueuedMessageCards(
             ? 'queue-paused'
             : 'turn'
     const from = readAgentMessageSource(message.body.from)
+    const rawOwner = message.itemOwner ?? message.body.itemOwner
+    const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
     const typedByOther = from ? undefined : otherPersonTypistOf(message.body.typedBy)
     // A queued automation run reads as its automation, never as the owner's prompt.
     const run =
       message.body.origin === 'automation-run'
         ? readAutomationRunMessage(message.body.automationRun)
         : undefined
+    const text = queuedMessageCardText(message.body)
     return {
       messageId: message.messageId,
       position: message.position,
-      text: queuedMessageCardText(message.body),
-      ...(run
-        ? { displayText: run.automation.name }
-        : from
-          ? {
-              displayText:
-                agentMessageDisplayText(message.body.blocks, from) ??
-                queuedMessageCardText(message.body)
-            }
-          : {}),
+      text,
+      // Waiting agent mail may go straight to the transcript without rendering a queue card.
+      get displayText() {
+        return (
+          run?.automation.name ??
+          (from ? (agentMessageDisplayText(message.body.blocks, from) ?? text) : undefined)
+        )
+      },
       ...queuedMessageCardImages(message.body),
       state: message.state,
       hold,
@@ -172,6 +178,7 @@ export function projectQueuedMessageCards(
         ? { returnedRejection: message.returnedRejection }
         : {}),
       ...(from ? { from } : {}),
+      ...(itemOwner ? { itemOwner } : {}),
       ...(typedByOther ? { typedByOther } : {})
     }
   })
@@ -221,16 +228,20 @@ export function queuedMessageCardNeedsAttention(
   return card.state === 'returned' || card.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
 }
 
-/** Offer Resume only while the queue pause holds a card it could actually send. */
+/** Offer Resume only while the queue pause holds a card it could actually send, or another agent's
+ *  waiting mail the transcript draws instead of a card. */
 export function queuedMessagesQueuePause(
   cards: readonly QueuedMessageCard[],
-  queuePause: AgentSessionQueuePause | null
+  queuePause: AgentSessionQueuePause | null,
+  agentMailWaiting = false
 ): AgentSessionQueuePause | null {
-  return cards.some((card) => card.resumeEligible) ? queuePause : null
+  return agentMailWaiting || cards.some((card) => card.resumeEligible) ? queuePause : null
 }
 
 /** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands never steer. */
-export function queuedMessageCardSteers(card: QueuedMessageCard): boolean {
+export function queuedMessageCardSteers(
+  card: Pick<QueuedMessageCard, 'hold' | 'command'>
+): boolean {
   return card.hold !== 'paused' && card.hold !== 'returned' && !card.command
 }
 

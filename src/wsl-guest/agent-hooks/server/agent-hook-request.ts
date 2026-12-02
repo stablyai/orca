@@ -114,6 +114,7 @@ export async function handleRelayHookRequest(
       options.env,
       {
         deferCompactOwnershipToClient: true,
+        deferRowRestatementToClient: true,
         admitOpenCodeTui: (identity) => {
           const admission = admitRelayOpenCodeTui(options, identity)
           admittedOpenCodeTuiOwner = admission === true
@@ -136,6 +137,7 @@ export async function handleRelayHookRequest(
           bindOpenCodeTuiSession(options.state, source, hookBody, event.providerSession?.id)
         }
         options.retryScheduler.scheduleAssistantMessageRetry(source, hookBody, stored, env, version)
+        options.retryScheduler.stopTranscriptReads.schedule(source, hookBody, stored, env, version)
         options.retryScheduler.scheduleTranscriptPoll(source, hookBody, stored, env, version)
         options.retryScheduler.armClaudeOwedNotificationExpiry(source, stored.paneKey, env, version)
       }

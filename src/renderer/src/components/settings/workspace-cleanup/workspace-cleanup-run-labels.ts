@@ -17,6 +17,8 @@ export function formatCleanupRuleReasonBadge(
   t: Translate = translate
 ): string {
   switch (reason) {
+    case 'bot-workspace':
+      return t('components.settings.workspaceCleanup.reason.botWorkspace', 'Bot workspace')
     case 'merged':
       return t('components.settings.workspaceCleanup.reason.merged', 'Merged')
     case 'unchanged':
@@ -50,6 +52,20 @@ export function formatCleanupKeepCause(
       return t('components.settings.workspaceCleanup.keep.activeWorkspace', 'Open right now')
     case 'agent-running':
       return t('components.settings.workspaceCleanup.keep.agentRunning', 'Agent running')
+    case 'bot-work-active':
+      return t('components.settings.workspaceCleanup.keep.botWorkActive', 'Bot work still active')
+    case 'bot-workspace-shared':
+      return t(
+        'components.settings.workspaceCleanup.keep.botWorkspaceShared',
+        'Still needed by a bot'
+      )
+    case 'bot-storage-unverified':
+      return t(
+        'components.settings.workspaceCleanup.keep.botStorageUnverified',
+        "Couldn't verify bot state"
+      )
+    case 'open-pr':
+      return t('components.settings.workspaceCleanup.keep.openPr', 'Pull request still open')
     case 'terminal-running':
       return t(
         'components.settings.workspaceCleanup.keep.terminalRunning',
@@ -85,6 +101,11 @@ export function formatCleanupKeepCause(
       return t('components.settings.workspaceCleanup.keep.archiveScript', 'Has an archive script')
     case 'removing':
       return t('components.settings.workspaceCleanup.keep.removing', 'Already being removed')
+    case 'folder-workspace-sibling':
+      return t(
+        'components.settings.workspaceCleanup.keep.folderWorkspaceSibling',
+        'Another repository in this workspace is still in use'
+      )
     case 'waiting':
       return t('components.settings.workspaceCleanup.keep.waiting', 'Waiting')
     case 'not-removable':

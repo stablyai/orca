@@ -1,6 +1,6 @@
 import { MessageSquare, SquareTerminal } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
-import { translate } from '../../../i18n/mobile-i18n'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import { resolveMobileNativeChat, type MobileNativeChatTab } from './mobile-native-chat-eligibility'
 
 type ToggleTab = MobileNativeChatTab & {
@@ -13,10 +13,10 @@ export function getMobileNativeChatToggleActions(args: {
   tabs: readonly ToggleTab[]
   isTabChatView: (tabId: string) => boolean
   nativeChatTranscriptIsLocalReadable: boolean
-  onClose: () => void
   onToggle: (tabId: string) => void
+  t: Translate
 }): ActionSheetAction[] {
-  const { terminalHandle, tabs, isTabChatView, onClose, onToggle } = args
+  const { terminalHandle, tabs, isTabChatView, onToggle } = args
   const tab = terminalHandle
     ? tabs.find((candidate) => candidate.terminal === terminalHandle)
     : null
@@ -28,14 +28,10 @@ export function getMobileNativeChatToggleActions(args: {
     {
       id: 'toggleChatView',
       label: isChat
-        ? translate(
-            'session.nativeChatToggleAction.switchToTerminalView',
-            'Switch to terminal view'
-          )
-        : translate('session.nativeChatToggleAction.switchToChatView', 'Switch to chat view'),
+        ? args.t('session.nativeChatToggleAction.switchToTerminalView', 'Switch to terminal')
+        : args.t('session.nativeChatToggleAction.switchToChatView', 'Switch to chat'),
       icon: isChat ? SquareTerminal : MessageSquare,
       onPress: () => {
-        onClose()
         onToggle(tab.id)
       }
     }

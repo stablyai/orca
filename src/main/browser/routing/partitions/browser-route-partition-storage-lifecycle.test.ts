@@ -1,93 +1,192 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  deriveBrowserRoutePartition,
+  deriveBrowserRoutePartitionStorageScope
+} from './browser-route-identity'
 import { BrowserRoutePartitionBindingStore } from './browser-route-partition-binding-store'
 import {
   releaseBrowserRoutePartitionStorage,
   type BrowserRoutePartitionStorageDependencies
 } from './browser-route-partition-storage-lifecycle'
+import { BrowserRouteSessionRegistry } from '../sessions/browser-route-session-registry'
+import type { BrowserRouteElectronSession } from '../sessions/browser-route-session-policy'
 
-const fingerprint = 'a'.repeat(64)
-const scopeBeta = '2'.repeat(64)
-
-function partitionName(marker: string): string {
-  return `persist:orca-browser-v1-${marker.repeat(64)}`
+function deferred<T = void>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
 }
 
-function createStore(): {
-  filePath: string
-  partitionDataRoot: string
-  store: BrowserRoutePartitionBindingStore
-} {
-  const root = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'orca-browser-storage-gc-')))
-  const filePath = join(root, 'bindings.json')
-  const partitionDataRoot = join(root, 'Partitions')
-  mkdirSync(partitionDataRoot, { recursive: true })
-  return {
-    filePath,
-    partitionDataRoot,
-    store: new BrowserRoutePartitionBindingStore({ filePath })
-  }
+const IDENTITY = {
+  orcaProfileId: 'orca-profile-1',
+  browserProfileId: 'default',
+  authorityConnectionIdentity: 'conn-1',
+  executionHostIdentity: 'host-1'
 }
+const STORAGE_SCOPE = deriveBrowserRoutePartitionStorageScope({
+  orcaProfileId: 'orca-profile-1',
+  environmentId: 'env-1'
+})
+const PROXY = { host: '127.0.0.1' as const, port: 41001 }
 
-function seedPartitionDirectory(partitionDataRoot: string, partition: string): string {
-  const directory = join(partitionDataRoot, partition.slice('persist:'.length))
-  mkdirSync(directory, { recursive: true })
-  writeFileSync(join(directory, 'Cookies'), 'cookie-bytes')
-  return directory
-}
+describe('route partition storage retirement ownership', () => {
+  let dir: string
+  let bindingStore: BrowserRoutePartitionBindingStore
+  let storageData: Map<string, Set<string>>
+  let registry: BrowserRouteSessionRegistry
 
-function createDependencies(
-  store: BrowserRoutePartitionBindingStore,
-  partitionDataRoot: string,
-  live: ReadonlySet<string> = new Set()
-): BrowserRoutePartitionStorageDependencies & { cleared: string[] } {
-  const cleared: string[] = []
-  return {
-    cleared,
-    bindings: store,
-    partitionDataRoot,
-    isPartitionLive: (partition) => live.has(partition),
-    clearPartitionStorage: async (partition) => {
-      cleared.push(partition)
-    },
-    removePartitionDirectory: (directory) => rm(directory, { recursive: true, force: true })
-  }
-}
-
-describe('route partition storage lifecycle', () => {
-  it('keeps the binding when storage clearing fails', async () => {
-    const { store, partitionDataRoot } = createStore()
-    const partition = partitionName('0')
-    store.set(partition, fingerprint, scopeBeta)
-    const directory = seedPartitionDirectory(partitionDataRoot, partition)
-    const dependencies = createDependencies(store, partitionDataRoot)
-    dependencies.clearPartitionStorage = vi.fn(async () => {
-      throw new Error('session busy')
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-route-retirement-'))
+    storageData = new Map()
+    let retainCheck = (_partition: string) => false
+    bindingStore = new BrowserRoutePartitionBindingStore({
+      filePath: join(dir, 'bindings.json'),
+      isPartitionRetained: (partition) => retainCheck(partition)
     })
-
-    const released = await releaseBrowserRoutePartitionStorage(dependencies, [partition])
-
-    expect(released.clearedPartitions).toEqual([])
-    expect(released.failures).toHaveLength(1)
-    expect(existsSync(directory)).toBe(true)
-    expect(store.get(partition)).toBe(fingerprint)
+    registry = new BrowserRouteSessionRegistry({
+      validateProfile: () => {},
+      getSession: (): BrowserRouteElectronSession => ({
+        setProxy: async () => {},
+        closeAllConnections: async () => {},
+        resolveProxy: async () => `SOCKS5 ${PROXY.host}:${PROXY.port}`
+      }),
+      setupPolicies: ({ partition }) => {
+        const jar = storageData.get(partition) ?? new Set<string>()
+        jar.add('successor-session')
+        storageData.set(partition, jar)
+      },
+      clearPolicies: () => {},
+      retirePageAuthority: () => true,
+      bindingStore
+    })
+    retainCheck = (partition) => registry.isPartitionRetained(partition)
   })
 
-  it('refuses to destroy storage a live page still owns', async () => {
-    const { store, partitionDataRoot } = createStore()
-    const partition = partitionName('1')
-    store.set(partition, fingerprint, scopeBeta)
-    const directory = seedPartitionDirectory(partitionDataRoot, partition)
-    const dependencies = createDependencies(store, partitionDataRoot, new Set([partition]))
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
 
-    const released = await releaseBrowserRoutePartitionStorage(dependencies, [partition])
+  function seedIdleBinding(): string {
+    const derived = deriveBrowserRoutePartition(IDENTITY)
+    bindingStore.set(derived.partition, derived.bindingFingerprint, STORAGE_SCOPE)
+    storageData.set(derived.partition, new Set(['old-session']))
+    return derived.partition
+  }
 
-    expect(released.clearedPartitions).toEqual([])
-    expect(dependencies.cleared).toEqual([])
-    expect(existsSync(directory)).toBe(true)
-    expect(store.get(partition)).toBe(fingerprint)
+  it('an old retirement held mid-cleanup does not wipe a successor prepared on the same partition', async () => {
+    const partition = seedIdleBinding()
+    const holdClear = deferred()
+    const clearEntered = deferred()
+    const released: string[] = []
+
+    const deps: BrowserRoutePartitionStorageDependencies = {
+      bindings: bindingStore,
+      partitionDataRoot: join(dir, 'partitions'),
+      isPartitionLive: (p) => registry.isPartitionRetained(p),
+      clearPartitionStorage: async (p) => {
+        clearEntered.resolve()
+        await holdClear.promise
+        storageData.delete(p)
+      },
+      removePartitionDirectory: async () => {},
+      releaseRetiredPartitions: (partitions) => {
+        released.push(...partitions)
+      }
+    }
+
+    const retiring = releaseBrowserRoutePartitionStorage(deps, [partition])
+    await clearEntered.promise
+
+    // While the old retirement is held, a new route prepares on the same partition identity.
+    const preparing = registry.preparePage({
+      identity: IDENTITY,
+      storageScope: STORAGE_SCOPE,
+      proxyEndpoint: PROXY,
+      browserPageId: 'page-1',
+      pageHostGeneration: 1,
+      rendererWebContentsId: 10
+    })
+
+    holdClear.resolve()
+    const [releaseResult, handle] = await Promise.all([retiring, preparing])
+
+    expect(releaseResult.failures).toEqual([])
+    expect(handle.partition).toBe(partition)
+    // Successor's binding and session data must survive intact after both settle.
+    expect(bindingStore.get(partition)).not.toBeNull()
+    expect(storageData.get(partition)?.has('successor-session')).toBe(true)
+    expect(registry.isPartitionRetained(partition)).toBe(true)
+    expect(released).toEqual([partition])
+    handle.release()
+  })
+
+  it('overlapping retirements serialize and hold restore release until every overlap finishes', async () => {
+    const partition = seedIdleBinding()
+    const firstHold = deferred()
+    const firstEntered = deferred()
+    const events: string[] = []
+    let calls = 0
+
+    const deps: BrowserRoutePartitionStorageDependencies = {
+      bindings: bindingStore,
+      partitionDataRoot: join(dir, 'partitions'),
+      isPartitionLive: (p) => registry.isPartitionRetained(p),
+      clearPartitionStorage: async () => {
+        const call = ++calls
+        events.push(`clear-start-${call}`)
+        if (call === 1) {
+          firstEntered.resolve()
+          await firstHold.promise
+        }
+        events.push(`clear-end-${call}`)
+      },
+      removePartitionDirectory: async () => {},
+      releaseRetiredPartitions: (partitions) => {
+        events.push(`release-${partitions.join(',')}`)
+      }
+    }
+
+    const first = releaseBrowserRoutePartitionStorage(deps, [partition])
+    await firstEntered.promise
+    const second = releaseBrowserRoutePartitionStorage(deps, [partition])
+    firstHold.resolve()
+    await Promise.all([first, second])
+
+    expect(events).toEqual([
+      'clear-start-1',
+      'clear-end-1',
+      'clear-start-2',
+      'clear-end-2',
+      `release-${partition}`
+    ])
+  })
+
+  it('failed retirement does not release the restore guard for the failed partition', async () => {
+    const partition = seedIdleBinding()
+    const releaseRetiredPartitions = vi.fn()
+    const deps: BrowserRoutePartitionStorageDependencies = {
+      bindings: bindingStore,
+      partitionDataRoot: join(dir, 'partitions'),
+      isPartitionLive: () => false,
+      clearPartitionStorage: async () => {
+        throw new Error('wipe failed')
+      },
+      removePartitionDirectory: async () => {},
+      releaseRetiredPartitions
+    }
+
+    const result = await releaseBrowserRoutePartitionStorage(deps, [partition])
+
+    expect(result.clearedPartitions).toEqual([])
+    expect(result.failures).toHaveLength(1)
+    expect(releaseRetiredPartitions).not.toHaveBeenCalled()
+    expect(bindingStore.get(partition)).not.toBeNull()
   })
 })

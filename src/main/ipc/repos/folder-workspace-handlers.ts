@@ -2,21 +2,20 @@ import { type BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
-import {
-  assertFolderWorkspacePathUsable,
-  getFolderWorkspacePathStatus,
-  getFolderWorkspacePathStatusForPath
-} from '../../project-groups/folder-workspace-path-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,
   FolderWorkspaceDeleteArgs,
+  FolderWorkspaceGetArgs,
   FolderWorkspaceUpdateArgs,
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
-import { visibleFolderWorkspaces } from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
+import {
+  visibleFolderWorkspace,
+  visibleFolderWorkspaces
+} from '../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
@@ -25,9 +24,19 @@ import {
 export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'>
+  runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> &
+    Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>
 ): void {
   ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
+
+  ipcMain.handle('folderWorkspaces:get', (_event, rawArgs: unknown): FolderWorkspace | null => {
+    const args = parseProjectGroupIpcArgs(
+      FolderWorkspaceGetArgs,
+      rawArgs,
+      'invalid_folder_workspace_get_args'
+    )
+    return visibleFolderWorkspace(store, args.folderWorkspaceId)
+  })
 
   ipcMain.handle('folderWorkspaces:getPathStatus', async (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
@@ -35,6 +44,8 @@ export function registerFolderWorkspaceHandlers(
       rawArgs,
       'invalid_folder_workspace_path_status_args'
     ) as FolderWorkspacePathStatusRequest
+    const { getFolderWorkspacePathStatus } =
+      await import('../../project-groups/folder-workspace-path-status')
     return getFolderWorkspacePathStatus(store, args)
   })
 
@@ -77,6 +88,8 @@ export function registerFolderWorkspaceHandlers(
           return null
         }
         const projectGroups = store.getProjectGroups()
+        const { assertFolderWorkspacePathUsable, getFolderWorkspacePathStatusForPath } =
+          await import('../../project-groups/folder-workspace-path-status')
         const status = await getFolderWorkspacePathStatusForPath({
           folderPath: args.updates.folderPath,
           projectGroupId: workspace.projectGroupId,
@@ -104,6 +117,8 @@ export function registerFolderWorkspaceHandlers(
       'invalid_folder_workspace_delete_args'
     )
     // Runtime owns teardown of PTYs, browsers and sessions, plus success notifications.
+    const { assertNotBotGroupHomeFolderWorkspace } = await import('../../bots/bot-group-runtime')
+    assertNotBotGroupHomeFolderWorkspace(runtime, args.folderWorkspaceId)
     return (await runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)).deleted
   })
 }

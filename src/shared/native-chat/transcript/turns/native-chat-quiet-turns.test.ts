@@ -1,44 +1,79 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
-import { nativeChatQuietTurns } from './native-chat-quiet-turns'
+import { nativeChatActingTurnKeys } from './native-chat-acting-turns'
+import { nativeChatAutomationTurnKeys } from './native-chat-automation-turns'
+import { nativeChatUndrawnQuietAnswers } from './native-chat-quiet-turns'
 
-function row(
-  id: string,
-  role: NativeChatMessage['role'],
-  text: string,
-  extra: Partial<NativeChatMessage> = {}
-): NativeChatMessage {
-  return {
-    id,
-    role,
-    timestamp: 1,
-    source: 'transcript',
-    blocks: [{ type: 'text', text }],
-    ...extra
-  }
+let clock = 0
+const say = (id: string, text: string): NativeChatMessage => ({
+  id,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: (clock += 1),
+  blocks: [{ type: 'text', text }]
+})
+const run = (id: string, command: string): NativeChatMessage => ({
+  id,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: (clock += 1),
+  blocks: [{ type: 'tool-call', name: 'Bash', input: { command }, callId: id, state: 'completed' }]
+})
+const image = (id: string, path: string): NativeChatMessage => ({
+  id,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: (clock += 1),
+  blocks: [{ type: 'image-ref', path }]
+})
+
+// One turn's agent rows, as a group room's member turn reads them.
+function undrawn(
+  rows: NativeChatMessage[],
+  working: boolean,
+  turnKeys: string[] = rows.map(() => 'turn')
+): number[] {
+  return [
+    ...nativeChatUndrawnQuietAnswers(rows, turnKeys, {
+      automationTurns: nativeChatAutomationTurnKeys(rows, turnKeys),
+      actingTurns: nativeChatActingTurnKeys(rows, turnKeys),
+      working: () => working
+    })
+  ]
 }
 
-const WORKER: NativeChatMessage['from'] = { kind: 'agent', senders: [], orchestration: null }
+it('keeps the last marker of a settled turn that did nothing, to read "Nothing to report"', () => {
+  expect(
+    undrawn([say('wait', 'NO_REPLY'), run('ls', 'ls'), say('done', '\n\nNO_REPLY')], false)
+  ).toEqual([0])
+})
 
-describe('nativeChatQuietTurns', () => {
-  it('keeps a quiet card-answer turn that a person steered a message into', () => {
-    const rows = [
-      row('c1', 'user', 'Card google-setup/step answered: done', { orcaNotice: 'card-answer' }),
-      row('s1', 'user', 'also check my calendar'),
-      row('a1', 'assistant', 'NO_REPLY')
-    ]
-    const quiet = nativeChatQuietTurns(rows, ['c1', 'c1', 'c1'], new Set(['c1']), () => false)
-    expect([...quiet.rows]).toEqual([])
-    expect([...quiet.turns]).toEqual([])
-  })
+it('leaves out the marker of a settled turn that acted', () => {
+  expect(undrawn([run('post', 'gh pr comment 1 -b hi'), say('done', 'NO_REPLY')], false)).toEqual([
+    1
+  ])
+})
 
-  it("hides a quiet answer to another agent's message and its turn bar, keeping the message", () => {
-    const rows = [
-      row('w1', 'user', 'PR is up', { from: WORKER }),
-      row('a1', 'assistant', 'NO_REPLY')
-    ]
-    const quiet = nativeChatQuietTurns(rows, ['w1', 'w1'], new Set(['w1']), () => false)
-    expect([...quiet.rows]).toEqual([1])
-    expect([...quiet.turns]).toEqual(['w1'])
-  })
+it('leaves out every marker while the turn works', () => {
+  expect(undrawn([run('build', 'pnpm build'), say('wait', 'NO_REPLY')], true)).toEqual([1])
+})
+
+it('draws answers that say something before the marker', () => {
+  expect(undrawn([say('done', 'Done. NO_REPLY')], false)).toEqual([])
+})
+
+it('reads no "Nothing to report" in a settled turn that drew an image', () => {
+  const shot = image('shot', '/tmp/a.png')
+  expect(undrawn([say('wait', 'NO_REPLY'), shot], false)).toEqual([0])
+  expect(undrawn([shot, say('done', 'NO_REPLY')], false)).toEqual([1])
+  const together: NativeChatMessage = {
+    ...shot,
+    blocks: [...shot.blocks, { type: 'text', text: 'NO_REPLY' }]
+  }
+  expect([...nativeChatActingTurnKeys([together], ['turn'])]).toEqual(['turn'])
+})
+
+it("keeps a turn's marker when only a later turn draws an image", () => {
+  const rows = [say('wait', 'NO_REPLY'), say('later', 'NO_REPLY'), image('shot', '/tmp/a.png')]
+  expect(undrawn(rows, false, ['first', 'second', 'second'])).toEqual([1])
 })

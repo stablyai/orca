@@ -3,7 +3,7 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   {
     name: 'bot',
-    keys: ['bot list', 'bot chats', 'bot new-chat', 'bot memory forget'],
+    keys: ['bot list', 'bot chats', 'bot chats open', 'bot new-chat', 'bot memory forget'],
     load: async () => (await import('./bot.js')).BOT_HANDLERS
   },
   {
@@ -93,6 +93,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('../google/google.js')).GOOGLE_HANDLERS
   },
   {
+    name: 'google-default',
+    keys: ['google default'],
+    load: async () => (await import('../google/google-default-account.js')).GOOGLE_DEFAULT_HANDLERS
+  },
+  {
     name: 'google-read',
     keys: ['gmail search', 'gmail read', 'calendar list', 'calendar get', 'contacts find'],
     load: async () => (await import('../google/google-read.js')).GOOGLE_READ_HANDLERS
@@ -146,6 +151,10 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'slack react',
       'slack edit',
       'slack delete',
+      'slack pin',
+      'slack canvas',
+      'slack list',
+      'slack scheduled',
       'slack attach'
     ],
     load: async () => (await import('../slack/slack.js')).SLACK_HANDLERS

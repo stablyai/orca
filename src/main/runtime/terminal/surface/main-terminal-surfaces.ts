@@ -93,6 +93,11 @@ class MainSurfacePublisher {
     }
   }
 
+  /** Current projected surfaces object (reference identity moves only on layout/routing changes). */
+  surfaces(): MainTerminalSurfaces {
+    return this.index.surfaces()
+  }
+
   /** The pane main's layout binds a terminal to, read fresh; null when no pane main owns holds it. */
   findPaneForPty(ptyId: string): { worktreeId: string; tabId: string; leafId: string } | null {
     const surfaces = this.index.surfaces()

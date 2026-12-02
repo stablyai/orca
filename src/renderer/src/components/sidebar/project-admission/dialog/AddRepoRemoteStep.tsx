@@ -177,6 +177,10 @@ export function RemoteStep({
               size="sm"
               className="h-8 px-2 shrink-0"
               onClick={() => setBrowsing(true)}
+              aria-label={t(
+                'auto.components.sidebar.AddRepoRemoteStep.dd3ff65486',
+                'Browse remote filesystem'
+              )}
               disabled={!selectedTargetId || !selectedTargetConnected || isAddingRemote}
             >
               <FolderOpen className="size-3.5" />
@@ -195,7 +199,7 @@ export function RemoteStep({
         >
           {isAddingRemote
             ? t('auto.components.sidebar.AddRepoRemoteStep.35831a7312', 'Adding...')
-            : t('auto.components.sidebar.AddRepoRemoteStep.36d427bb66', 'Add project on SSH host')}
+            : t('auto.components.sidebar.AddRepoRemoteStep.36d427bb66', 'Add SSH project')}
         </Button>
       </div>
     </>

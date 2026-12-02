@@ -137,7 +137,7 @@ function createWindowsLocalPtyLaunchPlan(
     let shellPath: string
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellFamily === WINDOWS_GIT_BASH_SHELL) {
+    } else if (shellFamily.trim() === WINDOWS_GIT_BASH_SHELL) {
       shellPath = 'powershell.exe'
     } else {
       shellPath = shouldResolvePowerShellFamily

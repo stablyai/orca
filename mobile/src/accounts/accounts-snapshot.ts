@@ -7,7 +7,7 @@ const AccountIdSchema = z.string().min(1)
 const RateLimitWindowSchema = z
   .object({
     usedPercent: z.number().finite().min(0).max(100),
-    // agy reports windows of unknown length as 0.
+    // A window of unknown length arrives as 0; rejecting it would fail the whole snapshot.
     windowMinutes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     resetsAt: TimestampSchema.nullable(),
     resetDescription: z.string().nullable()
@@ -31,6 +31,25 @@ const RateLimitResetCreditsSchema = z
   })
   .passthrough()
 
+// Names whose login a reading (or failed attempt) used; null id is System default. Malformed stamps name no one.
+const UsageReadingAccountSchema = z.object({
+  accountId: AccountIdSchema.nullable(),
+  runtime: z.enum(['host', 'wsl']),
+  wslDistro: z.string().min(1).nullable()
+})
+
+const ManagedUsageReadingAccountSchema = UsageReadingAccountSchema.extend({
+  accountId: AccountIdSchema
+})
+
+const UsageMetadataSchema = z
+  .object({
+    readingAccount: UsageReadingAccountSchema.optional().catch(undefined),
+    attemptedAccount: UsageReadingAccountSchema.optional().catch(undefined),
+    authFailureAccount: ManagedUsageReadingAccountSchema.optional().catch(undefined)
+  })
+  .passthrough()
+
 export const ProviderRateLimitsSchema = z
   .object({
     // Any provider the host polls, so a provider added on desktop decodes here too.
@@ -45,7 +64,8 @@ export const ProviderRateLimitsSchema = z
     rateLimitResetCredits: RateLimitResetCreditsSchema.nullable().optional(),
     updatedAt: TimestampSchema,
     error: z.string().nullable(),
-    status: z.enum(['idle', 'fetching', 'ok', 'error', 'unavailable'])
+    status: z.enum(['idle', 'fetching', 'ok', 'error', 'unavailable']),
+    usageMetadata: UsageMetadataSchema.optional().catch(undefined)
   })
   .passthrough()
 
@@ -114,7 +134,9 @@ const ClaudeAccountSummarySchema = z
     organizationName: z.string().nullable().optional(),
     createdAt: TimestampSchema.optional(),
     updatedAt: TimestampSchema.optional(),
-    lastAuthenticatedAt: TimestampSchema.optional()
+    lastAuthenticatedAt: TimestampSchema.optional(),
+    // Its folder holds no login yet: Accounts offers Sign in.
+    needsSignIn: z.literal(true).optional()
   })
   .passthrough()
 
@@ -155,8 +177,27 @@ const CodexAccountSummarySchema = z
     }
   })
 
+const ManagedDataAccountsStateSchema = z
+  .object({
+    accounts: z.array(
+      z
+        .object({
+          id: AccountIdSchema,
+          label: z.string().min(1),
+          integrations: z.array(z.string()),
+          createdAt: TimestampSchema
+        })
+        .passthrough()
+    ),
+    activeAccountId: AccountIdSchema.nullable()
+  })
+  .passthrough()
+
 export const AccountsSnapshotSchema = z
   .object({
+    // Older hosts omit managed OpenCode and Devin profiles.
+    opencode: ManagedDataAccountsStateSchema.optional(),
+    devin: ManagedDataAccountsStateSchema.optional(),
     claude: z
       .object({
         accounts: z.array(ClaudeAccountSummarySchema),
@@ -226,6 +267,7 @@ export type InactiveAccountUsage = z.infer<typeof InactiveAccountUsageSchema>
 export type RateLimitRuntimeTarget = z.infer<typeof RateLimitRuntimeTargetSchema>
 export type ClaudeAccountSummary = z.infer<typeof ClaudeAccountSummarySchema>
 export type CodexAccountSummary = z.infer<typeof CodexAccountSummarySchema>
+export type ManagedDataAccountsState = z.infer<typeof ManagedDataAccountsStateSchema>
 export type AccountsSnapshot = z.infer<typeof AccountsSnapshotSchema>
 
 export class AccountsSnapshotError extends Error {

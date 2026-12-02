@@ -131,6 +131,12 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         COPY.agentCommandNotRunnable,
         values
       ),
+    agentCommandFailed: (values) =>
+      translate(
+        'components.native-chat.failureWords.agentCommandFailed',
+        COPY.agentCommandFailed,
+        values
+      ),
     runtimeNotInstalled: (values) =>
       translate(
         'components.native-chat.failureWords.runtimeNotInstalled',
@@ -281,6 +287,11 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.previousExitUnverifiable',
         COPY.previousExitUnverifiable,
         values
+      ),
+    sessionBackendChanged: () =>
+      translate(
+        'components.native-chat.failureWords.sessionBackendChanged',
+        COPY.sessionBackendChanged
       ),
     sessionNotRestored: (values) =>
       translate(

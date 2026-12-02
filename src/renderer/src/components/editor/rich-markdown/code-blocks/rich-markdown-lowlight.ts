@@ -7,6 +7,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { createLowlight } from 'lowlight'
+import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
 
 type Lowlight = ReturnType<typeof createLowlight>
 type HighlightNode = ReturnType<Lowlight['highlight']>['children'][number]
@@ -40,8 +41,8 @@ function highlightBlock(
   defaultLanguage: string | null | undefined
 ): Decoration[] {
   const language = (block.node.attrs.language as string | null | undefined) || defaultLanguage
-  // Why: unlabeled fences show as Plain text, matching the preview's rehype-highlight.
-  if (!language) {
+  // Why: unlabeled and carousel fences stay plain, matching preview and avoiding highlightAuto cost.
+  if (!language || isMarkdownCarouselLanguage(language)) {
     return []
   }
   const highlighted =
@@ -203,9 +204,42 @@ function createRichMarkdownLowlightPlugin({
   return plugin
 }
 
+// CommonMark lets a fence sit up to three spaces in, e.g. a list item's 4-space fence; Tiptap's parser drops those.
+// Backticks only: marked 17 strips the fence indent from code text only for ``` fences, so ~~~ text would shift.
+const INDENTED_FENCE_START = /^ {1,3}(?=```)/
+
 export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
+  parseMarkdown(token, helpers) {
+    const raw = token.raw?.replace(INDENTED_FENCE_START, '')
+    return CodeBlock.config.parseMarkdown?.({ ...token, raw }, helpers) ?? []
+  },
+  renderMarkdown(node, helpers, context) {
+    const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
+    if (!isMarkdownCarouselLanguage(language)) {
+      return CodeBlock.config.renderMarkdown?.(node, helpers, context) ?? ''
+    }
+
+    const text = node.content ? helpers.renderChildren(node.content) : ''
+    const fenceChar = language.includes('`') ? '~' : '`'
+    const innerPattern = fenceChar === '~' ? /^ {0,3}(~{4,})/gm : /^ {0,3}(`{4,})/gm
+    let length = 4
+    for (const match of text.matchAll(innerPattern)) {
+      length = Math.max(length, match[1].length + 1)
+    }
+    const fence = fenceChar.repeat(length)
+    return [`${fence}${language}`, text, fence].join('\n')
+  },
   addOptions() {
     return { ...CodeBlockLowlight.options }
+  },
+  addKeyboardShortcuts() {
+    // Why: Tiptap's Mod-Alt-c conflicts with Orca keybindings (editor.copyContext, fileExplorer.copyPath) and AltGr+C.
+    const addBaseShortcuts = getExtensionField<
+      NonNullable<typeof CodeBlock.config.addKeyboardShortcuts>
+    >(CodeBlock, 'addKeyboardShortcuts', this)
+    const shortcuts = { ...addBaseShortcuts?.() }
+    delete shortcuts['Mod-Alt-c']
+    return shortcuts
   },
   addProseMirrorPlugins() {
     // Why: Tiptap copies this method into child configs, so this.parent() would re-enter it and install a second plugin.

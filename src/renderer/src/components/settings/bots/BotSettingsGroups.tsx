@@ -24,6 +24,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
+import { useBotHostNeedsBot } from '@/lib/bot-host-page'
+import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -216,17 +218,21 @@ function ServerEnableRow({
   host: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { enabled, set } = useServerBotsEnabled(hostId, host)
+  const { enabled, blocked, set } = useServerBotsEnabled(hostId, host)
   return (
     <SettingsSwitchRow
       label={t('settings.bots.enableOnHost', 'Enable bots on {{host}}', { host })}
-      description={t(
-        'settings.bots.enableOnHostDescription',
-        'Lets {{host}}’s bots take messages and run automations, for every device paired to it. Turning this off hides them everywhere; their folders, memory and chats stay on {{host}}.',
-        { host }
-      )}
+      description={
+        blocked
+          ? t('settings.bots.teamDisabled', 'Bots are turned off by your team.')
+          : t(
+              'settings.bots.enableOnHostDescription',
+              'Lets {{host}}’s bots take messages and run automations, for every device paired to it. Turning this off hides them everywhere; their folders, memory and chats stay on {{host}}.',
+              { host }
+            )
+      }
       checked={enabled ?? false}
-      disabled={enabled === null}
+      disabled={enabled === null || blocked}
       onChange={() => void set(!enabled)}
     />
   )
@@ -280,8 +286,14 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
 function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
   const host = computer.name
+  const needsBot = useBotHostNeedsBot(computer.hostId)
   return (
     <SettingsGroup icon={Server} title={host} detail={useServerAccountLine(computer)}>
+      {needsBot ? (
+        <p role="status" className="text-settings-detail text-muted-foreground">
+          {botHostNeedsBotMessage(host)}
+        </p>
+      ) : null}
       <ServerEnableRow hostId={computer.hostId} host={host} />
       <ComputerBots computer={computer} />
       <ComputerConnectors computer={computer} />

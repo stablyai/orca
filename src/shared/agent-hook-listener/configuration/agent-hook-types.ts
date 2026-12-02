@@ -8,7 +8,6 @@ export const AGENT_HOOK_TARGETS = [
   'qoder-cn',
   'qwen-code',
   'codebuddy',
-  'gemini',
   'antigravity',
   'amp',
   'cursor',
@@ -29,19 +28,29 @@ export type AgentHookTarget = (typeof AGENT_HOOK_TARGETS)[number]
 
 export type AgentHookInstallState = 'installed' | 'not_installed' | 'partial' | 'error' | 'skipped'
 
+export type AgentHookInstallFailureKind = 'parse' | 'write' | 'race'
+
 export type AgentHookInstallSkipReason =
   | 'agent_disabled'
   | 'cli_not_found'
   | 'cli_presence_unknown'
   | 'hooks_disabled'
+  | 'not_consented'
 
 export type AgentHookInstallStatus = {
   agent: AgentHookTarget
   state: AgentHookInstallState
   configPath: string
+  /** Other files carrying this agent's managed hooks; configPath is the one state and detail describe. */
+  additionalConfigPaths?: string[]
   managedHooksPresent: boolean
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
+  failureKind?: AgentHookInstallFailureKind
+}
+
+export function getAgentHookConfigPaths(status: AgentHookInstallStatus): string[] {
+  return [status.configPath, ...(status.additionalConfigPaths ?? [])].filter(Boolean)
 }
 
 // Reserve version bumps for wire changes. Endpoint files are additive; no durable pre-rollout v1 fleet needs distinguishing, and Cursor scripts rewrite on install. Mismatches warn about stale scripts.

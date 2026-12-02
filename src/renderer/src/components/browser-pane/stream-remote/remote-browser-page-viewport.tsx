@@ -1,6 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
+import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { Globe, Loader2 } from 'lucide-react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import {
+  ComposingKeyboardProxy,
+  recordComposingKeyboardProxyAnchor
+} from '@/lib/text-input/ime/composing-keyboard-proxy'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import type {
@@ -11,31 +19,57 @@ import type {
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
 import { resolveRemoteFailureExternalUrl } from '../../../../../shared/browser/navigation/browser-url'
 import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
-import { getRemoteBrowserFrameStyle } from './remote-browser-frame-style'
-import { MarkupOverlay } from '../annotate/MarkupOverlay'
-import type { MarkupModeController } from '../annotate/capture/useMarkupMode'
+import type { BrowserScreencastPointer } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import {
+  getRemoteBrowserFrameCursor,
+  getRemoteBrowserFrameStyle
+} from './remote-browser-frame-style'
+import { RemoteBrowserLinkStatusBubble } from './remote-browser-link-status-bubble'
+import BrowserFind from '../assemble-chrome/find/BrowserFind'
+import type { RemoteBrowserPageFind } from './use-remote-browser-page-find'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
 import { ReopenBrowserPageOnServerButton } from '../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
 import { resolveActiveBrowserLoadFailure } from '../navigate/browser-load-failure-for-url'
 import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
+import {
+  shouldShowRemoteBrowserNewTabPage,
+  useRemoteBrowserPendingInitialOpen
+} from './remote-browser-initial-open'
 import {
   canReconnectRemoteBrowserStream,
   type RemoteBrowserStreamStatus
 } from './remote-browser-stream-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
+import type { RemoteBrowserKeyboardProxyHandlers } from './remote-browser-page-input-params'
+import { useWorkspaceDocPageFileDrop } from '../navigate/browser-page-workspace-file-drop'
+import {
+  BrowserPageFeedbackBadge,
+  type BrowserPageFeedbackBadgeHandle
+} from '../assemble-chrome/feedback/browser-page-feedback-badge'
+import { useBrowserAgentCursor } from '../agent-cursor/use-browser-agent-cursor'
+import { RemoteBrowserPageDriverOverlay } from './remote-browser-page-driver-overlay'
+import type { RemoteBrowserPageDriver } from './use-remote-browser-stream-viewer-state'
 
 export function RemoteBrowserPageViewport({
   remoteViewportRef,
+  attachFileDrop,
   imageRef,
-  frameUrl,
-  frameMetadata,
+  keyboardProxyRef,
+  attachKeyboardProxy,
+  feedbackBadgeRef,
+  find,
+  hasFrame,
+  streamFrameUrlRef,
+  frameLayoutMetadata,
+  pagePointer,
+  pageDriver,
   busy,
-  markup,
+  markupActive,
+  onMarkupPortalContainerChange,
   browserTab,
   remoteError,
   streamStatus,
-  remoteCertificateTrustSupported,
   certificateFailure,
   remotePageHandle,
   activeRuntimeEnvironmentId,
@@ -50,19 +84,33 @@ export function RemoteBrowserPageViewport({
   handleRemotePointerDown,
   handleRemotePointerUp,
   handleRemoteContextMenu,
-  handleRemoteScreenshotKeyDown,
-  handleRemoteScreenshotPaste
+  keyboardProxyHandlers,
+  handleRemotePointerMove,
+  annotateOverlays
 }: {
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
+  /** Sets remoteViewportRef too; takes files dragged in from this computer. */
+  attachFileDrop: (root: HTMLElement | null) => void
   imageRef: React.RefObject<HTMLImageElement | null>
-  frameUrl: string | null
-  frameMetadata: BrowserScreencastFrameMetadata | null
+  /** Holds the page's keyboard focus, so host input methods compose. */
+  keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
+  /** Sets keyboardProxyRef and attaches the native beforeinput listener when the proxy mounts. */
+  attachKeyboardProxy: (node: HTMLTextAreaElement | null) => void
+  feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
+  find: RemoteBrowserPageFind
+  hasFrame: boolean
+  streamFrameUrlRef: React.RefObject<string | null>
+  frameLayoutMetadata: Pick<BrowserScreencastFrameMetadata, 'deviceWidth' | 'deviceHeight'> | null
+  /** The host page's cursor and hovered link; null from hosts that don't report them. */
+  pagePointer: BrowserScreencastPointer | null
+  /** Who drives the page on its host; null from hosts that don't report it. */
+  pageDriver: RemoteBrowserPageDriver | null
   busy: boolean
-  markup: MarkupModeController
+  markupActive: boolean
+  onMarkupPortalContainerChange: (container: HTMLDivElement | null) => void
   browserTab: BrowserPageState
   remoteError: string | null
   streamStatus: RemoteBrowserStreamStatus
-  remoteCertificateTrustSupported: boolean
   certificateFailure: BrowserCertificateFailure | null
   remotePageHandle: RemoteBrowserPageHandle | null
   activeRuntimeEnvironmentId: string
@@ -78,11 +126,47 @@ export function RemoteBrowserPageViewport({
   handleRemotePointerDown: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemotePointerUp: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemoteContextMenu: (event: React.MouseEvent<HTMLImageElement>) => void
-  handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
-  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLImageElement>) => void
+  keyboardProxyHandlers: RemoteBrowserKeyboardProxyHandlers
+  /** Takes pointer leaves too, which move the page's pointer off it. */
+  handleRemotePointerMove: (event: React.PointerEvent<HTMLImageElement>) => void
+  annotateOverlays: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const remoteFrameStyle = useMemo(() => getRemoteBrowserFrameStyle(frameMetadata), [frameMetadata])
+  // Why: runtimes predating browser.certificate-trust.v1 can't honor a proceed request, so hide "Proceed Anyway" until support is advertised.
+  const remoteCertificateTrustSupported = useRuntimeEnvironmentCapability(
+    certificateFailure?.challengeId ? remotePageHandle?.environmentId : null,
+    BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY
+  )
+  const getAgentCursorHost = useCallback(() => remoteViewportRef.current, [remoteViewportRef])
+  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost)
+  const fileDrop = useWorkspaceDocPageFileDrop(browserTab.id, worktreeId, remoteViewportRef)
+
+  // Transfer viewport focus to the first frame's keyboard proxy, which owns remote key input.
+  useEffect(() => {
+    if (!hasFrame || document.activeElement !== remoteViewportRef.current) {
+      return
+    }
+    keyboardProxyRef.current?.focus({ preventScroll: true })
+  }, [hasFrame, keyboardProxyRef, remoteViewportRef])
+
+  // Paint the latest blob URL synchronously on mount; steady frames update img.src imperatively.
+  useLayoutEffect(() => {
+    const node = imageRef.current
+    if (hasFrame && node && streamFrameUrlRef.current && node.src !== streamFrameUrlRef.current) {
+      node.src = streamFrameUrlRef.current
+    }
+  }, [hasFrame, imageRef, streamFrameUrlRef])
+
+  const hasViewportPreset = Boolean(browserTab.viewportPresetId)
+  const remoteFrameStyle = useMemo(
+    () => getRemoteBrowserFrameStyle(frameLayoutMetadata, hasViewportPreset),
+    [frameLayoutMetadata, hasViewportPreset]
+  )
+  const pageCursor = pagePointer?.cursor
+  const remoteImageStyle = useMemo(
+    () => ({ ...remoteFrameStyle, cursor: getRemoteBrowserFrameCursor(pageCursor) }),
+    [pageCursor, remoteFrameStyle]
+  )
   // Why: hosts clear the error when a re-attempt starts; hold it until this pane's command settles.
   const [standingFailure, setStandingFailure] = useState(browserTab.loadError)
   if (
@@ -96,41 +180,75 @@ export function RemoteBrowserPageViewport({
   const remoteFailureUrl = loadError?.validatedUrl ?? browserTab.url
   const remoteFailureExternalUrl = resolveRemoteFailureExternalUrl(remoteFailureUrl)
   const showRemoteFailureOverlay = Boolean(loadError) && !isBlankBrowserUrl(remoteFailureUrl)
+  const phoneDriven = pageDriver?.driver.kind === 'mobile'
+  const showNewTabPage = shouldShowRemoteBrowserNewTabPage(
+    isBlankBrowserUrl(browserTab.url),
+    useRemoteBrowserPendingInitialOpen(browserTab.id)
+  )
 
   return (
     <div
-      ref={remoteViewportRef}
+      ref={attachFileDrop}
       tabIndex={-1}
       // Why a size container: the frame letterboxes itself in cq units of this pane.
-      className="@container-size relative min-h-0 flex-1 overflow-hidden bg-background"
+      className={cn(
+        '@container-size relative min-h-0 flex-1 overflow-hidden bg-background',
+        // The phone has the page; only the overlay's Take back stays clickable.
+        phoneDriven && 'pointer-events-none'
+      )}
+      onPointerDownCapture={recordComposingKeyboardProxyAnchor}
+      {...fileDrop}
     >
-      {markup.isActive && markup.baseImage ? (
-        // Why the frame's own box: markup draws over the letterboxed page, not the whole pane.
-        <div className="absolute top-0 left-0" style={remoteFrameStyle}>
-          <MarkupOverlay
-            baseImage={markup.baseImage}
-            busy={markup.state === 'composing'}
-            onComplete={(input) => void markup.complete(input)}
-            onCancel={markup.cancel}
-          />
-        </div>
+      {pageDriver ? (
+        <RemoteBrowserPageDriverOverlay pageDriver={pageDriver} runtimeTarget={runtimeTarget} />
       ) : null}
-      {frameUrl ? (
-        <img
-          data-testid="remote-browser-frame"
-          ref={imageRef}
-          src={frameUrl}
-          alt=""
-          tabIndex={0}
-          style={remoteFrameStyle}
-          className="absolute top-0 left-0 max-w-none cursor-default bg-white outline-none"
-          onPointerDown={handleRemotePointerDown}
-          onPointerUp={handleRemotePointerUp}
-          onContextMenu={handleRemoteContextMenu}
-          onKeyDown={handleRemoteScreenshotKeyDown}
-          onPaste={handleRemoteScreenshotPaste}
-          draggable={false}
-        />
+      <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
+      <BrowserFind
+        browserPageId={browserTab.id}
+        isOpen={find.findOpen}
+        onClose={find.closeFind}
+        webviewRef={find.findTargetRef}
+      />
+      {hasFrame ? (
+        <>
+          <img
+            data-testid="remote-browser-frame"
+            ref={imageRef}
+            alt=""
+            tabIndex={0}
+            // Keys and paste reach the page through the proxy, so the phone's lock and Draw take its focus too.
+            inert={phoneDriven || markupActive}
+            style={remoteImageStyle}
+            className="absolute top-0 left-0 max-w-none bg-white outline-none"
+            onPointerDown={handleRemotePointerDown}
+            onPointerMove={handleRemotePointerMove}
+            onPointerLeave={handleRemotePointerMove}
+            onPointerCancel={handleRemotePointerMove}
+            onPointerUp={handleRemotePointerUp}
+            onContextMenu={handleRemoteContextMenu}
+            // Keyboard focus belongs to the proxy, so a Tab or a focus call on the frame lands there.
+            onFocus={() => keyboardProxyRef.current?.focus({ preventScroll: true })}
+            draggable={false}
+          />
+          <ComposingKeyboardProxy
+            ref={attachKeyboardProxy}
+            data-browser-keyboard-proxy=""
+            inert={phoneDriven || markupActive}
+            aria-label={t('auto.components.browser.pane.BrowserPane.572046436a', 'Remote browser')}
+            onKeyDown={(event) => {
+              // An Escape that cancels a composition belongs to the input method.
+              if (!isImeOwnedKeyboardEvent(event)) {
+                find.closeFindOnPageEscape(event)
+              }
+              keyboardProxyHandlers.onKeyDown(event)
+            }}
+            onKeyUp={keyboardProxyHandlers.onKeyUp}
+            onBlur={keyboardProxyHandlers.onBlur}
+            onPaste={keyboardProxyHandlers.onPaste}
+            onCompositionEnd={keyboardProxyHandlers.onText}
+            onInput={keyboardProxyHandlers.onText}
+          />
+        </>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
           <div className="flex max-w-sm flex-col items-center gap-2">
@@ -153,9 +271,24 @@ export function RemoteBrowserPageViewport({
           </div>
         </div>
       )}
-      {isBlankBrowserUrl(browserTab.url) ? (
+      {/* Why the frame's own box: markup draws over the letterboxed page, not the whole pane. */}
+      <div
+        ref={onMarkupPortalContainerChange}
+        className={cn(
+          'absolute top-0 left-0',
+          markupActive ? 'pointer-events-auto' : 'pointer-events-none'
+        )}
+        style={remoteFrameStyle}
+      />
+      {showNewTabPage ? (
         <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
       ) : null}
+      {annotateOverlays}
+      <RemoteBrowserLinkStatusBubble
+        browserPageId={browserTab.id}
+        targetUrl={pagePointer?.targetUrl ?? ''}
+        viewportRef={remoteViewportRef}
+      />
       {showRemoteFailureOverlay && loadError ? (
         <BrowserLoadFailureOverlay
           loadError={loadError}
@@ -209,6 +342,7 @@ export function RemoteBrowserPageViewport({
           {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here. */}
           {remotePageHandle?.placement?.kind === 'client' ? (
             <ReopenBrowserPageOnServerButton
+              browserPageId={browserTab.id}
               environmentId={remotePageHandle.environmentId}
               worktreeId={worktreeId}
               reopenUrl={browserTab.url}

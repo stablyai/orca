@@ -4,13 +4,15 @@ import { resolveProviderChildEnv } from '../../provider-process/provider-process
 import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import {
-  CodexAppServerRequestError,
   CodexAppServerUnsupportedError,
-  CodexAppServerTimeoutError
+  CodexAppServerTimeoutError,
+  toCodexAppServerResponseError
 } from './codex-app-server-request-error'
 export {
   CodexAppServerUnsupportedError,
-  CodexAppServerTimeoutError
+  CodexAppServerTimeoutError,
+  isCodexAppServerUnsupportedError,
+  isCodexMethodNotFoundError
 } from './codex-app-server-request-error'
 import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
@@ -19,6 +21,8 @@ import {
   type CodexAppServerSpawn
 } from './codex-app-server-process-tree-kill'
 import { createProviderRecordReader } from '../../provider-process/provider-record-reader'
+import { oversizedLineError } from './codex-app-server-frame-size-error'
+import { withHiddenProbeCwdRecovery } from '../../lib/hidden-probe-cwd'
 
 export type CodexAppServerInvocation = {
   command: string
@@ -38,10 +42,6 @@ export type CodexAppServerInvocation = {
   allowHost?: boolean
 }
 
-export function isCodexAppServerUnsupportedError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'CodexAppServerUnsupportedError'
-}
-
 type JsonRpcResponse = {
   id?: number
   result?: unknown
@@ -59,27 +59,35 @@ export type CodexAppServerRpc = {
   notify: (method: string, params?: Record<string, unknown>) => void
 }
 
-const JSON_RPC_METHOD_NOT_FOUND = -32601
 const STDERR_DETAIL_MAX_CHARS = 400
 const CODEX_APP_SERVER_KILL_SITE = 'codex-app-server-session'
-
-// Only method-not-found responses prove absence rather than a transient failure.
-export function isCodexMethodNotFoundError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) {
-    return false
-  }
-  const { code, message } = error as { code?: unknown; message?: unknown }
-  return (
-    code === JSON_RPC_METHOD_NOT_FOUND ||
-    /method not found/i.test(typeof message === 'string' ? message : '')
-  )
-}
 
 /** Runs a bounded JSONL session; the POSIX supervisor also stops its group if Orca dies. */
 export async function runCodexAppServerSession<T>(
   invocation: CodexAppServerInvocation,
   body: (rpc: CodexAppServerRpc) => Promise<T>,
   spawnImpl: CodexAppServerSpawn = spawnCodexAppServerProcess
+): Promise<T> {
+  let bodyStarted = false
+  return withHiddenProbeCwdRecovery(
+    invocation.cwd,
+    (cwd) =>
+      runCodexAppServerSessionOnce(
+        cwd === invocation.cwd ? invocation : { ...invocation, cwd },
+        (rpc) => {
+          bodyStarted = true
+          return body(rpc)
+        },
+        spawnImpl
+      ),
+    { signal: invocation.signal, canRetry: () => !bodyStarted }
+  )
+}
+
+async function runCodexAppServerSessionOnce<T>(
+  invocation: CodexAppServerInvocation,
+  body: (rpc: CodexAppServerRpc) => Promise<T>,
+  spawnImpl: CodexAppServerSpawn
 ): Promise<T> {
   invocation.signal?.throwIfAborted()
   // Strip CODEX_HOME after the overlay so default-home grants target the real ~/.codex.
@@ -150,7 +158,11 @@ export async function runCodexAppServerSession<T>(
         waiter.resolve(message)
       }
     },
-    onRejected: () => undefined,
+    onRejected: (rejected) => {
+      if (rejected.kind === 'line-too-long') {
+        failPending(oversizedLineError(rejected))
+      }
+    },
     onFatal: failPending
   })
 
@@ -249,18 +261,7 @@ export async function runCodexAppServerSession<T>(
       }
     }).finally(() => clearTimeout(requestTimer))
     if (response.error) {
-      if (isCodexMethodNotFoundError(response.error)) {
-        throw new CodexAppServerUnsupportedError(
-          `codex app-server does not support ${method}: ${response.error.message ?? 'method not found'}`
-        )
-      }
-      // Kept structured, so callers tell a refused request (e.g. an unknown method variant) from a failure.
-      throw new CodexAppServerRequestError(
-        method,
-        typeof response.error.code === 'number' ? response.error.code : null,
-        `codex app-server ${method} failed: ${response.error.message ?? 'unknown error'}`,
-        response.error.message
-      )
+      throw toCodexAppServerResponseError(method, response.error)
     }
     return response.result
   }
