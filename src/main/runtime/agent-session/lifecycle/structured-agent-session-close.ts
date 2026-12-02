@@ -55,13 +55,12 @@ export async function closeStructuredAgentSessionChild(
       reason: 'The structured agent-session host is not installed; no session was closed.'
     }
   }
-  const { keepTab } = options
+  const { admitClose, keepTab, runtime } = options
   const capture = () =>
     options.surface === undefined
-      ? captureStructuredSessionSurface(host, sessionId, options.runtime)
+      ? captureStructuredSessionSurface(host, sessionId, runtime)
       : options.surface
   let surface = keepTab ? null : capture()
-  const admitClose = options.admitClose
   const startingOrWindingDown = () =>
     host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
   const wasStarting = startingOrWindingDown()
@@ -88,6 +87,7 @@ export async function closeStructuredAgentSessionChild(
               }
             }
             surface = capture()
+            return undefined
           }
         : undefined
     )
