@@ -2,6 +2,7 @@ import { normalizeGitGraphFilters } from '../../../shared/git/history/git-graph-
 import { normalizeExplorerDisplayRootByWorktree } from '../../../shared/file-listing/file-explorer-display-root'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
+import { capActivityReadMarks } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import { normalizeAgentActivityDisplayMode } from '../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { normalizeWorktreeCardProperties } from '../../../shared/worktree/row-display/card-properties'
 import {
@@ -70,6 +71,20 @@ export function updatePersistedUI(
   }
   const sanitizedUpdates = stripMainOwnedTelemetryMarkerFromUI(updates)
   const { activeView, ...durableUpdates } = sanitizedUpdates
+  // Read and clear stamps live in the host's clock; a whole-record write from a fast device is bounded too.
+  // Lower values pass, so Undo can still lower a clear.
+  if (durableUpdates.acknowledgedAgentsByPaneKey !== undefined) {
+    durableUpdates.acknowledgedAgentsByPaneKey = capActivityReadMarks(
+      durableUpdates.acknowledgedAgentsByPaneKey,
+      Date.now()
+    )
+  }
+  if (durableUpdates.activityClearedAtByPaneKey !== undefined) {
+    durableUpdates.activityClearedAtByPaneKey = capActivityReadMarks(
+      durableUpdates.activityClearedAtByPaneKey,
+      Date.now()
+    )
+  }
   const activeViewChanged = operations.setActiveView(activeView)
   if (Object.keys(durableUpdates).length === 0) {
     if (activeViewChanged) {

@@ -9,6 +9,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'session-search-worker-entry',
   'journal-sql-worker-entry',
   'journal-sql-reader-entry',
+  'journal-claude-import-worker-entry',
   'main-thread-hang-watchdog-entry',
   'port-scan-command-worker-entry',
   'command-path-directory-worker-entry',
@@ -18,7 +19,9 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'codex-account-copies-worker-entry',
   'codex-rollout-history-references-worker-entry',
   'codex-project-trust-worker-entry',
+  'claude-conversation-fork-worker-entry',
   'claude-profile-setup-worker-entry',
+  'google-pdf-text-worker-entry',
   ...(['backup', 'writer'] as const).map((kind) => `profile-state-${kind}-worker-entry` as const),
   'plugin-source-transpile-worker-entry'
 ] as const

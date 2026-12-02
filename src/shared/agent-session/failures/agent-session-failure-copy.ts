@@ -208,7 +208,9 @@ export const AGENT_SESSION_FAILURE_COPY = {
   usageLimitSendAfterReset: 'Send a message once it resets to continue.',
   previousExitUnverifiable: "Couldn't stop {{agent}} from before.",
   sessionNotRestored:
-    "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages."
+    "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
+  sessionBackendChanged:
+    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
 } as const
 
 export type AgentSessionFailureCopyId = keyof typeof AGENT_SESSION_FAILURE_COPY

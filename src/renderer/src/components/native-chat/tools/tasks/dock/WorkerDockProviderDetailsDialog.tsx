@@ -122,12 +122,17 @@ export function WorkerDockProviderDetailsDialog({
         ) : (
           <p className="text-sm text-muted-foreground">
             {row.reason ??
-              (row.kind !== 'agent' && row.kind !== 'worker'
-                ? t('components.native-chat.workerDock.commandOutputPending', 'No output yet.')
-                : t(
-                    'components.native-chat.workerDock.resultUnavailable',
-                    'Worker result unavailable'
-                  ))}
+              (row.kind === 'agent'
+                ? t(
+                    'components.native-chat.workerDock.subagentResultUnavailable',
+                    'Subagent result unavailable'
+                  )
+                : row.kind !== 'worker'
+                  ? t('components.native-chat.workerDock.commandOutputPending', 'No output yet.')
+                  : t(
+                      'components.native-chat.workerDock.resultUnavailable',
+                      'Worker result unavailable'
+                    ))}
           </p>
         )}
       </DialogContent>

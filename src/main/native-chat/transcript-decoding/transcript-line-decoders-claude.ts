@@ -292,7 +292,7 @@ export function mayBeClaudeConversationRecord(line: string): boolean {
   return mayBeClaudeConversationEntry(record)
 }
 
-function mayBeClaudeConversationEntry(record: unknown): boolean {
+export function mayBeClaudeConversationEntry(record: unknown): boolean {
   if (!record || typeof record !== 'object' || Array.isArray(record)) {
     return true
   }

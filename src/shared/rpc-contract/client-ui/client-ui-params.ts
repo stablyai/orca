@@ -1,7 +1,8 @@
 import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { StatusBarItems } from './client-ui-status-bar-params'
+import { ClientUiStatusBarFields } from './client-ui-status-bar-params'
+import { BotItemActivityMarksParam, BotSidebarViewParam } from './client-ui-bot-params'
 import { isFeatureTipSeenId } from '../../feature-education/feature-tips'
 import {
   WORKTREE_CARD_PROPERTIES,
@@ -150,14 +151,10 @@ export const UiUpdateFields = lazyZodSchema(() =>
       agentsHideAutomationGeneratedWorkspaces: z.boolean().optional(),
       agentsHideCliCreatedWorkspaces: z.boolean().optional(),
       hideBotCreatedWorkspaces: z.boolean().optional(),
-      botSidebarView: z
-        .object({
-          sortBy: z.enum(['manual', 'smart', 'recent', 'name']),
-          hidePausedBots: z.boolean(),
-          hideSleepingWorkers: z.boolean()
-        })
-        .optional(),
+      botSidebarView: BotSidebarViewParam.optional(),
       botChatFolds: z.record(z.string(), z.enum(['open', 'folded'])).optional(),
+      botItemActivityMarks: BotItemActivityMarksParam.optional(),
+      activityMarkSeeds: StringArray.optional(),
       agentsShowChildAgents: z.boolean().optional(),
       agentsCompactMode: z.boolean().optional(),
       agentsShowSearch: z.boolean().optional(),
@@ -201,39 +198,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       _workspaceStatusesReorderedDefaultRepaired: z.boolean().optional(),
       _workspaceStatusesDefaultWorkflowMigrated: z.boolean().optional(),
       _workspaceStatusesDefaultVisualsMigrated: z.boolean().optional(),
-      statusBarItems: StatusBarItems.optional(),
-      _portsStatusBarDefaultAdded: z.boolean().optional(),
-      _kimiStatusBarDefaultAdded: z.boolean().optional(),
-      _minimaxStatusBarDefaultAdded: z.boolean().optional(),
-      // Retired with Antigravity usage; older clients still send it.
-      _antigravityStatusBarDefaultAdded: z.boolean().optional(),
-      _grokStatusBarDefaultAdded: z.boolean().optional(),
-      _cursorStatusBarDefaultAdded: z.boolean().optional(),
-      _zcodeStatusBarDefaultAdded: z.boolean().optional(),
-      _museStatusBarDefaultAdded: z.boolean().optional(),
-      _gitBlameStatusBarDefaultAdded: z.boolean().optional(),
-      statusBarVisible: z.boolean().optional(),
-      usagePercentageDisplay: z.enum(['used', 'remaining']).optional(),
-      statusBarUsageMode: z.enum(['verbose', 'compact']).optional(),
-      statusBarUsageFormat: z
-        .object({
-          template: z.string(),
-          byProvider: z
-            .object({
-              claude: z.string().optional(),
-              codex: z.string().optional(),
-              'opencode-go': z.string().optional(),
-              kimi: z.string().optional(),
-              minimax: z.string().optional(),
-              grok: z.string().optional(),
-              antigravity: z.string().optional(),
-              cursor: z.string().optional(),
-              zcode: z.string().optional(),
-              muse: z.string().optional()
-            })
-            .optional()
-        })
-        .optional(),
+      ...ClientUiStatusBarFields,
       dismissedUpdateVersion: NullableString.optional(),
       dismissedUnexpectedSignoutVersion: NullableString.optional(),
       lastUpdateCheckAt: z.number().finite().nullable().optional(),

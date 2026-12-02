@@ -865,6 +865,99 @@ mod unix_tests {
         assert!(d3.0.wait().unwrap().success());
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn export_sessions_with_retire_retires_atomically_without_a_separate_shutdown() {
+        let dir = unique_temp_dir("retire");
+        let spawn_daemon = |tag: &str| {
+            let sock = dir.join(format!("{tag}.sock"));
+            let tok_path = dir.join(format!("{tag}.tok"));
+            let child = GuardChild(
+                Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+                    .args([
+                        "--socket",
+                        sock.to_str().unwrap(),
+                        "--token",
+                        tok_path.to_str().unwrap(),
+                    ])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .expect("spawn daemon"),
+            );
+            let token = wait_for_file(&tok_path, Duration::from_secs(5));
+            (child, sock, token)
+        };
+        let (mut d1, sock1, tok1) = spawn_daemon("d1");
+        let (d2, sock2, tok2) = spawn_daemon("d2");
+
+        let mut c1 = UnixStream::connect(&sock1).unwrap();
+        c1.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut r1 = BufReader::new(c1.try_clone().unwrap());
+        send_json(
+            &mut c1,
+            &json!({ "type": "hello", "version": 67, "token": tok1, "clientId": "m1", "role": "control" }),
+        );
+        assert_eq!(read_json_line(&mut r1)["ok"], true);
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "c0",
+                "type": "createOrAttach",
+                "payload": { "sessionId": "live-0", "cols": 80, "rows": 24, "shellOverride": "/bin/sh", "cwd": dir.to_str().unwrap() }
+            }),
+        );
+        let created = read_json_line(&mut r1);
+        assert_eq!(created["ok"], true);
+        let pid = created["payload"]["pid"].as_u64().unwrap();
+
+        // One round-trip exports every PTY and retires the incumbent under the same spawn gate:
+        // no separate shutdownIfIdle, so nothing can be admitted and lost in between.
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "exp",
+                "type": "exportSessions",
+                "payload": { "targetSocketPath": sock2.to_str().unwrap(), "targetToken": tok2, "retire": true }
+            }),
+        );
+        let exp = read_json_line(&mut r1);
+        assert_eq!(exp["ok"], true, "export failed: {exp}");
+        assert_eq!(exp["payload"]["exported"], 1);
+        assert_eq!(exp["payload"]["retiring"], true, "retire must commit with the export: {exp}");
+        drop(c1);
+        drop(r1);
+        assert!(d1.0.wait().unwrap().success(), "incumbent must exit after retiring export");
+
+        let mut c2 = UnixStream::connect(&sock2).unwrap();
+        c2.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut r2 = BufReader::new(c2.try_clone().unwrap());
+        send_json(
+            &mut c2,
+            &json!({ "type": "hello", "version": 67, "token": tok2, "clientId": "m2", "role": "control" }),
+        );
+        assert_eq!(read_json_line(&mut r2)["ok"], true);
+        send_json(
+            &mut c2,
+            &json!({ "id": "att", "type": "createOrAttach", "payload": { "sessionId": "live-0", "cols": 80, "rows": 24, "attachOnly": true } }),
+        );
+        let att = read_json_line(&mut r2);
+        assert_eq!(att["ok"], true);
+        assert_eq!(att["payload"]["isNew"], false);
+        assert_eq!(att["payload"]["pid"].as_u64().unwrap(), pid);
+
+        send_json(
+            &mut c2,
+            &json!({ "id": "sd", "type": "shutdown", "payload": { "killSessions": true } }),
+        );
+        assert_eq!(read_json_line(&mut r2)["ok"], true);
+        drop(c2);
+        drop(r2);
+        let mut d2 = d2;
+        assert!(d2.0.wait().unwrap().success());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(windows)]

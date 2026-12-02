@@ -33,6 +33,8 @@ export type NativeChatLiveSession = NativeChatSession & {
   olderPages?: number
   /** Reset paging failures when source/snapshot replacement starts a new generation. */
   olderHistoryGeneration: number
+  /** Set while an older page shows in place of the live tail: goes back to the tail. */
+  returnToLive?: () => void
   /** Changes when the owning terminal transcript is rebound or replaced. */
   transcriptIdentity?: string
   /** Names the conversation a rewind or /clear replaced, so its kept view state never carries over. */

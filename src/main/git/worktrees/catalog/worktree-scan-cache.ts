@@ -156,6 +156,16 @@ export async function listWorktreeGraph(
   }
 }
 
+/** Coalesce strict visible graph reads without per-worktree sparse-checkout probes. */
+export async function listVisibleWorktreeGraphSharedStrict(
+  repoPath: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<GitWorktreeInfo[]> {
+  const worktrees = await readSharedRawWorktreeGraph(repoPath, options)
+  throwIfSignalAborted(options.signal)
+  return filterVisibleWorktrees(worktrees, options)
+}
+
 /** Coalesce strict reads separately so Git failures still reject. */
 export async function listWorktreesSharedStrict(
   repoPath: string,
