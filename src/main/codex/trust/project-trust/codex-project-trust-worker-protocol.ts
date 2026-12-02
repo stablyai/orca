@@ -4,6 +4,10 @@ import type {
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookStatusTarget } from '../../hooks/reconciliation/codex-hook-status'
 import type {
+  CodexHookRemovalRequest,
+  CodexHookRemovalResult
+} from '../../hooks/installation/codex-hook-removal-worker'
+import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -20,6 +24,7 @@ export type CodexProjectTrustWorkerRequest =
   | { id: number; kind: 'removeOwned'; configPath: string; projectPath: string; ledgerPath: string }
   | { id: number; kind: 'removeAntigravityOwned'; workspacePath: string; ledgerPath: string }
   | ({ id: number; kind: 'hookPass' } & CodexHookPassWorkerRequest)
+  | { id: number; kind: 'hookRemoval'; removal: CodexHookRemovalRequest }
   | { id: number; kind: 'hookStatus'; target: CodexHookStatusTarget }
   | { id: number; kind: 'agentHookStatuses'; agents: AgentHookTarget[] }
 
@@ -31,6 +36,7 @@ export type CodexProjectTrustWorkerResponse =
       ok: true
       configFiles?: string[]
       hookPass?: CodexHookPassWorkerResult
+      hookRemoval?: CodexHookRemovalResult
       hookStatus?: AgentHookInstallStatus
       hookStatuses?: AgentHookInstallStatus[]
     }

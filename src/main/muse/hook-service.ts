@@ -280,7 +280,7 @@ export class MuseHookService {
     }
   }
 
-  remove(): AgentHookInstallStatus {
+  async remove(): Promise<AgentHookInstallStatus> {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
     const { config, raw, failureKind } = readMuseSettingsSource(configPath)
@@ -302,7 +302,7 @@ export class MuseHookService {
         writeHooksJson(configPath, config, { serialized: nextText })
       }
     }
-    removeGeneratedHookFile(
+    await removeGeneratedHookFile(
       managedHooksPath,
       buildMuseManagedHooksFile(getMuseManagedCommand(getMuseManagedScriptPath()))
     )

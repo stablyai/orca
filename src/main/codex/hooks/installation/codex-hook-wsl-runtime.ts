@@ -34,12 +34,6 @@ import type {
   WslCanonicalPathSettlement
 } from './codex-wsl-hook-install-plan'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { realpathSync } from 'node:fs'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { wslRuntimeHomePathsEqual } from '../../configuration/homes/managed-wsl-codex-home-registry'
-import { sweepRealHomeCodexHook } from '../reconciliation/codex-real-home-hook-sweep'
-import { isRegularCodexHookFileOrAbsent } from './codex-saved-account-hook-removal'
-import { withOrcaHookPathOwnership } from '../../../agent-hooks/installation/commands/managed-hook-command-ownership'
 
 /** True when touching the distro's `\\wsl.localhost` files now would start it (E9); a user act passes. */
 export async function isWslHookDistroBlocked(distro: string): Promise<boolean> {
@@ -228,45 +222,6 @@ export function refreshWslRuntimeUserHooks(
     managedHooksPresent: false,
     detail: null
   }
-}
-
-export async function removeWslRuntimeCodexHooks(
-  plan: CodexWslRuntimeHookInstallPlan,
-  requireRunning: () => Promise<void>
-): Promise<void> {
-  await runExclusivelyForCodexTrustConfig(plan.tomlPath, async () => {
-    await requireRunning()
-    const homePath = pathWin32.dirname(plan.tomlPath)
-    let resolved: string
-    try {
-      resolved = realpathSync(homePath)
-    } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        return
-      }
-      throw error
-    }
-    if (
-      !wslRuntimeHomePathsEqual(resolved, homePath) ||
-      !isRegularCodexHookFileOrAbsent(plan.configPath) ||
-      !isRegularCodexHookFileOrAbsent(plan.tomlPath)
-    ) {
-      throw new Error('The Codex home or its hook configuration is redirected.')
-    }
-    const result = withOrcaHookPathOwnership(() =>
-      sweepRealHomeCodexHook({
-        homePath,
-        hooksJsonPath: plan.configPath,
-        tomlPath: plan.tomlPath,
-        keySourcePaths: [plan.trustConfigPath]
-      })
-    )
-    if (result === 'unavailable') {
-      throw new Error('Could not read Codex hooks.json.')
-    }
-    removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
-    removeWslRuntimeManagedHookTrustEntries(plan)
-  })
 }
 
 // Transport failures preserve trust; confirmed absence revokes only without a successful install.

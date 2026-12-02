@@ -14,7 +14,7 @@ import {
 import { claudeHookService } from '../../main/claude/hook-service'
 import { openClaudeHookService } from '../../main/openclaude/hook-service'
 import { kiroHookService } from '../../main/kiro/hook-service'
-import { hermesHookService } from '../../main/hermes/hook-service'
+import { removeGuestHermesHooks } from './hermes-hook-removal'
 import { getDshManagedHooksPath } from '../../main/dsh/hook-settings'
 import { getMuseManagedHooksPath } from '../../main/muse/hook-settings'
 import { withOrcaHookPathOwnership } from '../../main/agent-hooks/installation/commands/managed-hook-command-ownership'
@@ -49,7 +49,7 @@ export async function removeWslGuestAgentHooks(
   const scopedRemovers = new Map<AgentHookTarget, ManagedAgentHookRemover[1]>([
     ['claude', () => claudeHookService.removeGuestHooks(home, canModify)],
     ['openclaude', () => openClaudeHookService.removeGuestHooks(home, canModify)],
-    ['hermes', () => hermesHookService.removeGuestHooks(canModify)]
+    ['hermes', () => removeGuestHermesHooks(canModify)]
   ])
   const readers = new Map(NON_CODEX_MANAGED_HOOK_STATUS_READERS)
   const failed: AgentHookTarget[] = []

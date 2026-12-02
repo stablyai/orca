@@ -210,7 +210,7 @@
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
 1 src/main/devin/hook-config-json.ts
 3 src/main/dsh/dsh-hook-packages.ts
-3 src/main/dsh/hook-service.ts
+2 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
 7 src/main/emulator/android/scrcpy-server-download.ts
 1 src/main/emulator/emulator-probe.ts
@@ -233,7 +233,6 @@
 1 src/main/google/google-pdf-text-client.ts
 3 src/main/google/google-setup-runs.ts
 2 src/main/google/google-trigger-state.ts
-3 src/main/grok/grok-hook-backup-cleanup.ts
 3 src/main/grok/grok-hook-owners.ts
 4 src/main/grok/grok-hook-symlink-cleanup-marker.ts
 4 src/main/grok/hook-service.ts
@@ -261,7 +260,7 @@
 7 src/main/jcode/hook-service.ts
 7 src/main/keybindings/keybinding-file-parser.ts
 1 src/main/keybindings/keybinding-file.ts
-13 src/main/kimi/hook-service.ts
+2 src/main/kimi/hook-service.ts
 3 src/main/kiro/hook-service.ts
 1 src/main/kiro/standalone-hooks.ts
 3 src/main/lib/hidden-probe-cwd.ts
@@ -275,7 +274,7 @@
 2 src/main/managed-server/install/remote-versioned-install.ts
 13 src/main/mimo/hook-service.ts
 1 src/main/muse/hook-config-json.ts
-4 src/main/muse/hook-service.ts
+2 src/main/muse/hook-service.ts
 2 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 1 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 2 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-spawn.ts

@@ -1,13 +1,44 @@
 import { randomUUID } from 'node:crypto'
 import { chmodSync, lstatSync, type Stats } from 'node:fs'
+import { chmod, lstat, rm } from 'node:fs/promises'
 import {
   copyFileWithWindowsRetry,
+  copyFileWithWindowsRetryAsync,
   removeFileWithWindowsRetry,
-  renameFileWithWindowsRetry
+  renameFileWithWindowsRetry,
+  renameFileWithWindowsRetryAsync
 } from '../../shared/file-write/windows-retry-file-operations'
 
 export function writeRollingFileBackup(sourcePath: string, backupPath: string): void {
   stageRollingFileBackup(sourcePath, backupPath).commit()
+}
+
+export async function writeRollingFileBackupAsync(
+  sourcePath: string,
+  backupPath: string
+): Promise<void> {
+  const existing = await lstat(backupPath).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null
+    }
+    throw error
+  })
+  if (existing?.isSymbolicLink()) {
+    throw new Error(`Refusing to overwrite symlinked backup: ${backupPath}`)
+  }
+  const temporary = `${backupPath}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    await copyFileWithWindowsRetryAsync(sourcePath, temporary)
+    if (process.platform === 'win32') {
+      await chmod(temporary, 0o666)
+      if (isReplaceableReadOnlyBackup(existing)) {
+        await chmod(backupPath, 0o666)
+      }
+    }
+    await renameFileWithWindowsRetryAsync(temporary, backupPath)
+  } finally {
+    await rm(temporary, { force: true })
+  }
 }
 
 export type StagedRollingFileBackup = {

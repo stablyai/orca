@@ -1,14 +1,5 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
 import { getHermesHome } from './hermes-default-home'
@@ -33,19 +24,19 @@ export function getPluginDir(home = getHermesHome()): string {
 /** Named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the plugin, plus the
  *  `active` one while it carries no copy of its own. */
 export function listManagedProfileHomes(active: string | null): string[] {
-  return listHermesProfileHomes().filter((home) => {
-    const files = getPluginFilesState(getPluginDir(home))
-    return files.managed || (home === active && !files.present)
-  })
-}
-
-export function listHermesProfileHomes(): string[] {
   const profilesDir = join(getHermesHome(), 'profiles')
+  let names: string[]
   try {
-    return readdirSync(profilesDir).map((name) => join(profilesDir, name))
+    names = readdirSync(profilesDir)
   } catch {
     return []
   }
+  return names
+    .map((name) => join(profilesDir, name))
+    .filter((home) => {
+      const files = getPluginFilesState(getPluginDir(home))
+      return files.managed || (home === active && !files.present)
+    })
 }
 
 /** The named profile Hermes runs from the root (`hermes profile use`); it may not exist. */
@@ -65,22 +56,6 @@ function getManifestPath(pluginDir: string): string {
 
 function getInitPath(pluginDir: string): string {
   return join(pluginDir, '__init__.py')
-}
-
-export function listOwnedHermesPluginFiles(pluginDir: string): string[] {
-  return [getManifestPath(pluginDir), getInitPath(pluginDir)].filter((filePath) => {
-    try {
-      return (
-        lstatSync(filePath).isFile() &&
-        readFileSync(filePath, 'utf8').includes(HERMES_PLUGIN_MARKER)
-      )
-    } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        return false
-      }
-      throw error
-    }
-  })
 }
 
 type ConfigFileReadResult =

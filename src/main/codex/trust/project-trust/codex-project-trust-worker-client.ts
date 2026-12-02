@@ -9,6 +9,10 @@ import type {
   CodexHookPassWorkerResult
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
+import type {
+  CodexHookRemovalRequest,
+  CodexHookRemovalResult
+} from '../../hooks/installation/codex-hook-removal-worker'
 import { prepareCodexHookStatus } from '../../hooks/reconciliation/codex-hook-status'
 import type {
   AgentHookInstallStatus,
@@ -83,6 +87,17 @@ export type CodexHookPassOutcome = {
   effects?: CodexHookPassEffects
   effectsError?: Error
   observation?: { matches: boolean; files: ObservedFileContent[] }
+}
+
+/** Call a file mutation with its main-thread trust config lane held. */
+export async function runCodexHookRemovalOnTrustWorker(
+  removal: CodexHookRemovalRequest
+): Promise<CodexHookRemovalResult> {
+  const response = await request((id) => ({ id, kind: 'hookRemoval', removal }))
+  if (!response.hookRemoval) {
+    throw new Error('Codex project trust worker returned no removal result')
+  }
+  return response.hookRemoval
 }
 
 /**

@@ -36,6 +36,11 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
 vi.mock('../wsl-relay/wsl-guest-hook-removal', () => ({
   removeRunningWslGuestHooks: async () => new Set()
 }))
+vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-spawn', async () => ({
+  spawnCodexProjectTrustWorker: (
+    await import('../../codex/trust/project-trust/codex-project-trust-worker.test-fixture')
+  ).codexProjectTrustTestWorker.factory
+}))
 
 function putFile(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true })

@@ -4,6 +4,7 @@ import {
   toTransportedError
 } from '../../hooks/installation/codex-hook-pass-worker'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
+import { runCodexHookRemoval } from '../../hooks/installation/codex-hook-removal-worker'
 import {
   grantCodexProjectTrust,
   listCodexProjectTrustOwnedConfigs,
@@ -25,6 +26,11 @@ export function handleCodexProjectTrustRequest(
       case 'hookPass':
         return runCodexHookPassRequest(request).then(
           (hookPass) => ({ id: request.id, ok: true, hookPass }),
+          (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
+        )
+      case 'hookRemoval':
+        return runCodexHookRemoval(request.removal).then(
+          (hookRemoval) => ({ id: request.id, ok: true, hookRemoval }),
           (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
         )
       case 'grant':

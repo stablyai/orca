@@ -25,9 +25,7 @@ import {
   getConfigPath,
   getPluginDir,
   getPluginFilesState,
-  listHermesProfileHomes,
   listManagedProfileHomes,
-  listOwnedHermesPluginFiles,
   readConfigFile,
   writeConfigFile,
   writePluginFiles
@@ -221,45 +219,6 @@ export class HermesHookService {
       afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
     })
     return this.getStatus()
-  }
-
-  removeGuestHooks(canModify: (path: string) => boolean): AgentHookInstallStatus {
-    const failures: string[] = []
-    for (const home of [getHermesHome(), ...listHermesProfileHomes()]) {
-      const configPath = getConfigPath(home)
-      const pluginDir = getPluginDir(home)
-      try {
-        const owned = listOwnedHermesPluginFiles(pluginDir)
-        if (!owned.length) {
-          continue
-        }
-        if (!canModify(configPath) || !canModify(pluginDir)) {
-          throw new Error('Hermes hooks are redirected outside the guest home.')
-        }
-        const parsed = readConfigFile(configPath)
-        const next = parsed.ok ? removeOrcaStatusContent(parsed.content).content : null
-        if (next === null) {
-          throw new Error('Could not update Hermes config.yaml.')
-        }
-        if (parsed.ok && next !== parsed.content) {
-          writeConfigFile(configPath, next)
-        }
-        for (const filePath of owned) {
-          rmSync(filePath, { force: true })
-        }
-      } catch {
-        failures.push(configPath)
-      }
-    }
-    return failures.length
-      ? {
-          agent: 'hermes',
-          state: 'error',
-          configPath: failures[0],
-          managedHooksPresent: true,
-          detail: 'Could not remove hooks from every Hermes profile.'
-        }
-      : this.getStatus()
   }
 }
 

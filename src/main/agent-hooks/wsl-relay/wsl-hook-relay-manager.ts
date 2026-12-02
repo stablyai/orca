@@ -95,7 +95,8 @@ export class WslHookRelayManager {
     return kind === 'pi' ? (state?.piAgentDir ?? null) : (state?.ompStatusExtension ?? null)
   }
   async waitForGuestHookInstalls(): Promise<void> {
-    await Promise.allSettled(Array.from(this.states.values(), (state) => state.installation))
+    const installs = Array.from(this.states.values()).flatMap((state) => state.installation ?? [])
+    await Promise.allSettled(installs)
   }
   /** Nonpermanent disposal allows relays to restart when hooks are re-enabled. */
   disposeAll({ permanent = true }: { permanent?: boolean } = {}): void {

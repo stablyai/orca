@@ -40,7 +40,7 @@ describe('Kimi hook install beside an inline hooks array', () => {
 
   it('writes nothing, locally or remotely', async () => {
     writeFileSync(configPath, inline)
-    expect(kimiHookService.install().state).toBe('error')
+    expect((await kimiHookService.install()).state).toBe('error')
     expect((await kimiHookService.installRemote(localDiskSftp(), home)).state).toBe('error')
     expect(readFileSync(configPath, 'utf-8')).toBe(inline)
     expect(existsSync(join(home, '.orca'))).toBe(false)
@@ -49,7 +49,7 @@ describe('Kimi hook install beside an inline hooks array', () => {
   it('drops the block an older install appended, locally and remotely', async () => {
     const broken = `${inline}\n${buildManagedKimiHooksBlock(command)}\n`
     writeFileSync(configPath, broken)
-    expect(kimiHookService.install().state).toBe('error')
+    expect((await kimiHookService.install()).state).toBe('error')
     expect(readFileSync(configPath, 'utf-8')).toBe(inline)
     writeFileSync(configPath, broken)
     expect((await kimiHookService.installRemote(localDiskSftp(), home)).state).toBe('error')

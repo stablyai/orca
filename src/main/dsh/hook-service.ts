@@ -228,7 +228,7 @@ export class DshHookService {
     }
   }
 
-  remove(): AgentHookInstallStatus {
+  async remove(): Promise<AgentHookInstallStatus> {
     const configPath = getDshConfigPath()
     const patchText = readTextOrAbsent(configPath)
     if (patchText === null) {
@@ -238,7 +238,7 @@ export class DshHookService {
     if (changed) {
       writePatchText(configPath, nextText)
     }
-    removeGeneratedHookFile(
+    await removeGeneratedHookFile(
       getDshManagedHooksPath(),
       buildDshManagedHooksFile(getDshManagedCommand(getDshManagedScriptPath()))
     )

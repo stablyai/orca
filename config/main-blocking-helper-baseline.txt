@@ -530,9 +530,8 @@
 2 src/main/google/google-setup-runs.ts
 1 src/main/google/google-trigger-state.ts
 1 src/main/grok-accounts/status.ts
-1 src/main/grok/grok-hook-backup-cleanup.ts
 1 src/main/grok/grok-text-task.ts
-17 src/main/grok/hook-service.ts
+16 src/main/grok/hook-service.ts
 1 src/main/hang-watchdog/hang-detection-marker.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog.ts
 5 src/main/hang-watchdog/previous-hang-detection.ts
@@ -687,7 +686,7 @@
 1 src/main/jsonl-rpc/agent-connection.ts
 10 src/main/keybindings/keybinding-file.ts
 4 src/main/keybindings/keybinding-service.ts
-6 src/main/kimi/hook-service.ts
+4 src/main/kimi/hook-service.ts
 8 src/main/kiro/hook-service.ts
 5 src/main/kiro/standalone-hooks.ts
 17 src/main/linear/accounts/linear-account-client.ts

@@ -5,7 +5,8 @@ import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed
 import { parseWslUncPath, toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { WSL_AGENT_HOOK_REMOVAL_HELPER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import { CodexManagedHomePath } from '../../codex-accounts/managed-homes/codex-managed-home-path'
-import { removeWslRuntimeCodexHooks } from '../../codex/hooks/installation/codex-hook-wsl-runtime'
+import { runCodexHookRemovalOnTrustWorker } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
+import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { createCodexWslRuntimeHookInstallPlan } from '../../codex/hooks/installation/codex-wsl-hook-install-plan'
 import { readConfirmedRunningWslDistros } from '../../wsl/discovery/wsl-background-distro-gate'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
@@ -55,7 +56,9 @@ async function removeCodexHooksInDistro(
         (_distro, linuxPath) => linuxPath
       )
       if (plan) {
-        await removeWslRuntimeCodexHooks(plan, requireRunning)
+        await runExclusivelyForCodexTrustConfig(plan.tomlPath, () =>
+          runCodexHookRemovalOnTrustWorker({ mode: 'removeWslHome', plan })
+        )
       }
     } catch (error) {
       failures.push(error)
