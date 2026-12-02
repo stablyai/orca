@@ -15,6 +15,7 @@ import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-com
 
 import { closeHistory } from '@tiptap/pm/history'
 import { Slice } from '@tiptap/pm/model'
+import type { EditorView } from '@tiptap/pm/view'
 import { TextSelection } from '@tiptap/pm/state'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from 'zustand/shallow'
@@ -56,6 +57,16 @@ import { useAppStore } from '@/store'
 
 const NO_IMAGES: readonly string[] = []
 const NOT_COMPOSING = (): boolean => false
+
+function insertPromptText(view: EditorView, text: string): void {
+  const { doc, selection, schema, tr } = view.state
+  const current = promptText(doc)
+  const from = promptTextOffset(doc, selection.from)
+  const to = promptTextOffset(doc, selection.to)
+  const result = current.slice(0, from) + text + current.slice(to)
+  const content = schema.nodeFromJSON(promptTextContent(result, from, from + text.length))
+  view.dispatch(tr.replaceSelection(new Slice(content.content, 1, 1)))
+}
 
 // `initialValue` only seeds the editor at mount; keep the other props referentially stable or this memo stops helping.
 export const NativeChatPromptEditor = memo(
@@ -132,11 +143,7 @@ function NativePromptEditor({
         if (text == null) {
           return false
         }
-        const content = editor?.schema.nodeFromJSON(promptTextContent(toLfPastedText(text)))
-        if (!content) {
-          return false
-        }
-        view.dispatch(view.state.tr.replaceSelection(new Slice(content.content, 1, 1)))
+        insertPromptText(view, toLfPastedText(text))
         return true
       },
       clipboardTextSerializer: (slice) =>
@@ -248,12 +255,7 @@ function NativePromptEditor({
             trackTextPosition: (offset, changed) =>
               textPositions.track(editor.state.doc, offset, changed),
             insertAgentReferences: (references) => insertAgentReferences(editor, references),
-            insertText: (text) => {
-              const content = editor.schema.nodeFromJSON(promptTextContent(text))
-              editor.view.dispatch(
-                editor.state.tr.replaceSelection(new Slice(content.content, 1, 1))
-              )
-            },
+            insertText: (text) => insertPromptText(editor.view, text),
             get value() {
               return promptText(editor.state.doc)
             },
@@ -271,7 +273,9 @@ function NativePromptEditor({
               adopted.current = readNativeChatDraftSnapshot(scopeKey, value)
               const stored = adopted.current?.document
               if (stored || !value) {
-                editor.commands.setContent(openingPromptContent(stored, ''), { emitUpdate: false })
+                editor.commands.setContent(openingPromptContent(stored, value), {
+                  emitUpdate: false
+                })
                 syncSideChatPill(editor, sideChatEnabled(editor))
                 applyPosition(previousRange)
                 return
@@ -294,7 +298,7 @@ function NativePromptEditor({
               start = promptTextOffset(doc, from)
               end = old.length - promptTextOffset(doc, to)
               const content = editor.schema.nodeFromJSON(
-                promptTextContent(value.slice(start, value.length - end))
+                promptTextContent(value, start, value.length - end)
               )
               editor.commands.command(({ tr }) => {
                 tr.replaceRange(from, to, new Slice(content.content, 1, 1))

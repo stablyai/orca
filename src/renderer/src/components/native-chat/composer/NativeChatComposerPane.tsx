@@ -13,6 +13,7 @@ import { useNativeChatComposerMentions } from '../native-chat-composer-room'
 import { useNativeChatRoomSend } from '../native-chat-room-send'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
 import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
+import { useNativeChatComposerRepo } from './controls/use-native-chat-composer-workspace'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
@@ -115,10 +116,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       disabled ||
       (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
 
+    const workspace = { terminalTabId, structuredTransport }
+    const editor = { textareaRef, setDraft, setCaret, setActiveSuggestion }
     const { picker, orcaCommands, sideChat } = useNativeChatComposerCommandPicker({
       mode: editSession ? 'edit' : launchPrompt || pending ? 'launch' : undefined,
       agent,
-      terminalTabId,
+      ...workspace,
       draftScopeKey: paneKey,
       draft,
       caret,
@@ -126,8 +129,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       disabled,
       isComposing: imeEnterGesture.isComposing,
       room,
-      structuredTransport,
-      editor: { textareaRef, setDraft, setCaret, setActiveSuggestion },
+      editor,
       setNotice
     })
     const { classifySend, clearSkillOrigin, completeItem, dismiss, handleDraftOrCaretChange } =
@@ -165,8 +167,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       paneKey,
       draftScopeKey,
       targetPtyId,
-      structuredTransport,
-      terminalTabId,
+      ...workspace,
       structuredWorktreeId: structuredTransport?.worktreeId,
       structuredSession: structuredTransport,
       disabled,
@@ -175,17 +176,14 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     })
 
-    const localHandle = useRef<C.NativeChatComposerHandle>(null)
+    const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
       attachmentScopeKey: draftScopeKey,
-      textareaRef,
+      ...editor,
       isComposing: imeEnterGesture.isComposing,
       caret,
-      setDraft,
-      setCaret,
-      setActiveSuggestion,
       targetKey: JSON.stringify([
         paneKey,
         targetPtyId,
@@ -220,11 +218,10 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     }
     const sessionOptions = useNativeChatComposerSessionOptions({
       ...ptyCommandTarget,
-      terminalTabId,
+      ...workspace,
       targetPtyId,
       onSwitchToTerminal,
-      paneKey,
-      structuredTransport
+      paneKey
     })
     const contextUsageSummary = useNativeChatContextUsageSummary(structuredTransport)
 
@@ -361,9 +358,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = { terminalTabId, structuredTransport, isWorking }
-    const workspaceFooter =
-      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
+    const repo = useNativeChatComposerRepo(terminalTabId, structuredTransport)
     return (
       <div ref={root} data-native-chat-composer-scope={draftScopeKey}>
         <NativeChatComposerRoomProvider mentions={mentions}>
@@ -413,7 +408,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             agent={agent}
             launchPrompt={launchPrompt}
-            workspaceFooter={workspaceFooter}
+            workspaceFooter={
+              editSession || launchPrompt ? undefined : (
+                <NativeChatComposerDetails {...workspace} isWorking={isWorking} />
+              )
+            }
+            referencePicker={{ caret, recalled: recall.active, repo }}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

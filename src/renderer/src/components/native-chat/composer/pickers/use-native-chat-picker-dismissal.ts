@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
 
-function isMentionTriggerAt(value: string, at: number): boolean {
-  return value[at] === '@' && (at === 0 || /\s/.test(value[at - 1]))
+function isMentionTriggerAt(value: string, at: number, marker = '@'): boolean {
+  return value[at] === marker && (at === 0 || /\s/.test(value[at - 1]))
 }
 
 export function useNativeChatPickerDismissal(
@@ -29,13 +29,13 @@ export function useNativeChatPickerDismissal(
       clear()
       setDismissed({ context, triggerKey })
       const input = inputRef.current
-      if (input && triggerKey.startsWith('@:')) {
+      if (input && /^[@#]:/.test(triggerKey)) {
         release.current =
           input.trackTextPosition?.(Number(triggerKey.slice(2)), (at) => {
-            if (at === null || !isMentionTriggerAt(input.value, at)) {
+            if (at === null || !isMentionTriggerAt(input.value, at, triggerKey[0])) {
               clear()
             } else {
-              setDismissed({ context, triggerKey: `@:${at}` })
+              setDismissed({ context, triggerKey: `${triggerKey[0]}:${at}` })
             }
           }) ?? null
       }

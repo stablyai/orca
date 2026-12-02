@@ -1,3 +1,8 @@
+import {
+  GITHUB_REFERENCE_NODE,
+  githubReferencesByOffset,
+  splitGitHubReferenceTokens
+} from '../../../../../../shared/native-chat/input/composer/native-chat-github-reference'
 import type { JSONContent } from '@tiptap/react'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentReferenceToken } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -62,22 +67,39 @@ function botMentionContent(text: string): JSONContent[] {
 }
 
 /** Upgrade only paragraph text in an adopted draft; existing atoms and unknown blocks stay intact. */
-export function restorePromptBotMentions(document: JSONContent): JSONContent {
-  if (document.type !== 'doc' || !Array.isArray(document.content)) {
+function restorePromptReferences(document: JSONContent, text: string, offset = 0): JSONContent {
+  if (!text.includes('[') || document.type !== 'doc' || !Array.isArray(document.content)) {
     return document
   }
   let changed = false
-  const content = document.content.map((block) => {
-    if (block?.type !== 'paragraph' || !Array.isArray(block.content)) {
+  const references = githubReferencesByOffset(text)
+  const content = document.content.map((block, index) => {
+    if (index > 0) {
+      offset++
+    }
+    if (!Array.isArray(block?.content)) {
       return block
     }
     let upgraded = false
     const content = block.content.flatMap((node) => {
-      if (node?.type !== 'text' || typeof node.text !== 'string' || !node.text) {
+      const start = offset
+      offset += promptLeafString(node.type, node.attrs, node.text).length
+      if (
+        block.type !== 'paragraph' ||
+        node?.type !== 'text' ||
+        typeof node.text !== 'string' ||
+        !node.text
+      ) {
         return [node]
       }
-      const parts = botMentionContent(node.text)
-      if (!parts.some((part) => part.type === BOT_MENTION_NODE)) {
+      const parts = splitGitHubReferenceTokens(node.text, references, start).flatMap((part) =>
+        typeof part === 'string'
+          ? botMentionContent(part)
+          : [{ type: GITHUB_REFERENCE_NODE, attrs: part }]
+      )
+      if (
+        !parts.some((part) => part.type === BOT_MENTION_NODE || part.type === GITHUB_REFERENCE_NODE)
+      ) {
         return [node]
       }
       upgraded = true
@@ -91,34 +113,38 @@ export function restorePromptBotMentions(document: JSONContent): JSONContent {
   return changed ? { ...document, content } : document
 }
 
-/** All text-to-document paths must reconstruct image chips, bot mentions and pending-paste pills. */
-/** The editor's opening content: an adopted draft's document with bot pills restored, else its text. */
+/** Rebuild pills in adopted text while preserving the draft's existing picked nodes. */
 export function openingPromptContent(document: JSONContent | undefined, text: string): JSONContent {
   return document
-    ? restorePromptBotMentions(promptParagraphLines(document))
+    ? restorePromptReferences(promptParagraphLines(document), text)
     : promptTextContent(text)
 }
 
-export function promptTextContent(text: string): JSONContent {
-  return {
-    type: 'doc',
-    content: text.split('\n').map((line) => ({
+function promptInlineContent(text: string): JSONContent[] {
+  return splitImageReferences(text).flatMap((part) =>
+    typeof part === 'string'
+      ? part
+          .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
+          .flatMap((piece, index): JSONContent[] =>
+            piece === ''
+              ? []
+              : index % 2 === 1
+                ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
+                : [{ type: 'text', text: piece }]
+          )
+      : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
+  )
+}
+
+export function promptTextContent(source: string, from = 0, to = source.length): JSONContent {
+  const content = source
+    .slice(from, to)
+    .split('\n')
+    .map((line) => ({
       type: 'paragraph',
-      content: splitImageReferences(line).flatMap((part) =>
-        typeof part === 'string'
-          ? part
-              .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
-              .flatMap((piece, index): JSONContent[] =>
-                piece === ''
-                  ? []
-                  : index % 2 === 1
-                    ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
-                    : botMentionContent(piece)
-              )
-          : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
-      )
+      content: promptInlineContent(line)
     }))
-  }
+  return restorePromptReferences({ type: 'doc', content }, source, from)
 }
 
 /** Drafts saved before Shift+Enter split paragraphs hold hard breaks; initial editor content skips the hard-break plugin, which only sees transactions. */
@@ -244,7 +270,7 @@ export function appendPromptDocumentText(
       }
     }
     if (content.length > 0 && block) {
-      const [first, ...rest] = promptTextContent(after.slice(kept.length)).content ?? []
+      const [first, ...rest] = promptTextContent(after, kept.length).content ?? []
       return {
         ...document,
         content: [

@@ -1,3 +1,4 @@
+import { NativeChatGitHubReference } from './NativeChatGitHubReferencePill'
 import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { NativeChatFileReferencePill } from './NativeChatFileReferencePill'
 import { NativeChatSkillPill, skillLabel } from './NativeChatSkillPill'
@@ -96,6 +97,7 @@ export const NativeChatBotMention = Node.create({
 
 /** The composer's pill nodes, with the keys that delete and step over them in one press. */
 export const nativeChatPromptPills = [
+  NativeChatGitHubReference,
   NativeChatSkill,
   NativeChatFileReference,
   NativeChatImageReference,

@@ -1,3 +1,4 @@
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
@@ -18,6 +19,7 @@ import type { NativeChatOptionPickerRequest } from './session/options/controls/n
 import type { NativeChatHarnessSwitchControl } from './session/options/structured/use-native-chat-harness-switch'
 
 export type NativeChatComposerFieldProps = {
+  referencePicker?: { repo?: Repo; caret: number; recalled: boolean }
   dock?: React.ReactNode
   editSession?: { cancel: () => void }
   /** Own draft persistence and native-drop routing by this pane so drops cannot land in another composer. */

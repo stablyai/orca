@@ -3,6 +3,12 @@
 
 export type GitHubUnavailableKind = 'server_error' | 'network' | 'rate_limited'
 
+export function isGitHubAuthenticationError(message: string): boolean {
+  return /gh auth login|not (?:logged in|authenticated)|authentication required|bad credentials|bound github account .+ is unavailable|\bhttp 401\b/i.test(
+    message
+  )
+}
+
 // Rate-limit 403 must outrank ordinary permission interpretation.
 const RATE_LIMITED_PATTERN =
   /rate limit|secondary rate limit|abuse detection|\bhttp[\s/]*429\b|\b429 too many requests\b/i

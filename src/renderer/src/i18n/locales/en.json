@@ -22041,7 +22041,13 @@
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
-        "signInForModels": "Sign in to see the models you can use."
+        "signInForModels": "Sign in to see the models you can use.",
+        "githubReferenceSearching": "Searching GitHub…",
+        "githubReferenceEmpty": "No issues or pull requests found.",
+        "githubReferenceNoRepo": "No GitHub repository is connected to this workspace.",
+        "githubReferenceUnreachable": "Couldn’t reach the workspace host. Reconnect and retry.",
+        "githubReferenceSignIn": "Sign in to the GitHub account used by this workspace, then retry.",
+        "githubReferenceLookupError": "GitHub lookup failed. Check your connection and repository access, then retry."
       },
       "tool": {
         "exitCode": "exit {{value0}}",

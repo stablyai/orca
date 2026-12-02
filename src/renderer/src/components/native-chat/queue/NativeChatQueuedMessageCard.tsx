@@ -1,3 +1,4 @@
+import { NativeChatQueuedReferences } from './NativeChatQueuedReferences'
 import { QueuedMessageImageCount } from '@/components/native-chat/queue/NativeChatQueuedMessageImageCount'
 import type { QueuedMessageDragPresentation } from '@/components/native-chat/queue/NativeChatQueuedMessageRows'
 import { useId, useState } from 'react'
@@ -264,11 +265,11 @@ export function NativeChatQueuedMessageCard({
               className="scrollbar-sleek mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm text-foreground"
               style={nativeChatTextHasUnkernedRun(line) ? NATIVE_CHAT_UNKERNED_CSS : undefined}
             >
-              {line}
+              <NativeChatQueuedReferences text={line} />
             </p>
           ) : (
             <p ref={measureLine} className="truncate text-sm text-foreground" title={line}>
-              {line}
+              <NativeChatQueuedReferences text={line} />
             </p>
           )}
           {caption ? (
