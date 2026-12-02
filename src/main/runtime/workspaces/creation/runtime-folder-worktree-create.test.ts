@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { HIDDEN_HOST_PATHS_DETAIL } from '../../../../shared/terminal/pty/lifecycle/create-warning-detail-redaction'
 import { TerminalHostCapError } from '../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { CREATE_WARNING_MAX_TEXT_CODE_POINTS } from '../../../../shared/worktree/creation/create-warning-details'
@@ -79,7 +80,7 @@ describe('createRuntimeFolderWorktree', () => {
     expect(readCreateWarningItems(result)).toEqual([
       {
         kind: 'note',
-        text: 'Setup did not run for this folder workspace: Could not read folder/orca.yaml or …'
+        text: `Setup did not run for this folder workspace: ${HIDDEN_HOST_PATHS_DETAIL}`
       },
       expect.objectContaining({ kind: 'terminal_start_failed', detail: '' })
     ])
@@ -136,8 +137,8 @@ describe('createRuntimeFolderWorktree', () => {
     expect(activate).not.toHaveBeenCalled()
   })
 
-  it('bounds a long sanitized setup note whole, so a later terminal failure stays typed', async () => {
-    setupError.message = `Could not read /home/u/.orca/hooks: ${'denied '.repeat(200)}`
+  it('bounds a long setup note whole, so a later terminal failure stays typed', async () => {
+    setupError.message = `Setup hook failed: ${'denied '.repeat(200)}`
     const { created } = createFolder(async () => {
       throw new TerminalHostCapError(256, 256)
     })
@@ -157,7 +158,7 @@ describe('createRuntimeFolderWorktree', () => {
     expect(
       note?.kind === 'note' &&
         note.text.startsWith(
-          'Setup did not run for this folder workspace: Could not read …: denied'
+          'Setup did not run for this folder workspace: Setup hook failed: denied'
         )
     ).toBe(true)
     expect(note?.kind === 'note' && note.text.endsWith('…')).toBe(true)

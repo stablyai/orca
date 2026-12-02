@@ -172,15 +172,16 @@ export function classifyTerminalStartFailure(
       : readTerminalStartFailure(error)
         ? { kind: 'git_bash_console_capacity' }
         : untypedCause(message)
+  // A recognized cause is the whole story, and raw host text could carry paths.
+  const detail =
+    cause.kind === 'unknown' && message.trim() !== UNCERTAIN_START
+      ? sanitizeCreateWarningDetail(legacyMessage, context.worktreePath)
+      : ''
   return {
     cause,
     unconfirmed: error instanceof Error && error.message === UNCERTAIN_START,
-    // A recognized cause is the whole story, and raw host text could carry paths.
-    detail:
-      // The uncertain-start code, padded or not, names no cause to explain.
-      cause.kind === 'unknown' && message.trim() !== UNCERTAIN_START
-        ? sanitizeCreateWarningDetail(legacyMessage, context.worktreePath)
-        : '',
+    // The uncertain-start code, padded or left alone once stack frames go, explains nothing.
+    detail: detail === UNCERTAIN_START ? '' : detail,
     legacyMessage
   }
 }
