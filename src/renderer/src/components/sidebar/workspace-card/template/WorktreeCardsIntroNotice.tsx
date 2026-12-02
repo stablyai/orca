@@ -71,7 +71,6 @@ function useWorktreeCardsIntroNotice(): IntroNoticeState | null {
       return
     }
     store.markWorktreeCardsV2IntroNoticeSeen()
-    store.markWorktreeCardsUpdateNoticeSeen()
     store.setWorktreeCardsIntroChoice('v2')
     trackWorktreeCardsIntroAction('shown', 'v2', 'v1')
   }, [classicSeen, v2Seen, savedStyle, hasProjects])
@@ -137,7 +136,7 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
     <WorktreeCardsIntroPanel labelledBy={HEADING_ID} onEscape={dismiss}>
       <div className="flex items-start justify-between gap-2">
         <p id={HEADING_ID} className="min-w-0 flex-1 text-[13px] font-semibold leading-snug">
-          {t('sidebar.worktreeCardsIntroNotice.title', 'A newer experimental card is available')}
+          {t('sidebar.worktreeCardsIntroNotice.title', 'New card style available')}
         </p>
         <Button
           variant="muted-field-icon"

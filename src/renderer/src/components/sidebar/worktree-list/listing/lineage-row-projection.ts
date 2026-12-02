@@ -112,7 +112,7 @@ export function buildLineageRowProjection(
         const childInlineOffset = v2 ? 10 : LINEAGE_CHILDREN_INLINE_OFFSET
         left = ancestor.left + WORKTREE_CARD_SURFACE_LEFT_INSET + padding + childInlineOffset
         right = ancestor.right
-        // Why: v2 cards start the tree line below the parent card, so keep a 4px gap.
+        // Why: v1 already carries pb-1.5 + border below its toggle; v2 starts the tree line below the card.
         const firstChildGap = !newCardStyle ? 6 : v2 ? 4 : 0
         before = compactLine ? 0 : parent === index - 1 ? firstChildGap : 4
       } else if (row.type === 'folder-workspace') {

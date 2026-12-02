@@ -282,14 +282,14 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     const agentTypes = [
       ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
     ].join(', ')
-    const statusSummary = summarizeAgents(agents, agentTypes, t)
-    return hasMultipleAgentDotStates(agents)
+    const statusSummary = summarizeAgents(rootRows, agentTypes, t)
+    return hasMultipleAgentDotStates(rootRows)
       ? statusSummary
       : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
           agents: agentTypes,
           status: statusSummary
         })
-  }, [agents, rootRows, t])
+  }, [rootRows, t])
 
   const hover = useMemo(
     () =>

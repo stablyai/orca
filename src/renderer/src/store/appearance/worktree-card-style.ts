@@ -43,11 +43,25 @@ export function selectDrawsWorktreeCardV2(state: DrawnWorktreeCardStyleState): b
   return selectDrawnWorktreeCardStyle(state) === 'v2'
 }
 
-/** Only existing profiles see the Card style switcher; new profiles stay on Experimental v2. */
+/** Existing profiles always see the Card style switcher; new profiles see it only while off v2. */
 export function isWorktreeCardStyleInSettings(
-  settings: Partial<Pick<GlobalSettings, 'worktreeCardStyleInSettings'>> | null | undefined
+  settings:
+    | Partial<
+        Pick<
+          GlobalSettings,
+          | 'worktreeCardStyleInSettings'
+          | 'experimentalNewWorktreeCardStyle'
+          | 'experimentalWorktreeCardV2'
+        >
+      >
+    | null
+    | undefined
 ): boolean {
-  return settings?.worktreeCardStyleInSettings === true
+  // Why: another writer (e.g. an older paired client) can move a new profile off v2; keep a way back.
+  return (
+    settings?.worktreeCardStyleInSettings === true ||
+    (settings != null && selectSavedWorktreeCardStyle(settings) !== 'v2')
+  )
 }
 
 export function worktreeCardStyleSettingsPatch(

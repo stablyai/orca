@@ -502,23 +502,16 @@
       "collapse": "Recolher {{title}}",
       "expand": "Expandir {{title}}"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Novo",
-      "title": "Cartões de worktree",
-      "exampleChildren": "1 filha",
-      "statusCaption": "O título sinaliza os agentes que precisam de você",
-      "childrenCaption": "As worktrees pai resumem as worktrees filhas",
-      "unreadCaption": "<label>Ponto azul:</label> não lido",
-      "dismiss": "Descartar"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "Experimente os novos cartões",
+      "title": "Novo estilo de cartão disponível",
       "dismiss": "Agora não",
-      "body": "Status do agente, títulos em negrito para não lidos e resumos dos filhos em cada cartão.",
+      "body": "Pré-visualização ao vivo na sua barra lateral.",
       "switchLabel": "Estilo dos cartões",
       "classic": "Clássico",
+      "current": "Atual",
       "new": "Novo",
       "keep": "Manter novo",
+      "keepCurrent": "Manter atual",
       "useClassic": "Usar clássico",
       "laterToast": "Experimente os novos cartões quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
       "saveFailedToast": "Não foi possível salvar o estilo dos cartões. Tente novamente.",

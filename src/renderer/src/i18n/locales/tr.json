@@ -77,13 +77,15 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "Yeni kartları deneyin",
+      "title": "Yeni kart stili kullanılabilir",
       "dismiss": "Şimdi değil",
-      "body": "Her kartta ajan durumu, okunmamış kalın başlıklar ve alt öğe özetleri.",
+      "body": "Kenar çubuğunuzda canlı önizleniyor.",
       "switchLabel": "Kart stili",
       "classic": "Klasik",
+      "current": "Mevcut",
       "new": "Yeni",
       "keep": "Yeniyi koru",
+      "keepCurrent": "Mevcut olanı koru",
       "useClassic": "Klasiği kullan",
       "laterToast": "Yeni kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
       "saveFailedToast": "Kart stili kaydedilemedi. Tekrar deneyin.",
@@ -311,15 +313,6 @@
     "projectsSection": {
       "collapse": "{{title}} bölümünü daralt",
       "expand": "{{title}} bölümünü genişlet"
-    },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Yeni",
-      "title": "Worktree kartları",
-      "exampleChildren": "1 alt worktree",
-      "statusCaption": "Başlık, ilginizi bekleyen ajanları belirtir",
-      "childrenCaption": "Üst worktree'ler, alt worktree'lerin durumunu özetler",
-      "unreadCaption": "<label>Mavi nokta:</label> okunmadı",
-      "dismiss": "Kapat"
     }
   },
   "app": {

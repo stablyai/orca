@@ -139,8 +139,6 @@ export type UISliceContextual = {
   markCodexTerminalServerIsolationNoticeSeen: () => void
   codexSharedSettingsNoticeSeen: boolean
   markCodexSharedSettingsNoticeSeen: () => void
-  worktreeCardsUpdateNoticeSeen: boolean
-  markWorktreeCardsUpdateNoticeSeen: () => void
   worktreeCardsIntroNoticeSeen: boolean
   markWorktreeCardsIntroNoticeSeen: () => void
   worktreeCardsV2IntroNoticeSeen: boolean

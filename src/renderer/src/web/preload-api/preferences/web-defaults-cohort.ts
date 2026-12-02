@@ -58,4 +58,11 @@ export function seedBrowserCohortDefaults(
   if (typeof settings.showMobileButton !== 'boolean') {
     settings.showMobileButton = true
   }
+  // Why: until the host replies, a pre-v2 mirror must not draw v2 or hide the card-style switch.
+  if (typeof settings.experimentalWorktreeCardV2 !== 'boolean') {
+    settings.experimentalWorktreeCardV2 = false
+  }
+  if (typeof settings.worktreeCardStyleInSettings !== 'boolean') {
+    settings.worktreeCardStyleInSettings = true
+  }
 }

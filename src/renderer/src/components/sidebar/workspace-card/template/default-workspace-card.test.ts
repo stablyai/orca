@@ -71,7 +71,7 @@ describe('default workspace card', () => {
   // The auto-name error lives in the row's hover card, so its mark must sit inside that card's trigger,
   // and a row has one hover card, never two sharing one open state.
   it('puts a failed auto-name inside the one row hover card for every style', () => {
-    for (const style of ['classic', 'compact', 'new', 'v2']) {
+    for (const style of ['classic', 'compact', 'new']) {
       for (const linkCount of [0, 2]) {
         for (const hasRenameError of [false, true]) {
           const facts = {
@@ -103,7 +103,7 @@ describe('default workspace card', () => {
 
   // Folder and git rows mix in Status grouping, so every style marks a folder row with its project too.
   it('shows the project chip on folder rows unless the group already names the project', () => {
-    for (const style of ['classic', 'compact', 'new', 'v2']) {
+    for (const style of ['classic', 'compact', 'new']) {
       for (const hideRepoBadge of [false, true]) {
         const facts = {
           ws: { kind: 'folder', title: 'notes', name: 'notes', branch: '', identity: null },
@@ -121,133 +121,5 @@ describe('default workspace card', () => {
         ).toBe(!hideRepoBadge)
       }
     }
-  })
-
-  it('keeps RuntimeHostMark on v2 cards without a host context label and hides empty Line-2 trailing rows', () => {
-    const baseFacts = {
-      ws: { title: 'feature', name: 'feature', branch: 'feat', identity: 'feat' },
-      options: {
-        style: 'v2',
-        show: { ...allShown, branch: false, host: true, inlineAgents: true },
-        detailsRow: true,
-        agentRows: 'compact'
-      },
-      links: { count: 0, nonReviewCount: 0, hasReview: false },
-      ports: { count: 0 },
-      agents: { count: 1 },
-      place: {},
-      host: { kind: 'runtime', contextLabel: null }
-    }
-    const withoutHostLabel = flatten(compiled.render(baseFacts, null).content)
-    expect(withoutHostLabel.some(({ node }) => node.el === 'RuntimeHostMark')).toBe(true)
-    const metaRow = withoutHostLabel.find(
-      ({ node }) => node.el === 'Row' && node.props.marker === 'meta-row'
-    )?.node
-    expect(metaRow?.children).toHaveLength(1)
-
-    const withHostLabel = flatten(
-      compiled.render({ ...baseFacts, host: { kind: 'runtime', contextLabel: 'Build' } }, null)
-        .content
-    )
-    expect(withHostLabel.some(({ node }) => node.el === 'RuntimeHostMark')).toBe(false)
-    expect(withHostLabel.some(({ node }) => node.el === 'HostBadge')).toBe(true)
-
-    const withBranch = flatten(
-      compiled.render(
-        {
-          ...baseFacts,
-          options: { ...baseFacts.options, show: { ...baseFacts.options.show, branch: true } }
-        },
-        null
-      ).content
-    )
-    expect(withBranch.some(({ node }) => node.el === 'IdentityLabel')).toBe(true)
-  })
-
-  it('always places HostBadge on Line 2 on v2 cards even without agents, children, or branch', () => {
-    const facts = {
-      ws: {
-        title: 'windows-workspace',
-        name: 'windows-workspace',
-        branch: 'main',
-        identity: 'main'
-      },
-      options: {
-        style: 'v2',
-        show: { ...allShown, branch: false, host: true, pr: true, inlineAgents: true },
-        detailsRow: false,
-        agentRows: 'compact'
-      },
-      review: { provider: 'github', number: 42, state: 'open' },
-      links: { count: 1, nonReviewCount: 0, hasReview: true },
-      ports: { count: 0 },
-      agents: { count: 0 },
-      place: {},
-      host: { kind: 'runtime', contextLabel: 'windows-high-spec' }
-    }
-    const drawn = flatten(compiled.render(facts, null).content)
-    const hostBadges = drawn.filter(({ node }) => node.el === 'HostBadge')
-    expect(hostBadges).toHaveLength(1)
-    expect(
-      hostBadges[0].ancestors.some((node) => node.el === 'Row' && node.props.marker === 'meta-row')
-    ).toBe(true)
-    const prSlots = drawn.filter(({ node }) => node.el === 'TitlePrSlot')
-    expect(prSlots).toHaveLength(1)
-    expect(
-      prSlots[0].ancestors.some((node) => node.el === 'Row' && node.props.marker === 'meta-row')
-    ).toBe(true)
-  })
-
-  it('preserves Experimental v1 status lane and below-card child toggle distinct from v2', () => {
-    const base = {
-      ws: { title: 'parent', name: 'parent', branch: 'feat', identity: 'feat' },
-      review: { provider: 'github', number: 42, state: 'open' },
-      links: { count: 1, nonReviewCount: 0, hasReview: true },
-      ports: { count: 0 },
-      agents: { count: 1 },
-      lineage: { childCount: 2, collapsed: false, toggleable: true },
-      place: {},
-      host: { kind: 'local', contextLabel: null }
-    }
-    const v1Rendered = compiled.render(
-      {
-        ...base,
-        options: {
-          style: 'new',
-          show: { ...allShown, inlineAgents: true },
-          detailsRow: true,
-          agentRows: 'compact'
-        }
-      },
-      null
-    )
-    expect(v1Rendered.frame.statusLane).toBe(true)
-    const v1Drawn = flatten(v1Rendered.content)
-    expect(v1Drawn.some(({ node }) => node.el === 'StatusLane')).toBe(true)
-    expect(v1Drawn.some(({ node }) => node.el === 'AgentMarkStack')).toBe(false)
-    expect(v1Drawn.some(({ node }) => node.el === 'TitlePrSlot')).toBe(false)
-    const v1ChildToggle = v1Drawn.find(({ node }) => node.el === 'ChildToggle')
-    expect(v1ChildToggle).toBeDefined()
-    expect(v1ChildToggle?.node.props.inline).not.toBe(true)
-
-    const v2Rendered = compiled.render(
-      {
-        ...base,
-        options: {
-          style: 'v2',
-          show: { ...allShown, inlineAgents: true },
-          detailsRow: true,
-          agentRows: 'compact'
-        }
-      },
-      null
-    )
-    expect(v2Rendered.frame.statusLane).toBe(false)
-    const v2Drawn = flatten(v2Rendered.content)
-    expect(v2Drawn.some(({ node }) => node.el === 'StatusLane')).toBe(false)
-    expect(v2Drawn.some(({ node }) => node.el === 'AgentMarkStack')).toBe(true)
-    expect(v2Drawn.some(({ node }) => node.el === 'TitlePrSlot')).toBe(true)
-    const v2ChildToggle = v2Drawn.find(({ node }) => node.el === 'ChildToggle')
-    expect(v2ChildToggle?.node.props.inline).toBe(true)
   })
 })

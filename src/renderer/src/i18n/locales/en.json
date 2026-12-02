@@ -83,17 +83,8 @@
       "collapse": "Collapse {{title}}",
       "expand": "Expand {{title}}"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "New",
-      "title": "Worktree cards",
-      "exampleChildren": "1 child",
-      "statusCaption": "Title flags agents that need you",
-      "childrenCaption": "Parents sum up child worktrees",
-      "unreadCaption": "<label>Blue dot:</label> unread",
-      "dismiss": "Dismiss"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "A newer experimental card is available",
+      "title": "New card style available",
       "dismiss": "Not now",
       "body": "Previewing live in your sidebar.",
       "switchLabel": "Card style",
