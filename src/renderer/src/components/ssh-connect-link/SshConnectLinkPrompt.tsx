@@ -69,7 +69,8 @@ async function runSshConnectLink(request: SshConnectLinkRequest): Promise<void> 
     await openSshLinkedFolder({
       alias: request.alias,
       targetId: request.targetId,
-      path: request.path
+      path: request.path,
+      connected: request.connect
     })
   }
 }

@@ -32162,6 +32162,7 @@
     "openDescription": "A link asked Orca to add this folder on an SSH host as a project. Only open it if you opened the link.",
     "open": "Open",
     "noServer": "Orca can’t open {{path}} on {{alias}}",
-    "noServerDetail": "Projects on an SSH host live in its Orca server, which isn’t running there."
+    "noServerDetail": "Projects on an SSH host live in its Orca server, which isn’t running there.",
+    "waitFailedDetail": "Orca’s server on that host didn’t become ready. Open the link again to retry."
   }
 }

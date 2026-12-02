@@ -15,7 +15,8 @@ import {
 // A first connect may install the host's Orca server, so this covers a slow download.
 const SSH_HOST_SERVER_WAIT_MS = 5 * 60_000
 
-type ServerWait = { environmentId: string } | { unserved: true } | { failed: true }
+// 'connect': the host is no longer connected or connecting. 'wait': no state, or no server in time.
+type ServerWait = { environmentId: string } | { unserved: true } | { failed: 'connect' | 'wait' }
 
 function serverWaitFor(state: SshConnectionState | null | undefined): ServerWait | null {
   const environmentId = sshHostServerEnvironmentId(state ?? undefined)
@@ -23,7 +24,7 @@ function serverWaitFor(state: SshConnectionState | null | undefined): ServerWait
     return { environmentId }
   }
   if (!state) {
-    return { failed: true }
+    return { failed: 'wait' }
   }
   if (
     isConnectingSshStatus(state.status) ||
@@ -31,7 +32,7 @@ function serverWaitFor(state: SshConnectionState | null | undefined): ServerWait
   ) {
     return null
   }
-  return state.status === 'connected' ? { unserved: true } : { failed: true }
+  return state.status === 'connected' ? { unserved: true } : { failed: 'connect' }
 }
 
 /** Waits for the connected host's Orca server, where projects on that host live. */
@@ -73,7 +74,7 @@ async function waitForSshHostServer(targetId: string): Promise<ServerWait> {
       unsubscribe()
       return
     }
-    timeout = setTimeout(() => finish({ failed: true }), SSH_HOST_SERVER_WAIT_MS)
+    timeout = setTimeout(() => finish({ failed: 'wait' }), SSH_HOST_SERVER_WAIT_MS)
   })
 }
 
@@ -103,30 +104,45 @@ export async function revealSshLinkedFolderProject(
   }
 }
 
+function toastCannotOpenFolder(request: { alias: string; path: string }, detail: string): void {
+  toast.error(
+    translate('sshConnectLink.noServer', 'Orca can’t open {{path}} on {{alias}}', {
+      path: request.path,
+      alias: request.alias
+    }),
+    { id: 'ssh-connect-link-no-server', description: detail }
+  )
+}
+
 /** After the user said yes: waits for the host's server, then opens the folder's project there, adding it if new. */
 export async function openSshLinkedFolder(request: {
   alias: string
   targetId: string
   path: string
+  /** The link connected the host itself, so a failed connect already showed why. */
+  connected: boolean
 }): Promise<void> {
   const server = await waitForSshHostServer(request.targetId)
   if ('failed' in server) {
-    // A failed connect already said why.
+    if (server.failed === 'connect' && request.connected) {
+      return
+    }
+    toastCannotOpenFolder(
+      request,
+      translate(
+        'sshConnectLink.waitFailedDetail',
+        'Orca’s server on that host didn’t become ready. Open the link again to retry.'
+      )
+    )
     return
   }
   if ('unserved' in server) {
-    toast.error(
-      translate('sshConnectLink.noServer', 'Orca can’t open {{path}} on {{alias}}', {
-        path: request.path,
-        alias: request.alias
-      }),
-      {
-        id: 'ssh-connect-link-no-server',
-        description: translate(
-          'sshConnectLink.noServerDetail',
-          'Projects on an SSH host live in its Orca server, which isn’t running there.'
-        )
-      }
+    toastCannotOpenFolder(
+      request,
+      translate(
+        'sshConnectLink.noServerDetail',
+        'Projects on an SSH host live in its Orca server, which isn’t running there.'
+      )
     )
     return
   }
