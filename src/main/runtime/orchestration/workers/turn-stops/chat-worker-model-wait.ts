@@ -44,7 +44,8 @@ type Watch = {
   clearStalls: Set<() => void>
   /** Taken when the timer was armed: a host sleep since then is no tool silence. */
   sleepMark?: HostSleepMark
-  releaseSleepWatch: () => void
+  /** Held only while a tool runs, the one state whose silence is timed across sleep. */
+  releaseSleepWatch?: () => void
   /** The quiet-tool stretch already in mail: unchanged, it is not reported again. */
   reportedQuietKey?: string
   cancelTimer: () => void
@@ -94,7 +95,6 @@ export class ChatWorkerModelWait {
       retried: false,
       generation: 0,
       clearStalls: new Set(),
-      releaseSleepWatch: holdHostSleepWatch(),
       cancelTimer: () => {},
       unsubscribe: () => {}
     }
@@ -118,7 +118,7 @@ export class ChatWorkerModelWait {
       this.watches.delete(sessionId)
       this.clearWatchStalls(watch)
       watch.cancelTimer()
-      watch.releaseSleepWatch()
+      watch.releaseSleepWatch?.()
       watch.unsubscribe()
     }
   }
@@ -137,6 +137,7 @@ export class ChatWorkerModelWait {
     if (!itemIds) {
       watch.generation += 1
       watch.tools.clear()
+      holdSleepWatchForTools(watch)
       watch.paused.clear()
       watch.plain.clear()
       watch.reading.clear()
@@ -220,6 +221,7 @@ export class ChatWorkerModelWait {
       } else {
         watch.tools.delete(itemId)
       }
+      holdSleepWatchForTools(watch)
       return
     }
     const pauses =
@@ -243,11 +245,7 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    // A prompt has a person to answer it, and its dedicated watch already escalates it.
-    if (watch.paused.size > 0) {
-      this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
-      return
-    }
+    // Before any rearm replaces the mark: a sleep, even one spent paused, is no tool silence.
     if (watch.tools.size > 0 && watch.sleepMark && hostSleptSince(watch.sleepMark, this.now())) {
       const now = this.now()
       for (const tool of watch.tools.values()) {
@@ -255,6 +253,11 @@ export class ChatWorkerModelWait {
       }
       watch.reportedQuietKey = undefined
       this.clearWatchStalls(watch)
+    }
+    // A prompt has a person to answer it, and its dedicated watch already escalates it.
+    if (watch.paused.size > 0) {
+      this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+      return
     }
     const quietTool = [...watch.tools.values()].sort((a, b) => a.quietFrom - b.quietFrom)[0]
     if (quietTool) {
@@ -264,7 +267,8 @@ export class ChatWorkerModelWait {
         return
       }
       const stretchKey = `${watch.turnKey}:tool:${quietTool.startedAt}:${quietTool.lastOutputAt}`
-      if (watch.reportedQuietKey === stretchKey) {
+      // In mail and still shown: activity clears the shown stall, and the next look restores it.
+      if (watch.reportedQuietKey === stretchKey && watch.clearStalls.size > 0) {
         this.arm(sessionId, watch, WORKER_QUIET_TOOL_WAIT_MS)
         return
       }
@@ -321,5 +325,14 @@ export class ChatWorkerModelWait {
       console.warn('[orchestration] chat model-wait report failed', sessionId, error)
       return false
     }
+  }
+}
+
+function holdSleepWatchForTools(watch: Watch): void {
+  if (watch.tools.size > 0) {
+    watch.releaseSleepWatch ??= holdHostSleepWatch()
+  } else {
+    watch.releaseSleepWatch?.()
+    watch.releaseSleepWatch = undefined
   }
 }

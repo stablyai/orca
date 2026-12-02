@@ -8,7 +8,10 @@ export type PaneModelWait = {
   quietFrom: number
   /** Taken when `quietFrom` was last set; its due time is never, so only sleep evidence counts. */
   quietMark: HostSleepMark
-  releaseSleepWatch: () => void
+  /** Held only while a lead tool is open, the one state whose silence is timed across sleep. */
+  releaseSleepWatch?: () => void
+  /** The stretch (its `since`) whose quiet tool is already in mail. */
+  quietReportedSince?: number
   turnKey: string
   /** The lead's Claude session: a nested `claude -p` in its Bash tool shares the pane key. */
   session?: string
@@ -26,14 +29,22 @@ export function newPaneModelWait(paneKey: string, now: number): PaneModelWait {
     since: now,
     quietFrom: now,
     quietMark: markHostSleep(Number.POSITIVE_INFINITY),
-    releaseSleepWatch: holdHostSleepWatch(),
     turnKey: `${paneKey}:${now}`
   }
 }
 
 export function endPaneModelWait(wait: PaneModelWait | undefined): void {
   clearWaitStall(wait)
-  wait?.releaseSleepWatch()
+  wait?.releaseSleepWatch?.()
+}
+
+export function holdSleepWatchForTools(wait: PaneModelWait): void {
+  if (wait.tools.size > 0) {
+    wait.releaseSleepWatch ??= holdHostSleepWatch()
+  } else {
+    wait.releaseSleepWatch?.()
+    wait.releaseSleepWatch = undefined
+  }
 }
 
 export function clearWaitStall(wait: PaneModelWait | undefined): void {

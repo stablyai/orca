@@ -147,3 +147,56 @@ it('does not count a host sleep as a running tool’s quiet time', async () => {
   watch.dispose()
   worker.db.close()
 })
+
+const approval = (state: 'pending' | 'resolved'): AgentJournalItemBody =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only kind and resolution.
+  ({
+    kind: 'approval',
+    title: 'Run command',
+    detail: null,
+    options: [],
+    resolution: { state, selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+  }) as AgentJournalItemBody
+
+it('does not count a sleep spent waiting on an approval as a running tool’s quiet time', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('running'))
+  await vi.advanceTimersByTimeAsync(MINUTE)
+  await worker.write('approval-1', approval('pending'))
+  watch.observe(SESSION, 'attention')
+  publishSystemSuspend()
+  vi.setSystemTime(Date.now() + 8 * 60 * MINUTE)
+  publishSystemResume()
+  const mail = () => worker.db.getUnreadRunMailbox(worker.run.id, 100, ['escalation'])
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  await worker.write('approval-1', approval('resolved'))
+  // The paused rearm runs again here, eleven awake minutes into the tool's quiet stretch.
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(mail()).toEqual([])
+  watch.dispose()
+  worker.db.close()
+})
+
+it('shows a reported quiet tool again after unrelated activity cleared it, without new mail', async () => {
+  const worker = chatWorker()
+  const dispatchId = openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('running'))
+  await vi.advanceTimersByTimeAsync(16 * MINUTE)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  await worker.write('message-1', {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'still building' }]
+  } as AgentJournalItemBody)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(16 * MINUTE)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  expect(worker.db.getUnreadRunMailbox(worker.run.id, 100, ['escalation'])).toHaveLength(1)
+  watch.dispose()
+  worker.db.close()
+})

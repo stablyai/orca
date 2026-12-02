@@ -9,6 +9,7 @@ import { hostSleptSince, markHostSleep } from '../../power/host-sleep-gap'
 import {
   clearWaitStall,
   endPaneModelWait,
+  holdSleepWatchForTools,
   newPaneModelWait,
   restartQuiet,
   restartStretch,
@@ -26,6 +27,9 @@ export type TerminalModelWait = {
   since: number
   /** Start of an open tool's quiet stretch, when a host sleep moved it past `since`. */
   quietFrom?: number
+  /** This stretch's quiet tool is already in mail. */
+  quietReported?: boolean
+  onQuietReported?: () => void
   turnKey: string
   /** A lead tool looks open, but this Claude never sent PostToolBatch, which closes tools whose
    *  PostToolUse never came (older Claude, or one long run): only the screen can say it still runs. */
@@ -142,6 +146,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       wait.tools.clear()
       this.batchingPanes.add(paneKey)
     }
+    holdSleepWatchForTools(wait)
   }
 
   /** A Claude turn restored working after a restart: a request stalled across it sends no hook. */
@@ -155,7 +160,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
         row.payload.state === 'working'
       ) {
         // A tool begun before the restart sent its PreToolUse to the old server: the screen decides.
-        this.startModelWait(paneKey, now).tools.add('')
+        const wait = this.startModelWait(paneKey, now)
+        wait.tools.add('')
+        holdSleepWatchForTools(wait)
       }
     }
   }
@@ -271,6 +278,12 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
           quietFrom: wait.quietFrom,
           turnKey: wait.turnKey,
           toolMaybeOpen: wait.tools.size > 0,
+          quietReported: wait.quietReportedSince === since,
+          onQuietReported: () => {
+            if (wait.since === since) {
+              wait.quietReportedSince = since
+            }
+          },
           stillWaiting: () =>
             this.modelWaits.get(wait.paneKey) === wait &&
             wait.since === since &&

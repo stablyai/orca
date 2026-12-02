@@ -136,3 +136,56 @@ it('stops reporting a quiet tool once its stretch is in mail', async () => {
   watch.dispose()
   db.close()
 })
+
+// The shared sleep tick runs only while a tool's silence is being timed, not while a chat waits
+// on a person.
+it('holds no sleep tick for a chat waiting only on an approval', async () => {
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'ship',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+  })
+  createRootDispatch(
+    db,
+    db.createTask({ spec: 'work', runId: run.id }).id,
+    formatOrcaSessionAddress(SESSION)
+  )
+  const rows = new Map<string, AgentJournalItemBody>()
+  const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+  const journal: ChatModelWaitJournal = {
+    observe: (_sessionId, listener) => {
+      feed.onItems = listener
+      return () => {}
+    },
+    item: async (_sessionId, itemId) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
+      ({ itemId, body: rows.get(itemId) }) as AgentJournalRenderItem
+  }
+  const watch = new ChatWorkerModelWait(
+    { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
+    journal
+  )
+  const before = vi.getTimerCount()
+  watch.observe(SESSION, 'working')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only kind and resolution.
+  rows.set('approval-1', {
+    kind: 'approval',
+    title: 'Run command',
+    detail: null,
+    options: [],
+    resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+  } as AgentJournalItemBody)
+  feed.onItems?.(['approval-1'])
+  watch.observe(SESSION, 'attention')
+  await vi.advanceTimersByTimeAsync(0)
+  // Only the watch's own timer.
+  expect(vi.getTimerCount()).toBe(before + 1)
+  rows.set('tool-1', { kind: 'tool-call', name: 'Bash', input: {}, state: 'running' })
+  feed.onItems?.(['tool-1'])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(vi.getTimerCount()).toBe(before + 2)
+  watch.dispose()
+  expect(vi.getTimerCount()).toBe(before)
+  db.close()
+})

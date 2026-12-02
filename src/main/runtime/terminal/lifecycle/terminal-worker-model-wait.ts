@@ -70,6 +70,14 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       return true
     }
     const currentDispatchId = workerTurnStopDispatchId(currentTarget)
+    // In mail and still shown: nothing to read or send until the stretch or its stall changes.
+    if (
+      toolQuiet &&
+      wait.quietReported &&
+      readWorkerModelWaitStall(currentDispatchId) !== undefined
+    ) {
+      return true
+    }
     const baseline = this.stallScreenBaselines?.get(currentDispatchId)
     if (
       baseline !== undefined &&
@@ -88,7 +96,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       }
       const dispatchId = workerTurnStopDispatchId(target)
       const recordStall = readWorkerModelWaitStall(dispatchId) === undefined
-      this.reportTerminalModelWait(
+      const reported = this.reportTerminalModelWait(
         handle,
         target,
         wait,
@@ -97,6 +105,9 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         recordStall,
         normalizedReplyContent(after)
       )
+      if (reported && toolQuiet) {
+        wait.onQuietReported?.()
+      }
     }
     return true
   }
@@ -123,15 +134,15 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     toolQuiet: boolean,
     recordStall: boolean,
     screenBaseline: string
-  ): void {
+  ): boolean {
     // Re-read: the Dispatch may have settled while the screen and transcript were read.
     const db = this._orchestrationDb
     if (!db) {
-      return
+      return false
     }
     const dispatchId = workerTurnStopDispatchId(target)
     // No screen text goes into the mail: any line picked from it can be the worker's own output.
-    reportWorkerModelWait(
+    return reportWorkerModelWait(
       db,
       target,
       {
