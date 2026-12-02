@@ -27,20 +27,19 @@ export function hostedReviewBaseForGeneration(ref: string): string {
 }
 
 /** Exclude only a remote's direct symbolic HEAD, preserving branches like feature/HEAD. */
-export function isRemoteHeadRef(ref: string, remotes: readonly string[] = []): boolean {
-  // Every true result ends in `/HEAD`, so ordinary refs can skip the remote copy+sort.
+export function isRemoteHeadRef(
+  ref: string,
+  remotes: readonly string[] | ReadonlySet<string> = []
+): boolean {
   if (!ref.endsWith('/HEAD')) {
     return false
   }
   const shortRef = ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref
-  const remote = [...remotes]
-    .sort((left, right) => right.length - left.length)
-    .find((candidate) => shortRef.startsWith(`${candidate}/`))
-  if (remote) {
-    return shortRef.slice(remote.length + 1) === 'HEAD'
-  }
-  // Unconfigured stale remotes are unambiguous only as <remote>/HEAD.
-  return shortRef.split('/').length === 2 && shortRef.endsWith('/HEAD')
+  const remote = shortRef.slice(0, -'/HEAD'.length)
+  // An unconfigured remote is unambiguous only when its name is one segment.
+  return (
+    !remote.includes('/') || ('has' in remotes ? remotes.has(remote) : remotes.includes(remote))
+  )
 }
 
 export function normalizeCreateReviewBaseSearchResults(

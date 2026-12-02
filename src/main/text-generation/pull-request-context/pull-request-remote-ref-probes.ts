@@ -47,13 +47,10 @@ function splitGitLines(output: string): string[] {
 }
 
 /** Keep stale tracking refs from turning an unconfigured remote into a fetch option. */
-function hasSafeRemoteComponent(ref: string, remotes: readonly string[]): boolean {
+function hasSafeRemoteComponent(ref: string): boolean {
   const shortRef = ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref
-  const remote = [...remotes]
-    .sort((left, right) => right.length - left.length)
-    .find((candidate) => shortRef.startsWith(`${candidate}/`))
-  const fallbackRemote = shortRef.split('/')[0] ?? ''
-  return isSafeReviewHeadFetchRemote(remote ?? fallbackRemote)
+  // Every interpretation of the remote starts with this same component.
+  return isSafeReviewHeadFetchRemote(shortRef.split('/', 1)[0] ?? '')
 }
 
 async function safeExec(
@@ -104,7 +101,7 @@ async function listExactRemoteBaseRefs(
 function parseSuffixRemoteRefs(
   output: string,
   base: string,
-  remotes: readonly string[],
+  remotes: ReadonlySet<string>,
   literalBranch: boolean
 ): string[] {
   const refs = new Set<string>()
@@ -117,7 +114,7 @@ function parseSuffixRemoteRefs(
     if (!fullRef.startsWith('refs/remotes/') || !isSafeGitRefName(fullRef)) {
       continue
     }
-    if (!hasSafeRemoteComponent(fullRef, remotes)) {
+    if (!hasSafeRemoteComponent(fullRef)) {
       continue
     }
     const shortRef = fullRef.slice('refs/remotes/'.length)
@@ -142,7 +139,7 @@ function parseSuffixRemoteRefs(
 async function listSuffixRemoteBaseRefs(
   execGit: PullRequestGitExec,
   base: string,
-  remotes: readonly string[],
+  remotes: ReadonlySet<string>,
   literalBranch: boolean,
   options: ExactRefProbeExecOptions
 ): Promise<string[]> {
@@ -184,6 +181,7 @@ export async function getPullRequestRemoteRefState(
   const probeOptions: ExactRefProbeExecOptions = { maxBuffer }
   const queryable = canQueryRemoteBaseRefs(base)
   const remotes = splitGitLines(await safeExec(execGit, ['remote'], probeOptions))
+  const remoteNames = new Set(remotes)
   const exactResult = queryable
     ? await listExactRemoteBaseRefs(execGit, base, remotes, literalBranch, probeOptions)
     : { refs: [], probeUnknown: false }
@@ -196,12 +194,12 @@ export async function getPullRequestRemoteRefState(
       exactResult.probeUnknown,
       literalBranch
     )
-      ? await listSuffixRemoteBaseRefs(execGit, base, remotes, literalBranch, probeOptions)
+      ? await listSuffixRemoteBaseRefs(execGit, base, remoteNames, literalBranch, probeOptions)
       : []
   return {
     remotes,
     refs: [...new Set([...exactResult.refs, ...suffixRefs])].filter(
-      (ref) => !isRemoteHeadRef(ref, remotes) && hasSafeRemoteComponent(ref, remotes)
+      (ref) => !isRemoteHeadRef(ref, remoteNames) && hasSafeRemoteComponent(ref)
     ),
     probeUnknown: exactResult.probeUnknown
   }
