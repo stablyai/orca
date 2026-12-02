@@ -20,7 +20,10 @@ import {
 } from '../agent-row-display'
 import { AgentStateDot } from '../../../agents/presentation/AgentStateDot'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import type { AgentChildRowModel } from '../../../../../src/shared/agent-status/presentation/agent-child-row-model'
+import {
+  withoutAgentChildRowMessage,
+  type AgentChildRowModel
+} from '../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import { mobileAgentChildRowText } from '../mobile-agent-child-row-text'
 
 export const AGENT_ROW_INDENT_PER_DEPTH = 14
@@ -64,7 +67,13 @@ function WorktreeAgentRowComponent({
     t
   )
   const forkedLead = agentDisplayForkedLead(agent, label)
-  const childText = childRow ? mobileAgentChildRowText(childRow, now, t) : null
+  const childText = childRow
+    ? mobileAgentChildRowText(
+        showLastResponse ? childRow : withoutAgentChildRowMessage(childRow),
+        now,
+        t
+      )
+    : null
   const timeAt = childRow ? childRow.firstObservedAt : agentRowTimeAt(agent)
   // Like desktop, a silent row reports how long since its last update, not when its turn began.
   const ts =

@@ -25,6 +25,7 @@ import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
 import { formatShortTimeAgo } from '../../../../../../shared/time-format/short-time-ago'
 import { translate } from '@/i18n/i18n'
 import { compactAgentStatusLine } from '../../../../../../shared/agent-status/presentation/agent-compact-status'
+import { withoutAgentChildRowMessage } from '../../../../../../shared/agent-status/presentation/agent-child-row-model'
 import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-order'
 import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
@@ -244,7 +245,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         <>
           {/* Share chat-strip child content so both surfaces report the same state. */}
           <AgentChildRowContent
-            row={agent.childRow}
+            row={showLastResponse ? agent.childRow : withoutAgentChildRowMessage(agent.childRow)}
             now={now}
             leadClassName={leadClassName}
             trailClassName={highlighted ? 'text-foreground/70' : 'text-muted-foreground/65'}
