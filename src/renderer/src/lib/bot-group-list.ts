@@ -20,12 +20,13 @@ const openReads = new Map<
   ExecutionHostId,
   {
     result: Promise<readonly BotGroup[] | undefined>
-    finish: () => void
+    finish: (groups: readonly BotGroup[] | undefined) => void
   }
 >()
 
 /** Re-reads one host's groups; a slower earlier read never undoes a later one. */
 export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSignal): Promise<void> {
+  let publishedGroups: readonly BotGroup[] | undefined
   const read = Promise.resolve()
     .then(async () => {
       const result = await waitForPromiseWithSignal(
@@ -41,12 +42,13 @@ export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSign
       )
       if (requests.get(hostId) === read) {
         publishBotGroups(result.groups, hostId)
+        publishedGroups = readBotGroupsOnHost(hostId)
       }
     })
     .finally(() => {
       if (requests.get(hostId) === read) {
         requests.delete(hostId)
-        openReads.get(hostId)?.finish()
+        openReads.get(hostId)?.finish(publishedGroups)
       }
     })
   requests.set(hostId, read)
@@ -75,10 +77,9 @@ export function readBotGroupsForOpen(
   }
   const signal = AbortSignal.timeout(BOT_GROUP_OPEN_READ_TIMEOUT_MS)
   // The newest read can settle before the request that was pending when the user clicked.
-  const { promise, resolve } = Promise.withResolvers<void>()
+  const { promise, resolve } = Promise.withResolvers<readonly BotGroup[] | undefined>()
   const result = waitForPromiseWithSignal(promise, signal)
     .catch(() => undefined)
-    .then(() => readBotGroupsOnHost(hostId))
     .finally(() => openReads.delete(hostId))
   openReads.set(hostId, { result, finish: resolve })
   if (!pending) {

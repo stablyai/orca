@@ -13,7 +13,7 @@ import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
 } from './activate-ai-vault-structured-session'
-import { refreshBotHostGroups } from '../../bot-group-list'
+import { readBotGroupsForOpen, refreshBotHostGroups } from '../../bot-group-list'
 import { publishBotGroups } from '../../bot-group-catalog-snapshot'
 
 const rpc = vi.hoisted(() => vi.fn<(method: string) => Promise<unknown>>())
@@ -232,14 +232,40 @@ it('uses the history row’s paired host and opens its room when a newer group r
   try {
     await refreshBotHostGroups(host)
     await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(useAppStore.getState().getActiveTab('folder:paired-room-home')?.entityId).toBe(
-      'paired-room'
-    )
+    expect(useAppStore.getState().getActiveTab('folder:paired-room-home')).toMatchObject({
+      entityId: 'paired-room',
+      executionHostId: host
+    })
   } finally {
     older.resolve({ groups: [] })
     await Promise.all([initialRead, opening])
   }
 })
+
+it.each(['rejects', 'times out'])(
+  'returns unavailable when a pending group read %s',
+  async (failure) => {
+    publishBotGroups([room])
+    const pending = Promise.withResolvers<{ groups: BotGroup[] }>()
+    rpc.mockImplementation(() => pending.promise)
+    const refreshed = refreshBotHostGroups('local').catch(() => undefined)
+    const deadline = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
+    try {
+      const opening = readBotGroupsForOpen('local')
+      if (failure === 'rejects') {
+        pending.reject(new Error('Group list unavailable'))
+      } else {
+        deadline.abort(new DOMException('Group list timed out', 'TimeoutError'))
+      }
+      await expect(opening).resolves.toBeUndefined()
+    } finally {
+      timeout.mockRestore()
+      pending.resolve({ groups: [room] })
+      await refreshed
+    }
+  }
+)
 
 it('opens a known room while an unrelated group refresh is still pending', async () => {
   publishBotGroups([room])
