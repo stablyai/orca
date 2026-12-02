@@ -95,3 +95,35 @@ export function createLazyPluginMarketplaceServicesLoader(deps: {
 
   return load
 }
+
+/** Adds the official and community catalogs while plugins are on and `isCurrent` holds. */
+export function createPluginCatalogSeedRequester(
+  store: Store,
+  ensureMarketplaceServices: () => Promise<PluginMarketplaceServicesPair>,
+  isCurrent: () => boolean = () => true
+): () => void {
+  return () => {
+    if (store.getSettings().pluginSystemEnabled !== true || !isCurrent()) {
+      return
+    }
+    void ensureMarketplaceServices()
+      .then(({ marketplace }) => {
+        if (!isCurrent()) {
+          return
+        }
+        void marketplace
+          .seedOfficialSource()
+          .catch((error) =>
+            console.warn('[plugins] failed to configure the official marketplace:', error)
+          )
+        void marketplace
+          .seedCommunitySource()
+          .catch((error) =>
+            console.warn('[plugins] failed to add the community marketplace:', error)
+          )
+      })
+      .catch((error) =>
+        console.warn('[plugins] failed to load plugin marketplace services:', error)
+      )
+  }
+}

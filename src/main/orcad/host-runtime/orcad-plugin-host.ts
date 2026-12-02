@@ -25,12 +25,14 @@ import {
 } from '../../worker-threads/worker-thread-entry-path'
 import {
   createLazyPluginMarketplaceServicesLoader,
+  createPluginCatalogSeedRequester,
   type PluginMarketplaceServicesHost
 } from '../../startup/plugin-startup/lazy-plugin-marketplace-services'
 import { bindPluginRpcServices } from '../../startup/plugin-startup/main-process-plugin-rpc'
 import { watchTeamPluginPolicy } from '../../startup/plugin-startup/team-plugin-policy-reconciliation'
 
-const TEAM_POLICY_STARTUP_DELAY_MS = 15_000
+// Like desktop: catalog fetches and team policy must not compete with startup.
+const PLUGIN_MARKETPLACE_STARTUP_DELAY_MS = 15_000
 
 /** Plugins on headless `orca serve`: desktop's hooks, events and RPC, minus windows and panels. */
 export function startOrcadPluginHost(input: {
@@ -64,6 +66,7 @@ export function startOrcadPluginHost(input: {
     getPluginBlock
   })
   host.ensurePluginMarketplaceServices = ensureMarketplaceServices
+  const requestCatalogSeed = createPluginCatalogSeedRequester(store, ensureMarketplaceServices)
   let pluginService: PluginService | null = null
   pluginService = new PluginService({
     userDataPath,
@@ -105,6 +108,9 @@ export function startOrcadPluginHost(input: {
     if (updates.pluginSystemEnabled !== undefined) {
       syncKillList(updates.pluginSystemEnabled === true)
     }
+    if (updates.pluginSystemEnabled === true) {
+      requestCatalogSeed()
+    }
     if ('pluginSystemEnabled' in updates || 'devPluginPaths' in updates) {
       void service.refresh().catch((error) => {
         console.warn('[plugins] failed to apply plugin settings change:', error)
@@ -142,12 +148,16 @@ export function startOrcadPluginHost(input: {
   const stopTeamPolicy = watchTeamPluginPolicy(
     service,
     ensureMarketplaceServices,
-    TEAM_POLICY_STARTUP_DELAY_MS,
+    PLUGIN_MARKETPLACE_STARTUP_DELAY_MS,
     store,
     () => {}
   )
 
+  const catalogSeedTimer = setTimeout(requestCatalogSeed, PLUGIN_MARKETPLACE_STARTUP_DELAY_MS)
+  catalogSeedTimer.unref?.()
+
   registerCleanup(async () => {
+    clearTimeout(catalogSeedTimer)
     stopTeamPolicy()
     stopSettings()
     stopAgentStatus()

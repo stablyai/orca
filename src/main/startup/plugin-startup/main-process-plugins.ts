@@ -9,7 +9,10 @@ import { PluginService } from '../../plugins/plugin-service'
 import { pluginServiceStoreOptions } from '../../plugins/plugin-service-store-options'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
 import { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
-import { createLazyPluginMarketplaceServicesLoader } from './lazy-plugin-marketplace-services'
+import {
+  createLazyPluginMarketplaceServicesLoader,
+  createPluginCatalogSeedRequester
+} from './lazy-plugin-marketplace-services'
 import { LazyPluginAutoUpdater } from './lazy-plugin-auto-updater'
 import { isPluginAutoUpdateOn } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
@@ -92,33 +95,11 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     getPluginBlock
   })
   core.ensurePluginMarketplaceServices = ensureMarketplaceServices
-  const requestOfficialMarketplaceSeed = (): void => {
-    if (
-      store.getSettings().pluginSystemEnabled !== true ||
-      core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
-    ) {
-      return
-    }
-    void ensureMarketplaceServices()
-      .then(({ marketplace }) => {
-        if (core.ensurePluginMarketplaceServices !== ensureMarketplaceServices) {
-          return
-        }
-        void marketplace
-          .seedOfficialSource()
-          .catch((error) =>
-            console.warn('[plugins] failed to configure the official marketplace:', error)
-          )
-        void marketplace
-          .seedCommunitySource()
-          .catch((error) =>
-            console.warn('[plugins] failed to add the community marketplace:', error)
-          )
-      })
-      .catch((error) =>
-        console.warn('[plugins] failed to load plugin marketplace services:', error)
-      )
-  }
+  const requestOfficialMarketplaceSeed = createPluginCatalogSeedRequester(
+    store,
+    ensureMarketplaceServices,
+    () => core.ensurePluginMarketplaceServices === ensureMarketplaceServices
+  )
   const bundledPluginRoot = bundledPluginRootForApp(app)
   core.pluginService = new PluginService({
     userDataPath: app.getPath('userData'),
