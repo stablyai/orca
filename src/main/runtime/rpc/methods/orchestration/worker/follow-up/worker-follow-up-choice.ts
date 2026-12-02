@@ -34,6 +34,7 @@ import {
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
+import { orchestrationTimestampToMs } from '../output/worker-output'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
 
@@ -111,7 +112,15 @@ export async function chooseWorkerFollowUpPlacement(
       worktreeId,
       ...(options.agent ? { agent: options.agent } : {}),
       ...(released(resource) || resource.ownership_state !== 'owned'
-        ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
+        ? {
+            reopen: () =>
+              reopenWorkerChat(runtime, db, handle, {
+                externalCustody: !released(resource),
+                releasedAt: resource.release_completed_at
+                  ? orchestrationTimestampToMs(resource.release_completed_at)
+                  : null
+              })
+          }
         : { retainedChat })
     }
   }

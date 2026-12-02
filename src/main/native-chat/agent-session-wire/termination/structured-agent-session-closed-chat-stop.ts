@@ -19,19 +19,27 @@ export async function stopClosedChat(
     cause: cause === 'worker-release' ? 'evict' : cause
   })
   if (cause === 'worker-release') {
-    // A retained tab is still eligible for automatic continuation unless the cut is withdrawn.
-    const cut = await (session
-      ? session.journal.reads.usageLimitCut()
-      : readSavedUsageLimitCut(context.deps.journalDatabase, sessionId))
-    const withdrawal = usageLimitStopWithdrawal(cut)
-    if (withdrawal) {
-      await context.deps.store.cancelUsageLimitContinue(sessionId, withdrawal)
-      context.publishRecordNotes?.(sessionId, withdrawal.turnItemId)
-    }
+    await withdrawWorkerUsageLimitContinue(context, sessionId)
   }
   const ended = session?.lastEndedChild
   // This close ended a live provider only when both causes are a person's: one that joined another stop did not.
   if (cause === 'user-close' && running && ended?.cause === 'user-close') {
     context.deps.onUserClosedProvider?.({ sessionId, fence: ended.fence })
+  }
+}
+
+/** Caller holds the session lane so a newer send cannot replace the cut before withdrawal. */
+export async function withdrawWorkerUsageLimitContinue(
+  { deps, sessions, publishRecordNotes }: StructuredAgentSessionLifetimeContext,
+  sessionId: string
+): Promise<void> {
+  const session = sessions.get(sessionId)
+  const cut = await (session
+    ? session.journal.reads.usageLimitCut()
+    : readSavedUsageLimitCut(deps.journalDatabase, sessionId))
+  const withdrawal = usageLimitStopWithdrawal(cut)
+  if (withdrawal) {
+    await deps.store.cancelUsageLimitContinue(sessionId, withdrawal)
+    publishRecordNotes?.(sessionId, withdrawal.turnItemId)
   }
 }
