@@ -72,6 +72,17 @@ it('folds colon-suffixed gateway variants into their family even when the base m
     { value: 'low', label: 'Low' },
     { value: 'high', label: 'High' }
   ])
+
+  const mixed = parseAgyModelListing(
+    [
+      'gateway/model\tgateway/model',
+      'gateway/model:low\tgateway/model:low',
+      'gateway/model:medium\tgateway/model:medium',
+      'gateway/model-high\tgateway/model-high'
+    ].join('\n')
+  )
+  expect(mixed.map((m) => m.id)).toEqual(['gateway/model', 'gateway/model-high'])
+  expect(mixed[0]?.efforts.map((e) => e.value)).toEqual(['low', 'medium'])
 })
 
 it('preserves the original colon or hyphen separator when resolving concrete and launch model ids', () => {

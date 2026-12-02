@@ -250,7 +250,8 @@ export function antigravityModelChoices(
   for (const model of models) {
     const match = ANTIGRAVITY_LEVEL_SUFFIX.exec(model.modelId)
     const family = match?.[1]
-    if (family && (levels.get(family) ?? 0) > 1) {
+    const isColon = family !== undefined && model.modelId[family.length] === ':'
+    if (family && (isColon || !ids.has(family)) && (levels.get(family) ?? 0) > 1) {
       if (!choices.has(family)) {
         choices.set(family, model.name.replace(/\s*\([^()]+\)$/, ''))
       }
