@@ -235,10 +235,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       fallbackLadder: wsFallbackPortLadder(this.wsPort)
     })
     const mobileSocketWiring = this.ensureMobileSocketWiring(deviceRegistry, e2eeKeypair)
-    this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport, (ws) => {
-      const sourceClass = wsTransport.sourceClassOf(ws)
-      return sourceClass ? { transport: 'direct', sourceClass } : { transport: 'direct' }
-    })
+    this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport, (ws) =>
+      wsTransport.connectionMetadata(ws)
+    )
 
     try {
       await wsTransport.start()

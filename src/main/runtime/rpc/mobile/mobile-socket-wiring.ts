@@ -17,7 +17,7 @@ import type { NetworkSourceClass } from '../transports/websocket/source-admissio
 type MobileSocketPayload = string | Uint8Array<ArrayBufferLike>
 
 export type MobileSocketTransportMetadata =
-  | { transport: 'direct'; sourceClass?: NetworkSourceClass }
+  | { transport: 'direct'; sourceClass?: NetworkSourceClass; hasUpgradeOrigin?: boolean }
   | {
       transport: 'relay'
       relayHostId: string

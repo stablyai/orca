@@ -109,7 +109,11 @@ export const CLIENT_UI_METHODS = [
     permission: 'settings-write',
     params: SettingsUpdate,
     handler: async (params, { runtime, callerScope }) => {
-      if (params.artifactSharingEnabled !== undefined && callerScope?.kind === 'mobile') {
+      if (
+        params.artifactSharingEnabled !== undefined &&
+        (callerScope?.kind === 'mobile' ||
+          (callerScope?.kind === 'runtime-paired' && callerScope.browser))
+      ) {
         throw new InvalidArgumentError('Change artifact publishing from the Orca desktop app.')
       }
       if (params.botsEnabled !== undefined) {

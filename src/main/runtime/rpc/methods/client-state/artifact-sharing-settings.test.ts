@@ -1,8 +1,16 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import WebSocket from 'ws'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createDefaultLocalOrcaProfile } from '../../../../../shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { pairedRuntimeConnectionFromOffer } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { parsePairingCode } from '../../../../../shared/remote-runtime/pairing/pairing'
+import { RemoteRuntimeRequestConnection } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-connection'
+import { WebRuntimeConnectionTransport } from '../../../../../renderer/src/web/runtime/client/web-runtime-connection-transport'
 import { ArtifactCloudService } from '../../../../artifacts/artifact-cloud-service'
+import { initializeActiveTeamProfile } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { Store } from '../../../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -12,6 +20,7 @@ import {
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
+import { OrcaRuntimeRpcServer } from '../../server/runtime-rpc'
 import { CLIENT_UI_METHODS } from './client-ui'
 
 vi.mock('electron', () => ({
@@ -23,42 +32,145 @@ vi.mock('../../../../claude/agent-view/agent-view-service', () => ({
   getClaudeAgentViewService: () => ({ reconcile: async () => {} })
 }))
 
-it('persists the publishing grant from a paired runtime only on a host with the service', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-artifact-sharing-'))
-  try {
-    const dataFile = join(directory, 'state.json')
-    const store = createSqliteTestStore(Store, { dataFile })
-    store.updateSettings({ artifactSharingEnabled: false })
-    const runtime = new OrcaRuntimeService(store)
-    function call(callerScope: RpcCallerScope, method: string, params?: unknown) {
-      const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS, callerScope })
-      return dispatcher.dispatch({ id: 'settings', authToken: 'test', method, params })
-    }
-    const paired: RpcCallerScope = { kind: 'runtime-paired', grants: [] }
-    const patch = { artifactSharingEnabled: true }
+const paired: RpcCallerScope = { kind: 'runtime-paired', grants: [] }
+const patch = { artifactSharingEnabled: true }
+let directory: string
 
-    await expect(call(paired, 'settings.update', patch)).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'sharing_unavailable_on_host' }
-    })
-    runtime.setArtifactService(
-      new ArtifactCloudService(directory, () => store.getSettings().artifactSharingEnabled === true)
-    )
-    await expect(call({ kind: 'mobile' }, 'settings.update', patch)).resolves.toMatchObject({
-      ok: false
-    })
-    await expect(call(paired, 'settings.get')).resolves.toMatchObject({
-      ok: true,
-      result: { settings: { artifactSharingEnabled: false, artifactSharingBlockedByTeam: false } }
-    })
-    await expect(call(paired, 'settings.update', patch)).resolves.toMatchObject({
-      ok: true,
-      result: { settings: { artifactSharingEnabled: true } }
-    })
-    store.flushOrThrow()
-    expect(readPersistedState(dataFile).settings.artifactSharingEnabled).toBe(true)
-  } finally {
-    await closeTestStores()
-    rmSync(directory, { recursive: true, force: true })
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'orca-artifact-sharing-'))
+})
+
+afterEach(async () => {
+  initializeActiveTeamProfile(directory, createDefaultLocalOrcaProfile(1))(undefined)
+  vi.unstubAllGlobals()
+  await closeTestStores()
+  rmSync(directory, { recursive: true, force: true })
+})
+
+function makeHost() {
+  const dataFile = join(directory, 'state.json')
+  const store = createSqliteTestStore(Store, { dataFile })
+  store.updateSettings({ artifactSharingEnabled: false })
+  const runtime = new OrcaRuntimeService(store)
+  return {
+    runtime,
+    startArtifacts: () =>
+      runtime.setArtifactService(
+        new ArtifactCloudService(
+          directory,
+          () => store.getSettings().artifactSharingEnabled === true
+        )
+      ),
+    readPersistedGrant: () => {
+      store.flushOrThrow()
+      return readPersistedState(dataFile).settings.artifactSharingEnabled
+    },
+    call: (callerScope: RpcCallerScope, method: string, params?: unknown) =>
+      new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS, callerScope }).dispatch({
+        id: 'settings',
+        authToken: 'test',
+        method,
+        params
+      })
   }
+}
+
+it('refuses publishing changes from a browser and persists paired desktop consent', async () => {
+  const { runtime, startArtifacts, readPersistedGrant, call } = makeHost()
+  await expect(call(paired, 'settings.update', patch)).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'sharing_unavailable_on_host' }
+  })
+  await expect(call(paired, 'settings.get')).resolves.toMatchObject({ ok: true })
+  expect(runtime.getClientSettings()).not.toHaveProperty('artifactSharingEnabled')
+
+  startArtifacts()
+  await expect(call({ kind: 'mobile' }, 'settings.update', patch)).resolves.toMatchObject({
+    ok: false
+  })
+  const server = new OrcaRuntimeRpcServer({
+    runtime,
+    userDataPath: directory,
+    enableWebSocket: true,
+    wsPort: 0,
+    methods: CLIENT_UI_METHODS
+  })
+  await server.start()
+  try {
+    const offer = server.createPairingOffer({ address: '127.0.0.1', name: 'Paired device' })
+    const pairing = offer.available && parsePairingCode(offer.pairingUrl)
+    if (!pairing) {
+      throw new Error('Test pairing unavailable')
+    }
+    const connection = pairedRuntimeConnectionFromOffer(pairing)
+    vi.stubGlobal(
+      'WebSocket',
+      class extends WebSocket {
+        constructor(url: string) {
+          super(url, { origin: 'https://orca.example.test' })
+        }
+      }
+    )
+    const browser = new WebRuntimeConnectionTransport(connection, {
+      now: Date.now,
+      isDocumentVisible: () => true
+    })
+    const desktop = new RemoteRuntimeRequestConnection(connection)
+    try {
+      await expect(browser.call('settings.get')).resolves.toMatchObject({
+        ok: true,
+        result: { settings: { artifactSharingEnabled: false, artifactSharingBlockedByTeam: false } }
+      })
+      await expect(browser.call('settings.update', patch)).resolves.toMatchObject({
+        ok: false,
+        error: {
+          code: 'invalid_argument',
+          message: 'Change artifact publishing from the Orca desktop app.'
+        }
+      })
+      expect(readPersistedGrant()).toBe(false)
+      await expect(desktop.request('settings.update', patch, 5_000)).resolves.toMatchObject({
+        ok: true,
+        result: { settings: { artifactSharingEnabled: true } }
+      })
+      expect(readPersistedGrant()).toBe(true)
+    } finally {
+      browser.close()
+      desktop.close()
+    }
+  } finally {
+    await server.stop()
+  }
+})
+
+it('obeys the receiving host team policy before persisting consent', async () => {
+  const { startArtifacts, readPersistedGrant, call } = makeHost()
+  startArtifacts()
+  const cloud = {
+    userId: 'user_1',
+    cloudProfileId: 'cloud_1',
+    email: 'member@example.test',
+    linkedAt: 1,
+    activeOrgId: 'org_1'
+  }
+  initializeActiveTeamProfile(directory, { ...createDefaultLocalOrcaProfile(1), cloud })({
+    accessToken: 'access',
+    refreshToken: 'refresh',
+    expiresAt: 2,
+    identity: cloud,
+    capabilities: {
+      flags: { team_settings: true, [ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing]: false },
+      teamPolicy: { orgIds: ['org_1'] },
+      refreshedAt: 1
+    }
+  })
+  await expect(call(paired, 'settings.get')).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { artifactSharingEnabled: false, artifactSharingBlockedByTeam: true } }
+  })
+  await expect(call(paired, 'settings.update', patch)).resolves.toMatchObject({
+    ok: false,
+    error: { message: 'Artifact sharing is turned off by your team.' }
+  })
+  expect(readPersistedGrant()).toBe(false)
 })

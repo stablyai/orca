@@ -3,6 +3,7 @@ import { createServer as createHttpServer, type Server as HttpServer } from 'nod
 import type { Socket } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { RpcTransport } from '../../transport'
+import type { MobileSocketTransportMetadata } from '../../mobile/mobile-socket-wiring'
 import { answerWithoutWebClient, createStaticWebClientHandler } from './static-web-client-handler'
 import {
   attachNodeWebSocketLifecycle,
@@ -15,10 +16,7 @@ import {
 import { RemoteRuntimeServerHeartbeat } from './remote-runtime-server-heartbeat'
 import { assertPortNotShadowingListener } from './shadowed-port-probe'
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
-import {
-  classifyNetworkSource,
-  type NetworkSourceClass
-} from './source-admission/network-source-class'
+import { classifyNetworkSource } from './source-admission/network-source-class'
 import { UnauthenticatedSourceCap } from './source-admission/ws-unauthenticated-source-cap'
 import type { WebSocketSourceGuard } from './source-admission/ws-network-source-guard'
 import { reserveBrowserTunnelOrcaListenerPort } from '../../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
@@ -82,7 +80,7 @@ export class WebSocketTransport implements RpcTransport {
   // Captured at upgrade: a closed socket no longer reports its peer.
   private readonly peers = new WeakMap<
     WebSocket,
-    { socket: Socket; sourceClass: NetworkSourceClass | null }
+    { socket: Socket; metadata: MobileSocketTransportMetadata }
   >()
 
   constructor({
@@ -137,8 +135,8 @@ export class WebSocketTransport implements RpcTransport {
     }
   }
 
-  sourceClassOf(ws: WebSocket): NetworkSourceClass | null {
-    return this.peers.get(ws)?.sourceClass ?? null
+  connectionMetadata(ws: WebSocket): MobileSocketTransportMetadata {
+    return this.peers.get(ws)?.metadata ?? { transport: 'direct' }
   }
 
   terminateClientConnections(clientId: string): number {
@@ -256,7 +254,11 @@ export class WebSocketTransport implements RpcTransport {
     wss.on('connection', (ws, request) => {
       this.peers.set(ws, {
         socket: request.socket,
-        sourceClass: classifyNetworkSource(request.socket.remoteAddress)
+        metadata: {
+          transport: 'direct',
+          sourceClass: classifyNetworkSource(request.socket.remoteAddress) ?? undefined,
+          hasUpgradeOrigin: request.headers.origin !== undefined
+        }
       })
       if (wss.clients.size > WEBSOCKET_TRANSPORT_MAX_CONNECTIONS) {
         rejectNodeWebSocketOverCapacity(ws)
