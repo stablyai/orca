@@ -4,7 +4,11 @@ import {
   sendDebuggerCommand
 } from './browser-screencast-debugger-command'
 import { changeOffscreenPageViewport } from '../../backends/offscreen-page-viewport-capture-gate'
-import { readGuestDeviceMetricsEpoch, sendGuestCdpCommand } from '../debugger/guest-cdp-command'
+import {
+  readGuestDeviceMetricsEpoch,
+  sendGuestViewportMetricsCommands
+} from '../debugger/guest-cdp-command'
+import { waitForOffscreenCaptureBeforeViewportChange } from './browser-screencast-offscreen-capture'
 import type {
   BrowserScreencastOptions,
   BrowserScreencastViewport
@@ -12,8 +16,9 @@ import type {
 import { positiveInteger, positiveNumber } from './browser-screencast-viewport-fit'
 
 export type BrowserScreencastDeviceMetrics = {
-  apply: () => Promise<void>
-  enablePageAndApply: () => Promise<void>
+  /** Returns true when the target viewport was applied (or cleared) with no concurrent epoch writer. */
+  apply: () => Promise<boolean>
+  enablePageAndApply: (applyMetrics?: () => Promise<boolean>) => Promise<void>
   clear: () => Promise<void>
   invalidate: () => void
   dispose: () => void
@@ -41,8 +46,6 @@ export function createBrowserScreencastDeviceMetrics(
   let appliedMetrics: AppliedDeviceMetrics | null = null
   let appliedEpoch = -1
   let metricsGeneration = 0
-  const sendViewportCommand = (method: string, params: Record<string, unknown>): Promise<unknown> =>
-    runDebuggerCommandWithTimeout(method, () => sendGuestCdpCommand(webContents, method, params))
 
   const clearAppliedMetrics = (): void => {
     metricsGeneration++
@@ -87,6 +90,12 @@ export function createBrowserScreencastDeviceMetrics(
       mobileEmulated = false
       return
     }
+    await waitForOffscreenCaptureBeforeViewportChange(webContents)
+    if (webContents.isDestroyed() || !dbg.isAttached()) {
+      deviceMetricsOverridden = false
+      mobileEmulated = false
+      return
+    }
     await changeOffscreenPageViewport(webContents, () =>
       sendDebuggerCommand(dbg, 'Emulation.clearDeviceMetricsOverride')
     )
@@ -113,40 +122,45 @@ export function createBrowserScreencastDeviceMetrics(
     )
   }
 
-  const applyDeviceMetricsOverride = async (): Promise<void> => {
+  const applyDeviceMetricsOverride = async (): Promise<boolean> => {
     const viewportWidth = positiveInteger(options.viewportWidth)
     const viewportHeight = positiveInteger(options.viewportHeight)
     if (!viewportWidth || !viewportHeight) {
       if (deviceMetricsOverridden) {
         await clearDeviceMetricsOverride()
       }
-      return
+      return true
     }
     if (isApplied(options)) {
-      return
+      return true
     }
     const deviceScaleFactor = positiveNumber(options.deviceScaleFactor) ?? 1
     const mobile = options.mobile === true
+    await waitForOffscreenCaptureBeforeViewportChange(webContents)
     const localGeneration = metricsGeneration
     const epochBefore = readGuestDeviceMetricsEpoch(webContents)
     // Navigation can drop emulation; restore client viewport metrics before fallback captures.
-    // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
-    const setMetrics = sendViewportCommand('Emulation.setDeviceMetricsOverride', {
-      width: viewportWidth,
-      height: viewportHeight,
-      deviceScaleFactor,
-      mobile
-    })
-    const setVisibleSize = sendViewportCommand('Emulation.setVisibleSize', {
-      width: viewportWidth,
-      height: viewportHeight
-    }).catch(() => {})
-    await Promise.all([setMetrics, setVisibleSize])
+    await runDebuggerCommandWithTimeout('Emulation.setDeviceMetricsOverride', () =>
+      sendGuestViewportMetricsCommands(
+        webContents,
+        {
+          width: viewportWidth,
+          height: viewportHeight,
+          deviceScaleFactor,
+          mobile
+        },
+        {
+          width: viewportWidth,
+          height: viewportHeight
+        }
+      )
+    )
     mobileEmulated = mobile
     deviceMetricsOverridden = true
     const epochAfter = readGuestDeviceMetricsEpoch(webContents)
-    // Each of the two viewport commands bumps the epoch once; any higher delta means another writer intervened.
-    if (localGeneration === metricsGeneration && epochAfter === epochBefore + 2) {
+    const noConcurrentWriter = epochAfter === epochBefore + 1
+    // The viewport batch bumps the epoch once; any higher delta means another writer intervened.
+    if (localGeneration === metricsGeneration && noConcurrentWriter) {
       appliedEpoch = epochAfter
       appliedMetrics = {
         width: viewportWidth,
@@ -155,13 +169,16 @@ export function createBrowserScreencastDeviceMetrics(
         mobile
       }
     }
+    return noConcurrentWriter
   }
 
-  const enablePageAndApply = async (): Promise<void> => {
+  const enablePageAndApply = async (
+    applyMetrics: () => Promise<boolean> = applyDeviceMetricsOverride
+  ): Promise<void> => {
     // Wait for both before throwing so startup catch observes any applied metrics and clears them.
     const settled = await Promise.allSettled([
       sendDebuggerCommand(dbg, 'Page.enable'),
-      applyDeviceMetricsOverride()
+      applyMetrics()
     ])
     const failed = settled.find((item) => item.status === 'rejected')
     if (failed) {
