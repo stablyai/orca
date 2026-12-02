@@ -1,0 +1,187 @@
+import { randomUUID } from 'node:crypto'
+import { open, readFile, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { runProcess } from '@orca/process-host'
+import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import {
+  execCommand,
+  isUnconfirmedSshCommandTermination
+} from '../../ssh/remote-exec/remote-exec-command'
+import { remoteDirname, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import {
+  clearLocalInstallMarker,
+  executablePermissionsCommand,
+  verifyLocalInstallArtifacts
+} from './orcad-install-artifacts'
+import type { OrcadHostTransport } from './orcad-host-transport'
+import { remoteNodeRuntimeDir } from './orcad-remote-node-runtime-commands'
+import type { InstallLockOwnerFile } from './remote-install-lock-commands'
+import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
+import { localInstallGateFile, lockLocalInstallGate } from './remote-install-local-gate'
+import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
+import type { RemoteInstallModel } from './remote-install-model'
+import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
+import { withRuntimeStoreLock } from './remote-node-runtime-store-lock'
+
+export async function fenceLocalInstall(
+  conn: OrcadHostTransport,
+  host: RemoteHostPlatform,
+  slot: string,
+  owner: InstallLockOwnerFile,
+  signal?: AbortSignal
+) {
+  const root = remoteDirname(slot, host)
+  const gateFile = localInstallGateFile(host, slot)
+  const unavailable =
+    "printf '%s\\n' 'Local server update staging requires flock, ln -T and mv -T on the install filesystem.' >&2; exit 1"
+  await execCommand(
+    conn,
+    [
+      `umask 077; command -v flock >/dev/null && mkdir -p -- ${quotePosixShell(root)} || { ${unavailable}; };`,
+      `probe=$(mktemp -- ${quotePosixShell(join(root, '.local-install-fence.XXXXXX'))}) || { ${unavailable}; };`,
+      'trap \'rm -f -- "$probe" "$probe.moved"\' EXIT;',
+      `( ${lockLocalInstallGate('"$probe"')} mv -fT -- "$probe" "$probe.moved" && ln -T -- "$probe.moved" "$probe" && { [ -f ${gateFile} ] || ln -T -- "$probe" ${gateFile} 2>/dev/null || [ -f ${gateFile} ]; } ) || { ${unavailable}; };`
+    ].join(' '),
+    {
+      signal
+    }
+  )
+  // The gate file stays in the store, outside every replaceable slot generation.
+  const gate = lockLocalInstallGate(gateFile, undefined, true)
+  const ownerFile = quotePosixShell(join(slot, RELAY_INSTALL_LOCK_NAME, owner.fileName))
+  const check = `[ "$(cat ${ownerFile} 2>/dev/null)" = ${quotePosixShell(owner.token)} ] || exit ${INSTALL_LOCK_FENCE_EXIT_CODE};`
+  if (!conn.withCommandFence) {
+    throw new Error('The local install transport cannot fence publication.')
+  }
+  return conn.withCommandFence(`${gate} ${check}`)
+}
+
+export async function referenceLocalNodeRuntime(options: {
+  conn: OrcadHostTransport
+  ownerConn: OrcadHostTransport
+  host: RemoteHostPlatform
+  source: string
+  slot: string
+  target: NodeRuntimeTarget
+  sha256: string
+  token: string
+  model: RemoteInstallModel
+  signal?: AbortSignal
+}): Promise<void> {
+  const { conn, ownerConn, host, source, slot, target, sha256, token, model, signal } = options
+  const runtime = remoteNodeRuntimeDir(host, slot, target, sha256)
+  const marker = ORCAD_NODE_RUNTIME_MARKER_FILENAME
+  if ((await readFile(join(source, marker), 'utf8')).trim() !== sha256) {
+    throw new Error('The local Orca bundle runtime reference does not match its Node digest.')
+  }
+  const reference = quotePosixShell(join(slot, marker))
+  const temporary = quotePosixShell(join(slot, `${marker}.${token}`))
+  const complete = quotePosixShell(join(slot, model.installCompleteFilename))
+  const probe = probeRemoteInstallCompleteCommand(host, slot, [
+    ...model.requiredArtifacts(host),
+    marker,
+    model.installCompleteFilename
+  ])
+  const digest = quotePosixShell(sha256)
+  await withRuntimeStoreLock(
+    conn,
+    host,
+    remoteDirname(runtime, host),
+    async () => {
+      // The existing runtime inventory reads references even in incomplete slots.
+      await execCommand(
+        ownerConn,
+        [
+          `if [ "$( ${probe} )" = OK ]; then [ "$(cat ${reference})" = ${digest} ] || exit 1; else rm -f -- ${complete} || exit 1; fi;`,
+          `umask 077; printf '%s\\n' ${digest} > ${temporary} && mv -fT -- ${temporary} ${reference}`
+        ].join(' '),
+        { signal }
+      )
+    },
+    signal
+  )
+}
+
+export async function publishLocalOrcadInstall(options: {
+  conn: OrcadHostTransport
+  host: RemoteHostPlatform
+  source: string
+  slot: string
+  target: NodeRuntimeTarget
+  model: RemoteInstallModel
+  version: string
+  standalone: boolean
+  skipExecutableChmod?: boolean
+  pinnedNode: boolean
+  signal?: AbortSignal
+}): Promise<void> {
+  const { conn, host, source, slot, target, model, version, standalone, pinnedNode, signal } =
+    options
+  await clearLocalInstallMarker(conn, host, source, slot, model.installCompleteFilename, signal)
+  // Keep private copies beside the slot so replacing a stale slot cannot redirect their writes.
+  const stage = join(dirname(slot), `.local-upload-${randomUUID()}`)
+  const marker = `${stage}.owner`
+  const lease = await open(marker, 'wx+', 0o600)
+  let unconfirmed = false
+  try {
+    // flock locks the inherited open description, which Node retains until all copying settles.
+    const locked = await runProcess({
+      program: 'flock',
+      args: ['-xn', '3'],
+      stdio: ['ignore', 'pipe', 'pipe', lease.fd],
+      launch: () => null,
+      signal
+    })
+    signal?.throwIfAborted()
+    if (locked.code !== 0) {
+      throw new Error('Could not lock the private local server upload stage.')
+    }
+    await execCommand(
+      conn,
+      `[ -f ${quotePosixShell(marker)} ] && mkdir -m 700 -- ${quotePosixShell(stage)}`,
+      { signal }
+    )
+    // A displaced generation can finish its private writes, but cannot publish them.
+    await uploadRemoteInstallDirectory(conn, source, stage, host, { signal })
+    if (!options.skipExecutableChmod) {
+      await execCommand(conn, executablePermissionsCommand(host, stage, target, standalone), {
+        signal
+      })
+    }
+    await writeRemoteInstallFile(conn, host, join(stage, model.versionFilename), version, {
+      signal
+    })
+    await verifyLocalInstallArtifacts(conn, host, stage, model, signal)
+    const runtimeMarker = quotePosixShell(ORCAD_NODE_RUNTIME_MARKER_FILENAME)
+    await execCommand(
+      conn,
+      [
+        `stage=${quotePosixShell(stage)}; slot=${quotePosixShell(slot)};`,
+        `[ ! -e "$stage"/${RELAY_INSTALL_LOCK_NAME} ] && [ ! -L "$stage"/${RELAY_INSTALL_LOCK_NAME} ] || exit 1;`,
+        ...(pinnedNode ? [`rm -- "$stage"/${runtimeMarker} || exit 1;`] : []),
+        'for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do',
+        '  [ -e "$entry" ] || [ -L "$entry" ] || continue;',
+        '  name=${entry##*/}; case "$name" in .local-upload-*) exit 1;; esac;',
+        '  rm -rf -- "$slot/$name" && mv -T -- "$entry" "$slot/$name" || exit 1;',
+        'done;',
+        `: > "$slot"/${quotePosixShell(model.installCompleteFilename)}`
+      ].join(' '),
+      { signal }
+    )
+  } catch (error) {
+    unconfirmed = isUnconfirmedSshCommandTermination(error)
+    throw error
+  } finally {
+    try {
+      if (!unconfirmed) {
+        await rm(stage, { recursive: true, force: true })
+        await rm(marker, { force: true })
+      }
+    } finally {
+      await lease.close()
+    }
+  }
+}

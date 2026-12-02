@@ -1,0 +1,58 @@
+import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import {
+  joinRemotePath,
+  remoteDirname,
+  type RemoteHostPlatform
+} from '../../ssh/remote-host/ssh-remote-platform'
+import { ORCAD_INSTALL_MODEL, remoteInstallVersionDirRegex } from './remote-install-model'
+
+export const LOCAL_INSTALL_OWNER_PREFIX = 'local-install-'
+const LOCAL_INSTALL_GATE_ERROR = 76
+
+export function isLocalInstallGateError(error: unknown): boolean {
+  return isSshCommandExitError(error) && error.exitCode === LOCAL_INSTALL_GATE_ERROR
+}
+
+export function localInstallGateFile(host: RemoteHostPlatform, slot: string): string {
+  return quotePosixShell(joinRemotePath(host, remoteDirname(slot, host), '.local-install-fence'))
+}
+
+export function lockLocalInstallGate(
+  gate: string,
+  onBusy = 'echo "The local server staging gate is busy." >&2; exit 1',
+  wait = false
+): string {
+  const fail = `echo "Could not lock the local server staging gate on the install filesystem." >&2; exit ${LOCAL_INSTALL_GATE_ERROR}`
+  return [
+    // NFS needs write access even when the lock itself changes no bytes.
+    `{ command exec 8<>${gate}; } 2>/dev/null || { ${fail}; };`,
+    'gate_tries=0; while :; do',
+    'gate_error=$(flock -xn 8 2>&1) && break; gate_status=$?;',
+    `if [ "$gate_status" -ne 1 ] || [ -n "$gate_error" ]; then ${fail}; fi;`,
+    ...(wait
+      ? ['gate_tries=$((gate_tries + 1));', '[ "$gate_tries" -ge 4 ] || { sleep 0.25; continue; };']
+      : []),
+    `${onBusy}; done;`
+  ].join(' ')
+}
+
+export function localInstallGateStatement(
+  host: RemoteHostPlatform,
+  lock: string,
+  onBusy: string,
+  afterLock = '',
+  wait = false
+): string {
+  if (host.os === 'win32' || !lock.endsWith(`/${RELAY_INSTALL_LOCK_NAME}`)) {
+    return ''
+  }
+  const slot = remoteDirname(lock, host)
+  if (!remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).test(slot.split('/').at(-1) ?? '')) {
+    return ''
+  }
+  const gate = localInstallGateFile(host, slot)
+  // Opt in only when the local installer has created the stable gate for this store.
+  return `if [ -e ${gate} ]; then ${lockLocalInstallGate(gate, onBusy, wait)} ${afterLock} fi;`
+}

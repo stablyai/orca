@@ -1,3 +1,5 @@
+import { lstat } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import {
@@ -6,7 +8,15 @@ import {
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import {
+  joinRemotePath,
+  remoteDirname,
+  type RemoteHostPlatform
+} from '../../ssh/remote-host/ssh-remote-platform'
+import type { RemoteInstallTransport } from './remote-install-transport'
+import type { RemoteInstallModel } from './remote-install-model'
+import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
 
 export type OrcadLocalInstallOptions = {
   /** Verified-tarball identity and completeness can differ from the running build. */
@@ -16,6 +26,61 @@ export type OrcadLocalInstallOptions = {
   requiredArtifacts?: readonly string[]
   /** Tar extraction already preserved POSIX modes. */
   skipExecutableChmod?: boolean
+}
+
+export async function clearLocalInstallMarker(
+  conn: RemoteInstallTransport,
+  host: RemoteHostPlatform,
+  sourceDir: string,
+  destinationDir: string,
+  marker: string,
+  signal?: AbortSignal
+): Promise<void> {
+  const sourceMarker = await lstat(join(sourceDir, marker)).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') {
+        throw error
+      }
+    }
+  )
+  if (sourceMarker) {
+    throw new Error(`The local Orca bundle already contains ${marker}.`)
+  }
+  // A slot with missing artifacts may still have a marker from an earlier install.
+  const staleMarker = joinRemotePath(host, destinationDir, marker)
+  // The publication gate has drained commands from the retired stages before this runs.
+  await execCommand(
+    conn,
+    [
+      `rm -f -- ${quotePosixShell(staleMarker)} || exit 1;`,
+      `for retired in ${quotePosixShell(destinationDir)}/.local-upload-*.retired; do`,
+      '[ -f "$retired" ] || continue;',
+      'rm -rf -- "${retired%.retired}" && rm -f -- "$retired" || exit 1; done;',
+      `for owner in ${quotePosixShell(remoteDirname(destinationDir, host))}/.local-upload-*.owner; do`,
+      '[ -f "$owner" ] && [ ! -L "$owner" ] || continue;',
+      // A successful exclusive lock proves the writer is gone, even across hosts on shared storage.
+      '( { command exec 9<>"$owner"; } 2>/dev/null && flock -xn 9 2>/dev/null || exit 0;',
+      'rm -rf -- "${owner%.owner}" && rm -f -- "$owner" ) || exit 1; done'
+    ].join(' '),
+    { signal }
+  )
+}
+
+export async function verifyLocalInstallArtifacts(
+  conn: RemoteInstallTransport,
+  host: RemoteHostPlatform,
+  directory: string,
+  model: RemoteInstallModel,
+  signal?: AbortSignal
+): Promise<void> {
+  const result = await execCommand(
+    conn,
+    probeRemoteInstallCompleteCommand(host, directory, model.requiredArtifacts(host)),
+    { signal }
+  )
+  if (result.trim() !== 'OK') {
+    throw new Error(`The installed Orca bundle at ${directory} is missing required artifacts.`)
+  }
 }
 
 export function executablePermissionsCommand(
