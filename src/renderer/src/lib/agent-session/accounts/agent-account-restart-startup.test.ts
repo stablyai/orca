@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -9,6 +9,7 @@ import { resolveAgentAccountRestartResumeStartup } from './agent-account-restart
 const PANE = { tabId: 'tab-1', leafId: '11111111-1111-4111-8111-111111111111', worktreeId: 'wt-1' }
 const NOTHING_AFTER_SESSION = /session-1["']?$/
 const LEAD_DONE = { state: 'done', stateStartedAt: 1 } as const
+const NOW = 1_700_000_000_000
 
 function restartCommand(
   row: Pick<AgentStatusEntry, 'state'> & Partial<AgentStatusEntry>,
@@ -27,7 +28,7 @@ function restartCommand(
           providerSession: { key: 'session_id', id: 'session-1' },
           prompt: 'fix the build',
           terminalTitle: 'claude',
-          updatedAt: Date.now(),
+          updatedAt: NOW,
           stateStartedAt: 1,
           stateHistory: [],
           ...row
@@ -39,7 +40,13 @@ function restartCommand(
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 it('asks a lead cut off mid-turn by an account switch to carry on, naming the switch', () => {
@@ -56,7 +63,7 @@ it.each([
     true
   ],
   ['a row only background shells hold open', { state: 'working', workingMode: 'monitoring' }, true],
-  ['a stale row', { state: 'working', updatedAt: Date.now() - 2 * 60 * 60 * 1000 }, true],
+  ['a stale row', { state: 'working', updatedAt: NOW - 2 * 60 * 60 * 1000 }, true],
   ['a restored row no live event confirmed', { state: 'working', restoredUnconfirmed: true }, true],
   ['a working pane with the setting off', { state: 'working' }, false]
 ] as const)('resumes %s with nothing after the session', (_, row, continueBusySessions) => {
