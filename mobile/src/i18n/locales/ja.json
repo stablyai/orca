@@ -7444,11 +7444,8 @@
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。"
     },
     "pairedServers": {
-      "heading": "ペアリング済みサーバー",
       "remove": "削除",
-      "removeServer": "{{server}} を削除",
-      "unnamed": "ペアリング済みサーバー",
-      "footer": "これらのサーバーの Agent はあなたの承認なしで質問できます。"
+      "removeServer": "{{server}} を削除"
     },
     "automations": {
       "couldNotFinish": "完了できませんでした",

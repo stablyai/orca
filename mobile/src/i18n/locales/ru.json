@@ -8906,10 +8906,7 @@
     },
     "pairedServers": {
       "remove": "Удалить",
-      "heading": "Сопряжённые серверы",
-      "removeServer": "Убрать {{server}}",
-      "unnamed": "Сопряжённый сервер",
-      "footer": "Их агенты могут обращаться без вашего одобрения."
+      "removeServer": "Убрать {{server}}"
     },
     "upcoming": {
       "needsSignIn": "Требуется вход"

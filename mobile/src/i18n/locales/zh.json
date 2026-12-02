@@ -8023,11 +8023,8 @@
       "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限"
     },
     "pairedServers": {
-      "heading": "已配对的服务器",
       "remove": "移除",
-      "removeServer": "移除 {{server}}",
-      "unnamed": "已配对的服务器",
-      "footer": "这些服务器上的智能体无需你批准即可提问"
+      "removeServer": "移除 {{server}}"
     },
     "setup": {
       "for": "用于 {{name}}",

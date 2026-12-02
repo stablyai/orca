@@ -8171,11 +8171,8 @@
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
     },
     "pairedServers": {
-      "heading": "Paired servers",
       "remove": "Remove",
-      "removeServer": "Remove {{server}}",
-      "unnamed": "Paired server",
-      "footer": "Their agents can ask without your approval."
+      "removeServer": "Remove {{server}}"
     },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
