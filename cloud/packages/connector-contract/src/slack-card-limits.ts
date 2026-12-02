@@ -61,9 +61,25 @@ export function trimmedString(maxChars: number, label = 'value') {
     })
 }
 
+function isNonPublicIpv4(a: number, b: number): boolean {
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  )
+}
+
 function isNonPublicHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  const host = hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '')
   if (
+    host === '' ||
     host === 'localhost' ||
     host.endsWith('.localhost') ||
     host.endsWith('.local') ||
@@ -74,20 +90,17 @@ function isNonPublicHost(hostname: string): boolean {
   ) {
     return true
   }
-  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (!ipv4) {
-    return false
+  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host)
+  if (mappedHex) {
+    const hi = Number.parseInt(mappedHex[1]!, 16)
+    return isNonPublicIpv4((hi >> 8) & 255, hi & 255)
   }
-  const a = Number(ipv4[1])
-  const b = Number(ipv4[2])
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
-  )
+  const mappedDotted = /^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+  if (mappedDotted) {
+    return isNonPublicIpv4(Number(mappedDotted[1]), Number(mappedDotted[2]))
+  }
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+  return ipv4 ? isNonPublicIpv4(Number(ipv4[1]), Number(ipv4[2])) : false
 }
 
 export function validUrl(
@@ -127,6 +140,31 @@ export function validUrl(
         ctx.addIssue({ code: 'custom', message: 'must use a public https:// host' })
       }
     })
+}
+
+export function boundedArray<T extends z.ZodType>(
+  item: T,
+  min: number,
+  max: number,
+  minMessage: string,
+  maxMessage: string
+) {
+  return z
+    .unknown()
+    .superRefine((value, ctx) => {
+      if (!Array.isArray(value)) {
+        ctx.addIssue({ code: 'custom', message: 'expected an array' })
+        return
+      }
+      if (value.length < min) {
+        ctx.addIssue({ code: 'custom', message: minMessage })
+        return
+      }
+      if (value.length > max) {
+        ctx.addIssue({ code: 'custom', message: maxMessage })
+      }
+    })
+    .pipe(z.array(item))
 }
 
 export function checkUnique(

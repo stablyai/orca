@@ -430,6 +430,27 @@ describe('validateSlackCard', () => {
       false
     ],
     [
+      'image with trailing-dot localhost rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://localhost./a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with IPv4-mapped loopback IPv6 rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://[::ffff:127.0.0.1]/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with IPv4-mapped link-local IPv6 rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://[::ffff:169.254.169.254]/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
       'image with 2001-char alt rejected',
       minimalCard({
         blocks: [{ type: 'image', url: 'https://example.com/a.png', alt: 'a'.repeat(2_001) }]
@@ -679,6 +700,24 @@ describe('validateSlackCard', () => {
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.issues).toHaveLength(SLACK_CARD_LIMITS.maxIssues)
+    }
+  })
+
+  it('rejects oversized malformed table rows before element traversal', () => {
+    const result = validateSlackCard({
+      title: 'Oversized row',
+      blocks: [
+        {
+          type: 'table',
+          caption: 'Wide',
+          columns: ['A'],
+          rows: [Array.from({ length: 10_000 }, () => null)]
+        }
+      ]
+    })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.issues).toEqual(['blocks[0].rows[0]: at most 20 cells per row'])
     }
   })
 })

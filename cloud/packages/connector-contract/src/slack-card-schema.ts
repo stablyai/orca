@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  boundedArray,
   checkUnique,
   codePointLength,
   SLACK_CARD_LIMITS,
@@ -39,12 +40,13 @@ const SlackCardTextBlockSchema = z
 const SlackCardFieldsBlockSchema = z
   .object({
     type: z.literal('fields'),
-    fields: z
-      .array(SlackCardFieldSchema)
-      .min(1, { message: 'must have at least 1 field' })
-      .max(SLACK_CARD_LIMITS.maxFields, {
-        message: `at most ${SLACK_CARD_LIMITS.maxFields} fields per group`
-      })
+    fields: boundedArray(
+      SlackCardFieldSchema,
+      1,
+      SLACK_CARD_LIMITS.maxFields,
+      'must have at least 1 field',
+      `at most ${SLACK_CARD_LIMITS.maxFields} fields per group`
+    )
   })
   .strict()
 
@@ -53,28 +55,41 @@ const SlackCardTableCellSchema = z.union([
   finiteNumber
 ])
 
+const SlackCardTableRowSchema = boundedArray(
+  SlackCardTableCellSchema,
+  0,
+  SLACK_CARD_LIMITS.maxTableColumns,
+  'row must be an array',
+  `at most ${SLACK_CARD_LIMITS.maxTableColumns} cells per row`
+)
+
 const SlackCardTableBlockSchema = z
   .object({
     type: z.literal('table'),
     caption: trimmedString(SLACK_CARD_LIMITS.maxTableCaptionChars, 'caption'),
-    columns: z
-      .array(trimmedString(SLACK_CARD_LIMITS.maxTableChars, 'column header'))
-      .min(1, { message: 'must have at least 1 column' })
-      .max(SLACK_CARD_LIMITS.maxTableColumns, {
-        message: `at most ${SLACK_CARD_LIMITS.maxTableColumns} columns`
-      }),
-    rows: z
-      .array(z.array(SlackCardTableCellSchema))
-      .min(1, { message: 'must have at least 1 row' })
-      .max(SLACK_CARD_LIMITS.maxTableRows, {
-        message: `at most ${SLACK_CARD_LIMITS.maxTableRows} rows`
-      })
+    columns: boundedArray(
+      trimmedString(SLACK_CARD_LIMITS.maxTableChars, 'column header'),
+      1,
+      SLACK_CARD_LIMITS.maxTableColumns,
+      'must have at least 1 column',
+      `at most ${SLACK_CARD_LIMITS.maxTableColumns} columns`
+    ),
+    rows: boundedArray(
+      SlackCardTableRowSchema,
+      1,
+      SLACK_CARD_LIMITS.maxTableRows,
+      'must have at least 1 row',
+      `at most ${SLACK_CARD_LIMITS.maxTableRows} rows`
+    )
   })
   .strict()
   .superRefine((table, ctx) => {
     let totalChars = table.columns.reduce((sum, column) => sum + codePointLength(column), 0)
     for (let rowIndex = 0; rowIndex < table.rows.length; rowIndex++) {
       const row = table.rows[rowIndex]!
+      if (row.length > SLACK_CARD_LIMITS.maxTableColumns) {
+        return
+      }
       if (row.length !== table.columns.length) {
         ctx.addIssue({
           code: 'custom',
@@ -104,12 +119,13 @@ const SlackCardPieSegmentSchema = z
 const SlackCardPieChartSchema = z
   .object({
     kind: z.literal('pie'),
-    segments: z
-      .array(SlackCardPieSegmentSchema)
-      .min(1, { message: 'must have at least 1 segment' })
-      .max(SLACK_CARD_LIMITS.maxChartPieSegments, {
-        message: `at most ${SLACK_CARD_LIMITS.maxChartPieSegments} segments`
-      })
+    segments: boundedArray(
+      SlackCardPieSegmentSchema,
+      1,
+      SLACK_CARD_LIMITS.maxChartPieSegments,
+      'must have at least 1 segment',
+      `at most ${SLACK_CARD_LIMITS.maxChartPieSegments} segments`
+    )
   })
   .strict()
   .superRefine((chart, ctx) => {
@@ -124,25 +140,33 @@ const SlackCardPieChartSchema = z
 const SlackCardSeriesSchema = z
   .object({
     name: trimmedString(SLACK_CARD_LIMITS.maxChartLabelChars, 'series name'),
-    values: z.array(finiteNumber).min(1, { message: 'must have at least 1 value' })
+    values: boundedArray(
+      finiteNumber,
+      1,
+      SLACK_CARD_LIMITS.maxChartPoints,
+      'must have at least 1 value',
+      `at most ${SLACK_CARD_LIMITS.maxChartPoints} values per series`
+    )
   })
   .strict()
 
 const SlackCardSeriesChartSchema = z
   .object({
     kind: z.enum(SLACK_CARD_SERIES_CHART_KINDS),
-    categories: z
-      .array(trimmedString(SLACK_CARD_LIMITS.maxChartLabelChars, 'category'))
-      .min(1, { message: 'must have at least 1 category' })
-      .max(SLACK_CARD_LIMITS.maxChartPoints, {
-        message: `at most ${SLACK_CARD_LIMITS.maxChartPoints} categories`
-      }),
-    series: z
-      .array(SlackCardSeriesSchema)
-      .min(1, { message: 'must have at least 1 series' })
-      .max(SLACK_CARD_LIMITS.maxChartSeries, {
-        message: `at most ${SLACK_CARD_LIMITS.maxChartSeries} series`
-      }),
+    categories: boundedArray(
+      trimmedString(SLACK_CARD_LIMITS.maxChartLabelChars, 'category'),
+      1,
+      SLACK_CARD_LIMITS.maxChartPoints,
+      'must have at least 1 category',
+      `at most ${SLACK_CARD_LIMITS.maxChartPoints} categories`
+    ),
+    series: boundedArray(
+      SlackCardSeriesSchema,
+      1,
+      SLACK_CARD_LIMITS.maxChartSeries,
+      'must have at least 1 series',
+      `at most ${SLACK_CARD_LIMITS.maxChartSeries} series`
+    ),
     xLabel: trimmedString(SLACK_CARD_LIMITS.maxChartAxisLabelChars, 'xLabel').optional(),
     yLabel: trimmedString(SLACK_CARD_LIMITS.maxChartAxisLabelChars, 'yLabel').optional()
   })
@@ -204,10 +228,13 @@ const SlackCardLinkSchema = z
 const SlackCardLinksBlockSchema = z
   .object({
     type: z.literal('links'),
-    links: z
-      .array(SlackCardLinkSchema)
-      .min(1, { message: 'must have at least 1 link' })
-      .max(SLACK_CARD_LIMITS.maxLinks, { message: `at most ${SLACK_CARD_LIMITS.maxLinks} links` })
+    links: boundedArray(
+      SlackCardLinkSchema,
+      1,
+      SLACK_CARD_LIMITS.maxLinks,
+      'must have at least 1 link',
+      `at most ${SLACK_CARD_LIMITS.maxLinks} links`
+    )
   })
   .strict()
 

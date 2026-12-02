@@ -1,5 +1,5 @@
 // `orca bot reply --card-file <path|->`: reads and validates a Slack reply card before anything posts.
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { validateSlackCard, type SlackCard } from '../../shared/connector-slack-card'
@@ -9,6 +9,9 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import type { HandlerContext } from '../dispatch/dispatch'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
+
+// Well above any valid card (~45 KiB), preventing unbounded file/stdin reads before JSON parsing.
+const MAX_CARD_FILE_BYTES = 256 * 1024
 
 function formatCardIssues(issues: readonly string[]): string {
   return [
@@ -54,15 +57,29 @@ function describeJsonParseError(raw: string, error: unknown): string {
 
 async function readCardInput(path: string, cwd: string): Promise<string> {
   if (path === '-') {
-    return readStdin('card')
+    const raw = await readStdin('card')
+    const byteLength = Buffer.byteLength(raw, 'utf8')
+    if (byteLength > MAX_CARD_FILE_BYTES) {
+      const issues = [`card: input is ${byteLength} bytes; at most ${MAX_CARD_FILE_BYTES} bytes`]
+      throw new RuntimeClientError('invalid_card', formatCardIssues(issues), { issues })
+    }
+    return raw
   }
   const isWslLinuxPath = Boolean(
     getWslCallerDistro(cwd) && path.startsWith('/') && !path.startsWith('//')
   )
   const resolved = !isWslLinuxPath && isAbsolute(path) ? path : resolveCallerFilePath(path, cwd)
   try {
+    const info = await stat(resolved)
+    if (info.size > MAX_CARD_FILE_BYTES) {
+      const issues = [`card: file is ${info.size} bytes; at most ${MAX_CARD_FILE_BYTES} bytes`]
+      throw new RuntimeClientError('invalid_card', formatCardIssues(issues), { issues })
+    }
     return await readFile(resolved, 'utf8')
   } catch (error) {
+    if (error instanceof RuntimeClientError) {
+      throw error
+    }
     const reason = error instanceof Error && 'code' in error ? String(error.code) : String(error)
     throw new RuntimeClientError('invalid_argument', `Could not read ${resolved}: ${reason}`)
   }

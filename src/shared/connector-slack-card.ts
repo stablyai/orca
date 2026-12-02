@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import {
+  boundedArray,
   codePointLength,
   SLACK_CARD_BLOCK_TYPES,
   SLACK_CARD_LIMITS,
@@ -46,9 +47,15 @@ function estimateFallbackTextLength(card: {
           length += 3 + codePointLength(col)
         }
         for (const row of block.rows) {
+          if (row.length > SLACK_CARD_LIMITS.maxTableColumns) {
+            return length
+          }
           length += 2
           for (const cell of row) {
             length += 3 + codePointLength(String(cell))
+          }
+          if (length > SLACK_CARD_LIMITS.maxFallbackTextChars) {
+            return length
           }
         }
         break
@@ -91,7 +98,13 @@ export const SlackCardSchema = lazyZodSchema(() =>
     .object({
       title: trimmedString(SLACK_CARD_LIMITS.maxTitleChars, 'title'),
       subtitle: trimmedString(SLACK_CARD_LIMITS.maxSubtitleChars, 'subtitle').optional(),
-      blocks: z.array(SlackCardBlockSchema).min(1, { message: 'must have at least 1 block' })
+      blocks: boundedArray(
+        SlackCardBlockSchema,
+        1,
+        SLACK_CARD_LIMITS.maxBlocks - 1,
+        'must have at least 1 block',
+        `at most ${SLACK_CARD_LIMITS.maxBlocks - 1} blocks (at most ${SLACK_CARD_LIMITS.maxBlocks} including title and optional subtitle)`
+      )
     })
     .strict()
     .superRefine((card, ctx) => {

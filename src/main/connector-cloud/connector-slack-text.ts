@@ -1,7 +1,11 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import type { SlackCard, SlackCardBlock } from '../../shared/connector-slack-card'
+import {
+  SLACK_CARD_LIMITS,
+  type SlackCard,
+  type SlackCardBlock
+} from '../../shared/connector-slack-card'
 import type { ConnectorReview } from '../../shared/connector-review-contract'
 import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
@@ -19,6 +23,29 @@ export function slackReview(review: ConnectorReview): ConnectorReview {
       body: redactLocalPaths(note.body)
     }))
   }
+}
+
+/** Redacts chart keys while preserving uniqueness and the 20-code-point limit if two paths collide. */
+function redactUniqueChartLabels(labels: readonly string[]): string[] {
+  const used = new Set<string>()
+  return labels.map((raw) => {
+    const base = redactLocalPaths(raw)
+    if (!used.has(base)) {
+      used.add(base)
+      return base
+    }
+    const chars = Array.from(base)
+    for (let suffix = 2; ; suffix++) {
+      const tag = ` (${suffix})`
+      const candidate =
+        chars.slice(0, Math.max(1, SLACK_CARD_LIMITS.maxChartLabelChars - tag.length)).join('') +
+        tag
+      if (!used.has(candidate)) {
+        used.add(candidate)
+        return candidate
+      }
+    }
+  })
 }
 
 function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
@@ -42,23 +69,42 @@ function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
           row.map((cell) => (typeof cell === 'string' ? redactLocalPaths(cell) : cell))
         )
       }
-    case 'chart':
+    case 'chart': {
+      if (block.chart.kind === 'pie') {
+        const labels = redactUniqueChartLabels(block.chart.segments.map((segment) => segment.label))
+        return {
+          ...block,
+          title: redactLocalPaths(block.title),
+          chart: {
+            ...block.chart,
+            segments: block.chart.segments.map((segment, index) => ({
+              ...segment,
+              label: labels[index]!
+            }))
+          }
+        }
+      }
+      const categories = redactUniqueChartLabels(block.chart.categories)
+      const names = redactUniqueChartLabels(block.chart.series.map((series) => series.name))
       return {
         ...block,
         title: redactLocalPaths(block.title),
-        chart:
-          block.chart.kind === 'pie'
-            ? block.chart
-            : {
-                ...block.chart,
-                ...(block.chart.xLabel === undefined
-                  ? {}
-                  : { xLabel: redactLocalPaths(block.chart.xLabel) }),
-                ...(block.chart.yLabel === undefined
-                  ? {}
-                  : { yLabel: redactLocalPaths(block.chart.yLabel) })
-              }
+        chart: {
+          ...block.chart,
+          categories,
+          series: block.chart.series.map((series, index) => ({
+            ...series,
+            name: names[index]!
+          })),
+          ...(block.chart.xLabel === undefined
+            ? {}
+            : { xLabel: redactLocalPaths(block.chart.xLabel) }),
+          ...(block.chart.yLabel === undefined
+            ? {}
+            : { yLabel: redactLocalPaths(block.chart.yLabel) })
+        }
       }
+    }
     case 'image':
       return { ...block, alt: redactLocalPaths(block.alt) }
     case 'divider':

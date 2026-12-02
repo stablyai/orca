@@ -6,6 +6,7 @@ import {
 import { CONNECTOR_CLOUD_REPLY_CARD_FEATURE } from '../../shared/connector-cloud-features'
 import { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { SLACK_CARD_LIMITS, validateSlackCard } from '../../shared/connector-slack-card'
+import { slackActionArgs } from './connector-slack-text'
 
 describe('slack reply card contract parity', () => {
   it('matches limits and feature constant between cloud contract and machine mirror', () => {
@@ -42,5 +43,37 @@ describe('slack reply card contract parity', () => {
     if (parsed.success) {
       expect(parsed.data.card?.title).toBe('Release status')
     }
+  })
+
+  it('redacts local paths in chart labels while keeping them unique and valid', () => {
+    const card = {
+      title: 'Paths',
+      blocks: [
+        {
+          type: 'chart' as const,
+          title: 'Files',
+          chart: {
+            kind: 'bar' as const,
+            categories: ['/Users/a/log', '/Users/b/log'],
+            series: [{ name: '/Users/a/app', values: [1, 2] }]
+          }
+        },
+        {
+          type: 'chart' as const,
+          title: 'Pie',
+          chart: {
+            kind: 'pie' as const,
+            segments: [
+              { label: '/Users/a/x', value: 1 },
+              { label: '/Users/b/x', value: 2 }
+            ]
+          }
+        }
+      ]
+    }
+    const redacted = slackActionArgs({ card }).card
+    expect(redacted).toBeDefined()
+    expect(validateSlackCard(redacted).ok).toBe(true)
+    expect(JSON.stringify(redacted)).not.toContain('/Users/')
   })
 })
