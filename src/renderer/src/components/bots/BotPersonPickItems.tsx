@@ -36,9 +36,9 @@ export function botPersonPickName(
     : (entries.find((entry) => sameBotPersonPick(entry.pick, pick))?.label ?? null)
 }
 
-/** The Items filter's people as its viewer sees them, labelled: "<name> (you)" first. Null for an
+/** The Chats and Items filters' people as their viewer sees them, labelled: "<name> (you)" first. Null for an
  *  agent shared with no one. */
-export function useBotItemsPeople(bot: Bot): BotPersonPickLabelled[] | null {
+export function useBotPeoplePick(bot: Bot): BotPersonPickLabelled[] | null {
   const t = useTranslate()
   const ownerLabel = useBotOwnPersonLabel(bot)
   const offered = useTeamSharingOffered()

@@ -17,7 +17,7 @@ import { useTeammateViewLifetime } from '@/runtime/teammate-view/teammate-view-l
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { Bot } from '../../../../shared/bot-types'
-import { useBotItemsPeople } from './BotPersonPickItems'
+import { useBotPeoplePick } from './BotPersonPickItems'
 import { BotSharingGroup } from './settings-view/BotSharingPage'
 import BotChatsPanel from './BotChatsPanel'
 
@@ -88,7 +88,7 @@ function mountChatsAndSharingRow() {
 it('shows nothing of sharing before main answers, then all of it once on, and none once switched off', async () => {
   const people = renderHook(() => ({
     canView: useCanViewTeammates(bot),
-    itemsPeople: useBotItemsPeople(bot)
+    itemsPeople: useBotPeoplePick(bot)
   }))
   mountChatsAndSharingRow()
   // At launch, before main has said anything: hidden, though the stored list names Maya.

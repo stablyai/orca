@@ -27,6 +27,7 @@ import type {
 } from '../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { stubBots } from './fixture-bots'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 
 export const fixtureCos: Bot = {
@@ -230,4 +231,18 @@ export function BotPanelFrame(): React.JSX.Element {
       {tab === 'bot-chats' ? <BotChatsPanel /> : <BotActivityPanel />}
     </div>
   )
+}
+
+/** `stubBotPanel` behind a cloud that takes shares: the gate every person filter waits on. */
+export function stubSharedBotPanel(
+  ...args: Parameters<typeof stubBotPanel>
+): ReturnType<typeof stubBotPanel> {
+  return () => {
+    Reflect.set(window.api, 'sharedBotHosts', {
+      list: async () => ({ sharing: true, hosts: [], requests: [] }),
+      onChanged: () => () => {}
+    })
+    installSharedBotHostCatalog()
+    stubBotPanel(...args)()
+  }
 }

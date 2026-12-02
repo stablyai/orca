@@ -38,7 +38,7 @@ export function botChatPickHas(pick: BotChatPersonPick, chat: BotChatTreeChat): 
 /** One person the pick offers, the viewer ("you") first; `name` null when the host doesn't know it. */
 export type BotPeopleEntry = { pick: BotChatPersonPick; name: string | null }
 
-/** Whom an agent's Items filter offers, as its viewer sees them: the viewer first, then the owner (on
+/** Whom an agent's Chats and Items filters offer, as its viewer sees them: the viewer first, then the owner (on
  *  a teammate's copy) and the teammates; null for an agent shared with no one. The owner's own copy
  *  reads its share list; a teammate's, the people its host named (`shareViewer`). */
 export function botPeoplePicker(
@@ -80,9 +80,9 @@ export function sameBotPersonPick(a: BotChatPersonPick, b: BotChatPersonPick): b
     : a.kind === b.kind
 }
 
-/** Whom the Items tab shows: the viewer's own until another pick, and everyone's for an agent shared
- *  with no one. A pick whose person is gone falls back to the viewer's own. */
-export function botItemsPersonPick(
+/** Whom the Chats and Items tabs show: the viewer's own until another pick, and everyone's for an
+ *  agent shared with no one. A pick whose person is gone falls back to the viewer's own. */
+export function botPersonPick(
   entries: readonly Pick<BotPeopleEntry, 'pick'>[] | null,
   picked: BotChatPersonPick | null
 ): BotChatPersonPick {

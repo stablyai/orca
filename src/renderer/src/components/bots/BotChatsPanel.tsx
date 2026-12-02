@@ -1,5 +1,4 @@
 // A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
-import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -37,7 +36,12 @@ import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
-import { botChatPeople, type BotChatPersonPick } from '../../../../shared/bots/bot-chat-people'
+import { botPersonPickName, useBotPeoplePick } from './BotPersonPickItems'
+import {
+  botPersonPick,
+  sameBotPersonPick,
+  type BotChatPersonPick
+} from '../../../../shared/bots/bot-chat-people'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey,
@@ -46,7 +50,6 @@ import {
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
-const EVERYONE: BotChatPersonPick = { kind: 'everyone' }
 const NOTE = 'px-2 pt-1 text-2xs text-muted-foreground'
 const HEADING = 'px-2 pt-2.5 pb-1 text-xs font-medium text-muted-foreground'
 
@@ -91,9 +94,8 @@ export function BotChatsTab({
   // Its server is down: the last read shows with its actions off until it's back.
   const offline = useBotHostOffline(bot.hostId)
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
-  // Sharing off: no one's chats to pick between, whatever share list is stored.
-  const offered = useTeamSharingOffered()
-  const people = useMemo(() => (offered ? botChatPeople(bot) : []), [bot, offered])
+  // The people the filter offers as this viewer sees them, the viewer first; null when unshared.
+  const entries = useBotPeoplePick(bot)
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   // While a teammate's workspace is active for this agent, their chats show too.
   const viewedAccountId = useAppStore((state) => {
@@ -102,23 +104,21 @@ export function BotChatsTab({
       ? (parsePersonWorkspaceKey(active)?.accountId ?? null)
       : null
   })
-  const viewedPick = useMemo<BotChatPersonPick>(() => {
-    const person = people.find((entry) => entry.accountId === viewedAccountId)
-    return person ? { kind: 'person', person } : EVERYONE
-  }, [people, viewedAccountId])
-  const [pickState, setPick] = useState<BotChatPersonPick>(viewedPick)
+  const viewedPick = (): BotChatPersonPick | null =>
+    entries?.find(
+      (entry) => entry.pick.kind === 'person' && entry.pick.person.accountId === viewedAccountId
+    )?.pick ?? null
+  const [picked, setPick] = useState<BotChatPersonPick | null>(viewedPick)
   // Follow the viewed person, not the pick object: a refreshed agent keeps a hand-picked filter.
   const [followedAccountId, setFollowedAccountId] = useState(viewedAccountId)
   if (followedAccountId !== viewedAccountId) {
     setFollowedAccountId(viewedAccountId)
-    setPick(viewedPick)
+    setPick(viewedPick())
   }
-  // A teammate no longer shared with drops the pick back to everyone.
-  const pick =
-    pickState.kind === 'person' &&
-    !people.some((person) => person.accountId === pickState.person.accountId)
-      ? EVERYONE
-      : pickState
+  // The viewer's own chats until another pick; a person no longer shared with falls back to it.
+  const pick = botPersonPick(entries, picked)
+  const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
+  const pickName = entries && !own ? botPersonPickName(pick, entries) : null
   const chats = useMemo(() => orderChatsTab(tree.chats), [tree.chats])
   // Its home's chats and runs, and each listed worker's own workspace.
   const stopWorkspaces = useMemo(
@@ -165,12 +165,11 @@ export function BotChatsTab({
   const search = useBotChatSearch(ask, chats, query)
   const { found, older, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
     botChatListView(chats, { steps, query, search, pick })
-  const searchLabel =
-    pick.kind === 'person'
-      ? t('bots.chats.searchPerson', "Search {{name}}'s chats", { name: pick.person.name })
-      : pick.kind === 'owner'
-        ? t('bots.chats.searchOwn', 'Search your chats')
-        : t('bots.chats.search', 'Search chats and workers')
+  const searchLabel = own
+    ? t('bots.chats.searchOwn', 'Search your chats')
+    : pickName
+      ? t('bots.chats.searchPerson', "Search {{name}}'s chats", { name: pickName })
+      : t('bots.chats.search', 'Search chats and workers')
 
   const searching = query.trim() !== ''
   // A search lists the chats it found by their own words, then the workers it found by title.
@@ -200,13 +199,12 @@ export function BotChatsTab({
               aria-label={searchLabel}
               density="compact"
               inset="leadingIcon"
-              adornment={people.length > 0 ? 'trailing' : 'none'}
+              adornment={entries ? 'trailing' : 'none'}
               disabled={offline}
             />
-            {people.length > 0 ? (
+            {entries ? (
               <BotChatsPersonFilter
-                bot={bot}
-                people={people}
+                entries={entries}
                 pick={pick}
                 onPick={(next) => {
                   setPick(next)
@@ -230,10 +228,8 @@ export function BotChatsTab({
           ) : null}
           {noneFromPick && tree.state === 'ready' ? (
             <p className={NOTE}>
-              {pick.kind === 'person'
-                ? t('bots.chats.noneFromPerson', 'No chats from {{name}}.', {
-                    name: pick.person.name
-                  })
+              {pickName
+                ? t('bots.chats.noneFromPerson', 'No chats from {{name}}.', { name: pickName })
                 : t('bots.chats.noneFromYou', 'No chats from you.')}
             </p>
           ) : null}

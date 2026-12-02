@@ -4,7 +4,8 @@ import {
   botPanelPage,
   fixtureChat,
   fixtureCos,
-  stubBotPanel
+  stubBotPanel,
+  stubSharedBotPanel
 } from '../../component-fixtures/fixture-bot-panel'
 import type { BotActivity } from '../../../../shared/bots/bot-activity-model'
 import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
@@ -388,18 +389,21 @@ const openPersonFilter = async (frame: HTMLElement): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 200))
 }
 
-export const sharedFilterOpen = defineFixture({
-  width: 420,
-  store: chatsTab('working'),
-  setup: stubBotPanel(ACTIVITY, sharedBot, SHARED_CHATS),
-  render: () => <BotPanelFrame />,
-  interact: openPersonFilter
-})
+const filterOpen = (agent: Parameters<typeof stubSharedBotPanel>[1]) =>
+  defineFixture({
+    width: 420,
+    store: chatsTab('working'),
+    setup: stubSharedBotPanel(ACTIVITY, agent, SHARED_CHATS),
+    render: () => <BotPanelFrame />,
+    interact: openPersonFilter
+  })
+
+export const sharedFilterOpen = filterOpen(sharedBot)
 
 export const sharedPersonPicked = defineFixture({
   width: 420,
   store: chatsTab('working'),
-  setup: stubBotPanel(ACTIVITY, sharedBot, SHARED_CHATS),
+  setup: stubSharedBotPanel(ACTIVITY, sharedBot, SHARED_CHATS),
   render: () => <BotPanelFrame />,
   interact: async (frame) => {
     await openPersonFilter(frame)
@@ -412,4 +416,11 @@ export const sharedPersonPicked = defineFixture({
       document.activeElement.blur()
     }
   }
+})
+
+// Alice's copy on her own computer: her host names the people, and she opens on her own.
+const BO = { accountId: 'acc-bo', name: 'Bo' }
+export const teammateFilterOpen = filterOpen({
+  ...bot,
+  shareViewer: { accountId: ALICE.accountId, ownerName: 'Sam', teammates: [ALICE, BO] }
 })

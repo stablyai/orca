@@ -11,6 +11,8 @@ import { botHomeOfChat, botHomesOfChats } from '../bot-conversation-acts-for'
 import { withBotChatPeople } from './bot-share-chats'
 import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-model'
 import { OWNER_UNMADE_HOME_ID } from '../bot-chat-tree-viewer'
+import { botPeoplePicker, botPersonPick } from '../../../shared/bots/bot-chat-people'
+import { botChatListView } from '../../../shared/bots/bot-chat-tree-view'
 
 const SHARES: NonNullable<Bot['shares']> = [
   {
@@ -168,5 +170,49 @@ describe('whose chat each of the owner’s chats is', () => {
       undefined,
       { accountId: 'acc-alice', name: 'Alice Park' }
     ])
+  })
+})
+
+describe('whose chats the Chats tab opens on', () => {
+  const ids = ['own', 'alice', 'boSlack', 'unrecorded']
+  // Alice's copy of the agent, as her host lists it to her.
+  const ALICES_COPY = {
+    shareViewer: {
+      accountId: 'acc-alice',
+      ownerName: 'Sam',
+      teammates: [
+        { accountId: 'acc-alice', name: 'Alice Park' },
+        { accountId: 'acc-bo', name: 'Bo' }
+      ]
+    }
+  }
+  const shown = (copy: Parameters<typeof botPeoplePicker>[0], viewer?: { accountId: string }) => {
+    const read = withBotChatPeople(sources(), { shares: SHARES }, { chats: ids.map(chat) }, viewer)
+    const entries = botPeoplePicker(copy, null)
+    const list = (pick: ReturnType<typeof botPersonPick>) =>
+      botChatListView(read.chats, { steps: 0, query: '', search: null, pick }).found.map(
+        (hit) => hit.chat.chatId
+      )
+    return {
+      hasFilter: entries !== null,
+      byDefault: list(botPersonPick(entries, null)),
+      everyone: list({ kind: 'everyone' })
+    }
+  }
+
+  it("opens on the owner's own chats, an unrecorded chat among them, and lists all on Everyone", () => {
+    expect(shown({ shares: SHARES })).toEqual({
+      hasFilter: true,
+      byDefault: ['own', 'unrecorded'],
+      everyone: ids
+    })
+  })
+
+  it('gives a teammate the filter too, opened on their own chats alone', () => {
+    expect(shown(ALICES_COPY, { accountId: 'acc-alice' })).toEqual({
+      hasFilter: true,
+      byDefault: ['alice'],
+      everyone: ids
+    })
   })
 })
