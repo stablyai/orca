@@ -4,8 +4,19 @@ import { isProxySessionDirect } from '../../../network/proxy-settings'
 import { localSshBrowserPartitionForSession } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
 import { browserRouteSessionRegistry } from '../../routing/sessions/browser-route-session-runtime'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import {
+  clearBaselineRecoveryCallback,
+  getSessionProbeScheduler,
+  MAX_CONCURRENT_PROXY_PROBES,
+  releaseActiveWaiter,
+  setBaselineRecoveryCallback,
+  tryAdmitImmediateProbe,
+  type ActiveNativeProbe,
+  type QueuedProbeRequest
+} from './local-browser-webrtc-probe-scheduler'
 
-const MAX_CONCURRENT_PROXY_PROBES = 8
+export { clearBaselineRecoveryCallback, setBaselineRecoveryCallback }
+
 const TIMEOUT_SENTINEL = Symbol('resolve-proxy-timeout')
 
 export const RESOLVE_PROXY_TIMEOUT_MS = 5_000
@@ -19,23 +30,6 @@ export type ProxyProbeOutcome =
 
 type UrlResolveStatus = 'direct' | 'proxied' | 'timeout'
 
-type QueuedProbeRequest = {
-  url: string
-  coalesceKey: string
-  deadlineAt: number
-  isCancelled: () => boolean
-  settled: boolean
-  resolve: (promise: Promise<string> | null) => void
-}
-
-type SessionProbeScheduler = {
-  inFlightUrls: number
-  inFlightByKey: Map<string, Promise<string>>
-  queue: QueuedProbeRequest[]
-}
-
-const sessionProbeSchedulers = new WeakMap<Session, SessionProbeScheduler>()
-
 export function isLocalBrowserProfileSession(candidate: Session): boolean {
   return (
     browserRouteSessionRegistry.getPartitionForSession(candidate) === null &&
@@ -46,84 +40,6 @@ export function isLocalBrowserProfileSession(candidate: Session): boolean {
 
 export function isDirectLocalProfileSession(sess: Session): boolean {
   return isLocalBrowserProfileSession(sess) && isProxySessionDirect(sess)
-}
-
-function getSessionProbeScheduler(sess: Session): SessionProbeScheduler {
-  let scheduler = sessionProbeSchedulers.get(sess)
-  if (!scheduler) {
-    scheduler = { inFlightUrls: 0, inFlightByKey: new Map(), queue: [] }
-    sessionProbeSchedulers.set(sess, scheduler)
-  }
-  return scheduler
-}
-
-function dispatchNativeResolveProxy(
-  sess: Session,
-  scheduler: SessionProbeScheduler,
-  url: string,
-  coalesceKey: string,
-  isBaseline: boolean
-): Promise<string> {
-  const existing = scheduler.inFlightByKey.get(coalesceKey)
-  if (existing) {
-    return existing
-  }
-  if (!isBaseline) {
-    scheduler.inFlightUrls += 1
-  }
-  let rawPromise: Promise<string>
-  try {
-    rawPromise = sess.resolveProxy(url)
-  } catch (error) {
-    if (!isBaseline) {
-      scheduler.inFlightUrls -= 1
-      pumpSessionProbeQueue(sess, scheduler)
-    }
-    const rejected = Promise.reject(error)
-    void rejected.catch(() => {})
-    return rejected
-  }
-  // Suppress late unhandled rejections if a caller times out before settlement.
-  void rawPromise.catch(() => {})
-  const trackedPromise = rawPromise.finally(() => {
-    if (scheduler.inFlightByKey.get(coalesceKey) === trackedPromise) {
-      scheduler.inFlightByKey.delete(coalesceKey)
-    }
-    if (!isBaseline) {
-      scheduler.inFlightUrls -= 1
-      pumpSessionProbeQueue(sess, scheduler)
-    }
-  })
-  void trackedPromise.catch(() => {})
-  scheduler.inFlightByKey.set(coalesceKey, trackedPromise)
-  return trackedPromise
-}
-
-function pumpSessionProbeQueue(sess: Session, scheduler: SessionProbeScheduler): void {
-  while (scheduler.queue.length > 0) {
-    const next = scheduler.queue[0]
-    if (next.settled || next.isCancelled() || performance.now() >= next.deadlineAt) {
-      scheduler.queue.shift()
-      if (!next.settled) {
-        next.settled = true
-        next.resolve(null)
-      }
-      continue
-    }
-    const existing = scheduler.inFlightByKey.get(next.coalesceKey)
-    if (existing) {
-      scheduler.queue.shift()
-      next.settled = true
-      next.resolve(existing)
-      continue
-    }
-    if (scheduler.inFlightUrls >= MAX_CONCURRENT_PROXY_PROBES) {
-      return
-    }
-    scheduler.queue.shift()
-    next.settled = true
-    next.resolve(dispatchNativeResolveProxy(sess, scheduler, next.url, next.coalesceKey, false))
-  }
 }
 
 async function resolveUrlDirect(
@@ -138,56 +54,53 @@ async function resolveUrlDirect(
   }
   const deadlineAt = performance.now() + timeoutMs
   const scheduler = getSessionProbeScheduler(sess)
-  const isBaseline = url === PROXY_PROBE_URL
   const coalesceKey = `${sessionGeneration}:${url}`
-  let proxyPromise: Promise<string> | null = scheduler.inFlightByKey.get(coalesceKey) ?? null
-  if (
-    !proxyPromise &&
-    (isBaseline ||
-      (scheduler.inFlightUrls < MAX_CONCURRENT_PROXY_PROBES && scheduler.queue.length === 0))
-  ) {
-    proxyPromise = dispatchNativeResolveProxy(sess, scheduler, url, coalesceKey, isBaseline)
+  const admitted = tryAdmitImmediateProbe(
+    sess,
+    scheduler,
+    url,
+    coalesceKey,
+    url === PROXY_PROBE_URL
+  )
+  if (admitted === 'reject') {
+    return 'timeout'
   }
-
+  let activeProbe: ActiveNativeProbe | null = admitted
   let queued: QueuedProbeRequest | null = null
-  let activePromise: Promise<string> | null = proxyPromise
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const timeoutPromise = new Promise<typeof TIMEOUT_SENTINEL>((resolve) => {
       timer = setTimeout(() => resolve(TIMEOUT_SENTINEL), timeoutMs)
       timer.unref?.()
     })
-
     let pendingResult: Promise<string | null>
-    if (proxyPromise) {
-      pendingResult = proxyPromise
+    if (activeProbe) {
+      pendingResult = activeProbe.promise
     } else {
       let resolveAdmission!: (promise: Promise<string> | null) => void
       pendingResult = new Promise<string | null>((resolve) => {
         resolveAdmission = resolve
       })
+      void pendingResult.catch(() => {})
       queued = {
         url,
         coalesceKey,
         deadlineAt,
         isCancelled,
         settled: false,
-        resolve: (admitted) => {
-          activePromise = admitted
-          resolveAdmission(admitted)
+        resolve: (probe) => {
+          activeProbe = probe
+          resolveAdmission(probe ? probe.promise : null)
         }
       }
       scheduler.queue.push(queued)
     }
-
     const result = await Promise.race([pendingResult, timeoutPromise])
-    if (result === TIMEOUT_SENTINEL || result === null) {
-      if (activePromise && scheduler.inFlightByKey.get(coalesceKey) === activePromise) {
-        scheduler.inFlightByKey.delete(coalesceKey)
-      }
-      return 'timeout'
-    }
-    return result === 'DIRECT' ? 'direct' : 'proxied'
+    return result === TIMEOUT_SENTINEL || result === null
+      ? 'timeout'
+      : result === 'DIRECT'
+        ? 'direct'
+        : 'proxied'
   } catch {
     return 'proxied'
   } finally {
@@ -200,6 +113,9 @@ async function resolveUrlDirect(
       if (idx !== -1) {
         scheduler.queue.splice(idx, 1)
       }
+    }
+    if (activeProbe) {
+      releaseActiveWaiter(sess, scheduler, activeProbe)
     }
   }
 }

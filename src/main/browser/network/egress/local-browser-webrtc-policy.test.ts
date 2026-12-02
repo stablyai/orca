@@ -300,7 +300,7 @@ describe('local browser WebRTC proxy policy hardening (STA-21528, STA-21529)', (
       [PROXY_PROBE_URL, 'https://other.example.com/', 'https://shared.example.com/'].sort()
     )
 
-    // Rapid focus bursts within cooldown do NOT immediately fence or fan out resolveProxy.
+    // Rapid focus bursts within cooldown fence synchronously (fail-closed) while coalescing resolveProxy.
     localSession.resolveProxyMock.mockClear()
     localSession.resolveProxyMock.mockResolvedValue('PROXY mid-cooldown.example:8080')
     for (let i = 0; i < 5; i++) {
@@ -310,7 +310,7 @@ describe('local browser WebRTC proxy policy hardening (STA-21528, STA-21529)', (
     await vi.advanceTimersByTimeAsync(0)
     expect(localSession.resolveProxyMock).not.toHaveBeenCalled()
     for (const tab of [...sharedTabs, otherTab]) {
-      expect(tab.getWebRTCIPHandlingPolicy()).toBe('default')
+      expect(tab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     }
 
     // Once the trailing cooldown elapses with NO further focus event, the coalesced pass runs once and catches the proxy.
@@ -423,7 +423,7 @@ describe('local browser WebRTC proxy policy hardening (STA-21528, STA-21529)', (
     expect(tab3.getWebRTCIPHandlingPolicy()).toBe('default')
   })
 
-  it('bounds resolveProxy per-call and pass-level timeouts fail-closed without dropping direct siblings on transient attach timeout (STA-21528)', async () => {
+  it('fences verified siblings on 5s attach baseline timeout and recovers when stalled baseline settles direct (STA-21631)', async () => {
     vi.useFakeTimers()
     const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
     await applyProxySettingsToSession(localSession, {}, { env: {} })
@@ -433,8 +433,15 @@ describe('local browser WebRTC proxy policy hardening (STA-21528, STA-21529)', (
     await vi.advanceTimersByTimeAsync(0)
     expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('default')
 
-    // 1. Transient baseline timeout on a new guest attach fails ONLY the attaching guest closed (sibling stays default).
-    localSession.resolveProxyMock.mockImplementation(() => new Promise<string>(() => {}))
+    // 1. Baseline timeout on a new guest attach stays non-disruptive while in flight,
+    // then fails BOTH the attaching guest and verified siblings closed at the 5s timeout.
+    let resolveHungBaseline!: (value: string) => void
+    localSession.resolveProxyMock.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveHungBaseline = resolve
+        })
+    )
     const hungAttachTab = attachGuest(ORCA_BROWSER_PARTITION, 'https://hung-attach.example.com/')
     cleanups.push(() => hungAttachTab.close())
     expect(hungAttachTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
@@ -442,53 +449,120 @@ describe('local browser WebRTC proxy policy hardening (STA-21528, STA-21529)', (
 
     await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
     expect(hungAttachTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
-    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
 
-    // Resolver recovers: hungAttachTab's probing lock was released so a new navigation recovers cleanly.
+    // 2. When the stalled baseline later settles DIRECT, a bounded full-session re-verification
+    // runs fresh and recovers both tabs without leaving siblings stuck or permissive.
     localSession.resolveProxyMock.mockResolvedValue('DIRECT')
-    hungAttachTab.setCurrentUrl('https://direct.example.com/recovered')
-    hungAttachTab.emit('did-navigate', {}, 'https://direct.example.com/recovered')
+    resolveHungBaseline('DIRECT')
     await vi.advanceTimersByTimeAsync(0)
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('default')
     expect(hungAttachTab.getWebRTCIPHandlingPolicy()).toBe('default')
 
-    // 2. Pass-level deadline caps a session pass with 20 hung URLs to RESOLVE_PROXY_PASS_TIMEOUT_MS,
-    // and the per-session native limiter caps unsettled native URL calls at 8 without piling up expired batches.
-    const heavyTabs = Array.from({ length: 20 }, (_, idx) =>
-      attachGuest(ORCA_BROWSER_PARTITION, `https://slow-${idx}.example.com/page`)
+    // 3. If a stalled baseline instead settles PROXY after timing out, tabs stay fenced.
+    let resolveProxiedBaseline!: (value: string) => void
+    localSession.resolveProxyMock.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveProxiedBaseline = resolve
+        })
     )
-    cleanups.push(...heavyTabs.map((tab) => () => tab.close()))
+    const proxiedAttachTab = attachGuest(
+      ORCA_BROWSER_PARTITION,
+      'https://proxied-attach.example.com/'
+    )
+    cleanups.push(() => proxiedAttachTab.close())
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(proxiedAttachTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    localSession.resolveProxyMock.mockClear()
+    resolveProxiedBaseline('PROXY os-turned-on.example:8080')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(localSession.resolveProxyMock).not.toHaveBeenCalled()
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(proxiedAttachTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+  })
+
+  it('caps native baseline admissions, frees active URL slots past timeout while bounding total unsettled calls, and keeps generations monotonic across empty-session prune (STA-21637)', async () => {
+    vi.useFakeTimers()
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    // 1. Native baseline admissions are capped at 2 unsettled calls even across repeated timeouts and generations.
+    const heldBaselines: ((value: string) => void)[] = []
+    localSession.resolveProxyMock.mockClear()
+    localSession.resolveProxyMock.mockImplementation((url: string) => {
+      if (url === PROXY_PROBE_URL) {
+        return new Promise<string>((resolve) => {
+          heldBaselines.push(resolve)
+        })
+      }
+      return Promise.resolve('DIRECT')
+    })
+
+    const baselineTab = attachGuest(ORCA_BROWSER_PARTITION, 'https://baseline-cap.example.com/')
+    cleanups.push(() => baselineTab.close())
+    for (let i = 0; i < 6; i++) {
+      await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+      reverifyLocalBrowserWebRtcPolicies()
+    }
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(heldBaselines).toHaveLength(2)
+    expect(baselineTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    // Settle held baselines and recover cleanly.
+    localSession.resolveProxyMock.mockResolvedValue('DIRECT')
+    for (const resolve of heldBaselines.splice(0)) {
+      resolve('DIRECT')
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(baselineTab.getWebRTCIPHandlingPolicy()).toBe('default')
+    baselineTab.close()
+
+    // 2. 8 hung non-baseline URL probes release active slots past caller timeout so healthy URLs still succeed,
+    // while total unsettled native URL calls remain capped at 16 across passes.
+    const eightHungTabs = Array.from({ length: 8 }, (_, idx) =>
+      attachGuest(ORCA_BROWSER_PARTITION, `https://hung-wave-${idx}.example.com/page`)
+    )
+    cleanups.push(...eightHungTabs.map((tab) => () => tab.close()))
     await vi.advanceTimersByTimeAsync(0)
 
     const heldUrlResolvers: ((value: string) => void)[] = []
     localSession.resolveProxyMock.mockClear()
     localSession.resolveProxyMock.mockImplementation((url: string) => {
-      if (url === PROXY_PROBE_URL) {
+      if (url === PROXY_PROBE_URL || url === 'https://healthy-after-timeout.example.com/') {
         return Promise.resolve('DIRECT')
       }
       return new Promise<string>((resolve) => {
         heldUrlResolvers.push(resolve)
       })
     })
+
     reverifyLocalBrowserWebRtcPolicies()
-    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(heldUrlResolvers).toHaveLength(8)
 
+    // Healthy tab opens while the 8 hung URL probes are still unsettled past caller timeout: MUST succeed!
+    const healthyTab = attachGuest(
+      ORCA_BROWSER_PARTITION,
+      'https://healthy-after-timeout.example.com/call'
+    )
+    cleanups.push(() => healthyTab.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(healthyTab.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    // Total unsettled native non-baseline URL calls remain hard-capped at 16 even under 20 more hung URLs + repeat passes.
+    const extraHungTabs = Array.from({ length: 20 }, (_, idx) =>
+      attachGuest(ORCA_BROWSER_PARTITION, `https://extra-hung-${idx}.example.com/page`)
+    )
+    cleanups.push(...extraHungTabs.map((tab) => () => tab.close()))
     await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_PASS_TIMEOUT_MS)
-    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
-    // Only 8 native URL resolveProxy calls were dispatched; the remaining 12 expired in queue without piling up.
-    const urlCallsBeforeRecovery = localSession.resolveProxyMock.mock.calls
-      .map(([url]) => url)
-      .filter((url) => url !== PROXY_PROBE_URL)
-    expect(urlCallsBeforeRecovery).toHaveLength(8)
-
-    // Starting another pass while those 8 native calls are still unsettled must NOT dispatch more URL calls.
     reverifyLocalBrowserWebRtcPolicies()
     await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_PASS_TIMEOUT_MS)
-    const urlCallsWhileStillSaturated = localSession.resolveProxyMock.mock.calls
-      .map(([url]) => url)
-      .filter((url) => url !== PROXY_PROBE_URL)
-    expect(urlCallsWhileStillSaturated).toHaveLength(8)
+    expect(heldUrlResolvers).toHaveLength(16)
 
-    // Once the 8 held native calls settle and the resolver recovers, verification immediately succeeds.
+    // Once held native URL calls settle, recovery succeeds immediately.
     localSession.resolveProxyMock.mockResolvedValue('DIRECT')
     for (const resolve of heldUrlResolvers.splice(0)) {
       resolve('DIRECT')
@@ -496,8 +570,189 @@ describe('local browser WebRTC proxy policy hardening (STA-21528, STA-21529)', (
     await vi.advanceTimersByTimeAsync(0)
     reverifyLocalBrowserWebRtcPolicies()
     await vi.advanceTimersByTimeAsync(0)
-    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('default')
-    expect(heavyTabs[0].getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(healthyTab.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    // Close all current guests so the session entry is pruned.
+    for (const cleanup of cleanups.splice(0)) {
+      cleanup()
+    }
+
+    // 2b. A single hung URL retried repeatedly across generations is capped at 2 unsettled native calls
+    // so it cannot exhaust the pool for healthy URLs.
+    const repeatHungResolvers: ((value: string) => void)[] = []
+    localSession.resolveProxyMock.mockClear()
+    localSession.resolveProxyMock.mockImplementation((url: string) => {
+      if (url === 'https://repeat-hung.example.com/') {
+        return new Promise<string>((resolve) => {
+          repeatHungResolvers.push(resolve)
+        })
+      }
+      return Promise.resolve('DIRECT')
+    })
+    const repeatHungTab = attachGuest(ORCA_BROWSER_PARTITION, 'https://repeat-hung.example.com/a')
+    cleanups.push(() => repeatHungTab.close())
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+      reverifyLocalBrowserWebRtcPolicies()
+    }
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(repeatHungResolvers).toHaveLength(2)
+    expect(repeatHungTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    const healthyAlongsideRepeatTab = attachGuest(
+      ORCA_BROWSER_PARTITION,
+      'https://healthy-alongside.example.com/call'
+    )
+    cleanups.push(() => healthyAlongsideRepeatTab.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(healthyAlongsideRepeatTab.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    for (const resolve of repeatHungResolvers.splice(0)) {
+      resolve('DIRECT')
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    for (const cleanup of cleanups.splice(0)) {
+      cleanup()
+    }
+
+    // 3. Monotonic generation across empty-session prune: a newly attached guest MUST NOT coalesce
+    // onto a stale pre-close pending resolveProxy promise from the previous session entry.
+    let resolveStalePreCloseBaseline!: (value: string) => void
+    localSession.resolveProxyMock.mockClear()
+    localSession.resolveProxyMock.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveStalePreCloseBaseline = resolve
+        })
+    )
+    const closingOnlyTab = attachGuest(
+      ORCA_BROWSER_PARTITION,
+      'https://reused-session.example.com/'
+    )
+    expect(resolveStalePreCloseBaseline).toBeTypeOf('function')
+    closingOnlyTab.close()
+
+    // OS proxy turns on while session has 0 guests, then a new tab attaches on the same Session.
+    localSession.resolveProxyMock.mockResolvedValue('PROXY post-close-os-proxy.example:8080')
+    const freshTab = attachGuest(ORCA_BROWSER_PARTITION, 'https://reused-session.example.com/')
+    cleanups.push(() => freshTab.close())
+
+    // Resolving the stale pre-close promise as DIRECT must NOT coalesce with or unlock freshTab.
+    resolveStalePreCloseBaseline('DIRECT')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(freshTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(localSession.resolveProxyMock).toHaveBeenCalledTimes(2)
+    freshTab.close()
+
+    // 4. A pruned entry's still-running session pass exiting in finally must NOT wipe a newly
+    // created entry's baseline recovery callback on the same Session.
+    const stalledBaselines: ((value: string) => void)[] = []
+    localSession.resolveProxyMock.mockClear()
+    localSession.resolveProxyMock.mockImplementation((url: string) => {
+      if (url === PROXY_PROBE_URL) {
+        return new Promise<string>((resolve) => {
+          stalledBaselines.push(resolve)
+        })
+      }
+      return Promise.resolve('DIRECT')
+    })
+
+    const oldTab = attachGuest(ORCA_BROWSER_PARTITION, 'https://old-entry.example.com/')
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    reverifyLocalBrowserWebRtcPolicies()
+    expect(stalledBaselines).toHaveLength(2)
+
+    // Close oldTab (prunes entry E1 while E1's session pass is still awaiting), then attach newTab (creates E2).
+    oldTab.close()
+    const newTab = attachGuest(ORCA_BROWSER_PARTITION, 'https://new-entry.example.com/')
+    cleanups.push(() => newTab.close())
+    expect(newTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    // Let E1's stale session pass time out and run finally -> must NOT clear E2's recovery callback.
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+
+    localSession.resolveProxyMock.mockResolvedValue('DIRECT')
+    for (const resolve of stalledBaselines.splice(0)) {
+      resolve('DIRECT')
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(newTab.getWebRTCIPHandlingPolicy()).toBe('default')
+  })
+
+  it('does not join a retired non-baseline probe after waiter timeout, replaces it safely, and still enforces per-URL cap within the same generation', async () => {
+    vi.useFakeTimers()
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    const retryUrl = 'https://same-gen-retry.example.com/'
+    const urlResolvers: ((value: string) => void)[] = []
+    localSession.resolveProxyMock.mockImplementation((url: string) => {
+      if (url === PROXY_PROBE_URL) {
+        return Promise.resolve('DIRECT')
+      }
+      if (url === retryUrl) {
+        return new Promise<string>((resolve) => {
+          urlResolvers.push(resolve)
+        })
+      }
+      return Promise.resolve('DIRECT')
+    })
+
+    // 1. tabA starts probe #1 for retryUrl and times out at 5s (retiring probe #1's active slot in the same generation).
+    const tabA = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/a')
+    cleanups.push(() => tabA.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(urlResolvers).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(tabA.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    // 2. Same-generation retry on tabB must NOT join retired probe #1; it must dispatch a fresh probe #2.
+    const tabB = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/b')
+    cleanups.push(() => tabB.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(urlResolvers).toHaveLength(2)
+
+    // 3. Settling retired probe #1 while probe #2 is still active must NOT remove probe #2 from inFlightByKey:
+    // tabC attaches in the same generation and must coalesce onto probe #2 (still 2 total calls).
+    const resolveRetiredProbe1 = urlResolvers[0]!
+    resolveRetiredProbe1('PROXY retired-stale.example:8080')
+    await vi.advanceTimersByTimeAsync(0)
+
+    const tabC = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/c')
+    cleanups.push(() => tabC.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(urlResolvers).toHaveLength(2)
+
+    // Resolving live probe #2 DIRECT unlocks both tabB and tabC.
+    urlResolvers[1]!('DIRECT')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tabB.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(tabC.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    // 4. If 2 same-generation probes for the same URL both time out and remain unsettled,
+    // a 3rd same-generation retry must respect MAX_UNSETTLED_PROBES_PER_URL = 2 and fail closed.
+    urlResolvers.length = 0
+    const tabD = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/d')
+    cleanups.push(() => tabD.close())
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(urlResolvers).toHaveLength(1)
+
+    const tabE = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/e')
+    cleanups.push(() => tabE.close())
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(urlResolvers).toHaveLength(2)
+
+    const tabF = attachGuest(ORCA_BROWSER_PARTITION, 'https://same-gen-retry.example.com/f')
+    cleanups.push(() => tabF.close())
+    await vi.advanceTimersByTimeAsync(RESOLVE_PROXY_TIMEOUT_MS)
+    expect(urlResolvers).toHaveLength(2)
+    expect(tabF.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    for (const resolve of urlResolvers.splice(0)) {
+      resolve('DIRECT')
+    }
+    await vi.advanceTimersByTimeAsync(0)
   })
 
   it('checks baseline on about:blank attach and preserves non-DIRECT baseline even if the initiating guest closes mid-probe', async () => {
