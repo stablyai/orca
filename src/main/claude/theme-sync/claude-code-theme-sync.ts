@@ -12,6 +12,11 @@ import {
 } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveClaudeCommand } from '../../codex-cli/command'
 import {
+  isClaudeProfileHome,
+  serializeClaudeAccountSettingsWrites
+} from '../../claude-accounts/profiles/routing/claude-account-settings-writes'
+import { CLAUDE_ORCA_THEME_SETTING } from './claude-code-theme-setting'
+import {
   claudeLoadsCustomThemes,
   probeRecentClaudeCliVersion
 } from '../cli-capabilities/claude-hook-event-versions'
@@ -22,7 +27,7 @@ import {
   type ClaudeThemeOwnership
 } from './claude-code-theme-ownership'
 
-const THEME_SETTING = 'custom:orca'
+const THEME_SETTING = CLAUDE_ORCA_THEME_SETTING
 // Why only these: colorblind and ANSI-only themes, and the user's own custom ones, were picked on purpose.
 const REPLACEABLE_THEMES = new Set(['dark', 'light', 'auto'])
 
@@ -63,6 +68,16 @@ function isReplaceableTheme(theme: unknown): boolean {
   return theme === undefined || (typeof theme === 'string' && REPLACEABLE_THEMES.has(theme))
 }
 
+function withSettingsWriteTurn<T>(
+  configDir: string,
+  userDataPath: string,
+  edit: () => Promise<T>
+): Promise<T> {
+  return isClaudeProfileHome(userDataPath, configDir)
+    ? serializeClaudeAccountSettingsWrites(edit)
+    : edit()
+}
+
 async function applyToConfigDir(
   configDir: string,
   theme: ClaudeCodeTheme,
@@ -89,45 +104,48 @@ async function applyToConfigDir(
   ) {
     return replaced
   }
-  await withClaudeThemeOwnership(configDir, async ({ entry, save }) => {
-    if (entry?.userChangedTheme) {
-      return
-    }
-    // Why sync reads and writes: Orca's in-process hook installer edits this file synchronously.
-    const settings = readHooksJson(settingsPath)
-    if (!settings) {
-      return
-    }
-    if (entry) {
-      if (settings.theme !== THEME_SETTING) {
-        await save({ ...entry, userChangedTheme: true })
+  // Account folders' settings.json is also rewritten by the account settings worker.
+  await withSettingsWriteTurn(configDir, owner, () =>
+    withClaudeThemeOwnership(configDir, async ({ entry, save }) => {
+      if (entry?.userChangedTheme) {
+        return
       }
-      return
-    }
-    if (!isReplaceableTheme(settings.theme)) {
-      return
-    }
-    // Under the lock, so another Orca's restore cannot leave its look in the file Orca now selects.
-    replaced.push(...(await writeThemeFile(configDir, theme)))
-    // The record lands first: a crash between the two writes must still leave a way back.
-    await save({
-      owner,
-      previousTheme: typeof settings.theme === 'string' ? settings.theme : null
+      // Why sync reads and writes: Orca's in-process hook installer edits this file synchronously.
+      const settings = readHooksJson(settingsPath)
+      if (!settings) {
+        return
+      }
+      if (entry) {
+        if (settings.theme !== THEME_SETTING) {
+          await save({ ...entry, userChangedTheme: true })
+        }
+        return
+      }
+      if (!isReplaceableTheme(settings.theme)) {
+        return
+      }
+      // Under the lock, so another Orca's restore cannot leave its look in the file Orca now selects.
+      replaced.push(...(await writeThemeFile(configDir, theme)))
+      // The record lands first: a crash between the two writes must still leave a way back.
+      await save({
+        owner,
+        previousTheme: typeof settings.theme === 'string' ? settings.theme : null
+      })
+      // Reread after the last await: Claude Code or the hook installer may have saved meanwhile.
+      const current = readHooksJson(settingsPath)
+      if (!current || current.theme !== settings.theme) {
+        await save(undefined)
+        return
+      }
+      try {
+        writeHooksJson(settingsPath, { ...current, theme: THEME_SETTING })
+      } catch (error) {
+        // Without this, the next pass would read the unchanged theme as the user's own pick.
+        await save(undefined)
+        throw error
+      }
     })
-    // Reread after the last await: Claude Code or the hook installer may have saved meanwhile.
-    const current = readHooksJson(settingsPath)
-    if (!current || current.theme !== settings.theme) {
-      await save(undefined)
-      return
-    }
-    try {
-      writeHooksJson(settingsPath, { ...current, theme: THEME_SETTING })
-    } catch (error) {
-      // Without this, the next pass would read the unchanged theme as the user's own pick.
-      await save(undefined)
-      throw error
-    }
-  }).catch((error: unknown) => {
+  ).catch((error: unknown) => {
     console.warn(`[claude-theme] Could not select the Orca theme in ${settingsPath}:`, error)
   })
   return replaced
@@ -185,7 +203,9 @@ async function restoreConfigDir(
     if (!entry || entry.owner !== recorded.owner) {
       return { restored: true, replaced: [] }
     }
-    const reverted = revertSettings(settingsPath, entry, dirState)
+    const reverted = await withSettingsWriteTurn(configDir, recorded.owner, async () =>
+      revertSettings(settingsPath, entry, dirState)
+    )
     if (!reverted.restored) {
       return { restored: false, replaced: [] }
     }

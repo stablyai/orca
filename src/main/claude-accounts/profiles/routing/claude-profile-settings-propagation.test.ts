@@ -1,0 +1,285 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { claudeProfileMarkerPath, describeClaudeProfile } from '../claude-profile-paths'
+import { inProcessSettingsSessions } from '../setup/claude-profile-settings-session.test-support'
+import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
+import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-writes'
+import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
+import { ClaudeProfileSettingsPropagation } from './claude-profile-settings-propagation'
+
+let root: string
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'claude-profile-settings-propagation-'))
+})
+
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+const account = (id: string): ClaudeManagedAccount => ({
+  id,
+  email: `${id}@example.com`,
+  managedAuthPath: join(root, 'claude-profiles', id),
+  authMethod: 'subscription-oauth',
+  createdAt: 0,
+  updatedAt: 0,
+  lastAuthenticatedAt: 0
+})
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = (): void => {}
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+/** Lets every message already in flight between main and the session arrive. */
+async function settleMessages(): Promise<void> {
+  for (let turn = 0; turn < 20; turn++) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+function setUp(
+  options: {
+    activeId?: string | null
+    ids?: string[]
+    sessions?: ReturnType<typeof inProcessSettingsSessions>
+  } = {}
+) {
+  const ids = options.ids ?? ['a', 'b']
+  const settings: ClaudeProfileRouterSettings = {
+    claudeManagedAccounts: ids.map(account),
+    activeClaudeManagedAccountId: options.activeId ?? null,
+    activeClaudeManagedAccountIdsByRuntime: undefined,
+    agentStatusHooksEnabled: false,
+    disabledTuiAgents: []
+  }
+  const userHome = join(root, 'personal')
+  mkdirSync(join(userHome, '.claude'), { recursive: true })
+  const profile = (id: string) =>
+    describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
+  const homes = ids.map((id) => {
+    const described = profile(id)
+    mkdirSync(described.home, { recursive: true })
+    writeFileSync(
+      claudeProfileMarkerPath(described),
+      JSON.stringify({ version: 1, accountId: id, runtime: 'host' })
+    )
+    return described.home
+  })
+  const sessions = options.sessions ?? inProcessSettingsSessions()
+  const router = new ClaudeProfileRouter({
+    getSettings: () => settings,
+    dataRoot: root,
+    userHome,
+    env: {},
+    // Account setup (history, shared files) is a stand-in; settings run the worker's real code.
+    runSetup: async () => ({ outcome: 'prepared', surfaces: {}, warnings: [] }),
+    openSettingsSession: sessions.open,
+    refreshWaitMs: 5_000
+  })
+  const editBase = (value: unknown) =>
+    writeFileSync(join(userHome, '.claude', 'settings.json'), JSON.stringify(value))
+  const accountSettings = (home: string): unknown =>
+    JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8'))
+  return { router, homes, editBase, accountSettings, sessions, settings, profile }
+}
+
+it('syncs every account folder while System default is selected', async () => {
+  const { router, homes, editBase, accountSettings } = setUp({ activeId: null })
+  editBase({ permissions: { deny: ['Artifact'] } })
+  await router.settings.syncAll()
+  expect(homes.map(accountSettings)).toEqual([
+    { permissions: { deny: ['Artifact'] } },
+    { permissions: { deny: ['Artifact'] } }
+  ])
+})
+
+it('carries a save to idle accounts through the watch, without a launch', async () => {
+  const { router, homes, editBase, accountSettings } = setUp({ activeId: null })
+  editBase({ model: 'one' })
+  router.settings.start()
+  await expect.poll(() => existsSync(join(homes[1], 'settings.json'))).toBe(true)
+  editBase({ model: 'two' })
+  await expect
+    .poll(() => homes.map(accountSettings), { timeout: 5_000 })
+    .toEqual([{ model: 'two' }, { model: 'two' }])
+  router.settings.dispose()
+})
+
+it('opens no worker when there are no accounts', async () => {
+  const { router, sessions } = setUp({ ids: [] })
+  await router.settings.syncAll()
+  expect(sessions.opened).toBe(0)
+})
+
+it('lets a launch finish while a full pass still holds another account', async () => {
+  const release = deferred()
+  const sessions = inProcessSettingsSessions({
+    holdOutput: (message) =>
+      message.type === 'account' && message.accountId === 'b' ? release.promise : undefined
+  })
+  const { router, homes, editBase, accountSettings } = setUp({ activeId: 'a', sessions })
+  editBase({ permissions: { deny: ['Artifact'] } })
+  const pass = router.settings.syncAll()
+  await router.prepareLaunch()
+  expect(accountSettings(homes[0])).toEqual({ permissions: { deny: ['Artifact'] } })
+  release.resolve()
+  await pass
+})
+
+it('launches with the restored settings after A, B, A while a pass holds its result', async () => {
+  const releaseB = deferred()
+  const readGate = deferred()
+  let holding = false
+  let reads = 0
+  const sessions = inProcessSettingsSessions({
+    holdOutput: (message) => (holding && message.type === 'account' ? releaseB.promise : undefined),
+    beforeRead: async () => {
+      // The read after the launch asked waits, so the held result for B arrives first.
+      if (++reads === 3) {
+        await readGate.promise
+      }
+    }
+  })
+  const { router, homes, editBase, accountSettings } = setUp({
+    ids: ['a'],
+    activeId: 'a',
+    sessions
+  })
+  editBase({ permissions: { deny: ['A'] } })
+  await router.settings.syncAll()
+  holding = true
+  editBase({ permissions: { deny: ['B'] } })
+  const pass = router.settings.syncAll()
+  await expect.poll(() => accountSettings(homes[0])).toEqual({ permissions: { deny: ['B'] } })
+  holding = false
+  editBase({ permissions: { deny: ['A'] } })
+  let launched = false
+  const launch = router.prepareLaunch().then(() => {
+    launched = true
+  })
+  releaseB.resolve()
+  await pass
+  await settleMessages()
+  // B's result was read before the launch asked, so it cannot answer the launch.
+  expect(launched).toBe(false)
+  readGate.resolve()
+  await launch
+  expect(accountSettings(homes[0])).toEqual({ permissions: { deny: ['A'] } })
+})
+
+it('restores a deleted account copy at launch', async () => {
+  const { router, homes, editBase, accountSettings } = setUp({ activeId: 'a' })
+  editBase({ permissions: { deny: ['Artifact'] } })
+  await router.prepareLaunch()
+  rmSync(join(homes[0], 'settings.json'))
+  await router.prepareLaunch()
+  expect(accountSettings(homes[0])).toEqual({ permissions: { deny: ['Artifact'] } })
+})
+
+it('syncs each account at most twice for ten launches per account during a full pass', async () => {
+  for (const count of [3, 30]) {
+    const ids = Array.from({ length: count }, (_, index) => `acct${count}x${index}`)
+    const { router, editBase, profile, sessions } = setUp({ ids })
+    editBase({ model: 'x' })
+    const pass = router.settings.syncAll()
+    const launches = ids.flatMap((id) =>
+      Array.from({ length: 10 }, () => router.settings.sync(profile(id)))
+    )
+    const results = await Promise.all(launches)
+    await pass
+    expect(results.every((result) => result !== null && result.warnings.length === 0)).toBe(true)
+    expect(sessions.synced.length).toBeLessThanOrEqual(2 * count)
+  }
+})
+
+it('holds a removal until the worker lets go of the account, then forgets it', async () => {
+  const gate = deferred()
+  let held = false
+  const sessions = inProcessSettingsSessions({
+    beforeRead: async () => {
+      if (!held) {
+        held = true
+        await gate.promise
+      }
+    }
+  })
+  const { router, homes, editBase, profile } = setUp({ ids: ['a'], sessions })
+  editBase({ model: 'x' })
+  const pending = router.settings.sync(profile('a'))
+  // The worker is about to read and write `a` when removal starts.
+  await expect.poll(() => held).toBe(true)
+  let stopped = false
+  const removal = router.settings.beginRemoval('a').then(() => {
+    stopped = true
+  })
+  await settleMessages()
+  expect(stopped).toBe(false)
+  gate.resolve()
+  await removal
+  expect(await pending).toBeNull()
+  expect(await router.settings.sync(profile('a'))).toBeNull()
+  rmSync(join(homes[0], '..'), { recursive: true })
+  router.settings.endRemoval('a')
+  // A later account with the same id is synced again: removal left nothing behind.
+  setUp({ ids: ['a'], sessions })
+  expect(await router.settings.sync(profile('a'))).not.toBeNull()
+})
+
+it('keeps the writer turn until a stalled worker has exited', async () => {
+  const exit = deferred()
+  let terminated = false
+  const stalled: ClaudeProfileSettingsSessionHandle = {
+    post: () => {},
+    onMessage: () => {},
+    terminate: () => {
+      terminated = true
+    },
+    exited: exit.promise
+  }
+  const settings: ClaudeProfileRouterSettings = {
+    claudeManagedAccounts: [account('a')],
+    activeClaudeManagedAccountId: null,
+    activeClaudeManagedAccountIdsByRuntime: undefined,
+    agentStatusHooksEnabled: false,
+    disabledTuiAgents: []
+  }
+  const propagation = new ClaudeProfileSettingsPropagation({
+    ready: Promise.resolve(),
+    dataRoot: root,
+    userHome: () => join(root, 'personal'),
+    userConfigDir: () => undefined,
+    accountIds: () => settings.claudeManagedAccounts.map((entry) => entry.id),
+    describe: (id) =>
+      describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' }),
+    hooksEnabled: () => false,
+    claudeVersion: async () => undefined,
+    openSession: async () => stalled,
+    stallMs: 10
+  })
+  const result = propagation.syncAll()
+  await expect.poll(() => terminated).toBe(true)
+  let themeWrote = false
+  const theme = serializeClaudeAccountSettingsWrites(async () => {
+    themeWrote = true
+  })
+  await settleMessages()
+  expect(themeWrote).toBe(false)
+  exit.resolve()
+  await Promise.all([theme, result])
+  expect(themeWrote).toBe(true)
+})
+
+it('admits no work after quit', async () => {
+  const { router, editBase, profile, sessions } = setUp({ ids: ['a'] })
+  editBase({ model: 'x' })
+  router.settings.dispose()
+  expect(await router.settings.sync(profile('a'))).toBeNull()
+  await router.settings.syncAll()
+  expect(sessions.opened).toBe(0)
+})

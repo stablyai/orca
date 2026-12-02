@@ -8,6 +8,7 @@ import {
 } from '../../../../claude-accounts/profiles/routing/claude-profile-router'
 import { installClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeProfileMarkerPath } from '../../../../claude-accounts/profiles/claude-profile-paths'
+import { inProcessSettingsSessions } from '../../../../claude-accounts/profiles/setup/claude-profile-settings-session.test-support'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../../claude/structured/claude-structured-agent-definition'
 import { claudeInitializationAuthError } from '../../../../claude/structured/startup/claude-structured-init-proof'
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
@@ -60,6 +61,7 @@ export function createClaudeAccountRouting() {
       dataRoot: root,
       userHome: join(root, 'personal'),
       env: {},
+      openSettingsSession: inProcessSettingsSessions().open,
       runSetup: async ({ profile }) => {
         mkdirSync(profile.home, { recursive: true })
         writeFileSync(claudeProfileMarkerPath(profile), '{}')

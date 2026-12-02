@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   resolveClaudeGlobalConfigFile,
@@ -18,7 +18,7 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { syncClaudeProfileSettings } from './claude-profile-settings'
+import { claudeProfileSettingsPaths, syncClaudeProfileSettings } from './claude-profile-settings'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
@@ -93,19 +93,33 @@ const CLAUDE_RUNTIME_STATE_ENTRIES = [
 ] as const
 
 // Settings and history have dedicated sharing paths; runtime state stays private.
-const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
-  ...CLAUDE_RUNTIME_STATE_ENTRIES,
-  'settings.json',
-  ...CLAUDE_PROFILE_HISTORY_DIRS
-])
+// Lowercase: on a case-insensitive disk `Settings.JSON` is the account's settings.json.
+const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>(
+  [...CLAUDE_RUNTIME_STATE_ENTRIES, 'settings.json', ...CLAUDE_PROFILE_HISTORY_DIRS].map((name) =>
+    name.toLowerCase()
+  )
+)
+
+/** Saved copies of settings or logins, like `settings.json.bak`, can carry old provider keys. */
+function isClaudeSettingsBackup(lower: string): boolean {
+  return (
+    lower.includes('.json') &&
+    lower !== 'settings.local.json' &&
+    (lower.startsWith('settings') ||
+      lower.includes('credential') ||
+      /(^|[.\-_ ])(bak|backup|orig|old|corrupt|copy)([.\-_ \d]|$)/.test(lower))
+  )
+}
 
 function isSharedEntry(name: string): boolean {
+  const lower = name.toLowerCase()
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
-    !UNSHARED_ENTRIES.has(name) &&
+    !UNSHARED_ENTRIES.has(lower) &&
+    !isClaudeSettingsBackup(lower) &&
     !name.startsWith('.') &&
-    !name.startsWith('daemon') &&
-    !name.startsWith('agent-memory')
+    !lower.startsWith('daemon') &&
+    !lower.startsWith('agent-memory')
   )
 }
 
@@ -161,6 +175,8 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  /** False when the caller syncs settings.json itself, in turn with Orca's other writers. */
+  syncSettings?: boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -196,14 +212,11 @@ export async function provisionClaudeProfile(args: {
         : copyClaudeProfileFile(source, target)
     })
   }
-  await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(
-      join(defaultHome, 'settings.json'),
-      join(args.profileHome, 'settings.json'),
-      // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
+  if (args.syncSettings !== false) {
+    await runClaudeProfileSurface(report, 'settings.json', () =>
+      syncClaudeProfileSettings(...claudeProfileSettingsPaths(args.profileHome, defaultHome))
     )
-  )
+  }
   const statePath = (configDir: string | undefined): string =>
     resolveClaudeGlobalConfigFile({
       env: { CLAUDE_CONFIG_DIR: configDir },

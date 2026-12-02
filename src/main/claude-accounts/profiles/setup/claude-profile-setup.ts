@@ -27,6 +27,8 @@ export async function provisionClaudeAccountProfile(args: {
   userConfigDir?: string
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
+  /** False when settings.json and hooks are synced by a later settings pass. */
+  syncSettings?: boolean
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
@@ -52,7 +54,8 @@ export async function provisionClaudeAccountProfile(args: {
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
   for (const step of [
     () => shareClaudeProfileHistory({ ...shared, platform }),
-    () => provisionClaudeProfile({ ...shared, platform, firstSetup })
+    () =>
+      provisionClaudeProfile({ ...shared, platform, firstSetup, syncSettings: args.syncSettings })
   ]) {
     try {
       const part = await step()
