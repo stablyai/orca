@@ -34,8 +34,9 @@ import { MobileBotItemRow } from './items/MobileBotItemRow'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { ItemGroup, ReadFailed } from './items/MobileBotItemsTab'
 import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
-import { useNeedsYouAnswersOwner } from './items/needs-you-held-answers'
-import { openPhoneAsk } from './items/phone-needs-you-asks'
+import { HeldWorkerApprovalStreams } from './items/MobileBotWorkerApprovalAnswers'
+import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-you-held-answers'
+import { needsYouItemKey, openPhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
 import { MobileBotGroupItemsFilter } from './MobileBotGroupItemsFilter'
@@ -134,7 +135,15 @@ export function MobileBotGroupItems({
       visible ? members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })) : [],
     [visible, members]
   )
-  const needsYouShown = groups.needs_you.length + asks.length
+  const unansweredNeedsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const visibleGroups = useMemo(
+    () =>
+      unansweredNeedsYou === groups.needs_you
+        ? groups
+        : { ...groups, needs_you: [...unansweredNeedsYou] },
+    [groups, unansweredNeedsYou]
+  )
+  const needsYouShown = visibleGroups.needs_you.length + asks.length
 
   const open = useMobileBotGroupItemOpeners({
     client,
@@ -165,7 +174,7 @@ export function MobileBotGroupItems({
     )
   } else if (
     asks.length === 0 &&
-    BOT_ITEM_GROUP_IDS.every((id) => groups[id].length === 0) &&
+    BOT_ITEM_GROUP_IDS.every((id) => visibleGroups[id].length === 0) &&
     closedTotal === 0
   ) {
     body = !fresh ? null : filterOn ? (
@@ -198,7 +207,9 @@ export function MobileBotGroupItems({
           now={now}
           disabled={failed}
           owner={owner ? { name: owner.name, avatar: mobileBotAvatarSource(owner) } : undefined}
-          onPress={() => walk.open(item, botItemWalkOf(groups, groups.closed.length, item.uid))}
+          onPress={() =>
+            walk.open(item, botItemWalkOf(visibleGroups, visibleGroups.closed.length, item.uid))
+          }
           onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
           answers={answers}
         />
@@ -209,8 +220,8 @@ export function MobileBotGroupItems({
       fresh &&
       !filterOn &&
       asks.length === 0 &&
-      BOT_ITEM_GROUP_IDS.some((id) => groups[id].length > 0) &&
-      groups.needs_you.length + working === 0
+      BOT_ITEM_GROUP_IDS.some((id) => visibleGroups[id].length > 0) &&
+      visibleGroups.needs_you.length + working === 0
     body = (
       <>
         {allClear ? <MobileBotGroupItemsAllClear members={members} /> : null}
@@ -224,7 +235,7 @@ export function MobileBotGroupItems({
                 const bot = askBots.get(ask.key)
                 return bot ? { name: bot.name, avatar: mobileBotAvatarSource(bot) } : undefined
               }}
-              items={groups.needs_you}
+              items={visibleGroups.needs_you}
               now={now}
               disabled={failed}
               renderItem={(item, answers) => row(item, id, answers)}
@@ -360,6 +371,7 @@ export function MobileBotGroupItems({
     <>
       {/* Outside the drawer and its modal host, which remount their children: the last reads stay. */}
       {read.readers}
+      {visible ? <HeldWorkerApprovalStreams client={client} disabled={!online || failed} /> : null}
       <BottomDrawerModalHost>
         <BottomDrawer
           visible={visible}
