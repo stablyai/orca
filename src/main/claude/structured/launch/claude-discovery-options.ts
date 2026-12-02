@@ -4,6 +4,7 @@ import type { NativeChatSkillRoot } from '../../../native-chat/native-chat-skill
 import { claudeStructuredLaunchArgs } from './claude-structured-launch-args'
 
 export const CLAUDE_DEFAULT_SETTING_SOURCES = ['user', 'project', 'local'] as const
+export const CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES = ['user'] as const
 
 /** Shaped as the SDK takes them; a launch's own `extraArgs` go on top of the configured ones. */
 export type ClaudeDiscoveryOptions = {
@@ -22,8 +23,17 @@ export function claudeDiscoveryOptions(input: {
    *  chat's own scratch folder, for its launch only, which holds the chat's output, not skills. */
   visuals?: { pluginDir: string | null; scratchDirectory?: string } | null
   linkedRoot?: NativeChatSkillRoot | null
+  /** Overrides settingSources (e.g. ['user'] in isolated Bot provider mode to block project/local settings). */
+  settingSources?: readonly (typeof CLAUDE_DEFAULT_SETTING_SOURCES)[number][]
+  /** Drops --settings from configured user args so external settings files cannot override provider credentials. */
+  stripSettingsArg?: boolean
 }): ClaudeDiscoveryOptions {
   const configured = claudeStructuredLaunchArgs(input.configuredArgs)
+  const extraArgs = input.stripSettingsArg
+    ? Object.fromEntries(
+        Object.entries(configured.extraArgs).filter(([flag]) => flag !== 'settings')
+      )
+    : configured.extraArgs
   return {
     additionalDirectories: [
       ...configured.additionalDirectories,
@@ -36,8 +46,8 @@ export function claudeDiscoveryOptions(input: {
     ...(input.visuals?.pluginDir
       ? { plugins: [{ type: 'local' as const, path: input.visuals.pluginDir }] }
       : {}),
-    settingSources: [...CLAUDE_DEFAULT_SETTING_SOURCES],
-    extraArgs: configured.extraArgs
+    settingSources: [...(input.settingSources ?? CLAUDE_DEFAULT_SETTING_SOURCES)],
+    extraArgs
   }
 }
 

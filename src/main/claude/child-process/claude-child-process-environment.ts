@@ -23,11 +23,12 @@ function stripEnvKeys(
   keys: readonly string[],
   platform: NodeJS.Platform
 ): Record<string, string> {
-  for (const key of keys) {
-    for (const envKey of Object.keys(env)) {
-      if (envKey === key || (platform === 'win32' && envKey.toUpperCase() === key)) {
-        delete env[envKey]
-      }
+  const normalizedKeys =
+    platform === 'win32' ? new Set(keys.map((key) => key.toUpperCase())) : new Set(keys)
+  for (const envKey of Object.keys(env)) {
+    const candidate = platform === 'win32' ? envKey.toUpperCase() : envKey
+    if (normalizedKeys.has(candidate)) {
+      delete env[envKey]
     }
   }
   return env
@@ -76,8 +77,8 @@ export function buildClaudeChildProcessEnv(
   }
   stripInheritedAgentSessionEnv(env, { platform })
   const configured = { ...env, ...configuredEnv }
-  for (const key of options.envToDelete ?? []) {
-    delete configured[key]
+  if (options.envToDelete && options.envToDelete.length > 0) {
+    stripEnvKeys(configured, options.envToDelete, platform)
   }
   return configured
 }

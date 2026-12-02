@@ -463,4 +463,118 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
       expect(spawnedEnv.CLAUDE_CODE_ENTRYPOINT).toBe('orca')
     }
   })
+
+  it('restricts settingSources to isolated user dir and strips --settings in provider mode while keeping default sources for host_default (H6) and strips H7 env case-insensitively on Windows', async () => {
+    const prov = await providers.create({
+      displayName: 'Settings Isolation Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages'
+    })
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: 'sk-ant-fake-h6-h7-key'
+    })
+    const providerBot = makeBot('bot-h6', 'fw-h6', {
+      authMode: 'provider',
+      providerId: prov.id
+    })
+    const records = new Map<string, AgentSessionRecord>([
+      ['sess-bot-h6', makeRecord('sess-bot-h6', folderWorkspaceKey('fw-h6'))],
+      ['sess-normal-h6', makeRecord('sess-normal-h6', 'repo::/tmp/normal-h6')]
+    ])
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [providerBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'isolated-homes')
+    })
+
+    const resolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: (id) => records.get(id) ?? null,
+        pinLaunchDirectory: async (id) => records.get(id)!
+      },
+      resolveWorkspacePath: async () => tempRoot,
+      resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
+      resolveLaunchArgs: () => ['--settings', '/tmp/project-override.json'],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin', HOME: '/Users/example' }),
+      resolveBotProviderLaunch
+    })
+
+    const providerLaunch = await resolver({
+      identity: makeIdentity('sess-bot-h6', folderWorkspaceKey('fw-h6')),
+      spawnToken: null
+    })
+    const normalLaunch = await resolver({
+      identity: makeIdentity('sess-normal-h6', 'repo::/tmp/normal-h6'),
+      spawnToken: null
+    })
+
+    // H6: provider mode loads only isolated user settings (CLAUDE_CONFIG_DIR), never project/local or --settings
+    expect(providerLaunch.options.settingSources).toEqual(['user'])
+    expect(providerLaunch.options.extraArgs?.settings).toBeUndefined()
+    // Normal session keeps default user/project/local sources
+    expect(normalLaunch.options.settingSources).toEqual(['user', 'project', 'local'])
+    expect(normalLaunch.options.extraArgs?.settings).toBe('/tmp/project-override.json')
+
+    // Verify actual SDK CLI argv carries --setting-sources user (no project/local)
+    let capturedArgs: readonly string[] | undefined
+    const child = createFakePipedChild(65432)
+    child.kill.mockImplementation(() => false)
+    const conn = await openClaudeStreamJsonConnection(
+      {
+        pathToClaudeCodeExecutable: providerLaunch.pathToClaudeCodeExecutable,
+        prefixArgs: providerLaunch.prefixArgs,
+        options: providerLaunch.options,
+        cwd: providerLaunch.cwd,
+        env: providerLaunch.env,
+        envToDelete: providerLaunch.envToDelete,
+        omitClaudeEntrypoint: providerLaunch.omitClaudeEntrypoint
+      },
+      {},
+      (spec) => {
+        capturedArgs = spec.args
+        return child
+      }
+    )
+    child.emit('exit', 0, null)
+    child.emit('close', 0, null)
+    child.stdout.end()
+    child.stderr.end()
+    await conn.close()
+    expect(capturedArgs?.filter((arg) => arg.startsWith('--setting-sources'))).toEqual([
+      '--setting-sources=user'
+    ])
+    expect(capturedArgs?.some((arg) => arg.startsWith('--settings'))).toBe(false)
+    expect(capturedArgs).not.toContain('/tmp/project-override.json')
+
+    // H7: buildClaudeChildProcessEnv deletes envToDelete case-insensitively on Windows
+    const winChildEnv = buildClaudeChildProcessEnv(
+      {
+        ...providerLaunch.env,
+        ...claudeConfigDirEnvPatch(providerLaunch.claudeConfigDir, { env: providerLaunch.env })
+      },
+      {
+        inheritedEnv: {
+          Path: 'C:\\Windows\\System32',
+          claude_code_use_anthropic_aws: '1',
+          Claude_Code_Use_Anthropic_Google_Cloud: '1',
+          claude_code_use_mantle: '1',
+          anthropic_foundry_api_key: 'win-foundry-leak',
+          Claude_Code_Api_Key_Helper: 'win-helper-leak'
+        },
+        envToDelete: providerLaunch.envToDelete,
+        platform: 'win32'
+      }
+    )
+    expect(winChildEnv.claude_code_use_anthropic_aws).toBeUndefined()
+    expect(winChildEnv.Claude_Code_Use_Anthropic_Google_Cloud).toBeUndefined()
+    expect(winChildEnv.claude_code_use_mantle).toBeUndefined()
+    expect(winChildEnv.anthropic_foundry_api_key).toBeUndefined()
+    expect(winChildEnv.Claude_Code_Api_Key_Helper).toBeUndefined()
+    expect(winChildEnv.ANTHROPIC_API_KEY).toBe('sk-ant-fake-h6-h7-key')
+  })
 })

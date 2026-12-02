@@ -32,7 +32,11 @@ import {
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
 import { withClaudeArtifactDefault } from './claude-artifact-env'
-import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
+import {
+  CLAUDE_DEFAULT_SETTING_SOURCES,
+  CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES,
+  claudeDiscoveryOptions
+} from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeOwnServerNames } from '../../../bots/bot-tools-claude'
 import {
@@ -173,7 +177,13 @@ export function claudeStructuredLaunchPart(
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
       },
-      linkedRoot: linked.root
+      linkedRoot: linked.root,
+      ...(providerPlan
+        ? {
+            settingSources: CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES,
+            stripSettingsArg: true
+          }
+        : {})
     })
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.

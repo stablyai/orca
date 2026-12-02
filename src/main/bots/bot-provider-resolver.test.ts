@@ -224,7 +224,17 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
         anthropic_api_key: 'stale-lower-key',
         Claude_Code_Oauth_Token: 'stale-mixed-oauth',
         anthropic_base_url: 'https://stale.example.com',
-        Claude_Code_Entrypoint: 'orca'
+        Claude_Code_Entrypoint: 'orca',
+        claude_code_use_anthropic_aws: '1',
+        Claude_Code_Use_Anthropic_Google_Cloud: '1',
+        claude_code_use_mantle: '1',
+        anthropic_foundry_api_key: 'stale-foundry-key',
+        Claude_Code_Api_Key_Helper: '/usr/bin/leak-helper',
+        anthropic_aws_api_key: 'stale-aws-key',
+        anthropic_bedrock_mantle_base_url: 'https://mantle.invalid',
+        claude_code_oauth_refresh_token: 'stale-refresh',
+        claude_code_use_gateway: '1',
+        anthropic_custom_headers: 'x-host-header: leak'
       },
       resolved.launchPlan!,
       { platform: 'win32' }
@@ -233,6 +243,16 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     expect(winEnv.Claude_Code_Oauth_Token).toBeUndefined()
     expect(winEnv.anthropic_base_url).toBeUndefined()
     expect(winEnv.Claude_Code_Entrypoint).toBeUndefined()
+    expect(winEnv.claude_code_use_anthropic_aws).toBeUndefined()
+    expect(winEnv.Claude_Code_Use_Anthropic_Google_Cloud).toBeUndefined()
+    expect(winEnv.claude_code_use_mantle).toBeUndefined()
+    expect(winEnv.anthropic_foundry_api_key).toBeUndefined()
+    expect(winEnv.Claude_Code_Api_Key_Helper).toBeUndefined()
+    expect(winEnv.anthropic_aws_api_key).toBeUndefined()
+    expect(winEnv.anthropic_bedrock_mantle_base_url).toBeUndefined()
+    expect(winEnv.claude_code_oauth_refresh_token).toBeUndefined()
+    expect(winEnv.claude_code_use_gateway).toBeUndefined()
+    expect(winEnv.anthropic_custom_headers).toBeUndefined()
     expect(winEnv.ANTHROPIC_API_KEY).toBe('sk-ant-mock-win-key')
   })
 
