@@ -110,9 +110,9 @@ function keyedMessageLines(lines: readonly string[]): { key: string; text: strin
     if (!line) {
       continue
     }
-    const count = seen.get(line) ?? 0
-    seen.set(line, count + 1)
-    entries.push({ key: count === 0 ? line : `${line}:${count}`, text: line })
+    const occurrence = seen.get(line) ?? 0
+    seen.set(line, occurrence + 1)
+    entries.push({ key: `${line}:${occurrence}`, text: line })
   }
   return entries
 }
