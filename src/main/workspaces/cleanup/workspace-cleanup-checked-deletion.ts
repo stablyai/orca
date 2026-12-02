@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   deleteLostContact,
   observeTerminals,
@@ -10,10 +11,14 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { readWorktreeBotItemsCleanupHolds } from './workspace-cleanup-bot-item-holds'
+import {
+  collectWorktreeBotItemsCleanupQuery,
+  readBotItemsCleanupHolds
+} from './workspace-cleanup-bot-item-holds'
 import {
   hasBotOrchestrationHold,
-  readBotOrchestrationSnapshot
+  readBotOrchestrationSnapshot,
+  type BotOrchestrationSnapshot
 } from './workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
@@ -44,78 +49,79 @@ export async function deleteCheckedWorkspace(args: {
   store: RuntimeStore
   workspace: WorkspaceCleanupWorkspace
   recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
-  wasDedicatedBotWorkspace: boolean
   readAutomationIndex: () => BotAutomationIndex
   signal?: AbortSignal
 }): Promise<RemovalOutcome> {
-  const {
-    runtime,
-    store,
-    workspace,
-    recheck,
-    wasDedicatedBotWorkspace,
-    readAutomationIndex,
-    signal
-  } = args
+  const { runtime, store, workspace, recheck, readAutomationIndex, signal } = args
   const { worktreeId, repoId, path, executionHostId } = workspace.ref
   const selector = `id:${worktreeId}`
   // Cleanup only collects checkouts owned by this execution host.
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
-    if (wasDedicatedBotWorkspace || workspace.hasDedicatedBotProvenance) {
-      const readOrchestration = () =>
-        readBotOrchestrationSnapshot({
-          getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
-          worktreeIds: [worktreeId],
-          bots: [],
-          records: null
-        })
-      const beforeItems = readOrchestration()
-      const beforeEvidence =
-        beforeItems.status === 'ok' ? beforeItems.byWorktreeId.get(worktreeId) : undefined
-      if (beforeItems.status === 'unverified') {
-        throw new WorkspaceCleanupHold('bot-storage-unverified')
-      }
-      if (hasBotOrchestrationHold(beforeEvidence)) {
-        throw new WorkspaceCleanupHold('bot-work-active')
-      }
-      const items = await readWorktreeBotItemsCleanupHolds({
+    const readOrchestration = () =>
+      readBotOrchestrationSnapshot({
+        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        worktreeIds: [worktreeId],
+        bots: [],
+        records: null
+      })
+    const queryFor = (orchestrationSnapshot: BotOrchestrationSnapshot) =>
+      collectWorktreeBotItemsCleanupQuery({
         store,
-        runtime,
         prCache: store.getGitHubCache().pr,
         worktrees: [workspace.ref],
         repos: new Map([[repoId, workspace.repo]]),
-        orchestrationSnapshot: beforeItems
+        orchestrationSnapshot
       })
-      assertCleanupRunning(signal)
-      if (items.status === 'unverified') {
-        throw new WorkspaceCleanupHold('bot-storage-unverified')
-      }
-      if (items.status === 'ok') {
-        if (items.dispatches.size || items.prsLower.size || items.automations.size) {
-          throw new WorkspaceCleanupHold('bot-work-active')
-        }
-        if (items.heldWorktreePaths.has(path)) {
-          throw new WorkspaceCleanupHold('bot-workspace-shared')
-        }
-      }
-      // Bot Items are read off-thread. A new dispatch may have escaped that lookup.
-      const current = readOrchestration()
-      if (current.status === 'unverified') {
-        throw new WorkspaceCleanupHold('bot-storage-unverified')
-      }
-      const evidence = current.status === 'ok' ? current.byWorktreeId.get(worktreeId) : undefined
-      const checkedDispatches = new Set(beforeEvidence?.dispatchIds)
-      if (
-        hasBotOrchestrationHold(evidence) ||
-        evidence?.dispatchIds.some((id) => !checkedDispatches.has(id))
-      ) {
+    const beforeItems = readOrchestration()
+    if (beforeItems.status === 'unverified') {
+      throw new WorkspaceCleanupHold('bot-storage-unverified')
+    }
+    if (
+      beforeItems.status === 'ok' &&
+      hasBotOrchestrationHold(beforeItems.byWorktreeId.get(worktreeId))
+    ) {
+      throw new WorkspaceCleanupHold('bot-work-active')
+    }
+    const itemHost = runtime.botItems
+    const itemProfile = itemHost ? getProfileUserDataPath() : undefined
+    const itemWrites = itemHost?.itemWrites.value
+    const checkedQuery = queryFor(beforeItems)
+    const items = await readBotItemsCleanupHolds({
+      ...checkedQuery,
+      existingStore: itemHost ? () => itemHost.existingStore(false) : undefined
+    })
+    assertCleanupRunning(signal)
+    if (items.status === 'unverified') {
+      throw new WorkspaceCleanupHold('bot-storage-unverified')
+    }
+    if (items.status === 'ok') {
+      if (items.dispatches.size || items.prsLower.size || items.automations.size) {
         throw new WorkspaceCleanupHold('bot-work-active')
       }
-      if (readAutomationIndex().recurringTargetWorktreeIds.has(worktreeId)) {
+      if (items.heldWorktreePaths.has(path)) {
         throw new WorkspaceCleanupHold('bot-workspace-shared')
       }
+    }
+    // Verify that neither the worker's item snapshot nor its lookup keys changed across the await.
+    const current = readOrchestration()
+    if (current.status === 'unverified') {
+      throw new WorkspaceCleanupHold('bot-storage-unverified')
+    }
+    if (current.status === 'ok' && hasBotOrchestrationHold(current.byWorktreeId.get(worktreeId))) {
+      throw new WorkspaceCleanupHold('bot-work-active')
+    }
+    if (
+      JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
+      runtime.botItems !== itemHost ||
+      itemHost?.itemWrites.value !== itemWrites ||
+      (itemHost && itemProfile !== getProfileUserDataPath())
+    ) {
+      throw new WorkspaceCleanupHold('bot-storage-unverified')
+    }
+    if (readAutomationIndex().recurringTargetWorktreeIds.has(worktreeId)) {
+      throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
     if (recheck.action === 'archive') {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId })

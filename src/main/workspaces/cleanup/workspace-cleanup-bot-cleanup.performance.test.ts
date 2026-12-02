@@ -332,7 +332,6 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
         lastActivityAt: OLD_ACTIVITY,
         git: { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
       },
-      hasDedicatedBotProvenance: true,
       paneAgentStates: new Map(),
       removing: false,
       identity: `local|repo-1::/tmp/wt-${index}`,

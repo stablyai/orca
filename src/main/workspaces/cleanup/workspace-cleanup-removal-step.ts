@@ -267,7 +267,6 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         store,
         workspace: entry.workspace,
         recheck: entry.evaluation,
-        wasDedicatedBotWorkspace: workspace.hasDedicatedBotProvenance,
         readAutomationIndex,
         signal
       })

@@ -76,15 +76,14 @@ export async function readBotItemsCleanupHolds(args: {
   }
 }
 
-export function readWorktreeBotItemsCleanupHolds(args: {
+export function collectWorktreeBotItemsCleanupQuery(args: {
   store: RuntimeStore
-  runtime: OrcaRuntimeService
   prCache: PRCacheView<PRInfo>
   worktrees: readonly Pick<RuntimeWorktreePsSummary, 'worktreeId' | 'repoId' | 'branch' | 'path'>[]
   repos: ReadonlyMap<string, Repo>
   orchestrationSnapshot: BotOrchestrationSnapshot
-}): Promise<BotItemsCleanupHolds> {
-  const { store, runtime, prCache, worktrees, repos, orchestrationSnapshot } = args
+}) {
+  const { store, prCache, worktrees, repos, orchestrationSnapshot } = args
   const orchestrationByWorktreeId =
     orchestrationSnapshot.status === 'ok' ? orchestrationSnapshot.byWorktreeId : null
   const dispatches = new Set<string>()
@@ -107,12 +106,20 @@ export function readWorktreeBotItemsCleanupHolds(args: {
       prs.add(prRef)
     }
   }
-  const botItemsHost = runtime.botItems
-  return readBotItemsCleanupHolds({
-    existingStore: botItemsHost ? () => botItemsHost.existingStore(false) : undefined,
+  return {
     dispatches: [...dispatches],
     prs: [...prs],
     automations: [...automations],
     worktreePaths: worktrees.map((summary) => summary.path)
+  }
+}
+
+export function readWorktreeBotItemsCleanupHolds(
+  args: Parameters<typeof collectWorktreeBotItemsCleanupQuery>[0] & { runtime: OrcaRuntimeService }
+): Promise<BotItemsCleanupHolds> {
+  const botItemsHost = args.runtime.botItems
+  return readBotItemsCleanupHolds({
+    ...collectWorktreeBotItemsCleanupQuery(args),
+    existingStore: botItemsHost ? () => botItemsHost.existingStore(false) : undefined
   })
 }

@@ -61,7 +61,6 @@ export type WorkspaceCleanupWorkspace = {
   repo: Repo
   policy: ResolvedWorkspaceCleanupPolicy
   input: WorkspaceCleanupEvaluationInput
-  hasDedicatedBotProvenance: boolean
   paneAgentStates: WorkspaceCleanupPaneAgentStates
   removing: boolean
   /** Its host identity; every workspace here is this host's. */
@@ -237,7 +236,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       )
       const folderSiblings = membership.siblingsOf(summary)
       const localFolderKey = membership.localFolderKeyOf(summary)
-      const { input, hasDedicatedBotProvenance } = applyBotWorkspaceEvidence({
+      const input = applyBotWorkspaceEvidence({
         summary,
         repo,
         store,
@@ -260,7 +259,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         repo,
         policy: policies.get(summary.repoId)!,
         input,
-        hasDedicatedBotProvenance,
         paneAgentStates,
         removing: summary.removing === true,
         identity: summaryIdentity(summary),

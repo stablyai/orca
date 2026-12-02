@@ -23,32 +23,18 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BotItemsStore } from '../../bots/bot-items-store'
+import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtime'
+import type { BotItemsRemote } from '../../bots/bot-items-ops'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type * as RepoWorktreesModule from '../catalog/repo-worktrees'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
-
-let duringGitScan: (() => void) | undefined
-vi.mock('../catalog/repo-worktrees', async (importOriginal) => {
-  const actual = await importOriginal<typeof RepoWorktreesModule>()
-  return {
-    ...actual,
-    listRepoWorktrees: (...args: Parameters<typeof actual.listRepoWorktrees>) => {
-      const worktrees = actual.listRepoWorktrees(...args)
-      const change = duringGitScan
-      duringGitScan = undefined
-      change?.()
-      return worktrees
-    }
-  }
-})
 
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -376,6 +362,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     { change: 'pending question after switching rules', outcome: 'kept' },
     { change: 'pending question with a general rule', outcome: 'kept' },
     { change: 'pending question while deletion waits for sleep', outcome: 'kept' },
+    { change: 'worker attaches to a general candidate while queued', outcome: 'kept' },
+    { change: 'item attaches after the final item snapshot', outcome: 'kept' },
     { change: 'cleanup stops while deletion waits for sleep', outcome: 'failed' },
     { change: 'no change', outcome: 'removed' }
   ])('rechecks bot work before removal with $change', async ({ change, outcome }) => {
@@ -383,7 +371,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     const db = new OrchestrationDb(':memory:')
     const items = BotItemsStore.open(':memory:')
     openDbs.push({ close: () => db.close() }, { close: () => items.dispose() })
-    seedSettledBotWorker(db, 'finished', worktreeId)
+    const generalCandidate = change === 'worker attaches to a general candidate while queued'
+    const lateItem = change === 'item attaches after the final item snapshot'
+    if (!generalCandidate) {
+      seedSettledBotWorker(db, 'finished', worktreeId)
+    }
 
     const summary = makeSummary({
       worktreeId,
@@ -391,9 +383,20 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       path: worktreePath,
       branch: 'refs/heads/bot/task-1'
     })
-    const store = partialRuntimeStore({ getRepos: () => [repo] })
+    let duringGitScan: (() => void) | undefined
+    const store = partialRuntimeStore({
+      getRepos: () => [repo],
+      getWorktreeMetaForHost: (id) => {
+        if (id === worktreeId) {
+          const attach = duringGitScan
+          duringGitScan = undefined
+          attach?.()
+        }
+        return undefined
+      }
+    })
     const switchRules = change === 'pending question after switching rules'
-    const useGeneralRule = change === 'pending question with a general rule'
+    const useGeneralRule = generalCandidate || change === 'pending question with a general rule'
     const now = () => NOW + (switchRules || useGeneralRule ? 2 * 24 * 60 * 60 * 1000 : 0)
     const generalRules = {
       ...getDefaultWorkspaceCleanupRules(),
@@ -407,18 +410,54 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         .run()
     }
     const queue = new WorkspaceLifecycleQueue()
+    const queueKey = workspaceLifecycleKey(LOCAL_EXECUTION_HOST_ID, worktreeId)
+    const addWorker = () => {
+      db.db
+        .prepare(`INSERT INTO worker_dispatches (dispatch_id, state, worktree_id)
+                  VALUES ('active', 'ready', ?)`)
+        .run(worktreeId)
+    }
+    const addItem = (dispatchId: string) =>
+      remote.add(
+        {
+          ownerBotId: 'bot-1',
+          chatId: 'chat-1',
+          source: { kind: 'home', title: 'Home' },
+          title: 'New work',
+          status: 'working',
+          links: [{ kind: 'dispatch', ref: dispatchId }]
+        },
+        { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
+      )
+    const makeRemote: BotItemsHostDeps['db']['items'] = (_path, around = (_op, run) => run()) => {
+      const methods: Pick<BotItemsRemote, 'add' | 'activeCleanupHolds'> = {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host's wrapper forwards the typed store result.
+        add: (...args) =>
+          around('add', async () => items.add(...args), args) as ReturnType<BotItemsRemote['add']>,
+        activeCleanupHolds: async (query) => {
+          const snapshot = items.activeCleanupHolds(query)
+          if (lateItem && queue.hints()[queueKey]?.kind === 'delete') {
+            await addItem('finished')
+          }
+          return snapshot
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup uses only these two worker operations.
+      return methods as BotItemsRemote
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test uses the host only to read and write Bot Items.
+    const itemHost = new BotItemsHost({
+      db: { items: makeRemote },
+      workRuntime: {}
+    } as BotItemsHostDeps)
+    const remote = itemHost.store(false)
     const stop = new AbortController()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
       getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
       listRepos: () => [repo],
       getExistingOrchestrationDb: () => db,
-      botItems: {
-        existingStore: async () => ({
-          activeCleanupHolds: async (query: Parameters<typeof items.activeCleanupHolds>[0]) =>
-            items.activeCleanupHolds(query)
-        })
-      },
+      botItems: itemHost,
       listConnectedClientSessions: () => [],
       listTerminals: async () => ({ terminals: [], truncated: false }),
       getLocalProvider: () => ({ listProcesses: async () => [] }),
@@ -441,10 +480,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     })
 
     const releaseSleep = Promise.withResolvers<void>()
-    const queueKey = workspaceLifecycleKey(LOCAL_EXECUTION_HOST_ID, worktreeId)
     const stopWhileQueued = change === 'cleanup stops while deletion waits for sleep'
     const sleep =
-      stopWhileQueued || change === 'pending question while deletion waits for sleep'
+      stopWhileQueued ||
+      generalCandidate ||
+      change === 'pending question while deletion waits for sleep'
         ? queue.submit(queueKey, { kind: 'sleep', run: () => releaseSleep.promise })
         : undefined
     const unsubscribe = sleep
@@ -453,6 +493,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
             unsubscribe?.()
             if (stopWhileQueued) {
               stop.abort()
+            } else if (generalCandidate) {
+              addWorker()
             } else {
               addQuestion()
             }
@@ -460,26 +502,18 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           }
         })
       : undefined
+    // The scan reaches the host metadata reader after Git lists the checkout.
     duringGitScan = () => {
       if (change === 'active dispatch') {
-        db.db
-          .prepare(`INSERT INTO worker_dispatches (dispatch_id, state, worktree_id)
-                       VALUES ('active', 'ready', ?)`)
-          .run(worktreeId)
+        addWorker()
       } else if (change === 'item on a newly bound dispatch') {
         seedSettledBotWorker(db, 'linked', worktreeId)
-        items.add(
-          {
-            ownerBotId: 'bot-1',
-            chatId: 'chat-1',
-            source: { kind: 'home', title: 'Home' },
-            title: 'New work',
-            status: 'working',
-            links: [{ kind: 'dispatch', ref: 'linked' }]
-          },
-          { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
-        )
-      } else if (change === 'pending question' || switchRules || useGeneralRule) {
+        void addItem('linked')
+      } else if (
+        change === 'pending question' ||
+        switchRules ||
+        (useGeneralRule && !generalCandidate)
+      ) {
         addQuestion()
       }
     }
@@ -495,7 +529,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       })
       expect(result.outcome).toEqual(
         outcome === 'kept'
-          ? { outcome, keepCause: 'bot-work-active', keptOnRecheck: true }
+          ? {
+              outcome,
+              keepCause: lateItem ? 'bot-storage-unverified' : 'bot-work-active',
+              keptOnRecheck: true
+            }
           : outcome === 'failed'
             ? { outcome, error: 'Cleanup stopped before removing this workspace.' }
             : { outcome, reason }
