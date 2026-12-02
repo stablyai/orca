@@ -3,11 +3,13 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createRetryBudget,
   GitHubApiError,
   listPullFiles,
+  main,
+  readErrorBody,
   updatePullRequest
 } from '../../../../.github/scripts/pr-test-loc-summary.mjs'
 import {
@@ -51,16 +53,18 @@ function scripted(replies) {
 
 const FAKE_START_MS = 1_000_000
 
-function fakeClockBudget(windowMs, options = {}) {
+// oversleepMs models a late wake: the timer fires after the requested wait.
+function fakeClockBudget(windowMs, { oversleepMs = 0, ...options } = {}) {
   let now = FAKE_START_MS
   const sleeps = []
   const budget = createRetryBudget({
     windowMs,
     ...options,
     nowImpl: () => now,
+    wallNowImpl: () => now,
     sleepImpl: async (ms) => {
       sleeps.push(ms)
-      now += ms
+      now += ms + oversleepMs
     }
   })
   return { budget, sleeps }
@@ -110,6 +114,21 @@ describe('GitHub throttle classification', () => {
     [
       '403 with only a malformed retry-after',
       { status: 403, headers: { 'retry-after': 'soon' } },
+      false
+    ],
+    [
+      '403 primary-limit message',
+      { status: 403, body: { message: 'API rate limit exceeded for installation.' } },
+      true
+    ],
+    [
+      '403 incidental rate-limit phrase',
+      { status: 403, body: { message: 'Resource not accessible; see the rate limit docs' } },
+      false
+    ],
+    [
+      '403 non-JSON rate-limit text',
+      () => new Response('API rate limit exceeded for installation.', { status: 403 }),
       false
     ]
   ])('%s -> rateLimited=%s', async (_label, replyFields, rateLimited) => {
@@ -187,7 +206,10 @@ describe('GitHub throttle classification', () => {
         { status: 403 }
       )
     const hangingBody = () => new Response(new ReadableStream({}), { status: 403 })
-    for (const unreadable of [brokenBody, hangingBody]) {
+    for (const [unreadable, note] of [
+      [brokenBody, 'error body unreadable'],
+      [hangingBody, 'error body read timed out']
+    ]) {
       const { budget } = fakeClockBudget(60_000, { diagnosticReadMs: 20 })
       const { fetchImpl } = scripted([unreadable])
       const error = await updatePullRequest({
@@ -198,8 +220,115 @@ describe('GitHub throttle classification', () => {
       }).catch((caught) => caught)
       expect(error).toBeInstanceOf(GitHubApiError)
       expect(error).toMatchObject({ bodyUnreadable: true, rateLimited: false })
-      expect(error.message).toContain('error body unreadable')
+      expect(error.message).toContain(note)
     }
+  })
+
+  it('cancels and releases error-body streams at the timeout and the byte cap', async () => {
+    const observed = (source) => {
+      const stats = { pulledBytes: 0, cancelled: false }
+      const stream = new ReadableStream(
+        {
+          pull(controller) {
+            return source(controller, stats)
+          },
+          cancel() {
+            stats.cancelled = true
+            return source.cancelResult
+          }
+        },
+        { highWaterMark: 0 }
+      )
+      return { stats, stream, response: new Response(stream, { status: 403 }) }
+    }
+    // Far larger than the cap but finite, so a missing cap fails the assertions instead of hanging.
+    const endless = (controller, stats) => {
+      if (stats.pulledBytes >= 1024 * 1024) {
+        controller.close()
+        return
+      }
+      stats.pulledBytes += 4096
+      controller.enqueue(new Uint8Array(4096).fill(0x61))
+    }
+    const silent = () => new Promise(() => {})
+
+    const capped = observed(endless)
+    const cappedRead = await readErrorBody(capped.response, 5_000, 16 * 1024)
+    expect(cappedRead.state).toBe('truncated')
+    expect(Buffer.byteLength(cappedRead.text)).toBe(16 * 1024)
+    expect(capped.stats.pulledBytes).toBeLessThanOrEqual(16 * 1024 + 2 * 4096)
+    expect(capped.stats.cancelled).toBe(true)
+    expect(capped.stream.locked).toBe(false)
+
+    const stalled = observed(silent)
+    const stalledRead = await readErrorBody(stalled.response, 20)
+    expect(stalledRead.state).toBe('timed-out')
+    expect(stalled.stats.cancelled).toBe(true)
+    expect(stalled.stream.locked).toBe(false)
+
+    const neverCancels = Object.assign(silent, { cancelResult: new Promise(() => {}) })
+    const stuck = observed(neverCancels)
+    const started = performance.now()
+    await expect(readErrorBody(stuck.response, 20)).resolves.toMatchObject({ state: 'timed-out' })
+    expect(performance.now() - started).toBeLessThan(3_000)
+    expect(stuck.stats.cancelled).toBe(true)
+
+    // Always-ready empty chunks resolve as microtasks; only the per-chunk deadline check stops them in time.
+    const busy = observed((controller, stats) => {
+      stats.reads = (stats.reads ?? 0) + 1
+      if (stats.reads > 200_000) {
+        controller.close()
+        return
+      }
+      controller.enqueue(new Uint8Array(0))
+    })
+    await expect(readErrorBody(busy.response, 20)).resolves.toMatchObject({ state: 'timed-out' })
+    expect(busy.stats.cancelled).toBe(true)
+  })
+
+  it('does not treat a rate-limit message in a truncated body as a throttle', async () => {
+    const message = JSON.stringify({ message: 'API rate limit exceeded for installation.' })
+    const oversized = `${message.slice(0, -1)}, "padding": "${'x'.repeat(20_000)}"}`
+    const error = await listFailure(() => new Response(oversized, { status: 403 }))
+    expect(error).toMatchObject({ rateLimited: false, bodyUnreadable: true })
+    expect(error.message).toContain('error body truncated')
+  })
+
+  it('keeps the earlier result when a late wake leaves no room to start the retry', async () => {
+    const read = fakeClockBudget(60_000, { oversleepMs: 15_000 })
+    const readCalls = scripted([{ status: 403, headers: { 'retry-after': '40' } }, { body: FILES }])
+    const throttled = await listPullFiles({
+      ...repoArgs,
+      budget: read.budget,
+      fetchImpl: readCalls.fetchImpl
+    }).catch((caught) => caught)
+    expect(throttled).toMatchObject({ rateLimited: true, writeUncertain: false })
+    expect(throttled.message).toContain('retry not started')
+    expect(readCalls.calls).toHaveLength(1)
+
+    const write = fakeClockBudget(12_000, { oversleepMs: 5_000 })
+    const writeCalls = scripted([{ body: { body: '' } }, { status: 502 }, {}])
+    const uncertain = await updatePullRequest({
+      ...repoArgs,
+      totals: sumChangedFiles(FILES),
+      budget: write.budget,
+      fetchImpl: writeCalls.fetchImpl
+    }).catch((caught) => caught)
+    expect(uncertain).toMatchObject({ writeUncertain: true, rateLimited: false })
+    expect(uncertain.message).toContain('retry not started')
+    expect(writeCalls.calls.map((call) => call.method)).toEqual(['GET', 'PATCH'])
+  })
+
+  it('tells a retry transport failure apart from our deadline', async () => {
+    const { budget } = fakeClockBudget(60_000)
+    const { fetchImpl } = scripted([
+      { status: 429, headers: { 'retry-after': '0' } },
+      () => Promise.reject(new TypeError('fetch failed'))
+    ])
+    const error = await listPullFiles({ ...repoArgs, fetchImpl, budget }).catch((caught) => caught)
+    expect(error).toMatchObject({ rateLimited: false })
+    expect(error.message).toContain('retry request failed (fetch failed)')
+    expect(error.message).not.toContain('shared retry window')
   })
 
   it('aborts a retry request that would outlast the shared window', async () => {
@@ -397,6 +526,38 @@ const exhausted = {
   body: { message: 'API rate limit exceeded for installation.\n::error::forged' }
 }
 const workflowEnv = { PR_TEST_LOC_WARN_ON_RATE_LIMIT: '1' }
+
+describe('CLI entry point', () => {
+  it('main() spends one budget across counting and publication', async () => {
+    vi.stubEnv('GITHUB_REPOSITORY', 'o/r')
+    vi.stubEnv('GITHUB_TOKEN', 't')
+    vi.stubEnv('GITHUB_STEP_SUMMARY', '')
+    vi.stubEnv('GITHUB_OUTPUT', '')
+    vi.stubEnv('PR_TEST_LOC_WARN_ON_RATE_LIMIT', '1')
+    delete process.env.GITHUB_STEP_SUMMARY
+    delete process.env.GITHUB_OUTPUT
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { budget, sleeps } = fakeClockBudget(60_000)
+      const { fetchImpl, calls } = scripted([
+        { status: 403, headers: { 'retry-after': '40' } },
+        { body: FILES },
+        { status: 403, headers: { 'retry-after': '15' } },
+        { body: { body: '' } },
+        {}
+      ])
+      await expect(main(['--update-pr', '7'], { fetchImpl, budget })).resolves.toBe(0)
+      expect(sleeps).toEqual([40_000])
+      expect(calls).toHaveLength(3)
+      expect(log.mock.calls.flat().join('\n')).toContain('publishing it to the PR body was skipped')
+    } finally {
+      log.mockRestore()
+      errorLog.mockRestore()
+      vi.unstubAllEnvs()
+    }
+  })
+})
 
 describe('CLI stdio and exit codes', () => {
   it('keeps stdout machine-readable after a recovered retry', () => {

@@ -11,6 +11,12 @@ const UNHINTED_RATE_LIMIT_WAIT_MS = 60_000
 // Room each retry needs for its own request and error-body read inside the shared window.
 const ATTEMPT_RESERVE_MS = 10_000
 const DIAGNOSTIC_READ_MS = 5_000
+const MAX_ERROR_BODY_BYTES = 16 * 1024
+// A stream whose cancel() never settles must not hold the run.
+const CANCEL_GRACE_MS = 1_000
+// GitHub's primary and secondary rate-limit messages; the loader in pr-test-loc.yml mirrors this.
+const GITHUB_RATE_LIMIT_MESSAGE =
+  /^(?:API rate limit exceeded|You have exceeded a secondary rate limit)/i
 const RETRYABLE_SERVER_STATUSES = new Set([500, 502, 503, 504])
 const MAX_ATTEMPTS = 3
 const MAX_LOGGED_TEXT = 200
@@ -58,22 +64,26 @@ function defaultSleep(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds))
 }
 
+// Monotonic clock for the window; wall clock only to compare against GitHub's epoch reset hint.
 export function createRetryBudget({
   windowMs = RETRY_WINDOW_MS,
   attemptReserveMs = ATTEMPT_RESERVE_MS,
   diagnosticReadMs = DIAGNOSTIC_READ_MS,
-  nowImpl = Date.now,
+  nowImpl = () => performance.now(),
+  wallNowImpl = Date.now,
   sleepImpl = defaultSleep
 } = {}) {
   const deadline = nowImpl() + windowMs
   const remaining = () => Math.max(0, deadline - nowImpl())
   return {
-    now: nowImpl,
+    wallNow: wallNowImpl,
     sleep: sleepImpl,
     remaining,
     diagnosticReadMs,
     // A retry must leave room for its own request and error-body read, not just the wait.
-    fits: (waitMs) => waitMs + attemptReserveMs <= remaining()
+    fits: (waitMs) => waitMs + attemptReserveMs <= remaining(),
+    // Rechecked after waking: a late wake must not start a retry it cannot finish.
+    canStart: () => attemptReserveMs <= remaining()
   }
 }
 
@@ -92,56 +102,129 @@ function parseSeconds(value) {
   return trimmed != null && /^\d{1,10}$/.test(trimmed) ? Number(trimmed) : undefined
 }
 
-async function readErrorMessage(response, timeoutMs) {
+function settleWithin(promise, milliseconds, timeoutValue) {
   let timer
-  const timeout = new Promise((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('timed out')), timeoutMs)
-  })
-  let text
+  return Promise.race([
+    promise,
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(timeoutValue), milliseconds)
+    })
+  ]).finally(() => clearTimeout(timer))
+}
+
+const READ_TIMED_OUT = Symbol('read timed out')
+
+// Own the reader so a slow or huge error body is capped, cancelled and released instead of buffered.
+// state: 'complete' | 'truncated' | 'timed-out' | 'failed'.
+export async function readErrorBody(response, timeoutMs, maxBytes = MAX_ERROR_BODY_BYTES) {
+  const reader = response.body?.getReader()
+  if (reader == null) {
+    return { text: '', state: 'complete' }
+  }
+  const deadline = performance.now() + timeoutMs
+  const chunks = []
+  let bytes = 0
+  let state = 'complete'
   try {
-    text = await Promise.race([response.text(), timeout])
+    for (;;) {
+      // Checked every chunk too: a stream that always has data ready would otherwise starve the timer.
+      if (performance.now() >= deadline) {
+        state = 'timed-out'
+        break
+      }
+      const read = reader.read()
+      read.catch(() => {})
+      const result = await settleWithin(
+        read,
+        Math.max(0, deadline - performance.now()),
+        READ_TIMED_OUT
+      )
+      if (result === READ_TIMED_OUT) {
+        state = 'timed-out'
+        break
+      }
+      if (result.done) {
+        break
+      }
+      const room = maxBytes - bytes
+      if (result.value.byteLength > room) {
+        chunks.push(result.value.subarray(0, room))
+        bytes = maxBytes
+        state = 'truncated'
+        break
+      }
+      chunks.push(result.value)
+      bytes += result.value.byteLength
+    }
   } catch {
-    response.body?.cancel().catch(() => {})
-    return { message: '', readFailed: true }
-  } finally {
-    clearTimeout(timer)
+    state = 'failed'
+  }
+  if (state !== 'complete') {
+    await settleWithin(
+      reader.cancel().catch(() => {}),
+      CANCEL_GRACE_MS,
+      undefined
+    )
+  }
+  try {
+    reader.releaseLock()
+  } catch {}
+  const text = new TextDecoder().decode(Buffer.concat(chunks, bytes))
+  return { text, state }
+}
+
+const BODY_STATE_NOTES = {
+  truncated: `<error body truncated at ${MAX_ERROR_BODY_BYTES} bytes>`,
+  'timed-out': '<error body read timed out>',
+  failed: '<error body unreadable>'
+}
+
+// Only a complete JSON body yields a message; partial or non-JSON text never counts as evidence.
+function parseGitHubMessage({ text, state }) {
+  if (state !== 'complete') {
+    return undefined
   }
   try {
     const message = JSON.parse(text)?.message
-    if (typeof message === 'string') {
-      return { message, readFailed: false }
-    }
-  } catch {}
-  return { message: text, readFailed: false }
+    return typeof message === 'string' ? message : undefined
+  } catch {
+    return undefined
+  }
 }
 
 // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
-async function describeFailure(response, { nowMs, readTimeoutMs }) {
+async function describeFailure(response, { wallNowMs, readTimeoutMs }) {
   const header = (name) => response.headers.get(name)
-  const { message: rawMessage, readFailed } = await readErrorMessage(response, readTimeoutMs)
-  const message = boundedLogText(rawMessage)
+  const body = await readErrorBody(response, readTimeoutMs)
+  const githubMessage = parseGitHubMessage(body)
   const retryAfterSeconds = parseSeconds(header('retry-after'))
   const resetSeconds = parseSeconds(header('x-ratelimit-reset'))
   const exhausted = header('x-ratelimit-remaining')?.trim() === '0'
   const rateLimited =
     response.status === 429 ||
     (response.status === 403 &&
-      (exhausted || retryAfterSeconds != null || /rate limit/i.test(rawMessage)))
+      (exhausted ||
+        retryAfterSeconds != null ||
+        GITHUB_RATE_LIMIT_MESSAGE.test(githubMessage ?? '')))
 
   // Honor whichever valid hint asks for the longer wait; fall back to GitHub's one-minute guidance.
   const hintedWaits = []
   if (retryAfterSeconds != null) {
     hintedWaits.push(retryAfterSeconds * 1000)
   }
-  if (exhausted && resetSeconds != null && resetSeconds * 1000 > nowMs) {
-    hintedWaits.push(resetSeconds * 1000 - nowMs)
+  if (exhausted && resetSeconds != null && resetSeconds * 1000 > wallNowMs) {
+    hintedWaits.push(resetSeconds * 1000 - wallNowMs)
   }
   const waitMs = hintedWaits.length > 0 ? Math.max(...hintedWaits) : UNHINTED_RATE_LIMIT_WAIT_MS
 
   const detail = [
     boundedLogText(`${response.status} ${response.statusText}`),
-    readFailed ? 'message=<error body unreadable>' : undefined,
-    message ? `message="${message}"` : undefined,
+    body.state === 'complete' ? undefined : `body=${BODY_STATE_NOTES[body.state]}`,
+    githubMessage != null
+      ? `message="${boundedLogText(githubMessage)}"`
+      : body.text
+        ? `body="${boundedLogText(body.text)}" (not a GitHub JSON message)`
+        : undefined,
     `ratelimit-resource=${boundedLogText(header('x-ratelimit-resource') ?? 'n/a', 40)}`,
     `remaining=${boundedLogText(header('x-ratelimit-remaining') ?? 'n/a', 20)}/${boundedLogText(header('x-ratelimit-limit') ?? 'n/a', 20)}`,
     `reset=${resetSeconds == null ? 'n/a' : new Date(resetSeconds * 1000).toISOString()}`,
@@ -152,7 +235,7 @@ async function describeFailure(response, { nowMs, readTimeoutMs }) {
     .join(' ')
   return {
     rateLimited,
-    bodyUnreadable: readFailed && response.status === 403 && !rateLimited,
+    bodyUnreadable: body.state !== 'complete' && response.status === 403 && !rateLimited,
     waitMs,
     detail
   }
@@ -161,23 +244,36 @@ async function describeFailure(response, { nowMs, readTimeoutMs }) {
 const UNCERTAIN_WRITE_NOTE =
   ' (write outcome uncertain: an earlier attempt failed with a server error and GitHub may have applied it)'
 
+function isOurTimeout(error, signal) {
+  return signal.aborted && (error?.name === 'TimeoutError' || error?.name === 'AbortError')
+}
+
 // mutation: once a write may have applied, no later failure can turn into a throttle skip or a clean denial.
 async function requestGitHub(url, init, { action, fetchImpl, budget, mutation = false }) {
   let writeMayHaveApplied = false
+  let previous
   for (let attempt = 1; ; attempt += 1) {
     const isRetry = attempt > 1
+    let signal
+    if (isRetry) {
+      if (!budget.canStart()) {
+        previous.message += ' (retry not started: the shared retry window ran out while waiting)'
+        throw previous
+      }
+      signal = AbortSignal.timeout(Math.floor(budget.remaining()))
+    }
     let response
     try {
-      response = await fetchImpl(
-        url,
-        isRetry ? { ...init, signal: AbortSignal.timeout(Math.max(1, budget.remaining())) } : init
-      )
+      response = await fetchImpl(url, signal == null ? init : { ...init, signal })
     } catch (error) {
       if (!isRetry) {
         throw error
       }
+      const reason = isOurTimeout(error, signal)
+        ? 'retry did not finish inside the shared retry window'
+        : `retry request failed (${boundedLogText(error?.message ?? error)})`
       throw new GitHubApiError(
-        `${action}: retry did not finish inside the shared retry window (${boundedLogText(error?.message ?? error)})${writeMayHaveApplied ? UNCERTAIN_WRITE_NOTE : ''}`,
+        `${action}: ${reason}${writeMayHaveApplied ? UNCERTAIN_WRITE_NOTE : ''}`,
         { status: undefined, writeUncertain: writeMayHaveApplied }
       )
     }
@@ -185,13 +281,22 @@ async function requestGitHub(url, init, { action, fetchImpl, budget, mutation = 
       return response
     }
     const failure = await describeFailure(response, {
-      nowMs: budget.now(),
+      wallNowMs: budget.wallNow(),
       readTimeoutMs: isRetry
-        ? Math.min(budget.diagnosticReadMs, Math.max(1, budget.remaining()))
+        ? Math.min(budget.diagnosticReadMs, budget.remaining())
         : budget.diagnosticReadMs
     })
     const serverError = RETRYABLE_SERVER_STATUSES.has(response.status)
     writeMayHaveApplied ||= mutation && serverError
+    previous = new GitHubApiError(
+      `${action}: ${failure.detail}${writeMayHaveApplied ? UNCERTAIN_WRITE_NOTE : ''}`,
+      {
+        status: response.status,
+        rateLimited: failure.rateLimited && !writeMayHaveApplied,
+        writeUncertain: writeMayHaveApplied,
+        bodyUnreadable: failure.bodyUnreadable
+      }
+    )
     let waitMs
     if (failure.rateLimited) {
       // Never replay a full PR body after a throttle wait: it would clobber edits made meanwhile.
@@ -200,15 +305,7 @@ async function requestGitHub(url, init, { action, fetchImpl, budget, mutation = 
       waitMs = 1000 * 2 ** (attempt - 1)
     }
     if (waitMs == null || attempt >= MAX_ATTEMPTS || !budget.fits(waitMs)) {
-      throw new GitHubApiError(
-        `${action}: ${failure.detail}${writeMayHaveApplied ? UNCERTAIN_WRITE_NOTE : ''}`,
-        {
-          status: response.status,
-          rateLimited: failure.rateLimited && !writeMayHaveApplied,
-          writeUncertain: writeMayHaveApplied,
-          bodyUnreadable: failure.bodyUnreadable
-        }
-      )
+      throw previous
     }
     console.error(`${action}: ${failure.detail}; retrying in ${Math.ceil(waitMs / 1000)}s.`)
     await budget.sleep(waitMs)
@@ -358,8 +455,8 @@ function printUsage() {
   )
 }
 
-async function main(argv) {
-  const budget = createRetryBudget()
+// One budget spans counting and publication; deps are injectable so that sharing is testable.
+export async function main(argv, { fetchImpl = fetch, budget = createRetryBudget() } = {}) {
   let filesJsonPath
   let mergeBodyPath
   let fromPrNumber
@@ -432,6 +529,7 @@ async function main(argv) {
         ...repository,
         pullNumber: Number(pullNumber),
         token,
+        fetchImpl,
         budget
       })
     } catch (error) {
@@ -466,6 +564,7 @@ async function main(argv) {
       pullNumber: Number(updatePrNumber),
       token,
       totals,
+      fetchImpl,
       budget
     })
   } catch (error) {

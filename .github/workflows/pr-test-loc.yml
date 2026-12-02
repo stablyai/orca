@@ -40,7 +40,20 @@ jobs:
                 sub(/^[^:]*:/, ""); sub(/\r$/, ""); gsub(/^[ \t]+|[ \t]+$/, ""); print; exit } }' "$1"
           }
           log_safe() { printf '%s' "$1" | tr -cd 'A-Za-z0-9:._/-' | cut -c1-80; }
-          body() { awk 'seen { print; next } /^\r?$/ { seen = 1 }' "$1"; }
+          # Byte-exact body: everything after the blank line that ends the header block.
+          body() {
+            local header_bytes
+            header_bytes=$(LC_ALL=C awk '{ n += length($0) + 1 } NR > 1 && /^\r?$/ { print n; exit }' "$1")
+            [ -n "$header_bytes" ] && tail -c "+$((header_bytes + 1))" "$1"
+          }
+          # Body-only throttle evidence: a complete GitHub JSON body whose message is a rate-limit message (mirrors pr-test-loc-summary.mjs).
+          rate_limit_message() {
+            body "$1" >"$RUNNER_TEMP/error-body.json" || return 1
+            [ -z "$2" ] || [ "$2" = "$(wc -c <"$RUNNER_TEMP/error-body.json" | tr -d ' ')" ] || return 1
+            node -e 'const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))?.message
+              process.exit(typeof m === "string" && /^(?:API rate limit exceeded|You have exceeded a secondary rate limit)/i.test(m) ? 0 : 1)' \
+              "$RUNNER_TEMP/error-body.json" 2>/dev/null
+          }
           for script in pr-test-loc-table.mjs pr-test-loc-summary.mjs; do
             http="$RUNNER_TEMP/${script}.http"
             gh_exit=0
@@ -54,7 +67,7 @@ jobs:
             fi
             length=$(header "$http" content-length)
             if [ "$gh_exit" -eq 0 ] && [ "$status" = 200 ]; then
-              body "$http" >"$RUNNER_TEMP/${script}"
+              body "$http" >"$RUNNER_TEMP/${script}" || true
               size=$(wc -c <"$RUNNER_TEMP/${script}" | tr -d ' ')
               if [ "$size" -gt 0 ] && { [ -z "$length" ] || [ "$length" = "$size" ]; }; then
                 continue
@@ -69,7 +82,7 @@ jobs:
             head -c 500 "$RUNNER_TEMP/gh-api.err" | tr -d '\r' | sed 's/::/: :/g' >&2
             # GitHub REST throttle evidence: 429, or 403 with remaining=0, a numeric retry-after, or a rate-limit message. Anything else stays red.
             if [ "$status" = 429 ] || { [ "$status" = 403 ] && { [ "$remaining" = 0 ] ||
-              [[ "$retry_after" =~ ^[0-9]{1,10}$ ]] || grep -qi 'rate limit' <(body "$http"); }; }; then
+              [[ "$retry_after" =~ ^[0-9]{1,10}$ ]] || rate_limit_message "$http" "$length"; }; }; then
               note="Counting was skipped because GitHub rate-limited the API; the PR body LoC table may be stale or absent until a later push."
               echo "::warning title=PR test LoC skipped::${note} ${detail}"
               printf '### PR test LoC skipped\n\n%s\n\n%s\n' "$note" "$detail" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"

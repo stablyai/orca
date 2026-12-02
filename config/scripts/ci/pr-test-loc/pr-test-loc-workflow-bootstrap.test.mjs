@@ -75,10 +75,26 @@ const THROTTLES = {
   retryAfter403: ghFailed(transcript(403, { 'Retry-After': '30' }, '{}')),
   message403: ghFailed(
     transcript(403, {}, '{"message":"You have exceeded a secondary rate limit."}')
+  ),
+  completePrimaryMessage403: ghFailed(
+    jsonError403('{"message":"API rate limit exceeded for installation."}')
   )
 }
 
+// A GitHub JSON error body with an exact Content-Length, optionally misreported.
+function jsonError403(json, contentLength = Buffer.byteLength(json)) {
+  return transcript(403, { 'Content-Length': String(contentLength) }, json)
+}
+
 const RED = {
+  incidentalPhrase403: ghFailed(
+    jsonError403('{"message":"Resource not accessible; see the rate limit docs"}')
+  ),
+  incompleteBody403: ghFailed(
+    jsonError403('{"message":"API rate limit exceeded for installation."}', 400)
+  ),
+  nonJsonBody403: ghFailed(jsonError403('API rate limit exceeded for installation.')),
+  messageNotAField403: ghFailed(jsonError403('{"error":"API rate limit exceeded"}')),
   permission403: ghFailed(
     transcript(
       403,
@@ -154,26 +170,29 @@ describe.skipIf(process.platform === 'win32')('pr-test-loc workflow bootstrap', 
     expect(result.stdout).toContain('Updated LoC header on PR #7.')
   })
 
-  it.each(SCRIPTS)('turns only an authoritative throttle green while loading %s', (script) => {
-    for (const [label, failure] of Object.entries(THROTTLES)) {
-      const result = runBootstrap({ [script]: failure })
-      expect(result.status, label).toBe(0)
-      expect(result.stdout, label).toMatch(
-        /^::warning title=PR test LoC skipped::Counting was skipped/m
-      )
-      expect(result.stdout, label).not.toContain('Updated LoC header')
-      expect(result.summary, label).toContain('may be stale or absent')
-    }
-  })
+  // One test per stage and case: each spawns bash (and sometimes node), so a combined loop outruns the per-test timeout.
+  const perStage = (cases) =>
+    SCRIPTS.flatMap((script) =>
+      Object.entries(cases).map(([label, failure]) => [script, label, failure])
+    )
 
-  it.each(SCRIPTS)('keeps unproven, malformed and incomplete loads of %s red', (script) => {
-    for (const [label, failure] of Object.entries(RED)) {
+  it.each(perStage(THROTTLES))(
+    'loading %s: %s is an authoritative throttle (green)',
+    (script, _label, failure) => {
       const result = runBootstrap({ [script]: failure })
-      expect(result.status, label).toBe(1)
-      expect(result.stdout, label).toMatch(/^::error title=PR test LoC bootstrap failed::loading /m)
-      expect(result.stdout, label).not.toContain('::warning')
-      expect(result.stdout, label).not.toContain('Updated LoC header')
-      expect(existsSync(join(result.runnerTemp, script)), label).toBe(false)
+      expect(result.status).toBe(0)
+      expect(result.stdout).toMatch(/^::warning title=PR test LoC skipped::Counting was skipped/m)
+      expect(result.stdout).not.toContain('Updated LoC header')
+      expect(result.summary).toContain('may be stale or absent')
     }
+  )
+
+  it.each(perStage(RED))('loading %s: %s stays red', (script, _label, failure) => {
+    const result = runBootstrap({ [script]: failure })
+    expect(result.status).toBe(1)
+    expect(result.stdout).toMatch(/^::error title=PR test LoC bootstrap failed::loading /m)
+    expect(result.stdout).not.toContain('::warning')
+    expect(result.stdout).not.toContain('Updated LoC header')
+    expect(existsSync(join(result.runnerTemp, script))).toBe(false)
   })
 })
