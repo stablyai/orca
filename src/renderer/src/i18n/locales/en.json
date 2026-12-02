@@ -1063,6 +1063,15 @@
       "uiZoom": {
         "zoomOut": "Zoom out",
         "zoomIn": "Zoom in"
+      },
+      "menuBarAgentPanel": {
+        "title": "Show agents from menu bar icon",
+        "description": "Click the menu bar icon to see running agents by project and worktree. Right-click for the menu.",
+        "keyword": {
+          "agents": "agents",
+          "panel": "panel",
+          "running": "running"
+        }
       }
     },
     "browser": {
@@ -32160,5 +32169,20 @@
       "earlierSuffix": "(earlier note)",
       "fromSuffix": "(note from {{clock}})"
     }
+  },
+  "trayPanel": {
+    "title": "Agents",
+    "count": {
+      "attention": "{{count}} need input",
+      "working": "{{count}} working",
+      "done": "{{count}} finished"
+    },
+    "needsInput": "Needs input",
+    "interrupted": "Interrupted",
+    "finished": "Finished",
+    "working": "Working",
+    "expandProject": "Expand {{project}}",
+    "collapseProject": "Collapse {{project}}",
+    "empty": "No agents running"
   }
 }

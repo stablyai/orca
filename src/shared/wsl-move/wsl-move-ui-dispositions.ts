@@ -178,6 +178,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'windowMaximized',
   'windowFullScreen',
   'dashboardPopoutBounds',
+  'trayAgentPanelCollapsedProjectKeys',
   'starNagBaselineAgents',
   'starNagAppVersion',
   'starNagNextThreshold',
