@@ -72,6 +72,10 @@ export const CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE = 'slack.tools'
  *  constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
 
+/** The cloud takes a reply's `card` and posts it to Slack. Its own constant, as the cloud's
+ *  contract keeps it. */
+export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'
+
 /** The cloud takes the `activity` event and shows what a running turn is doing. Its own constant,
  *  as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'

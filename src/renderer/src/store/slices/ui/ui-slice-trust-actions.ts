@@ -130,15 +130,6 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ statusBarCompactChangeNoticeDismissed: true }).catch(console.error)
         return { statusBarCompactChangeNoticeDismissed: true }
       }),
-    pluginsAlphaNoticeDismissed: false,
-    dismissPluginsAlphaNotice: () =>
-      set((s) => {
-        if (s.pluginsAlphaNoticeDismissed) {
-          return s
-        }
-        window.api.ui.set({ pluginsAlphaNoticeDismissed: true }).catch(console.error)
-        return { pluginsAlphaNoticeDismissed: true }
-      }),
     usageEmptyStateDismissed: false,
     dismissUsageEmptyState: () =>
       set((s) => {
@@ -187,17 +178,8 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
       }),
     worktreeCardsIntroChoice: null,
     setWorktreeCardsIntroChoice: (choice) => set({ worktreeCardsIntroChoice: choice }),
-    workspaceOptionsHint: null,
-    setWorkspaceOptionsHint: (hint) => set({ workspaceOptionsHint: hint }),
-    defaultBranchHiddenNoticeSeen: true,
-    markDefaultBranchHiddenNoticeSeen: () =>
-      set((s) => {
-        if (s.defaultBranchHiddenNoticeSeen) {
-          return s
-        }
-        window.api.ui.set({ defaultBranchHiddenNoticeSeen: true }).catch(console.error)
-        return { defaultBranchHiddenNoticeSeen: true }
-      }),
+    worktreeCardsIntroKeptHintOpen: false,
+    setWorktreeCardsIntroKeptHintOpen: (open) => set({ worktreeCardsIntroKeptHintOpen: open }),
     claudeDiffPanelNoticeSeen: true,
     markClaudeDiffPanelNoticeSeen: () =>
       set((s) => {

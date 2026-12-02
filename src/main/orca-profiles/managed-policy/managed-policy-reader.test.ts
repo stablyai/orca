@@ -2,8 +2,17 @@ import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { getMacOsManagedPreferencesPaths, parseWindowsRegQueryOutput } from './managed-policy-paths'
-import { loadManagedPolicy, readLinuxManagedPolicyFromPath } from './managed-policy-reader'
+import {
+  getMacOsManagedPreferencesPaths,
+  hasWindowsSubkey,
+  parseWindowsRegQueryOutput
+} from './managed-policy-paths'
+import {
+  loadManagedPolicy,
+  readLinuxManagedPolicyFromPath,
+  readWindowsManagedPolicy,
+  type WindowsRegQueryResult
+} from './managed-policy-reader'
 
 const tempDirs: string[] = []
 
@@ -28,6 +37,23 @@ describe('managed-policy-paths', () => {
       SsoDomainHint: 'acme.com',
       OfflineGraceHours: 48
     })
+
+    // Empty REG_SZ values must be preserved (not dropped) so validation fails closed if invalid.
+    expect(
+      parseWindowsRegQueryOutput(
+        'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\\Orca\r\n    RequireSignIn    REG_SZ    \r\n'
+      )
+    ).toEqual({ RequireSignIn: '' })
+
+    expect(
+      hasWindowsSubkey(
+        'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\r\n',
+        'StablyAI'
+      )
+    ).toBe(true)
+    expect(
+      hasWindowsSubkey('HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\r\n', 'StablyAI')
+    ).toBe(false)
   })
 
   it('orders machine-level macOS managed prefs first and rejects path-traversal usernames', () => {
@@ -79,6 +105,40 @@ describe('readLinuxManagedPolicyFromPath', () => {
       })
     }
   )
+})
+
+describe('readWindowsManagedPolicy restricted child key and empty row handling', () => {
+  const ok = (stdout: string): WindowsRegQueryResult => ({ code: 0, stdout, timedOut: false })
+  const fail = (): WindowsRegQueryResult => ({ code: 1, stdout: '', timedOut: false })
+
+  it('returns none when HKLM\\SOFTWARE\\Policies has no StablyAI subkey', async () => {
+    const result = await readWindowsManagedPolicy(undefined, async (key) =>
+      key === 'HKLM\\SOFTWARE\\Policies'
+        ? ok('HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\r\n')
+        : fail()
+    )
+    expect(result).toEqual({ status: 'none' })
+  })
+
+  it('fails closed when StablyAI\\Orca subkey exists but querying it fails (restricted ACL)', async () => {
+    const result = await readWindowsManagedPolicy(undefined, async (key) => {
+      if (key === 'HKLM\\SOFTWARE\\Policies') {
+        return ok('HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\r\n')
+      }
+      if (key === 'HKLM\\SOFTWARE\\Policies\\StablyAI') {
+        return ok('HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\\Orca\r\n')
+      }
+      return fail()
+    })
+    expect(result.status).toBe('invalid')
+  })
+
+  it('fails closed when StablyAI\\Orca key exists with no values', async () => {
+    const result = await readWindowsManagedPolicy(undefined, async () =>
+      ok('HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\StablyAI\\Orca\r\n')
+    )
+    expect(result.status).toBe('invalid')
+  })
 })
 
 describe('loadManagedPolicy dev override security boundary', () => {

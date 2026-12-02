@@ -117,7 +117,9 @@ export async function ensureLazyRelayClient(
   launcherFactory: (relayDir: string) => DaemonLauncher = (relayDir) =>
     createOutOfProcessLauncher(relayDir, {
       macosLoginSessionWatch: process.platform === 'darwin',
-      disableRustDaemon: true
+      disableRustDaemon: true,
+      macLaunchdLabelSuffix: 'relay',
+      entryFileName: 'daemon-relay-entry.js'
     })
 ): Promise<DaemonClient | null> {
   if (!primaryRuntimeDir || (process.platform !== 'darwin' && process.platform !== 'linux')) {

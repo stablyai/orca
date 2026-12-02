@@ -18,7 +18,10 @@ const toggleVariants = cva(
           'bg-transparent text-muted-foreground transition-[color,background-color,box-shadow] hover:bg-transparent hover:text-foreground data-[state=on]:bg-foreground/12 data-[state=on]:text-foreground dark:data-[state=on]:bg-accent',
         // An outlined segmented toggle that stands alone; pressed trades its border for the fill.
         // data-pressed lets a menu trigger, whose data-state names open, show the same pressed fill.
-        chip: 'border border-input bg-transparent text-muted-foreground transition-[color,background-color,box-shadow] hover:bg-foreground/6 hover:text-foreground data-[pressed=true]:border-transparent data-[pressed=true]:bg-foreground/12 data-[pressed=true]:text-foreground data-[state=on]:border-transparent data-[state=on]:bg-foreground/12 data-[state=on]:text-foreground dark:hover:bg-accent/50 dark:data-[pressed=true]:bg-accent dark:data-[state=on]:bg-accent'
+        chip: 'border border-input bg-transparent text-muted-foreground transition-[color,background-color,box-shadow] hover:bg-foreground/6 hover:text-foreground data-[pressed=true]:border-transparent data-[pressed=true]:bg-foreground/12 data-[pressed=true]:text-foreground data-[state=on]:border-transparent data-[state=on]:bg-foreground/12 data-[state=on]:text-foreground dark:hover:bg-accent/50 dark:data-[pressed=true]:bg-accent dark:data-[state=on]:bg-accent',
+        // `chip` whose pressed state reads as an active filter, like Slack's Unreads: tinted with the success tokens.
+        'chip-filter':
+          'border border-input bg-transparent font-semibold text-muted-foreground transition-[color,background-color,box-shadow] hover:bg-foreground/6 hover:text-foreground data-[state=on]:border-status-success-border data-[state=on]:bg-status-success-background data-[state=on]:text-status-success dark:hover:bg-accent/50'
       },
       size: {
         default: 'h-9 min-w-9 px-2',

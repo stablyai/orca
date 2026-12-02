@@ -29,9 +29,9 @@ type BrowserScreencastLaneDeps = {
   /** Runs after the stream's queued viewport and budget changes. */
   enqueue: (work: () => Promise<void>) => Promise<void>
   readZoomFactor: () => number
-  applyDeviceMetricsOverride: () => Promise<void>
+  applyDeviceMetricsOverride: () => Promise<boolean>
   invalidateDeviceMetrics?: () => void
-  runExclusiveCapture: (capture: () => Promise<void>) => Promise<void>
+  runExclusiveCapture: <T>(capture: () => Promise<T>) => Promise<T>
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
   sendPageCommand: GuestSessionCdpSender
   onStopped: () => void

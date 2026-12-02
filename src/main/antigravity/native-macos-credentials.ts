@@ -33,14 +33,20 @@ export function keychainAccessIsBrief(): boolean {
 const secretWaitMs = () =>
   keychainAccessIsBrief() ? ATTRIBUTE_READ_WAIT_MS : ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS
 
-async function runSecurity(args: string[], timeoutMs: number, input?: string) {
+async function runSecurity(
+  args: string[],
+  timeoutMs: number,
+  input?: string,
+  signal?: AbortSignal
+) {
   try {
     return await runProcess({
       program: '/usr/bin/security',
       args,
       input,
       timeoutMs,
-      maxOutputBytes: 64 * 1024
+      maxOutputBytes: 64 * 1024,
+      signal
     })
   } catch {
     // Child-process errors may embed credential-bearing output.
@@ -128,7 +134,10 @@ function stableFrom(attributes: string): number {
   return Date.UTC(year, month - 1, day, hour, minute, second) + 1000
 }
 
-async function isMacOSKeychainUnlocked(keychainPath?: string): Promise<boolean> {
+async function isMacOSKeychainUnlocked(
+  keychainPath?: string,
+  signal?: AbortSignal
+): Promise<boolean> {
   try {
     const result = await runProcess({
       program: '/usr/bin/osascript',
@@ -140,10 +149,15 @@ async function isMacOSKeychainUnlocked(keychainPath?: string): Promise<boolean> 
         ...(keychainPath ? ['--', keychainPath] : [])
       ],
       timeoutMs: ATTRIBUTE_READ_WAIT_MS,
-      maxOutputBytes: 4 * 1024
+      maxOutputBytes: 4 * 1024,
+      signal
     })
     return (
-      !result.timedOut && !result.signal && result.code === 0 && result.stdout.trim() === 'unlocked'
+      !signal?.aborted &&
+      !result.timedOut &&
+      !result.signal &&
+      result.code === 0 &&
+      result.stdout.trim() === 'unlocked'
     )
   } catch {
     return false
@@ -185,9 +199,14 @@ export async function readAntigravityMacOSCredentialRevision(
 
 /** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog. */
 export async function readAntigravityMacOSCredentialPresence(
-  target = nativeTarget
+  target = nativeTarget,
+  options?: { signal?: AbortSignal }
 ): Promise<'present' | 'absent' | 'locked'> {
   requireMacOS()
+  const signal = options?.signal
+  if (signal?.aborted) {
+    return 'locked'
+  }
   let result: Awaited<ReturnType<typeof runProcess>>
   try {
     result = await runSecurity(
@@ -199,12 +218,14 @@ export async function readAntigravityMacOSCredentialPresence(
         target.account,
         ...(target.keychainPath ? [target.keychainPath] : [])
       ],
-      ATTRIBUTE_READ_WAIT_MS
+      ATTRIBUTE_READ_WAIT_MS,
+      undefined,
+      signal
     )
   } catch {
     return 'locked'
   }
-  if (result.timedOut || result.signal || result.outputTruncated) {
+  if (signal?.aborted || result.timedOut || result.signal || result.outputTruncated) {
     return 'locked'
   }
   if (result.code === ITEM_NOT_FOUND) {
@@ -215,7 +236,7 @@ export async function readAntigravityMacOSCredentialPresence(
   }
   // Attribute lookups succeed even when the keychain is locked; verify unlock state non-interactively.
   const keychainPath = KEYCHAIN_PATH.exec(result.stdout)?.[1] ?? target.keychainPath
-  return (await isMacOSKeychainUnlocked(keychainPath)) ? 'present' : 'locked'
+  return (await isMacOSKeychainUnlocked(keychainPath, signal)) ? 'present' : 'locked'
 }
 
 /** Whether agy's keychain item exists, read from its attributes so macOS asks for no access. */

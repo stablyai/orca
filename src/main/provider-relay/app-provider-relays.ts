@@ -1,7 +1,10 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
 import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
-export { dropListedProviderRelay } from './provider-relay-chat-drop'
+export {
+  dropListedProviderRelay,
+  stopListedDedicatedProviderRelay
+} from './provider-relay-chat-drop'
 import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 export {
   keptProviderRelaySpawnToken,
