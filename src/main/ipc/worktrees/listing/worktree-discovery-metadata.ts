@@ -36,20 +36,34 @@ export function getProjectHostSetupMetaUpdates(
   }
 }
 
-export function unambiguousProjectHostSetupUpdates(
+export function singleReadyProjectHostSetup(
   setups: readonly ProjectHostSetup[] | undefined,
+  repo: Repo
+): ProjectHostSetup | undefined {
+  const hostId = getRepoExecutionHostId(repo)
+  let matched: ProjectHostSetup | undefined
+  for (const setup of setups ?? []) {
+    if (setup.repoId !== repo.id || setup.hostId !== hostId || setup.setupState !== 'ready') {
+      continue
+    }
+    if (matched) {
+      // Two ready setups are not one owner.
+      return undefined
+    }
+    matched = setup
+  }
+  return matched
+}
+
+export function projectHostSetupOwnershipUpdates(
+  setup: ProjectHostSetup | undefined,
   repo: Repo,
   existing?: WorktreeMeta
 ): Partial<Pick<WorktreeMeta, 'projectId' | 'hostId' | 'projectHostSetupId'>> {
-  const hostId = getRepoExecutionHostId(repo)
-  const matched = (setups ?? []).filter(
-    (setup) => setup.repoId === repo.id && setup.hostId === hostId && setup.setupState === 'ready'
-  )
-  // Only one ready saved setup is an owner; a projection or a second setup is not.
-  if (matched.length !== 1) {
+  if (!setup) {
     return {}
   }
-  return getProjectHostSetupMetaUpdates({ getProjectHostSetups: () => matched }, repo, existing)
+  return getProjectHostSetupMetaUpdates({ getProjectHostSetups: () => [setup] }, repo, existing)
 }
 
 // First-discovered worktrees need activity timestamps to avoid sinking to the bottom of Recent.

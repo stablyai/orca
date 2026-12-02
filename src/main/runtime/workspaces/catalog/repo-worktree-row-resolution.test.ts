@@ -186,6 +186,7 @@ describe('stampRepoWorktreeRows project host setup ownership', () => {
     const row = await resolveScopedWorktreeIdRow(deps, mainId)
     const saved = deps.store.getWorktreeMeta(mainId)
 
+    expect(row?.id).toBe(mainId)
     expect(row?.projectId).toBe('project-1')
     expect(row?.projectHostSetupId).toBe('setup-1')
     expect(row?.instanceId).toBe('keep-me')
@@ -210,6 +211,7 @@ describe('stampRepoWorktreeRows project host setup ownership', () => {
 
     const row = await resolveScopedWorktreeIdRow(deps, mainId)
 
+    expect(row?.id).toBe(mainId)
     expect(row?.projectId).toBe('other-project')
     expect(row?.projectHostSetupId).toBe('other-setup')
     expect(row?.instanceId).toBe('keep-me')
@@ -224,6 +226,7 @@ describe('stampRepoWorktreeRows project host setup ownership', () => {
 
     const row = await resolveScopedWorktreeIdRow(deps, mainId)
 
+    expect(row?.id).toBe(mainId)
     expect(row?.projectId).toBeUndefined()
     expect(row?.projectHostSetupId).toBeUndefined()
     expect(deps.store.getWorktreeMeta(mainId)?.instanceId).toBe('keep-me')
