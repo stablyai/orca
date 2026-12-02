@@ -148,12 +148,9 @@ export type UISliceContextual = {
   /** Open intro note's switch position; 'new' previews the new cards without saving. Not persisted. */
   worktreeCardsIntroChoice: WorktreeCardsIntroChoice | null
   setWorktreeCardsIntroChoice: (choice: WorktreeCardsIntroChoice | null) => void
-  /** One transient pointer at Workspace options; a new hint replaces the previous one. */
-  workspaceOptionsHint: 'cards-kept' | 'default-branch-shown' | null
-  setWorkspaceOptionsHint: (hint: UISliceContextual['workspaceOptionsHint']) => void
-  /** One-shot default-branch visibility notice; true until hydration so it never flashes. */
-  defaultBranchHiddenNoticeSeen: boolean
-  markDefaultBranchHiddenNoticeSeen: () => void
+  /** One-shot pointer at the options button after someone keeps the new cards. Not persisted. */
+  worktreeCardsIntroKeptHintOpen: boolean
+  setWorktreeCardsIntroKeptHintOpen: (open: boolean) => void
   claudeDiffPanelNoticeSeen: boolean
   markClaudeDiffPanelNoticeSeen: () => void
   wslMovedSectionCollapsed: boolean
