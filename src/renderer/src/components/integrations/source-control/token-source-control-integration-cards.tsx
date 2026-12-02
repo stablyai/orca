@@ -183,6 +183,11 @@ export function GiteaIntegrationCard(): React.JSX.Element {
         t
       )}
     >
+      {status !== 'checking' && configured ? (
+        <IntegrationCardDetails>
+          <GiteaServerUrlForm onSaved={refresh} />
+        </IntegrationCardDetails>
+      ) : null}
       {status !== 'checking' && !configured ? (
         <IntegrationCardDetails>
           <p className="text-xs text-muted-foreground">
