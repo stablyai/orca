@@ -10,6 +10,7 @@ import type {
   SessionOptionDescriptor
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
+import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import type {
   AgentSessionPromptSuggestion,
   AgentSessionSlashCommand
@@ -41,6 +42,7 @@ export type NativeChatStructuredComposerTransport = {
   optionsSurface: SessionOptionsSurface
   optionSnapshot: SessionOptionDescriptor[]
   optionPickerRequest?: NativeChatOptionPickerRequest | null
+  harnessSwitch?: NativeChatHarnessSwitchControl | null
   /** Use host-reported slash commands, falling back to curated catalogs for older hosts. */
   sessionCommands?: readonly AgentSessionSlashCommand[]
   /** Request command refresh; updated choices arrive through sessionCommands. */

@@ -117,6 +117,10 @@ import {
   UsageCredentialSessionCookieParams
 } from './accounts/usage-credentials-params'
 import {
+  AgentActivityMarkParams,
+  AgentActivityMarksParams
+} from './agent-activity/agent-activity-marks-params'
+import {
   AgentActivityClearParams,
   AgentActivityOrchestrationParams,
   AgentActivitySetReadParams
@@ -148,6 +152,7 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
+  AutomationRunCancel,
   AutomationRuns,
   AutomationUpdate
 } from './automations/automation-params'
@@ -201,6 +206,7 @@ import {
   BotItemsList,
   BotItemsOwnerComment,
   BotItemsOwnerList,
+  BotItemsOwnerMark,
   BotItemsOwnerOpened,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
@@ -233,6 +239,7 @@ import {
 import {
   BotActivityRead,
   BotChat,
+  BotChatOpen,
   BotChatReset,
   BotChatSearch,
   BotChatTreeRead,
@@ -909,6 +916,8 @@ import {
   GitForkSync,
   GitGenerateCommitMessage,
   GitGeneratePullRequestFields,
+  GitLocalBaseBranchSync,
+  GitLocalBaseBranchSyncOperation,
   GitPush,
   GitRebaseFromBase,
   GitRemoteCommitUrl,
@@ -1014,6 +1023,7 @@ import {
   AvailabilityParams,
   BackgroundCommandParams,
   ConversationCommandParams,
+  FindParams,
   HandoffStatusParams,
   HistoryParams,
   HoldParams,
@@ -1026,6 +1036,7 @@ import {
   RewindParams,
   SleepWorkspaceParams,
   SubscribeTurnCompletionsParams,
+  SwitchProviderParams,
   ThreadGoalParams,
   ToolCallerParams,
   UnsubscribeParams
@@ -1037,7 +1048,10 @@ import {
   QueuedMessageUpdateParams
 } from './structured-agent-session/structured-agent-session-queued-edit-params'
 import { RenameParams } from './structured-agent-session/structured-agent-session-rename-params'
-import { SendRecordedParams } from './structured-agent-session/structured-agent-session-send-recorded-params'
+import {
+  EarlierOperationsParams,
+  SendRecordedParams
+} from './structured-agent-session/structured-agent-session-send-recorded-params'
 import {
   LiveTextShownParams,
   SubscribeParams
@@ -1090,7 +1104,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
-import { UpdaterCheckParams } from './updater/updater-params'
+import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
   WebhookCalls,
@@ -1243,6 +1257,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.show': AgentShowParams,
   'agent.wait': AgentWaitParams,
   'agentActivity.clear': AgentActivityClearParams,
+  'agentActivity.mark': AgentActivityMarkParams,
+  'agentActivity.marks': AgentActivityMarksParams,
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
@@ -1266,7 +1282,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.createSupport': CreateSupportParams,
   'agentSession.currentRequests': CurrentRequestsParams,
   'agentSession.delete': OptionsParams,
+  'agentSession.earlierOperations': EarlierOperationsParams,
   'agentSession.ensure': AttachParams,
+  'agentSession.find': FindParams,
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
@@ -1303,6 +1321,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeAvailability': AvailabilityParams,
   'agentSession.subscribeStatus': null,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
+  'agentSession.switchProvider': SwitchProviderParams,
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,
@@ -1330,6 +1349,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'artifacts.share': WriteRequest,
   'artifacts.unshare': SourceRequest,
   'artifacts.update': WriteRequest,
+  'automation.cancelRun': AutomationRunCancel,
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,
   'automation.list': AutomationList,
@@ -1353,6 +1373,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chat.reset': BotChatReset,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
+  'bots.chats.open': BotChatOpen,
   'bots.chats.own': BotChatsOwn,
   'bots.chats.search': BotChatSearch,
   'bots.chats.seen': BotChatsSeen,
@@ -1416,6 +1437,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.list': BotItemsList,
   'bots.items.owner.comment': BotItemsOwnerComment,
   'bots.items.owner.list': BotItemsOwnerList,
+  'bots.items.owner.mark': BotItemsOwnerMark,
   'bots.items.owner.opened': BotItemsOwnerOpened,
   'bots.items.owner.show': BotItemsOwnerShow,
   'bots.items.owner.snooze': BotItemsOwnerSnooze,
@@ -1750,6 +1772,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generateCommitMessage': GitGenerateCommitMessage,
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
+  'git.localBaseBranchSyncStatus': GitLocalBaseBranchSyncOperation,
   'git.localBranches': WorktreeSelectorOfGitCoreParams,
   'git.mutationInFlight': WorktreeSelectorOfGitCoreParams,
   'git.pull': GitTargetedRemote,
@@ -1767,6 +1790,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.status': GitStatusParams,
   'git.submoduleStatus': GitSubmoduleStatus,
   'git.switchBranch': GitSwitchBranch,
+  'git.syncLocalBaseBranch': GitLocalBaseBranchSync,
+  'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,
   'github.addIssueComment': IssueComment,
@@ -2387,7 +2412,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'updater.check': UpdaterCheckParams,
   'updater.download': null,
   'updater.getStatus': null,
-  'updater.install': null,
+  'updater.install': UpdaterInstallParams,
   'updater.restartImpact': null,
   'usage.call': UsageCallParams,
   'webhooks.call': WebhookCallShow,

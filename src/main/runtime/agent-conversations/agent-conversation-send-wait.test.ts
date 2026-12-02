@@ -797,6 +797,8 @@ it('returns within the deadline under reader contention and propagates abort int
   )
   await current.settleAccepted(sent.chat.operationId, 'contended-turn')
   await writeTurn(current, sent.chat.operationId, 'contended-turn', 'running')
+  // A cold receipt read spawns a reader worker and can outlast the 120ms deadline before any verdict is read.
+  await current.store.readCommandReceipt({ kind: 'global' }, sent.chat.operationId)
 
   // Case 1: Once the initial running verdict is read, block any subsequent read; deadline must still return promptly.
   const realReads = current.host.journalReads

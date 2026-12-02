@@ -1,6 +1,7 @@
 const {
   chmodSync,
   existsSync,
+  lstatSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -29,6 +30,11 @@ const {
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
 } = require('./scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
+const {
+  buildMacRustTerminalHost,
+  macRustTerminalHostSignIgnore,
+  verifyMacRustTerminalHost
+} = require('./scripts/macos/terminal-host-bundle/macos-rust-terminal-host-bundle.cjs')
 const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
@@ -431,6 +437,7 @@ module.exports = {
     'out/main/backend/node-service-environment.js',
     'out/main/mcp-servers/agent-files/mcp-connect-bridge.js',
     'out/main/daemon-entry.js',
+    'out/main/daemon-relay-entry.js',
     'out/main/session-scanner-service-entry.js',
     'out/main/wsl-transcript-fs-process-entry.js',
     'out/main/foreign-sqlite-reader-entry.js',
@@ -681,7 +688,14 @@ module.exports = {
     const { signedDarwinRipgrep } = await finalizePackagedOrcadTemplate(resourcesDir, {
       platform: context.electronPlatformName,
       signMacBinary: (path) =>
-        signMacStandaloneHelper(path, 'orcad template binary', context.packager)
+        signMacStandaloneHelper(
+          path,
+          'orcad template binary',
+          context.packager,
+          basename(path) === 'orcad'
+            ? resolve(__dirname, '../resources/build/entitlements.mac.plist')
+            : undefined
+        )
     })
     // Local builds without an orcad template still need signed darwin ripgrep (ignored by outer app signIgnore).
     if (context.electronPlatformName === 'darwin' && !signedDarwinRipgrep) {
@@ -746,6 +760,10 @@ module.exports = {
         context.packager
       )
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
+    }
+    if (context.electronPlatformName === 'linux') {
+      // Strip group/world write bits so deb/rpm/AppImage never unpack 0777/0666 runtime binaries or chrome-sandbox.
+      stripGroupWorldWritePermissions(context.appOutDir)
     }
   },
   win: {
@@ -833,7 +851,8 @@ module.exports = {
       '/Contents/Resources/agent-browser-darwin-[^/]+$',
       // afterPack signs this permission-free nested app before sealing the outer bundle.
       '/Contents/Resources/Orca Menu Bar\\.app(?:/|$)',
-      ...macTerminalHostSignIgnore
+      ...macTerminalHostSignIgnore,
+      ...macRustTerminalHostSignIgnore
     ],
     extendInfo: macUsageDescriptions,
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
@@ -1035,6 +1054,26 @@ function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {
   }
 }
 
+function stripGroupWorldWritePermissions(rootDir) {
+  const stack = [rootDir]
+  while (stack.length > 0) {
+    const current = stack.pop()
+    const stats = lstatSync(current)
+    if (stats.isSymbolicLink()) {
+      continue
+    }
+    const mode = stats.mode & 0o7777
+    if ((mode & 0o022) !== 0) {
+      chmodSync(current, mode & ~0o022)
+    }
+    if (stats.isDirectory()) {
+      for (const entry of readdirSync(current)) {
+        stack.push(join(current, entry))
+      }
+    }
+  }
+}
+
 async function signMacComputerUseHelper(helperAppPath, packager) {
   if (!existsSync(helperAppPath)) {
     if (isMacRelease) {
@@ -1094,6 +1133,23 @@ async function packageMacTerminalHost(appPath, context) {
     usageDescriptions: macUsageDescriptions,
     expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
   })
+  const rustHostPaths = await buildMacRustTerminalHost({
+    appPath,
+    iconPath: resolve(__dirname, '../resources/build/icon.icns'),
+    entitlementsPath: resolve(__dirname, '../resources/build/entitlements.mac.plist'),
+    usageDescriptions: macUsageDescriptions,
+    signCode: (path, { entitlements }) =>
+      signMacStandaloneHelper(path, 'rust terminal host', context.packager, entitlements),
+    required: isMacRelease
+  })
+  if (rustHostPaths) {
+    verifyMacRustTerminalHost({
+      appPath,
+      arch,
+      usageDescriptions: macUsageDescriptions,
+      expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
+    })
+  }
 }
 
 async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements) {

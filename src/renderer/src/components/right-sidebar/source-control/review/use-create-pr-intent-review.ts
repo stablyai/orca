@@ -130,7 +130,7 @@ export function useSourceControlCreatePrIntentReview({
         const target = getCreatePrIntentOperationTarget(token)
         try {
           const generated = await generateRuntimePullRequestFields(
-            operationGitContext(target, useAppStore.getState().settings),
+            { ...operationGitContext(target, useAppStore.getState().settings), repo: activeRepo },
             {
               ...fields,
               provider: eligibility.provider,
