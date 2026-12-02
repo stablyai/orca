@@ -2433,7 +2433,7 @@
             "tooMany": "최대 {{maxCount}}개의 이미지를 첨부할 수 있습니다.",
             "dimensionsTooLarge": "{{fileName}}의 크기가 너무 커서 안전하게 미리 볼 수 없습니다.",
             "invalidImage": "{{fileName}}은(는) 유효한 지원 이미지가 아닙니다.",
-            "additionalErrors": "이미지 {{count}}개를 추가로 첨부하지 못했습니다.",
+            "additionalErrors_other": "그 밖에 이미지 {{count}}개를 첨부하지 못했습니다.",
             "totalTooLarge": "{{fileName}}을(를) 포함하면 첨부 파일 합계가 {{maxSize}}를 초과합니다.",
             "compressed": "{{fileName}}을(를) 첨부 파일 한도에 맞추기 위해 {{originalSize}}에서 {{size}}(으)로 압축했습니다."
           }
