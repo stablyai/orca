@@ -16,6 +16,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
   delivery: () => StructuredAgentSessionConversationDelivery
   opened: (id: string) => void
   onPresenceChanged: () => void
+  retired: (id: string) => void
   workChanged?: (id: string) => void
   logger: () => StructuredAgentSessionLogger
   now: () => number
@@ -45,6 +46,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
     logger: deferredStructuredAgentSessionLogger(input.logger),
     onOpened: input.opened,
     onPresenceChanged: input.onPresenceChanged,
+    onRetired: input.retired,
     workChanged: input.workChanged,
     now: input.now
   })

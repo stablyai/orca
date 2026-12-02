@@ -28,7 +28,7 @@ export function installAgentSessionAttachments(deps: {
   journalDatabase: JournalSqlDatabase
   retainedUploadIds?: (root: string) => Promise<ReadonlySet<string> | null>
   logger: StructuredAgentSessionLogger
-}): void {
+}): () => AgentSessionAttachmentSweeper {
   stopAgentSessionAttachments()
   const root = agentSessionAttachmentStoreRoot(deps.stateDirectory)
   // Before any Claude starts: Claude drops an added directory that does not exist yet, for good.
@@ -52,30 +52,31 @@ export function installAgentSessionAttachments(deps: {
     ])
   })
   const retainedUploadIds = deps.retainedUploadIds
-  sweeper = startAgentSessionAttachmentSweeps(
-    attachments,
-    {
-      ...structuredAgentSessionAttachmentSweepFacts(
-        deps.journalDatabase,
-        retainedUploadIds ? () => retainedUploadIds(root) : undefined
-      ),
-      onUploadRemoved: publishAgentSessionUploadRemoval,
-      onLegacyCustodyUnknown: () => {
-        if (!custodyWarned) {
-          custodyWarned = true
-          console.warn(
-            "[agent-session-attachments] keeping every upload: an older Orca's chats can't be checked for them"
-          )
+  return () =>
+    (sweeper = startAgentSessionAttachmentSweeps(
+      attachments,
+      {
+        ...structuredAgentSessionAttachmentSweepFacts(
+          deps.journalDatabase,
+          retainedUploadIds ? () => retainedUploadIds(root) : undefined
+        ),
+        onUploadRemoved: publishAgentSessionUploadRemoval,
+        onLegacyCustodyUnknown: () => {
+          if (!custodyWarned) {
+            custodyWarned = true
+            console.warn(
+              "[agent-session-attachments] keeping every upload: an older Orca's chats can't be checked for them"
+            )
+          }
         }
+      },
+      {
+        initialDelayMs: FIRST_SWEEP_DELAY_MS,
+        intervalMs: SWEEP_INTERVAL_MS,
+        onError: (error) =>
+          deps.logger.warn('chat attachment sweep failed', { scope: 'attachment-sweep', error })
       }
-    },
-    {
-      initialDelayMs: FIRST_SWEEP_DELAY_MS,
-      intervalMs: SWEEP_INTERVAL_MS,
-      onError: (error) =>
-        deps.logger.warn('chat attachment sweep failed', { scope: 'attachment-sweep', error })
-    }
-  )
+    ))
 }
 
 export function stopAgentSessionAttachments(): void {

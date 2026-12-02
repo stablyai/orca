@@ -49,6 +49,7 @@ export class StructuredAgentSessionConversations extends Map<
       /** Opening makes waiting state re-derive. */
       onOpened?: (sessionId: string) => void
       onPresenceChanged?: () => void
+      onRetired?: (sessionId: string) => void
       workChanged?: (sessionId: string) => void
       now: () => number
     }
@@ -275,6 +276,7 @@ export class StructuredAgentSessionConversations extends Map<
     }
     this.delivery.workChanged?.(sessionId)
     if (removed) {
+      this.delivery.onRetired?.(sessionId)
       this.publish(sessionId, 'detach')
     }
     return removed

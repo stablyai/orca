@@ -54,7 +54,10 @@ const INSTALL_ABANDONED = 'structured agent-session host install was abandoned'
 
 /** Background work that must not outlive the app or server: once it is shutting down, the host is
  *  never installed for it, even after waiting out a stop; it cancels instead. */
-export type StructuredAgentSessionHostRequest = { refuseDuringShutdown?: boolean }
+export type StructuredAgentSessionHostRequest = {
+  refuseDuringShutdown?: boolean
+  deferMaintenanceUntilProvider?: true
+}
 
 function structuredSessionsShuttingDown(): Error {
   return Object.assign(new Error('structured_sessions_shutting_down'), { name: 'AbortError' })
@@ -89,7 +92,7 @@ export function ensureStructuredAgentSessionHost(
   // A failed or wedged open must not poison the slot forever — the next call retries.
   if (!installing) {
     const attempt = { abandoned: false }
-    const work = install(typeof deps === 'function' ? deps() : deps, attempt)
+    const work = install(typeof deps === 'function' ? deps() : deps, attempt, request)
     // An abandoned attempt's own refusal reaches no one.
     work.catch(() => {})
     const pending = withinAwakeDeadline(
@@ -199,7 +202,8 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
 
 async function install(
   deps: StructuredAgentSessionRuntimeDeps,
-  attempt: { abandoned: boolean }
+  attempt: { abandoned: boolean },
+  request: StructuredAgentSessionHostRequest
 ): Promise<InstalledRuntime> {
   // A default policy could attribute sign-in failures to the wrong account.
   if (typeof deps.resolveClaudeAuthPolicy !== 'function') {
@@ -246,5 +250,5 @@ async function install(
   if (attempt.abandoned) {
     throw new Error(INSTALL_ABANDONED)
   }
-  return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)
+  return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner, request)
 }

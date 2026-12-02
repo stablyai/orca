@@ -31,12 +31,15 @@ import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-sessi
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 import { toolFreeSession } from '../../../bots/bot-look-around-policy'
+import type { StructuredAgentSessionHostRequest } from './structured-agent-session-runtime'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
   { journalDatabase, store }: OpenedAgentSessionRecordStore,
-  catalogOwner: CatalogOwner
+  catalogOwner: CatalogOwner,
+  request: StructuredAgentSessionHostRequest = {}
 ): Promise<InstalledRuntime> {
+  const deferMaintenance = request.deferMaintenanceUntilProvider === true && !store.holdsRecords()
   const envResolvers = catalogOwner.environment
   let host: StructuredAgentSessionHost | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
@@ -82,6 +85,7 @@ export async function installOnJournal(
     journalDatabase,
     claimKeyId: deps.claimKeyId,
     usageLimitAutoContinue: deps.usageLimitAutoContinue,
+    ...(deferMaintenance ? { deferUsageLimitContinue: true } : {}),
     ...(deps.assertQueuedMessageAllowed
       ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
       : {}),
@@ -187,7 +191,7 @@ export async function installOnJournal(
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined
   let stopTurnAttention: (() => void) | undefined
-  let stopVisualsSweep: (() => void) | undefined
+  let stopMaintenance: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
   try {
@@ -201,7 +205,7 @@ export async function installOnJournal(
         emit: (event) => onTurnAttention(event, installed.readStatusSummary)
       })
     }
-    installAgentSessionAttachments({
+    const startAttachments = installAgentSessionAttachments({
       stateDirectory: deps.stateDirectory,
       store,
       journalDatabase,
@@ -210,13 +214,39 @@ export async function installOnJournal(
         : undefined,
       logger: deps.logger
     })
-    stopVisualsSweep = deps.nativeChatVisuals
-      ? scheduleNativeChatVisualsSweep({
+    const startMaintenance = () => {
+      const attachments = startAttachments()
+      const stopVisuals =
+        deps.nativeChatVisuals &&
+        scheduleNativeChatVisualsSweep({
           stateDirectory: deps.stateDirectory,
           listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
           logger: deps.logger
         })
-      : undefined
+      return () => {
+        attachments.stop()
+        stopVisuals?.()
+      }
+    }
+    if (deferMaintenance) {
+      let stopSweeps: (() => void) | undefined
+      const syncSweeps = () => {
+        if (store.hasLeaseHolders()) {
+          stopSweeps ??= startMaintenance()
+        } else {
+          stopSweeps?.()
+          stopSweeps = undefined
+        }
+      }
+      const unsubscribe = store.onRecordsChanged(syncSweeps)
+      stopMaintenance = () => {
+        unsubscribe()
+        stopSweeps?.()
+      }
+      syncSweeps()
+    } else {
+      stopMaintenance = startMaintenance()
+    }
     stopCommands = bindAtRestCommandContexts(
       registrations.map(({ adapter }) => adapter.atRestCommands)
     )
@@ -229,7 +259,7 @@ export async function installOnJournal(
     stopTurnAttention?.()
     detachCatalog?.()
     stopCommands?.()
-    stopVisualsSweep?.()
+    stopMaintenance?.()
     await providerNaming.stop()
     throw error
   }
@@ -244,7 +274,7 @@ export async function installOnJournal(
       const namingStopped = providerNaming.stop()
       detachCatalog?.()
       stopCommands?.()
-      stopVisualsSweep?.()
+      stopMaintenance?.()
       return namingStopped
     }
   }

@@ -36,7 +36,7 @@
 1 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 1 src/main/native-chat/agent-session-attachments/agent-session-attachment-sweep.ts
 1 src/main/native-chat/agent-session-wire/host/structured-agent-session-lease-renewer.ts
-1 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue.ts
+1 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-schedule.ts
 1 src/main/native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep.ts
 1 src/main/notifications/desktop-presence-reporter.ts
 1 src/main/orca-profiles/orca-server-sign-in.ts
