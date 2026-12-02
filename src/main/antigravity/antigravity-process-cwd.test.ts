@@ -22,11 +22,21 @@ function readParamCwd(params: unknown): unknown {
   return typeof params === 'object' && params !== null && 'cwd' in params ? params.cwd : undefined
 }
 
+const hostPlatform = process.platform
 const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
 const folders: string[] = []
 
 function setPlatform(platform: NodeJS.Platform): void {
   Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+}
+
+async function testWindowsProfileDir(): Promise<string> {
+  if (hostPlatform !== 'win32') {
+    return 'C:\\Users\\tester'
+  }
+  const dir = await mkdtemp(join(tmpdir(), 'orca-agy-win-profile-'))
+  folders.push(dir)
+  return dir
 }
 
 afterEach(async () => {
@@ -39,6 +49,7 @@ afterEach(async () => {
 describe('Antigravity Windows WSL UNC process cwd', () => {
   it('relocates Windows WSL UNC spawn cwds to a local Windows folder while leaving local and POSIX paths untouched', async () => {
     const winEnv = { USERPROFILE: 'C:\\Users\\tester' }
+    const winOptions = { platform: 'win32' as const, isDirectory: () => true }
     for (const wslPath of [
       '\\\\wsl.localhost\\Ubuntu\\home\\tester\\repo',
       '\\\\WSL.LOCALHOST\\Ubuntu-24.04\\home\\tester\\repo',
@@ -47,7 +58,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
       '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\tester\\repo',
       '\\\\?\\UNC\\wsl$\\Ubuntu\\home\\tester\\repo'
     ]) {
-      expect(await resolveAntigravityProcessCwd(wslPath, winEnv, { platform: 'win32' })).toBe(
+      expect(await resolveAntigravityProcessCwd(wslPath, winEnv, winOptions)).toBe(
         'C:\\Users\\tester'
       )
     }
@@ -57,18 +68,16 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
       await resolveAntigravityProcessCwd(
         '\\\\wsl.localhost\\Ubuntu\\home\\tester\\repo',
         { UserProfile: 'D:\\Profiles\\tester' },
-        { platform: 'win32' }
+        winOptions
       )
     ).toBe('D:\\Profiles\\tester')
 
     // Regular Windows paths and non-WSL UNC shares stay unchanged.
+    expect(await resolveAntigravityProcessCwd('C:\\work\\repo', winEnv, winOptions)).toBe(
+      'C:\\work\\repo'
+    )
     expect(
-      await resolveAntigravityProcessCwd('C:\\work\\repo', winEnv, { platform: 'win32' })
-    ).toBe('C:\\work\\repo')
-    expect(
-      await resolveAntigravityProcessCwd('\\\\fileserver\\share\\repo', winEnv, {
-        platform: 'win32'
-      })
+      await resolveAntigravityProcessCwd('\\\\fileserver\\share\\repo', winEnv, winOptions)
     ).toBe('\\\\fileserver\\share\\repo')
 
     // POSIX hosts never rewrite paths, even literal //wsl.localhost paths.
@@ -96,7 +105,8 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
         {
           platform: 'win32',
           homedir: () => 'C:\\Users\\os-home',
-          tmpdir: () => 'C:\\Windows\\Temp'
+          tmpdir: () => 'C:\\Windows\\Temp',
+          isDirectory: () => true
         }
       )
     ).toBe('C:\\Users\\drive-home')
@@ -108,7 +118,8 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
         {
           platform: 'win32',
           homedir: () => 'C:\\Users\\os-home',
-          tmpdir: () => 'C:\\Windows\\Temp'
+          tmpdir: () => 'C:\\Windows\\Temp',
+          isDirectory: () => true
         }
       )
     ).toBe('C:\\Users\\os-home')
@@ -122,7 +133,8 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
           homedir: () => {
             throw new Error('no home')
           },
-          tmpdir: () => 'C:\\Windows\\Temp'
+          tmpdir: () => 'C:\\Windows\\Temp',
+          isDirectory: () => true
         }
       )
     ).toBe('C:\\Windows\\Temp')
@@ -185,6 +197,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     setPlatform('win32')
     const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-wsl-cwd-'))
     folders.push(dataDirectory)
+    const userProfile = await testWindowsProfileDir()
 
     const runStart = async (input: {
       cwd: string
@@ -198,7 +211,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
         prefixArgs: [],
         args: ['acp'],
         cwd: input.cwd,
-        env: { USERPROFILE: 'C:\\Users\\tester' },
+        env: { USERPROFILE: userProfile },
         envToDelete: [],
         fullAccess: false,
         resume: input.resume
@@ -367,27 +380,27 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     const wslDollar = '\\\\wsl$\\Ubuntu\\home\\tester\\repo'
 
     const newLocalhost = await runStart({ cwd: wslLocalhost })
-    expect(newLocalhost.spawnCwd).toBe('C:\\Users\\tester')
+    expect(newLocalhost.spawnCwd).toBe(userProfile)
     expect(newLocalhost.observedSessionRequests).toEqual([
       { method: 'session/new', cwd: wslLocalhost }
     ])
 
     const newDollar = await runStart({ cwd: wslDollar })
-    expect(newDollar.spawnCwd).toBe('C:\\Users\\tester')
+    expect(newDollar.spawnCwd).toBe(userProfile)
     expect(newDollar.observedSessionRequests).toEqual([{ method: 'session/new', cwd: wslDollar }])
 
     const loadWsl = await runStart({
       cwd: wslLocalhost,
       resume: { sessionId: 'sess-prev', capabilities: { loadSession: true, resume: false } }
     })
-    expect(loadWsl.spawnCwd).toBe('C:\\Users\\tester')
+    expect(loadWsl.spawnCwd).toBe(userProfile)
     expect(loadWsl.observedSessionRequests).toEqual([{ method: 'session/load', cwd: wslLocalhost }])
 
     const resumeWsl = await runStart({
       cwd: wslDollar,
       resume: { sessionId: 'sess-prev', capabilities: { loadSession: true, resume: true } }
     })
-    expect(resumeWsl.spawnCwd).toBe('C:\\Users\\tester')
+    expect(resumeWsl.spawnCwd).toBe(userProfile)
     expect(resumeWsl.observedSessionRequests).toEqual([
       { method: 'session/resume', cwd: wslDollar }
     ])
@@ -404,6 +417,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     setPlatform('win32')
     const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-wsl-copy-'))
     folders.push(dataDirectory)
+    const userProfile = await testWindowsProfileDir()
     const wslPath = '\\\\wsl.localhost\\Ubuntu\\home\\tester\\repo'
 
     const probedCwds: (string | undefined)[] = []
@@ -413,7 +427,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
         command: 'C:\\Users\\tester\\AppData\\Local\\agy\\bin\\agy.exe',
         prefixArgs: [],
         cwd: wslPath,
-        env: { USERPROFILE: 'C:\\Users\\tester' }
+        env: { USERPROFILE: userProfile }
       },
       true,
       async (input) => {
@@ -421,7 +435,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
         return { version: '1.5.22' }
       }
     )
-    expect(probedCwds).toEqual(['C:\\Users\\tester'])
+    expect(probedCwds).toEqual([userProfile])
 
     // Verify Orca-owned home spec inherits processCwd as well.
     const orcaHomeSpec = ANTIGRAVITY_LAUNCH_SPEC.hostBackend.otherSpecs[0]
@@ -429,9 +443,9 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
       await acpProcessCwd({
         spec: orcaHomeSpec,
         cwd: wslPath,
-        env: { USERPROFILE: 'C:\\Users\\tester' }
+        env: { USERPROFILE: userProfile }
       })
-    ).toBe('C:\\Users\\tester')
+    ).toBe(userProfile)
 
     const spawnedCwds: (string | undefined)[] = []
     const forkCwds: unknown[] = []
@@ -441,7 +455,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
       prefixArgs: [],
       args: ['acp'],
       cwd: wslPath,
-      env: { USERPROFILE: 'C:\\Users\\tester' },
+      env: { USERPROFILE: userProfile },
       envToDelete: [],
       fullAccess: false,
       resume: null
@@ -483,7 +497,7 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     )
 
     expect(copied.sessionId).toBe('sess-forked')
-    expect(spawnedCwds).toEqual(['C:\\Users\\tester'])
+    expect(spawnedCwds).toEqual([userProfile])
     expect(forkCwds).toEqual([wslPath])
   })
 })

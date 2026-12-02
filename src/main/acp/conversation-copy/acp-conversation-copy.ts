@@ -82,7 +82,7 @@ export async function copyAcpConversation(
       signal.throwIfAborted()
       await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
       signal.throwIfAborted()
-      const processCwd = await acpProcessCwd(launch)
+      const processCwd = await waitForPromiseWithSignal(acpProcessCwd(launch), signal)
       signal.throwIfAborted()
       connection = acpReleaseWithChild(deps.connect, launch.release)(
         {
