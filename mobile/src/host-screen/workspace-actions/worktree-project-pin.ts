@@ -3,20 +3,24 @@ import { rpcClientForExecutionHost } from '../../worktree/execution-hosts/execut
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { worktreeProjectPinWrite } from '../host-screen-operations'
 
-/** Pins a row to the top of its project at the row's owner; the desktop feed shows the new order. */
-export function toggleWorktreeProjectPin(
+/** Pins a row to the top of its project at the row's owner; the desktop feed shows the new order.
+ * Resolves false when the write was refused or never reached the desktop. */
+export async function toggleWorktreeProjectPin(
   client: RpcClient | null,
   hostCapabilities: readonly string[],
   row: Worktree
-): void {
+): Promise<boolean> {
   const rowClient = client && rpcClientForExecutionHost(client, hostCapabilities, row.hostId)
   if (!rowClient) {
-    return
+    return false
   }
-  void worktreeProjectPinWrite
-    .request(rowClient, {
+  try {
+    const reply = await worktreeProjectPinWrite.request(rowClient, {
       worktree: `id:${row.worktreeId}`,
       isPinnedInProject: row.isPinnedInProject !== true
     })
-    .catch(() => {})
+    return worktreeProjectPinWrite.interpret(reply).accepted
+  } catch {
+    return false
+  }
 }

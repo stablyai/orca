@@ -37,7 +37,7 @@ import type {
   WorkspaceListItem
 } from '../../worktree/workspace-list/workspace-list-types'
 
-const REFUSED_NOTE = 'The desktop did not take that change.'
+export const REFUSED_NOTE = 'The desktop did not take that change.'
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 
 export function useHostViewSettings(args: {
