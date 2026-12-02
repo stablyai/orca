@@ -129,16 +129,6 @@ async function finalizeClaudePublishedSession(
     connectionClosed,
     new Error('provider close unproven')
   )
-  const exit = session.connection.exitVerdict
-  if (
-    connectionClosed &&
-    exit?.root === 'exited' &&
-    exit.tree !== 'exited' &&
-    exit.killDelivered &&
-    !exit.processless
-  ) {
-    input.closeOptions?.onUnprovenWorkload?.()
-  }
   if (rootExitVerdict instanceof AgentSessionAcquisitionExitUnprovenError) {
     return false
   }

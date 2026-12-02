@@ -10,13 +10,13 @@ export async function stopClosedChat(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   cause: StructuredAgentSessionCloseCause,
-  onUnprovenWorkload?: () => void
+  prepareWslProviderClose?: PrepareWslProviderClose
 ): Promise<void> {
   const session = context.sessions.get(sessionId)
   const running = session?.child
   await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
     cause,
-    onUnprovenWorkload
+    prepareWslProviderClose
   })
   const ended = session?.lastEndedChild
   // This close ended a live provider only when both causes are a person's: one that joined another stop did not.
@@ -24,3 +24,4 @@ export async function stopClosedChat(
     context.deps.onUserClosedProvider?.({ sessionId, fence: ended.fence })
   }
 }
+import type { PrepareWslProviderClose } from '../../../provider-process/wsl-provider-close-proof'

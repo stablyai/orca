@@ -24,6 +24,7 @@ import {
 } from './provider-process-teardown'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { providerSpawnAbsence, type ProviderSpawnAbsence } from './provider-executable-missing'
+import { nativeProviderWorkloadExited, providerCloseWorkloadScope } from './provider-workload-exit'
 import {
   acceptProviderWriterClose,
   closeProviderProcess,
@@ -239,12 +240,18 @@ export function spawnManagedProviderProcess(
     }
     return lastCloseResult?.killDelivered ? lastCloseResult : null
   }
+  const workloadExited = () =>
+    observed?.processless === true ||
+    (rootVerdict() === 'exited' && lastCloseResult?.tree === 'exited') ||
+    nativeProviderWorkloadExited.has(child)
+  const observeWorkload = () => providerCloseWorkloadScope.getStore()?.(workloadExited)
 
   const close = (
     tree?: ProviderProcessTree,
     closeOptions?: ProviderProcessCloseOptions
-  ): Promise<ProviderProcessCloseResult> =>
-    exitProof.run(async () => {
+  ): Promise<ProviderProcessCloseResult> => {
+    observeWorkload()
+    return exitProof.run(async () => {
       const known = knownWriterClose(tree)
       if (known && !options.acceptClose) {
         return known
@@ -272,6 +279,7 @@ export function spawnManagedProviderProcess(
       }
       return lastCloseResult
     })
+  }
 
   return {
     child,
@@ -310,6 +318,7 @@ export function spawnManagedProviderProcess(
     terminateTree,
     close,
     closeWriter(tree, closeOptions) {
+      observeWorkload()
       const known = knownWriterClose(tree)
       return known ? Promise.resolve(known) : close(tree, closeOptions)
     }

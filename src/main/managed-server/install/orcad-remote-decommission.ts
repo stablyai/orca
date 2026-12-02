@@ -48,6 +48,13 @@ function refuse(verdict: Refusal['verdict'], code: string, reason: string): Refu
 }
 
 function censusRefusal(census: OrcadTerminalCensus): Refusal | null {
+  if (census.chatSessions === null) {
+    return refuse(
+      'unverifiable',
+      'orcad_decommission_census_unavailable',
+      'Orca could not verify that the server has no running chats.'
+    )
+  }
   if (census.liveSessions === null) {
     return refuse(
       'unverifiable',

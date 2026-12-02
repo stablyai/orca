@@ -9,10 +9,11 @@ import { sweepOrphanedProviderGroup } from './provider-group-orphan-guard'
 import { PROVIDER_GROUP_REAP_TIMEOUT_MS } from './provider-process-supervisor'
 import type { ProviderControlCompletion } from './provider-control-completion'
 import type { ProviderChild } from './provider-child'
+import { nativeProviderWorkloadExited } from './provider-workload-exit'
 
 export function reapDirectProviderGroup(
   delivered: boolean,
-  pid: () => number | undefined,
+  child: ProviderChild,
   ownership: () => Promise<Awaited<ReturnType<typeof publishProviderOwnership>>> | undefined,
   setVerdict: (verdict: 'exited' | 'unverifiable') => void,
   descendantsCleaned: () => Promise<boolean>,
@@ -36,6 +37,7 @@ export function reapDirectProviderGroup(
       setVerdict('exited')
       // Group absence says nothing about own-session tools whose fault capture failed.
       if (await descendantsCleaned()) {
+        nativeProviderWorkloadExited.add(child)
         await (await ownership())?.removeAfterNativeExit()
       }
       return
@@ -47,7 +49,7 @@ export function reapDirectProviderGroup(
     if (proof.signal.aborted) {
       return
     }
-    const groupPid = pid()
+    const groupPid = child.writerPid
     const remaining = Math.max(0, deadline - performance.now())
     const absent = groupPid
       ? await waitForProviderGroupReap(groupPid, remaining, proof.signal)

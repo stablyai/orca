@@ -36,7 +36,8 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
         await import('../../../agent-session/lifecycle/structured-agent-session-wsl-stop')
       const leftover = await settleStructuredAgentSessionWslStop(
         context.signal,
-        () => peers()?.length === 0
+        () => peers()?.length === 0,
+        params.runtimeId
       )
       return { peers: peers() ?? [], leftover }
     }
@@ -76,7 +77,7 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
         // The unsettled spawn may be an in-process terminal, so no count of them holds either.
         return { ...UNVERIFIABLE, inProcessSessions: null, admissionClosedUntil }
       }
-      const census = withChatSessions(await countTerminals(params, runtime))
+      const census = await withChatSessions(await countTerminals(params, runtime))
       if (peers && params.closeAdmissionForMs > 0 && admissionClosedUntil > 0) {
         const { countWslStopOutstandingRelays } =
           await import('../../../agent-session/lifecycle/structured-agent-session-wsl-stop')
@@ -110,10 +111,14 @@ function wslStopPeers(
 }
 
 /** Chats are not terminals, but their providers run inside orcad and end with its stop. */
-function withChatSessions(census: OrcadTerminalCensus): OrcadTerminalCensus {
+async function withChatSessions(census: OrcadTerminalCensus): Promise<OrcadTerminalCensus> {
   let chatSessions: number | null
   try {
-    chatSessions = getStructuredAgentSessionHost()?.chatSessionCount() ?? 0
+    const { wslProviderCloseProofs } =
+      await import('../../../../provider-process/wsl-provider-close-proof')
+    chatSessions = (await wslProviderCloseProofs()?.hasPending())
+      ? null
+      : (getStructuredAgentSessionHost()?.chatSessionCount() ?? 0)
   } catch {
     chatSessions = null
   }

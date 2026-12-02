@@ -4,6 +4,13 @@ import type { OrcadRollbackResult } from '../install/orcad-remote-rollback'
 export function rollbackLiveChatRefusal(
   census: OrcadTerminalCensus
 ): Extract<OrcadRollbackResult, { outcome: 'refused' }> | null {
+  if (census.chatSessions === null) {
+    return {
+      outcome: 'refused',
+      code: 'orcad_rollback_census_unavailable',
+      reason: 'Orca could not verify that the server has no running chats.'
+    }
+  }
   return (census.chatSessions ?? 0) > 0
     ? {
         outcome: 'refused',

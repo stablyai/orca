@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -14,6 +14,20 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { PAIRING_METHODS } from '../methods/pairing/pairing'
 import { ORCAD_TERMINAL_CENSUS_METHODS } from '../methods/orcad/orcad-terminal-census'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
+import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  createRestTestRig,
+  foundRestTestChat
+} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
+import { WslProviderCloseProofs } from '../../../provider-process/wsl-provider-close-proof'
+import { providerCloseWorkloadScope } from '../../../provider-process/provider-workload-exit'
+
+const scope = vi.hoisted(() => ({ proofs: null as WslProviderCloseProofs | null }))
+vi.mock(import('../../../provider-process/wsl-provider-close-proof'), async (original) => ({
+  ...(await original()),
+  wslProviderCloseProofs: () => scope.proofs
+}))
 
 it('limits chat settlement to the exact last paired desktop and cancels its fence when a peer joins', async () => {
   const userDataPath = await mkdtemp(join(tmpdir(), 'orca-rpc-wsl-stop-'))
@@ -106,5 +120,94 @@ it('limits chat settlement to the exact last paired desktop and cancels its fenc
     }
     await server.stop()
     await removeTempDirs([userDataPath])
+  }
+})
+
+it('reports unproven direct work across ordinary, managed and explicit stop census', async () => {
+  const rig = await createRestTestRig()
+  const path = join(rig.root, 'provider-close')
+  let distro = '4429f5cd-7db1-4534-8c4b-aa2d23e1c511:10'
+  const createProofs = () => new WslProviderCloseProofs(path, () => distro)
+  const ownerProofs = createProofs()
+  scope.proofs = ownerProofs
+  setStructuredAgentSessionHost(rig.host)
+  let affirm = false
+  rig.adapter.closeSession.mockImplementation(async () => {
+    providerCloseWorkloadScope.getStore()?.(() => affirm)
+    throw new AgentSessionAcquisitionRootExitObservedError(new Error('writer stopped'))
+  })
+  const runtime = new OrcaRuntimeService()
+  const server = new OrcaRuntimeRpcServer({
+    runtime,
+    userDataPath: rig.root,
+    enableWebSocket: true,
+    wsPort: 0,
+    methods: [...PAIRING_METHODS, ...ORCAD_TERMINAL_CENSUS_METHODS]
+  })
+  let desktop: RemoteRuntimeRequestConnection | undefined
+  try {
+    await foundRestTestChat(rig)
+    await server.start()
+    const offer = server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime', name: 'QA' })
+    const paired = offer.available && parsePairingCode(offer.pairingUrl)
+    if (!paired) {
+      throw new Error('Pairing unavailable')
+    }
+    desktop = new RemoteRuntimeRequestConnection(pairedRuntimeConnectionFromOffer(paired))
+    const client = desktop
+    const clientInstanceId = 'wsl-stop-desktop'
+    const identity = { runtimeId: runtime.getRuntimeId(), clientInstanceId }
+    expect(
+      await client.request(ORCAD_DECLARE_CLIENT_METHOD, { clientInstanceId }, 5_000)
+    ).toMatchObject({ ok: true })
+    expect(await client.request(ORCAD_SETTLE_WSL_CHATS_METHOD, identity, 5_000)).toMatchObject({
+      ok: true,
+      result: { leftover: null }
+    })
+    expect(rig.host.chatSessionCount()).toBe(0)
+
+    const ordinary = () => client.request(ORCAD_TERMINAL_CENSUS_METHOD, { activatedAt: 0 }, 5_000)
+    expect(await ordinary()).toMatchObject({ ok: true, result: { chatSessions: null } })
+    setStructuredAgentSessionHost(null)
+    scope.proofs = createProofs()
+    for (const wslExplicitStop of [undefined, identity]) {
+      const fence = { activatedAt: 0, admissionFenceId: randomUUID(), wslExplicitStop }
+      expect(
+        await client.request(
+          ORCAD_TERMINAL_CENSUS_METHOD,
+          { ...fence, closeAdmissionForMs: 60_000 },
+          5_000
+        )
+      ).toMatchObject({ ok: true, result: { chatSessions: null } })
+      await client.request(
+        ORCAD_TERMINAL_CENSUS_METHOD,
+        { ...fence, closeAdmissionForMs: 0 },
+        5_000
+      )
+    }
+    scope.proofs = ownerProofs
+    affirm = true
+    expect(await ordinary()).toMatchObject({ ok: true, result: { chatSessions: 0 } })
+
+    await ownerProofs.begin(
+      {
+        sessionId: 'prior-named-chat',
+        generation: 'prior-acquisition',
+        fence: 1,
+        runtimeId: 'prior-runtime',
+        owner: { hostId: 'local', pid: 101, processStartTimeMs: 42, spawnToken: 'prior-lease' }
+      },
+      () => true
+    )
+    scope.proofs = createProofs()
+    expect(await ordinary()).toMatchObject({ ok: true, result: { chatSessions: null } })
+    distro = '4429f5cd-7db1-4534-8c4b-aa2d23e1c511:20'
+    expect(await ordinary()).toMatchObject({ ok: true, result: { chatSessions: 0 } })
+  } finally {
+    desktop?.close()
+    await server.stop()
+    scope.proofs = null
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
   }
 })

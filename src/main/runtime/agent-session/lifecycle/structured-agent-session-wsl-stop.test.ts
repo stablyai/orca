@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
+import { join } from 'node:path'
 import type { ProviderRelayInfo } from '../../../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../../../daemon/transport/client/daemon-client'
 import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -8,6 +9,8 @@ import {
   foundRestTestChat
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
 import { installProviderRelayRoute } from '../../../provider-relay/provider-relay-route'
+import { WslProviderCloseProofs } from '../../../provider-process/wsl-provider-close-proof'
+import { providerCloseWorkloadScope } from '../../../provider-process/provider-workload-exit'
 import { settleStructuredAgentSessionWslStop } from './structured-agent-session-wsl-stop'
 
 const relay: ProviderRelayInfo = {
@@ -41,17 +44,30 @@ afterEach(() => installProviderRelayRoute(null))
 
 it('keeps refusing stop after a direct writer releases without descendant exit proof', async () => {
   const rig = await createRestTestRig()
-  rig.adapter.closeSession.mockRejectedValue(
-    new AgentSessionAcquisitionRootExitObservedError(new Error('descendant still live'))
-  )
+  const directory = join(rig.root, 'provider-close')
+  const readDistro = () => '4429f5cd-7db1-4534-8c4b-aa2d23e1c511:10'
+  const proofs = new WslProviderCloseProofs(directory, readDistro)
+  let treeExited = false
+  rig.adapter.closeSession.mockImplementation(async () => {
+    providerCloseWorkloadScope.getStore()?.(() => treeExited)
+    throw new AgentSessionAcquisitionRootExitObservedError(new Error('descendant still live'))
+  })
   setStructuredAgentSessionHost(rig.host)
   try {
     await foundRestTestChat(rig)
     expect(rig.host.chatSessionCount()).toBe(1)
 
-    expect(await settleStructuredAgentSessionWslStop(undefined, () => true)).toBeNull()
+    const settle = (claims = proofs) =>
+      settleStructuredAgentSessionWslStop(undefined, () => true, 'runtime-1', claims)
+    expect(await settle()).toBeNull()
     expect(rig.host.chatSessionCount()).toBe(0)
-    expect(await settleStructuredAgentSessionWslStop(undefined, () => true)).toBeNull()
+    expect(await settle()).toBeNull()
+    setStructuredAgentSessionHost(null)
+    expect(await settle(new WslProviderCloseProofs(directory, readDistro))).toBeNull()
+
+    treeExited = true
+    expect(await settle()).toBe(0)
+    expect(await settle(new WslProviderCloseProofs(directory, readDistro))).toBe(0)
   } finally {
     setStructuredAgentSessionHost(null)
     await rig.dispose()

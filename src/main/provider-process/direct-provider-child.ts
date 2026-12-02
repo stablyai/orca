@@ -267,7 +267,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     const delivered = completion || gated ? false : group.signalDirectProviderGroup(this, 'SIGKILL')
     this.reapTask = group.reapDirectProviderGroup(
       delivered,
-      () => this.writerPid,
+      this,
       () => this.publication,
       (verdict) => {
         this.groupVerdict = this.groupVerdict === 'exited' ? 'exited' : verdict

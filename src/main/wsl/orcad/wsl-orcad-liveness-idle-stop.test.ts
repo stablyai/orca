@@ -4,6 +4,7 @@ import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runti
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
+import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-gate'
 
 const DISTRO = 'Ubuntu'
 // Settle, stopping-list and first-backoff waits fire at once; heartbeats and slow re-verifies never.
@@ -97,3 +98,54 @@ describe('WSL liveness after orcad exits with its workspace still open', () => {
     expect(launches).toEqual([2])
   })
 })
+
+it.each([
+  { status: 'confirmed', distros: [] },
+  { status: 'unavailable' },
+  { status: 'confirmed', distros: [DISTRO] }
+] satisfies WslRunningDistrosRead[])(
+  'resumes a refused stop only with fresh running proof: %j',
+  async (running) => {
+    const bridge = connection(101)
+    const calls: string[] = []
+    const supervisor = new WslOrcadLivenessSupervisor({
+      manager: {
+        get: () => bridge,
+        ensure: async () => bridge,
+        publish: () => {},
+        close: async () => {},
+        retireListener: async () => {}
+      },
+      readRunning: async ({ probedAfter }) => {
+        expect(probedAfter).toBe(17)
+        calls.push('running')
+        return running
+      },
+      readIdentity: async () => {
+        calls.push('identity')
+        return null
+      },
+      openWatch: async () => {
+        calls.push('watch')
+        return { signal: 'ready', onExit: () => {}, close: () => {}, proving: () => true }
+      },
+      ensureHolder: async () => {
+        calls.push('hold')
+      },
+      collectCensus: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+      hasUserVisibleWork: () => true,
+      deferUntilRunning: () => {},
+      monotonicNow: () => 17
+    })
+    try {
+      await supervisor.resumeAfterRefusedStop(bridge, () => true)
+      expect(calls).toEqual(
+        running.status === 'confirmed' && running.distros.length
+          ? ['running', 'identity', 'running', 'watch', 'running', 'hold']
+          : ['running']
+      )
+    } finally {
+      await supervisor.dispose()
+    }
+  }
+)

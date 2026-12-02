@@ -12,14 +12,17 @@ import { providerRelayCloseProven } from '../../../provider-relay/provider-relay
 import { hasAttachedProviderRelay } from '../../../provider-relay/provider-relay-attached-agents'
 import { keptProviderRelayUnread } from '../../../provider-relay/provider-relay-launch-inventory'
 import { providerRelayRoute } from '../../../provider-relay/provider-relay-route'
+import {
+  wslProviderCloseProofs,
+  type WslProviderCloseProofs
+} from '../../../provider-process/wsl-provider-close-proof'
 
 const CLOSE_CONCURRENCY = 8
 const WSL_CHAT_SETTLE_MS = 40_000
 
 type ListedRelay = { instance: string; channel: ProviderRelayChannel; info: ProviderRelayInfo }
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
-// Retries must remember unproven descendants after the direct writer releases its handle.
-const unprovenDirectCloses = new WeakSet<ChatHost>()
+type DirectCloseScope = { runtimeId: string; proofs: WslProviderCloseProofs | null }
 
 async function listOutstandingRelays(): Promise<ListedRelay[] | null> {
   const route = providerRelayRoute()
@@ -75,24 +78,29 @@ function sameRelay(record: ReturnType<ChatHost['deps']['store']['getRecord']>, r
 
 export async function settleStructuredAgentSessionWslStop(
   signal: AbortSignal | undefined,
-  lastDesktop: () => boolean
+  lastDesktop: () => boolean,
+  runtimeId = '',
+  proofs = wslProviderCloseProofs()
 ): Promise<number | null> {
   const deadline = AbortSignal.timeout(WSL_CHAT_SETTLE_MS)
   const host = getStructuredAgentSessionHost()
   const current = () =>
     !signal?.aborted &&
     !deadline.aborted &&
-    !(host && unprovenDirectCloses.has(host)) &&
     lastDesktop() &&
     getStructuredAgentSessionHost() === host
   return withTimeout(
-    settle(host, current).catch(() => null),
+    settle(host, current, { runtimeId, proofs }).catch(() => null),
     WSL_CHAT_SETTLE_MS,
     null
   )
 }
 
-async function settle(host: ChatHost | null | undefined, current: () => boolean) {
+async function settle(
+  host: ChatHost | null | undefined,
+  current: () => boolean,
+  { runtimeId, proofs }: DirectCloseScope
+) {
   const initial = await listOutstandingRelays()
   if (!initial || !current()) {
     return null
@@ -169,11 +177,34 @@ async function settle(host: ChatHost | null | undefined, current: () => boolean)
                     row.channel.client.getDaemonIdentity()?.launchNonce === row.instance))
               )
             },
-            row ? undefined : () => unprovenDirectCloses.add(host)
+            row
+              ? undefined
+              : (owner, child, stillOwns) => {
+                  if (!proofs || !runtimeId) {
+                    throw new Error('WSL direct provider close proof is unavailable')
+                  }
+                  return proofs.begin(
+                    {
+                      fence: child.fence,
+                      generation: child.generation,
+                      sessionId: id,
+                      runtimeId,
+                      owner
+                    },
+                    () => current() && stillOwns()
+                  )
+                }
           )
           .then(
             () => false,
-            () => true
+            (error: unknown) => {
+              host.deps.logger.warn('WSL chat close could not be settled', {
+                scope: 'wsl-chat-stop',
+                sessionId: id,
+                error
+              })
+              return true
+            }
           )
       })
     : []
@@ -202,7 +233,7 @@ async function settle(host: ChatHost | null | undefined, current: () => boolean)
     )
   })
   const remaining = await listOutstandingRelays()
-  if (!current() || !remaining) {
+  if (!remaining || (await proofs?.hasPending()) || !current()) {
     return null
   }
   return (

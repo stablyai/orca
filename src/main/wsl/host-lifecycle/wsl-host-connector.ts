@@ -289,15 +289,17 @@ export function createWslHostConnector(options: {
         keepBridge = true
         return { stopped: false, verdict: 'unverifiable', reason: errorMessage(error), kept: true }
       } finally {
-        fence.dispose()
-        transport.dispose()
         try {
+          transport.dispose()
           if (bridge && current()) {
             await (keepBridge
-              ? liveness.armRecovery(bridge).catch(() => {})
+              ? liveness
+                  .resumeAfterRefusedStop(bridge, current, fence.assertNotStopped)
+                  .catch(() => {})
               : liveness.stop(distro))
           }
         } finally {
+          fence.dispose()
           stoppingServers.delete(environmentId)
         }
       }

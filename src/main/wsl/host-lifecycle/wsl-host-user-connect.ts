@@ -62,23 +62,12 @@ export async function connectWslHostForUser(
     return
   }
   port.removing.add(environmentId)
-  let refused: unknown = null
   try {
     await stopServerForRestart(port.connector, record)
-  } catch (error) {
-    refused = error
   } finally {
     port.removing.delete(environmentId)
   }
-  if (!refused) {
-    await port.connector.connect(distro)
-    return
-  }
-  // A reachable refusal keeps this bridge. Deploying again could run automatic relaunch.
-  if (!port.connector.get(distro)) {
-    await port.connector.connect(distro).catch(() => {})
-  }
-  throw refused
+  await port.connector.connect(distro)
 }
 
 async function stopServerForRestart(
