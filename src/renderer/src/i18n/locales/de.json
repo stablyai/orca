@@ -930,7 +930,7 @@
         "gitBlameKeywordAuthor": "Autor",
         "gitBlameKeywordCommit": "Commit",
         "gitBlameToggleDescription": "Autor und Alter der Zeile am Cursor anzeigen. Klicke darauf, um den Commit zu öffnen.",
-        "antigravityToggleDescription": "Standardmäßig deaktiviert. Von Antigravity nicht offiziell unterstützt; Aktivierung nach eigenem Ermessen."
+        "antigravityToggleDescription": "Nutzung des Antigravity-Abonnements für den aktiven Arbeitsbereich anzeigen."
       },
       "menuBarIcon": {
         "description": "Eine Orca-Verknüpfung und eine Aktivitätsanzeige in der macOS-Menüleiste anzeigen.",
@@ -1156,14 +1156,17 @@
         "edit": "Bearbeiten",
         "copy": "Passwort kopieren",
         "delete": "Löschen…",
-        "neverHeading": "Für {{count}} Websites nie gespeichert",
+        "neverHeading_one": "Für {{count}} Website nie gespeichert",
+        "neverHeading_other": "Für {{count}} Websites nie gespeichert",
         "removeNever": "Entfernen",
         "importFailed": "Passwörter konnten nicht importiert werden",
         "importDuplicates": "{{count}} bereits gespeichert",
         "importConflicts": "{{count}} beibehalten, weil ein anderes Passwort gespeichert ist",
-        "importInvalid": "{{count}} nicht lesbare Zeilen",
+        "importInvalid_one": "{{count}} nicht lesbare Zeile",
+        "importInvalid_other": "{{count}} nicht lesbare Zeilen",
         "importUndecryptable": "{{count}} vom Browser geschützt; exportiere stattdessen eine CSV-Datei daraus",
-        "imported": "{{count}} Passwörter importiert",
+        "imported_one": "{{count}} Passwort importiert",
+        "imported_other": "{{count}} Passwörter importiert",
         "deleteAllConfirmDescription": "Alle gespeicherten Passwörter, Notizen und Websites, für die nie gespeichert wird, im Profil {{profile}} werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
         "deletedAll": "Passwortdaten gelöscht",
         "form": {
@@ -1426,7 +1429,8 @@
           "custom": "benutzerdefiniert",
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
-          "about": "über"
+          "about": "über",
+          "aboutTitle": "Info"
         }
       },
       "cli": {
@@ -1473,7 +1477,7 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "Info",
+        "title": "Orca-Updates",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline-Git-Blame",
@@ -1809,7 +1813,8 @@
         "bot": "{{chat}} · Vergessen",
         "undo": "Rückgängig gemacht",
         "tidyUp": "Aufräumen · „Rückgängig“ stellt den vorherigen Zustand von MEMORY.md wieder her",
-        "tidied": "Aufgeräumte Zeilen: {{count}}",
+        "tidied_one": "{{count}} Zeile aufgeräumt",
+        "tidied_other": "{{count}} Zeilen aufgeräumt",
         "today": "Heute",
         "yesterday": "Gestern",
         "secret": "{{author}} · Kann nicht rückgängig gemacht werden: Die Änderung enthielt vertrauliche Daten",
@@ -1874,12 +1879,16 @@
       "connectorOnlyYou": "Nur du",
       "memorySource": "Von {{source}}",
       "tidyUp": {
-        "readChats": "Gelesene Chats: {{count}}",
+        "readChats_one": "{{count}} Chat gelesen",
+        "readChats_other": "{{count}} Chats gelesen",
         "took": "dauerte {{value}} min",
-        "merged": "Zusammengeführte wiederholte Zeilen: {{count}}",
+        "merged_one": "{{count}} wiederholte Zeile zusammengeführt",
+        "merged_other": "{{count}} wiederholte Zeilen zusammengeführt",
         "replaced": "Als ersetzt markiert: {{fact}}",
-        "filed": "In memory/{{topic}}.md abgelegte Zeilen: {{count}}",
-        "moved": "Nach memory/archive.md verschobene alte Zeilen: {{count}}",
+        "filed_one": "{{count}} Zeile in memory/{{topic}}.md abgelegt",
+        "filed_other": "{{count}} Zeilen in memory/{{topic}}.md abgelegt",
+        "moved_one": "{{count}} alte Zeile nach memory/archive.md verschoben",
+        "moved_other": "{{count}} alte Zeilen nach memory/archive.md verschoben",
         "reviewTitleNight": "Aufräumen der letzten Nacht",
         "reviewTitle": "Letztes Aufräumen",
         "learned": "Aus Chats gelernt",
@@ -1905,7 +1914,8 @@
         "every": "Wie oft",
         "everyDescriptionAwake": "Schläft dieser Computer zu dieser Zeit, läuft es, sobald er wach ist. Nur nach Nächten mit neuen Chats. Jedes Aufräumen nutzt deinen {{agent}}-Tarif wie ein kurzer Chat.",
         "lastTidied": "Zuletzt aufgeräumt",
-        "changes": "Änderungen: {{count}}",
+        "changes_one": "{{count}} Änderung",
+        "changes_other": "{{count}} Änderungen",
         "review": "Prüfen",
         "never": "Noch nicht. Das erste Aufräumen erfolgt nach einer Nacht mit neuen Chats.",
         "whileRunning": "Orca muss auf diesem Computer laufen.",
@@ -1947,7 +1957,8 @@
         "firstLook": "Erstes Umsehen: {{time}}",
         "notArmed": "Der Bot sieht sich einige Stunden nach deiner ersten Unterhaltung zum ersten Mal um.",
         "took": "dauerte {{value}} min",
-        "suggestions": "Vorschläge: {{value}}",
+        "suggestions_one": "{{count}} Vorschlag",
+        "suggestions_other": "{{count}} Vorschläge",
         "title": "Umsehen",
         "onDescription": "Liest verbundene Apps und Projekte, um nächste Schritte vorzuschlagen. Hat nur Lesezugriff und kann weder Beiträge veröffentlichen noch Dateien ändern.",
         "every": "Wie oft",
@@ -3179,7 +3190,8 @@
             "totalTooLarge": "Mit {{fileName}} würden die Anhänge insgesamt {{maxSize}} überschreiten.",
             "dimensionsTooLarge": "Die Abmessungen von {{fileName}} sind zu groß für eine sichere Vorschau.",
             "invalidImage": "{{fileName}} ist kein gültiges Bild in einem unterstützten Format.",
-            "additionalErrors": "{{count}} weitere Bilder konnten nicht angehängt werden.",
+            "additionalErrors_one": "{{count}} weiteres Bild konnte nicht angehängt werden.",
+            "additionalErrors_other": "{{count}} weitere Bilder konnten nicht angehängt werden.",
             "compressed": "{{fileName}} wurde von {{originalSize}} auf {{size}} komprimiert, um das Anhangslimit einzuhalten."
           }
         }
@@ -3410,6 +3422,7 @@
           "grokAuthUnreadable": "Grok-Authentifizierungsdatei kann nicht gelesen werden",
           "grokBillingConfigMissing": "Die Grok-Abrechnungsantwort enthielt keine Konfiguration",
           "grokBillingUsageMissing": "Die Grok-Abrechnungsantwort enthielt keine Credit-Nutzung",
+          "grokBuild2UsageUnsupported": "Grok-Nutzung ist für Anmeldungen über Grok Build 2.0 noch nicht verfügbar",
           "grokNotSignedIn": "Nicht bei Grok angemeldet — führe grok login aus",
           "grokSignInExpired": "Grok-Anmeldung abgelaufen — führe grok auf dem Computer aus, auf dem Orca läuft, und melde dich an, falls du dazu aufgefordert wirst. Eine Chatnachricht ist nicht nötig.",
           "grokUsageFailedHttp": "Grok-Nutzungsanfrage fehlgeschlagen (HTTP {{status}})",
@@ -5909,7 +5922,6 @@
             "omniboxPlaceholderWithHistory": "Offene Tabs, Verlauf, Dateien, URLs und Agenten suchen…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Befehl",
             "20bbd75896": "Keine Befehle",
             "196593b6a9": "{{value0}} entfernen",
             "15529ede69": "{{value0}} bearbeiten",
@@ -5921,7 +5933,13 @@
             "53b17a4b1b": "Kopieren fehlgeschlagen",
             "a9a564b7e7": "{{value0}} kopieren",
             "69a1441a21": "Nichts zu kopieren",
-            "192a4616a5": "Aktionen für Schnellbefehle"
+            "192a4616a5": "Aktionen für Schnellbefehle",
+            "b82e237a4b": "Weitere Schnellbefehle",
+            "85482c57bc": "Schnellbefehl ausführen",
+            "b775303755": "Schnellbefehl ausführen: {{value0}}",
+            "37e1bb90ce": "Ausführen: {{value0}}",
+            "77ac113df0": "{{value0}} starten: {{value1}}",
+            "7b1c9d6ae1": "Ausführen"
           },
           "shell": {
             "icons": {
@@ -6594,10 +6612,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Verbleibende Nutzung anzeigen",
             "showUsed": "Verbrauchte Nutzung anzeigen"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "Über die Antigravity-Nutzung",
-            "whyOptIn": "Standardmäßig deaktiviert. Antigravity funktioniert in Orca auch ohne diese Option normal."
           }
         }
       },
@@ -11498,7 +11512,7 @@
             "e8d2710689": "Muse-Nutzung",
             "aff6e6afdf": "IDE-Schriftart",
             "ba1f9d39a6": "Antigravity-Nutzung",
-            "antigravityUsageDescription": "Antigravity-Nutzung in der Statusleiste anzeigen (standardmäßig aus, optional).",
+            "antigravityUsageDescription": "Nutzung des Antigravity-Abonnements in der Statusleiste anzeigen.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -13917,7 +13931,6 @@
           "loadingBuilds": "Versionen werden geladen…",
           "noBuilds": "Keine Versionen gefunden",
           "refresh": "Versionsliste aktualisieren",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Ein Versionswechsel ist nur in der Desktop-App möglich.",
           "downloadInstaller": "Installationsprogramm herunterladen",
           "manualInstallHint": "Windows-Versionen aus dem Kanal „{{value0}}“ sind nicht signiert. Der integrierte Updater kann sie nicht über eine signierte Version installieren. Führe das heruntergeladene Installationsprogramm einmal aus. Windows warnt dabei vor einem unbekannten Herausgeber. Danach kannst du hier die Version wechseln, auch zurück zum Kanal „{{stable}}“.",
@@ -14517,7 +14530,8 @@
           "cancel": "Abbrechen",
           "confirm": "Neu starten",
           "terminalsUnknown": "Orca konnte nicht feststellen, ob auf diesem Host Terminals laufen, und hat den Orca-Server daher nicht neu gestartet.",
-          "terminalsRunning": "Auf diesem Host laufen noch {{count}} Terminals. Diese schließen und anschließend den Orca-Server neu starten."
+          "terminalsRunning_one": "Auf diesem Host läuft noch {{count}} Terminal. Dieses schließen und anschließend den Orca-Server neu starten.",
+          "terminalsRunning_other": "Auf diesem Host laufen noch {{count}} Terminals. Diese schließen und anschließend den Orca-Server neu starten."
         },
         "RuntimeRepairDialog": {
           "title": "{{name}} erneut koppeln",
@@ -14569,7 +14583,8 @@
           "clear": "Auswahl aufheben",
           "removeSelected": "{{count}} entfernen",
           "restoreRemovedCount": "Entfernte Hosts wiederherstellen ({{count}})…",
-          "hostCount": "{{count}} Hosts",
+          "hostCount_one": "{{count}} Host",
+          "hostCount_other": "{{count}} Hosts",
           "selectMatching": "Alle {{count}} Treffer auswählen",
           "testSelected": "Testen",
           "clearFilter": "Filter zurücksetzen",
@@ -21744,7 +21759,6 @@
         "moreControls": "Weitere Chat-Steuerelemente",
         "exitPlanMode": "Planungsmodus verlassen",
         "permissionAppliesNextMessage": "{{saved}} gilt für deine nächste Nachricht; derzeit wird {{active}} verwendet",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Modell und Denkaufwand",
         "modelsLoading": "Modelle werden geladen…",
         "signInForModels": "Anmelden, um die verfügbaren Modelle zu sehen.",
@@ -23053,8 +23067,6 @@
         "elsewhereRowStatic_other": "{{chat}}, {{count}} Worker laufen",
         "elsewhereSpoken_one": "{{count}} Worker läuft in anderen Chats",
         "elsewhereSpoken_other": "{{count}} Worker laufen in anderen Chats",
-        "moreChats_one": "+{{count}} weiterer Chat",
-        "moreChats_other": "+{{count}} weitere Chats",
         "otherChats": "Andere Chats",
         "untitledChat": "Unbenannter Chat"
       },
@@ -25754,10 +25766,6 @@
         "unsavedLogin": "agy (frühere Anmeldung)",
         "freshRestarts_one": "{{count}} beginnt ein neues Gespräch, weil Orca nicht weiß, in welchem sie war.",
         "freshRestarts_other": "{{count}} beginnen neue Gespräche, weil Orca nicht weiß, in welchen sie waren."
-      },
-      "usageMeter": {
-        "title": "Antigravity-Nutzung anzeigen",
-        "description": "Von Antigravity nicht offiziell unterstützt. Aktivierung nach eigenem Ermessen."
       }
     },
     "claude": {
@@ -26714,13 +26722,15 @@
     "killFailed": "Das Terminal konnte nicht beendet werden. Die zuletzt beobachteten Sitzungen bleiben erhalten.",
     "owner": {
       "orca": "Orca",
+      "browser": "Browser",
       "agents": "Agenten",
       "otherTerminals": "Andere Terminals",
-      "privateBytes": "Von Orca, Agenten und Terminals belegt"
+      "privateBytes": "Von Orca, dem Browser, Agenten und Terminals belegt"
     },
     "chatRow": {
       "tooltip": "{{agent}}-Chat einschließlich der darunter laufenden Prozesse"
     },
+    "browserProcesses": "Browser-Tabs",
     "sharedAgentProcesses": "Gemeinsame Agentenprozesse"
   },
   "browserExtensions": {
@@ -27352,7 +27362,8 @@
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
-      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet."
+      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet.",
+      "runCancelled": "Abgebrochen, bevor Orca das Ende dieses Laufs gesehen hat."
     },
     "extraAgentArgs": {
       "errors": {
@@ -30195,6 +30206,7 @@
       },
       "thisComputer": "diesem Computer",
       "pageUnrouted": "{{host}} ist nicht erreichbar, um diese Seite in seinem Browser zu öffnen. Verbinde {{host}} erneut und versuche es dann noch einmal.",
+      "createBotToConnect": "Erstelle einen Bot auf {{host}}, um dies zu verbinden.",
       "botWorkspaceUnavailable": "Der Arbeitsbereich dieses Agenten ist hier gerade nicht verfügbar. Deshalb kann die Seite darin nicht geöffnet werden.",
       "signIn": {
         "waitingFirst": "Melde dich im Orca-Browser für {{host}} mit dem Orca-Konto an, das {{host}} verwenden soll. Prüfe, ob die Seite {{code}} anzeigt.",
@@ -31074,7 +31086,7 @@
       "failed": "Der Chat konnte nicht gelöscht werden",
       "undone": "Dies kann nicht rückgängig gemacht werden.",
       "title": "Diesen Chat löschen?",
-      "descriptionHost": "Er wird dauerhaft von {{host}} gelöscht. Dies kann nicht rückgängig gemacht werden.",
+      "descriptionHost": "Dieser Chat wird von {{host}} entfernt. Das lässt sich nicht rückgängig machen.",
       "action": "Löschen",
       "groupRoom": "Der Chat eines Gruppenraums kann nicht gelöscht werden",
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",
@@ -31111,25 +31123,5 @@
     "itemNeedsYou": "Braucht dich",
     "accessContextExpires": "Zugriffsanfrage · {{source}} · Läuft ab in {{left}}",
     "toDo": "Offen"
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Antigravity-Nutzung aktiviert",
-        "enabledDescription": "Jederzeit über das Nutzungsmenü deaktivierbar.",
-        "disabledTitle": "Antigravity-Nutzung deaktiviert",
-        "disabledDescription": "Antigravity funktioniert in Orca weiterhin normal."
-      },
-      "disclaimer": {
-        "title": "Antigravity-Nutzung auf diesem Gerät anzeigen?",
-        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Wenn Sie dies aktivieren, wird die Auswahl auf diesem Gerät gespeichert und das hier angemeldete agy-Konto abgefragt; Remote-Hosts behalten ihre eigene Einstellung.",
-        "reassure": "Antigravity funktioniert in Orca auch ohne diese Option normal.",
-        "cancel": "Abbrechen",
-        "confirm": "Aktivieren"
-      },
-      "submenuNote": "Nicht offiziell unterstützt. Nach eigenem Ermessen aktiviert.",
-      "turnOff": "Nutzung ausschalten",
-      "turnOnAction": "Aktivieren…"
-    }
   }
 }

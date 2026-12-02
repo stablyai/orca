@@ -986,7 +986,7 @@
         "gitBlameKeywordAuthor": "автор",
         "gitBlameKeywordCommit": "коммит",
         "gitBlameToggleDescription": "Показывать автора и давность строки под курсором. Нажмите, чтобы открыть коммит.",
-        "antigravityToggleDescription": "Отключено по умолчанию. Официально не поддерживается Antigravity; включайте на свое усмотрение."
+        "antigravityToggleDescription": "Показывать использование подписки Antigravity для активного рабочего пространства."
       },
       "menuBarIcon": {
         "description": "Держать значок Orca и индикатор активности в строке меню macOS.",
@@ -1212,14 +1212,23 @@
         "edit": "Изменить",
         "copy": "Копировать пароль",
         "delete": "Удалить…",
-        "neverHeading": "Никогда не сохранять для сайтов ({{count}})",
+        "neverHeading_one": "Никогда не сохранять: {{count}} сайт",
+        "neverHeading_few": "Никогда не сохранять: {{count}} сайта",
+        "neverHeading_many": "Никогда не сохранять: {{count}} сайтов",
+        "neverHeading_other": "Никогда не сохранять: {{count}} сайта",
         "removeNever": "Удалить",
         "importFailed": "Не удалось импортировать пароли",
         "importDuplicates": "Уже сохранено: {{count}}",
         "importConflicts": "Оставлено, так как сохранён другой пароль: {{count}}",
-        "importInvalid": "Нечитаемых строк: {{count}}",
+        "importInvalid_one": "Нечитаемых строк: {{count}}",
+        "importInvalid_few": "Нечитаемых строк: {{count}}",
+        "importInvalid_many": "Нечитаемых строк: {{count}}",
+        "importInvalid_other": "Нечитаемых строк: {{count}}",
         "importUndecryptable": "Защищено браузером: {{count}}; экспортируйте из него CSV",
-        "imported": "Импортировано паролей: {{count}}",
+        "imported_one": "Импортировано паролей: {{count}}",
+        "imported_few": "Импортировано паролей: {{count}}",
+        "imported_many": "Импортировано паролей: {{count}}",
+        "imported_other": "Импортировано паролей: {{count}}",
         "deleteAllConfirmDescription": "В профиле «{{profile}}» будут безвозвратно удалены сохранённые пароли, заметки и список сайтов, для которых запрещено сохранять пароли. Это действие нельзя отменить.",
         "deletedAll": "Данные паролей удалены",
         "form": {
@@ -1621,7 +1630,10 @@
         "bot": "Забыть, из {{chat}}",
         "undo": "Отменить",
         "tidyUp": "Уборка · «Отменить» вернёт все её изменения в MEMORY.md",
-        "tidied": "Упорядочено строк: {{count}}",
+        "tidied_one": "Упорядочена {{count}} строка",
+        "tidied_few": "Упорядочены {{count}} строки",
+        "tidied_many": "Упорядочено {{count}} строк",
+        "tidied_other": "Упорядочено {{count}} строки",
         "today": "Сегодня",
         "yesterday": "Вчера",
         "secret": "{{author}} · Нельзя отменить: в строке был секрет",
@@ -1688,12 +1700,24 @@
       "connectorOnlyYou": "Только вы",
       "memorySource": "Из {{source}}",
       "tidyUp": {
-        "readChats": "прочитано чатов: {{count}}",
+        "readChats_one": "прочитан {{count}} чат",
+        "readChats_few": "прочитано {{count}} чата",
+        "readChats_many": "прочитано {{count}} чатов",
+        "readChats_other": "прочитано {{count}} чата",
         "took": "заняло {{value}} мин",
-        "merged": "Объединено повторяющихся строк: {{count}}",
+        "merged_one": "Объединена {{count}} повторяющаяся строка",
+        "merged_few": "Объединены {{count}} повторяющиеся строки",
+        "merged_many": "Объединено {{count}} повторяющихся строк",
+        "merged_other": "Объединено {{count}} повторяющейся строки",
         "replaced": "Помечено как заменённое: {{fact}}",
-        "filed": "Строк перенесено в memory/{{topic}}.md: {{count}}",
-        "moved": "Старых строк перенесено в memory/archive.md: {{count}}",
+        "filed_one": "{{count}} строка перенесена в memory/{{topic}}.md",
+        "filed_few": "{{count}} строки перенесены в memory/{{topic}}.md",
+        "filed_many": "{{count}} строк перенесено в memory/{{topic}}.md",
+        "filed_other": "{{count}} строки перенесено в memory/{{topic}}.md",
+        "moved_one": "{{count}} старая строка перенесена в memory/archive.md",
+        "moved_few": "{{count}} старые строки перенесены в memory/archive.md",
+        "moved_many": "{{count}} старых строк перенесено в memory/archive.md",
+        "moved_other": "{{count}} старой строки перенесено в memory/archive.md",
         "reviewTitleNight": "Уборка прошлой ночью",
         "reviewTitle": "Последняя уборка",
         "learned": "Узнано из чатов",
@@ -1719,7 +1743,10 @@
         "every": "Как часто",
         "everyDescriptionAwake": "Если в это время компьютер спит, уборка запустится, как только он выйдет из сна. Только после ночей с новыми чатами. Каждая уборка расходует ваш тариф {{agent}}, как короткий чат.",
         "lastTidied": "Последняя уборка",
-        "changes": "Изменений: {{count}}",
+        "changes_one": "{{count}} изменение",
+        "changes_few": "{{count}} изменения",
+        "changes_many": "{{count}} изменений",
+        "changes_other": "{{count}} изменения",
         "review": "Просмотреть",
         "never": "Пока нет. Первая будет после ночи с новыми чатами.",
         "whileRunning": "Orca должна быть запущена на этом компьютере.",
@@ -1731,7 +1758,10 @@
         "firstLook": "Первый осмотр: {{time}}",
         "notArmed": "Первый осмотр будет через несколько часов после вашего первого разговора.",
         "took": "заняло {{value}} мин",
-        "suggestions": "Предложений: {{value}}",
+        "suggestions_one": "{{count}} предложение",
+        "suggestions_few": "{{count}} предложения",
+        "suggestions_many": "{{count}} предложений",
+        "suggestions_other": "{{count}} предложения",
         "title": "Осмотр",
         "onDescription": "Читает подключённые приложения и проекты, чтобы предложить следующие шаги. Только чтение: ничего не публикует и не изменяет файлы.",
         "every": "Как часто",
@@ -1965,7 +1995,8 @@
           "custom": "свои",
           "indentation": "отступы",
           "long_lines": "длинные строки",
-          "about": "о программе"
+          "about": "о программе",
+          "aboutTitle": "О приложении"
         }
       },
       "cli": {
@@ -2012,7 +2043,7 @@
         "title": "Вкладки"
       },
       "about": {
-        "title": "О приложении",
+        "title": "Обновления Orca",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Встроенный git blame",
@@ -3271,7 +3302,10 @@
             "totalTooLarge": "С файлом {{fileName}} общий размер вложений превысит {{maxSize}}.",
             "dimensionsTooLarge": "Размеры изображения {{fileName}} слишком велики для безопасного предпросмотра.",
             "invalidImage": "Файл {{fileName}} не является корректным изображением поддерживаемого формата.",
-            "additionalErrors": "Дополнительных изображений, которые не удалось прикрепить: {{count}}.",
+            "additionalErrors_one": "Не удалось прикрепить ещё {{count}} изображение.",
+            "additionalErrors_few": "Не удалось прикрепить ещё {{count}} изображения.",
+            "additionalErrors_many": "Не удалось прикрепить ещё {{count}} изображений.",
+            "additionalErrors_other": "Не удалось прикрепить ещё {{count}} изображения.",
             "compressed": "Файл {{fileName}} сжат с {{originalSize}} до {{size}}, чтобы уложиться в ограничение вложений."
           }
         }
@@ -3530,6 +3564,7 @@
           "grokAuthUnreadable": "Не удалось прочитать файл аутентификации Grok",
           "grokBillingConfigMissing": "Ответ биллинга Grok не содержит конфигурации",
           "grokBillingUsageMissing": "Ответ биллинга Grok не содержит данных об использовании кредитов",
+          "grokBuild2UsageUnsupported": "Данные об использовании Grok пока недоступны при входе через Grok Build 2.0",
           "grokNotSignedIn": "Вход в Grok не выполнен — выполните grok login",
           "grokSignInExpired": "Срок действия входа в Grok истёк — запустите grok на компьютере, где работает Orca, и войдите, если будет предложено. Отправлять сообщение в чат не нужно.",
           "grokUsageFailedHttp": "Запрос использования Grok не выполнен (HTTP {{status}})",
@@ -6053,7 +6088,6 @@
             "omniboxPlaceholderWithHistory": "Поиск открытых вкладок, истории, файлов, URL, агентов…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Команда",
             "20bbd75896": "Нет команд",
             "196593b6a9": "Удалить {{value0}}",
             "15529ede69": "Изменить {{value0}}",
@@ -6065,7 +6099,13 @@
             "53b17a4b1b": "Не удалось скопировать",
             "a9a564b7e7": "Копировать {{value0}}",
             "69a1441a21": "Копировать нечего",
-            "192a4616a5": "Действия с быстрыми командами"
+            "192a4616a5": "Действия с быстрыми командами",
+            "b82e237a4b": "Другие быстрые команды",
+            "85482c57bc": "Выполнить быструю команду",
+            "b775303755": "Выполнить быструю команду: {{value0}}",
+            "37e1bb90ce": "Выполнить: {{value0}}",
+            "77ac113df0": "Запустить {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Запустить"
           },
           "shell": {
             "icons": {
@@ -6794,10 +6834,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Показать оставшийся лимит",
             "showUsed": "Показать использованный лимит"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "Об использовании Antigravity",
-            "whyOptIn": "Отключено по умолчанию. Antigravity в Orca продолжает работать как обычно и без этого."
           }
         }
       },
@@ -11862,7 +11898,7 @@
             "e8d2710689": "Использование Muse",
             "aff6e6afdf": "Шрифт IDE",
             "ba1f9d39a6": "Использование Antigravity",
-            "antigravityUsageDescription": "Показывать использование Antigravity в строке состояния (отключено по умолчанию, опционально).",
+            "antigravityUsageDescription": "Показывать использование подписки Antigravity в строке состояния.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -14283,7 +14319,6 @@
           "loadingBuilds": "Загрузка сборок…",
           "noBuilds": "Сборки не найдены",
           "refresh": "Обновить список сборок",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Переключение сборок доступно только в настольном приложении.",
           "downloadInstaller": "Скачать установщик",
           "manualInstallHint": "Сборки канала «{{value0}}» не подписаны в Windows, поэтому встроенный механизм обновлений не может установить их поверх подписанной сборки. Один раз запустите скачанный установщик — Windows предупредит о неизвестном издателе. После этого любые переключения, включая возврат на канал «{{stable}}», работают отсюда.",
@@ -14889,7 +14924,10 @@
           "cancel": "Отмена",
           "confirm": "Перезапустить",
           "terminalsUnknown": "Orca не удалось определить, работают ли терминалы на этом сервере, поэтому сервер Orca не был перезапущен.",
-          "terminalsRunning": "На этом сервере ещё работают терминалы: {{count}}. Закройте их, затем перезапустите сервер Orca."
+          "terminalsRunning_one": "На этом сервере ещё работает {{count}} терминал. Закройте его, затем перезапустите сервер Orca.",
+          "terminalsRunning_few": "На этом сервере ещё работают {{count}} терминала. Закройте их, затем перезапустите сервер Orca.",
+          "terminalsRunning_many": "На этом сервере ещё работают {{count}} терминалов. Закройте их, затем перезапустите сервер Orca.",
+          "terminalsRunning_other": "На этом сервере ещё работают терминалы: {{count}}. Закройте их, затем перезапустите сервер Orca."
         },
         "RuntimeRepairDialog": {
           "title": "Повторное сопряжение с {{name}}",
@@ -14941,7 +14979,10 @@
           "clear": "Очистить",
           "removeSelected": "Удалить: {{count}}",
           "restoreRemovedCount": "Восстановить удалённые серверы ({{count}})…",
-          "hostCount": "Серверов: {{count}}",
+          "hostCount_one": "{{count}} сервер",
+          "hostCount_few": "{{count}} сервера",
+          "hostCount_many": "{{count}} серверов",
+          "hostCount_other": "{{count}} сервера",
           "selectMatching": "Выбрать все подходящие: {{count}}",
           "testSelected": "Проверить",
           "clearFilter": "Сбросить фильтр",
@@ -22362,7 +22403,6 @@
         "exitPlanMode": "Выйти из режима планирования",
         "moreControls": "Другие элементы управления чатом",
         "permissionAppliesNextMessage": "{{saved}} применяется со следующего сообщения; сейчас используется: {{active}}",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Модель и усилие",
         "modelsLoading": "Загрузка моделей…",
         "signInForModels": "Войдите, чтобы увидеть доступные вам модели.",
@@ -23779,10 +23819,6 @@
         "elsewhereSpoken_few": "В других чатах выполняется {{count}} исполнителя",
         "elsewhereSpoken_many": "В других чатах выполняется {{count}} исполнителей",
         "elsewhereSpoken_other": "В других чатах выполняется {{count}} исполнителя",
-        "moreChats_one": "Ещё {{count}} чат",
-        "moreChats_few": "Ещё {{count}} чата",
-        "moreChats_many": "Ещё {{count}} чатов",
-        "moreChats_other": "Ещё {{count}} чата",
         "otherChats": "Другие чаты",
         "untitledChat": "Чат без названия"
       },
@@ -26598,10 +26634,6 @@
         "bodyFreshCount_many": "{{count}} из них начнут новые разговоры, поскольку Orca не знает, в каких разговорах они были.",
         "body_few": "{{count}} сессии Antigravity всё ещё работают с прежней учётной записью ({{previous}}). После перезапуска каждый разговор продолжится с выбранной учётной записью ({{next}}). Занятые сессии прерывают текущую работу и перезапускаются сразу.",
         "body_many": "{{count}} сессий Antigravity всё ещё работают с прежней учётной записью ({{previous}}). После перезапуска каждый разговор продолжится с выбранной учётной записью ({{next}}). Занятые сессии прерывают текущую работу и перезапускаются сразу."
-      },
-      "usageMeter": {
-        "title": "Показывать использование Antigravity",
-        "description": "Официально не поддерживается Antigravity. Включайте на свое усмотрение."
       }
     },
     "claude": {
@@ -27416,13 +27448,15 @@
     "killFailed": "Не удалось завершить терминал. Сессии из последнего наблюдения сохранены в списке.",
     "owner": {
       "orca": "Orca",
+      "browser": "Браузер",
       "agents": "Агенты",
       "otherTerminals": "Другие терминалы",
-      "privateBytes": "Выделено Orca, агентами и терминалами"
+      "privateBytes": "Выделено Orca, браузером, агентами и терминалами"
     },
     "chatRow": {
       "tooltip": "Чат {{agent}}, включая запущенные в нём процессы"
     },
+    "browserProcesses": "Вкладки браузера",
     "sharedAgentProcesses": "Общие процессы агентов"
   },
   "browserExtensions": {
@@ -28242,7 +28276,8 @@
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
       "newWorkspaceDidNotStart": "Новое рабочее пространство и его агент не запустились за {{seconds}} с.",
       "chatDidNotTakeRun": "Чат агента не принял этот запуск за {{seconds}} с.",
-      "terminalDidNotStart": "Терминал агента не запустился за {{seconds}} с."
+      "terminalDidNotStart": "Терминал агента не запустился за {{seconds}} с.",
+      "runCancelled": "Отменено до того, как Orca увидела завершение."
     },
     "extraAgentArgs": {
       "errors": {
@@ -29929,6 +29964,7 @@
       },
       "thisComputer": "этот компьютер",
       "pageUnrouted": "Не удаётся связаться с {{host}}, чтобы открыть эту страницу в его браузере. Подключитесь к {{host}} заново и повторите попытку.",
+      "createBotToConnect": "Создайте бота на {{host}}, чтобы подключить это.",
       "botWorkspaceUnavailable": "Рабочее пространство этого агента сейчас недоступно здесь, поэтому страницу нельзя открыть в нём.",
       "signIn": {
         "waitingFirst": "Войдите в учётную запись Orca, которую должен использовать {{host}}, в браузере Orca для {{host}}. Убедитесь, что на странице показан код {{code}}.",
@@ -32052,7 +32088,7 @@
       "failed": "Не удалось удалить чат",
       "undone": "Это действие нельзя отменить.",
       "title": "Удалить этот чат?",
-      "descriptionHost": "Он будет безвозвратно удалён с {{host}}. Это действие нельзя отменить.",
+      "descriptionHost": "Этот чат будет удалён с {{host}}. Это действие нельзя отменить.",
       "action": "Удалить",
       "groupRoom": "Чат групповой комнаты нельзя удалить",
       "workerOwed": "Оркестрация всё ещё ожидает этот чат",
@@ -32089,25 +32125,5 @@
     "itemNeedsYou": "Ждёт вас",
     "accessContextExpires": "Запрос доступа · {{source}} · Истекает через {{left}}",
     "toDo": "К действию"
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Использование Antigravity включено",
-        "enabledDescription": "Вы можете отключить это в любой момент в меню использования.",
-        "disabledTitle": "Использование Antigravity отключено",
-        "disabledDescription": "Antigravity в Orca продолжает работать как обычно."
-      },
-      "disclaimer": {
-        "title": "Показывать использование Antigravity на этом устройстве?",
-        "body": "Проверка использования Antigravity из сторонних приложений официально не поддерживается, поэтому по умолчанию она отключена. Включение сохраняет этот выбор на этом устройстве и проверяет аккаунт agy, в который выполнен вход здесь; удаленные хосты сохраняют собственные настройки.",
-        "reassure": "Antigravity в Orca продолжает работать как обычно и без этого.",
-        "cancel": "Отмена",
-        "confirm": "Включить"
-      },
-      "submenuNote": "Официально не поддерживается. Включено на ваше усмотрение.",
-      "turnOff": "Отключить использование",
-      "turnOnAction": "Включить…"
-    }
   }
 }

@@ -109,6 +109,22 @@ export function releaseCursorLoginAcrossSpawn(sessionId: string): void {
   wakeSpawnWaiters()
 }
 
+/** Keeps a keychain write off this chat until its child process exists. */
+export async function withCursorLoginHeldAcrossSpawn<T>(
+  agent: string,
+  sessionId: string,
+  run: () => Promise<T>
+): Promise<T> {
+  if (agent === 'cursor') {
+    holdCursorLoginAcrossSpawn(sessionId)
+  }
+  try {
+    return await run()
+  } finally {
+    releaseCursorLoginAcrossSpawn(sessionId)
+  }
+}
+
 /** Pool writes wait here while any Cursor child is between its last prepare and spawn. */
 export async function cursorLoginSpawnGate(): Promise<void> {
   while (holds.size > 0) {

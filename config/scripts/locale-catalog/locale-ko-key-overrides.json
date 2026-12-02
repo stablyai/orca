@@ -3851,8 +3851,17 @@
   "auto.components.tab.bar.SortableTabContextMenu.8d16f9cd30": {
     "ko": "다른 탭 닫기"
   },
+  "auto.components.tab.bar.TabBarQuickCommandsButton.77ac113df0": {
+    "ko": "{{value0}} 시작: {{value1}}"
+  },
+  "auto.components.tab.bar.TabBarQuickCommandsButton.7b1c9d6ae1": {
+    "ko": "실행"
+  },
   "auto.components.tab.bar.TabBarQuickCommandsButton.b4e7f9a2c1": {
     "ko": "일치하는 명령 없음"
+  },
+  "auto.components.tab.bar.TabBarQuickCommandsButton.b82e237a4b": {
+    "ko": "빠른 명령 더 보기"
   },
   "auto.components.tab.bar.TabBarQuickCommandsButton.f3a8c2d1e7": {
     "ko": "빠른 명령 검색..."
