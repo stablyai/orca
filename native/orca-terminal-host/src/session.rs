@@ -302,41 +302,67 @@ impl PtySession {
 
         let wsl_distro = resolve_wsl_distro(req);
         let (shell, shell_args, shell_fell_back) = resolve_shell(req, wsl_distro.as_deref());
-        let mut cmd = CommandBuilder::new(&shell);
-        for arg in &shell_args {
-            cmd.arg(arg);
-        }
-        if wsl_distro.is_none() {
-            if let Some(ref cwd) = req.cwd {
-                if !cwd.is_empty() {
-                    cmd.cwd(cwd);
+        let build_command = |shell: &str, shell_args: &[String]| {
+            let mut cmd = CommandBuilder::new(shell);
+            for arg in shell_args {
+                cmd.arg(arg);
+            }
+            if wsl_distro.is_none() {
+                if let Some(ref cwd) = req.cwd {
+                    if !cwd.is_empty() {
+                        cmd.cwd(cwd);
+                    }
                 }
             }
-        }
-        if let Some(ref to_delete) = req.env_to_delete {
-            for key in to_delete {
-                cmd.env_remove(key);
-            }
-        }
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
-        let mut pane_key = None;
-        if let Some(ref extra_env) = req.env {
-            for (k, v) in extra_env {
-                if k == "ORCA_PANE_KEY" {
-                    pane_key = Some(v.clone());
+            if let Some(ref to_delete) = req.env_to_delete {
+                for key in to_delete {
+                    cmd.env_remove(key);
                 }
-                cmd.env(k, v);
             }
-        }
-        if shell_fell_back {
-            cmd.env("SHELL", &shell);
-        }
+            cmd.env("TERM", "xterm-256color");
+            cmd.env("COLORTERM", "truecolor");
+            if let Some(ref extra_env) = req.env {
+                for (k, v) in extra_env {
+                    cmd.env(k, v);
+                }
+            }
+            if shell_fell_back {
+                cmd.env("SHELL", shell);
+            }
+            cmd
+        };
+        let pane_key = req
+            .env
+            .as_ref()
+            .and_then(|env| env.get("ORCA_PANE_KEY").cloned());
 
-        let mut child = pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|err| format!("spawn PTY command failed: {err}"))?;
+        #[allow(unused_mut)]
+        let mut spawned = pair.slave.spawn_command(build_command(&shell, &shell_args));
+        // Mirrors the Node daemon's pwsh -> powershell -> cmd chain for shells that can't start.
+        #[cfg(windows)]
+        if let Err(ref primary_error) = spawned {
+            for fallback in windows_shell_spawn_fallbacks(&shell) {
+                let (fallback_shell, fallback_args) = resolve_windows_shell_command_args(
+                    fallback,
+                    req.command.as_deref(),
+                    None,
+                    None,
+                    req.cwd.as_deref(),
+                    None,
+                );
+                if let Ok(child) = pair
+                    .slave
+                    .spawn_command(build_command(&fallback_shell, &fallback_args))
+                {
+                    eprintln!(
+                        "[orca-terminal-host] shell \"{shell}\" failed to start ({primary_error}), fell back to \"{fallback_shell}\""
+                    );
+                    spawned = Ok(child);
+                    break;
+                }
+            }
+        }
+        let mut child = spawned.map_err(|err| format!("spawn PTY command failed: {err}"))?;
         let pid = child.process_id();
         let killer = child.clone_killer();
         let mut reader = match pair.master.try_clone_reader() {
@@ -1586,6 +1612,20 @@ fn resolve_wsl_distro(req: &CreateOrAttachPayload) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(windows)]
+fn windows_shell_spawn_fallbacks(shell: &str) -> &'static [&'static str] {
+    let base = shell
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(shell)
+        .to_ascii_lowercase();
+    match base.as_str() {
+        "pwsh.exe" | "pwsh" => &["powershell.exe", "cmd.exe"],
+        "powershell.exe" | "powershell" => &["cmd.exe"],
+        _ => &[],
+    }
 }
 
 #[cfg_attr(unix, allow(dead_code))]
