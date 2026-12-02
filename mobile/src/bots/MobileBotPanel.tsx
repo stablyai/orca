@@ -21,7 +21,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { MobileBotActivityTab } from './MobileBotActivityTab'
+import { MobileBotChatsTab } from './MobileBotActivityTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import type { BotSettingsTarget } from './MobileBotSettingsRoot'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
@@ -80,8 +80,8 @@ export function MobileBotPanel(props: {
   accessRequests: BotAccessRequests | null
   onStartSuggestion: ((ask: string) => void) | null
   treeActions: BotChatTreeActions
-  /** Opens an item's chat; the panel closes first. */
-  onOpenItemChat: (item: BotItem) => void
+  /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
+  onOpenItemChat: (item: BotItem, chatId?: string) => void
   /** Opens a file an item links; a path outside the bot's folder is refused with a toast. */
   onOpenFile: (path: string, showToast: (message: string) => void) => void
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
@@ -263,26 +263,20 @@ export function MobileBotPanel(props: {
     )
   } else if (tab === 'chats') {
     body = (
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <MobileBotActivityTab
-          bot={bot}
-          hostKey={props.hostKey}
-          activity={props.routeBot.activity}
-          tree={tree}
-          treeActions={deleteChat ? { ...props.treeActions, deleteChat } : props.treeActions}
-          upNextActions={upNext}
-          loading={props.routeBot.activityLoading}
-          error={props.routeBot.activityError ?? null}
-          onRetry={props.routeBot.refresh}
-          online={props.online}
-          hostName={props.hostName}
-          withoutUpNext
-        />
-      </ScrollView>
+      <MobileBotChatsTab
+        bot={bot}
+        hostKey={props.hostKey}
+        activity={props.routeBot.activity}
+        tree={tree}
+        treeActions={deleteChat ? { ...props.treeActions, deleteChat } : props.treeActions}
+        upNextActions={upNext}
+        loading={props.routeBot.activityLoading}
+        error={props.routeBot.activityError ?? null}
+        onRetry={props.routeBot.refresh}
+        online={props.online}
+        hostName={props.hostName}
+        withoutUpNext
+      />
     )
   } else {
     body = (

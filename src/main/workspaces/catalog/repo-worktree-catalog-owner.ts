@@ -1,16 +1,20 @@
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
-import type {
-  WorktreeCatalogOutcome,
-  WorktreeCatalogObservation,
-  WorktreeCatalogFlightPlan,
-  WorktreeCatalogRequirement,
-  WorktreeCatalogRead,
-  WorktreeAdminProbeResult
+import {
+  onWorktreeCatalogHeadsPatched,
+  patchMatchingCatalogEntries,
+  type WorktreeCatalogOutcome,
+  type WorktreeCatalogObservation,
+  type WorktreeCatalogFlightPlan,
+  type WorktreeCatalogRequirement,
+  type WorktreeCatalogRead,
+  type WorktreeAdminProbeResult
 } from './repo-worktree-catalog-observation'
+export { onWorktreeCatalogHeadsPatched }
 import {
   getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
@@ -305,6 +309,17 @@ export function invalidateWorktreeCatalogForRepo(repoId: string): void {
       entry.revision += 1
     }
   }
+}
+
+export function patchWorktreeCatalogHeads(
+  repoId: string,
+  changed: readonly WorktreeHeadIdentity[],
+  fresh: readonly WorktreeHeadIdentity[] = []
+): boolean {
+  const heads = { changed, fresh }
+  return patchMatchingCatalogEntries(entries.values(), repoId, heads, isLive, isCurrent, (e, p) =>
+    entryByObservation.set(p, e)
+  )
 }
 
 /** Git-layer mutations know only the path; every namespace listing it is stale. */

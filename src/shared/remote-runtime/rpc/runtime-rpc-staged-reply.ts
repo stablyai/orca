@@ -8,6 +8,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY = 'rpc.staged-reply.v1' as const
 
 export const RUNTIME_RPC_REPLY_STAGED_CODE = 'reply_staged'
+export const RUNTIME_RPC_REPLY_TOO_LARGE_CODE = 'reply_too_large'
 export const RUNTIME_RPC_READ_STAGED_REPLY_METHOD = 'rpc.readStagedReply'
 
 // Same per-result cap as a This-device page's staged automation result.
@@ -21,7 +22,12 @@ export const RUNTIME_RPC_STAGED_REPLY_PART_CHARS = 1024 * 1024
 export const RuntimeRpcStagedReplyHandleSchema = lazyZodSchema(() =>
   z.object({
     replyId: z.string().min(1),
-    length: z.number().int().positive().max(RUNTIME_RPC_MAX_STAGED_REPLY_BYTES)
+    length: z.number().int().positive().max(RUNTIME_RPC_MAX_STAGED_REPLY_BYTES),
+    // Surrogate-safe part offsets allow new clients to fetch non-final parts in parallel; older clients ignore it.
+    partOffsets: z
+      .array(z.number().int().nonnegative().max(RUNTIME_RPC_MAX_STAGED_REPLY_BYTES))
+      .max(Math.ceil(RUNTIME_RPC_MAX_STAGED_REPLY_BYTES / RUNTIME_RPC_STAGED_REPLY_PART_CHARS) + 2)
+      .optional()
   })
 )
 export type RuntimeRpcStagedReplyHandle = z.infer<typeof RuntimeRpcStagedReplyHandleSchema>

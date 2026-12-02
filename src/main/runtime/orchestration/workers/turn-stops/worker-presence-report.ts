@@ -25,6 +25,7 @@ import {
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
+import { startOutcomeReportIdFor } from './start-outcome-report'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
@@ -56,6 +57,8 @@ export type WorkerObservation =
       legacyStopKey: string
       /** The whole id, for a report those builds did not key by a stop. */
       legacyReportId?: string
+      /** A rest the coordinator already knows of: recorded with nothing to report. */
+      unreported?: true
     }
   | {
       presence: 'gone'
@@ -128,7 +131,7 @@ export function observeWorker(
     nextWorkerPresence(current, {
       presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
       fence: observation.fence,
-      report: storedReport(rest, observation)
+      report: observation.unreported ? null : storedReport(rest, observation)
     }),
     deps
   )
@@ -298,7 +301,8 @@ function reconcileWorkerReport(
         ? stopReportId(dispatchId, `background:${rest.backgroundWait.since}`)
         : isFailedLeadTurnFence(row.fence)
           ? stopReportId(dispatchId, row.fence)
-          : presenceReportId(dispatchId, row.generation)
+          : (startOutcomeReportIdFor(db, target, rest) ??
+            presenceReportId(dispatchId, row.generation))
   const sent = sendWorkerReport(db, target, rest, id, deps, () =>
     writeWorkerPresence(db, dispatchId, decided(finishedMail))
   )

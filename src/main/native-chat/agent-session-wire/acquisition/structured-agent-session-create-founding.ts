@@ -107,6 +107,7 @@ export async function foundConversation(
     sessionId,
     params,
     models: prior ? undefined : options.catalogModels,
+    userConversationName: options.userConversationName,
     callerKey,
     fingerprint: params.envelope.payloadFingerprint,
     now: context.now(),

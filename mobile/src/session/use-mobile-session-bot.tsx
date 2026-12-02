@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   BOTS_ITEMS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
@@ -63,6 +64,8 @@ export function useMobileSessionBot(
   // The bot panel opens behind an Items button, on a host that serves items to phones.
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY) && routeBot !== null
   const t = useMobileTranslation()
+  // A bot chat refused by a computer too old for it names that computer.
+  const hostUpdateLine = useHostUpdateToast().message
   const [botPanel, setBotPanel] = useState<BotPanelOpen | null>(null)
   const refreshRouteBot = routeBot?.refresh
   const openBotPanel = useCallback(
@@ -149,7 +152,7 @@ export function useMobileSessionBot(
       // A refused chat says why in chat's words; other host errors are codes, not sentences for the owner.
       const refusal = readAgentSessionErrorRefusal(error)
       if (refusal) {
-        showToast(mobileAgentSessionRefusalText(refusal, t), 2400)
+        showToast(mobileAgentSessionRefusalText(refusal, t, hostUpdateLine), 2400)
       } else {
         showToast(t('bots.chatStartFailed', 'Couldn’t start the chat'), 1800)
       }
