@@ -167,7 +167,7 @@ export function orcadTemplatePackagedRipgrep(
   if (
     reference !== true ||
     (schemaVersion === 4 && target.startsWith('darwin-')) ||
-    (schemaVersion !== 4 && schemaVersion !== 5)
+    (schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6)
   ) {
     throw new Error(`Invalid packaged ripgrep reference for ${target}`)
   }
