@@ -44,7 +44,15 @@ async function canonicalPath(path: string): Promise<string | null> {
 export async function resolveNextAccount(
   { record, cut, launchEnv, transcriptPath }: AccountRecoveryRead,
   deps: {
-    settings: () => GlobalSettings
+    settings: () => Partial<
+      Pick<
+        GlobalSettings,
+        | 'claudeManagedAccounts'
+        | 'codexManagedAccounts'
+        | 'providerAccountOrder'
+        | 'managedAccountDisplayNames'
+      >
+    >
     rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
     now: number
   }
@@ -56,7 +64,7 @@ export async function resolveNextAccount(
   const settings = deps.settings()
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const roster =
-    provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts
+    (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   if (!roster.length) {
     return { kind: 'none' }
   }

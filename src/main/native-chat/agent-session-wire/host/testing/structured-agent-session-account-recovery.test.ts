@@ -80,11 +80,9 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
           JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
         )
       }
-      if (id === 'current' || id === 'blocked') {
-        await mkdir(join(account, 'projects', 'fixture'), { recursive: true })
-      } else {
-        await symlink(projects, join(account, 'projects'), 'junction')
-      }
+      await (id === 'current' || id === 'blocked'
+        ? mkdir(join(account, 'projects', 'fixture'), { recursive: true })
+        : symlink(projects, join(account, 'projects'), 'junction'))
     }
     await writeFile(join(projects, 'fixture', `${THREAD}.jsonl`), '{}\n')
     installClaudeProfileRouter(router)
@@ -92,6 +90,7 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
     readings.set('room', reading('room', 40, NOW + 3 * HOUR))
     rig = await createQueuedMessageTestRig({
       agent: 'claude',
+      readOptions: async () => ({ models: [], current: {} }),
       attach: { accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home } },
       usageLimitAutoContinue: {
         isEnabled: () => false,
