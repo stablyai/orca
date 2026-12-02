@@ -185,6 +185,24 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
       )
     ).toEqual({ kind: 'pending', quietForeground: 'closed' })
 
+    // Another agent quoting the splash in its transcript must still settle.
+    expect(
+      evaluateTuiIdle(
+        ptyTuiIdleEvidence(
+          makeSource({
+            getPaneAgent: () => 'codex',
+            getFirstPartyAgentStatus: () => ({
+              state: 'done',
+              updatedAt: FIXED_NOW,
+              programAtRest: true
+            })
+          }),
+          makePty({ lastOscTitle: 'codex', launchAgent: 'codex' }),
+          () => tail
+        )
+      ).kind
+    ).toBe('ready-strong')
+
     // 3. OSC 7501 blocked:auth past persistence window still holds while Signing in... is visible (even when agent === null).
     expect(
       evaluateTuiIdle(

@@ -285,6 +285,10 @@ export function ptyTuiIdleEvidence(
       : undefined,
     readProgramSignInWaitScreen: () => isProgramSignInWaitScreen(waitText()),
     readProgramSigningIn: () => {
+      // Why scoped: another agent's transcript, or a shell left after agy quit, can quote the splash.
+      if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
+        return false
+      }
       const screen = readScreen()
       return screen !== null
         ? isAntigravitySigningInScreen(screen)
