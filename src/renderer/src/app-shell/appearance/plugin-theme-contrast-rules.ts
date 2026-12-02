@@ -158,6 +158,7 @@ export const BORDERS = [
   '--input',
   '--sidebar-border',
   '--worktree-sidebar-border',
+  '--worktree-sidebar-section-divider',
   '--worktree-sidebar-active-border',
   '--split-divider',
   '--split-divider-hover'

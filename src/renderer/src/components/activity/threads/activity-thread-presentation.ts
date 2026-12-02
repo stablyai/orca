@@ -1,4 +1,7 @@
-import type { AgentListStatus as ActivityThreadStatusId } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import {
+  agentListStatusNeedsYou,
+  type AgentListStatus as ActivityThreadStatusId
+} from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { showsAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
@@ -205,10 +208,7 @@ export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = tr
 }
 
 /** The state's own label, independent of any one thread's approval kind (group headers). */
-export function activityStatusLabel(
-  statusId: ReturnType<typeof activityThreadStatusId>,
-  t: Translate = translate
-): string {
+export function activityStatusLabel(statusId: ActivityThreadStatusId, t: Translate): string {
   // Literal translation keys/fallbacks register catalog references and avoid bundling every state string at boot.
   switch (statusId) {
     case 'working':
@@ -279,7 +279,7 @@ export function activityThreadRowCopy(
   const liveState = threadCurrentState(thread)
   const toolPreviewState = liveState === 'monitoring' ? null : liveState
   const state = activityThreadStatusId(thread)
-  const needsAttention = state === 'waiting' || state === 'blocked' || state === 'permission'
+  const needsAttention = agentListStatusNeedsYou(state)
   if (
     state !== 'unverifiable' &&
     renderedPreview &&

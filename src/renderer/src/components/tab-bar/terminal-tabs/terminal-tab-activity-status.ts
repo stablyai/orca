@@ -65,8 +65,12 @@ export function getTerminalTabActivityFlags(
   }
 
   const flagsByTabId = new Map<string, TerminalTabActivityFlags>()
+  if (!agentStatusByPaneKey) {
+    flagsCache = { agentStatusByPaneKey, agentStatusEpoch, flagsByTabId }
+    return flagsByTabId
+  }
   const now = Date.now()
-  for (const [paneKey, entry] of Array.from(agentStatusByPaneKey?.entries() ?? [])) {
+  for (const [paneKey, entry] of agentStatusByPaneKey.entries()) {
     const identity = parseAgentStatusPaneKey(entry.paneKey || paneKey)
     if (!identity) {
       continue

@@ -270,10 +270,22 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
         this.syncLegacySharedSystemDefaultAuthForRetainedPanes()
       }
       // Pin the native home so nested Orca cannot inherit a managed-home OAuth conflict (#5370).
-      return { kind: 'ready', codexHomePath: getSystemCodexHomePath() }
+      return {
+        kind: 'ready',
+        codexHomePath: getSystemCodexHomePath(),
+        readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+      }
     }
     this.syncMirrorForReadOnlyAppServer()
-    return { kind: 'ready', codexHomePath: this.getRuntimeHomePath() }
+    const codexHomePath = this.getRuntimeHomePath()
+    // With no host account selected, the sync just gave the mirror System default's login.
+    return normalizeCodexRuntimeSelection(this.store.getSettings()).host === null
+      ? {
+          kind: 'ready',
+          codexHomePath,
+          readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+        }
+      : { kind: 'ready', codexHomePath }
   }
 
   /** Sync shared-mirror credentials for catalog probes; per-account homes already own their auth. */

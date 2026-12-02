@@ -19,10 +19,20 @@ const run = (id: string, command: string): NativeChatMessage => ({
   timestamp: (clock += 1),
   blocks: [{ type: 'tool-call', name: 'Bash', input: { command }, callId: id, state: 'completed' }]
 })
+const image = (id: string, path: string): NativeChatMessage => ({
+  id,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: (clock += 1),
+  blocks: [{ type: 'image-ref', path }]
+})
 
 // One turn's agent rows, as a group room's member turn reads them.
-function undrawn(rows: NativeChatMessage[], working: boolean): number[] {
-  const turnKeys = rows.map(() => 'turn')
+function undrawn(
+  rows: NativeChatMessage[],
+  working: boolean,
+  turnKeys: string[] = rows.map(() => 'turn')
+): number[] {
   return [
     ...nativeChatUndrawnQuietAnswers(rows, turnKeys, {
       automationTurns: nativeChatAutomationTurnKeys(rows, turnKeys),
@@ -50,4 +60,20 @@ it('leaves out every marker while the turn works', () => {
 
 it('draws answers that say something before the marker', () => {
   expect(undrawn([say('done', 'Done. NO_REPLY')], false)).toEqual([])
+})
+
+it('reads no "Nothing to report" in a settled turn that drew an image', () => {
+  const shot = image('shot', '/tmp/a.png')
+  expect(undrawn([say('wait', 'NO_REPLY'), shot], false)).toEqual([0])
+  expect(undrawn([shot, say('done', 'NO_REPLY')], false)).toEqual([1])
+  const together: NativeChatMessage = {
+    ...shot,
+    blocks: [...shot.blocks, { type: 'text', text: 'NO_REPLY' }]
+  }
+  expect([...nativeChatActingTurnKeys([together], ['turn'])]).toEqual(['turn'])
+})
+
+it("keeps a turn's marker when only a later turn draws an image", () => {
+  const rows = [say('wait', 'NO_REPLY'), say('later', 'NO_REPLY'), image('shot', '/tmp/a.png')]
+  expect(undrawn(rows, false, ['first', 'second', 'second'])).toEqual([1])
 })

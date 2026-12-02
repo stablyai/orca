@@ -1,4 +1,5 @@
-import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
+import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
+import { visibleWithOverflow } from '../../../src/shared/list-overflow'
 import type { DrawnBotEntry } from './host-bot-entries'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
@@ -11,26 +12,21 @@ export type HostBotsCap = {
   hidden: number
 }
 
-/** The first bots, plus any that need you or hold the open row, then "Show {n} more"; null when all fit. */
+/** The first bots, plus any that need you, are working or hold the open row, then "Show {n} more"; null when all fit. */
 export function capHostBotEntries(
   entries: readonly { entry: DrawnBotEntry; items: WorkspaceListItem[] }[],
   now: number
 ): HostBotsCap | null {
-  if (entries.length <= HOST_BOTS_SHOWN) {
-    return null
-  }
-  const kept = entries.filter(
-    ({ entry, items }, index) =>
-      index < HOST_BOTS_SHOWN ||
+  const { visible: kept, hiddenCount: hidden } = visibleWithOverflow(
+    entries,
+    HOST_BOTS_SHOWN,
+    ({ entry, items }) =>
       entry.activity.needsYou ||
       (entry.preview !== undefined &&
         mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
-      // A group's needs-you dot comes from its members' sessions, which its home row's status misses.
-      items.some(
-        (item) => item.row.isActive === true || item.view.botGroupFacts?.dot === 'permission'
-      )
+      entry.live ||
+      items.some((item) => item.row.isActive === true)
   )
-  const hidden = entries.length - kept.length
   if (hidden === 0) {
     return null
   }
@@ -46,4 +42,16 @@ export function capHostBotEntries(
     ],
     hidden
   }
+}
+
+/** The Bots sections a list draws: capped on a phone until "Show more", whole in a sidebar or wide layout. */
+export function drawnHostBotSections(
+  bots: { sections: Section[]; capped?: HostBotsCap },
+  capBots: boolean,
+  shownAll: boolean
+): Section[] {
+  const { capped } = bots
+  return capped && capBots && !shownAll
+    ? bots.sections.map((section) => ({ ...section, data: capped.data }))
+    : bots.sections
 }

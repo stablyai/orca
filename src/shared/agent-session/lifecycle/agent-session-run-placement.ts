@@ -25,12 +25,22 @@ export type AgentSessionRunPlacement =
       daemon: AgentSessionRunDaemon
       /** The run's agent process, kept here because owner release clears the lease's copy. */
       agent: AgentSessionProcessIdentity
+      /** A pooled run's own commands on its shared agent (its lease id), so a later app cleans them. */
+      workload?: string
     }
 
 /** What a launch knows before the process commit adds the fence and the agent's identity. */
 export type AgentSessionRunPlacementLaunch =
   | { kind: 'direct' }
-  | { kind: 'relayed'; relayId: string; daemon: AgentSessionRunDaemon }
+  | {
+      kind: 'relayed'
+      relayId: string
+      daemon: AgentSessionRunDaemon
+      workload?: string
+      /** A shared agent's start time: its chat's owner identity has none (recovery never signals
+       *  a server other chats share), but its run's exit proof needs one. */
+      agentStartTimeMs?: number
+    }
 
 const positiveInt = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
@@ -80,7 +90,23 @@ export function agentSessionRunPlacement(record: {
         kind: 'relayed',
         relayId: placement.relayId,
         daemon: placement.daemon,
-        agent: placement.agent
+        agent: placement.agent,
+        ...(shortString(placement.workload) ? { workload: placement.workload } : {})
       }
     : null
+}
+
+/**
+ * A pooled run whose close proved its part ended (its turns and commands under `workload`): read
+ * as a run that ended with its app from here, so a later open never reattaches it to the shared
+ * agent other chats keep alive. Any other placement is left as it is.
+ */
+export function withEndedPooledRunPart<R extends { lastRunPlacement?: unknown }>(
+  record: R,
+  workload: string
+): R {
+  const placement = agentSessionRunPlacement(record)
+  return placement?.kind === 'relayed' && placement.workload === workload
+    ? { ...record, lastRunPlacement: { kind: 'direct', fence: placement.fence } }
+    : record
 }
