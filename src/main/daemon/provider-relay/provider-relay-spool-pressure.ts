@@ -14,6 +14,8 @@ export type ProviderRelaySpoolOptions = {
   onFileLost?: () => void
   /** Unacked output reached half the memory cap: a client acking in batches should ack now. */
   onAckWanted?: (throughSeq: number) => void
+  /** Upper bound for half-cap ack prompts (delivered seq for flow attachments, else latest seq). */
+  ackTargetSeq?: () => number
   /** A release left nothing held, which can happen without an ack (a kept span let go at the cap). */
   onDrained?: () => void
   memoryCapBytes?: number
@@ -30,6 +32,8 @@ export type SpoolPressureInput = {
   file: Pick<SpoolFile, 'index' | 'pendingBytes'>
   fileCap: number
   nextSeq: number
+  acked: number
+  ackTargetSeq: number
 }
 
 export type SpoolPressureResult = {
@@ -96,12 +100,17 @@ export class SpoolPressureTracker {
       ackWanted = input.mode === 'attached' && held >= cap / 2
     }
     let ackWantedSeq: number | null = null
+    const target = Math.min(input.nextSeq - 1, input.ackTargetSeq)
     if (!ackWanted) {
       this.ackAsked = false
-    } else if (!this.ackAsked && input.nextSeq - 1 > this.ackAskedSeq) {
+    } else if (
+      !this.ackAsked &&
+      target > this.ackAskedSeq &&
+      (!input.flowControlled || target > input.acked)
+    ) {
       this.ackAsked = true
-      this.ackAskedSeq = input.nextSeq - 1
-      ackWantedSeq = this.ackAskedSeq
+      this.ackAskedSeq = target
+      ackWantedSeq = target
     }
     const pausedChanged = paused !== this.paused
     this.paused = paused
@@ -114,11 +123,18 @@ export class SpoolPressureTracker {
     clientAcked: number,
     acked: number
   ): boolean {
+    if (!keeping || input.mode !== 'attached' || clientAcked <= acked) {
+      return false
+    }
+    if (input.flowControlled) {
+      const before = input.memory.bytes
+      const after = before - input.memory.bytesThrough(clientAcked)
+      return (
+        this.holdsWatermark(this.memoryPaused, before, input.memoryCap) &&
+        !this.holdsWatermark(this.memoryPaused, after, input.memoryCap)
+      )
+    }
     return (
-      !input.flowControlled &&
-      keeping &&
-      input.mode === 'attached' &&
-      clientAcked > acked &&
       this.holdsPause(this.pressure(input, 0)) &&
       !this.holdsPause(this.pressure(input, clientAcked))
     )

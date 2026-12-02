@@ -215,7 +215,7 @@ describe('relay delivery window performance contracts', () => {
     // Exact 1:1 delivery with zero rescan duplication at 10N.
     expect(large.framesSent / small.framesSent).toBe(10)
 
-    // Verify waiting for credit registers zero polling timers.
+    // Verify waiting for credit registers zero polling timers even past the spool pause watermark.
     vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] })
     const { managed, stdout } = fakeManaged()
     const relay = new ProviderRelay({
@@ -227,14 +227,18 @@ describe('relay delivery window performance contracts', () => {
       onDetached: () => {}
     })
     try {
-      stdout.write(`${'t'.repeat(8 * 1024)}\n`)
-      await vi.waitFor(() => expect(relay.info().nextSeq).toBe(2))
+      const chunk = 't'.repeat(128 * 1024)
+      for (let i = 0; i < 10; i++) {
+        stdout.write(`${chunk}\n`)
+      }
+      await vi.waitFor(() => expect(relay.info().nextSeq).toBe(11))
       const cap = captureStream()
       await relay.attach('app', cap.stream, 0, {
         attachmentId: 'att-zero',
         initialCreditBytes: 0
       })
       await flushMicrotasks()
+      vi.advanceTimersByTime(10 * 60_000)
       expect(cap.frames.length).toBe(0)
       expect(vi.getTimerCount()).toBe(0)
     } finally {

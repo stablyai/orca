@@ -9,10 +9,8 @@ import {
   PROVIDER_RELAY_FLOW_CONTROL_PROTOCOL_VERSION,
   RELAY_FLOW_INITIAL_CREDIT_BYTES,
   RELAY_FLOW_MAX_IN_FLIGHT_BYTES,
-  RELAY_FLOW_RECORD_OVERHEAD_BYTES,
   type ProviderRelayAttachResult,
-  type ProviderRelayCreditResult,
-  type ProviderRelaySpawnResult
+  type ProviderRelayCreditResult
 } from '../../protocol/daemon-provider-relay-protocol'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { DaemonServer } from '../../server/daemon-server'
@@ -688,10 +686,138 @@ describe('relay delivery window and flow-controlled daemon protocol', () => {
     const legacyExit = legacyNdjson.events.find((e) => e.event === 'relayExit')
     expect('attachmentId' in (legacyExit?.payload ?? {})).toBe(false)
 
-    // Verify stale attachmentId on legacy attach is ignored and unused import type stays clean.
-    const spawnCheck: ProviderRelaySpawnResult | null = null
-    expect(spawnCheck).toBeNull()
+    // Verify stale attachmentId ack on legacy attach is ignored, while legacy ack advances ackedSeq.
+    relay.ack(2, undefined, { attachmentId: 'stale-flow-id' })
+    expect(relay.info().ackedSeq).toBe(0)
+    // A second legacy attach to an exited relay with unacked output still receives relayExit.
+    const legacySecond = createNdjsonCapture()
+    await relay.attach('old-app-2', legacySecond.stream, 0)
+    expect(legacySecond.events.some((e) => e.event === 'relayExit')).toBe(true)
+    relay.ack(2)
+    expect(relay.info().ackedSeq).toBe(2)
     expect(jsonProperty(legacyExit, 'event')).toBe('relayExit')
+  })
+
+  it('starts managed close immediately without waiting on disk, charges decoded UTF-8 bytes, handles keepFrom past 1 MiB, and re-checks answered approvals after credit waits', async () => {
+    // 1. Invalid UTF-8 bytes expand 3x to U+FFFD; decoded wire bytes must be charged in memory pump.
+    const invalidRun = fakeManaged()
+    const invalidRelay = new ProviderRelay({
+      relayId: 'r-utf8',
+      chatKey: 'chat-utf8',
+      managed: invalidRun.managed,
+      spoolPath: join(dir, 'r-utf8.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    cleanups.push(() => invalidRelay.dispose())
+    const utf8Cap = createNdjsonCapture()
+    await invalidRelay.attach('app-utf8', utf8Cap.stream, 0, {
+      attachmentId: 'att-utf8',
+      initialCreditBytes: RELAY_FLOW_INITIAL_CREDIT_BYTES
+    })
+    // Two lines of 100 KiB 0x80 expand to 300 KiB UTF-8 each: first admitted as oversize, second waits.
+    const badChunk = Buffer.concat([Buffer.alloc(100 * 1024, 0x80), Buffer.from('\n')])
+    invalidRun.stdout.write(badChunk)
+    invalidRun.stdout.write(badChunk)
+    await vi.waitFor(() => expect(reassembledLines(utf8Cap.events).length).toBe(1))
+    await tick()
+    await tick()
+    expect(reassembledLines(utf8Cap.events).length).toBe(1)
+
+    // 2. close('brief') starts managed close synchronously without waiting on spool detach I/O.
+    const closePromise = invalidRelay.close('brief')
+    expect(invalidRun.closed()).toBe(1)
+    await closePromise
+
+    // 3. Flow-controlled keepFrom past 1 MiB memoryCap cuts acknowledged prefix instead of deadlocking.
+    const keepRun = fakeManaged()
+    const keepRelay = new ProviderRelay({
+      relayId: 'r-keep',
+      chatKey: 'chat-keep',
+      managed: keepRun.managed,
+      spoolPath: join(dir, 'r-keep.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    cleanups.push(() => keepRelay.dispose())
+    const keepCap = createNdjsonCapture()
+    await keepRelay.attach('app-keep', keepCap.stream, 0, {
+      attachmentId: 'att-keep',
+      initialCreditBytes: RELAY_FLOW_INITIAL_CREDIT_BYTES
+    })
+    const bigLine = 'k'.repeat(128 * 1024)
+    let grantId = 1
+    for (let i = 1; i <= 12; i++) {
+      keepRun.stdout.write(`${i}:${bigLine}\n`)
+      await vi.waitFor(() => expect(reassembledLines(keepCap.events).length).toBe(i))
+      keepRelay.credit('app-keep', {
+        attachmentId: 'att-keep',
+        grantId: grantId++,
+        creditBytes: RELAY_FLOW_INITIAL_CREDIT_BYTES
+      })
+      keepRelay.ack(i, 1, { held: true, attachmentId: 'att-keep' })
+    }
+    expect(reassembledLines(keepCap.events).length).toBe(12)
+
+    // 4. File replay re-checks approval answer state after waiting for credit.
+    const approvalRun = fakeManaged()
+    const approvalRelay = new ProviderRelay({
+      relayId: 'r-approval',
+      chatKey: 'chat-approval',
+      managed: approvalRun.managed,
+      spoolPath: join(dir, 'r-approval.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    cleanups.push(() => approvalRelay.dispose())
+    const reqLine =
+      '{"id":7,"method":"item/commandExecution/requestApproval","params":{"itemId":"item-7"}}'
+    approvalRun.stdout.write(`${reqLine}\n`)
+    await vi.waitFor(() => expect(approvalRelay.info().nextSeq).toBe(2))
+    const approvalCap = createNdjsonCapture()
+    await approvalRelay.attach('app-appr', approvalCap.stream, 0, {
+      attachmentId: 'att-appr',
+      initialCreditBytes: relayRecordCreditBytes(reqLine)
+    })
+    await vi.waitFor(() => expect(approvalCap.events.length).toBe(1))
+    expect(approvalCap.events[0]?.event).toBe('relayPending')
+    // Answer the approval while file replay of seq 1 is paused waiting for credit.
+    approvalRelay.write('{"id":7,"result":{"decision":"accept"}}\n')
+    await vi.waitFor(() => expect(approvalRelay.info().pendingCount).toBe(0))
+    approvalRelay.credit('app-appr', {
+      attachmentId: 'att-appr',
+      grantId: 1,
+      creditBytes: RELAY_FLOW_INITIAL_CREDIT_BYTES
+    })
+    await vi.waitFor(() => expect(reassembledLines(approvalCap.events).length).toBe(1))
+    expect(reassembledLines(approvalCap.events)[0]?.line).toBe('')
+
+    // 5. A throwing socket.write during flow pump detaches cleanly instead of rejecting unhandled.
+    const errRun = fakeManaged()
+    const errRelay = new ProviderRelay({
+      relayId: 'r-err',
+      chatKey: 'chat-err',
+      managed: errRun.managed,
+      spoolPath: join(dir, 'r-err.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    cleanups.push(() => errRelay.dispose())
+    errRun.stdout.write('boom\n')
+    await vi.waitFor(() => expect(errRelay.info().nextSeq).toBe(2))
+    const throwingSocket = {
+      write: () => {
+        throw new Error('ERR_STREAM_WRITE_AFTER_END')
+      },
+      once: () => throwingSocket,
+      off: () => throwingSocket,
+      destroyed: false
+    }
+    await errRelay.attach('app-err', { socket: throwingSocket }, 0, {
+      attachmentId: 'att-err',
+      initialCreditBytes: RELAY_FLOW_INITIAL_CREDIT_BYTES
+    })
+    await vi.waitFor(() => expect(errRelay.attachedClientId).toBeNull())
   })
 
   it('waits on socket drain without losing pieces during flow-controlled delivery', async () => {
@@ -751,6 +877,5 @@ describe('relay delivery window and flow-controlled daemon protocol', () => {
     const parsed = chunks.map((c) => toDecodedRelayEvent(JSON.parse(c.trim())))
     expect(parsed.map((p) => p.payload.line)).toEqual(['first', 'second', 'third'])
     expect(parsed.every((p) => p.payload.attachmentId === 'att-drain')).toBe(true)
-    expect(RELAY_FLOW_RECORD_OVERHEAD_BYTES).toBe(64)
   })
 })

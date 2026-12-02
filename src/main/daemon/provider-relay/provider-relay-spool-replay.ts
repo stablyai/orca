@@ -23,9 +23,18 @@ type SpoolReplay = {
 /** 'stale' means the attach was superseded; 'failed' means the file could not be read through. */
 export type SpoolReplayOutcome = 'done' | 'stale' | 'failed'
 
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    'then' in value &&
+    typeof value.then === 'function'
+  )
+}
+
 /** Streams a detached spool in chunks, yielding to the client's drain and per-record flow credit. */
 export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayOutcome> {
-  const replayLine = async (line: string): Promise<boolean> => {
+  const replayLine = (line: string): boolean | Promise<boolean> => {
     // A superseded attach sends nothing more, not even rows already read.
     if (line.length === 0 || !replay.current()) {
       return replay.current()
@@ -34,7 +43,10 @@ export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayO
     if (!record || record.seq <= replay.after) {
       return true
     }
-    return (await replay.deliver(record)) !== false
+    const result = replay.deliver(record)
+    return isPromiseLike(result)
+      ? Promise.resolve(result).then((ok) => ok !== false)
+      : result !== false
   }
   // utf8 decoding keeps a character split across chunks whole.
   const stream = createReadStream(replay.path, {
@@ -65,14 +77,16 @@ export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayO
       }
       // The record that ends here is joined alone; it was written, so it fits in one string.
       const newline = chunk.indexOf('\n')
-      if (!(await replayLine(partial + parts.join('') + chunk.slice(0, newline)))) {
+      const first = replayLine(partial + parts.join('') + chunk.slice(0, newline))
+      if (isPromiseLike(first) ? !(await first) : !first) {
         return 'stale'
       }
       parts = []
       const lines = chunk.slice(newline + 1).split('\n')
       partial = lines.pop() ?? ''
       for (const line of lines) {
-        if (!(await replayLine(line))) {
+        const next = replayLine(line)
+        if (isPromiseLike(next) ? !(await next) : !next) {
           return 'stale'
         }
       }
@@ -119,13 +133,23 @@ export async function replaySpoolFileRecords(
   const sent: number[] = []
   const outcome = await replaySpoolFile({
     ...replay,
-    deliver: async (record) => {
+    deliver: (record) => {
       // Only rising seqs the index still lists are sent, so a duplicate or stray row can't stand in for a missing one.
       if (record.seq <= highest || !replay.index.has(record.seq)) {
         return true
       }
-      const ok = (await replay.deliver(record)) !== false
-      if (!ok) {
+      const res = replay.deliver(record)
+      if (isPromiseLike(res)) {
+        return Promise.resolve(res).then((ok) => {
+          if (ok === false) {
+            return false
+          }
+          highest = record.seq
+          sent.push(record.seq)
+          return true
+        })
+      }
+      if (res === false) {
         return false
       }
       highest = record.seq

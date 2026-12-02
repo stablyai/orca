@@ -334,7 +334,9 @@ export class ProviderRelaySpool {
       memoryCap: this.memoryCap,
       file: this.file,
       fileCap: this.fileCap,
-      nextSeq: this.nextSeqValue
+      nextSeq: this.nextSeqValue,
+      acked: this.acked,
+      ackTargetSeq: this.options.ackTargetSeq?.() ?? this.nextSeqValue - 1
     }
     if (this.pressureState.shouldCutKept(input, this.keeping, this.clientAcked, this.acked)) {
       this.truncatedThrough = this.clientAcked

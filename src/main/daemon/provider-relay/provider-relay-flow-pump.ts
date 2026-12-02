@@ -1,9 +1,8 @@
-import {
-  RELAY_FLOW_RECORD_OVERHEAD_BYTES,
-  type ProviderRelayAttachResult,
-  type ProviderRelayExit,
-  type ProviderRelayKeptLine,
-  type ProviderRelayRecord
+import type {
+  ProviderRelayAttachResult,
+  ProviderRelayExit,
+  ProviderRelayKeptLine,
+  ProviderRelayRecord
 } from '../protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayCut } from './provider-relay-cut'
 import type { ProviderRelayIdleStop } from './provider-relay-idle-stop'
@@ -122,6 +121,14 @@ export async function executeProviderRelayAttach(
           host.options.onSettled()
         }
       }
+    }).catch((error: unknown) => {
+      host.options.log?.('relay-flow-pump-failed', {
+        relayId: host.relayId,
+        error: error instanceof Error ? error.message : String(error)
+      })
+      if (host.getAttachment() === attachment) {
+        onClose()
+      }
     })
     return buildAttachResult(
       host,
@@ -178,81 +185,94 @@ export type FlowPumpContext = {
   onCaughtUp: (deliveredSeq: number) => void
 }
 
+async function deliverPreamble(
+  preamble: FlowPumpPreamble,
+  deliver: (event: ProviderRelayLineEvent, record: ProviderRelayRecord) => Promise<boolean>
+): Promise<boolean> {
+  const { initializeResult, kept, pending } = preamble
+  if (
+    initializeResult !== null &&
+    !(await deliver('relayInitialize', { seq: 0, line: initializeResult }))
+  ) {
+    return false
+  }
+  for (const record of kept) {
+    if (!(await deliver('relayKept', record))) {
+      return false
+    }
+  }
+  for (const record of pending) {
+    if (!(await deliver('relayPending', record))) {
+      return false
+    }
+  }
+  return true
+}
+
 /**
  * Single credit-paced delivery loop for a flow-controlled attachment: sends credited preamble,
- * replays the detached spool file without rescanning, then streams the memory tail and live
- * output in seq order. Exits cleanly whenever the attachment lease is invalidated.
+ * releases its snapshot before entering replay/live delivery, replays the detached spool file
+ * without rescanning, then streams the memory tail and live output in seq order.
  */
 export async function runProviderRelayFlowPump(ctx: FlowPumpContext): Promise<void> {
-  const { attachment, window, generation, fromSeq, preamble, spool } = ctx
+  const { attachment, window, generation, fromSeq, spool, isCurrent, transformData, onCaughtUp } =
+    ctx
 
   const deliverCredited = async (
     event: ProviderRelayLineEvent,
-    record: ProviderRelayRecord,
-    cost = relayRecordCreditBytes(record.line)
+    record: ProviderRelayRecord
   ): Promise<boolean> => {
+    const cost = relayRecordCreditBytes(record.line)
     if (!(await window.waitFor(cost))) {
       return false
     }
-    if (!ctx.isCurrent() || !window.consume(cost)) {
+    if (!isCurrent() || !window.consume(cost)) {
       return false
     }
     const sent = await attachment.sendPieces(event, record.seq, record.line)
     if (sent && event === 'relayData') {
       attachment.recordDelivered(record.seq)
     }
-    return sent && ctx.isCurrent()
+    return sent && isCurrent()
   }
 
-  if (
-    preamble.initializeResult !== null &&
-    !(await deliverCredited('relayInitialize', { seq: 0, line: preamble.initializeResult }))
-  ) {
+  const preambleOk = await deliverPreamble(ctx.preamble, deliverCredited)
+  // Clear preamble references so delivered snapshots are GC-eligible while the attachment stays live.
+  ctx.preamble.initializeResult = null
+  ctx.preamble.kept = []
+  ctx.preamble.pending = []
+  if (!preambleOk) {
     return
   }
-  for (const record of preamble.kept) {
-    if (!(await deliverCredited('relayKept', record))) {
-      return
+
+  const sendDataAfterWait = async (record: ProviderRelayRecord): Promise<boolean> => {
+    if (!isCurrent()) {
+      return false
     }
-  }
-  for (const record of preamble.pending) {
-    if (!(await deliverCredited('relayPending', record))) {
-      return
+    const transformed = transformData(record)
+    const actualCost = relayRecordCreditBytes(transformed.line)
+    if (!window.consume(actualCost)) {
+      return false
     }
+    const sent = await attachment.sendPieces('relayData', transformed.seq, transformed.line)
+    if (sent) {
+      attachment.recordDelivered(transformed.seq)
+    }
+    return sent && isCurrent()
   }
 
   await spool.runFlowDelivery(generation, fromSeq, {
-    isCurrent: ctx.isCurrent,
-    deliverFile: (record) => {
-      const transformed = ctx.transformData(record)
-      return deliverCredited(
-        'relayData',
-        transformed,
-        transformed === record
-          ? relayRecordCreditBytes(record.line)
-          : RELAY_FLOW_RECORD_OVERHEAD_BYTES
-      )
+    isCurrent,
+    deliverFile: async (record) => {
+      const initialCost = relayRecordCreditBytes(transformData(record).line)
+      if (!(await window.waitFor(initialCost))) {
+        return false
+      }
+      return sendDataAfterWait(record)
     },
-    costFor: (record) => {
-      const transformed = ctx.transformData(record)
-      return transformed === record ? record.bytes : RELAY_FLOW_RECORD_OVERHEAD_BYTES
-    },
+    costFor: (record) => relayRecordCreditBytes(transformData(record).line),
     waitForCredit: (cost) => window.waitFor(cost),
-    consumeAndSend: async (record) => {
-      if (!ctx.isCurrent()) {
-        return false
-      }
-      const transformed = ctx.transformData(record)
-      const actualCost = transformed === record ? record.bytes : RELAY_FLOW_RECORD_OVERHEAD_BYTES
-      if (!window.consume(actualCost)) {
-        return false
-      }
-      const sent = await attachment.sendPieces('relayData', transformed.seq, transformed.line)
-      if (sent) {
-        attachment.recordDelivered(transformed.seq)
-      }
-      return sent && ctx.isCurrent()
-    },
-    onCaughtUp: ctx.onCaughtUp
+    consumeAndSend: sendDataAfterWait,
+    onCaughtUp
   })
 }

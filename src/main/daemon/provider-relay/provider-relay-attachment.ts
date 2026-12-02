@@ -67,9 +67,18 @@ export class ProviderRelayAttachment {
     return this.window !== null
   }
 
+  private nudge: ReturnType<typeof setTimeout> | null = null
+  /** Set while a backed-up stream is awaited instead of a timer; asks again once it drains. */
+  private onDrain: (() => void) | null = null
+  /** Remembered while paused so flow-controlled delivery can arm nudging once a record lands. */
+  private pausedAskedSeq: (() => number | null) | null = null
+
   recordDelivered(seq: number): void {
     if (seq > this.deliveredSeq) {
       this.deliveredSeq = seq
+      if (this.pausedAskedSeq && !this.nudge && !this.onDrain && this.pausedAskedSeq() !== null) {
+        this.whilePaused(true, this.pausedAskedSeq)
+      }
     }
   }
 
@@ -83,10 +92,6 @@ export class ProviderRelayAttachment {
     }
     return this.window.grant(grantId, creditBytes)
   }
-
-  private nudge: ReturnType<typeof setTimeout> | null = null
-  /** Set while a backed-up stream is awaited instead of a timer; asks again once it drains. */
-  private onDrain: (() => void) | null = null
 
   release(): void {
     if (this.released) {
@@ -107,8 +112,13 @@ export class ProviderRelayAttachment {
     if (this.released || socket.destroyed) {
       return false
     }
-    socket.write(streamFramesFor(framing).control(event))
-    return true
+    try {
+      socket.write(streamFramesFor(framing).control(event))
+      return true
+    } catch {
+      this.onClose()
+      return false
+    }
   }
 
   sendLine(event: ProviderRelayLineEvent, { seq, line }: ProviderRelayRecord): void {
@@ -120,15 +130,17 @@ export class ProviderRelayAttachment {
     } while (offset < line.length)
   }
 
-  /** Sends a line in pieces, waiting for the socket after each; false once released. */
+  /** Sends a line in pieces, waiting for the socket after each; false once released or destroyed. */
   async sendPieces(event: ProviderRelayLineEvent, seq: number, line: string): Promise<boolean> {
     let offset = 0
     do {
       const end = pieceEnd(line, offset)
-      this.sendPiece(event, seq, line.slice(offset, end), end < line.length)
+      if (!this.sendPiece(event, seq, line.slice(offset, end), end < line.length)) {
+        return false
+      }
       offset = end
       await this.drained()
-      if (this.released) {
+      if (this.released || this.stream.socket.destroyed) {
         return false
       }
     } while (offset < line.length)
@@ -170,6 +182,7 @@ export class ProviderRelayAttachment {
    */
   whilePaused(paused: boolean, askedSeq: () => number | null, delayMs = RELAY_ACK_NUDGE_MS): void {
     if (!paused || this.released) {
+      this.pausedAskedSeq = null
       if (this.nudge) {
         clearTimeout(this.nudge)
         this.nudge = null
@@ -178,6 +191,11 @@ export class ProviderRelayAttachment {
         this.stream.socket.off('drain', this.onDrain)
         this.onDrain = null
       }
+      return
+    }
+    this.pausedAskedSeq = askedSeq
+    // A credit-blocked flow attachment with nothing delivered to ack schedules no idle timer.
+    if (this.flowControlled && askedSeq() === null) {
       return
     }
     if (this.nudge || this.onDrain) {
@@ -194,7 +212,9 @@ export class ProviderRelayAttachment {
           if (seq !== null) {
             this.askForAck(seq)
           }
-          this.whilePaused(true, askedSeq, RELAY_ACK_NUDGE_MAX_MS)
+          if (!this.flowControlled || seq !== null) {
+            this.whilePaused(true, askedSeq, RELAY_ACK_NUDGE_MAX_MS)
+          }
         }
         this.stream.socket.once('drain', this.onDrain)
         return
@@ -203,7 +223,9 @@ export class ProviderRelayAttachment {
       if (seq !== null) {
         this.askForAck(seq)
       }
-      this.whilePaused(true, askedSeq, next)
+      if (!this.flowControlled || seq !== null) {
+        this.whilePaused(true, askedSeq, next)
+      }
     }, delayMs)
     this.nudge.unref?.()
   }
@@ -239,10 +261,10 @@ export class ProviderRelayAttachment {
     seq: number,
     piece: string,
     more: boolean
-  ): void {
+  ): boolean {
     const { socket, framing } = this.stream
     if (this.released || socket.destroyed) {
-      return
+      return false
     }
     const payload = {
       seq,
@@ -253,15 +275,21 @@ export class ProviderRelayAttachment {
       framing === BINARY_STREAM_FRAMING
         ? encodeBinaryRelayLineFrame(this.relayId, event, payload, piece)
         : null
-    socket.write(
-      frame ??
-        streamFramesFor(framing).control({
-          type: 'event',
-          event,
-          sessionId: this.relayId,
-          payload: { ...payload, line: piece }
-        })
-    )
+    try {
+      socket.write(
+        frame ??
+          streamFramesFor(framing).control({
+            type: 'event',
+            event,
+            sessionId: this.relayId,
+            payload: { ...payload, line: piece }
+          })
+      )
+      return true
+    } catch {
+      this.onClose()
+      return false
+    }
   }
 
   drained(): Promise<void> {

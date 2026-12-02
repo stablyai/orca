@@ -66,6 +66,8 @@ export class ProviderRelay {
       drained: () => this.attachment?.drained() ?? Promise.resolve(),
       onFileLost: () => this.fail('spool-unreadable'),
       onAckWanted: (seq) => this.attachment?.askForAckIfDue(seq, this.spool.ackedSeq),
+      ackTargetSeq: () =>
+        this.attachment?.flowControlled ? this.attachment.deliveredSeq : this.spool.nextSeq - 1,
       // Deferred, so the host's cleanup never runs inside a spool method.
       onDrained: () => queueMicrotask(() => options.onSettled())
     })
@@ -226,10 +228,10 @@ export class ProviderRelay {
     }
   }
 
-  async close(grace?: 'brief'): Promise<unknown> {
+  close(grace?: 'brief'): Promise<unknown> {
     if (this.attachment?.flowControlled) {
       this.release()
-      await this.spool.detach()
+      void this.spool.detach()
     }
     this.input.flush()
     return this.options.managed.close(this.options.tree, grace === 'brief' ? { grace } : undefined)
@@ -332,9 +334,7 @@ export class ProviderRelay {
       return
     }
     this.exitSentTo = a
-    this.exitDelivered ||= a.sendExit({
-      ...this.exitStatus,
-      stderrTail: this.options.managed.stderrTail()
-    })
+    const sent = a.sendExit({ ...this.exitStatus, stderrTail: this.options.managed.stderrTail() })
+    this.exitDelivered = this.exitDelivered || sent
   }
 }
