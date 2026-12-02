@@ -1,4 +1,8 @@
-import { editorContentIsReferenced } from './workspace-editor-files'
+import {
+  editorContentIsReferenced,
+  editorFileHasUnsavedChanges,
+  openFileIndex
+} from './workspace-editor-files'
 import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
@@ -60,6 +64,8 @@ export function openWorkspaceEditorItem(
           preservePreview: isPreview,
           ...(selection === 'background' ? { recordFocus: false } : {})
         })
+      } else if (existing.isPreview && !isPreview) {
+        state.makePreviewFilePermanent(fileId, existing.id)
       }
       return existing.id
     }
@@ -102,7 +108,7 @@ export function openWorkspaceEditorItem(
   return drawHere(fixedTabId)?.id ?? fileId
 }
 export function getReplaceablePreviewFileId(
-  state: Pick<AppState, 'openFiles' | 'unifiedTabsByWorktree' | 'settings'>,
+  state: Pick<AppState, 'openFiles' | 'editorDrafts' | 'unifiedTabsByWorktree' | 'settings'>,
   worktreeId: string,
   targetGroupId: string | undefined
 ): string | null {
@@ -115,10 +121,11 @@ export function getReplaceablePreviewFileId(
     (tab) =>
       (!targetGroupId || tab.groupId === targetGroupId) &&
       tab.isPreview &&
-      isEditorTabContentType(tab.contentType)
+      isEditorTabContentType(tab.contentType) &&
+      !editorFileHasUnsavedChanges(state, tab.entityId)
   )
   return previewTab && !editorContentIsReferenced(state, previewTab.entityId, previewTab.id)
-    ? (state.openFiles.find((file) => file.id === previewTab.entityId)?.id ?? null)
+    ? (openFileIndex(state.openFiles).get(previewTab.entityId)?.id ?? null)
     : null
 }
 

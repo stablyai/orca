@@ -1,4 +1,5 @@
 import { releaseUnreferencedEditorContent } from '../editor/tabs/editor-tab-retirement'
+import { editorFileHasUnsavedChanges } from '../editor/tabs/workspace-editor-files'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -77,7 +78,9 @@ export function createTabsCreateActions(
             (tab) =>
               tab.groupId === group.id &&
               tab.isPreview &&
-              canReplacePreviewContentType(contentType, tab.contentType)
+              canReplacePreviewContentType(contentType, tab.contentType) &&
+              (!isEditorTabContentType(tab.contentType) ||
+                !editorFileHasUnsavedChanges(current, tab.entityId))
           )
           if (existingPreview) {
             if (isEditorTabContentType(existingPreview.contentType)) {

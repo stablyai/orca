@@ -15,6 +15,7 @@ import type { AppState } from '../../../types'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { restorableEditorFile } from './editor-tab-layout-owner'
+import { editorFileHasUnsavedChanges } from './workspace-editor-files'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
 import { editorTabFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
@@ -88,6 +89,16 @@ export function openEditorTabThroughLayoutOwner(
   }
   const tabId = open.fixedTabId ?? createBrowserUuid()
   const groupId = placementGroupId(state, worktreeId, open.groupId)
+  const dirtyTabIds = open.isPreview
+    ? (state.unifiedTabsByWorktree[worktreeId] ?? [])
+        .filter(
+          (tab) =>
+            tab.isPreview &&
+            isEditorTabContentType(tab.contentType) &&
+            editorFileHasUnsavedChanges(state, tab.entityId)
+        )
+        .map((tab) => tab.id)
+    : []
   const command: WindowLayoutCommand = {
     type: 'openEditorTab',
     tabId,
@@ -97,7 +108,8 @@ export function openEditorTabThroughLayoutOwner(
     ...(groupId ? { groupId, ...newGroupSplitOf(state, worktreeId, groupId, tabId) } : {}),
     ...(open.index !== undefined ? { index: open.index } : {}),
     // Main stamps the tab's time (ledger L186); the frame draws it.
-    ...(open.isPreview ? { preview: true } : {})
+    ...(open.isPreview ? { preview: true } : {}),
+    ...(dirtyTabIds.length > 0 ? { dirtyTabIds } : {})
   }
   const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId })
   const sent = sendLayoutApply(state, worktreeId, command, {

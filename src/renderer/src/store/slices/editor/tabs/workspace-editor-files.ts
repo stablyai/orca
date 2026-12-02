@@ -27,6 +27,16 @@ export function workspaceEditorFiles(
     return file ? [file] : []
   })
 }
+export function editorFileHasUnsavedChanges(
+  state: Pick<AppState, 'editorDrafts' | 'openFiles'>,
+  fileId: string
+): boolean {
+  return (
+    Object.hasOwn(state.editorDrafts, fileId) ||
+    openFileIndex(state.openFiles).get(fileId)?.isDirty === true
+  )
+}
+
 export function editorContentIsReferenced(
   state: Pick<AppState, 'unifiedTabsByWorktree'>,
   entityId: string,
