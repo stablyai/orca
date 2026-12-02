@@ -6358,6 +6358,7 @@
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
             "windowWeeks": "{{value0}}wk",
             "museUsageMenu": "Muse Usage",
+            "stepUsageMenu": "Step Plan Usage",
             "antigravityUsageMenu": "Antigravity Usage"
           },
           "StatusBarUsageEmptyCta": {

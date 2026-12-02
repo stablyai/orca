@@ -3,6 +3,7 @@ import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-cr
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
+import { fetchStepRateLimits } from '../providers/step/step-usage-fetcher'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GatedUsageProvider } from './service-types'
 
@@ -11,6 +12,17 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     signal: AbortSignal,
     options?: { force?: boolean }
   ): Promise<void> {
+    const stepSignal = this.providerUsageFetchSignal('step', signal)
+    const stepUsage = this.isProviderUsageEnabled('step')
+      ? fetchStepRateLimits(stepSignal).then((step) => {
+          if (!stepSignal.aborted && this.isProviderUsageEnabled('step')) {
+            if (step) {
+              this.trackActiveFailureStreak('step', step)
+            }
+            this.updateState({ ...this.state, step })
+          }
+        })
+      : undefined
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
@@ -33,6 +45,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       }
     }
     if (!prepared) {
+      await stepUsage
       return
     }
     const {
@@ -247,5 +260,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
     })
     this.updateState({ ...this.state, muse })
+    await stepUsage
   }
 }

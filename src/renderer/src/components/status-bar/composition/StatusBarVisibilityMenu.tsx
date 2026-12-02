@@ -20,6 +20,7 @@ import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts
 import { useTranslate } from '@/i18n/use-translate'
 import { isStatusBarItemAvailable } from './status-bar-agent-gating'
 import type { StatusBarController } from './use-status-bar-controller'
+import { ProviderIcon } from '../usage/provider-usage-panel'
 
 export function StatusBarVisibilityMenu({
   controller
@@ -144,6 +145,13 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.zcodeUsageMenu', 'ZCode Usage')}
           </DropdownMenuCheckboxItem>
         )}
+        <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('step')}
+          onCheckedChange={() => toggleStatusBarItem('step')}
+        >
+          <ProviderIcon provider="step" size={14} />
+          {t('auto.components.status.bar.StatusBar.stepUsageMenu', 'Step Plan Usage')}
+        </DropdownMenuCheckboxItem>
         {isStatusBarItemAvailable('muse', detectedAgentIds) && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('muse')}

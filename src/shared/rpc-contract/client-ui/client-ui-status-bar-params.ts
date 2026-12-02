@@ -13,6 +13,7 @@ export const StatusBarItem = lazyZodSchema(() =>
     'cursor',
     'zcode',
     'muse',
+    'step',
     'ssh',
     'resource-usage',
     'ports',
@@ -43,7 +44,8 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         antigravity: z.string().optional(),
         cursor: z.string().optional(),
         zcode: z.string().optional(),
-        muse: z.string().optional()
+        muse: z.string().optional(),
+        step: z.string().optional()
       })
       .optional()
   })
@@ -63,6 +65,7 @@ export const ClientUiStatusBarFields = {
   _cursorStatusBarDefaultAdded: OptionalBoolean,
   _zcodeStatusBarDefaultAdded: OptionalBoolean,
   _museStatusBarDefaultAdded: OptionalBoolean,
+  _stepStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
