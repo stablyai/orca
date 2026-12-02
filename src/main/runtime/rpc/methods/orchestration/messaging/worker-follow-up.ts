@@ -55,11 +55,15 @@ export function planWorkerFollowUp(
   db: OrchestrationDb,
   dispatchId: string,
   params: { type?: MessageType; interrupt?: boolean } | MessageType,
-  terminalAgentOf: (handle: string) => string | null = () => null
+  terminals?: { getTerminalWorkerAgent(handle: string): string | null }
 ): WorkerFollowUpPlan | undefined {
   const type = typeof params === 'string' ? params : (params.type ?? 'status')
   if (typeof params !== 'string' && params.interrupt) {
-    assertInterruptDispatchSupported(db, dispatchId, terminalAgentOf)
+    assertInterruptDispatchSupported(
+      db,
+      dispatchId,
+      (handle) => terminals?.getTerminalWorkerAgent(handle) ?? null
+    )
   }
   return planSemanticWorkerFollowUp(
     dispatchId,

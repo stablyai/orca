@@ -1,5 +1,9 @@
 import { OrcaRuntimeWithResolveExitWaiters } from '../wait/terminal-wait-settlements'
-import type { TerminalTurnStopLease, TerminalTurnStopTarget } from './terminal-turn-stops'
+import {
+  TerminalTurnStops,
+  type TerminalTurnStopLease,
+  type TerminalTurnStopTarget
+} from './terminal-turn-stops'
 import { agentTurnStopWrite } from '../../../../shared/terminal/input/agent-smart-keys'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
@@ -14,6 +18,12 @@ type ArmedTurnStop = { target: TerminalTurnStopTarget; lease: TerminalTurnStopLe
 /** `send --interrupt` to a terminal worker: ordinary mail, plus the agent's own Stop key pressed once
  *  when every keyed fact says the worker is mid-turn and Orca could type to it now. */
 export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithResolveExitWaiters {
+  protected readonly terminalTurnStops = new TerminalTurnStops({
+    observeTurn: (target) => this.observeTerminalTurn(target),
+    redeliver: (ptyId) => this.deliverPendingMessagesForPty(ptyId),
+    repoint: (mailbox) => this.mailPointerRepointScheduler.schedule(mailbox)
+  })
+
   /** Run after the mail commits, in the same stack. The hold is armed before the nudge, so the
    *  nudge's pointer waits for the stopped turn; anything unproven sends ordinary mail alone. */
   interruptTerminalWorkerAndNudge(
@@ -28,6 +38,11 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     }
   }
 
+  /** The PTY exited or was pruned: its hold ends and its mail is retried through the current owner. */
+  protected retireTerminalTurnStop(ptyId: string): void {
+    this.terminalTurnStops.retire(ptyId)
+  }
+
   /** The agent in a worker's terminal, which decides its Stop key; null when no live terminal names one. */
   getTerminalWorkerAgent(handle: string): TerminalAgent | null {
     try {
@@ -39,7 +54,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
 
   /** The running turn's identity from keyed facts alone (no screen or snapshot read); null when the
    *  agent is not working in it. The hook's main-agent start catches a turn replaced under a working title. */
-  protected observeTerminalTurn(target: TerminalTurnStopTarget): string | null {
+  private observeTerminalTurn(target: TerminalTurnStopTarget): string | null {
     const pty = this.ptysById.get(target.ptyId)
     if (
       !pty?.connected ||

@@ -20,6 +20,8 @@ import {
   registerSecondPane,
   SECOND_PANE_KEY,
   SECOND_PTY_ID,
+  SECOND_TERMINAL_HANDLE,
+  sqliteFor,
   temporaryDirectories,
   TERMINAL_HANDLE
 } from './orchestration-mailbox-notification-test-harness'
@@ -148,6 +150,13 @@ async function setUp(
       started.runtime
     )
   return { ...started, db, dispatch, send }
+}
+
+/** The pruning path a disconnected record takes without an exit callback. */
+function pruneRecord(runtime: Runtime, ptyId: string): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: drives the runtime's own protected pruning step on its own record.
+  const internals = runtime as unknown as { dropDisconnectedPtyRecord(id: string): void }
+  internals.dropDisconnectedPtyRecord(ptyId)
 }
 
 function pointers(typed: string[]): number {
@@ -323,14 +332,7 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       (rig: Rig) =>
         rig.runtime.onPtyExit(PTY_ID, 0, INCARNATIONS[PTY_ID], { providerExitObserved: true })
     ],
-    [
-      'is pruned',
-      (rig: Rig) =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: drives the protected pruning path a disconnected record takes.
-        (
-          rig.runtime as unknown as { dropDisconnectedPtyRecord(id: string): void }
-        ).dropDisconnectedPtyRecord(PTY_ID)
-    ]
+    ['is pruned', (rig: Rig) => pruneRecord(rig.runtime, PTY_ID)]
   ] as const)(
     'retires the hold when the held terminal %s, and retries the mail through its current owner',
     async (_path, retire) => {
@@ -342,11 +344,15 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
         await vi.advanceTimersByTimeAsync(1_000)
         expect(rig.typed()).toEqual([ESC])
 
+        // The worker moved on: its Dispatch now names the second terminal, so the exit doesn't end it.
         reattachDispatchConsumer(rig.db, {
           dispatchId: rig.dispatch.id,
           paneKey: SECOND_PANE_KEY,
           processIncarnation: 'mailbox-second-process'
         })
+        sqliteFor(rig.db)
+          .prepare('UPDATE dispatch_contexts SET assignee_handle = ? WHERE id = ?')
+          .run(SECOND_TERMINAL_HANDLE, rig.dispatch.id)
         await retire(rig)
         await vi.advanceTimersByTimeAsync(5_000)
         expect(pointers(rig.typed(PTY_ID))).toBe(0)
