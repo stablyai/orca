@@ -21,8 +21,14 @@ const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
     getOrcaManagedCodexHomePath(),
     getSystemCodexHomePath()
   ],
-  findTranscript: ({ providerSessionId, store, strictErrors }) =>
-    findCodexStoreRollout(store, providerSessionId, { strictErrors })
+  findTranscript: ({ providerSessionId, store, strictErrors, signal }) =>
+    findCodexStoreRollout(store, providerSessionId, { strictErrors, signal }),
+  findHistoryTranscript: ({ providerSessionId, store, launchEnv, strictErrors, signal }) =>
+    findCodexStoreRollout(store, providerSessionId, {
+      indexedLaunchEnv: launchEnv,
+      strictErrors,
+      signal
+    })
 })
 
 const CODEX_SESSION_HISTORY: StructuredAgentSessionHistory = {

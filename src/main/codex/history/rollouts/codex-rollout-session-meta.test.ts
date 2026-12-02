@@ -12,7 +12,10 @@ it('reads complete metadata after a short initial read without a newline', async
     .spyOn(transcriptFs, 'readTranscriptSlice')
     .mockResolvedValueOnce(Buffer.from('{"type":"session_'))
   try {
-    await writeFile(rollout, JSON.stringify({ type: 'session_meta', payload: { id: 'short-read' } }))
+    await writeFile(
+      rollout,
+      JSON.stringify({ type: 'session_meta', payload: { id: 'short-read' } })
+    )
     await expect(readCodexRolloutSessionMetaId(rollout)).resolves.toBe('short-read')
   } finally {
     read.mockRestore()

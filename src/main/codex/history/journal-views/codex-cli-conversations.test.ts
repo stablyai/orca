@@ -1,7 +1,9 @@
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import SyncDatabase from '../../../sqlite/sync-database'
 import { CODEX_CLI_CONVERSATIONS } from './codex-cli-conversations'
 
 const thread = '01a1873b-dd61-7641-926c-60dddd810887'
@@ -65,5 +67,50 @@ describe('finding a Codex rollout to import', () => {
     const legacy = join(root, 'user-data', 'codex-runtime-home', 'home')
     await rollout(legacy, `${plain}.zst`)
     expect(await found(legacy)).toBeNull()
+  })
+
+  it('imports the indexed continuation and accepts only its verified same-account representations', async () => {
+    const home = join(root, 'home')
+    const old = await rollout(home, plain)
+    const leafName = plain.replace('.jsonl', '_01a1873b-dd61-7641-926c-60dddd810888.jsonl')
+    const compressed = await rollout(home, `${leafName}.zst`)
+    const leaf = compressed.slice(0, -'.zst'.length)
+    const meta = (id: string) =>
+      `${JSON.stringify({ type: 'session_meta', payload: { id, base_instructions: 'x'.repeat(70_000) } })}\n`
+    await writeFile(compressed, zstdCompressSync(meta(thread)))
+
+    const sharedIndex = join(root, 'sqlite')
+    await mkdir(sharedIndex)
+    await writeFile(join(home, 'config.toml'), `sqlite_home = ${JSON.stringify(sharedIndex)}\n`)
+    const db = new SyncDatabase(join(sharedIndex, 'state_5.sqlite'))
+    const fromHistory = () =>
+      CODEX_CLI_CONVERSATIONS.transcriptImport!.findHistoryTranscript!({
+        providerSessionId: thread,
+        store: join(home, 'sessions'),
+        launchEnv: {},
+        workspaceCwd: root,
+        strictErrors: true
+      })
+    try {
+      db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)')
+      db.prepare('INSERT INTO threads VALUES (?, ?)').run(thread, leaf)
+      expect(await fromHistory()).toBe(await realpath(compressed))
+      expect(await found(home)).toBe(old)
+
+      await writeFile(leaf, meta(thread))
+      db.prepare('UPDATE threads SET rollout_path = ?').run(compressed)
+      expect(await fromHistory()).toBe(await realpath(leaf))
+
+      const foreign = await rollout(join(root, 'other-account'), leafName)
+      await writeFile(foreign, meta(thread))
+      db.prepare('UPDATE threads SET rollout_path = ?').run(foreign)
+      expect(await fromHistory()).toBe(old)
+
+      await writeFile(leaf, meta('other-thread'))
+      db.prepare('UPDATE threads SET rollout_path = ?').run(leaf)
+      expect(await fromHistory()).toBe(old)
+    } finally {
+      db.close()
+    }
   })
 })

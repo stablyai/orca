@@ -9,7 +9,8 @@ import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 type SqlitePath = ConstructorParameters<typeof DatabaseSync>[0]
 
 type SyncDatabaseOptions = {
-  readonly?: boolean
+  /** 'strict' requires SQLite's read-only open mode even if the runtime cannot open the WAL. */
+  readonly?: boolean | 'strict'
   fileMustExist?: boolean
   timeout?: number
 }
@@ -81,7 +82,7 @@ class SyncDatabase {
 
   constructor(path: SqlitePath, options: SyncDatabaseOptions = {}) {
     this.label = basename(String(path))
-    this.readOnly = options.readonly === true
+    this.readOnly = Boolean(options.readonly)
     if (options.fileMustExist && path !== ':memory:' && !existsSync(path)) {
       throw new Error(`SQLite database does not exist: ${String(path)}`)
     }
@@ -98,7 +99,7 @@ class SyncDatabase {
         this.db = openDb(true)
       }
     } else {
-      this.db = openDb(options.readonly)
+      this.db = openDb(this.readOnly)
     }
   }
 
