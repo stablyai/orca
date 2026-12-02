@@ -2,7 +2,10 @@ import type { JournalForkInstall } from './journal-fork-stages'
 import type { JournalSendAdmission } from './journal-send-admission'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type { AgentSessionQueuedMessageMoveAnchor } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type {
+  AgentSessionQueueBatch,
+  AgentSessionQueuedMessageMoveAnchor
+} from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionProviderContextBoundary } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import type {
   AgentJournalEpochReason,
@@ -13,7 +16,6 @@ import type { JournalReplacementItem } from './context-epochs/journal-epoch-repl
 import type { QueuedMessageHoldReason } from './queued-messages/queued-message-table'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { JournalSubmissionSelector } from './journal-submission-selector'
-import type { AgentSessionQueueBatch } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { QueuedMessageUpdate } from './queued-messages/queued-message-update'
 import type {
   JournalItemAppendOptions,

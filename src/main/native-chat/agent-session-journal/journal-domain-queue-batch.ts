@@ -1,4 +1,6 @@
 import type Database from '../../sqlite/sync-database'
+import { typedOnAnotherDevice } from '../../bots/bot-typed-in-orca'
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
 import { otherPersonTypistOf } from '../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -10,12 +12,15 @@ import {
   refuseUnclassified
 } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import {
+  queuedCardOptionsSupersededByProviderSwitch,
+  type AgentSessionJournalPosition
+} from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { SendBody } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
 import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
 import {
   readJournalDomainLiveQueueRows,
-  readJournalDomainQueueHead,
   readJournalDomainQueuePauses
 } from './journal-domain-queue-reads'
 import { JournalSqlScope } from './journal-sql-scope'
@@ -24,14 +29,17 @@ import type { JournalDomainSubmissionTarget } from './journal-domain-submission-
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
-import { visibleResumableQueuePause } from './queued-messages/queued-message-pause'
+import {
+  queueBatchRevision,
+  visibleResumableQueuePause
+} from './queued-messages/queued-message-pause'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 
 function refuseBatch(message: string): never {
   throw new AgentSessionRefusalError(refuseUnclassified('agent_session_operation_invalid', message))
 }
 
-export const QUEUE_BATCH_CHANGED = 'The queue changed. Check the latest messages and try again.'
+const QUEUE_BATCH_CHANGED = 'The queue changed. Check the latest messages and try again.'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -64,6 +72,10 @@ function hasIndependentDelivery({ body, unattended, recovers }: QueuedMessageRow
     body.connectorDelivery ||
     body.connectorClaim ||
     body.connectorConversation ||
+    body.asker ||
+    body.carriedAskers ||
+    body.leaveEligible ||
+    body.tookOver ||
     body.carriedCards ||
     body.itemOwner ||
     body.memorySource ||
@@ -72,31 +84,36 @@ function hasIndependentDelivery({ body, unattended, recovers }: QueuedMessageRow
 }
 
 function isQueuedSlashCommand(body: AgentJournalMessageItem): boolean {
-  const first = body.blocks[0]
-  const slash = first?.type === 'text' ? /^\/([\w-]+)(?:\s|$)/.exec(first.text)?.[1] : undefined
-  return (
-    body.command !== undefined ||
-    (slash !== undefined && !body.skills?.some((skill) => skill.name === slash))
-  )
+  const first = body.blocks.find((block) => block.type === 'text' && block.text.length > 0)
+  return body.command !== undefined || (first?.type === 'text' && first.text.startsWith('/'))
 }
 
-function queuedBatchCompatibility(cards: readonly QueuedMessageRow[]): string | null {
-  const options = readAgentSessionExecutionOptions(cards[0]?.options)
+function batchOptions(card: QueuedMessageRow, switchedAt: AgentSessionJournalPosition | undefined) {
+  return queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, switchedAt)
+    ? null
+    : readAgentSessionExecutionOptions(card.options)
+}
+
+function assertBatchCompatible(
+  cards: readonly QueuedMessageRow[],
+  switchedAt: AgentSessionJournalPosition | undefined
+) {
+  const options = batchOptions(cards[0]!, switchedAt)
   for (const card of cards) {
     if (card.holdReason !== null) {
-      return 'A queued message is held and must be sent on its own.'
+      refuseBatch('A queued message is held and must be sent on its own.')
     }
     if (isQueuedSlashCommand(card.body)) {
-      return 'Queued slash commands must be sent on their own.'
+      refuseBatch('Queued slash commands must be sent on their own.')
     }
     if (hasIndependentDelivery(card)) {
-      return 'A queued message must be delivered separately.'
+      refuseBatch('A queued message must be delivered separately.')
     }
-    if (!structuralValuesEqual(options, readAgentSessionExecutionOptions(card.options))) {
-      return 'Queued messages use different settings.'
+    if (!structuralValuesEqual(options, batchOptions(card, switchedAt))) {
+      refuseBatch('Queued messages use different settings.')
     }
   }
-  return null
+  return options
 }
 
 function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMessageItem {
@@ -114,12 +131,20 @@ function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMess
     text.push(
       `${index ? '\n\n---\n\n' : ''}Queued #${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
     )
+    let adjacentText = false
     for (const block of body.blocks) {
       if (block.type === 'text') {
-        text.push(block.text)
+        if (block.text.length > 0) {
+          if (adjacentText) {
+            text.push('\n')
+          }
+          text.push(block.text)
+          adjacentText = true
+        }
       } else {
         flushText()
         blocks.push(block)
+        adjacentText = false
       }
     }
     if (body.skills) {
@@ -133,9 +158,24 @@ function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMess
     blocks,
     ...(skills.length ? { skills } : {})
   })
-  return parsed.success
-    ? parsed.data
-    : refuseBatch('The queued messages exceed the limits for one message.')
+  if (!parsed.success) {
+    refuseBatch('The queued messages exceed the limits for one message.')
+  }
+  const typedBy =
+    cards.find(typedOnAnotherDevice)?.body.typedBy ??
+    cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
+  // The heading labels each author. Retain the restrictive device stamp for authorization.
+  return {
+    ...parsed.data,
+    ...(typedBy
+      ? {
+          typedBy:
+            typedBy.by === 'device'
+              ? { by: 'device', deviceId: typedBy.deviceId, own: typedBy.own }
+              : typedBy
+        }
+      : {})
+  }
 }
 
 /** The displayed batch and current-work check share the submission transaction. */
@@ -147,11 +187,16 @@ export function admitJournalQueueBatch(
   savedAt: number
 ) {
   const { batch, clientMessageId, fence } = operation
-  const { queueRevision } = readJournalDomainQueueHead(db, target)
-  if (
-    facts.send?.handle !== target.ownerToken ||
-    batch.revision !== `${target.epoch}:${queueRevision}`
-  ) {
+  if (facts.send?.handle !== target.ownerToken) {
+    refuseBatch(QUEUE_BATCH_CHANGED)
+  }
+  if (isBotGroupMemberSession(target.sessionId)) {
+    refuseBatch('These queued messages must be delivered separately.')
+  }
+  const live = readJournalDomainLiveQueueRows(db, target)
+  const liveCards = live.map(({ card, revision }) => ({ ...card, rowRevision: revision }))
+  const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
+  if (batch.revision !== queueBatchRevision(target.epoch, liveCards, pauses)) {
     refuseBatch(QUEUE_BATCH_CHANGED)
   }
   const work = journalDomainInputEligibility(
@@ -168,17 +213,14 @@ export function admitJournalQueueBatch(
     refuseBatch('Wait for the agent to finish before sending the queue.')
   }
 
-  const live = readJournalDomainLiveQueueRows(db, target)
-  const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
-  const pause = visibleResumableQueuePause(
-    pauses,
-    live.map(({ card }) => card)
-  )
+  const pause = visibleResumableQueuePause(pauses, liveCards)
   const paused = pause?.reason === 'stopped' || pause?.reason === 'failed'
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
     const message = {
       body: card.body,
+      messageId: card.messageId,
+      position: card.position,
       state: card.state === 'returned' ? ('returned' as const) : ('waiting' as const),
       ...(card.holdReason !== null && card.state === 'waiting' ? { paused: true as const } : {})
     }
@@ -200,12 +242,8 @@ export function admitJournalQueueBatch(
     refuseBatch('Finish editing the queued message before sending the queue.')
   }
   const cards = rows.map(({ card }) => card)
-  const incompatible = queuedBatchCompatibility(cards)
-  if (incompatible) {
-    refuseBatch(incompatible)
-  }
+  const options = assertBatchCompatible(cards, work.record.providerSwitchedAt)
   const body = combinedQueueBody(cards)
-  const options = readAgentSessionExecutionOptions(cards[0]!.options)
   const input: JournalSubmissionInput = {
     clientMessageId,
     fence,

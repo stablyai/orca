@@ -6,6 +6,7 @@ import {
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { typedOnAnotherDevice } from '../../../../bots/bot-typed-in-orca'
 import type { AgentSessionQueueBatch } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   HOST_TEST_NOW,
@@ -86,7 +87,10 @@ async function snapshot(): Promise<AgentSessionQueueBatch> {
 function sendAll(batch: AgentSessionQueueBatch, clientMessageId = hostTestOperationId()) {
   const method = 'agentSession.queuedMessagesSendAll'
   return rig!.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
-    envelope: rig!.envelope({ batch }, method, clientMessageId),
+    envelope: {
+      ...rig!.envelope({ batch }, method, clientMessageId),
+      expectedRuntimeFence: rig!.store.getConversation(SESSION)!.currentFence
+    },
     batch
   })
 }
@@ -123,7 +127,21 @@ it('returns every original card after a proven rejection and leaves them availab
   const skill = { name: 'review', path: '/fixture/review/SKILL.md' }
   const finish = await seedQueue([
     { ...hostTestMessage(''), blocks: [image] },
-    { ...hostTestMessage('check this'), skills: [skill] }
+    {
+      ...hostTestMessage(''),
+      blocks: [
+        { type: 'text', text: 'check' },
+        { type: 'text', text: 'this with $review' }
+      ],
+      typedBy: {
+        by: 'device',
+        deviceId: 'fixture-device',
+        account: 'Jamie',
+        accountId: 'fixture-account',
+        own: false
+      },
+      skills: [skill]
+    }
   ])
   await finish()
   const batch = await snapshot()
@@ -134,7 +152,8 @@ it('returns every original card after a proven rejection and leaves them availab
       surface: 'rejection'
     })
   })
-  expect(await sendAll(batch)).toMatchObject({ ok: true })
+  const id = hostTestOperationId()
+  expect(await sendAll(batch, id)).toMatchObject({ ok: true })
   await eventually(async () =>
     expect(await rig!.drafts()).toEqual(
       batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
@@ -144,10 +163,12 @@ it('returns every original card after a proven rejection and leaves them availab
     blocks: [
       { type: 'text', text: 'Queued #1\n\n' },
       image,
-      { type: 'text', text: '\n\n---\n\nQueued #2\n\ncheck this' }
+      { type: 'text', text: '\n\n---\n\nQueued #2 (from Jamie)\n\ncheck\nthis with $review' }
     ],
     skills: [skill]
   })
+  const body = rig!.dispatch.mock.calls[1]![0].body
+  expect(typedOnAnotherDevice({ body })).toBe(true)
   expect(await journal().queuedMessages.list()).toMatchObject(
     before.map(({ body, messageId, position }) => ({ body, messageId, position }))
   )
@@ -173,6 +194,39 @@ it('keeps provider-ambiguous batches out of the queue and never dispatches the r
     value: { clientMessageId: id }
   })
   expect(rig!.dispatch).toHaveBeenCalledTimes(2)
+})
+
+it('sends returned cards without options superseded by a provider switch', async () => {
+  const finish = await seedQueue(['one', 'two'].map(hostTestMessage), (index) => ({
+    options: { model: index === 0 ? 'old-model-a' : 'old-model-b' }
+  }))
+  await finish()
+  const current = rig!
+  const { messageIds } = await snapshot()
+  for (const id of messageIds) {
+    current.dispatch.mockResolvedValueOnce({
+      state: 'rejected',
+      ...agentSessionFailureWords(agentSessionFailureFact('providerRejected'), {
+        surface: 'rejection'
+      })
+    })
+    expect(await current.sendNow(id)).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await journal().queuedMessages.get(id))?.state).toBe('returned')
+    )
+  }
+  const fields = { agent: 'claude' as const }
+  expect(
+    await current.host.mutations.switchProvider(QUEUED_RIG_CALLER, {
+      ...fields,
+      envelope: current.envelope(fields, 'agentSession.switchProvider', hostTestOperationId()),
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/fixture/claude' }
+    })
+  ).toMatchObject({ ok: true })
+  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('claude'))
+  expect(await sendAll(await snapshot())).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(4))
+  expect(current.dispatch.mock.calls[3]![0].executionOptions?.model).toBeUndefined()
 })
 
 it.each(['delete', 'edit', 'resume'] as const)(

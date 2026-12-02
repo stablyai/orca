@@ -9,6 +9,7 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
+  queueBatchRevision,
   queuePauseLiftOnItsWay,
   visibleResumableQueuePause,
   type DerivedQueuePause
@@ -82,8 +83,7 @@ export function structuredQueueSendGate(
 /** Waiting and returned rows only. `paused` is a per-card hold (a failed conversion); a person's
  *  Stop pauses the queue, published once beside it. */
 function computePublishedQueuedMessages(
-  rows: readonly QueuedMessageRow[],
-  batchRevision: string
+  rows: readonly QueuedMessageRow[]
 ): AgentSessionQueuedMessage[] {
   const published: AgentSessionQueuedMessage[] = []
   for (const row of rows) {
@@ -120,9 +120,6 @@ function computePublishedQueuedMessages(
       ...(steers ? { steers: true as const } : {})
     })
   }
-  if (published.length >= 2) {
-    published[0]!.batchRevision = batchRevision
-  }
   return published
 }
 
@@ -153,7 +150,10 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   }
   const rows = await journal.queuedMessages.list()
   const pauses = await structuredQueuePauses(journal)
-  const list = computePublishedQueuedMessages(rows, key)
+  const list = computePublishedQueuedMessages(rows)
+  if (list.length >= 2) {
+    list[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, rows, pauses)
+  }
   const serialized = JSON.stringify(list)
   const next = {
     key,

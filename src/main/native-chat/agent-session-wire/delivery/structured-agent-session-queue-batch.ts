@@ -7,7 +7,6 @@ import type {
   AgentSessionQueuedMessagesSendAllResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { QUEUE_BATCH_CHANGED } from '../../agent-session-journal/journal-domain-queue-batch'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -38,9 +37,6 @@ export function sendAllQueuedStructuredAgentMessages(
       binding: { at: 'last', kinds: ['submission'], answer: 'journal-row' }
     },
     run: async (ctx) => {
-      if (ctx.journal.queuedMessages.revision() !== batch.revision) {
-        return invalid(QUEUE_BATCH_CHANGED)
-      }
       if (await context.readStopping(ctx.sessionId)) {
         return invalid('Wait for the agent to stop before sending the queue.')
       }
@@ -51,19 +47,12 @@ export function sendAllQueuedStructuredAgentMessages(
         batch,
         clientMessageId,
         ctx.fence,
-        () => {
-          const guard = context.deps.assertQueuedMessageAllowed
-          if (guard) {
-            for (const id of batch.messageIds) {
-              guard(ctx.sessionId, id)
-            }
-          }
-          return captureHostStructuredAgentSessionWork(
+        () =>
+          captureHostStructuredAgentSessionWork(
             { store: context.deps.store, sessions: context.sessions },
             ctx.sessionId,
             ctx.journal
-          )
-        },
+          ),
         ctx.operationReceipt
       )
       return { ok: true, value: { clientMessageId } }

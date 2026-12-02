@@ -81,13 +81,18 @@ function owedDispatchedCards(
     })
 }
 
+export type JournalQueueReadCard = QueuedMessageRow & { rowRevision?: number }
+
 /** Membership outlives automatic eligibility until the card's handoff completes. */
 export function readJournalDomainQueueList(
   db: Database.Database,
   target: Target
-): QueuedMessageRow[] {
+): JournalQueueReadCard[] {
   return [
-    ...readJournalDomainLiveQueueRows(db, target).map(({ card }) => card),
+    ...readJournalDomainLiveQueueRows(db, target).map(({ card, revision }) => ({
+      ...card,
+      rowRevision: revision
+    })),
     ...owedDispatchedCards(db, target, isQueuedAgentJournalSubmission)
   ].sort(compareQueuedRows)
 }
