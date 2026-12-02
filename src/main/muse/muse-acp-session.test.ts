@@ -86,7 +86,7 @@ describe('Muse ACP session', () => {
       await runtime.cancel()
       const result = await cancelled
       expect(result.stopReason).toBe('cancelled')
-      timeline.promptResult('cancelled-prompt', result, 3, true)
+      timeline.promptResult('cancelled-prompt', result, 3, 'stop')
 
       timeline.openPrompt('follow-up', 4)
       agent.on('session/prompt', (frame) => {
