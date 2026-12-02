@@ -488,22 +488,23 @@ function formatIssuePath(path: readonly PropertyKey[]): string {
   return out
 }
 
-function readAtPath(input: unknown, path: readonly PropertyKey[]): unknown {
-  let current: unknown = input
-  for (const segment of path) {
-    if (current === null || typeof current !== 'object') {
-      return undefined
-    }
-    current = Reflect.get(current, segment)
+function readBlockType(input: unknown, blockIndex: unknown): unknown {
+  if (typeof blockIndex !== 'number' || input === null || typeof input !== 'object') {
+    return undefined
   }
-  return current
+  const blocks = 'blocks' in input ? input.blocks : undefined
+  if (!Array.isArray(blocks)) {
+    return undefined
+  }
+  const block: unknown = blocks[blockIndex]
+  return block !== null && typeof block === 'object' && 'type' in block ? block.type : undefined
 }
 
 function formatZodIssue(issue: z.core.$ZodIssue, input: unknown): string {
   const pathText = formatIssuePath(issue.path)
   if (issue.code === 'invalid_union' && issue.path.length >= 2 && issue.path[0] === 'blocks') {
     if (issue.path.at(-1) === 'type') {
-      const rawType = readAtPath(input, issue.path)
+      const rawType = readBlockType(input, issue.path[1])
       if (rawType === 'button') {
         return `${pathText}: 'button' isn't a card block; use links`
       }
