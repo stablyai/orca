@@ -66,9 +66,11 @@ import {
   type Route
 } from './cloud-bots-route-paths'
 import { TASK_ROUTES } from './cloud-bots-task-routes'
+import { SLACK_ROUTES } from './cloud-bots-slack-routes'
 
 export const ROUTES: { [K in CloudBotsOp]: Route<K> } = {
   ...TASK_ROUTES,
+  ...SLACK_ROUTES,
   listBots: { method: 'GET', path: () => BASE, response: ListBotsResponse },
   createBot: {
     method: 'POST',

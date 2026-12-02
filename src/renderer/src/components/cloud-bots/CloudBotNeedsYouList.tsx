@@ -19,10 +19,18 @@ export type CloudBotNeedsYouHandlers = {
 }
 
 export function needsYouItemKey(item: NeedsYouItem): string {
-  return `${item.kind}:${item.approval?.approvalId ?? item.publication?.publicationId ?? item.runId ?? item.botId}`
+  const target =
+    item.approval?.approvalId ??
+    item.publication?.publicationId ??
+    item.runId ??
+    (item.slackTeamId ? `${item.botId}:${item.slackTeamId}` : item.botId)
+  return `${item.kind}:${target}`
 }
 
-function actionLabel(action: string, t: Translate): string | null {
+function actionLabel(action: string, t: Translate, kind?: NeedsYouItem['kind']): string | null {
+  if (action === 'open_settings' && kind === 'slack_grant_needed') {
+    return t('cloudBots.needs.openSlackSettings', 'Open Slack settings')
+  }
   switch (action) {
     case 'check_again':
       return t('cloudBots.needs.checkAgain', 'Check again')
@@ -144,7 +152,7 @@ function Item({
           <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
             {openRun}
             {item.actions.map((action) => {
-              const label = actionLabel(action, t)
+              const label = actionLabel(action, t, item.kind)
               return label ? (
                 <Button
                   key={action}

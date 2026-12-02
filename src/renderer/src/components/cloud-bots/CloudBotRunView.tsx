@@ -9,8 +9,11 @@ import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wir
 import { CloudBotPhaseBadge } from './CloudBotPhaseBadge'
 import { CloudBotRunTasks } from './CloudBotRunTasks'
 import { CloudBotWorkspaceBanner } from './CloudBotWorkspaceBanner'
-import { cloudBotWaitCopy } from './cloud-bot-run-copy'
+import { blockerText } from './cloud-bot-run-copy'
+import { cloudBotWaitCopy } from './cloud-bot-wait-copy'
+import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { isTerminalPhase, runCapabilities, type CloudBotRunActions } from './cloud-bot-run-actions'
+import { cloudBotLoginProvider } from './cloud-bot-login-provider'
 
 function sourceLabel(source: RunDetail['source'], t: Translate): string {
   switch (source) {
@@ -36,11 +39,15 @@ function payerLine(run: RunDetail, meUserId: string | null, t: Translate): strin
   if (payer.kind === 'bot_secret') {
     return t('cloudBots.payer.teamKey', 'Uses the team’s API key')
   }
+  const provider = cloudBotLoginProvider(payer.agent)
   if (payer.holderUserId && payer.holderUserId === meUserId) {
-    return t('cloudBots.payer.mine', 'Runs on your Claude login')
+    return t('cloudBots.payer.mineAgent', 'Runs on your {{provider}} login', { provider })
   }
   return payer.holderName
-    ? t('cloudBots.payer.holder', 'Runs on {{name}}’s Claude login', { name: payer.holderName })
+    ? t('cloudBots.payer.holderAgent', 'Runs on {{name}}’s {{provider}} login', {
+        name: payer.holderName,
+        provider
+      })
     : null
 }
 
@@ -50,6 +57,7 @@ export function CloudBotRunView({
   actions,
   onBack,
   children,
+  blockers,
   now
 }: {
   run: RunDetail
@@ -57,6 +65,11 @@ export function CloudBotRunView({
   actions: CloudBotRunActions
   onBack?: () => void
   children?: React.ReactNode
+  /**
+   * This run's blocker Needs-you items (splitRunBlockers), shown under "Blocked" with their server
+   * text. Absent or empty for a reader the server sends none: just "Blocked".
+   */
+  blockers?: readonly NeedsYouItem[]
   /** Fixtures pin the clock. */
   now?: number
 }): React.JSX.Element {
@@ -110,6 +123,15 @@ export function CloudBotRunView({
           ) : null}
         </p>
         {wait && !terminal ? <p className="text-sm">{wait}</p> : null}
+        {blockers?.length && !terminal ? (
+          <ul className="space-y-1 text-sm text-muted-foreground">
+            {blockers.map((item) => (
+              <li key={item.approval?.approvalId ?? item.title} className="break-words">
+                {blockerText(item)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {run.outcomeSummary ? <p className="text-sm">{run.outcomeSummary}</p> : null}
       </div>
       {run.phase === 'delivery_failed' ? (

@@ -141,7 +141,7 @@
 2 src/main/browser/agent-browser/session-routing/agent-browser-bridge-state.ts
 2 src/main/browser/client-hosts/leases/browser-host-client-identity.ts
 1 src/main/browser/client-hosts/lifecycle/browser-client-host-id.ts
-1 src/main/browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime.ts
+1 src/main/browser/client-hosts/lifecycle/orca-cloud-loopback-only-route.ts # moved from paired-runtime-browser-client-host-runtime.ts (max-lines split, 16df5db6)
 3 src/main/browser/cookies/browser-cookie-import.ts
 12 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 2 src/main/browser/cookies/chromium/finalize-import.ts
@@ -265,6 +265,13 @@
 1 src/main/cloud-api/cloud-api-service.ts
 2 src/main/cloud-bots/cloud-bots-ipc.ts # per cloud-bots call: the active profile's account and team (profile index read), as connector-token-mint.ts and cloud-secrets-ipc.ts do for their calls
 3 src/main/cloud-bots/cloud-bots-token-mint.ts # per bots-token mint (at most every ~5 min per team): the active profile for the session read, as connector-token-mint.ts does
+5 src/main/cloud-bots/delegation/cloud-delegation-install.ts # once at startup, then per delegation sync pass and start: the active profile's session and installation id, as cloud-bots-ipc.ts reads them
+17 src/main/cloud-bots/delegation/cloud-delegation-records.ts # the orchestration database's synchronous SQLite, as every orchestration store does (attach-orchestration-db-methods.ts)
+2 src/main/cloud-bots/delegation/cloud-delegation-route.ts # the orchestration database's synchronous SQLite, as every orchestration store does (attach-orchestration-db-methods.ts)
+1 src/main/cloud-bots/delegation/cloud-delegation-service.ts # the orchestration database's synchronous SQLite, as every orchestration store does (attach-orchestration-db-methods.ts)
+2 src/main/cloud-bots/delegation/cloud-delegation-settle.ts # the orchestration database's synchronous SQLite, as every orchestration store does (attach-orchestration-db-methods.ts)
+3 src/main/cloud-bots/delegation/cloud-delegation-start.ts # the orchestration database's synchronous SQLite, as every orchestration store does (attach-orchestration-db-methods.ts)
+15 src/main/cloud-bots/delegation/cloud-delegation-sync.ts # the orchestration database's synchronous SQLite, as every orchestration store does (attach-orchestration-db-methods.ts)
 4 src/main/cloud-secrets/cloud-secrets-ipc.ts
 5 src/main/cloud-ssh/cloud-ssh-main.ts
 1 src/main/cloud-sync/cloud-sync-ipc.ts
@@ -918,7 +925,7 @@
 21 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-refresh.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
-8 src/main/orca-profiles/orca-account-service.ts # +1 openConsole: click-time console link reads the profile index once
+7 src/main/orca-profiles/orca-account-service.ts
 1 src/main/orca-profiles/profile-account-user-id.ts
 21 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)
 1 src/main/orca-profiles/profile-storage-paths.ts
@@ -990,6 +997,7 @@
 3 src/main/orcad/native-runtime/orcad-native-preflight.ts
 9 src/main/orcad/native-runtime/orcad-runtime-native-preflight.ts
 1 src/main/orcad/orcad-connector.ts
+1 src/main/orcad/orcad-orca-account.ts # once at startup: installs Orca Cloud delegation (its profile read is per sync pass, counted in cloud-delegation-install.ts)
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
 3 src/main/orcad/profile-state/orcad-profile-state-startup.ts
 6 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
@@ -1454,7 +1462,7 @@
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
 1 src/main/startup/quit/main-process-quit.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
 15 src/main/startup/runtime-startup/main-process-runtime-launch.ts
-4 src/main/startup/runtime-startup/main-process-runtime-service.ts
+5 src/main/startup/runtime-startup/main-process-runtime-service.ts # +1 once at startup: installs Orca Cloud delegation
 1 src/main/startup/serve-launch/headless-serve-ssh-registration.ts
 3 src/main/startup/serve-launch/main-process-serve.ts
 3 src/main/startup/serve-launch/serve-cli-registration.ts

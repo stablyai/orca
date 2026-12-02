@@ -91,10 +91,10 @@ describe('an Orca Cloud create decided before its VM exists', () => {
 
   it('a host whose capabilities are verified is decided by those, never the image list', () => {
     const verified = (capabilities: readonly string[]) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settings plus the one runtime status the route reads
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settings plus the pinned host statuses the route reads
       ({
         settings: { ...SETTINGS, agentDefaultSurface: 'chat' },
-        runtimeStatusByEnvironmentId: new Map([['env-old', { status: { capabilities } }]])
+        hostStatuses: new Map([['env-old', { status: { capabilities } }]])
       }) as unknown as AgentLaunchRouteStore
     const onOldImage = {
       agent: 'claude',

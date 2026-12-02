@@ -63,6 +63,8 @@ export class OrcaAccountService {
   private readonly hooks: OrcaAccountLifecycleHooks
   private readonly accountBoundLinks: AccountBoundLinks | undefined
   private readonly signOutListeners = new Set<() => void>()
+  /** The last refusal `accountBoundLinks` gave, so a sign-in it failed can say so. */
+  private lastLinkRefusal: string | null = null
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
@@ -80,7 +82,19 @@ export class OrcaAccountService {
     if (links.profileId() !== transition.profileId) {
       return 'The Orca profile changed during sign-in. Try again.'
     }
-    return links.refusal(transition.nextUserId, transition.currentUserId)
+    this.lastLinkRefusal = links.refusal(transition.nextUserId, transition.currentUserId)
+    return this.lastLinkRefusal
+  }
+
+  /** A sign-in failed by the links' refusal is marked, so the window says why it stayed signed in. */
+  private markLinkRefusal(
+    result: ConnectCurrentOrcaProfileResult
+  ): ConnectCurrentOrcaProfileResult {
+    const refusal = this.lastLinkRefusal
+    this.lastLinkRefusal = null
+    return result.status === 'failed' && refusal !== null && result.error === refusal
+      ? { ...result, accountSwitchRefused: true }
+      : result
   }
 
   getAuthStatus(): OrcaProfileAuthStatus {
@@ -104,11 +118,13 @@ export class OrcaAccountService {
     setup?: OrcaCloudSetupSignIn | { openBrowser?: boolean }
   ): Promise<ConnectCurrentOrcaProfileResult> {
     // `setup` is passed only when given, so a plain sign-in calls the flow exactly as before.
-    const result = await connectCurrentOrcaProfile(
-      this.userDataPath(),
-      this.openBrowser,
-      this.mayCommit,
-      ...(setup ? ([setup] as const) : ([] as const))
+    const result = this.markLinkRefusal(
+      await connectCurrentOrcaProfile(
+        this.userDataPath(),
+        this.openBrowser,
+        this.mayCommit,
+        ...(setup ? ([setup] as const) : ([] as const))
+      )
     )
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
@@ -126,10 +142,12 @@ export class OrcaAccountService {
       'signal' | 'requireSealedStorage' | 'expectedLinkEpoch'
     > = {}
   ): Promise<ConnectCurrentOrcaProfileResult> {
-    const result = await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
-      ...guards,
-      mayCommit: this.mayCommit
-    })
+    const result = this.markLinkRefusal(
+      await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
+        ...guards,
+        mayCommit: this.mayCommit
+      })
+    )
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()

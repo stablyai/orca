@@ -29,7 +29,7 @@ import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
-import { routeRemoteOwnedCall } from '../orchestration/federation/remote-owned/remote-owned-route'
+import { routeRemoteCall } from '../../cloud-bots/delegation/cloud-delegation-route'
 import { RpcRegistrySource, type RpcMethodSource } from './dispatch/rpc-method-source'
 
 export type DispatcherOptions = {
@@ -249,7 +249,7 @@ export class RpcDispatcher {
       compatibility.legacyCoordinatorAuthority
     )
     // Before this Orca's receipts: the server that owns the worker keeps the receipt, under the caller's scoped key.
-    const remote = await routeRemoteOwnedCall(runtime, method, request, effectiveParams, {
+    const remote = await routeRemoteCall(runtime, method, request, effectiveParams, {
       ...context,
       orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
     })

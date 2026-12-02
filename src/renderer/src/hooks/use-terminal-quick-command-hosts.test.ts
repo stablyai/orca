@@ -40,6 +40,14 @@ vi.mock('@/store', () => ({
   }
 }))
 
+// The hook reads host statuses beside the store; here both come from the test state.
+vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useAppStoreWithHostStatuses: (
+    selector: (state: TestState, statuses: TestState['runtimeStatusByEnvironmentId']) => unknown
+  ) => selector(testState, testState.runtimeStatusByEnvironmentId)
+}))
+
 vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
   getExecutionHostIdForWorktree: () => testState.resolveExecutionHostId()
 }))

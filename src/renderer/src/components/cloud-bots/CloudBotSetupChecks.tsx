@@ -24,7 +24,7 @@ export function cloudBotSetupStepLabel(id: Step['id'], t: Translate): string {
     case 'environment':
       return t('cloudBots.setup.environment', 'Environment')
     case 'agent_login':
-      return t('cloudBots.setup.agentLogin', 'Claude login')
+      return t('cloudBots.setup.agentLoginStep', 'Agent login')
     case 'spend_cap':
       return t('cloudBots.setup.spendCap', 'Spend limit')
     case 'connector':
@@ -100,7 +100,7 @@ export function CloudBotSetupChecks({
             sha: checks.baseline.pinnedSha.slice(0, 7)
           })}
           {checks.baseline.toolVersions.claude
-            ? ` · ${t('cloudBots.setup.claudeVersion', 'Claude Code {{version}}', {
+            ? ` · ${t('cloudBots.setup.claudeVersion', 'Claude {{version}}', {
                 version: checks.baseline.toolVersions.claude
               })}`
             : ''}
