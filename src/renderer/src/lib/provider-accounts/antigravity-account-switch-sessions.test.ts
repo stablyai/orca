@@ -201,3 +201,52 @@ it.each([undefined, true as const])(
     expect(getAntigravityAccountSwitchPrompt()).toBeNull()
   }
 )
+
+it('holds a locally-idle pane when host terminal attention reports remote draft input', async () => {
+  withPolicy('ask')
+  const paneKey = makePaneKey('tab-1', LEAF)
+  const currentStatuses = useAppStore.getState().agentStatusByPaneKey
+  useAppStore.setState({
+    agentStatusByPaneKey: currentStatuses.replace([
+      [
+        paneKey,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: clean done entry satisfies local idle check.
+        {
+          paneKey,
+          agentType: 'antigravity',
+          state: 'done',
+          worktreeId: 'wt-1',
+          tabId: 'tab-1',
+          leafId: LEAF,
+          stateStartedAt: 100,
+          stateHistory: []
+        } as never
+      ]
+    ])
+  })
+  vi.mocked(resolveAgentAccountRestartResumeStartup).mockReturnValue({
+    command: 'agy --resume abc',
+    startupCommandDelivery: 'shell-ready',
+    launchAgent: 'antigravity'
+  })
+  const getTerminalAttention = vi
+    .fn()
+    .mockResolvedValue({ 'pty-1': { shownRemotely: false, lastInputAt: 250 } })
+  const originalWindow = globalThis.window
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stubs only window.api.pty.getTerminalAttention.
+  globalThis.window = { api: { pty: { getTerminalAttention } } } as never
+  try {
+    expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH)).toBe('handled')
+    await vi.waitFor(() => {
+      expect(vi.mocked(toast.success)).toHaveBeenCalled()
+    })
+    expect(getTerminalAttention).toHaveBeenCalledWith(['pty-1'])
+    expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({})
+    expect(vi.mocked(toast.success).mock.calls.at(-1)?.[1]).toMatchObject({
+      duration: Number.POSITIVE_INFINITY,
+      action: { label: 'Restart now' }
+    })
+  } finally {
+    globalThis.window = originalWindow
+  }
+})

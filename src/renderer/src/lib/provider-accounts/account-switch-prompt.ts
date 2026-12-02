@@ -4,8 +4,14 @@
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { collectHostPtyEvidence } from '../agent-session/hibernation/agent-hibernation-host-evidence'
 import { lastInputBlocksHibernation } from '../agent-session/hibernation/agent-hibernation-input-guard'
-import { hasUnsettledOrUnknownDispatch } from '../agent-session/hibernation/agent-hibernation-pane-eligibility'
+import {
+  hasUnsettledOrUnknownDispatch,
+  latestFinite,
+  toRuntimePtyId
+} from '../agent-session/hibernation/agent-hibernation-pane-eligibility'
 import type { AccountSwitchCopy } from './account-switch-copy'
 import { announceAccountRestart, announceHeldAccountSessions } from './account-switch-toasts'
 
@@ -80,12 +86,19 @@ export function pickedSwitchSessions(
   return chosen ? listed.filter((session) => chosen.includes(session.ptyId)) : listed
 }
 
+type SwitchHostAttention = {
+  attentionByWorktreeId: Record<string, Record<string, RuntimeTerminalAttention>>
+  runtimeLivenessRequiredWorktreeIds: readonly string[]
+}
+
 /** Splits outgoing sessions into safe (verified idle & resumable) vs. held (busy, unmonitored, draft, or new chat). */
 export function partitionSafeSwitchSessions<
   T extends AccountSwitchSessionCandidate & { reason?: string }
 >(
   agent: AccountSwitchCopy['agent'],
-  sessions: readonly T[]
+  sessions: readonly T[],
+  hostAttention?: SwitchHostAttention,
+  holdAll = false
 ): { safe: T[]; held: T[]; busyCount: number; freshCount: number } {
   const store = useAppStore.getState()
   const safe: T[] = []
@@ -96,20 +109,30 @@ export function partitionSafeSwitchSessions<
     const fresh = Boolean(session.reason)
     const paneKey = makePaneKey(session.tabId, session.leafId)
     const entry = store.agentStatusByPaneKey.get(paneKey)
-    const lastInputAt = store.lastTerminalInputAtByPaneKey[paneKey]
+    const worktreeAttention = hostAttention?.attentionByWorktreeId[session.worktreeId]
+    const missingRemoteAttention = Boolean(
+      hostAttention?.runtimeLivenessRequiredWorktreeIds.includes(session.worktreeId) &&
+      worktreeAttention === undefined
+    )
+    const attention = worktreeAttention?.[toRuntimePtyId(session.ptyId)]
+    // Match hibernation: include host attention.lastInputAt so remote/phone drafts are never dropped.
+    const lastInputAt = latestFinite(
+      store.lastTerminalInputAtByPaneKey[paneKey],
+      attention?.lastInputAt ?? undefined
+    )
     const hasDraft =
-      entry !== undefined &&
-      typeof lastInputAt === 'number' &&
-      Number.isFinite(lastInputAt) &&
-      lastInputBlocksHibernation(entry, lastInputAt)
+      entry !== undefined && lastInputAt !== null && lastInputBlocksHibernation(entry, lastInputAt)
     // Match hibernation safety: only auto-restart panes with confirmed clean idle state and no unsent draft.
     const verifiedIdle =
+      !holdAll &&
       entry !== undefined &&
       entry.agentType === agent &&
       entry.state === 'done' &&
       !agentTurnEndedUncleanly(entry) &&
       !entry.subagents?.length &&
       !hasUnsettledOrUnknownDispatch(entry) &&
+      !missingRemoteAttention &&
+      attention?.shownRemotely !== true &&
       !hasDraft
     const busy = !verifiedIdle
     if (busy || fresh) {
@@ -127,37 +150,42 @@ export function partitionSafeSwitchSessions<
   return { safe, held, busyCount, freshCount }
 }
 
-/** Restarts idle resumable sessions immediately and notifies for busy/fresh ones via toast. */
-export function applySmartSwitchSessions<
-  T extends AccountSwitchSessionCandidate & { reason?: string }
->(args: {
-  copy: AccountSwitchCopy
-  sessions: readonly T[]
-  nextAccountLabel: string
-  extraRestarting?: number
-  otherNotMoved: number
-  review?: () => void
-  toastId: string
-  isCurrent: () => boolean
-  queueRestarts: (ptyIds: string[]) => void
-}): void {
+function commitSmartSwitchSessions<T extends AccountSwitchSessionCandidate & { reason?: string }>(
+  args: {
+    copy: AccountSwitchCopy
+    nextAccountLabel: string
+    extraRestarting?: number
+    otherNotMoved: number
+    review?: () => void
+    toastId: string
+    isCurrent: () => boolean
+    queueRestarts: (ptyIds: string[]) => void
+  },
+  sessions: readonly T[],
+  hostAttention?: SwitchHostAttention,
+  holdAll = false
+): void {
   const { safe, held, busyCount, freshCount } = partitionSafeSwitchSessions(
     args.copy.agent,
-    args.sessions
+    sessions,
+    hostAttention,
+    holdAll
   )
   if (safe.length > 0) {
     args.queueRestarts(safe.map((session) => session.ptyId))
   }
   const restartedCount = safe.length + (args.extraRestarting ?? 0)
   if (held.length === 0) {
-    announceAccountRestart(
-      args.copy,
-      restartedCount,
-      args.nextAccountLabel,
-      args.otherNotMoved,
-      args.review,
-      0
-    )
+    if (restartedCount > 0) {
+      announceAccountRestart(
+        args.copy,
+        restartedCount,
+        args.nextAccountLabel,
+        args.otherNotMoved,
+        args.review,
+        0
+      )
+    }
     return
   }
   announceHeldAccountSessions({
@@ -193,4 +221,70 @@ export function applySmartSwitchSessions<
       )
     }
   })
+}
+
+function liveCandidateSessions<T extends AccountSwitchSessionCandidate>(
+  sessions: readonly T[]
+): T[] {
+  const layouts = useAppStore.getState().terminalLayoutsByTabId
+  return sessions.flatMap((session) => {
+    const ptyId = layouts[session.tabId]?.ptyIdsByLeafId?.[session.leafId]
+    return ptyId ? [{ ...session, ptyId }] : []
+  })
+}
+
+/** Restarts idle resumable sessions immediately and notifies for busy/fresh ones via toast. */
+export function applySmartSwitchSessions<
+  T extends AccountSwitchSessionCandidate & { reason?: string }
+>(args: {
+  copy: AccountSwitchCopy
+  sessions: readonly T[]
+  nextAccountLabel: string
+  extraRestarting?: number
+  otherNotMoved: number
+  review?: () => void
+  toastId: string
+  isCurrent: () => boolean
+  queueRestarts: (ptyIds: string[]) => void
+}): void {
+  const initial = partitionSafeSwitchSessions(args.copy.agent, args.sessions)
+  if (initial.safe.length === 0) {
+    commitSmartSwitchSessions(args, args.sessions)
+    return
+  }
+  const hasRemoteSafe = initial.safe.some(
+    (session) => toRuntimePtyId(session.ptyId) !== session.ptyId
+  )
+  const hasLocalAttentionApi =
+    typeof window !== 'undefined' && typeof window.api?.pty?.getTerminalAttention === 'function'
+  if (!hasRemoteSafe && !hasLocalAttentionApi) {
+    commitSmartSwitchSessions(args, args.sessions)
+    return
+  }
+  const safeWorktreeIds = [...new Set(initial.safe.map((session) => session.worktreeId))]
+  void Promise.all(
+    safeWorktreeIds.map((worktreeId) => collectHostPtyEvidence(useAppStore.getState(), worktreeId))
+  )
+    .then((evidences) => {
+      if (!args.isCurrent()) {
+        return
+      }
+      const attentionByWorktreeId: Record<string, Record<string, RuntimeTerminalAttention>> = {}
+      const runtimeLivenessRequiredWorktreeIds: string[] = []
+      for (const evidence of evidences) {
+        Object.assign(attentionByWorktreeId, evidence.attentionByWorktreeId)
+        runtimeLivenessRequiredWorktreeIds.push(...evidence.runtimeLivenessRequiredWorktreeIds)
+      }
+      commitSmartSwitchSessions(args, liveCandidateSessions(args.sessions), {
+        attentionByWorktreeId,
+        runtimeLivenessRequiredWorktreeIds
+      })
+    })
+    .catch(() => {
+      if (!args.isCurrent()) {
+        return
+      }
+      // Fail closed when host attention cannot be verified so remote drafts are never dropped.
+      commitSmartSwitchSessions(args, liveCandidateSessions(args.sessions), undefined, true)
+    })
 }

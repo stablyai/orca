@@ -162,7 +162,7 @@ export function getEligiblePane(args: {
   }
 }
 
-function latestFinite(...values: (number | undefined)[]): number | null {
+export function latestFinite(...values: (number | undefined)[]): number | null {
   const finite = values.filter(
     (value): value is number => typeof value === 'number' && Number.isFinite(value)
   )
