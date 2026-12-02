@@ -91,6 +91,7 @@ export class JournalVacuumCompactionPass {
   noteWriterMutation(): void {
     this.mutationEpoch++
     this.emptySettled = false
+    this.missingCursorChecks = 0
     if (this.inFlightAbort) {
       this.inFlightAbort.abort()
     }

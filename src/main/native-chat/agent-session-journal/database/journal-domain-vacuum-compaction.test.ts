@@ -227,6 +227,10 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     expect(await missingPass.checkEligibility()).toBe(false)
     expect(await missingPass.checkEligibility()).toBe(false)
     expect(missingQueries).toBe(2)
+    // A mutating write/backfill clears the missing-cursors latch so compaction re-checks once cursors land.
+    missingPass.noteWriterMutation()
+    expect(await missingPass.checkEligibility()).toBe(false)
+    expect(missingQueries).toBe(3)
 
     // Empty journal settles after 1 check until a writer mutation arrives.
     let emptyQueries = 0

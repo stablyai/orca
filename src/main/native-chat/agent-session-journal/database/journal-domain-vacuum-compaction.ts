@@ -235,15 +235,16 @@ export function runJournalVacuumSnapshotControl(
   }
   if (request.command.type === 'vacuum-snapshot-stage') {
     try {
-      const staged =
-        !state.readOnly &&
-        !state.fault &&
-        Boolean(state.db) &&
-        stageJournalVacuumSnapshot({
-          dbPath: state.dbPath,
-          currentCommitRevision: state.commitRevision,
-          stage: request.command.stage
-        })
+      if (state.readOnly || state.fault || !state.db) {
+        removeDatabaseWithSidecars(request.command.stage.compactPath)
+        state.markPendingSwapStaged(false)
+        return { type: 'vacuum-snapshot-staged', id: request.id, staged: false }
+      }
+      const staged = stageJournalVacuumSnapshot({
+        dbPath: state.dbPath,
+        currentCommitRevision: state.commitRevision,
+        stage: request.command.stage
+      })
       state.markPendingSwapStaged(staged)
       return { type: 'vacuum-snapshot-staged', id: request.id, staged }
     } catch (error) {

@@ -37,7 +37,7 @@ try { setPriority(0, osConstants.priority.PRIORITY_LOW); } catch {}
 // Kill this child even while its main thread is blocked inside synchronous C++ VACUUM INTO.
 const watchdog = new Worker(\`
   const { workerData } = require('node:worker_threads');
-  const timer = setInterval(() => {
+  setInterval(() => {
     if (process.platform !== 'win32' && process.ppid !== workerData.parentPid) {
       try { process.kill(process.pid, 'SIGKILL'); } catch {}
       return;
@@ -50,7 +50,6 @@ const watchdog = new Worker(\`
       }
     }
   }, 100);
-  timer.unref();
 \`, { eval: true, workerData: { parentPid } });
 watchdog.unref();
 
