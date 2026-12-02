@@ -10,6 +10,9 @@ import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import { rejectedCardTransition } from '../queued-messages/journal-queue-fold'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
+import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readJournalDomainVisibleItem } from '../journal-domain-visible-item'
+import { readJournalStoredItem } from '../journal-stored-output-rows'
 import { personStopTookBack, stopMayHaveRejected } from './journal-connector-stop-rule'
 import { withdrawJournalConnectorReplies } from './journal-connector-replies'
 import { readJournalDomainSubmissionAttempt } from '../journal-domain-submission-records'
@@ -73,10 +76,54 @@ function coveredBy(
   )
 }
 
-/** How a send this Stop took back is told: covered by the turn it stopped, whose own notice says
- *  Stopped; with no turn to cover it, or a cloud that can't say so, withdrawn with its own. */
-const takenBackOutcome = (covered: boolean, stop: JournalStopEvent | null | undefined) =>
-  covered && stop?.turnId !== undefined ? 'stop_covered' : 'withdrawn'
+// The conversations the Stop's turn answers, by its opener's delivery and any it continued.
+function stoppedTurnConversations(db: Database.Database, target: Target, turnId: string) {
+  const row = db
+    .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_named_turn
+    WHERE session_id=? AND epoch=? AND turn_id=? AND hidden=0 AND turn_marker=1
+    ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`)
+    .get(target.sessionId, target.epoch, turnId)
+  const turn = row
+    ? readAgentJournalTurn(
+        readJournalStoredItem(db, [target.sessionId, target.epoch], row.payload_json).body
+      )
+    : null
+  const opener = turn?.userItemId ? readJournalDomainVisibleItem(db, target, turn.userItemId) : null
+  const body = opener?.body.kind === 'message' ? opener.body : null
+  return new Set(
+    [
+      ...(body?.connectorClaim?.origin ?? []),
+      ...(body?.connectorDelivery ? [body.connectorDelivery] : [])
+    ].map((stamp) =>
+      JSON.stringify([stamp.account, stamp.conversation.source, stamp.conversation.externalId])
+    )
+  )
+}
+
+/** How a send this Stop took back is told: covered by the turn it stopped when that turn's own
+ *  Stopped notice lands in each of its conversations; otherwise (a turn typed in Orca, another
+ *  thread's, or a cloud that can't say so) withdrawn with its own. */
+function takenBackOutcome(
+  db: Database.Database,
+  target: Target,
+  covered: boolean,
+  stop: JournalStopEvent | null | undefined,
+  ids: readonly string[]
+): 'stop_covered' | 'withdrawn' {
+  if (!covered || stop?.turnId === undefined) {
+    return 'withdrawn'
+  }
+  const answered = stoppedTurnConversations(db, target, stop.turnId)
+  const rows = db.prepare(`SELECT account, source, external_id FROM journal_connector_replies
+    WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL`)
+  const conversations = ids.flatMap((id) => rows.all(target.sessionId, target.epoch, id))
+  return conversations.length > 0 &&
+    conversations.every((row) =>
+      answered.has(JSON.stringify([row.account, row.source, row.external_id]))
+    )
+    ? 'stop_covered'
+    : 'withdrawn'
+}
 
 const withdrawnCard = (card: QueuedMessageRow): QueuedMessageRow => ({
   ...card,
@@ -118,7 +165,7 @@ function withdrawTakenBack(
     !cardStillRuns(db, target, send) &&
     personStopTookBack(send, stop)
   ) {
-    const outcome = takenBackOutcome(coveredBy(db, target, stop, ids), stop)
+    const outcome = takenBackOutcome(db, target, coveredBy(db, target, stop, ids), stop, ids)
     withdrawJournalConnectorReplies(db, target, ids, savedAt, outcome)
   }
 }
@@ -157,13 +204,9 @@ export function withdrawStopTakenBackReplies(
     for (const queued of waitingConnectorCards(db, target)) {
       const card = withdrawnCard(queued.card)
       replaceJournalDomainQueueRow(db, target, queued, card)
-      withdrawJournalConnectorReplies(
-        db,
-        target,
-        [card.messageId],
-        savedAt,
-        takenBackOutcome(true, stop)
-      )
+      const ids = [card.messageId]
+      const outcome = takenBackOutcome(db, target, true, stop, ids)
+      withdrawJournalConnectorReplies(db, target, ids, savedAt, outcome)
       cards.push(card)
     }
   }

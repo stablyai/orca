@@ -46,6 +46,7 @@ import {
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
 import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_REPLIES_STOP_COVERED_FEATURE } from '../../shared/connector-cloud-features'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 
@@ -151,8 +152,8 @@ const turn = (id: string, opener: string, end: TurnEnd = { state: 'running' }) =
   )
 const STOPPED: TurnEnd = { state: 'interrupted', outcome: 'cancellation' }
 
-function runs(messageId: string, deliveryId: string, turnId: string): void {
-  admit(messageId, fromSlack(deliveryId))
+function runs(messageId: string, opener: string | AgentJournalMessageItem, turnId: string): void {
+  admit(messageId, typeof opener === 'string' ? fromSlack(opener) : opener)
   inWriter(() =>
     applyJournalDomainDispatch(
       db,
@@ -186,8 +187,12 @@ const handOver = (messageId: string) =>
   )
 
 /** msg1 runs turn-1; msg2 arrives from the same thread as a steer card the delivery loop takes. */
-function followUpWaits(body: AgentJournalMessageItem, handedOver: boolean): void {
-  runs('m1', 'msg1', 'turn-1')
+function followUpWaits(
+  body: AgentJournalMessageItem,
+  handedOver: boolean,
+  opener: string | AgentJournalMessageItem = 'msg1'
+): void {
+  runs('m1', opener, 'turn-1')
   inWriter(() =>
     applyJournalDomainQueueCommand(
       db,
@@ -413,8 +418,12 @@ it('a turn that ends on its own while the Stop lands keeps its failure', async (
   ])
 })
 
-/** The real events transport over the journal: the outbox route, or the /replies kill switch. */
-function transport(route: 'outbox' | 'replies', posts: ConnectorReplyBody[] = []) {
+/** The real events transport over the journal: the outbox route of a cloud that takes stop_covered
+ *  (or one rolled back past it), or the /replies kill switch. */
+function transport(
+  route: 'outbox' | 'rolled-back outbox' | 'replies',
+  posts: ConnectorReplyBody[] = []
+) {
   const events = new ConnectorTurnEvents(dir, 'account-a', undefined, {
     journal: () => journal,
     onOwed: () => {},
@@ -424,7 +433,16 @@ function transport(route: 'outbox' | 'replies', posts: ConnectorReplyBody[] = []
     },
     hostName: () => 'laptop'
   })
-  events.useCloudFeatures(new Set(route === 'outbox' ? [CONNECTOR_REPLIES_OUTBOX_FEATURE] : []))
+  events.useCloudFeatures(
+    new Set(
+      route === 'replies'
+        ? []
+        : [
+            CONNECTOR_REPLIES_OUTBOX_FEATURE,
+            ...(route === 'outbox' ? [CONNECTOR_REPLIES_STOP_COVERED_FEATURE] : [])
+          ]
+    )
+  )
   events.useReplyFlush(() => {})
   return events
 }
@@ -448,6 +466,28 @@ it('the outbox sends the covered follow-up alone, and /replies posts nothing for
   ])
   expect(readJournalConnectorReplies(db)).toEqual([])
   replies.clear()
+})
+
+it('a cloud rolled back past stop_covered is told the covered follow-up as withdrawn', async () => {
+  followUpWaits(fromSlack('msg2'), true)
+  stop()
+  PROVIDERS.acp()
+  const outbox = transport('rolled-back outbox')
+  await outbox.drainReplies()
+  expect(outbox.next(1)?.batch).toEqual([
+    expect.objectContaining({ ...COVERED, outcome: 'withdrawn' })
+  ])
+  outbox.clear()
+})
+
+it('a Stop of a turn typed in Orca tells the waiting thread follow-up its own Stopped', async () => {
+  followUpWaits(fromSlack('msg2'), true, typed)
+  stop()
+  PROVIDERS.acp()
+  expect(cardState()).toBe('withdrawn')
+  turn('turn-1', 'm1', STOPPED)
+  await recoverySettles()
+  expect(told()).toEqual([{ ...COVERED, outcome: 'withdrawn' }])
 })
 
 it('a message a Stop takes back before any turn is told under its own key', async () => {
