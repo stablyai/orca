@@ -12,16 +12,11 @@ export function isAntigravityChunkFileName(name: string): boolean {
   return lower.endsWith('.jsonl') && lower.length > '.jsonl'.length
 }
 
+const chunkNameCollator = new Intl.Collator('en', { numeric: true })
+
+/** Natural order, so `chunk_10` follows `chunk_2` even without zero padding. */
 export function compareAntigravityChunkFileNames(left: string, right: string): number {
-  const leftNum = /^(\d+)\.jsonl$/i.exec(left)?.[1]
-  const rightNum = /^(\d+)\.jsonl$/i.exec(right)?.[1]
-  if (leftNum !== undefined && rightNum !== undefined) {
-    const diff = Number(leftNum) - Number(rightNum)
-    if (diff !== 0) {
-      return diff
-    }
-  }
-  return left < right ? -1 : left > right ? 1 : 0
+  return chunkNameCollator.compare(left, right) || (left < right ? -1 : left > right ? 1 : 0)
 }
 
 export function isAntigravityChunkTranscriptPath(filePath: string): boolean {

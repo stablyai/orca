@@ -6,6 +6,7 @@ import {
   antigravityConversationDirFromTranscriptPath,
   antigravityConversationIdFromTranscriptPath,
   antigravitySiblingTranscriptPath,
+  compareAntigravityChunkFileNames,
   isAntigravityFullTranscriptPath
 } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { scanAiVaultSessions } from '../../ai-vault/session-scanner'
@@ -257,4 +258,18 @@ it('parses Windows and WSL chunked Antigravity transcript paths', () => {
     '\\\\wsl.localhost\\Ubuntu\\home\\alice\\.gemini\\antigravity-ide\\brain\\conv-wsl'
   )
   expect(isAntigravityFullTranscriptPath(wslPath)).toBe(false)
+})
+
+it('orders Antigravity chunk files numerically, with or without zero padding', () => {
+  const sorted = (names: string[]) => names.sort(compareAntigravityChunkFileNames)
+  expect(sorted(['chunk_10.jsonl', 'chunk_2.jsonl', 'chunk_1.jsonl'])).toEqual([
+    'chunk_1.jsonl',
+    'chunk_2.jsonl',
+    'chunk_10.jsonl'
+  ])
+  expect(sorted(['10.jsonl', '00000002.jsonl', '1.jsonl'])).toEqual([
+    '1.jsonl',
+    '00000002.jsonl',
+    '10.jsonl'
+  ])
 })
