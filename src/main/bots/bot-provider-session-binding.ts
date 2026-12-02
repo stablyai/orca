@@ -31,7 +31,7 @@ export type SessionRecordForProvider = {
   sessionId: AgentSessionRecord['sessionId']
   provider: AgentSessionRecord['provider']
   location: Pick<AgentSessionRecord['location'], 'executionHostId' | 'workspaceId'>
-  accountHome?: Pick<AgentSessionRecord['accountHome'], 'path'>
+  accountHome?: AgentSessionRecord['accountHome'] | { path?: string }
   launchedAccount?: AgentSessionRecord['launchedAccount']
   acquiredAccount?: AgentSessionRecord['acquiredAccount']
 }
@@ -67,11 +67,12 @@ function readNestedHomePath(value: unknown): string | null {
 }
 
 export function isBotProviderIsolatedRecord(record: SessionRecordForProvider): boolean {
+  const accountHomePath = readNestedHomePath(record.accountHome)
   return (
-    isBotProviderIsolatedConfigPath(record.accountHome?.path) ||
+    isBotProviderIsolatedConfigPath(accountHomePath) ||
     isBotProviderIsolatedConfigPath(readNestedHomePath(record.launchedAccount)) ||
     isBotProviderIsolatedConfigPath(readNestedHomePath(record.acquiredAccount)) ||
-    record.accountHome?.path?.includes(`${sep}${ISOLATED_PROFILES_SEGMENT}${sep}`) === true
+    accountHomePath?.includes(`${sep}${ISOLATED_PROFILES_SEGMENT}${sep}`) === true
   )
 }
 

@@ -6,8 +6,10 @@ import {
   type BotProviderLaunchPlan
 } from '../../../bots/bot-provider-launch-env'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import type { ClaudeStreamJsonLaunch } from '../../claude-stream-json-connection'
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
+import type { ClaudeStructuredLaunch } from './claude-structured-launch-types'
 
 export type PreparedClaudeLaunchAccount = {
   accountRecipe: ClaudeAccountRecipe
@@ -75,5 +77,34 @@ export async function prepareClaudeAccountWithProvider(
     launchHome,
     launchEnv,
     inheritedEnvToDelete
+  }
+}
+
+export function toClaudeStreamJsonLaunch(
+  launch: Pick<
+    ClaudeStructuredLaunch,
+    | 'pathToClaudeCodeExecutable'
+    | 'prefixArgs'
+    | 'options'
+    | 'cwd'
+    | 'env'
+    | 'claudeConfigDir'
+    | 'envToDelete'
+    | 'omitClaudeEntrypoint'
+    | 'botProviderBinding'
+  >
+): ClaudeStreamJsonLaunch {
+  return {
+    pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
+    prefixArgs: launch.prefixArgs,
+    options: launch.options,
+    cwd: launch.cwd,
+    env: {
+      ...launch.env,
+      ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
+    },
+    ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {}),
+    ...(launch.omitClaudeEntrypoint ? { omitClaudeEntrypoint: true as const } : {}),
+    ...(launch.botProviderBinding ? { botProviderBinding: launch.botProviderBinding } : {})
   }
 }

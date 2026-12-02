@@ -22,9 +22,9 @@ import { withObservedProviderExit } from '../../native-chat/agent-session-wire/s
 import { createClaudeControlSurface } from '../sdk-transport/claude-agent-sdk-control-requests'
 import { relayedClaudeChildTree } from './claude-relayed-child-tree'
 import {
-  claudeKeptBotProviderMatches,
   claudeKeptLaunchOutgrown,
-  feedClaudeKeptModeLines
+  feedClaudeKeptModeLines,
+  retireMismatchedBotProviderRelay
 } from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
 import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
@@ -164,16 +164,7 @@ export async function openKeptClaudeAgentConnection(
     return null
   }
   const { managed, child } = relayed
-  if (!claudeKeptBotProviderMatches(child, launch.botProviderBinding)) {
-    child.dropHeldOutput?.()
-    const closed = await managed.closeWriter(
-      relayedClaudeChildTree(() => managed.rootVerdict === 'exited')
-    )
-    if (closed.root !== 'exited') {
-      throw new Error(
-        'Failed to stop kept Claude relay process after Bot provider binding changed.'
-      )
-    }
+  if (await retireMismatchedBotProviderRelay(managed, child, launch.botProviderBinding)) {
     return null
   }
   const launchOutgrown = await claudeKeptLaunchOutgrown(

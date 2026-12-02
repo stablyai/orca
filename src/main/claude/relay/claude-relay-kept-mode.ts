@@ -4,6 +4,8 @@ import { readClaudeReportedPermissionMode } from '../structured/startup/claude-s
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
+import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { relayedClaudeChildTree } from './claude-relayed-child-tree'
 
 /** Claude's own word on its mode: its init, and the status line it writes for each mode change
  *  (the CLI writes these keys first and in this order). */
@@ -68,6 +70,25 @@ export function claudeKeptBotProviderMatches(
     return wanted.authMode === 'host_default'
   }
   return word === formatBotProviderKeepNote(wanted)
+}
+
+/** Retires a kept relay whose Bot provider binding changed; returns true when retired so caller spawns fresh. */
+export async function retireMismatchedBotProviderRelay(
+  managed: Pick<ManagedProviderProcess, 'closeWriter' | 'rootVerdict'>,
+  child: Pick<RelayedProviderChild, 'attachResult' | 'dropHeldOutput'>,
+  expected: ClaudeRelayBotProviderBinding | undefined
+): Promise<boolean> {
+  if (claudeKeptBotProviderMatches(child, expected)) {
+    return false
+  }
+  child.dropHeldOutput?.()
+  const closed = await managed.closeWriter(
+    relayedClaudeChildTree(() => managed.rootVerdict === 'exited')
+  )
+  if (closed.root !== 'exited') {
+    throw new Error('Failed to stop kept Claude relay process after Bot provider binding changed.')
+  }
+  return true
 }
 
 /** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */

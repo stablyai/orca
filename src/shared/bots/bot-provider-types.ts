@@ -170,9 +170,11 @@ export function normalizeBotExecutionConfig(
       ...(execution.modelOverride ? { modelOverride: execution.modelOverride } : {})
     }
   }
-  throw new Error(
-    `Invalid bot execution authMode: ${String((execution as { authMode?: unknown }).authMode)}`
-  )
+  const unknownMode =
+    typeof execution === 'object' && 'authMode' in execution
+      ? Object.getOwnPropertyDescriptor(execution, 'authMode')?.value
+      : execution
+  throw new Error(`Invalid bot execution authMode: ${String(unknownMode)}`)
 }
 
 const ADAPTER_PROTOCOLS: Record<BotProviderAdapter, readonly BotProviderProtocol[]> = {

@@ -78,9 +78,8 @@ function extractBodyAndRequestId(
   let requestId = claudeText(message.request_id) ?? claudeText(message.requestId) ?? null
   if (!requestId && jsonStart !== -1) {
     try {
-      const parsed: unknown = JSON.parse(body)
-      if (typeof parsed === 'object' && parsed !== null) {
-        const record = parsed as Record<string, unknown>
+      const record = claudeRecord(JSON.parse(body))
+      if (record) {
         requestId =
           claudeText(record.request_id) ??
           claudeText(claudeRecord(record.error)?.request_id) ??

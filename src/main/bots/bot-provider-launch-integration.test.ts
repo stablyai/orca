@@ -310,13 +310,13 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
 
     expect(made.execution).toEqual({ authMode: 'provider_binding_required' })
 
-    const setupFile = JSON.parse(
+    const setupFile: unknown = JSON.parse(
       readFileSync(
         join(botsRoot, 'shared-provider-bot', ...BOT_SHARED_SETUP_FILE.split('/')),
         'utf8'
       )
-    ) as { providerBindingRequired?: boolean }
-    expect(setupFile.providerBindingRequired).toBe(true)
+    )
+    expect(setupFile).toMatchObject({ providerBindingRequired: true })
 
     // Must fail closed before binding a provider on this device (never run as host_default).
     const resolver = createBotProviderSessionResolver({
