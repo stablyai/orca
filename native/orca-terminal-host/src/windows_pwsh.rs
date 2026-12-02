@@ -1,0 +1,213 @@
+//! PowerShell 7+ lookup for requests that still name `pwsh.exe` or "auto"; current main sends an
+//! absolute path, but older apps and other clients send bare names.
+
+const POWERSHELL_FAMILY: [&str; 4] = ["powershell.exe", "powershell", "pwsh.exe", "pwsh"];
+
+pub fn shell_base_name(shell: &str) -> String {
+    shell
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(shell)
+        .to_ascii_lowercase()
+}
+
+pub fn is_powershell_family(shell: &str) -> bool {
+    POWERSHELL_FAMILY.contains(&shell_base_name(shell).as_str())
+}
+
+/// Inbox Windows PowerShell to retry with when a PowerShell-family spawn fails, so a missing or
+/// blocked pwsh still opens a tab.
+pub fn powershell_spawn_fallback(shell: &str) -> Option<&'static str> {
+    (is_powershell_family(shell) && !shell.eq_ignore_ascii_case("powershell.exe"))
+        .then_some("powershell.exe")
+}
+
+/// Filesystem and environment reads, injectable so the search order is testable off Windows.
+pub struct PwshProbe<'a> {
+    pub getenv: &'a dyn Fn(&str) -> Option<String>,
+    pub list_dir: &'a dyn Fn(&str) -> Vec<String>,
+    pub is_file: &'a dyn Fn(&str) -> bool,
+}
+
+fn join(dir: &str, name: &str) -> String {
+    format!("{}\\{}", dir.trim_end_matches(['\\', '/']), name)
+}
+
+/// `<root>\<major>\pwsh.exe` across roots, highest stable major first; ties keep root order.
+fn versioned_candidates(roots: &[String], probe: &PwshProbe) -> Vec<String> {
+    let mut installs: Vec<(u32, String)> = Vec::new();
+    for root in roots {
+        for name in (probe.list_dir)(root) {
+            if let Ok(major) = name.parse::<u32>() {
+                installs.push((major, join(&join(root, &name), "pwsh.exe")));
+            }
+        }
+    }
+    installs.sort_by_key(|(major, _)| std::cmp::Reverse(*major));
+    installs.into_iter().map(|(_, path)| path).collect()
+}
+
+/// Store alias stubs fail ConPTY CreateProcessW, so PATH entries in WindowsApps are skipped.
+fn is_app_execution_alias_dir(dir: &str) -> bool {
+    dir.to_ascii_lowercase()
+        .replace('/', "\\")
+        .contains("\\microsoft\\windowsapps")
+}
+
+fn path_candidates(paths: &[Option<String>]) -> Vec<String> {
+    paths
+        .iter()
+        .flatten()
+        .flat_map(|value| value.split(';'))
+        .map(|part| part.trim().trim_matches('"'))
+        // Relative PATH entries enable repo-local shell hijacking; accept only absolute directories.
+        .filter(|dir| {
+            let bytes = dir.as_bytes();
+            bytes.len() >= 3 && bytes[1] == b':' && matches!(bytes[2], b'\\' | b'/')
+                || dir.starts_with("\\\\")
+        })
+        .filter(|dir| !is_app_execution_alias_dir(dir))
+        .map(|dir| join(dir, "pwsh.exe"))
+        .collect()
+}
+
+/// Program Files (highest major), per-user MSI, then PATH (the terminal's, then this process's).
+pub fn find_pwsh_with(terminal_path: Option<&str>, probe: &PwshProbe) -> Option<String> {
+    let program_files: Vec<String> = ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"]
+        .iter()
+        .filter_map(|name| (probe.getenv)(name))
+        .map(|root| join(&root, "PowerShell"))
+        .fold(Vec::new(), |mut roots, root| {
+            if !roots.iter().any(|r: &String| r.eq_ignore_ascii_case(&root)) {
+                roots.push(root);
+            }
+            roots
+        });
+    let per_user: Vec<String> = (probe.getenv)("LOCALAPPDATA")
+        .map(|dir| join(&join(&dir, "Microsoft"), "PowerShell"))
+        .into_iter()
+        .collect();
+    let paths = [terminal_path.map(str::to_string), (probe.getenv)("PATH")];
+    versioned_candidates(&program_files, probe)
+        .into_iter()
+        .chain(versioned_candidates(&per_user, probe))
+        .chain(path_candidates(&paths))
+        .find(|candidate| (probe.is_file)(candidate))
+}
+
+#[cfg_attr(unix, allow(dead_code))]
+pub fn find_installed_pwsh(terminal_path: Option<&str>) -> Option<String> {
+    let getenv = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let list_dir = |dir: &str| {
+        std::fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .filter_map(|entry| entry.file_name().into_string().ok())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let is_file = |path: &str| std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0);
+    find_pwsh_with(
+        terminal_path,
+        &PwshProbe {
+            getenv: &getenv,
+            list_dir: &list_dir,
+            is_file: &is_file,
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn find(
+        env: &[(&str, &str)],
+        dirs: &[(&str, &[&str])],
+        files: &[&str],
+        terminal_path: Option<&str>,
+    ) -> Option<String> {
+        let env: HashMap<String, String> = env
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let dirs: HashMap<String, Vec<String>> = dirs
+            .iter()
+            .map(|(d, names)| (d.to_string(), names.iter().map(|n| n.to_string()).collect()))
+            .collect();
+        let getenv = |name: &str| env.get(name).cloned();
+        let list_dir = |dir: &str| dirs.get(dir).cloned().unwrap_or_default();
+        let is_file = |path: &str| files.contains(&path);
+        find_pwsh_with(
+            terminal_path,
+            &PwshProbe {
+                getenv: &getenv,
+                list_dir: &list_dir,
+                is_file: &is_file,
+            },
+        )
+    }
+
+    #[test]
+    fn program_files_highest_stable_major_beats_path_and_preview() {
+        let found = find(
+            &[
+                ("ProgramW6432", r"C:\Program Files"),
+                ("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+            ],
+            &[
+                (r"C:\Program Files\PowerShell", &["7", "8-preview"]),
+                (r"C:\Program Files (x86)\PowerShell", &["8"]),
+            ],
+            &[
+                r"C:\Program Files\PowerShell\7\pwsh.exe",
+                r"C:\Program Files (x86)\PowerShell\8\pwsh.exe",
+                r"C:\tools\pwsh.exe",
+            ],
+            Some(r"C:\tools"),
+        );
+        assert_eq!(
+            found.as_deref(),
+            Some(r"C:\Program Files (x86)\PowerShell\8\pwsh.exe")
+        );
+    }
+
+    #[test]
+    fn path_search_prefers_terminal_path_and_skips_store_aliases_and_relative_dirs() {
+        let local_apps = r"C:\Users\u\AppData\Local\Microsoft\WindowsApps";
+        let found = find(
+            &[("PATH", r"C:\stale")],
+            &[],
+            &[
+                &format!(r"{local_apps}\pwsh.exe"),
+                r"repo\pwsh.exe",
+                r"C:\fresh\pwsh.exe",
+                r"C:\stale\pwsh.exe",
+            ],
+            Some(&format!(r"{local_apps};repo;C:\fresh")),
+        );
+        assert_eq!(found.as_deref(), Some(r"C:\fresh\pwsh.exe"));
+        assert_eq!(find(&[], &[], &[], Some(local_apps)), None);
+    }
+
+    #[test]
+    fn spawn_fallback_only_retries_powershell_family_with_inbox_powershell() {
+        assert_eq!(
+            powershell_spawn_fallback(r"C:\Program Files\PowerShell\7\pwsh.exe"),
+            Some("powershell.exe")
+        );
+        assert_eq!(
+            powershell_spawn_fallback("pwsh.exe"),
+            Some("powershell.exe")
+        );
+        assert_eq!(powershell_spawn_fallback("powershell.exe"), None);
+        assert_eq!(powershell_spawn_fallback("cmd.exe"), None);
+        assert_eq!(
+            powershell_spawn_fallback(r"C:\Program Files\Git\bin\bash.exe"),
+            None
+        );
+    }
+}

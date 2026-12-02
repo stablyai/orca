@@ -1,0 +1,103 @@
+import { readdir, readlink, stat } from 'node:fs/promises'
+import { win32 as pathWin32 } from 'node:path'
+import type { WindowsPowerShellImplementation } from './powershell'
+import {
+  getPwshInstallRoots,
+  getPwshSearchEnvs,
+  getWindowsPowerShellPath,
+  isLaunchablePwshTarget,
+  isWindowsAppExecutionAliasPath,
+  listPwshInstallRoots,
+  orderPwshCandidates,
+  powerShellFamilyOf,
+  prefersPwsh,
+  readAppPathValues,
+  type WindowsPowerShellResolveOptions
+} from './pwsh-install-candidates'
+
+async function isRealExecutableAsync(candidate: string): Promise<boolean> {
+  // Zero-byte alias stubs are never launchable even if a future Windows moves them.
+  if (isWindowsAppExecutionAliasPath(candidate)) {
+    return false
+  }
+  try {
+    const info = await stat(candidate)
+    return info.isFile() && info.size > 0
+  } catch {
+    return false
+  }
+}
+
+async function resolveAppExecutionAliasAsync(candidate: string): Promise<string | null> {
+  try {
+    return pathWin32.resolve(pathWin32.dirname(candidate), await readlink(candidate))
+  } catch {
+    return null
+  }
+}
+
+/** Same search as the sync resolver; injected probes (tests) are used as given. */
+async function findPwshAsync(options: WindowsPowerShellResolveOptions): Promise<string | null> {
+  const isRealExecutable = options.isRealExecutable ?? isRealExecutableAsync
+  const resolveAlias = options.resolveAppExecutionAlias ?? resolveAppExecutionAliasAsync
+  const envs = getPwshSearchEnvs(options)
+  const roots = getPwshInstallRoots(envs)
+  const listings = new Map<string, readonly string[]>()
+  await Promise.all(
+    listPwshInstallRoots(roots).map(async (dir) => {
+      const names = options.listDirectory
+        ? options.listDirectory(dir)
+        : await readdir(dir).catch(() => [])
+      listings.set(dir, names)
+    })
+  )
+  const candidates = orderPwshCandidates({
+    envs,
+    roots,
+    listDirectory: (dir) => listings.get(dir) ?? [],
+    appPaths: (options.readAppPaths ?? readAppPathValues)()
+  })
+  for (const candidate of candidates) {
+    const target = isWindowsAppExecutionAliasPath(candidate)
+      ? await resolveAlias(candidate)
+      : candidate
+    if (isLaunchablePwshTarget(candidate, target) && (await isRealExecutable(target))) {
+      return pathWin32.normalize(target)
+    }
+  }
+  return null
+}
+
+/** resolveWindowsPowerShellLaunch without blocking the event loop. */
+export async function resolveWindowsPowerShellLaunchAsync(
+  shell: string | undefined,
+  implementation: WindowsPowerShellImplementation | undefined,
+  options: WindowsPowerShellResolveOptions = {}
+): Promise<string | null> {
+  const family = powerShellFamilyOf(shell)
+  if ((options.platform ?? process.platform) !== 'win32' || !family || !shell) {
+    return null
+  }
+  const isRealExecutable = options.isRealExecutable ?? isRealExecutableAsync
+  const trimmed = shell.trim()
+  const given =
+    pathWin32.isAbsolute(trimmed) && (await isRealExecutable(trimmed))
+      ? pathWin32.normalize(trimmed)
+      : null
+  if (family === 'pwsh.exe' && given) {
+    return given
+  }
+  const pwsh = prefersPwsh(family, implementation) ? await findPwshAsync(options) : null
+  const inbox = getWindowsPowerShellPath(options.env ?? process.env)
+  return pwsh ?? given ?? ((await isRealExecutable(inbox)) ? inbox : null)
+}
+
+/** What Settings offers as "PowerShell 7+": the same search a spawn uses. */
+export async function isWindowsPwshInstalledAsync(
+  options: WindowsPowerShellResolveOptions = {}
+): Promise<boolean> {
+  if ((options.platform ?? process.platform) !== 'win32') {
+    return false
+  }
+  return (await findPwshAsync(options)) !== null
+}
