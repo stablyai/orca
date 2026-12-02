@@ -15095,15 +15095,15 @@
           "installViaSsh": "Установить через SSH",
           "defaultHostFallback": "Новые проекты: {{name}}",
           "useThisComputer": "Использовать этот компьютер",
-          "notShared": "Доступ закрыт",
+          "notShared": "Нет общего доступа",
           "add": "Добавить",
           "noServers": "Нет серверов",
           "makeLocalDefault": "Открывать новые проекты на этом компьютере",
           "updateArrow": "→ {{version}}",
-          "sharedLinks_one": "Открыт · {{count}} ссылка",
-          "sharedLinks_few": "Открыт · {{count}} ссылки",
-          "sharedLinks_many": "Открыт · {{count}} ссылок",
-          "sharedLinks_other": "Открыт · {{count}} ссылки"
+          "sharedLinks_one": "Общий доступ · {{count}} ссылка",
+          "sharedLinks_few": "Общий доступ · {{count}} ссылки",
+          "sharedLinks_many": "Общий доступ · {{count}} ссылок",
+          "sharedLinks_other": "Общий доступ · {{count}} ссылки"
         },
         "sshBulkRemove": {
           "removedCount": "Удалено: {{count}}",
