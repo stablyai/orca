@@ -13,6 +13,7 @@ import {
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { readClaudeStatusLineModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-statusline-model'
 import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
+import { readWindowsHookAgentProcess } from './windows-hook-agent-process'
 import { readRequestBody } from '../../../shared/agent-hook-listener/request-body'
 import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
 import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
@@ -24,7 +25,6 @@ import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/agent-launch
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 import type { HookServerStartOptions, NormalizedLocalHook } from './server-types'
-import { withPrefetchedRolloutReads } from '../../../shared/agent-hook-listener/providers/codex/codex-rollout-prefetch-scope'
 
 export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStatusLineModel {
   private readonly startup = new AgentHookStartup()
@@ -147,7 +147,9 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           res.end()
           return
         }
-        const hookBody = mergeAgentHookRequestHeaders(body, req.headers)
+        const hookBody = readWindowsHookAgentProcess(
+          mergeAgentHookRequestHeaders(body, req.headers)
+        )
         trackEmptyPaneKeyHook(hookBody, this.attributionDiagnostics)
         const aliasedBody = this.normalizeHookBodyPaneKeyAlias(hookBody)
         if (await this.ingestTmuxHook(source, aliasedBody)) {
@@ -156,11 +158,12 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           return
         }
         await this.checkHookOwner(source, aliasedBody)
-        // Why: rollout reads stay off the main thread; a slow open on Windows froze the window (#43539).
-        const prefetch =
-          source === 'codex'
-            ? await this.codexRolloutPrefetcher.prefetch(this.state, aliasedBody)
-            : undefined
+        // Why: rollout/transcript reads stay off the main thread; a slow AV open on Windows froze the window (#43539, #55044).
+        const prefetch = await this.hookTranscriptPrefetch.prefetchLive(
+          this.state,
+          source,
+          aliasedBody
+        )
         let toolCallOwner: NormalizedLocalHook['event'] = null
         try {
           if (!isStatusCurrent()) {
@@ -168,9 +171,9 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
             res.end()
             return
           }
-          toolCallOwner = withPrefetchedRolloutReads(prefetch?.reads, () =>
-            this.ingestLocalHook(source, aliasedBody)
-          )
+          toolCallOwner = prefetch
+            ? prefetch.run(() => this.ingestLocalHook(source, aliasedBody))
+            : this.ingestLocalHook(source, aliasedBody)
         } finally {
           prefetch?.release()
         }
@@ -236,6 +239,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
 
   /** Quit retains status until chat teardown reads resumable child and background work. */
   stop(options?: { keepStatus?: boolean }): void {
+    this.claudeContinuations.requests.clear()
     this.startup.stop()
     this.claudeAgentViews.close()
     this.claudePermissionHooks.drain()

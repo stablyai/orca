@@ -1,4 +1,4 @@
-import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-terminal-surfaces'
+import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
 
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
@@ -200,6 +200,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       this.terminalSpawnCommandsByPtyId.delete(ptyId)
       this.disposePtyTitleTracker(ptyId)
       this.oscTitleScanTailByPtyId.delete(ptyId)
+      this.clearPtyEscapeTail(ptyId)
       this.osc7ScanTailByPtyId.delete(ptyId)
       this.terminalCwdByPtyId.delete(ptyId)
       this.terminalFileUriHostnameByPtyId.delete(ptyId)
@@ -262,9 +263,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         pty.lastAgentStatusObservedLive = false
         this.resolvePtyExitWaiters(pty, ptyId)
         this.pruneDisconnectedPtyTranscript(pty)
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          noteMainPaneRecordChange(this, prior, pty)
-        }
+        noteMainPaneRecordChange(this, prior, pty)
       }
       if (
         preservesIntentionallyStoppedSurface ||

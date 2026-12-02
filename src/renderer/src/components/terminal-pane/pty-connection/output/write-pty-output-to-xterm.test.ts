@@ -93,6 +93,16 @@ describe('native Windows synchronized-output frames', () => {
     expect(writes.join('')).toBe(`${BSU}\x1b[?25lfirst${ESU}${BSU}second frame${ESU}`)
   })
 
+  it('releases cursor-free frames when only the bytes outside them toggle the cursor', () => {
+    const { write, writes } = createNativeWindowsPane()
+    const hide = '\x1b[?25l'
+    const chunks = [`${hide}${BSU}first`, `${ESU}${hide}${BSU}second${ESU}${hide}`]
+    chunks.forEach(write)
+    vi.advanceTimersByTime(0)
+
+    expect(writes.join('')).toBe(chunks.join(''))
+  })
+
   it('waits for restoration when an unmatched end precedes a complete frame', () => {
     const { write, writes } = createNativeWindowsPane()
     const chunk = `${ESU}${BSU}new frame${ESU}`

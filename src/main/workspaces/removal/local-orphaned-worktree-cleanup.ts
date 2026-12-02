@@ -1,17 +1,27 @@
-import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
+import {
+  CheckoutIdentityRefusal,
+  differentCheckoutAtPathError
+} from '../../../shared/worktree/removal/removal'
+import { removeHostTree } from '../../filesystem/host-tree-removal'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import type { LocalWorktreeFilesystemOptions } from './local-worktree-filesystem'
 import {
   getLocalWorktreePathAccess,
   removeLocalWorktreePath,
   toLocalWorktreeRuntimePaths
 } from './local-worktree-filesystem'
-import { proveOrphanedCheckoutGuard } from './worktree-removal-gitdir-identity'
+import {
+  proveOrphanedCheckoutGuard,
+  readCheckoutMarkerState,
+  readCheckoutRootState
+} from './worktree-removal-gitdir-identity'
 import { provesLocalOrphanedWorktree } from './local-orphaned-worktree-proof'
 import {
   isWorktreePathMissing,
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from './worktree-removal-safety'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
+import { renameDirectoryToWorktreeTrash } from './worktree-trash'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
 export async function cleanupLocalOrphanedWorktreeDirectory(
@@ -20,7 +30,8 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
   options: LocalWorktreeFilesystemOptions,
   closeWatchers: (path: string) => Promise<void>,
   signal?: AbortSignal,
-  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {}
+  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
+  onTrashed?: (trashPath: string) => Promise<void>
 ): Promise<void> {
   throwIfSignalAborted(signal)
   const access = getLocalWorktreePathAccess(options, path)
@@ -43,12 +54,50 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
   if (guard) {
     await closeWatchers(path)
     throwIfSignalAborted(signal)
-    await removeLocalWorktreePath(path, options, signal, guard).catch((error: unknown) => {
+    const canRenameToTrash =
+      !options.wslDistro &&
+      !parseWslPath(path) &&
+      !guard.alreadyAbsent &&
+      guard.expectedMarker !== undefined
+    if (canRenameToTrash) {
+      const rootAfter = await readCheckoutRootState(path, options)
       throwIfSignalAborted(signal)
-      if (error instanceof CheckoutIdentityRefusal) {
-        throw error
+      if (rootAfter.kind !== 'absent') {
+        if (
+          rootAfter.kind !== 'directory' ||
+          (guard.expectedRoot && rootAfter.identity && rootAfter.identity !== guard.expectedRoot)
+        ) {
+          throw differentCheckoutAtPathError(path)
+        }
+        const markerAfter = await readCheckoutMarkerState(path, options)
+        throwIfSignalAborted(signal)
+        if (markerAfter.kind !== 'file' || markerAfter.identity !== guard.expectedMarker) {
+          throw differentCheckoutAtPathError(path)
+        }
+        const trashPath = await renameDirectoryToWorktreeTrash(path, {
+          expectedRoot: guard.expectedRoot,
+          expectedMarker: guard.expectedMarker
+        }).catch((error: unknown) => {
+          throwIfSignalAborted(signal)
+          if (error instanceof CheckoutIdentityRefusal) {
+            throw error
+          }
+          return null
+        })
+        if (trashPath) {
+          await onTrashed?.(trashPath)
+          await removeHostTree(trashPath, { signal })
+          return
+        }
       }
-    })
+    } else {
+      await removeLocalWorktreePath(path, options, signal, guard).catch((error: unknown) => {
+        throwIfSignalAborted(signal)
+        if (error instanceof CheckoutIdentityRefusal) {
+          throw error
+        }
+      })
+    }
   } else {
     console.warn(`[worktrees] Refusing recursive cleanup for unproven worktree directory: ${path}`)
   }

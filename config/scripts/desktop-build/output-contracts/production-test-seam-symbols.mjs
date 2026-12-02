@@ -28,7 +28,6 @@ export const PRODUCTION_TEST_SEAM_SYMBOLS = [
   'main-owned-session-rows',
   'main-surface-republish',
   'compose-main-terminal-surfaces',
-  'terminal-identity-owned-tabs',
   'session-title-surfaces-cache',
 
   // Renderer cache oracle gate, globals, openFiles/unshown checks, and frame-apply observer

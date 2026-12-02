@@ -88,6 +88,11 @@ class MainSurfacePublisher {
     this.ownedRows.refresh(only, changedOnly)
   }
 
+  /** Current projected surfaces object (reference identity moves only on layout/routing changes). */
+  surfaces(): MainTerminalSurfaces {
+    return this.index.surfaces()
+  }
+
   /** The pane main's layout binds a terminal to, read fresh; null when no pane main owns holds it. */
   findPaneForPty(ptyId: string): { worktreeId: string; tabId: string; leafId: string } | null {
     return findMainPaneForPty(this.index.surfaces(), ptyId, this.host.registered(ptyId))
@@ -301,47 +306,6 @@ export function withoutPaneClaim<State extends PaneClaim>(
     ...rest
   } = state
   return rest
-}
-
-/** What main's composed panes read from a terminal record (terminalHoldsPane and liveness). */
-export type MainPaneRecordFacts = {
-  connected: boolean
-  incarnationId: string | null
-  worktreeId: string
-}
-
-/** The facts of a record before an update; undefined for a record not yet made. */
-export function mainPaneRecordFacts(
-  record: MainPaneRecordFacts | undefined
-): MainPaneRecordFacts | undefined {
-  return (
-    record && {
-      connected: record.connected,
-      incarnationId: record.incarnationId,
-      worktreeId: record.worktreeId
-    }
-  )
-}
-
-/** After record updates, recompose bound panes when connection, incarnation or workspace changed; unchanged refreshes do nothing. */
-export function noteMainPaneRecordChange(
-  runtime: SurfacesOwner,
-  prior: MainPaneRecordFacts | undefined,
-  next: MainPaneRecordFacts & { ptyId: string }
-): void {
-  if (
-    prior &&
-    prior.connected === next.connected &&
-    prior.incarnationId === next.incarnationId &&
-    prior.worktreeId === next.worktreeId
-  ) {
-    return
-  }
-  const surfaces = startedMainTerminalSurfaces(runtime)
-  const bound = surfaces?.workspacesBinding(next.ptyId)
-  if (surfaces && bound?.size) {
-    surfaces.terminalChanged(prior ? [...bound, prior.worktreeId, next.worktreeId] : bound)
-  }
 }
 
 /** Whether main's layout still holds the pane; null before main has published its panes. */

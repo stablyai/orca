@@ -199,7 +199,7 @@ export function enqueueWrite(
     if (
       capture.skipIfClean &&
       runtime.dirtyProfileStateDomains?.size === 0 &&
-      runtime.pendingAutomationRunsAfter === undefined &&
+      !runtime.automationRunsChanges.hasPendingPatch() &&
       runtime.lastDurableWriteGeneration >= runtime.writeGeneration
     ) {
       return

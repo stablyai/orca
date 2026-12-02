@@ -2,6 +2,7 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-call-lifecycle'
 import { connectorMessageShown } from '../../connector-asker-prompt'
+import { codexHeartbeatDisplayText } from './messages/codex-heartbeat-display-text'
 import { structuredAgentSessionStatusBlock } from './structured-agent-session-status-block'
 import {
   isStructuredAgentSessionToolAction,
@@ -29,6 +30,16 @@ export function itemBlocks(item: AgentJournalRenderItem): {
 } | null {
   const body = item.body
   if (body.kind === 'message') {
+    const [first] = body.blocks
+    if (body.role === 'assistant' && body.blocks.length === 1 && first?.type === 'text') {
+      const text = codexHeartbeatDisplayText(first.text, body.state === 'running')
+      if (text === null) {
+        return null
+      }
+      if (text !== first.text) {
+        return { role: body.role, blocks: [{ ...first, text }] }
+      }
+    }
     return { role: body.role, ...connectorMessageShown(body) }
   }
   if (isStructuredAgentSessionToolAction(body)) {
@@ -78,7 +89,12 @@ export function itemBlocks(item: AgentJournalRenderItem): {
     }
   }
   // Turn records are timing only; unknown newer-host kinds must not become text.
-  if (body.kind !== 'status' || body.turnLifecycle) {
+  if (
+    body.kind !== 'status' ||
+    body.turnLifecycle ||
+    body.presentation === 'history-catch-up' ||
+    body.presentation === 'poisoned-session'
+  ) {
     return null
   }
   return {

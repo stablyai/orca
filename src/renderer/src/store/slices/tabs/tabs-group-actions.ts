@@ -19,6 +19,7 @@ import {
   sendEmptyGroupClosed,
   sendEmptyGroupCreated
 } from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
+import { isDesktopActiveTrackedBrowserPage } from '../browser/hosts/browser-host-state'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -148,7 +149,8 @@ export function createTabsGroupActions(
       return groupId
     },
 
-    focusGroup: (worktreeId, groupId) =>
+    focusGroup: (worktreeId, groupId) => {
+      let changed = false
       set((state) => {
         const groupAlreadyFocused = state.activeGroupIdByWorktree[worktreeId] === groupId
         const nextActiveGroupIdByWorktree = groupAlreadyFocused
@@ -177,11 +179,46 @@ export function createTabsGroupActions(
         ) {
           return state
         }
+        changed = true
         return {
           ...(groupAlreadyFocused ? {} : { activeGroupIdByWorktree: nextActiveGroupIdByWorktree }),
           ...activeSurfacePatch
         }
-      }),
+      })
+      if (!changed) {
+        return
+      }
+      const next = get()
+      if (
+        next.activeWorktreeId !== worktreeId ||
+        next.activeTabType !== 'browser' ||
+        !next.activeBrowserTabId
+      ) {
+        return
+      }
+      const workspace = (next.browserTabsByWorktree[worktreeId] ?? []).find(
+        (tab) => tab.id === next.activeBrowserTabId
+      )
+      const activePageId = workspace?.activePageId
+      const activePage = activePageId
+        ? (next.browserPagesByWorkspace[workspace.id] ?? []).find(
+            (page) => page.id === activePageId
+          )
+        : undefined
+      if (
+        activePageId &&
+        isDesktopActiveTrackedBrowserPage(
+          next,
+          worktreeId,
+          activePageId,
+          activePage?.browserRuntimeEnvironmentId
+        ) &&
+        typeof window !== 'undefined' &&
+        window.api?.browser?.notifyActiveTabChanged
+      ) {
+        window.api.browser.notifyActiveTabChanged({ browserPageId: activePageId }).catch(() => {})
+      }
+    },
 
     closeEmptyGroup: (worktreeId, groupId) => {
       const state = get()

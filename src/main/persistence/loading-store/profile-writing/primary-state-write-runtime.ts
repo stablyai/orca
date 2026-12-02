@@ -16,7 +16,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'lastDurableWriteGeneration'
   | 'lastWrittenStateHash'
   | 'pendingSnapshotFileWork'
-  | 'pendingAutomationRunsAfter'
+  | 'automationRunsChanges'
   | 'pendingWrite'
   | 'profileMaintenancePending'
   | 'profileStateAuthority'

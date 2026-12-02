@@ -17,7 +17,10 @@ import type { ReportedWorkspaceView } from '../../../shared/workspace-layout/wor
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
-import type { SessionTitleAuthority } from '../session-tabs/publication/session-title-publisher'
+import type {
+  ScopedSessionTitleAuthority,
+  SessionTitleAuthority
+} from '../session-tabs/publication/session-title-publisher'
 import {
   changedRelayKeys,
   forgetDesktopRelayKeys
@@ -25,6 +28,10 @@ import {
 
 export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifySshStateChanged {
   protected abstract captureSessionTitleAuthority(): SessionTitleAuthority
+  protected abstract beginScopedSessionTitleAuthority(
+    windowId: number,
+    rendererGeneration: string | null | undefined
+  ): ScopedSessionTitleAuthority | null
   protected abstract republishSessionTitleAuthorityChanges(
     before: SessionTitleAuthority,
     alreadyChanged?: ReadonlySet<string>

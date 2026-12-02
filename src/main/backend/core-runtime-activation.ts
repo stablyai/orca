@@ -3,7 +3,6 @@ import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/c
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import { prepareBackendDaemon } from './core-daemon-startup'
-import { installHostDaemonProviderRelayRoute } from '../provider-relay/host-daemon-provider-relay-route'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -117,13 +116,6 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath)
   )
   profileShutdown.store = profileStore
-  // Before the chat journal opens, so chats kept by the daemon across an orcad restart reattach.
-  installHostDaemonProviderRelayRoute({
-    daemonReady: () => daemonStartup,
-    appVersion: getAppEnvironment().getVersion(),
-    settings: () => profileStore.getSettings(),
-    bots: () => profileStore.getBots()
-  })
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
   registerCleanup(() => worktreeRemovalLifetime.close())
@@ -211,11 +203,6 @@ export async function activateBackendRuntime(
       }
     }
   })
-  const { setStructuredAgentSessionHostReattached } =
-    await import('../runtime/agent-session/lifecycle/structured-agent-session-host-chat-ending')
-  setStructuredAgentSessionHostReattached(
-    async () => (await runtime.structuredAgentSessionLaunchContinuation.continued).goneCut
-  )
   profileShutdown.paneGrids = runtime
   profileShutdown.paintLedger = runtime
   runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
@@ -286,6 +273,18 @@ export async function activateBackendRuntime(
   registerCleanup(() => rpc.stop())
   await timed('rpc', () => rpc.start())
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
+  void import('../workspaces/removal/worktree-trash')
+    .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
+      sweepStaleWorktreeTrash(
+        await collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings(), {
+          signal: worktreeRemovalLifetime.signal
+        }),
+        { signal: worktreeRemovalLifetime.signal }
+      )
+    )
+    .catch((error) => {
+      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
+    })
   startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()
   relay.start(rpc)
