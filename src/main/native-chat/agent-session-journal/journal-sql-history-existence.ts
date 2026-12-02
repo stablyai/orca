@@ -15,6 +15,27 @@ import {
 
 const HISTORY_CHECK_FALLBACK_SCAN_LIMIT = 64
 const CONSUMED_CHECK_LIMIT = 16
+const DELIVERED_PROMPTS = `FROM journal_delivered_prompts INDEXED BY journal_delivered_prompt_position
+  WHERE session_id=? AND epoch=? AND sequence>? AND owner_fence<?`
+
+type PromptBounds = readonly [
+  sessionId: string,
+  epoch: string,
+  clear: number,
+  beforeFence: number,
+  excludeItemId: string
+]
+
+export function readLatestDeliveredPrompt(
+  db: Database.Database,
+  bounds: PromptBounds
+): string | null {
+  const row = db
+    .prepare(`SELECT item_id ${DELIVERED_PROMPTS} AND item_id<>?
+    ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`)
+    .get(...bounds)
+  return typeof row?.item_id === 'string' ? row.item_id : null
+}
 
 /** O(1) indexed check for whether visible delivered conversation history exists after `clear`. */
 export function hasJournalConversationHistorySinceClear(
@@ -42,14 +63,10 @@ export function hasJournalConversationHistorySinceClear(
   if (prose) {
     return true
   }
-  const importedPrompt = db
-    .prepare(`SELECT EXISTS (
-      SELECT 1 FROM journal_items AS items INDEXED BY journal_items_status_prompt
-      WHERE session_id=? AND epoch=? AND hidden=0 AND prompt=1 AND sequence>? AND owner_fence<?
-        AND ${DELIVERED_JOURNAL_PROMPT}
-    ) AS found`)
+  const prompt = db
+    .prepare(`SELECT EXISTS (SELECT 1 ${DELIVERED_PROMPTS}) AS found`)
     .get(target.sessionId, target.epoch, clear, beforeFence)
-  if (importedPrompt?.found === 1) {
+  if (prompt?.found === 1) {
     return true
   }
   // Retain the existing fallback for recent assistant rows without indexed prose.
@@ -104,13 +121,6 @@ export function hasAcceptedOrdinarySubmissionAfter(
   }
   return false
 }
-
-export const DELIVERED_JOURNAL_PROMPT = `NOT EXISTS (
-  SELECT 1 FROM journal_submission_attempts AS attempt INDEXED BY journal_submission_item
-  WHERE attempt.session_id=items.session_id AND attempt.epoch=items.epoch
-    AND attempt.item_id=items.item_id AND attempt.current=1
-    AND (attempt.dispatch_state<>'accepted' OR attempt.queued<>0)
-)`
 
 function consumeBudget(
   budget: { remainingBytes: number } | undefined,

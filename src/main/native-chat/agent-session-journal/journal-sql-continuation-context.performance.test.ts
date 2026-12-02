@@ -604,7 +604,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
     expect(observedFallbackBytes[1]).toBeLessThanOrEqual(observedFallbackBytes[0]! * 1.1)
   })
 
-  it('bounds JavaScript parsing for N and 10N inline image bytes during handoff', () => {
+  it('bounds SQL values and JavaScript parsing for N and 10N oversized message blocks', () => {
     const observedBytes: number[] = []
     for (const imageBytes of [2 * 1024 * 1024, 20 * 1024 * 1024]) {
       const db = new Database(':memory:')
@@ -639,7 +639,12 @@ describe('continuation context bounded stored-blob hydration performance contrac
                 kind: 'message',
                 role: 'assistant',
                 blocks: [
+                  ...Array.from({ length: imageBytes / 2_048 }, () => ({
+                    type: 'text' as const,
+                    text: ' '
+                  })),
                   { type: 'text', text: 'Summary: the layout overflow is in sidebar.tsx.' },
+                  { type: 'tool-call', name: 'inspect', input: { ['k'.repeat(imageBytes)]: 1 } },
                   { type: 'image-ref', url: `data:image/png;base64,${'A'.repeat(imageBytes)}` }
                 ]
               }
@@ -651,6 +656,25 @@ describe('continuation context bounded stored-blob hydration performance contrac
         })
 
         let parsedAssistantBytes = 0
+        let sqlBlockBytes = 0
+        const prepare = db.prepare.bind(db)
+        vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+          const statement = prepare(sql)
+          if (sql.includes('jsonb_each(')) {
+            const iterate = statement.iterate.bind(statement)
+            vi.spyOn(statement, 'iterate').mockImplementation(function* (...params) {
+              for (const row of iterate(...params)) {
+                for (const value of Object.values(row)) {
+                  if (typeof value === 'string') {
+                    sqlBlockBytes += Buffer.byteLength(value)
+                  }
+                }
+                yield row
+              }
+            })
+          }
+          return statement
+        })
         const realParse = JSON.parse
         vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
           if (
@@ -688,6 +712,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
           ])
         }
         expect(parsedAssistantBytes).toBeLessThan(4 * 1024)
+        expect(sqlBlockBytes).toBeLessThan(4 * 1024)
         observedBytes.push(parsedAssistantBytes)
       } finally {
         vi.restoreAllMocks()

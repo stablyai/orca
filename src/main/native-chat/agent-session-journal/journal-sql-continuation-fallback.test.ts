@@ -224,3 +224,171 @@ it('reserves actual owner and escaped text bytes before retaining images or tool
     ])
   })
 })
+
+it('keeps both ends of the newest prompt and reply when they cannot both fit intact', () => {
+  const prompt = message('prompt', 1, 'user', [
+    { type: 'text', text: `User start ${'u'.repeat(90_000)} User end` }
+  ])
+  const reply = message('reply', 2, 'assistant', [
+    { type: 'text', text: `Reply start ${'r'.repeat(90_000)} Reply end` }
+  ])
+  withJournal([prompt, reply], (db) => {
+    expect(handoff(db).items.map(({ body }) => body)).toMatchObject([
+      { blocks: [{ text: expect.stringMatching(/^User start .*User end$/s) }] },
+      { blocks: [{ text: expect.stringMatching(/^Reply start .*Reply end$/s) }] }
+    ])
+  })
+})
+
+it('retains later prose when several large blocks compete for the handoff budget', () => {
+  const reply = message(
+    'reply',
+    1,
+    'assistant',
+    Array.from({ length: 4 }, (_, index) => ({
+      type: 'text',
+      text: `start-${index} ${'r'.repeat(64 * 1024)} end-${index}`
+    }))
+  )
+  withJournal([reply], (db) => {
+    const blocks = Array.from({ length: 4 }, (_, index) => ({
+      text: expect.stringMatching(new RegExp(`^start-${index} .*end-${index}$`, 's'))
+    }))
+    expect(handoff(db).items[0]?.body).toMatchObject({ blocks })
+  })
+})
+
+it('keeps complete prose and useful tool evidence when only inline images exceed the budget', () => {
+  const prose = Array.from({ length: 4 }, (_, index) => ({
+    type: 'text' as const,
+    text: `${'r'.repeat(14_000)} middle-${index} ${'r'.repeat(14_000)}`
+  }))
+  const result = {
+    type: 'tool-result',
+    callId: 'build',
+    output: `Build failed${'x'.repeat(16_000)}`
+  } as const
+  const reply = message('reply', 1, 'assistant', [
+    ...prose,
+    result,
+    ...Array.from({ length: 9 }, () => ({
+      type: 'image-ref' as const,
+      url: `data:image/png;base64,${'x'.repeat(30_000)}`
+    }))
+  ])
+  withJournal([reply], (db) => {
+    expect(handoff(db).items[0]?.body).toMatchObject({ blocks: [...prose, result] })
+  })
+})
+
+it('leaves room for earlier turns when recent prose exceeds the handoff excerpt size', () => {
+  const turns = [
+    message('plan', 1, 'user', [{ type: 'text', text: 'Validate the plan in staging.' }]),
+    message('prior', 2, 'assistant', [{ type: 'text', text: `Staging ${'a'.repeat(90_000)}` }]),
+    message('latest', 3, 'user', [{ type: 'text', text: 'Continue with the plan.' }]),
+    message('reply', 4, 'assistant', [{ type: 'text', text: `Continuing ${'b'.repeat(90_000)}` }])
+  ]
+  withJournal(turns, (db) => {
+    expect(handoff(db).items.map(({ itemId }) => itemId)).toEqual([
+      'plan',
+      'prior',
+      'latest',
+      'reply'
+    ])
+  })
+})
+
+it('preserves prose and tool evidence before spending the budget on image references', () => {
+  const prose = {
+    type: 'text',
+    text: `${'p'.repeat(320)} Keep staging only. ${'p'.repeat(380)}`
+  } as const
+  const result = {
+    type: 'tool-result',
+    callId: 'build',
+    output: `Build failure ${'b'.repeat(16_000)}`
+  } as const
+  const images = Array.from({ length: 300 }, () => ({
+    type: 'image-ref' as const,
+    url: `https://example.test/${'p'.repeat(520)}`
+  }))
+  const reply = message('reply', 1, 'assistant', [...images, prose, result])
+  withJournal([reply], (db) => {
+    expect(handoff(db).items[0]?.body).toMatchObject({
+      blocks: expect.arrayContaining([prose, result])
+    })
+  })
+  const largeResult = { ...result, output: `Build failure ${'b'.repeat(30_000)}` }
+  const longProse = Array.from({ length: 4 }, () => ({
+    type: 'text' as const,
+    text: 'p'.repeat(64 * 1024)
+  }))
+  const longReply = message('reply', 1, 'assistant', [...images, ...longProse, largeResult])
+  withJournal([longReply], (db) => {
+    expect(handoff(db).items[0]?.body).toMatchObject({
+      blocks: expect.arrayContaining([largeResult])
+    })
+  })
+})
+
+it('retains the selected answer on an oversized resolved question', () => {
+  const prompt = message('prior', 1, 'user', [{ type: 'text', text: 'Review the plan.' }])
+  const question = item('question', 2, {
+    kind: 'question',
+    question: `Where should this run? ${'q'.repeat(131_000)}`,
+    options: [{ id: 'staging', label: 'Keep staging' }],
+    resolution: {
+      state: 'resolved',
+      selectedOptionId: 'staging',
+      resolvedBy: 'user',
+      resolvedAt: 3
+    }
+  })
+  withJournal([prompt, question], (db) => {
+    expect(handoff(db).items[1]?.body).toMatchObject({
+      options: [{ id: 'staging', label: 'Keep staging' }],
+      resolution: { selectedOptionId: 'staging' }
+    })
+  })
+})
+
+it('recovers an accepted prompt behind command receipts and declined prompts', () => {
+  const prior = message('delivered', 1, 'user', [{ type: 'text', text: 'Keep this instruction.' }])
+  const commands = Array.from({ length: 64 }, (_, i) =>
+    item(`command-${i}`, i + 2, {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: '/compact' }],
+      command: { name: 'compact' }
+    })
+  )
+  const declines = Array.from({ length: 64 }, (_, i) =>
+    message(`declined-${i}`, i + 66, 'user', [{ type: 'text', text: 'Never delivered.' }])
+  )
+  const inputs = [prior, ...commands, ...declines]
+  withJournal([...inputs, ...toolTail(130, 300)], (db) => {
+    const insert = db.prepare(`INSERT INTO journal_submission_attempts(
+      session_id,epoch,message_id,item_id,attempt_sequence,attempt_index,current,ordinal,submitted_at,
+      submitted_sequence,accepted_sequence,dispatch_state,fingerprint,payload_json,dispatch_fence
+    ) VALUES(?,?,?,?,?,0,1,?,?,?,?,?,?,'{}',1)`)
+    runJournalTransaction(db, () => {
+      for (const { itemId, sequence } of inputs) {
+        const accepted = sequence < 66
+        insert.run(
+          target.sessionId,
+          target.epoch,
+          itemId,
+          itemId,
+          sequence,
+          sequence,
+          sequence,
+          sequence,
+          accepted ? sequence : null,
+          accepted ? 'accepted' : 'rejected',
+          itemId
+        )
+      }
+    })
+    expect(handoff(db, 128 * 1024, 256).items[0]?.itemId).toBe('delivered')
+  })
+})

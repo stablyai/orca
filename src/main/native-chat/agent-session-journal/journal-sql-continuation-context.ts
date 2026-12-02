@@ -29,6 +29,7 @@ import {
   ITEM_CLIPPED_SQL
 } from './journal-sql-continuation-payload'
 import { readHandoffContinuation } from './journal-sql-continuation-fallback'
+import { journalPromptEligibilityReady } from './database/journal-prompt-eligibility'
 import { EXPORT_STORED_BLOB, continuedPayload } from './journal-stored-output-continuation'
 import { readStoredOutputExcerpts } from './journal-stored-output-excerpt'
 
@@ -113,6 +114,19 @@ function readJournalDomainContinuationContext(
       WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
       .get(target.sessionId, target.epoch)?.sequence ?? 0
   )
+  if (
+    (boundary?.checkHistoryOnly || boundary?.excludeStatus) &&
+    !journalPromptEligibilityReady(db, target.sessionId)
+  ) {
+    return {
+      cursor,
+      items: [],
+      submissions: [],
+      continued: [],
+      truncated: false,
+      promptEligibilityPending: true
+    }
+  }
   if (boundary?.checkHistoryOnly) {
     return {
       cursor,
