@@ -13,7 +13,7 @@ import { useDictationQueuedSend, useSendAfterDictation } from './use-dictation-q
 
 afterEach(cleanup)
 
-it('sends once the words land even when the chat was hidden after Enter', async () => {
+function setupQueuedSend() {
   let draft = ''
   const listeners = new Set<() => void>()
   const subscribe = (listener: () => void): (() => void) => {
@@ -46,8 +46,7 @@ it('sends once the words land even when the chat was hidden after Enter', async 
       </Activity>
     </>
   )
-
-  const { rerender } = render(app(true))
+  const view = render(app(true))
   const target = {
     kind: 'composer' as const,
     root: root.current,
@@ -59,6 +58,20 @@ it('sends once the words land even when the chat was hidden after Enter', async 
   }
   const deliver = createDictationTranscriptDelivery()
   keptRef.current = createDictationKeptRecording(target, deliver, {})
+  return {
+    ...view,
+    app,
+    send: (): void => send(),
+    release: (run: number): Promise<void> => release(run),
+    deliver,
+    target,
+    sent,
+    draft: (): string => draft
+  }
+}
+
+it('sends once the words land even when the chat was hidden after Enter', async () => {
+  const { rerender, app, send, release, deliver, target, sent } = setupQueuedSend()
   act(() => send())
   expect(sent).not.toHaveBeenCalled()
 
@@ -70,4 +83,13 @@ it('sends once the words land even when the chat was hidden after Enter', async 
   rerender(app(true))
   await act(async () => {})
   expect(sent).toHaveBeenCalledTimes(1)
+})
+
+it('drops the queued send when the dictation lands no text', async () => {
+  const { send, release, sent, draft } = setupQueuedSend()
+  act(() => send())
+  // The engine returned nothing: settled() has nothing missed, but no words landed either.
+  await act(() => release(1))
+  expect(sent).not.toHaveBeenCalled()
+  expect(draft()).toBe('')
 })
