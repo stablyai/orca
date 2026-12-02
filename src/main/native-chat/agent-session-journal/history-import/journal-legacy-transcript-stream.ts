@@ -8,7 +8,8 @@ import {
   readCodexLocalHistory,
   type CodexHistoryRecord
 } from '../../transcript-history/codex/codex-local-history'
-import { MAX_LEGACY_IMPORT_RECORD_BYTES } from './journal-transcript-import-limits'
+
+export const MAX_LEGACY_IMPORT_RECORD_BYTES = 16 * 1024 * 1024
 
 export async function readLegacyImportTranscript(
   input: { filePath: string; codex: boolean; roots?: readonly string[] },
