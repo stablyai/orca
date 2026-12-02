@@ -5,6 +5,7 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { GENERIC_ACP_DIALECT, type AcpDialect } from '../acp-dialects/acp-dialect'
 import { AcpLiveChildWork } from '../journal/acp-live-child-work'
+import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
 const SESSION = 'agy-session-1'
@@ -17,13 +18,11 @@ function createHarness(dialect: AcpDialect = ANTIGRAVITY_ACP_DIALECT) {
   )
   const evidence: AgentChildWorkEvidence[] = []
   const apply = (events: ProviderTimelineEvent[], at: number) => {
+    evidence.push(...childWork.subagents(translator.backgroundTasks.drainRemovals()))
     for (const event of events) {
       evidence.push(...childWork.tasks(event, at))
     }
-    const drained = translator.drainChildWork()
-    if (drained.length > 0) {
-      evidence.push(...childWork.subagents(drained))
-    }
+    evidence.push(...childWork.subagents(translator.subagents.drainEvidence()))
     return events
   }
   const update = (body: Record<string, unknown>, at: number) =>
@@ -374,5 +373,54 @@ describe('Antigravity in-turn background command handoff', () => {
     ])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual([])
     expect(daemon.childWork.restated(30_200)).toEqual([])
+  })
+
+  it('drops a still-running task from the live dock before its turn end is published', () => {
+    const published: string[] = []
+    const lane = new AcpStructuredLane({
+      sink: {
+        tryAppendTransition: (transition) => {
+          if (transition.steps.some((step) => step.kind === 'settlement')) {
+            published.push('turn-end')
+          }
+          transition.onPublished?.()
+          return { accepted: true as const }
+        }
+      },
+      sessionId: 'orca-session-1',
+      agent: 'antigravity',
+      agentName: 'Antigravity',
+      generation: 'gen-1',
+      providerSessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      logger: { warn: () => {}, error: () => {} },
+      onInputAccepted: () => {},
+      onFailed: () => {},
+      onChildWorkEvidence: (items) => published.push(...items.map((item) => item.type))
+    })
+    const update = (body: Record<string, unknown>, at: number) =>
+      lane.apply(
+        lane.translator.notification('session/update', { sessionId: SESSION, update: body }, at)
+      )
+    lane.apply(lane.translator.openPrompt('msg-1', 10).events)
+    update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_daemon',
+        title: 'sleep 30',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'sleep 30', IsDaemon: true }
+      },
+      100
+    )
+    update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'daemon started' } },
+      600
+    )
+    lane.apply(lane.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 1_000))
+    lane.dispose()
+
+    expect(published.slice(0, 3)).toEqual(['live', 'removed', 'turn-end'])
   })
 })

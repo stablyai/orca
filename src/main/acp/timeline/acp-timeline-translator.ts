@@ -101,7 +101,6 @@ export class AcpTimelineTranslator {
   }
 
   isSyntheticBackgroundTask = (taskId: string): boolean => this.ownership.tools.backgrounds(taskId)
-  drainChildWork = () => this.subagents.drainEvidence().concat(this.backgroundTasks.drainRemovals())
 
   /** The running calls of the turn the agent began itself; null when none is open. */
   agentTurnCalls = () => this.agentTurns.calls(this.activeTurn)

@@ -13,6 +13,10 @@ import {
 const MAX_LIVE_CHILDREN = 256
 const NO_STOPS: AcpChildStops = { subagents: false, backgroundTasks: false }
 
+/** Evidence as a lane backlog entry; none when there is nothing to publish. */
+export const acpChildWorkEntries = (evidence: AgentChildWorkEvidence[]) =>
+  evidence.length > 0 ? [{ type: 'subagent.work' as const, evidence }] : []
+
 type Restate = (stops: AcpChildStops, at: number) => AgentChildWorkEvidence | undefined
 
 /**
