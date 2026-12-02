@@ -111,7 +111,7 @@ export function useBrowserGrabShortcuts({
 
   // Cmd/Ctrl+X cuts active multi-selected elements; arrows navigate DOM hierarchy off editable targets.
   useEffect(() => {
-    if (!enabled || !grabIsInteractive) {
+    if (!enabled || !grabIsInteractive || chromeShortcutScope === 'inactive') {
       return
     }
     const shortcutPlatform = getShortcutPlatform()
@@ -121,7 +121,9 @@ export function useBrowserGrabShortcuts({
         e.defaultPrevented ||
         e.isComposing ||
         e.keyCode === 229 ||
-        isEditableKeyboardTarget(e.target)
+        isEditableKeyboardTarget(e.target) ||
+        // Another split's or the floating panel's picker owns its own arrows and cut.
+        !browserChromeShortcutOwnsEvent(chromeShortcutScope, e, workspaceId)
       ) {
         return
       }
@@ -181,7 +183,15 @@ export function useBrowserGrabShortcuts({
     }
     addAppKeyListener('keydown', handleKeyDown)
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [enabled, grabIsInteractive, hasSelectedElements, onCutSelection, onNavigateSelection])
+  }, [
+    chromeShortcutScope,
+    enabled,
+    grabIsInteractive,
+    hasSelectedElements,
+    onCutSelection,
+    onNavigateSelection,
+    workspaceId
+  ])
 
   // Why: a focused guest keeps its key events; main forwards the grab/annotate chords back with their intent.
   useEffect(() => {

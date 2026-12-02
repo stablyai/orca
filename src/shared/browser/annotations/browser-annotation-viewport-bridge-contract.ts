@@ -28,6 +28,7 @@ export type BrowserAnnotationViewportBridgeOptions = {
   token: string
 }
 
+export const BROWSER_ANNOTATION_VIEWPORT_BRIDGE_MAX_MARKERS = 200
 export const BROWSER_ANNOTATION_VIEWPORT_BRIDGE_WORLD_ID = 1207
 export const BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX = '__orca_annotation_viewport__:'
 // Set by the grab overlay on the element it froze on, so the isolated bridge can measure it.
@@ -44,7 +45,7 @@ export function isValidBrowserAnnotationViewportBridgeMarkers(
 ): value is BrowserAnnotationViewportBridgeMarker[] {
   return (
     Array.isArray(value) &&
-    value.length <= 200 &&
+    value.length <= BROWSER_ANNOTATION_VIEWPORT_BRIDGE_MAX_MARKERS &&
     value.every((marker) => {
       if (!marker || typeof marker !== 'object') {
         return false
@@ -56,7 +57,7 @@ export function isValidBrowserAnnotationViewportBridgeMarkers(
         candidate.id.length <= 140 &&
         Number.isInteger(candidate.index) &&
         (candidate.index as number) >= 0 &&
-        (candidate.index as number) < 200 &&
+        (candidate.index as number) < BROWSER_ANNOTATION_VIEWPORT_BRIDGE_MAX_MARKERS &&
         (candidate.label === undefined ||
           (typeof candidate.label === 'string' &&
             candidate.label.length > 0 &&

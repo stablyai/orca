@@ -69,7 +69,7 @@ export function browserAnnotatePaletteHint({
     }
     return {
       text: t(
-        'auto.components.browser.pane.BrowserPane.777b5bc4ec',
+        'browser.annotatePalette.annotateHint',
         'Click an element · Shift+click for multiple · ↑↓ navigate DOM'
       ),
       isError: false
@@ -81,7 +81,7 @@ export function browserAnnotatePaletteHint({
   }
   return {
     text: t(
-      'auto.components.browser.pane.BrowserPane.168350ae6a',
+      'browser.annotatePalette.grabHint',
       'Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot'
     ),
     isError: false,

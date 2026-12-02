@@ -18,13 +18,6 @@ function trustedEvent<T extends Event>(event: T): T {
   return event
 }
 
-function readNestedRecord(value: unknown, key: string): unknown {
-  if (!value || typeof value !== 'object' || !(key in value)) {
-    return undefined
-  }
-  return Reflect.get(value, key)
-}
-
 function createRealOverlayGuest(): Electron.WebContents {
   const authority = createBrowserGuestPickerAuthority(() => true)
   const fixture = attachGrabExecutionTransport(
@@ -72,30 +65,21 @@ describe('guest grab overlay DOM navigation and additive multi-select', () => {
       capturePick: 'hover',
       overlayAction: { action: 'navigateDom', argument: 'up' }
     })
-    expect(upToBtn.ok).toBe(true)
-    expect(
-      readNestedRecord(readNestedRecord(upToBtn.ok ? upToBtn.value : null, 'target'), 'tagName')
-    ).toBe('button')
+    expect(upToBtn).toMatchObject({ ok: true, value: { target: { tagName: 'button' } } })
 
     // Walk up again -> section#pricing-card.
     const upToCard = await requestGrabExecution(guest, '', {
       capturePick: 'hover',
       overlayAction: { action: 'navigateDom', argument: 'up' }
     })
-    expect(upToCard.ok).toBe(true)
-    expect(
-      readNestedRecord(readNestedRecord(upToCard.ok ? upToCard.value : null, 'target'), 'tagName')
-    ).toBe('section')
+    expect(upToCard).toMatchObject({ ok: true, value: { target: { tagName: 'section' } } })
 
     // Walk down -> returns to button#cta-btn (remembered child).
     const downToBtn = await requestGrabExecution(guest, '', {
       capturePick: 'hover',
       overlayAction: { action: 'navigateDom', argument: 'down' }
     })
-    expect(downToBtn.ok).toBe(true)
-    expect(
-      readNestedRecord(readNestedRecord(downToBtn.ok ? downToBtn.value : null, 'target'), 'tagName')
-    ).toBe('button')
+    expect(downToBtn).toMatchObject({ ok: true, value: { target: { tagName: 'button' } } })
 
     // Typing inside a focused text input must not be hijacked by overlay ArrowUp.
     input.focus()
@@ -142,8 +126,7 @@ describe('guest grab overlay DOM navigation and additive multi-select', () => {
       trustedEvent(new MouseEvent('click', { clientX: 10, clientY: 10, shiftKey: true, detail: 1 }))
     )
     const firstPick = await firstPickPromise
-    expect(firstPick.ok).toBe(true)
-    expect(readNestedRecord(firstPick.ok ? firstPick.value : null, '__orcaAdditive')).toBe(true)
+    expect(firstPick).toMatchObject({ ok: true, value: { __orcaAdditive: true } })
     expect(document.querySelector('#__orca-grab-host')).not.toBeNull()
 
     // Second Shift+click on a different element immediately works without re-arming.
@@ -162,16 +145,10 @@ describe('guest grab overlay DOM navigation and additive multi-select', () => {
       trustedEvent(new MouseEvent('click', { clientX: 80, clientY: 10, shiftKey: true, detail: 1 }))
     )
     const secondPick = await secondPickPromise
-    expect(secondPick.ok).toBe(true)
-    expect(
-      readNestedRecord(
-        readNestedRecord(
-          readNestedRecord(secondPick.ok ? secondPick.value : null, 'payload'),
-          'target'
-        ),
-        'textSnippet'
-      )
-    ).toBe('Second')
+    expect(secondPick).toMatchObject({
+      ok: true,
+      value: { payload: { target: { textSnippet: 'Second' } } }
+    })
 
     await expect(executeGrabScript(guest, '', { clean: true })).resolves.toBe(true)
   })

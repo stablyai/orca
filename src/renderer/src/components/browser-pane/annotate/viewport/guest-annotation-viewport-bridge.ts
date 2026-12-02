@@ -3,6 +3,7 @@ import {
   type BrowserGrabPayload,
   type BrowserPageAnnotation
 } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { BROWSER_ANNOTATION_VIEWPORT_BRIDGE_MAX_MARKERS } from '../../../../../../shared/browser/annotations/browser-annotation-viewport-bridge-contract'
 import { browserAnnotationMatchesPageUrl } from './browser-annotation-page-url'
 import {
   ipcBrowserGuestToolsTransport,
@@ -60,7 +61,11 @@ export function syncGuestAnnotationViewportBridge({
     rectPage: item.target.rectPage,
     rectViewport: item.target.rectViewport
   }))
-  const markers = [...selectionMarkers, ...annotationMarkers]
+  // One marker over the cap would reject the whole sync, pending card tracking included.
+  const markers = [...selectionMarkers, ...annotationMarkers].slice(
+    0,
+    BROWSER_ANNOTATION_VIEWPORT_BRIDGE_MAX_MARKERS
+  )
   void transport
     .setAnnotationViewportBridge({
       browserPageId: toolTargetId,

@@ -74,8 +74,8 @@ export function PendingBrowserAnnotationCard({
   onEscape?: () => boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const targets = payloads && payloads.length > 0 ? payloads : [payload]
-  const isMultiTarget = targets.length > 1
+  const elements = payloads && payloads.length > 0 ? payloads : [payload]
+  const isMultiTarget = elements.length > 1
   const [card, setCard] = useState<HTMLDivElement | null>(null)
   const [cardHeight, setCardHeight] = useState<number | null>(null)
   useEffect(() => {
@@ -154,7 +154,7 @@ export function PendingBrowserAnnotationCard({
         {/* Selected element chips + DOM hierarchy stepping & clipboard actions. */}
         <div className="mb-2 flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-            {targets.map((item, index) => (
+            {elements.map((item, index) => (
               <span
                 key={elementSelectionKey(item)}
                 title={item.target.selector}
@@ -219,7 +219,7 @@ export function PendingBrowserAnnotationCard({
                 </Tooltip>
               </>
             ) : null}
-            {onPickMore && targets.length < GRAB_BUDGET.maxSelectedElements ? (
+            {onPickMore && elements.length < GRAB_BUDGET.maxSelectedElements ? (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -285,7 +285,7 @@ export function PendingBrowserAnnotationCard({
               ? t(
                   'browser.annotateSelection.multiPlaceholder',
                   'Describe what the agent should change across these {{count}} elements...',
-                  { count: targets.length }
+                  { count: elements.length }
                 )
               : t(
                   'auto.components.browser.pane.BrowserPane.532bac48c5',

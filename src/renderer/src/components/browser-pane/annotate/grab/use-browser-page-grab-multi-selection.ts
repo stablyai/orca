@@ -68,7 +68,6 @@ export function useBrowserPageGrabMultiSelection({
 
   // Leaving the picker clears accumulated multi-selection so stale boxes never outlive the session.
   if (grab.state === 'idle' && selectedPayloads.length > 0) {
-    selectedPayloadsRef.current = []
     setSelectedPayloadsState([])
   }
 

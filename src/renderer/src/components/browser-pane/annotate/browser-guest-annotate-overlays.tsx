@@ -321,6 +321,7 @@ export function BrowserGuestAnnotateOverlays({
         worktreeId={worktreeId}
         grabAnnotations={grabAnnotations}
         containerRef={containerRef}
+        portalContainer={containerRef.current}
         guestSurfaceRef={guestSurfaceRef}
         browserOverlayViewport={browserOverlayViewport}
         pendingDraftKey={pendingDraftKey}

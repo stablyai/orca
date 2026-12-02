@@ -683,7 +683,9 @@
       "pageDidNotLoad": "Page didn't load",
       "discardDrawing": "Discard drawing",
       "discardDrawingTitle": "Discard drawing (Esc)",
-      "positionCenter": "Center"
+      "positionCenter": "Center",
+      "annotateHint": "Click an element · Shift+click for multiple · ↑↓ navigate DOM",
+      "grabHint": "Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot"
     },
     "profileCookieClear": {
       "label": "Cookies",
@@ -708,7 +710,15 @@
       "noScreenshot": "No screenshot available",
       "hoverReadFailed": "Could not read the hovered element",
       "noHover": "No element hovered",
-      "copyFailed": "Couldn't copy"
+      "copyFailed": "Couldn't copy",
+      "copiedElements_one": "Copied",
+      "copiedElements_other": "Copied {{count}} elements",
+      "cutElements_one": "Cut",
+      "cutElements_other": "Cut {{count}} elements",
+      "selectedElements_one": "1 element selected",
+      "selectedElements_other": "{{count}} elements selected",
+      "removedElement": "Removed from selection",
+      "selectionLimit": "Maximum {{max}} elements per selection"
     },
     "passkey": {
       "notice": {
@@ -719,6 +729,25 @@
         "cancel": "Cancel passkey",
         "openInBrowser": "Open in browser"
       }
+    },
+    "annotateNav": {
+      "parent": "Select parent element",
+      "child": "Select child element"
+    },
+    "annotateSelection": {
+      "label": "Selected elements",
+      "remove": "Remove element {{index}}",
+      "addMore": "Add another element",
+      "annotateCount": "Annotate ({{count}})",
+      "copy": "Copy selected elements",
+      "copyTooltip": "Copy selected elements ({{mod}}C)",
+      "cut": "Cut selected elements",
+      "cutTooltip": "Cut selected elements ({{mod}}X)",
+      "clear": "Clear selection",
+      "multiPlaceholder": "Describe what the agent should change across these {{count}} elements..."
+    },
+    "annotateTray": {
+      "elementCount": "{{count}} elements"
     }
   },
   "editor": {

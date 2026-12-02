@@ -20,6 +20,7 @@ export function BrowserAnnotateSelectionOverlays({
   worktreeId,
   grabAnnotations,
   containerRef,
+  portalContainer,
   guestSurfaceRef,
   browserOverlayViewport,
   pendingDraftKey,
@@ -32,6 +33,7 @@ export function BrowserAnnotateSelectionOverlays({
   worktreeId: string
   grabAnnotations: ReturnType<typeof useBrowserPageGrabAnnotations>
   containerRef: RefObject<HTMLDivElement | null>
+  portalContainer: HTMLElement | null
   guestSurfaceRef: RefObject<OverlayRectSource | null>
   browserOverlayViewport: BrowserOverlayViewport
   pendingDraftKey: string | null
@@ -87,7 +89,7 @@ export function BrowserAnnotateSelectionOverlays({
               cardHeight
             )
           }
-          portalContainer={containerRef.current}
+          portalContainer={portalContainer}
           onAdd={(comment, intent, imagePaths) => {
             if (pendingDraftKey !== null) {
               onClearDraft(pendingDraftKey)
