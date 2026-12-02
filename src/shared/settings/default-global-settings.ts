@@ -233,6 +233,8 @@ export function buildDefaultSettings(args: {
     terminalHiddenWorktreeRetentionBudget: true,
     browserGuestWorktreeRetentionBudget: true,
     browserMemorySaverHours: DEFAULT_BROWSER_MEMORY_SAVER_HOURS,
+    agentBrowserUseEnabled: true,
+    giteaApiBaseUrl: null,
     terminalMainSideEffectAuthority: true,
     terminalHiddenDeliveryGate: true,
     terminalModelQueryAuthority: true,

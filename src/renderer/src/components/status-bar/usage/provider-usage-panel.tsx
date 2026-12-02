@@ -21,6 +21,7 @@ import {
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import {
+  formatKimiSessionExpired,
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
@@ -392,7 +393,7 @@ export function ProviderPanel({
 
       {p.error ? (
         <ErrorMessage
-          message={p.error}
+          message={formatKimiSessionExpired(p, t) ?? p.error}
           stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly || p.buckets?.length)}
           inverted={inverted}
         />

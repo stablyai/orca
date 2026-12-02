@@ -219,9 +219,37 @@ describe('terminal path helpers', () => {
 
   it.each([
     ['docs/가이드.md와 docs/설치.md를 고쳤습니다', ['docs/가이드.md', 'docs/설치.md']],
-    ['package.json에 스크립트를 추가했습니다', ['package.json']]
+    ['package.json에 스크립트를 추가했습니다', ['package.json']],
+    ['见src/a.ts文件已改', ['src/a.ts']],
+    ['在src/config.json', ['src/config.json']],
+    ['ファイルはdocs/メモ/a.mdです', ['docs/メモ/a.md']],
+    ['在src/foo/메모', ['src/foo/메모']],
+    ['打开 作业1/main.py文件', ['作业1/main.py']],
+    ['資料2024/report.mdを開いて', ['資料2024/report.md']]
   ])('offers the paths in %s without the prose glued onto them', (line, paths) => {
     expect(pathTexts(line)).toEqual(expect.arrayContaining(paths))
+  })
+
+  it.each([
+    ['文档/README.md', '/README.md'],
+    ['文档\\README.md', '\\README.md'],
+    ['见//host/share/a.ts', '//host/share/a.ts']
+  ])('does not cut the folder name off %s into a root or share path', (line, cut) => {
+    expect(pathTexts(line)).not.toContain(cut)
+  })
+
+  it.each([
+    ['旧README.md', 'README.md'],
+    ['仕様書v2.md', 'v2.md'],
+    ['Übungen/blatt1.pdf', 'bungen/blatt1.pdf']
+  ])('does not cut %s into a different file name', (line, cut) => {
+    expect(pathTexts(line)).not.toContain(cut)
+  })
+
+  it('keeps a path cut from prose glued on its left a guess', () => {
+    const { links, guesses } = extractTerminalFileLinkReadings('见src/a.ts文件已改')
+    expect(links.map((link) => link.pathText)).not.toContain('src/a.ts')
+    expect(guesses.map((link) => link.pathText)).toContain('src/a.ts')
   })
 
   it('keeps a bare name with glued prose a guess so a tap on prose still reaches the TUI', () => {

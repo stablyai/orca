@@ -1,233 +1,33 @@
 import { Buffer } from 'node:buffer'
-import { EventEmitter } from 'node:events'
-import type { WebContents } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
-import { encodeBrowserScreencastUpdateViewport } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import {
+  decodeBrowserScreencastFrame,
+  encodeBrowserScreencastUpdateViewport
+} from '../../../../shared/browser/screencast/browser-screencast-protocol'
 import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { startBrowserScreencast } from '../../../browser/cdp/screencast/browser-screencast-stream'
-import type {
-  BrowserScreencastFrameBudget,
-  BrowserScreencastViewport
-} from '../../../browser/cdp/screencast/browser-screencast-stream-types'
+import {
+  bumpGuestDeviceMetricsEpoch,
+  readGuestDeviceMetricsEpoch
+} from '../../../browser/cdp/debugger/guest-cdp-command'
+import type { BrowserScreencastViewport } from '../../../browser/cdp/screencast/browser-screencast-stream-types'
 import { attachScreencastBinaryControl } from './browser-screencast-binary-control'
-import type {
-  ActiveBrowserScreencastPage,
-  ActiveBrowserScreencastSubscriber
-} from './browser-screencast-contracts'
+import type { ActiveBrowserScreencastSubscriber } from './browser-screencast-contracts'
 import { INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY } from './browser-screencast-ghost-subscriber-eviction'
 import {
-  createScreencastLane,
   joinScreencastLane,
   leaveScreencastPage,
   screencastLaneViewers
 } from './browser-screencast-page-lanes'
-
-const TINY_JPEG_BASE64 = Buffer.from([
-  0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xff,
-  0xd9
-]).toString('base64')
-
-type RecordedCdpCommand = {
-  method: string
-  params: Record<string, unknown> | undefined
-  sessionId: string | undefined
-}
-
-type Deferred<T = void> = {
-  promise: Promise<T>
-  resolve: (value: T) => void
-  reject: (error: unknown) => void
-}
-
-function createDeferred<T = void>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
-function createFakeScreencastGuest(hooks?: {
-  onSendCommand?: (
-    method: string,
-    params: Record<string, unknown> | undefined,
-    sessionId: string | undefined
-  ) => Promise<unknown> | undefined
-}) {
-  const commands: RecordedCdpCommand[] = []
-  const emitter = new EventEmitter()
-  let attached = false
-  let nextSessionId = 0
-
-  const dbg = Object.assign(emitter, {
-    attach: () => {
-      attached = true
-    },
-    detach: () => {
-      attached = false
-    },
-    isAttached: () => attached,
-    sendCommand: async (
-      method: string,
-      params?: Record<string, unknown>,
-      sessionId?: string
-    ): Promise<unknown> => {
-      commands.push({ method, params, sessionId })
-      const override = hooks?.onSendCommand?.(method, params, sessionId)
-      if (override !== undefined) {
-        return override
-      }
-      if (method === 'Target.getTargetInfo') {
-        return { targetInfo: { targetId: 'target-1' } }
-      }
-      if (method === 'Target.attachToTarget') {
-        return { sessionId: `lane-session-${++nextSessionId}` }
-      }
-      if (method === 'Page.captureScreenshot') {
-        return { data: TINY_JPEG_BASE64 }
-      }
-      return {}
-    }
-  })
-
-  const fakeGuest = {
-    id: 77,
-    debugger: dbg,
-    isDestroyed: () => false,
-    isCrashed: () => false,
-    isOffscreen: () => false,
-    getType: () => 'webview',
-    getZoomFactor: () => 1
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the WebContents subset read by startBrowserScreencast.
-  const webContents = fakeGuest as unknown as WebContents
-  return { webContents, commands }
-}
-
-const DESKTOP_VIEWPORT: BrowserScreencastViewport = {
-  viewportWidth: 800,
-  viewportHeight: 600,
-  deviceScaleFactor: 1,
-  mobile: false
-}
-
-const DESKTOP_BUDGET: BrowserScreencastFrameBudget = {
-  quality: 70,
-  maxWidth: 3840,
-  maxHeight: 2160,
-  everyNthFrame: 1,
-  minFrameIntervalMs: 16
-}
-
-const SECOND_LANE_BUDGET: BrowserScreencastFrameBudget = {
-  quality: 70,
-  maxWidth: 1440,
-  maxHeight: 900,
-  everyNthFrame: 1,
-  minFrameIntervalMs: 50
-}
-
-async function setupPageWithBinaryControl(hooks?: Parameters<typeof createFakeScreencastGuest>[0]) {
-  const { webContents, commands } = createFakeScreencastGuest(hooks)
-  const firstLaneViewers = new Set<string>()
-  const subscribers = new Map<string, ActiveBrowserScreencastSubscriber>()
-  const pendingPage: Omit<ActiveBrowserScreencastPage, 'started'> = {
-    format: 'jpeg',
-    session: null,
-    stopping: false,
-    subscribers,
-    viewportOwnerSubscriptionId: null,
-    lanes: [],
-    pointer: () => ({ cursor: 'default', targetUrl: '' })
-  }
-  const started = startBrowserScreencast(webContents, {
-    format: 'jpeg',
-    ...DESKTOP_BUDGET,
-    ...DESKTOP_VIEWPORT,
-    holdPaint: () => () => {},
-    ...screencastLaneViewers(pendingPage, firstLaneViewers)
-  })
-  const firstLane = createScreencastLane(
-    started.then((session) => session.firstLane),
-    firstLaneViewers,
-    DESKTOP_BUDGET
-  )
-  pendingPage.lanes.push(firstLane)
-  const page: ActiveBrowserScreencastPage = Object.assign(pendingPage, { started })
-
-  const emitted: BrowserScreencastResult[] = []
-  let resolveDone!: () => void
-  const done = new Promise<void>((resolve) => {
-    resolveDone = resolve
-  })
-  const subscriber: ActiveBrowserScreencastSubscriber = {
-    sendBinary: () => true,
-    emit: (event) => emitted.push(event),
-    done,
-    resolveDone,
-    viewport: { ...DESKTOP_VIEWPORT },
-    budget: { ...DESKTOP_BUDGET },
-    lane: firstLane,
-    pendingFrame: null,
-    pendingFrameRetry: null,
-    delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY,
-    frameCredit: null,
-    pointerEvents: false,
-    contextMenus: false,
-    stopViewerEvents: null,
-    stopBinaryControl: null
-  }
-  let onBinaryMessage: ((bytes: Uint8Array) => void) | null = null
-  attachScreencastBinaryControl({
-    active: page,
-    subscriptionId: 'sub-desktop',
-    subscriber,
-    registerBinaryMessageHandler: (handler) => {
-      onBinaryMessage = handler
-      return () => {
-        onBinaryMessage = null
-      }
-    }
-  })
-  page.subscribers.set('sub-desktop', subscriber)
-  firstLane.subscriptionIds.add('sub-desktop')
-  page.viewportOwnerSubscriptionId = 'sub-desktop'
-
-  const session = await started
-  page.session = session
-  page.appliedViewport = { ...DESKTOP_VIEWPORT }
-  page.viewportMutationSeq = 0
-  // Wait for initial start snapshot so baseline command counts are settled.
-  await vi.waitFor(() => {
-    expect(commands.some((cmd) => cmd.method === 'Page.captureScreenshot')).toBe(true)
-  })
-
-  return {
-    page,
-    session,
-    commands,
-    emitted,
-    sendUpdateViewport: (viewport: {
-      viewportWidth: number
-      viewportHeight: number
-      deviceScaleFactor?: number
-      mobile?: boolean
-    }) => {
-      onBinaryMessage!(
-        encodeBrowserScreencastUpdateViewport({
-          viewportWidth: viewport.viewportWidth,
-          viewportHeight: viewport.viewportHeight,
-          deviceScaleFactor: viewport.deviceScaleFactor ?? 1,
-          mobile: viewport.mobile ?? false,
-          maxWidth: 3840,
-          maxHeight: 2160
-        })
-      )
-    }
-  }
-}
+import {
+  createDeferred,
+  createJpegBase64,
+  DESKTOP_BUDGET,
+  DESKTOP_VIEWPORT,
+  SECOND_LANE_BUDGET,
+  setupPageWithBinaryControl,
+  TINY_JPEG_BASE64,
+  type Deferred
+} from './browser-screencast-binary-control-test-harness'
 
 describe('binary UpdateViewport host invariants (STA-21144, STA-21145)', () => {
   it('skips unchanged no-op UpdateViewport frames without queueing CDP or capture work', async () => {
@@ -351,7 +151,7 @@ describe('binary UpdateViewport host invariants (STA-21144, STA-21145)', () => {
     await session.done
   })
 
-  it('propagates Emulation.setDeviceMetricsOverride failures as subscriber stream errors instead of dropping them silently', async () => {
+  it('propagates Emulation.setDeviceMetricsOverride failures as non-fatal viewportUpdateFailed events with latest requestId', async () => {
     let failMetrics = false
     const { page, session, emitted, sendUpdateViewport } = await setupPageWithBinaryControl({
       onSendCommand: (method) => {
@@ -363,30 +163,155 @@ describe('binary UpdateViewport host invariants (STA-21144, STA-21145)', () => {
     })
 
     failMetrics = true
-    sendUpdateViewport({ viewportWidth: 1440, viewportHeight: 900 })
-    // A repeat while the first is still in flight must not be confirmed early.
-    sendUpdateViewport({ viewportWidth: 1440, viewportHeight: 900 })
+    sendUpdateViewport({ viewportWidth: 1440, viewportHeight: 900, requestId: 1 })
+    // A repeat while the first is still in flight must not be confirmed early, and carries requestId 2.
+    sendUpdateViewport({ viewportWidth: 1440, viewportHeight: 900, requestId: 2 })
 
     await vi.waitFor(() => {
       expect(emitted).toContainEqual({
-        type: 'error',
-        message: 'CDP metrics override failed'
+        type: 'viewportUpdateFailed',
+        message: 'CDP metrics override failed',
+        requestId: 2
       })
     })
+    expect(emitted.some((event) => event.type === 'error')).toBe(false)
     expect(emitted.some((event) => event.type === 'viewportUpdated')).toBe(false)
 
     // Retry with the same dimensions after a failure must not be suppressed as a no-op.
     failMetrics = false
-    sendUpdateViewport({ viewportWidth: 1440, viewportHeight: 900 })
+    sendUpdateViewport({ viewportWidth: 1440, viewportHeight: 900, requestId: 3 })
     await vi.waitFor(() => {
       expect(emitted).toContainEqual({
         type: 'viewportUpdated',
         viewportWidth: 1440,
         viewportHeight: 900,
         deviceScaleFactor: 1,
-        mobile: false
+        mobile: false,
+        requestId: 3
       })
     })
+
+    leaveScreencastPage(page, 'sub-desktop', session)
+    await session.done
+  })
+
+  it('re-applies metrics and advances guestDeviceMetricsEpoch when another writer invalidated the duplicate fast-path', async () => {
+    const { webContents, page, session, commands, emitted, sendUpdateViewport } =
+      await setupPageWithBinaryControl()
+    const metricsBefore = commands.filter(
+      (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+    ).length
+
+    // External shared-guest writer (e.g. browser.setViewport) mutates device metrics and bumps the epoch.
+    const externalEpoch = bumpGuestDeviceMetricsEpoch(webContents)
+
+    sendUpdateViewport({ viewportWidth: 800, viewportHeight: 600, requestId: 11 })
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 800,
+        viewportHeight: 600,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 11
+      })
+    })
+    expect(
+      commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length
+    ).toBe(metricsBefore + 1)
+    expect(readGuestDeviceMetricsEpoch(webContents)).toBeGreaterThan(externalEpoch)
+
+    // Once re-asserted at the current epoch, a subsequent duplicate takes the fast-path and still echoes requestId.
+    const metricsAfterReassert = commands.filter(
+      (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+    ).length
+    sendUpdateViewport({ viewportWidth: 800, viewportHeight: 600, requestId: 12 })
+    expect(emitted).toContainEqual({
+      type: 'viewportUpdated',
+      viewportWidth: 800,
+      viewportHeight: 600,
+      deviceScaleFactor: 1,
+      mobile: false,
+      requestId: 12
+    })
+    expect(
+      commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length
+    ).toBe(metricsAfterReassert)
+
+    leaveScreencastPage(page, 'sub-desktop', session)
+    await session.done
+  })
+
+  it('confirms viewportUpdated immediately when start, queued clean-frame, or resize captures are hung and preserves cleanMark', async () => {
+    let captureCount = 0
+    const hungStartCapture = createDeferred<unknown>()
+    const hungResizeCapture = createDeferred<unknown>()
+    const goodCapture = () =>
+      Promise.resolve({
+        getSize: () => ({ width: 1440, height: 900 }),
+        resize: () => ({ toJPEG: () => Buffer.from(TINY_JPEG_BASE64, 'base64') }),
+        toJPEG: () => Buffer.from(TINY_JPEG_BASE64, 'base64')
+      })
+    const { page, session, commands, emitted, sentFrames, sendUpdateViewport } =
+      await setupPageWithBinaryControl({
+        onCapturePage: () => {
+          captureCount += 1
+          if (captureCount === 1) {
+            return hungStartCapture.promise
+          }
+          if (captureCount === 2) {
+            return hungResizeCapture.promise
+          }
+          return goodCapture()
+        }
+      })
+
+    // Start snapshot (#1) is hung in capturePage; queue a clean-frame behind it, then resize.
+    // Both #1 and the queued clean-frame must abort immediately without running capturePage for the clean-frame.
+    await vi.waitFor(() => {
+      expect(captureCount).toBe(1)
+    })
+    session.emitCleanFrame(42)
+    sendUpdateViewport({ viewportWidth: 1200, viewportHeight: 800, requestId: 21 })
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1200,
+        viewportHeight: 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 21
+      })
+    })
+    // Capture #2 is resize #1's own snapshot (the queued clean-frame skipped capturePage and deferred cleanMark 42).
+    await vi.waitFor(() => {
+      expect(captureCount).toBe(2)
+    })
+
+    // Resize #2 while resize #1's capturePage (#2) is hung must abort it and carry deferred cleanMark 42 onto #3.
+    sendUpdateViewport({ viewportWidth: 1440, viewportHeight: 900, requestId: 22 })
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1440,
+        viewportHeight: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 22
+      })
+    })
+    await vi.waitFor(() => {
+      const marked = sentFrames
+        .map((bytes) => decodeBrowserScreencastFrame(bytes))
+        .find((frame) => frame?.metadata.cleanMark === 42)
+      expect(marked?.metadata).toMatchObject({
+        deviceWidth: 1440,
+        deviceHeight: 900,
+        cleanMark: 42
+      })
+    })
+    expect(captureCount).toBe(3)
+    expect(commands.filter((cmd) => cmd.method === 'Page.captureScreenshot')).toHaveLength(0)
 
     leaveScreencastPage(page, 'sub-desktop', session)
     await session.done
@@ -590,6 +515,267 @@ describe('binary UpdateViewport host invariants (STA-21144, STA-21145)', () => {
     expect(emittedB.filter((event) => event.type === 'viewportUpdated')).toEqual([])
 
     leaveScreencastPage(page, 'sub-b', session)
+    leaveScreencastPage(page, 'sub-desktop', session)
+    await session.done
+  })
+
+  it('waits past the 1s gate for slow offscreen capturePage on resize and stop, while skipping queued captures and confirming once metrics land (STA-21516)', async () => {
+    vi.useFakeTimers()
+    try {
+      let captureCount = 0
+      let activeCaptures = 0
+      let activePaintHolds = 0
+      let overlappingViewportChangeWithActiveCapture = false
+      const slowStartCapture = createDeferred<unknown>()
+      const slowPostResizeCapture = createDeferred<unknown>()
+      const makeNativeImage = (width: number, height: number) => ({
+        getSize: () => ({ width, height }),
+        resize: () => ({ toJPEG: () => Buffer.from(createJpegBase64(width, height), 'base64') }),
+        toJPEG: () => Buffer.from(createJpegBase64(width, height), 'base64')
+      })
+
+      const { page, session, commands, emitted, sendUpdateViewport } =
+        await setupPageWithBinaryControl({
+          isOffscreen: true,
+          onHoldPaint: () => {
+            activePaintHolds += 1
+            return () => {
+              activePaintHolds -= 1
+            }
+          },
+          onSendCommand: (method) => {
+            if (
+              (method === 'Emulation.setDeviceMetricsOverride' ||
+                method === 'Emulation.clearDeviceMetricsOverride') &&
+              activeCaptures > 0
+            ) {
+              overlappingViewportChangeWithActiveCapture = true
+            }
+            return undefined
+          },
+          onCapturePage: () => {
+            captureCount += 1
+            activeCaptures += 1
+            const pending =
+              captureCount === 1 ? slowStartCapture.promise : slowPostResizeCapture.promise
+            return pending.finally(() => {
+              activeCaptures -= 1
+            })
+          }
+        })
+
+      // Flush microtasks so the initial start snapshot enters capturePage.
+      await vi.advanceTimersByTimeAsync(0)
+      expect(captureCount).toBe(1)
+      expect(activeCaptures).toBe(1)
+      expect(activePaintHolds).toBe(1)
+      const metricsBeforeResize = commands.filter(
+        (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+      ).length
+
+      // Queue a clean-frame behind capture #1, then supersede both with a resize.
+      session.emitCleanFrame(99)
+      sendUpdateViewport({ viewportWidth: 1200, viewportHeight: 800, requestId: 31 })
+
+      // Advance past offscreen-page-viewport-capture-gate's 1s CAPTURE_SETTLE_LIMIT_MS while capture #1 is still drawing.
+      await vi.advanceTimersByTimeAsync(1_500)
+      expect(overlappingViewportChangeWithActiveCapture).toBe(false)
+      expect(
+        commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length
+      ).toBe(metricsBeforeResize)
+      expect(activeCaptures).toBe(1)
+      expect(activePaintHolds).toBe(1)
+
+      // Once capture #1 settles at 1.5s, the queued clean-frame skips capturePage, metrics apply with zero active captures,
+      // and viewportUpdated confirms immediately without waiting on capture #2.
+      slowStartCapture.resolve(makeNativeImage(800, 600))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(overlappingViewportChangeWithActiveCapture).toBe(false)
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1200,
+        viewportHeight: 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 31
+      })
+      // Post-resize capture #2 is now in flight; queued clean-frame never ran capturePage.
+      expect(captureCount).toBe(2)
+      expect(activeCaptures).toBe(1)
+
+      // Stopping while capture #2 is slow-drawing must also wait past the 1s gate before clearing metrics.
+      leaveScreencastPage(page, 'sub-desktop', session)
+      await vi.advanceTimersByTimeAsync(1_500)
+      expect(overlappingViewportChangeWithActiveCapture).toBe(false)
+      expect(
+        commands.filter((cmd) => cmd.method === 'Emulation.clearDeviceMetricsOverride')
+      ).toHaveLength(0)
+
+      slowPostResizeCapture.resolve(makeNativeImage(1200, 800))
+      await vi.advanceTimersByTimeAsync(0)
+      await session.done
+      expect(overlappingViewportChangeWithActiveCapture).toBe(false)
+      expect(activeCaptures).toBe(0)
+      expect(activePaintHolds).toBe(0)
+      expect(
+        commands.filter((cmd) => cmd.method === 'Emulation.clearDeviceMetricsOverride')
+      ).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('bounds a genuinely hung offscreen capturePage on resize well under the 10s client confirm timeout (STA-21516)', async () => {
+    vi.useFakeTimers()
+    try {
+      const hungCapture = createDeferred<unknown>()
+      const { page, session, emitted, sendUpdateViewport } = await setupPageWithBinaryControl({
+        isOffscreen: true,
+        onCapturePage: () => hungCapture.promise
+      })
+
+      await vi.advanceTimersByTimeAsync(0)
+      sendUpdateViewport({ viewportWidth: 1200, viewportHeight: 800, requestId: 32 })
+
+      // Still waiting inside the 4s grace window at 3s.
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(emitted.some((event) => event.type === 'viewportUpdated')).toBe(false)
+
+      // 4s grace + 1s offscreen gate = 5s total, leaving ~5s headroom before the client's 10s confirm timeout.
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1200,
+        viewportHeight: 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 32
+      })
+
+      hungCapture.resolve(null)
+      leaveScreencastPage(page, 'sub-desktop', session)
+      await vi.advanceTimersByTimeAsync(5_500)
+      await session.done
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not relabel prior-layout live frames or silently re-apply rejected dimensions when metrics fail (STA-21527)', async () => {
+    let pendingResizeMetrics: Deferred<unknown> | null = null
+    let holdNextMetrics = false
+    const {
+      page,
+      session,
+      commands,
+      emitted,
+      sentFrames,
+      emitDebuggerMessage,
+      sendUpdateViewport
+    } = await setupPageWithBinaryControl({
+      isOffscreen: true,
+      onSendCommand: (method) => {
+        if (method === 'Emulation.setDeviceMetricsOverride' && holdNextMetrics) {
+          holdNextMetrics = false
+          pendingResizeMetrics = createDeferred<unknown>()
+          return pendingResizeMetrics.promise
+        }
+        return undefined
+      }
+    })
+
+    // Small resize (800x600 -> 810x606): outside tracker's 3px near-match, inside live-frame's 2% tolerance.
+    holdNextMetrics = true
+    sendUpdateViewport({ viewportWidth: 810, viewportHeight: 606, requestId: 41 })
+    await vi.waitFor(() => {
+      expect(pendingResizeMetrics).not.toBeNull()
+    })
+
+    // Prior-layout 800x600 live frame arrives before metrics fail; it must stay labeled 800x600, never 810x606.
+    const framesBeforeLive = sentFrames.length
+    emitDebuggerMessage('Page.screencastFrame', {
+      data: createJpegBase64(800, 600),
+      sessionId: 101,
+      metadata: { deviceWidth: 800, deviceHeight: 600, pageScaleFactor: 1, offsetTop: 0 }
+    })
+    await vi.waitFor(() => {
+      expect(sentFrames.length).toBeGreaterThan(framesBeforeLive)
+    })
+    expect(decodeBrowserScreencastFrame(sentFrames.at(-1)!)?.metadata).toMatchObject({
+      deviceWidth: 800,
+      deviceHeight: 600
+    })
+
+    // Metrics fail -> viewportUpdateFailed emitted; a subsequent prior-layout frame and snapshot stay at 800x600.
+    pendingResizeMetrics!.reject(new Error('transient CDP metrics error'))
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdateFailed',
+        message: 'transient CDP metrics error',
+        requestId: 41
+      })
+    })
+    const framesBeforePostFail = sentFrames.length
+    emitDebuggerMessage('Page.screencastFrame', {
+      data: createJpegBase64(800, 600),
+      sessionId: 102,
+      metadata: { deviceWidth: 800, deviceHeight: 600, pageScaleFactor: 1, offsetTop: 1 }
+    })
+    await vi.waitFor(() => {
+      expect(sentFrames.length).toBeGreaterThan(framesBeforePostFail)
+    })
+    expect(decodeBrowserScreencastFrame(sentFrames.at(-1)!)?.metadata).toMatchObject({
+      deviceWidth: 800,
+      deviceHeight: 600
+    })
+
+    // A later snapshot after the failed resize must not silently apply the rejected 810x606 viewport.
+    session.emitCleanFrame(77)
+    await vi.waitFor(() => {
+      expect(
+        sentFrames
+          .map((bytes) => decodeBrowserScreencastFrame(bytes))
+          .some((frame) => frame?.metadata.cleanMark === 77)
+      ).toBe(true)
+    })
+    const cleanFrame = sentFrames
+      .map((bytes) => decodeBrowserScreencastFrame(bytes))
+      .find((frame) => frame?.metadata.cleanMark === 77)
+    expect(cleanFrame?.metadata).toMatchObject({
+      deviceWidth: 800,
+      deviceHeight: 600,
+      cleanMark: 77
+    })
+    expect(
+      commands.findLast((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride')?.params
+    ).toMatchObject({ width: 800, height: 600 })
+
+    // Once an explicit retry succeeds, lanes advance and live 810x606 frames report 810x606.
+    sendUpdateViewport({ viewportWidth: 810, viewportHeight: 606, requestId: 42 })
+    await vi.waitFor(() => {
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 810,
+        viewportHeight: 606,
+        deviceScaleFactor: 1,
+        mobile: false,
+        requestId: 42
+      })
+    })
+    const framesBeforeAppliedLive = sentFrames.length
+    emitDebuggerMessage('Page.screencastFrame', {
+      data: createJpegBase64(810, 606),
+      sessionId: 103,
+      metadata: { deviceWidth: 810, deviceHeight: 606, pageScaleFactor: 1, offsetTop: 0 }
+    })
+    await vi.waitFor(() => {
+      expect(sentFrames.length).toBeGreaterThan(framesBeforeAppliedLive)
+    })
+    expect(decodeBrowserScreencastFrame(sentFrames.at(-1)!)?.metadata).toMatchObject({
+      deviceWidth: 810,
+      deviceHeight: 606
+    })
+
     leaveScreencastPage(page, 'sub-desktop', session)
     await session.done
   })

@@ -5,7 +5,6 @@ import {
   DEFAULT_SHOW_SLEEPING_WORKSPACES,
   DEFAULT_HIDE_SLEEPING_WORKSPACES
 } from '../workspace-view/sleeping-workspace-visibility'
-import { DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE } from '../workspace-view/default-branch-visibility'
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../agent-status/presentation/agent-activity-display-mode'
 import type { GlobalSettings } from '../settings/global-settings-types'
 import type { PersistedState } from './persisted-state-types'
@@ -144,8 +143,7 @@ export function getDefaultUIState(): PersistedUIState {
     automationHostFilter: { kind: 'all' },
     manualRepoOrder: [],
     showSleepingWorkspaces: DEFAULT_SHOW_SLEEPING_WORKSPACES,
-    hideDefaultBranchWorkspace: DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE,
-    _defaultBranchHiddenByDefaultMigrated: true,
+    hideDefaultBranchWorkspace: false,
     hideAutomationGeneratedWorkspaces: false,
     hideCliCreatedWorkspaces: false,
     hideDetachedHeadWorkspaces: false,
@@ -205,7 +203,6 @@ export function getDefaultUIState(): PersistedUIState {
     osc52ClipboardDefaultOnNoticePending: false,
     mobileEmulatorTabIntroDismissed: false,
     mobileEmulatorAgentSetupDismissed: false,
-    pluginsAlphaNoticeDismissed: false,
     // Why: only upgraded profiles saw the old ordering, so only they get the one-time notice.
     projectOrderManualDefaultNoticeDismissed: true,
     // Why: only upgraded profiles saw the old default, so only they get the one-time change notice.

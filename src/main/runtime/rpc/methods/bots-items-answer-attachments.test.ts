@@ -19,7 +19,6 @@ import {
   pruneAgentSessionAttachmentClaims
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { sweepAgentSessionAttachments } from '../../../native-chat/agent-session-attachments/agent-session-attachment-sweep'
-import { applyJournalWriterEffect } from '../../../native-chat/agent-session-journal/journal-writer-effects'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
@@ -203,9 +202,21 @@ it('claims an item answer for the chat it actually mails and replays the same an
       sweepAgentSessionAttachments(
         attachments,
         {
+          legacyCustodyKnown: () => true,
+          endLegacyCustody: () => {},
+          candidate: (id, now, mark) =>
+            mark
+              ? journal.writeAutocommit((db) => markUnclaimedUploadForSweep(db, id, now))
+                ? 'unclaimed'
+                : 'protected'
+              : 'unclaimed',
+          resume: (id) =>
+            journal.db
+              .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=?')
+              .get(id)
+              ? 'protected'
+              : 'unclaimed',
           listBeingSwept: () => listUploadsBeingSwept(journal.db),
-          markForSweep: (id, now) =>
-            journal.writeAutocommit((db) => markUnclaimedUploadForSweep(db, id, now)),
           finishSweep: (id) => journal.writeAutocommit((db) => finishUploadSweep(db, id)),
           pruneClaims: () => {
             journal.writeAutocommit((db) =>
@@ -214,13 +225,9 @@ it('claims an item answer for the chat it actually mails and replays the same an
                 recordedSessionIds: chats
               })
             )
+            return true
           },
           retention: {
-            isUnclaimed: (uploadId) =>
-              applyJournalWriterEffect(journal.db, dir, {
-                kind: 'sweep',
-                operation: { kind: 'unclaimed', uploadId }
-              }) === true,
             uploads: async () => {
               retentionReads++
               return new Set(items.owedCommentAttachmentUploads(attachments.rootDir))
@@ -242,9 +249,9 @@ it('claims an item answer for the chat it actually mails and replays the same an
         })
       ])
       await sweep()
-      expect(retentionReads).toBe(0)
-      await sweep()
       expect(retentionReads).toBe(1)
+      await sweep()
+      expect(retentionReads).toBe(2)
     } finally {
       successorReady.resolve()
       await Promise.allSettled([sending, reset])

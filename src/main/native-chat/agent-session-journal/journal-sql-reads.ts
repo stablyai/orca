@@ -49,8 +49,8 @@ export function journalSqlReads(
     return result as JournalInputAnswer<K>
   }
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
-  const provenance = async (itemId: string) =>
-    (await read({ kind: 'item-provenance', itemId })).provenance
+  const provenance = async (id: string) =>
+    (await read({ kind: 'item-provenance', itemId: id })).provenance
   return {
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
@@ -91,14 +91,8 @@ export function journalSqlReads(
     historySourceItems: async (clientMessageIds) => {
       const items: AgentJournalRenderItem[] = []
       for (let offset = 0; offset < clientMessageIds.length; offset += 128) {
-        items.push(
-          ...(
-            await read({
-              kind: 'history-source-items',
-              clientMessageIds: clientMessageIds.slice(offset, offset + 128)
-            })
-          ).items
-        )
+        const chunk = clientMessageIds.slice(offset, offset + 128)
+        items.push(...(await read({ kind: 'history-source-items', clientMessageIds: chunk })).items)
       }
       return items
     },
@@ -134,7 +128,9 @@ export function journalSqlReads(
     statusState: async (currentFence) =>
       (await read({ kind: 'status-state', currentFence })).status,
     input,
-    usageLimitCut: async () => (await read({ kind: 'usage-limit-cut' })).cut,
+    usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitCutBounded: (maxRows, options) =>
+      read({ kind: 'usage-limit-cut-bounded', maxRows }, options),
     orcaStopCut: async () => (await read({ kind: 'orca-stop-cut' })).cut,
     pendingSubmissions: async () => (await input({ kind: 'pending-submissions' })).submissions,
     newestTurn: async () => (await input({ kind: 'newest-turn' })).turn,
