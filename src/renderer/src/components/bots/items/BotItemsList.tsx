@@ -293,7 +293,7 @@ function BotItemGroup({
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const count = needsYou ? botNeedsYouCount(asks.needs.length, items.length) : total
   // A group's Needs you also says what its bots need elsewhere, which its count leaves out.
-  if (count === 0) {
+  if (count === 0 && !(asksOnly && asks.stoppedForSignIn.length > 0)) {
     return null
   }
   const row = (item: BotItem, tabbable?: boolean): React.JSX.Element => (
