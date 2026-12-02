@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
+  AgentJournalRenderItem,
+  AgentJournalResolution,
   AgentJournalSnapshot,
   AgentJournalTurnItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -11,7 +13,7 @@ import {
   type BotGroup,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
-import { botGroupQuietItemWake } from '../../shared/bots/bot-group-completed-reply'
+import { botGroupQuietItemWake } from '../../shared/bots/bot-group-turn-presentation'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import SyncDatabase from '../sqlite/sync-database'
 import { completedGroupReplies } from './bot-group-completed-replies'
@@ -202,13 +204,12 @@ it('keeps a quiet item wake in storage while hiding its timeline post after succ
   expect(store.listing()[0]?.latest).toBeUndefined()
   expect(store.messages(room.id, 10)).toHaveLength(1)
   const read = (data: ReturnType<typeof journal>) => {
-    const byOperation = indexBotGroupJournal(data)
-    return (entry: BotGroupTurn) => byOperation(entry.operationId, entry.workerDispatchIds)
+    return new Map([[scout.sessionId, { groupTurnItems: indexBotGroupJournal(data) }]])
   }
   expect(botGroupQuietItemWake(saved, read(snapshot))).toBe(true)
   const reopened = new BotGroupStore(db!).message(wake.id)!
   expect(botGroupQuietItemWake(reopened, read(snapshot))).toBe(true)
-  expect(botGroupQuietItemWake(reopened, () => undefined)).toBe(false)
+  expect(botGroupQuietItemWake(reopened, new Map())).toBe(false)
   expect(
     botGroupQuietItemWake(
       { ...reopened, requester: { id: 'quill', name: 'Quill' } },
@@ -234,4 +235,65 @@ it('keeps a quiet item wake in storage while hiding its timeline post after succ
       read(journal(scout.operationId, turn, say('Updated it. NO_REPLY')))
     )
   ).toBe(false)
+  const resolution: AgentJournalResolution = {
+    state: 'resolved',
+    selectedOptionId: null,
+    resolvedBy: null,
+    resolvedAt: 3
+  }
+  const kept: AgentJournalItemBody[] = [
+    {
+      kind: 'bot-item-note',
+      noteId: 'note',
+      by: 'bot',
+      entries: [{ uid: 'item', number: 1, title: 'Docs', status: 'planned', event: 'made' }]
+    },
+    {
+      kind: 'tool-call',
+      name: 'Bash',
+      input: { command: 'orca bot item comment 1 --text done' },
+      state: 'completed'
+    },
+    { kind: 'status', tone: 'error', text: 'Provider request failed' },
+    { kind: 'tool-call', name: 'Read', input: {}, state: 'failed' },
+    { kind: 'question', question: 'Which document?', options: [], resolution },
+    { kind: 'approval', title: 'Allow this command?', detail: null, options: [], resolution },
+    {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'image-ref', path: '/synthetic.png' }]
+    }
+  ]
+  for (const output of kept) {
+    expect(
+      botGroupQuietItemWake(
+        reopened,
+        read(journal(scout.operationId, turn, output, say('NO_REPLY')))
+      )
+    ).toBe(false)
+  }
+
+  const startedWorker = {
+    ...reopened,
+    turns: [{ ...scout, workerDispatchIds: ['worker'] }]
+  }
+  expect(botGroupQuietItemWake(startedWorker, read(snapshot))).toBe(false)
+  const worker: AgentJournalRenderItem = {
+    itemId: 'late-worker-card',
+    sequence: 10,
+    observedAt: 10,
+    revision: 1,
+    turnScope: { kind: 'thread' },
+    body: {
+      kind: 'agent-start',
+      dispatchId: 'worker',
+      task: 'Review the docs',
+      worker: {
+        name: 'Quill',
+        party: { address: 'dispatch:worker', orcaSessionId: null, terminalHandle: null }
+      }
+    }
+  }
+  const withWorker = indexBotGroupJournal({ ...snapshot, items: [...snapshot.items, worker] })
+  expect(withWorker(scout.operationId, ['worker']).at(-1)).toBe(worker)
 })

@@ -55,7 +55,9 @@ export function nativeChatShownRows(
     settledTurnKeys,
     imageSources
   )
-  const { quiet, leaving } = nativeChatQuietTurns(input, rows)
+  const { quiet, leaving } = input.keepQuietTurns
+    ? { quiet: NO_QUIET, leaving: NO_QUIET }
+    : nativeChatQuietTurns(input, rows)
   const messages = nativeChatEventPlan(rows, {
     turnKeys,
     workers,

@@ -19,7 +19,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn as Turn
 } from '../../../../shared/bots/bot-group'
-import { botGroupQuietItemWake } from '../../../../shared/bots/bot-group-completed-reply'
+import { botGroupVisibleMessages } from '../../../../shared/bots/bot-group-turn-presentation'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom } from './use-bot-group-composer-room'
@@ -109,13 +109,7 @@ export function BotGroupChat({
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(() => botGroupRoomOrder(loaded), [loaded])
   const visibleMessages = useMemo(
-    () =>
-      messages.filter(
-        (message) =>
-          !botGroupQuietItemWake(message, (turn) =>
-            sessions.get(turn.sessionId)?.groupTurnItems(turn.operationId, turn.workerDispatchIds)
-          )
-      ),
+    () => botGroupVisibleMessages(messages, sessions),
     [messages, sessions]
   )
   const readers = useMemo(() => {

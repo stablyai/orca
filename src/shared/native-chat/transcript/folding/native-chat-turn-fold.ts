@@ -20,6 +20,7 @@ import { hasNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
 import {
   isBackgroundTaskBlock,
+  isImageRefBlock,
   isSubagentGroupBlock,
   type NativeChatBlock,
   type NativeChatMessage,
@@ -70,7 +71,8 @@ function isFailedHookBlock(block: NativeChatBlock): boolean {
 export function nativeChatTurnFoldRow(
   message: NativeChatMessage,
   turnKey: string | undefined,
-  receipt: NativeChatResolvedPrompt | undefined
+  receipt: NativeChatResolvedPrompt | undefined,
+  keepQuietOutput = false
 ): NativeChatTurnFoldRow {
   let facts = rowFacts.get(message)
   if (!facts) {
@@ -81,6 +83,9 @@ export function nativeChatTurnFoldRow(
     ...facts,
     turnKey,
     draws: receipt !== undefined || facts.draws,
+    explainsTurn:
+      facts.explainsTurn ||
+      (keepQuietOutput && (facts.reportsFailure || message.blocks.some(isImageRefBlock))),
     asks: receipt?.kind === 'question' || facts.asks
   }
 }
