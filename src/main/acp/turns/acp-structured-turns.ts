@@ -1,3 +1,4 @@
+import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
 import type {
   AcpSteerMode,
   AcpStructuredTurnsDeps,
@@ -15,7 +16,7 @@ import {
   AcpAuthRequiredError,
   AcpConnectionClosedError
 } from '../transport/acp-errors'
-import { acpPromptRejection } from './acp-prompt-failure'
+import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { AcpTurnIdleWaiters } from './acp-turn-idle-waiters'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type { AcpPromptOpening } from '../timeline/acp-prompt-turns'
@@ -24,7 +25,7 @@ export class AcpStructuredTurns {
   private active: Send | null = null
   readonly steerCancel: AcpSteerCancel<Send>
   private readonly steers: AcpPendingSteers
-  /** Mail joins a running prompt through the steering extension instead of cancelling it. */
+  /** Mail and a person's Steer join a running prompt through the steering extension instead of cancelling it. */
   readonly steersMail: boolean
   private readonly idleWaiters = new AcpTurnIdleWaiters()
   private ended = false
@@ -40,7 +41,7 @@ export class AcpStructuredTurns {
         ? deps.lane.promptTurnIdentity(this.active.clientMessageId)
         : null
     this.steersMail = deps.steeringSessionId !== undefined
-    this.steerCancel = new AcpSteerCancel(deps)
+    this.steerCancel = new AcpSteerCancel(deps, () => this.holdsSteers)
     this.steers = new AcpPendingSteers(deps, {
       // A preparing steer's model command or recycle close owns the prompt slot.
       busy: () => this.running || this.preparingSteers > 0 || this.steerCancel.is('recycling'),
@@ -117,7 +118,7 @@ export class AcpStructuredTurns {
   /** Earlier admitted steers retain their native queue and settlement while the host holds new input. */
   interruptForPermissionTransition(): void {
     if (this.active) {
-      this.cancelForSteer(false)
+      this.cancelForSteer('stop')
     } else if (this.deps.lane.openTurnId !== null && !this.deps.lane.agentTurn.endUnasked()) {
       this.deps.withdrawRequests()
       void this.deps.connection.cancel().catch(() => undefined)
@@ -222,6 +223,7 @@ export class AcpStructuredTurns {
       const at = this.deps.now()
       const opened = this.deps.lane.translator.openPrompt(id, at, ...opening)
       this.deps.lane.apply(opened.events)
+      adoptSavedAcpPromptTurn(this.deps.lane, id, at, opening)
       this.steers.unsettled.add(id)
       this.active = { clientMessageId: id, prompt: [], requestedAt: at, adopted: true }
       this.run(this.active, opened.promptId, answered())
@@ -256,12 +258,13 @@ export class AcpStructuredTurns {
         if (this.active !== send) {
           return
         }
-        const cancelled = this.stopAt !== null || this.steerCancel.isCancelled(send)
+        const lost = lane.translator.failures.takeSessionLoss()
+        const cancel = this.steerCancel.cause(send, !!lost || this.stopAt !== null)
         lane.apply(
-          lane.translator.promptResult(send.clientMessageId, result, this.deps.now(), cancelled)
+          lane.translator.promptResult(send.clientMessageId, result, this.deps.now(), cancel)
         )
         this.accept(send.clientMessageId)
-        this.finishAndRetireIfLost(send, lane.translator.failures.takeSessionLoss())
+        this.finishAndRetireIfLost(send, lost)
       },
       (error: unknown) => {
         if (this.active !== send || error instanceof AcpConnectionClosedError) {
@@ -288,14 +291,11 @@ export class AcpStructuredTurns {
 
   private agentFailed(send: Send, error: AcpAgentError): void {
     const { lane } = this.deps
-    const refusal = lane.translator.promptRefused(send.clientMessageId, error)
-    // Also retires the proof of a model the agent turned out not to have.
-    const noModel = this.deps.modelRefusal?.(error)
-    if (refusal !== null) {
-      const signedOut = lane.translator.authenticationRequired(error)
-      this.steers.reject(send.clientMessageId, acpPromptRejection(refusal, signedOut, noModel))
+    const settled = settleAcpAgentPromptError(this.deps, send.clientMessageId, error)
+    if ('rejection' in settled) {
+      this.steers.reject(send.clientMessageId, settled.rejection)
     } else {
-      lane.apply(lane.translator.promptFailed(send.clientMessageId, error, this.deps.now()))
+      lane.apply(settled.events)
       if (send.adopted) {
         this.accept(send.clientMessageId)
       }
@@ -304,10 +304,11 @@ export class AcpStructuredTurns {
   }
 
   private finishAndRetireIfLost(send: Send, sessionLoss: Error | undefined): void {
+    const retire = sessionLoss && !this.deps.keepSessionAfterLoss?.(sessionLoss)
     // Held steers must not reach the dead session.
-    this.ended ||= sessionLoss !== undefined
+    this.ended ||= retire === true
     this.finish(send)
-    if (sessionLoss) {
+    if (retire) {
       this.deps.sessionLost(sessionLoss)
     }
   }
@@ -324,7 +325,7 @@ export class AcpStructuredTurns {
     this.notifyIdle()
   }
 
-  private cancelForSteer(armDeadline = true): void {
+  private cancelForSteer(reason: 'steer' | 'stop' = 'steer'): void {
     const send = this.active
     if (!send) {
       return
@@ -332,12 +333,10 @@ export class AcpStructuredTurns {
     this.deps.withdrawRequests()
     this.steerCancel.request(
       send,
-      armDeadline,
+      reason,
       () => !this.ended && this.active === send && this.holdsSteers
     )
   }
 
-  private notifyIdle(): void {
-    this.idleWaiters.wake()
-  }
+  private notifyIdle = (): void => this.idleWaiters.wake()
 }

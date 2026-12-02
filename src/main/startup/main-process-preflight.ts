@@ -29,7 +29,6 @@ import {
   getDevInstanceIdentity,
   shouldApplyPreReadyAppName
 } from './profile-startup/dev-instance-identity'
-import { enableRendererHeapHeadroom } from './chromium-policy/renderer-heap-headroom'
 import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
@@ -169,8 +168,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
         (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
       download: async (runtimeId) =>
         (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
-      install: async (runtimeId) =>
-        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId)
+      install: async (runtimeId, options) =>
+        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId, options)
     },
     state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
   )
@@ -316,7 +315,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Keep unconditional because GPU-fallback launches skip feature setup.
   optOutOfHiddenPageWakeUpThrottling()
   configureElectronNetworkCompatibility()
-  enableRendererHeapHeadroom()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()
   if (!state.gpuFallbackActiveThisLaunch) {

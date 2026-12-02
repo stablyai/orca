@@ -6,6 +6,20 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { MUTATION_RECEIPT_COLUMN_LIST } from '../row-column-lists'
 import { retryNotReplayable } from './replay-only-request'
 
+export function getLocalMutationCallerFingerprint(this: OrchestrationDb): string | null {
+  if (this.localMutationCallerFingerprint) {
+    return this.localMutationCallerFingerprint
+  }
+  const existing = this.db
+    .prepare('SELECT caller_fingerprint FROM mutation_caller_identities WHERE transport = ?')
+    .get('local_authenticated_transport')
+  if (existing && typeof existing.caller_fingerprint === 'string') {
+    this.localMutationCallerFingerprint = existing.caller_fingerprint
+    return this.localMutationCallerFingerprint
+  }
+  return null
+}
+
 export function getOrCreateLocalMutationCallerFingerprint(this: OrchestrationDb): string {
   if (this.localMutationCallerFingerprint) {
     return this.localMutationCallerFingerprint
@@ -205,6 +219,7 @@ export function getMutationReceipt(
 }
 
 export type MutationReceiptStoreMethods = {
+  getLocalMutationCallerFingerprint: typeof getLocalMutationCallerFingerprint
   getOrCreateLocalMutationCallerFingerprint: typeof getOrCreateLocalMutationCallerFingerprint
   beginMutationReceipt: typeof beginMutationReceipt
   completeMutationReceipt: typeof completeMutationReceipt
@@ -217,6 +232,7 @@ export type MutationReceiptStoreMethods = {
 
 export function attachMutationReceiptStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
+    getLocalMutationCallerFingerprint,
     getOrCreateLocalMutationCallerFingerprint,
     beginMutationReceipt,
     completeMutationReceipt,

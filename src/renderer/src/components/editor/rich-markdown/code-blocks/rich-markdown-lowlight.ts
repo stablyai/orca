@@ -204,7 +204,15 @@ function createRichMarkdownLowlightPlugin({
   return plugin
 }
 
+// CommonMark lets a fence sit up to three spaces in, e.g. a list item's 4-space fence; Tiptap's parser drops those.
+// Backticks only: marked 17 strips the fence indent from code text only for ``` fences, so ~~~ text would shift.
+const INDENTED_FENCE_START = /^ {1,3}(?=```)/
+
 export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
+  parseMarkdown(token, helpers) {
+    const raw = token.raw?.replace(INDENTED_FENCE_START, '')
+    return CodeBlock.config.parseMarkdown?.({ ...token, raw }, helpers) ?? []
+  },
   renderMarkdown(node, helpers, context) {
     const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
     if (!isMarkdownCarouselLanguage(language)) {
@@ -223,6 +231,15 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightO
   },
   addOptions() {
     return { ...CodeBlockLowlight.options }
+  },
+  addKeyboardShortcuts() {
+    // Why: Tiptap's Mod-Alt-c conflicts with Orca keybindings (editor.copyContext, fileExplorer.copyPath) and AltGr+C.
+    const addBaseShortcuts = getExtensionField<
+      NonNullable<typeof CodeBlock.config.addKeyboardShortcuts>
+    >(CodeBlock, 'addKeyboardShortcuts', this)
+    const shortcuts = { ...addBaseShortcuts?.() }
+    delete shortcuts['Mod-Alt-c']
+    return shortcuts
   },
   addProseMirrorPlugins() {
     // Why: Tiptap copies this method into child configs, so this.parent() would re-enter it and install a second plugin.

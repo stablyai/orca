@@ -1,4 +1,9 @@
 import { antigravitySessionOrigin } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import {
+  isAntigravityChunkTranscriptPath,
+  isAntigravityFullTranscriptPath
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
+import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
@@ -15,7 +20,7 @@ function sessionAliasKey(session: AiVaultSession): string | null {
   if (session.agent === 'antigravity') {
     const root = session.filePath
       .split(/[\\/]+/)
-      .slice(0, -4)
+      .slice(0, isAntigravityChunkTranscriptPath(session.filePath) ? -6 : -4)
       .join('/')
     return `antigravity\0${session.executionHostId}\0${antigravitySessionOrigin(session.filePath) ?? 'cli'}\0${root}\0${session.sessionId}`
   }
@@ -27,8 +32,11 @@ function sessionAliasKey(session: AiVaultSession): string | null {
     const codexKey = codexSessionAliasKey(session)
     return codexKey ? `codex\0${codexKey}` : null
   }
-  // Sibling exports share an index; different installs and WSL distros do not.
-  const cliDir = session.filePath.split(/[\\/]/).slice(0, -2).join('/')
+  const sqlite = splitOpenCodeSqliteCandidate(session.filePath, 'devin')
+  const cliDir = (sqlite?.dbPath ?? session.filePath)
+    .split(/[\\/]/)
+    .slice(0, sqlite ? -1 : -2)
+    .join('/')
   return `devin\0${session.executionHostId}\0${cliDir}\0${session.sessionId}`
 }
 
@@ -37,9 +45,11 @@ function sessionAliasBeats(candidate: AiVaultSession, best: AiVaultSession): boo
     if (candidate.messageCount > 0 !== best.messageCount > 0) {
       return candidate.messageCount > 0
     }
-    const full = (path: string): boolean => path.split(/[\\/]+/).at(-1) === 'transcript_full.jsonl'
-    if (full(candidate.filePath) !== full(best.filePath)) {
-      return full(candidate.filePath)
+    if (
+      isAntigravityFullTranscriptPath(candidate.filePath) !==
+      isAntigravityFullTranscriptPath(best.filePath)
+    ) {
+      return isAntigravityFullTranscriptPath(candidate.filePath)
     }
     return sessionSortTime(candidate) > sessionSortTime(best)
   }
@@ -56,6 +66,16 @@ function sessionAliasBeats(candidate: AiVaultSession, best: AiVaultSession): boo
   }
   if (candidate.agent !== 'devin') {
     return codexSessionAliasBeats(candidate, best)
+  }
+  const candidateHasMessages = candidate.messageCount > 0
+  const bestHasMessages = best.messageCount > 0
+  if (candidateHasMessages !== bestHasMessages) {
+    return candidateHasMessages
+  }
+  const candidateSqlite = splitOpenCodeSqliteCandidate(candidate.filePath, 'devin') !== null
+  const bestSqlite = splitOpenCodeSqliteCandidate(best.filePath, 'devin') !== null
+  if (candidateSqlite !== bestSqlite) {
+    return candidateSqlite
   }
   const candidateTime = sessionSortTime(candidate)
   const bestTime = sessionSortTime(best)

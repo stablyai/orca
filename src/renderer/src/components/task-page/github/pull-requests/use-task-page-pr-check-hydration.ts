@@ -32,6 +32,25 @@ import { PR_CHECKS_EAGER_PREFETCH_LIMIT } from '../../task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { sameOptionalGitHubOwnerRepo } from './task-page-github-review-model'
 import { recomputeOn } from '@/lib/recompute-on'
+import { getPRChecksCacheTtl } from '@/store/github/cache/cache-identity'
+
+function hasChecks(
+  row: Partial<GitHubWorkItem>,
+  contract: Pick<PRCheckContract, 'complete' | 'scope'>
+): boolean {
+  return (
+    Boolean(row.checksSummary) &&
+    (!contract.complete || completePRCheckOwnerScope(row) === contract.scope)
+  )
+}
+
+type PRCheckRead = {
+  contract: PRCheckContract
+  patch?: Partial<GitHubWorkItem>
+  observedAt?: number
+  ttlMs?: number
+}
+
 export function useTaskPagePRCheckHydration(
   model: TaskPageJiraCreationMetadataModel,
   filteredWorkItems: GitHubWorkItem[],
@@ -62,7 +81,7 @@ export function useTaskPagePRCheckHydration(
       })
       .join('|')
   )
-  // A new list query owns its own bounded demand reads.
+  // A new list query owns its own bounded demand reads; list replacements reuse a successful read's patch.
   const checkReads = useMemo(
     () =>
       recomputeOn(
@@ -72,7 +91,7 @@ export function useTaskPagePRCheckHydration(
           model.workItemsInvalidationNonce,
           model.appliedTaskSearch
         ],
-        () => new Map<string, PRCheckContract>()
+        () => new Map<string, PRCheckRead>()
       ),
     [
       model.selectedReposKey,
@@ -115,26 +134,48 @@ export function useTaskPagePRCheckHydration(
             activeCheckReads.current === checkReads &&
             model.paginationGenerationRef.current === generation
         }
-        if (
-          item.checksSummary &&
-          (!contract.complete || completePRCheckOwnerScope(item) === contract.scope)
-        ) {
+        if (hasChecks(item, contract)) {
           return
         }
+        const patchChecks = (patch: Partial<GitHubWorkItem>): void =>
+          patchTaskPageWorkItemRows(
+            {
+              id: item.id,
+              repoId: item.repoId
+            },
+            patch,
+            (currentItem) =>
+              currentItem.type === 'pr' &&
+              (!contract.complete || currentItem.checksSummary === item.checksSummary) &&
+              currentItem.headSha === item.headSha &&
+              sameOptionalGitHubOwnerRepo(currentItem.prRepo, item.prRepo ?? null) &&
+              (currentItem.checksSummary?.cancelled === undefined ||
+                currentItem.checksSummary.state !== patch.checksSummary?.state ||
+                contract.complete)
+          )
         const readKey = JSON.stringify([
           item.repoId,
           item.id,
           item.headSha,
+          item.prRepo ?? null,
           sourceContext,
           contract.complete
         ])
-        if (checkReads.get(readKey)?.current()) {
-          return
+        const priorRead = checkReads.get(readKey)
+        if (priorRead?.contract.current()) {
+          if (!priorRead.patch) {
+            return
+          }
+          // Replays stay TTL-bounded like demand reads; same-head CI status can still change.
+          const replayTtl = priorRead.ttlMs ?? getPRChecksCacheTtl(undefined)
+          if (Date.now() - (priorRead.observedAt ?? 0) <= replayTtl) {
+            patchChecks(priorRead.patch)
+            return
+          }
         }
-        checkReads.set(readKey, contract)
+        const entry: PRCheckRead = { contract }
+        checkReads.set(readKey, entry)
         // The query's loaded/demanded rows bound attempts; eviction must not re-arm failed eager reads.
-        const requestedHeadSha = item.headSha
-        const requestedPRRepo = item.prRepo ?? null
         const owner = resolvePullRequestRepo(item)
         const read =
           contract.complete && owner
@@ -168,8 +209,8 @@ export function useTaskPagePRCheckHydration(
             if (
               contract.complete &&
               (!observed ||
-                observed.headSha !== requestedHeadSha ||
-                !sameOptionalGitHubOwnerRepo(observed.prRepo ?? null, requestedPRRepo))
+                observed.headSha !== item.headSha ||
+                !sameOptionalGitHubOwnerRepo(observed.prRepo ?? null, item.prRepo ?? null))
             ) {
               return
             }
@@ -182,11 +223,7 @@ export function useTaskPagePRCheckHydration(
             const accepted =
               observed &&
               acceptPRCheckObservation(observed, item, { ...contract, current: contract.current() })
-            patchTaskPageWorkItemRows(
-              {
-                id: item.id,
-                repoId: item.repoId
-              },
+            const patch =
               contract.complete && accepted
                 ? projectPRCheckOwner(accepted, {
                     checksSummary: accepted.checksSummary,
@@ -195,16 +232,17 @@ export function useTaskPagePRCheckHydration(
                     prRepo: item.prRepo,
                     headSha: item.headSha
                   })
-                : { checksSummary },
-              (currentItem) =>
-                currentItem.type === 'pr' &&
-                (!contract.complete || currentItem.checksSummary === item.checksSummary) &&
-                currentItem.headSha === requestedHeadSha &&
-                sameOptionalGitHubOwnerRepo(currentItem.prRepo, requestedPRRepo) &&
-                (currentItem.checksSummary?.cancelled === undefined ||
-                  currentItem.checksSummary.state !== checksSummary?.state ||
-                  contract.complete)
-            )
+                : { checksSummary }
+            // Keep only patches the row will skip on, so a reapply cannot repeat every render.
+            if (hasChecks(patch, contract)) {
+              entry.patch = patch
+              entry.observedAt = Date.now()
+              // An empty detail list gets the demand path's shorter TTL; checks may start late.
+              entry.ttlMs = getPRChecksCacheTtl(
+                Array.isArray(result) ? { data: result, fetchedAt: entry.observedAt } : undefined
+              )
+            }
+            patchChecks(patch)
           })
           .catch(() => {})
       }),
