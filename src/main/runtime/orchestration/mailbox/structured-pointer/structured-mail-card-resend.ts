@@ -20,7 +20,8 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
   mailboxHandle: string,
   target: StructuredPointerTarget,
   resend: readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver
+  senderSnapshot: SenderSnapshotResolver,
+  runningAgentOnly = false
 ): Promise<StructuredMailAdmitStep> {
   const ctx = withItemReads(base)
   const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
@@ -52,7 +53,8 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
         target,
         card.rows,
         senderSnapshot,
-        admissionCache
+        admissionCache,
+        runningAgentOnly
       )) === 'park'
     ) {
       return 'park'

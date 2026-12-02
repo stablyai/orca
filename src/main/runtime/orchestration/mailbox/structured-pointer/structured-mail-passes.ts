@@ -12,6 +12,7 @@ export class StructuredMailPasses {
       reserved: Set<string>
       pass: (reservedTypes?: ReadonlySet<string>) => Promise<void>
       failed: () => void
+      runningAgentOnly: boolean
     }
   >()
 
@@ -48,12 +49,22 @@ export class StructuredMailPasses {
     mailboxHandle: string,
     reservedTypes: ReadonlySet<string> | undefined,
     pass: (reservedTypes?: ReadonlySet<string>) => Promise<void>,
-    failed: () => void
+    failed: () => void,
+    runningAgentOnly = false
   ): Promise<void> {
     if (this.inFlight.has(mailboxHandle)) {
-      const reserved = this.rerun.get(mailboxHandle)?.reserved ?? new Set<string>()
+      const existing = this.rerun.get(mailboxHandle)
+      const reserved = existing?.reserved ?? new Set<string>()
       reservedTypes?.forEach((type) => reserved.add(type))
-      this.rerun.set(mailboxHandle, { reserved, pass, failed })
+      const keepExisting = existing !== undefined && !existing.runningAgentOnly && runningAgentOnly
+      this.rerun.set(mailboxHandle, {
+        reserved,
+        pass: keepExisting ? existing.pass : pass,
+        failed: keepExisting ? existing.failed : failed,
+        runningAgentOnly: existing
+          ? existing.runningAgentOnly && runningAgentOnly
+          : runningAgentOnly
+      })
       return
     }
     this.inFlight.add(mailboxHandle)
@@ -70,7 +81,9 @@ export class StructuredMailPasses {
       if (rerun) {
         this.rerun.delete(mailboxHandle)
         const again = rerun.reserved.size > 0 ? rerun.reserved : undefined
-        void this.run(mailboxHandle, again, rerun.pass, rerun.failed).catch(() => undefined)
+        void this.run(mailboxHandle, again, rerun.pass, rerun.failed, rerun.runningAgentOnly).catch(
+          () => undefined
+        )
       } else if (this.idle.size > 0) {
         const idle = this.idle.get(mailboxHandle)
         this.idle.delete(mailboxHandle)

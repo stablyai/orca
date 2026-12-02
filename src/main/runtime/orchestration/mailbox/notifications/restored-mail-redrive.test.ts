@@ -20,6 +20,9 @@ it('contains synchronous target-probe and host-store throws across ticks without
         }
         return sessionId !== 'session:store-throws' && sessionId !== 'session:recheck-throws'
       },
+      reads: {
+        agentStarting: () => false
+      },
       deps: {
         store: {
           getRecord: (sessionId: string) => {
@@ -246,5 +249,54 @@ it('contains throwing stopped/now callbacks, ignores re-entrant stop requeue, an
   vi.advanceTimersToNextTimer()
   expect(synced).toEqual(['dispatch:s1', 'dispatch:s2'])
   expect(syncRedrive.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('cancels queued handles cleanly, clears timers when empty, and ignores stale or re-entrantly cancelled entries', () => {
+  vi.useFakeTimers()
+  const probed: string[] = []
+  const delivered: string[] = []
+  const redrive = new RestoredMailRedrive({
+    agent: (handle) => {
+      probed.push(handle)
+      if (handle === 'dispatch:reentrant-cancel') {
+        redrive.cancel(handle)
+        return 'running'
+      }
+      return 'running'
+    },
+    deliver: (handle) => {
+      delivered.push(handle)
+    },
+    stopped: () => false,
+    now: () => Date.now()
+  })
+
+  // Cancelling the only queued handle clears pending work and timer immediately.
+  redrive.start(['dispatch:only'])
+  expect(redrive.pending).toBe(1)
+  expect(vi.getTimerCount()).toBe(1)
+  redrive.cancel('dispatch:only')
+  expect(redrive.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  // Cancelling then re-starting the same handle must not fire early from its stale entry or twice.
+  redrive.start(['dispatch:keep', 'dispatch:requeued'])
+  vi.advanceTimersByTime(1_000)
+  redrive.cancel('dispatch:requeued')
+  redrive.start(['dispatch:requeued'])
+  vi.advanceTimersByTime(1_000)
+  expect(delivered).toEqual(['dispatch:keep'])
+  vi.advanceTimersByTime(1_000)
+  expect(delivered).toEqual(['dispatch:keep', 'dispatch:requeued'])
+  expect(redrive.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  // Re-entrant cancel() inside agent() must not launch or leave pending state.
+  redrive.start(['dispatch:reentrant-cancel'])
+  vi.advanceTimersToNextTimer()
+  expect(probed).toContain('dispatch:reentrant-cancel')
+  expect(delivered).toEqual(['dispatch:keep', 'dispatch:requeued'])
+  expect(redrive.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })

@@ -57,23 +57,36 @@ export class StructuredMailBurstWait {
    *  unread sequence already known to need no action. */
   private readonly waiting = new Map<
     string,
-    { fired: boolean; through: number; timer: ReturnType<typeof setTimeout> }
+    {
+      fired: boolean
+      through: number
+      runningAgentOnly: boolean
+      timer: ReturnType<typeof setTimeout>
+    }
   >()
 
   constructor(
     private readonly deps: {
       /** A send would start a turn now; false when unreadable. */
       idle: (sessionId: string) => Promise<boolean>
-      redrive: (mailboxHandle: string) => void
+      redrive: (mailboxHandle: string, runningAgentOnly: boolean) => void
     }
   ) {}
 
   /** A wait still holds: checked before a pass reads the mailbox's mail, so an arrival inside the
    *  window costs a read of that arrival alone. Mail that needs action, or the chat working, ends it. */
-  async holding(db: OrchestrationDb, mailboxHandle: string, sessionId: string): Promise<boolean> {
+  async holding(
+    db: OrchestrationDb,
+    mailboxHandle: string,
+    sessionId: string,
+    runningAgentOnly = false
+  ): Promise<boolean> {
     const waiting = this.waiting.get(mailboxHandle)
     if (!waiting || waiting.fired) {
       return false
+    }
+    if (!runningAgentOnly) {
+      waiting.runningAgentOnly = false
     }
     const scan = scanUnread(db, mailboxHandle, waiting.through)
     if (scan.action) {
@@ -92,7 +105,8 @@ export class StructuredMailBurstWait {
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
-    batch: readonly CoalesceFields[]
+    batch: readonly CoalesceFields[],
+    runningAgentOnly = false
   ): Promise<boolean> {
     if (this.waiting.has(mailboxHandle) || !coalescesBeforeIdleStart(mailboxHandle, batch)) {
       this.end(mailboxHandle)
@@ -109,9 +123,10 @@ export class StructuredMailBurstWait {
     const entry = {
       fired: false,
       through: scan.through,
+      runningAgentOnly,
       timer: setTimeout(() => {
         entry.fired = true
-        this.deps.redrive(mailboxHandle)
+        this.deps.redrive(mailboxHandle, entry.runningAgentOnly)
       }, STRUCTURED_MAIL_COALESCE_MS)
     }
     entry.timer.unref?.()

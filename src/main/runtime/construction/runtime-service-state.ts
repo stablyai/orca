@@ -243,8 +243,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       this.getTerminalOrchestrationCliTarget(terminalHandle).cliCommand,
     resolveSubmitTarget: (ptyId) => this.resolveOrchestrationPointerSubmitTarget(ptyId),
     isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
-    redriveMailbox: (mailboxHandle, reservedTypes) =>
-      this.deliverPendingMessagesForHandle(mailboxHandle, reservedTypes),
+    redriveMailbox: (...mail) => this.deliverPendingMessagesForHandle(...mail),
     ...this.orchestrationPointerPty()
   })
 
@@ -297,6 +296,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       deliverForHandle: (...mail) => this.deliverPendingMessagesForHandle(...mail),
       notifyMessageArrived: (...mail) => this.notifyMessageArrived(...mail),
       resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters),
+      cancelRestoredRedrive: (handle) => this.cancelRestoredMailRedrive(handle),
       repointScheduler: this.mailPointerRepointScheduler
     })
 
