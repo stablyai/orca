@@ -1,6 +1,7 @@
 export const CODEX_SESSION_WINDOW_MINUTES = 300
 export const CODEX_WEEKLY_WINDOW_MINUTES = 10080
 export const CODEX_MONTHLY_WINDOW_MINUTES = 43_200
+export const CODEX_ACCOUNT_RATE_LIMITS_UPDATED = 'account/rateLimits/updated'
 
 // Older Codex bucket lengths drift by one minute; tolerate that without absorbing other durations.
 const CODEX_WINDOW_DURATION_TOLERANCE_MINUTES = 1
@@ -27,6 +28,22 @@ export type CodexRateLimitWindowsSnapshot = {
   } | null
   /** The account's plan, e.g. "pro"; older app-servers omit it. */
   planType?: unknown
+}
+
+export type CodexAccountRateLimits = CodexRateLimitWindowsSnapshot & {
+  rateLimitReachedType?: unknown
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function readCodexAccountRateLimits(
+  payload: unknown
+): (Record<string, unknown> & CodexAccountRateLimits) | null {
+  const update = isRecord(payload) ? payload.rateLimits : null
+  // Model-specific buckets do not describe the account's session or weekly limits.
+  return isRecord(update) && (update.limitId == null || update.limitId === 'codex') ? update : null
 }
 
 type MappableCodexRateWindowSnapshot = CodexRateWindowSnapshot & { usedPercent: number }

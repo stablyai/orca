@@ -102,7 +102,9 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     }
     this.updateState({
       ...this.state,
-      codex: shouldApplyCodex ? this.applyStalePolicy(codex, previousState.codex) : this.state.codex
+      codex: shouldApplyCodex
+        ? this.applyFetchAlongsideLive(codex, previousState.codex, this.state.codex)
+        : this.state.codex
     })
   }
 
@@ -140,7 +142,6 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       return
     }
     this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
-    // After the snapshot: statusLine posts are dropped until one names the selected account.
     if (!oauthEnabled || !this.isClaudeOAuthUsageEnabled()) {
       this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
       return

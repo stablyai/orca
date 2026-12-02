@@ -100,7 +100,8 @@ export class CodexSharedServerPool {
     // end with the app (its thread is open there); only a new server is chosen by keepability.
     const run = this.relaying ? codexPooledRunOf(options.sessionId) : null
     const kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
-    const server = kept ?? this.liveServer(spec.key) ?? this.startServer(spec)
+    const server =
+      kept ?? this.liveServer(spec.key) ?? this.startServer(spec, handlers.onAccountRateLimits)
     this.cancelIdleStop(server)
     if (kept) {
       // Its own commands keep their tag, and its threads come back with what they held.
@@ -168,7 +169,10 @@ export class CodexSharedServerPool {
     return this.servers.get(key)?.find((server) => !server.draining)
   }
 
-  private startServer(spec: CodexSharedServer['spec']): CodexSharedServer {
+  private startServer(
+    spec: CodexSharedServer['spec'],
+    onAccountRateLimits: CodexAppServerConnectionHandlers['onAccountRateLimits']
+  ): CodexSharedServer {
     const windowsJob = this.createWindowsJob()
     if (windowsJob === null) {
       throw new CodexSharedServerUncontainedError()
@@ -181,7 +185,8 @@ export class CodexSharedServerPool {
       this.sweep,
       this.relaying && !windowsJob && !spec.key.endsWith(':app')
         ? { chatKey: codexSharedRelayChatKey(spec.key) }
-        : undefined
+        : undefined,
+      onAccountRateLimits
     )
     this.track(server)
     if (windowsJob) {

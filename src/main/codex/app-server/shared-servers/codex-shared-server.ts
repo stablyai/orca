@@ -2,7 +2,10 @@ import {
   spawnCodexAppServerConnection,
   spawnRelayedCodexAppServerConnection
 } from '../codex-app-server-connection'
-import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
+import type {
+  CodexAppServerConnection,
+  CodexAppServerConnectionHandlers
+} from '../codex-app-server-connection-types'
 import {
   stopCodexSharedChatWorkload,
   unsubscribeCodexThreads,
@@ -54,14 +57,20 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     connect: typeof spawnCodexAppServerConnection = spawnCodexAppServerConnection,
     readonly sweep?: CodexSharedServerProcessSweep,
     /** Run under the terminal daemon (a kept one's relay and chats, when it is reattached). */
-    readonly relayed?: CodexSharedServerRelayed
+    readonly relayed?: CodexSharedServerRelayed,
+    onAccountRateLimits?: CodexAppServerConnectionHandlers['onAccountRateLimits']
   ) {
     const opener = relayed
       ? spawnRelayedCodexAppServerConnection(
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
       : connect
-    this.ready = startCodexSharedServer(this, retiringHungCodexServers(opener), relayed)
+    this.ready = startCodexSharedServer(
+      this,
+      retiringHungCodexServers(opener),
+      relayed,
+      onAccountRateLimits
+    )
   }
 
   /** The transport, once connected (startCodexSharedServer sets it). */

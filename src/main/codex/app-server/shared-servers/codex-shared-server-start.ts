@@ -1,4 +1,5 @@
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
+import type { CodexAppServerConnectionHandlers } from '../codex-app-server-connection-types'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
 import type { KeptProviderRelay } from '../../../provider-relay/app-provider-relays'
 import type { CodexSharedServer } from './codex-shared-server'
@@ -35,9 +36,11 @@ export const REBUILT_BY_RESUME: ReadonlySet<string> = new Set([
 export async function startCodexSharedServer(
   server: CodexSharedServer,
   connect: typeof spawnCodexAppServerConnection,
-  relayed: CodexSharedServerRelayed | undefined
+  relayed: CodexSharedServerRelayed | undefined,
+  onAccountRateLimits?: CodexAppServerConnectionHandlers['onAccountRateLimits']
 ): Promise<void> {
   const connection = await connect(server.spec.launch, {
+    ...(onAccountRateLimits ? { onAccountRateLimits } : {}),
     onNotification: (method, params) => {
       server.turns.observe(method, params)
       if (REBUILT_BY_RESUME.has(method) && replayed(server)) {

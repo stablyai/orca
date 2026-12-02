@@ -1,3 +1,4 @@
+import { CODEX_ACCOUNT_RATE_LIMITS_UPDATED } from '../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import { spawnProcess } from '@orca/process-host'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
@@ -77,8 +78,19 @@ async function connectCodexAppServer(
     return withLostProviderOutcome(withProviderSpawnAbsence(error, managed.spawnAbsence), child)
   }
 
+  const reportAccountRateLimits = reattached ? undefined : handlers.onAccountRateLimits
   const dispatcher = createCodexAppServerRecordDispatcher({
-    handlers,
+    handlers: reportAccountRateLimits
+      ? {
+          ...handlers,
+          onNotification(method, params) {
+            if (method === CODEX_ACCOUNT_RATE_LIMITS_UPDATED) {
+              reportAccountRateLimits(params)
+            }
+            handlers.onNotification?.(method, params)
+          }
+        }
+      : handlers,
     writeResponse,
     previousAppRequestsThrough: requestFloor,
     onProtocolFailure: (error) => {

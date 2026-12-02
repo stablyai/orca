@@ -1,3 +1,5 @@
+import type { ClaudeStatusLineWindow } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -84,6 +86,49 @@ function messageText(message: Record<string, unknown>): string {
 
 export type ClaudeUsageLimitEvidence = {
   cause: 'quota' | 'other' | 'untyped'
+}
+
+/** Billing that bypasses Claude's account subscription windows. */
+export const CLAUDE_NON_SUBSCRIPTION_ENV = [
+  ...CLAUDE_AUTH_ENV_VARS,
+  'ANTHROPIC_BASE_URL',
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX'
+] as const
+
+/** The stream uses fractional utilization, unlike the status line's percentage. */
+export function readClaudeRateLimitEventWindows(message: Record<string, unknown>): {
+  fiveHour: ClaudeStatusLineWindow | null
+  sevenDay: ClaudeStatusLineWindow | null
+} | null {
+  const info = claudeRecord(message.rate_limit_info)
+  if (!info) {
+    return null
+  }
+  const unified = claudeRecord(info.unifiedWindows)
+  const window = (name: 'five_hour' | 'seven_day'): ClaudeStatusLineWindow | null => {
+    const raw = claudeRecord(unified?.[name])
+    const candidate =
+      typeof raw?.utilization === 'number' && Number.isFinite(raw.utilization)
+        ? raw
+        : info.rateLimitType === name
+          ? info
+          : null
+    const utilization = candidate?.utilization
+    if (typeof utilization !== 'number' || !Number.isFinite(utilization) || utilization < 0) {
+      return null
+    }
+    const resetsAt = candidate?.resetsAt
+    return {
+      used_percentage: Math.round(utilization * 10_000) / 100,
+      ...(typeof resetsAt === 'number' && Number.isFinite(resetsAt) && resetsAt > 0
+        ? { resets_at: resetsAt }
+        : {})
+    }
+  }
+  const fiveHour = window('five_hour')
+  const sevenDay = window('seven_day')
+  return fiveHour || sevenDay ? { fiveHour, sevenDay } : null
 }
 
 // Account observations outlive turns because unchanged rejection notifications are throttled.
