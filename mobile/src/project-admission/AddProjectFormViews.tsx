@@ -74,7 +74,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
               : t('projectAdmission.cloneRepository', 'Clone repository')
           }
           subtitle={props.subtitle}
-          // No host stops a clone: going back keeps it running, and New workspace picks it when it lands.
+          // Back leaves the clone running; only Cancel clone stops it.
           onBack={{ label: t('common.back', 'Back'), onPress: () => flow.back('clone') }}
         />
         {job.status === 'cloning' ? (
@@ -87,6 +87,23 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
             <Text style={styles.caption}>
               {t('projectAdmission.cloningElapsed', 'Cloning… {{elapsed}}', { elapsed })}
             </Text>
+            {job.canCancel ? (
+              <ListGroup>
+                <ListRow
+                  title={t('projectAdmission.cancelClone', 'Cancel clone')}
+                  busy={form.cancelling}
+                  onPress={() => void form.cancel()}
+                />
+              </ListGroup>
+            ) : null}
+            {form.cancelUnconfirmed ? (
+              <Text style={styles.caption} accessibilityLiveRegion="polite">
+                {t(
+                  'projectAdmission.cancelCloneUnconfirmed',
+                  'Could not confirm cancellation. The clone may still be running.'
+                )}
+              </Text>
+            ) : null}
           </View>
         ) : (
           <MobileStateView

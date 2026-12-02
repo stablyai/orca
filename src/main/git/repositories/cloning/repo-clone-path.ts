@@ -137,7 +137,8 @@ export async function claimCloneTarget(clonePath: string): Promise<ClaimedCloneT
 
 export async function cleanupClaimedCloneTarget(
   clonePath: string,
-  claimedTarget: ClaimedCloneTarget
+  claimedTarget: ClaimedCloneTarget,
+  strict = false
 ): Promise<void> {
   if (!claimedTarget.canCleanup || !claimedTarget.ownedDirectoryIdentity) {
     return
@@ -160,7 +161,8 @@ export async function cleanupClaimedCloneTarget(
     return
   }
 
-  await rm(clonePath, { recursive: true, force: true }).catch(() => {})
+  const cleanup = rm(clonePath, { recursive: true, force: true, maxRetries: strict ? 3 : 0 })
+  await (strict ? cleanup : cleanup.catch(() => {}))
 }
 
 function cloneDirectoryIdentity(stats: Stats): CloneDirectoryIdentity {
