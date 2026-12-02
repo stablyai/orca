@@ -10,7 +10,8 @@ export type TerminalHostCapRefusal = {
 }
 
 // The worded refusal, as receipts store it for later readers.
-const DESCRIBED_CAP = 'because this host is at its terminal limit'
+export const TERMINAL_HOST_CAP_DESCRIBED = 'because this host is at its terminal limit'
+const DESCRIBED_CAP = TERMINAL_HOST_CAP_DESCRIBED
 const COUNTS_SUFFIX = /^ \((\d+) of (\d+) terminals in use\)/
 const ANY_COUNTS_SUFFIX = / \(\d+ of \d+ terminals in use\)/g
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { wslDistroHoldMessage } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { TerminalHostCapError } from '../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import {
   NO_CREATE_WARNING,
   appendCreateWarning,
@@ -10,6 +11,7 @@ import {
   type CreateWarningItem,
   type CreateWarningTerminalCause
 } from '../../../../../../shared/worktree/creation/create-warning-details'
+import type { Translate } from '@/i18n/use-translate'
 import { presentCreateWarning } from './workspace-create-warning-copy'
 
 const also = (current: string | undefined, next: string): string =>
@@ -139,6 +141,33 @@ describe('presentCreateWarning', () => {
       text: 'One.'
     })
     expect(presentCreateWarning({})).toBeNull()
+  })
+
+  it('localizes a real terminal hint in the legacy text when details went over budget', () => {
+    const capped = new TerminalHostCapError(2, 2)
+    const overBudget = createWarningFields(
+      appendCreateWarning(
+        Array.from({ length: 9 }, () => 'x'.repeat(1000)).reduce(
+          (acc, note) => appendCreateWarningNote(acc, note, also),
+          NO_CREATE_WARNING
+        ),
+        `failed to create the startup terminal for /repo/wt: ${capped.message}`,
+        failed({ cause: { kind: 'terminal_host_cap', inUse: 2, limit: 2 } }),
+        also
+      )
+    )
+    expect(overBudget.warningDetails).toBeUndefined()
+    const t: Translate = (key, fallback) =>
+      key === 'auto.components.terminal.pane.TerminalErrorToast.hostTerminalCap'
+        ? 'LOCALIZED HOST CAP'
+        : fallback
+    const shown = presentCreateWarning(overBudget, t)
+    // The hint is swapped for the viewer's words, and its agent-only counts are dropped.
+    expect(shown).toEqual({
+      kind: 'text',
+      text: overBudget.warning?.replace(capped.message, 'LOCALIZED HOST CAP')
+    })
+    expect(shown?.kind === 'text' && shown.text.endsWith('/repo/wt: LOCALIZED HOST CAP')).toBe(true)
   })
 
   it('renders names from hosts literally, never as catalog references or placeholders', () => {
