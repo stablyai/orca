@@ -1,8 +1,11 @@
+import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import type { OrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record'
 import { execOrcadStateMutationOr } from '../../../../main/managed-server/host-state/orcad-state-mutation-exec'
 import {
@@ -18,6 +21,17 @@ import {
   ORCAD_TARBALL_CORE_ARTIFACTS,
   parseOrcadServerTarballManifest
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { buildOrcadServeProcessSpec } from '../startup/serve-orcad-launch'
+import {
+  currentServeChild,
+  requestSupervisedServeStop,
+  resetSupervisedServeStop
+} from '../supervision/serve-supervised-stop'
+import {
+  launchForegroundCandidate,
+  SERVE_CHILD_KILL_AFTER_MS,
+  stopServeChildAndWait
+} from './serve-orcad-candidate-launch'
 import { reexecSupervisorIntoSlot } from './serve-orcad-slot-reexec'
 import { selectSupervisedOrcadBoot } from './serve-orcad-slot-selection'
 
@@ -456,5 +470,220 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
         }
       })
     ).toMatchObject({ kind: 'blocked', code: 'orcad_boot_reexec_failed', slot: ACTIVE })
+  })
+})
+
+const CUTOVER = '0b6f1c57-51b3-4b7e-8f0e-3f1c2d9a7e55'
+const EXPECTED = { buildHash: 'feedfacefeedface', fullVersion: ACTIVE }
+
+/** A real child speaking the supervisor protocol; `behavior` runs in it with `send` and the cutover id. */
+function candidateSpec(behavior: string): ProcessSpec {
+  const health = {
+    buildHash: EXPECTED.buildHash,
+    buildVersion: ACTIVE,
+    terminalDaemon: {
+      state: 'live',
+      ownsFreshSessions: true,
+      selfTest: { ok: true, coverage: 'pty-spawn', verdict: 'healthy', durationMs: 1 }
+    }
+  }
+  const script = `
+    const txn = ${JSON.stringify(CUTOVER)};
+    const send = (body) => process.send({ type: 'orca:serve-supervisor', txn, ...body });
+    const bound = (extra = {}) => send({ kind: 'bound', bound: {
+      pid: process.pid, runtimeId: 'candidate', boundEndpoint: 'ws://127.0.0.1:1',
+      health: ${JSON.stringify(health)}, ...extra } });
+    const on = (kind, run) => process.on('message', (m) => m.txn === txn && m.kind === kind && run());
+    process.on('disconnect', () => process.exit(0));
+    setInterval(() => {}, 1000);
+    ${behavior}
+  `
+  return {
+    program: process.execPath,
+    args: ['-e', script],
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc']
+  }
+}
+
+function launchCandidate(
+  behavior: string,
+  overrides: Partial<Parameters<typeof launchForegroundCandidate>[0]> = {}
+) {
+  const notes: string[] = []
+  let child: ChildProcess | undefined
+  const result = launchForegroundCandidate({
+    spec: candidateSpec(behavior),
+    transactionId: CUTOVER,
+    spawnChild: (spec) => {
+      child = spawn(spec.program, spec.args ?? [], { stdio: spec.stdio })
+      child.on('message', (message: { note?: string }) => message.note && notes.push(message.note))
+      return child
+    },
+    expected: EXPECTED,
+    timeoutMs: 5_000,
+    commit: async () => {},
+    ...overrides
+  })
+  return { result, notes, child: () => child! }
+}
+
+const exitedChild = (child: ChildProcess): boolean =>
+  child.exitCode !== null || child.signalCode !== null
+
+describe.skipIf(process.platform === 'win32')('foreground update candidate', () => {
+  afterEach(() => resetSupervisedServeStop())
+
+  it('arms after the pre-arm step and tells the candidate to serve only after the durable commit', async () => {
+    const preArm = Promise.withResolvers<void>()
+    const durable = Promise.withResolvers<void>()
+    const reached: string[] = []
+    const launch = launchCandidate(
+      `process.on('message', (m) => m.ping && send({ note: 'pong' }));
+       on('arm', () => { send({ note: 'armed' }); bound(); });
+       on('commit', () => send({ note: 'serving' }));`,
+      {
+        beforeArm: async () => {
+          reached.push('pre-arm')
+          await preArm.promise
+        },
+        commit: async (bound) => {
+          reached.push(bound.pid === launch.child().pid ? 'commit for this child' : 'commit')
+          await durable.promise
+        }
+      }
+    )
+    // The child answers messages in order, so a pong proves what it had been sent before the ping.
+    const pingPong = async (expected: string[]): Promise<void> => {
+      launch.child().send({ ping: true })
+      await vi.waitFor(() => expect(launch.notes).toEqual(expected))
+    }
+    await vi.waitFor(() => expect(reached).toEqual(['pre-arm']))
+    await pingPong(['pong'])
+    preArm.resolve()
+    await vi.waitFor(() => expect(reached).toEqual(['pre-arm', 'commit for this child']))
+    // Healthy and bound, but the supervisor's commit is not durable yet.
+    await pingPong(['pong', 'armed', 'pong'])
+    durable.resolve()
+    const result = await launch.result
+    expect(result.outcome).toBe('activated')
+    await vi.waitFor(() => expect(launch.notes).toEqual(['pong', 'armed', 'pong', 'serving']))
+    if (result.outcome === 'activated') {
+      expect(result.handoff.observedExit()).toBeNull()
+      expect(currentServeChild()?.pid).toBe(result.child.pid)
+      result.handoff.release()
+      await stopServeChildAndWait(result.child)
+    }
+  })
+
+  it('rejects an unhealthy candidate, stops it, and never commits', async () => {
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(
+      `on('arm', () => bound({ health: { buildHash: ${JSON.stringify(EXPECTED.buildHash)},
+         terminalDaemon: { state: 'absent' } } }));`,
+      { commit }
+    )
+    expect(await launch.result).toMatchObject({ outcome: 'rejected' })
+    expect(commit).not.toHaveBeenCalled()
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(currentServeChild()).toBeNull()
+  })
+
+  it('ignores a report for another process or another cutover', async () => {
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(
+      `on('arm', () => { bound({ pid: process.pid + 1 });
+         process.send({ type: 'orca:serve-supervisor', txn: 'another-cutover', kind: 'bound',
+           bound: { pid: process.pid, runtimeId: 'x', boundEndpoint: 'ws://x', health: {} } }); });`,
+      { commit, timeoutMs: 400 }
+    )
+    const result = await launch.result
+    expect(result).toMatchObject({ outcome: 'rejected' })
+    expect(result.outcome === 'rejected' && result.reason).toContain('did not report')
+    expect(commit).not.toHaveBeenCalled()
+    expect(exitedChild(launch.child())).toBe(true)
+  })
+
+  it('reports a candidate that exits without binding', async () => {
+    const result = await launchCandidate(`process.exit(3);`).result
+    expect(result).toMatchObject({ outcome: 'rejected' })
+    expect(result.outcome === 'rejected' && result.reason).toContain('code 3')
+  })
+
+  it('keeps a committed cutover committed when the candidate dies before its acknowledgment', async () => {
+    const launch = launchCandidate(`on('arm', () => bound());`, {
+      commit: async () => {
+        launch.child().kill('SIGKILL')
+        await new Promise((resolve) => launch.child().once('exit', resolve))
+      }
+    })
+    const result = await launch.result
+    expect(result.outcome).toBe('activated')
+    expect(result.outcome === 'activated' && result.handoff.observedExit()).toEqual({
+      code: null,
+      signal: 'SIGKILL'
+    })
+  })
+
+  it('stops an undecided candidate when the supervisor is asked to stop', async () => {
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(`on('arm', () => send({ note: 'armed' }));`, { commit })
+    await vi.waitFor(() => expect(launch.notes).toEqual(['armed']))
+    requestSupervisedServeStop()
+    expect(await launch.result).toEqual({ outcome: 'interrupted' })
+    expect(commit).not.toHaveBeenCalled()
+    expect(exitedChild(launch.child())).toBe(true)
+  })
+
+  it('lets a stopping server use its whole shutdown deadline before forcing it', async () => {
+    vi.useFakeTimers()
+    try {
+      const signals: string[] = []
+      const child = Object.assign(new EventEmitter(), {
+        exitCode: null,
+        signalCode: null,
+        kill: (signal: string) => signals.push(signal) > 0
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stop helper reads only exit state, kill and the exit event.
+      const stopped = stopServeChildAndWait(child as unknown as ChildProcess)
+      // orcad's own deadline is 15s; a flush that takes 14.9s is a valid shutdown.
+      await vi.advanceTimersByTimeAsync(14_900)
+      expect(signals).toEqual(['SIGTERM'])
+      await vi.advanceTimersByTimeAsync(SERVE_CHILD_KILL_AFTER_MS - 14_900)
+      expect(signals).toEqual(['SIGTERM', 'SIGKILL'])
+      child.emit('exit', null, 'SIGKILL')
+      await stopped
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('adds supervisor ownership to a launch only when asked', () => {
+    const selection = {
+      kind: 'orcad',
+      runtime: '/slot/node',
+      entry: '/slot/orcad-server.js',
+      version: ACTIVE
+    } as const
+    const plain = buildOrcadServeProcessSpec(selection, { supervise: true }, '/profile', {})
+    expect(plain.stdio).toBe('inherit')
+    expect(
+      Object.keys(plain.env ?? {}).filter((key) => /SUPERVISOR_IPC|CANDIDATE_TXN/u.test(key))
+    ).toEqual([])
+    const candidate = buildOrcadServeProcessSpec(
+      selection,
+      { supervise: true },
+      '/profile',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      { candidateTransactionId: CUTOVER }
+    )
+    expect(candidate.stdio).toEqual(['inherit', 'inherit', 'inherit', 'ipc'])
+    expect(candidate.env).toMatchObject({
+      ORCA_SERVE_SUPERVISOR_IPC: '1',
+      ORCA_SERVE_CANDIDATE_TXN: CUTOVER
+    })
+    expect({ ...candidate, stdio: plain.stdio, env: plain.env }).toEqual(plain)
   })
 })

@@ -21,7 +21,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     rawMessage: string,
     context?: RpcMessageContext
   ): Promise<RpcResponse> {
-    if (this.idleStopFenced) {
+    if (this.idleStopFenced || this.candidateFenced) {
       return this.idleStopRefusal(rawMessage)
     }
     // Oversized clients arrive as empty messages before transport closes them.
@@ -179,6 +179,9 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
   }
 
   protected writeMetadata(): void {
+    if (this.candidateFenced) {
+      return
+    }
     const metadata: RuntimeMetadata = {
       runtimeId: this.runtime.getRuntimeId(),
       pid: this.pid,

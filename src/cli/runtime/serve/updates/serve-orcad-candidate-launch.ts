@@ -1,0 +1,173 @@
+/** Starts an update candidate the supervisor owns from its first instruction, and lets it serve only after a durable commit. */
+import type { ChildProcess } from 'node:child_process'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
+import {
+  orcadSupervisorMessage,
+  parseOrcadSupervisorMessage,
+  type OrcadCandidateBound
+} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import type { OrcadActivationExpectation } from '../../../../main/managed-server/activation/orcad-activation-gate'
+import {
+  evaluateOrcadActivation,
+  ORCAD_SHUTDOWN_DEADLINE_MS
+} from '../../../../main/managed-server/orcad-serve-update-runtime'
+import {
+  supervisedStopSignal,
+  trackServeChild,
+  untrackServeChild
+} from '../supervision/serve-supervised-stop'
+
+/** Signal delivery and exit reporting take time; escalate only after the server's own deadline has passed. */
+const STOP_DELIVERY_MARGIN_MS = 5_000
+export const SERVE_CHILD_KILL_AFTER_MS = ORCAD_SHUTDOWN_DEADLINE_MS + STOP_DELIVERY_MARGIN_MS
+
+type ChildExit = { code: number | null; signal: NodeJS.Signals | null }
+
+function exitOf(child: ChildProcess): ChildExit | null {
+  return child.exitCode !== null || child.signalCode !== null
+    ? { code: child.exitCode, signal: child.signalCode }
+    : null
+}
+
+/** Asks the server to stop and waits for its exit, forcing it only past its own shutdown deadline. */
+export async function stopServeChildAndWait(child: ChildProcess): Promise<void> {
+  if (exitOf(child)) {
+    return
+  }
+  await new Promise<void>((resolveExit) => {
+    const killTimer = setTimeout(() => child.kill('SIGKILL'), SERVE_CHILD_KILL_AFTER_MS)
+    child.once('exit', () => {
+      clearTimeout(killTimer)
+      resolveExit()
+    })
+    child.kill('SIGTERM')
+  })
+}
+
+/** Keeps watching a committed candidate until ordinary supervision attaches, so no exit goes unseen. */
+export type CandidateSupervisionHandoff = {
+  release: () => void
+  observedExit: () => ChildExit | null
+}
+
+export type ForegroundCandidateResult =
+  | {
+      outcome: 'activated'
+      child: ChildProcess
+      bound: OrcadCandidateBound
+      handoff: CandidateSupervisionHandoff
+    }
+  | { outcome: 'rejected'; reason: string }
+  | { outcome: 'interrupted' }
+
+export async function launchForegroundCandidate(options: {
+  /** Built with this cutover's `candidateTransactionId`. */
+  spec: ProcessSpec
+  transactionId: string
+  spawnChild: (spec: ProcessSpec) => ChildProcess
+  expected: OrcadActivationExpectation
+  timeoutMs: number
+  /** Runs with the child alive but before it may take the profile, e.g. to journal its identity. */
+  beforeArm?: (child: ChildProcess) => Promise<void>
+  /** Makes the cutover durable; the candidate may serve only after this resolves. */
+  commit: (bound: OrcadCandidateBound) => Promise<void>
+}): Promise<ForegroundCandidateResult> {
+  const { transactionId: txn } = options
+  const child = options.spawnChild(options.spec)
+  const stopSignal = supervisedStopSignal()
+  const tracked = {
+    pid: child.pid ?? null,
+    stop: () => void (exitOf(child) ?? child.kill('SIGTERM'))
+  }
+  let exited = exitOf(child)
+  const ended = Promise.withResolvers<{ kind: 'exit'; exit: ChildExit } | { kind: 'stopped' }>()
+  const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
+    exited ??= { code, signal }
+    ended.resolve({ kind: 'exit', exit: exited })
+  }
+  const onStop = (): void => ended.resolve({ kind: 'stopped' })
+  child.once('exit', onExit)
+  child.once('error', () => onExit(null, null))
+  stopSignal.addEventListener('abort', onStop, { once: true })
+  trackServeChild(tracked)
+  const release = (): void => {
+    child.off('exit', onExit)
+    stopSignal.removeEventListener('abort', onStop)
+    untrackServeChild(tracked)
+  }
+  const fail = async (result: ForegroundCandidateResult): Promise<ForegroundCandidateResult> => {
+    await stopServeChildAndWait(child)
+    release()
+    return result
+  }
+  if (exited) {
+    onExit(exited.code, exited.signal)
+  }
+  if (stopSignal.aborted) {
+    return fail({ outcome: 'interrupted' })
+  }
+
+  let onMessage: ((value: unknown) => void) | undefined
+  const bound = new Promise<{ kind: 'bound'; bound: OrcadCandidateBound }>((resolveBound) => {
+    onMessage = (value) => {
+      const message = parseOrcadSupervisorMessage(value, txn)
+      // A report from another process, or relayed for another child, proves nothing about this one.
+      if (message?.kind === 'bound' && message.bound.pid === child.pid) {
+        resolveBound({ kind: 'bound', bound: message.bound })
+      }
+    }
+    child.on('message', onMessage)
+  })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<{ kind: 'timeout' }>((resolveTimeout) => {
+    timer = setTimeout(() => resolveTimeout({ kind: 'timeout' }), options.timeoutMs)
+  })
+  const send = (kind: 'arm' | 'commit'): boolean =>
+    child.connected === true && child.send(orcadSupervisorMessage(txn, { kind }))
+  try {
+    await options.beforeArm?.(child)
+    send('arm')
+    const waited = await Promise.race([bound, ended.promise, timedOut])
+    if (waited.kind === 'stopped') {
+      return await fail({ outcome: 'interrupted' })
+    }
+    if (waited.kind !== 'bound') {
+      const why =
+        waited.kind === 'timeout'
+          ? `did not report within ${options.timeoutMs}ms`
+          : `exited first (code ${String(waited.exit.code)}, signal ${String(waited.exit.signal)})`
+      return await fail({ outcome: 'rejected', reason: `The candidate server ${why}.` })
+    }
+    const verdict = evaluateOrcadActivation(waited.bound, options.expected)
+    if (verdict.decision === 'reject') {
+      return await fail({ outcome: 'rejected', reason: verdict.reason })
+    }
+    if (exited || stopSignal.aborted) {
+      return await fail(
+        stopSignal.aborted
+          ? { outcome: 'interrupted' }
+          : { outcome: 'rejected', reason: 'The candidate server exited before the commit.' }
+      )
+    }
+    await options.commit(waited.bound)
+    // Durable from here: a lost acknowledgment or exit is the committed server's to recover from.
+    send('commit')
+    stopSignal.removeEventListener('abort', onStop)
+    return {
+      outcome: 'activated',
+      child,
+      bound: waited.bound,
+      handoff: { release, observedExit: () => exited ?? exitOf(child) }
+    }
+  } catch (error) {
+    return await fail({
+      outcome: 'rejected',
+      reason: `The cutover could not be completed: ${error instanceof Error ? error.message : String(error)}`
+    })
+  } finally {
+    clearTimeout(timer)
+    if (onMessage) {
+      child.off('message', onMessage)
+    }
+  }
+}

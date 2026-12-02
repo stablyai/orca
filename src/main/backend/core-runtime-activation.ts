@@ -29,6 +29,7 @@ import { createOrcadStartupTiming } from '../orcad/diagnostics/orcad-startup-tim
 import { restoreOrcadTerminalAuthority } from '../orcad/host-runtime/orcad-restored-terminal-authority'
 import { installOrcadFeatureReadiness } from '../runtime/rpc/startup/orcad-readiness'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { awaitOrcadCandidateCommit } from '../orcad/host-lifecycle/orcad-supervisor-channel'
 import { installOrcadConnectorHost } from '../orcad/orcad-orca-account'
 import {
   attachOrcadRuntimeServices,
@@ -276,6 +277,20 @@ export async function activateBackendRuntime(
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
   await timed('rpc', () => rpc.start())
+  const collectHealth = (): ReturnType<typeof collectOrcadHealth> =>
+    collectOrcadHealth(
+      getAppEnvironment().getVersion(),
+      profileStateAuthority,
+      idleExitStartup.previousIdleStop
+    )
+  // Nothing below may reach a client until a candidate's supervisor has durably committed it.
+  await awaitOrcadCandidateCommit(async () => ({
+    pid: process.pid,
+    runtimeId: runtime.getRuntimeId(),
+    boundEndpoint: rpc.getWebSocketEndpoint(),
+    health: await collectHealth()
+  }))
+  rpc.openCommittedAdmission()
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   void import('../workspaces/removal/worktree-trash')
     .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
@@ -299,12 +314,7 @@ export async function activateBackendRuntime(
     options,
     runtimeId: runtime.getRuntimeId(),
     rpc,
-    collectHealth: () =>
-      collectOrcadHealth(
-        getAppEnvironment().getVersion(),
-        profileStateAuthority,
-        idleExitStartup.previousIdleStop
-      )
+    collectHealth
   })
 
   await new ServeReadinessPublisher().publish(readiness, servePublishMode(options))
