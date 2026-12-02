@@ -136,13 +136,11 @@ export class ChatAgentWatchdog {
     }
     const { phase } = record.state
     if (phase === 'running') {
-      // A replaced terminal (Orca restarted, its agent killed with the old one) is believed after a while, unless
-      // it holds a launch of its own (an account switch or restore still starting its agent).
+      // A replaced terminal (Orca restarted, its agent killed with the old one) is believed after a while; longer
+      // when it holds a launch of its own (an account switch or restore still starting its agent).
       if (
         foreground === 'shell' &&
-        (record.seenPtyId === pane.ptyId ||
-          (!pane.launchConfig &&
-            this.replacedShells.settled(pane.paneKey, pane.ptyId, this.deps.now())))
+        (record.seenPtyId === pane.ptyId || this.replacedShells.settled(pane, this.deps.now()))
       ) {
         await this.recordExit(pane, null)
       }
