@@ -151,6 +151,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.eligible
     )
 
+  isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
+
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
     const cut = await this.cold.read(id, true)
@@ -288,19 +290,18 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.deps.publish(id)
       return
     }
-    const at = this.deps.now()
     const { runtimeFence, launchFence } = binding
     const attempt: Attempt = {
       identity: attemptIdentity(cut),
       count: (this.attempts.get(id)?.count ?? 0) + 1,
-      at
+      at: this.deps.now()
     }
     try {
       const result = await this.deps.send({
         ...(await usageLimitContinueMutation({
           sessionId: id,
           cut,
-          at,
+          at: attempt.at,
           expectedRuntimeFence: runtimeFence
         })),
         expectedContinuationLaunch: { runtimeFence, launchFence },
@@ -323,13 +324,13 @@ export class StructuredAgentSessionUsageLimitContinue {
         return
       }
       if (result.refusal.details?.reason === 'continuationSuperseded') {
-        await this.deferUnchangedCut(id, cut, at)
+        await this.deferUnchangedCut(id, cut, attempt.at)
         return
       }
       this.attempts.set(id, attempt)
     } catch (error) {
       if (error instanceof RestartContinuationSupersededError) {
-        await this.deferUnchangedCut(id, cut, at)
+        await this.deferUnchangedCut(id, cut, attempt.at)
         return
       }
       // An exception cannot prove the message was refused before acceptance; never send it twice.
