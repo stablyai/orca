@@ -56,16 +56,21 @@ function failureRoot(task: TaskFacts): string | null {
     : null
 }
 
+function readRows<Row>(db: Database.Database, sql: string, param: string): Row[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each caller names the columns its SQL selects.
+  return db.prepare(sql).all(param) as Row[]
+}
+
 function readTasks(db: Database.Database, sql: string, param: string): TaskFacts[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers select these TEXT columns from tasks.
-  return db.prepare(sql).all(param) as TaskFacts[]
+  return readRows<TaskFacts>(db, sql, param)
 }
 
 const TASK_SQL = `SELECT id, status, deps, result FROM tasks WHERE id = ?`
 
-const DEPENDENT_IDS_SQL = `SELECT DISTINCT t.id, t.status, t.deps, t.result
+// Dependencies never cross Runs (createTask enforces it), so one Run's edges are the whole graph.
+const RUN_EDGES_SQL = `SELECT t.id, dep.value AS dep
   FROM tasks t, json_each(t.deps) dep
-  WHERE dep.value = ?`
+  WHERE t.run_id = (SELECT run_id FROM tasks WHERE id = ?)`
 
 const DEPENDENCIES_SQL = `SELECT DISTINCT t.id, t.status, t.deps, t.result
   FROM json_each(?) dep
@@ -131,39 +136,39 @@ function syncTaskWithDependencies(
 
 /** Every Task downstream of `taskId`, each after all of its own dependencies in that set. */
 function downstreamInDependencyOrder(db: Database.Database, taskId: string): string[] {
-  const deps = new Map<string, string[]>()
+  const dependents = new Map<string, Set<string>>()
+  const deps = new Map<string, Set<string>>()
+  for (const edge of readRows<{ id: string; dep: string }>(db, RUN_EDGES_SQL, taskId)) {
+    dependents.set(edge.dep, (dependents.get(edge.dep) ?? new Set()).add(edge.id))
+    deps.set(edge.id, (deps.get(edge.id) ?? new Set()).add(edge.dep))
+  }
+  const downstream = new Set<string>()
   const queue = [taskId]
-  while (queue.length > 0) {
-    for (const dependent of readTasks(db, DEPENDENT_IDS_SQL, queue.shift() ?? '')) {
-      if (!deps.has(dependent.id)) {
-        deps.set(
-          dependent.id,
-          readTasks(db, DEPENDENCIES_SQL, dependent.deps).map((d) => d.id)
-        )
-        queue.push(dependent.id)
+  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+    for (const dependent of dependents.get(next) ?? []) {
+      if (!downstream.has(dependent)) {
+        downstream.add(dependent)
+        queue.push(dependent)
       }
     }
   }
-  const ordered: string[] = []
-  const placed = new Set<string>()
-  while (ordered.length < deps.size) {
-    const before = ordered.length
-    for (const [id, own] of deps) {
-      if (!placed.has(id) && own.every((dep) => placed.has(dep) || !deps.has(dep))) {
-        ordered.push(id)
-        placed.add(id)
-      }
-    }
-    if (ordered.length === before) {
-      // A dependency cycle cannot be ordered; sync what remains as found.
-      for (const id of deps.keys()) {
-        if (!placed.has(id)) {
-          ordered.push(id)
-          placed.add(id)
-        }
+  const waitingOn = new Map<string, number>()
+  for (const id of downstream) {
+    waitingOn.set(id, [...(deps.get(id) ?? [])].filter((dep) => downstream.has(dep)).length)
+  }
+  const ordered = [...downstream].filter((id) => waitingOn.get(id) === 0)
+  for (let index = 0; index < ordered.length; index++) {
+    for (const dependent of dependents.get(ordered[index]) ?? []) {
+      const remaining = (waitingOn.get(dependent) ?? 0) - 1
+      waitingOn.set(dependent, remaining)
+      if (remaining === 0) {
+        ordered.push(dependent)
       }
     }
   }
+  // A dependency cycle cannot be ordered; sync what remains as found.
+  const placed = new Set(ordered)
+  ordered.push(...[...downstream].filter((id) => !placed.has(id)))
   return ordered
 }
 
