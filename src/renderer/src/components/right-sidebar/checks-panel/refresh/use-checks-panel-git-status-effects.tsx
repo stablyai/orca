@@ -184,7 +184,10 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     const ownerHostId = copy.hostId
     const runRequest = async (): Promise<void> => {
       try {
-        const status = await getRuntimeGitStatus(context, { admissionTier: 'status' })
+        const status = await getRuntimeGitStatus(context, {
+          admissionTier: 'status',
+          origin: 'checks-panel'
+        })
         if (
           !stale &&
           shouldCommitChecksPanelGitStatusSnapshot(panelContextKeyRef.current, requestContextKey)

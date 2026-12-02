@@ -93,6 +93,7 @@ export async function readWorkspaceCleanupGitEvidence(
     status = await withWorkspaceCleanupTimeout(
       (signal) =>
         getStatus(worktree.path, {
+          origin: 'workspace-cleanup',
           includeLineStats: false,
           signal,
           ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
