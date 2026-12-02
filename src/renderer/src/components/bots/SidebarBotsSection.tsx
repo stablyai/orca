@@ -142,9 +142,12 @@ export function SidebarBotsSection({
         (activeHost === null || bot.hostId === activeHost)
     )
     const start = currentIndex === -1 && step < 0 ? ordered.length : currentIndex
-    const next = ordered[start + step]?.bot
-    if (next && readBotHostState(next.hostId) === 'live') {
-      openBotFromSidebar(next, onOpenBot)
+    for (let index = start + step; index >= 0 && index < ordered.length; index += step) {
+      const next = ordered[index]?.bot
+      if (next && readBotHostState(next.hostId) === 'live') {
+        openBotFromSidebar(next, onOpenBot)
+        return
+      }
     }
   })
 

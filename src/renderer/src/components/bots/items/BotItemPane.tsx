@@ -19,7 +19,7 @@ import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotAvatar } from '../BotAvatar'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
-import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
+import { botItemStepOrigin, useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
 
 const PENDING_NOTICE_DELAY_MS = 400
 
@@ -148,7 +148,9 @@ export function BotItemPaneFrame({
     root,
     (direction) => {
       if (walk.canStep(direction)) {
-        step(direction, null)
+        const active = document.activeElement
+        const from = active && root.current?.contains(active) ? botItemStepOrigin(active) : null
+        step(direction, from)
       }
     },
     { enabled: !offline && walk.place !== null }
