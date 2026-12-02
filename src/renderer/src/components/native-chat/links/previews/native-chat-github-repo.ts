@@ -175,9 +175,12 @@ export function useNativeChatGitHubRepo(
     repo: Repo
     originKey: string
     sourceKey: string | null
+    retryNeeded: boolean
   } | null>(null)
-  const issueSourceKey =
-    issueSource?.repo === repo && issueSource.originKey === originKey ? issueSource.sourceKey : null
+  const currentIssueSource =
+    issueSource?.repo === repo && issueSource.originKey === originKey ? issueSource : null
+  const issueSourceKey = currentIssueSource?.sourceKey ?? null
+  const retryIssueSource = currentIssueSource?.retryNeeded === true
 
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -200,28 +203,38 @@ export function useNativeChatGitHubRepo(
       return
     }
     let cancelled = false
-    let retryTimer: ReturnType<typeof setTimeout> | undefined
-    const publish = (sourceKey: string | null | undefined): void => {
-      if (!cancelled) {
-        setIssueSource({ repo, originKey, sourceKey: sourceKey ?? null })
-      }
-    }
     void resolveReferenceSource(repo, originKey).then((sourceKey) => {
-      if (cancelled) {
-        return
-      }
-      publish(sourceKey)
-      if (sourceKey === undefined) {
-        retryTimer = setTimeout(() => {
-          void resolveReferenceSource(repo, originKey).then(publish)
-        }, ISSUE_SOURCE_TTL_MS)
+      if (!cancelled) {
+        setIssueSource({
+          repo,
+          originKey,
+          sourceKey: sourceKey ?? null,
+          retryNeeded: sourceKey === undefined
+        })
       }
     })
     return () => {
       cancelled = true
-      clearTimeout(retryTimer)
     }
   }, [isVisible, repo, originKey, needsIssueSource])
+
+  useEffect(() => {
+    if (!isVisible || !repo || !originKey || !needsIssueSource || !retryIssueSource) {
+      return
+    }
+    let cancelled = false
+    const retry = setTimeout(() => {
+      void resolveReferenceSource(repo, originKey).then((sourceKey) => {
+        if (!cancelled) {
+          setIssueSource({ repo, originKey, sourceKey: sourceKey ?? null, retryNeeded: false })
+        }
+      })
+    }, ISSUE_SOURCE_TTL_MS)
+    return () => {
+      cancelled = true
+      clearTimeout(retry)
+    }
+  }, [isVisible, repo, originKey, needsIssueSource, retryIssueSource])
 
   // A failed origin lookup is cached briefly; ask again once it expires so cards recover.
   useEffect(() => {
