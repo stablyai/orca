@@ -9562,7 +9562,7 @@
           "headlessServeHelp": "As atualizações remotas estão desativadas: este servidor executa orca serve sem um supervisor de atualização, então não consegue reiniciar em uma nova versão. Atualize o Orca no servidor e reinicie o serviço.",
           "systemPackageHelp": "As atualizações remotas estão desativadas: o Orca neste servidor foi instalado por um pacote do sistema ou outro instalador que precisa atualizá-lo. Atualize-o da mesma forma que foi instalado, por exemplo com apt ou dnf para um .deb ou .rpm.",
           "devBuildHelp": "As atualizações remotas estão desativadas: este servidor executa uma versão de desenvolvimento. Atualize-a a partir do checkout do código-fonte.",
-          "legacyHelp": "Atualize este servidor manualmente uma vez para habilitar atualizações remotas.",
+          "legacyHelp": "As atualizações remotas não estão disponíveis para este servidor. Atualize o Orca no host do servidor.",
           "managedOverSshRowMenuHelp": "Este cliente de desktop atualiza o servidor via SSH. Em “Servidores Orca Remotos”, selecione “Atualizar Orca neste host” no menu ⋯ do servidor."
         },
         "BrowserProfileRow": {
@@ -10257,7 +10257,7 @@
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
           "remoteServerRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste servidor remoto. Use Configurações > Servidores Orca Remotos > Avançado para ver outro orçamento de runtime padrão.",
-          "localRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste cliente de desktop. Use Configurações > Servidores Orca Remotos > Avançado para ver orçamentos pertencentes ao servidor.",
+          "localRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste cliente de desktop. Para ver o orçamento de um servidor, selecione-o no menu Host no topo das Configurações.",
           "remoteServerCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este servidor remoto. Para usar outro host, altere o host padrão em Configurações > Servidores Orca Remotos.",
           "localCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este cliente de desktop. Para usar um servidor, altere o host padrão em Configurações > Servidores Orca Remotos."
         },

@@ -12946,8 +12946,8 @@
           "remoteServer": "Serveur distant : {{value0}}",
           "remoteServerRateLimit": "Le budget d'API de {{value0}} provient de la CLI sur ce serveur distant. Choisissez un autre hôte dans le menu Hôte en haut des Paramètres pour voir son budget.",
           "localRateLimit": "Le budget d'API de {{value0}} provient de la CLI sur ce client de bureau. Choisissez un serveur dans le menu Hôte en haut des Paramètres pour voir son budget.",
-          "remoteServerCredentialsDefaultHost": "Les identifiants et les vérifications de compte de ce fournisseur relèvent de ce serveur distant. Pour utiliser un autre hôte, changez l’hôte par défaut dans Réglages > Serveurs Orca distants.",
-          "localCredentialsDefaultHost": "Les identifiants et les vérifications de compte de ce fournisseur relèvent de ce client de bureau. Pour utiliser un serveur, changez l’hôte par défaut dans Réglages > Serveurs Orca distants."
+          "remoteServerCredentialsDefaultHost": "Les identifiants et les vérifications de compte de ce fournisseur relèvent de ce serveur distant. Pour utiliser un autre hôte, changez l’hôte par défaut dans Paramètres > Serveurs Orca distants.",
+          "localCredentialsDefaultHost": "Les identifiants et les vérifications de compte de ce fournisseur relèvent de ce client de bureau. Pour utiliser un serveur, changez l’hôte par défaut dans Paramètres > Serveurs Orca distants."
         },
         "settingOwnership": {
           "clientDefault": "Valeur par défaut du client",
