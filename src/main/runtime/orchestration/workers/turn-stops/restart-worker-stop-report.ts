@@ -16,7 +16,10 @@ import {
   readWorkerPresence,
   recordUndecidedGoneWorker
 } from '../../db/worker-presence/worker-presence-store'
-import { isWorkerStartOrStopUndecided } from '../lifecycle/worker-exit-observation'
+import {
+  armPendingGoneReportRetry,
+  isWorkerStartOrStopUndecided
+} from '../lifecycle/worker-exit-observation'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 
 export type RestartWorkerStopReportDeps = {
@@ -246,7 +249,8 @@ export async function reportWorkerStopsAcrossRestart(
       continue
     }
     const pending = readWorkerPresence(db, dispatchId)
-    if (pending?.presence === 'gone' && pending.report !== null) {
+    const pendingGone = pending?.presence === 'gone' && pending.report !== null
+    if (pendingGone) {
       recordUndecidedGoneWorker(db, dispatchId)
     }
     deps.armBackgroundWait?.(dispatchId)
@@ -254,7 +258,9 @@ export async function reportWorkerStopsAcrossRestart(
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
       visit(dispatchId, () => {
         // An escalation that goes out only now promises a continue too.
-        reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
+        if (!reconsiderWorkerRest(db, dispatchId, deps.reportDeps) && pendingGone) {
+          armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+        }
         deps.armUsageLimitStall?.(dispatchId)
       })
     }
