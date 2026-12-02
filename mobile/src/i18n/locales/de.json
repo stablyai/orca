@@ -1294,7 +1294,11 @@
       "once": "Einmal zulassen",
       "always": "{{server}} immer zulassen",
       "deny": "Ablehnen",
-      "thisServer": "diesen Server"
+      "thisServer": "diesen Server",
+      "onThisServer": "diesem Server",
+      "serverAccess": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
+      "allow": "Erlauben",
+      "notNow": "Nicht jetzt"
     },
     "mcp": {
       "status": {
@@ -7475,10 +7479,6 @@
       "composioKeyCantCreateSessions": "Dieser Composio-Schlüssel kann keine Sitzungen erstellen. Er benötigt {{permission}}.",
       "composioKeyNeedsPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung. Er benötigt {{permission}}.",
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt."
-    },
-    "pairedServers": {
-      "remove": "Entfernen",
-      "removeServer": "{{server}} entfernen"
     },
     "automations": {
       "couldNotFinish": "Fehlgeschlagen",

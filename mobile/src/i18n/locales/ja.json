@@ -1290,7 +1290,11 @@
       "once": "1 回だけ許可",
       "always": "{{server}} を常に許可",
       "deny": "拒否",
-      "thisServer": "このサーバー"
+      "thisServer": "このサーバー",
+      "onThisServer": "このサーバー",
+      "serverAccess": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
+      "allow": "許可",
+      "notNow": "今はしない"
     },
     "mcp": {
       "status": {
@@ -7442,10 +7446,6 @@
       "composioKeyCantCreateSessions": "この Composio のキーではセッションを作成できません。{{permission}} が必要です。",
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。"
-    },
-    "pairedServers": {
-      "remove": "削除",
-      "removeServer": "{{server}} を削除"
     },
     "automations": {
       "couldNotFinish": "完了できませんでした",

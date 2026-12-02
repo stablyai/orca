@@ -1335,7 +1335,11 @@
       "once": "Permitir uma vez",
       "always": "Sempre permitir {{server}}",
       "deny": "Negar",
-      "thisServer": "este servidor"
+      "thisServer": "este servidor",
+      "onThisServer": "este servidor",
+      "serverAccess": "Permitir que agentes em {{server}} enviem mensagens para os bots daqui?",
+      "allow": "Permitir",
+      "notNow": "Agora não"
     },
     "mcp": {
       "status": {
@@ -7657,10 +7661,6 @@
       "composioKeyCantCreateSessions": "Esta chave do Composio não consegue criar sessões. Ela precisa de {{permission}}.",
       "composioKeyNeedsPermission": "Esta chave do Composio não tem uma permissão. Ela precisa de {{permission}}.",
       "composioKeyMissingPermission": "Esta chave do Composio não tem uma permissão de que o Orca precisa."
-    },
-    "pairedServers": {
-      "remove": "Remover",
-      "removeServer": "Remover {{server}}"
     },
     "automations": {
       "couldNotFinish": "Não conseguiu terminar",
