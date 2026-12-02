@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
+import type { DetectedWorktree, Worktree } from '../../../../../../shared/worktree/types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toSshExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { TEST_REPO } from '../../../repos/repo.test-fixture'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
@@ -84,6 +87,82 @@ describe('case-only main worktree identity migration', () => {
     expect(store.getState().ptyIdsByTabId).toEqual({ 'terminal-tab': ['pty-1'] })
   })
 
+  it('preserves edits made after a listing started and keeps a same-id host twin on its own identity', () => {
+    const requestStartedLocal: Worktree = {
+      ...worktree('/Projects/Orca'),
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      branch: 'main',
+      displayName: 'Orca',
+      head: 'head-1',
+      linkedPR: 42,
+      manualOrder: 1
+    }
+    const requestStartedSsh: Worktree = {
+      ...worktree('/Projects/Orca'),
+      hostId: toSshExecutionHostId('box'),
+      branch: 'ssh-main',
+      displayName: 'SSH Orca',
+      head: 'ssh-head-1',
+      linkedPR: 43,
+      manualOrder: 2
+    }
+    const currentLocal: Worktree = {
+      ...requestStartedLocal,
+      branch: 'feature',
+      displayName: 'Pinned locally',
+      head: 'head-2',
+      manualOrder: 7
+    }
+    const currentSsh: Worktree = {
+      ...requestStartedSsh,
+      branch: 'ssh-feature',
+      displayName: 'Pinned on SSH',
+      head: 'ssh-head-2',
+      manualOrder: 9
+    }
+    const refreshedLocal = {
+      ...worktree('/projects/orca'),
+      branch: 'main',
+      displayName: 'Orca',
+      head: 'head-1',
+      linkedPR: 42,
+      manualOrder: 1
+    }
+    const store = createTestStore()
+    seedStore(store, { worktreesByRepo: { [repoId]: [currentLocal, currentSsh] } })
+
+    const outcome = mergeFetchedWorktrees(store.setState, store.getState, {
+      repoId,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      ownerWasMissingAtStart: false,
+      requestStartedWorktrees: [requestStartedLocal, requestStartedSsh],
+      refresh: {
+        status: 'admitted',
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        result: {
+          repoId,
+          authoritative: true,
+          source: 'git',
+          worktrees: [refreshedLocal]
+        }
+      }
+    })
+
+    expect(outcome).toBe('applied')
+    const merged = store.getState().worktreesByRepo[repoId]
+    expect(merged).toHaveLength(2)
+    expect(merged?.[0]).toMatchObject({
+      id: 'repo1::/projects/orca',
+      path: '/projects/orca',
+      branch: 'feature',
+      displayName: 'Pinned locally',
+      head: 'head-2',
+      linkedPR: 42,
+      manualOrder: 7
+    })
+    expect(merged?.[1]).toEqual(currentSsh)
+  })
+
   it('only maps one unambiguous case-only change for the same main worktree', () => {
     const previous = worktree('/Projects/Orca')
     const refreshed = worktree('/projects/orca')
@@ -91,7 +170,8 @@ describe('case-only main worktree identity migration', () => {
     expect(caseOnlyMainWorktreeIdentityRenames([previous], [refreshed], () => true)).toEqual([
       {
         oldWorktreeId: 'repo1::/Projects/Orca',
-        newWorktreeId: 'repo1::/projects/orca'
+        newWorktreeId: 'repo1::/projects/orca',
+        newPath: '/projects/orca'
       }
     ])
     expect(
@@ -103,7 +183,8 @@ describe('case-only main worktree identity migration', () => {
     ).toEqual([
       {
         oldWorktreeId: 'repo1::/Projects/Orca',
-        newWorktreeId: 'repo1::/projects/orca'
+        newWorktreeId: 'repo1::/projects/orca',
+        newPath: '/projects/orca'
       }
     ])
     expect(

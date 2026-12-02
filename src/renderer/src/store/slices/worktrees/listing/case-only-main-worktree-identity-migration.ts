@@ -8,18 +8,48 @@ import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import type { FencedWorktreeMergeArgs } from './worktree-slice-types'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 
+export type CaseOnlyMainWorktreeIdentityRename = {
+  oldWorktreeId: string
+  newWorktreeId: string
+  newPath: string
+}
+
+export function remapCaseOnlyIdentityWorktrees<T extends Worktree>(
+  worktrees: readonly T[] | undefined,
+  renames: readonly CaseOnlyMainWorktreeIdentityRename[],
+  matchesRefreshHost: (worktree: Worktree) => boolean
+): readonly T[] | undefined {
+  if (!worktrees || renames.length === 0) {
+    return worktrees
+  }
+  const renameByOldId = new Map(renames.map((rename) => [rename.oldWorktreeId, rename]))
+  let changed = false
+  const remapped = worktrees.map((worktree) => {
+    if (!matchesRefreshHost(worktree)) {
+      return worktree
+    }
+    const rename = renameByOldId.get(worktree.id)
+    if (!rename) {
+      return worktree
+    }
+    changed = true
+    return { ...worktree, id: rename.newWorktreeId, path: rename.newPath }
+  })
+  return changed ? remapped : worktrees
+}
+
 export function caseOnlyMainWorktreeIdentityRenames(
   current: readonly Worktree[] | undefined,
   refreshed: readonly Worktree[],
   matchesRefreshHost: (worktree: Worktree) => boolean
-): { oldWorktreeId: string; newWorktreeId: string }[] {
+): CaseOnlyMainWorktreeIdentityRename[] {
   const previousMainWorktrees = new Map(
     (current ?? [])
       .filter((worktree) => worktree.isMainWorktree && matchesRefreshHost(worktree))
       .map((worktree) => [worktree.id, worktree])
   )
   const refreshedMainWorktrees = refreshed.filter((worktree) => worktree.isMainWorktree)
-  const renames: { oldWorktreeId: string; newWorktreeId: string }[] = []
+  const renames: CaseOnlyMainWorktreeIdentityRename[] = []
 
   for (const previous of previousMainWorktrees.values()) {
     const matching = refreshedMainWorktrees.filter(
@@ -41,7 +71,7 @@ export function caseOnlyMainWorktreeIdentityRenames(
         worktree.repoId === next.repoId && worktree.path.toLowerCase() === next.path.toLowerCase()
     )
     if (priorMatches.length === 1) {
-      renames.push({ oldWorktreeId: previous.id, newWorktreeId: next.id })
+      renames.push({ oldWorktreeId: previous.id, newWorktreeId: next.id, newPath: next.path })
     }
   }
   return renames
@@ -50,7 +80,7 @@ export function caseOnlyMainWorktreeIdentityRenames(
 export function migrateCaseOnlyMainWorktreeIdentityBeforePurge(
   state: AppState,
   args: FencedWorktreeMergeArgs
-): void {
+): CaseOnlyMainWorktreeIdentityRename[] {
   const refusal = worktreeListingRefusal(
     state,
     args.refresh,
@@ -60,7 +90,7 @@ export function migrateCaseOnlyMainWorktreeIdentityBeforePurge(
       (!args.refresh.directSshAuthority || state.repos === args.missingDirectSshOwnerReposSnapshot)
   )
   if (refusal || !args.refresh.result.authoritative || args.refresh.result.source !== 'git') {
-    return
+    return []
   }
 
   const matchOptions = worktreeHostMatchOptions(state, args.repoId, args.hostId)
@@ -68,11 +98,13 @@ export function migrateCaseOnlyMainWorktreeIdentityBeforePurge(
     ...(selectWorktreesByRepo(state)?.[args.repoId] ?? []),
     ...(selectDetectedWorktreesByRepo(state)?.[args.repoId]?.worktrees ?? [])
   ]
-  for (const rename of caseOnlyMainWorktreeIdentityRenames(
+  const renames = caseOnlyMainWorktreeIdentityRenames(
     previous,
     args.refresh.result.worktrees,
     (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions)
-  )) {
+  )
+  for (const rename of renames) {
     state.migrateWorktreeIdentity(rename.oldWorktreeId, rename.newWorktreeId)
   }
+  return renames
 }
