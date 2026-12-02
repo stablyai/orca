@@ -113,6 +113,24 @@ describe('the editor document, from markdown and back', () => {
     expect(surface('__x_ and _y__').html).toBe('<p>_<em>x</em> and <em>y</em>_</p>')
   })
 
+  it('reads a fence whose info string has spaces as one code block and saves it unchanged', () => {
+    const markdown = [
+      'Before',
+      '',
+      '```js title="app.js"',
+      'const __name__ = 1',
+      '```',
+      '',
+      'After'
+    ]
+    const { scope, html } = surface(markdown.join('\n'))
+
+    expect(html).toBe(
+      '<p>Before</p>\n<pre data-language="js title=&quot;app.js&quot;"><code>const __name__ = 1</code></pre>\n<p>After</p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown.join('\n'))
+  })
+
   it('reads a rule with spaces between its marks as a rule, ending a list above it', () => {
     const { scope, html } = surface(['- one', '* * *', '_ _ _', '- - item'].join('\n'))
 
