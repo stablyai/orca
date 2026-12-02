@@ -42,7 +42,7 @@ export function buildInterfaceSettingsSections(
       icon: Palette,
       searchEntries: getAppearancePaneSearchEntries({
         showDesktopThemeImports: showDesktopOnlySettings,
-        showSystemTray: showDesktopOnlySettings && isWindows,
+        showSystemTray: showDesktopOnlySettings && !isMac,
         showMenuBarIcon: showDesktopOnlySettings && isMac,
         showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
         showWorkspaceCardLayout

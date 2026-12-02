@@ -89,8 +89,8 @@ export function getSystemTrayEntries(
 ): SettingsSearchEntry[] {
   const show =
     options.showSystemTray ??
-    // Windows web clients report win32 but have no local tray.
-    (getRendererAppPlatform() === 'win32' && !isWebClientLocation())
+    // Web 客户端没有本机托盘。
+    (['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClientLocation())
   return show ? getSystemTrayEntryCatalog() : []
 }
 
