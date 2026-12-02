@@ -3,10 +3,7 @@ import { activityInboxKind } from './activity-inbox'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { Bot } from '../../../../../shared/bot-types'
 
-/**
- * Opened outcomes stay for this visit; the last opened agent or item stays until another opens. Agent rows
- * follow their pane and bot ownership; missing panes/items are marked gone. Access requests must stay live.
- */
+/** Keep the last opened row until released, projecting live thread state and prioritizing eligible rows. */
 export function withOpenedEntry(
   entries: ActivityInboxEntry[],
   opened: ActivityInboxEntry | null,
@@ -26,7 +23,6 @@ export function withOpenedEntry(
   if (!thread) {
     return [...entries, { ...opened, gone: true }]
   }
-  // Listed again only once it no longer waits on you, so it is no to-do now.
   const { todo: _wasToDo, ...rest } = opened
   return [
     ...entries,

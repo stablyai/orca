@@ -3,6 +3,10 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import { reportFloatingFocus } from './floating-terminal-focus-reporting'
 import type { FloatingWorkspaceChromeModel } from '../workspace/use-floating-workspace-chrome-model'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
+import {
+  activitySurfaceRevealGeneration,
+  getActivitySurfaceReveal
+} from '@/lib/workspace/activation/activity-surface-reveal'
 
 type FloatingTerminalInitialFocusInput = Pick<
   FloatingWorkspaceChromeModel,
@@ -17,11 +21,13 @@ export function useFloatingTerminalInitialFocusEffects({
   open
 }: FloatingTerminalInitialFocusInput): void {
   useEffect(() => {
-    if (!open || !activeTerminalId) {
+    if (!open || !activeTerminalId || getActivitySurfaceReveal('floating')) {
       return
     }
+    const generation = activitySurfaceRevealGeneration('floating')
     focusTerminalTabSurface(activeTerminalId, null, {
       onImeRefocusSkipped: (active) => reportFloatingFocus(active),
+      shouldFocus: () => generation === activitySurfaceRevealGeneration('floating'),
       refreshImeContext: true
     })
   }, [activeTerminalId, open])

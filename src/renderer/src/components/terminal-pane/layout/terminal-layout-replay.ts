@@ -11,7 +11,8 @@ import { resolveRootlessTerminalLayoutLeafId } from '../../../../../shared/works
 export function replayTerminalLayout(
   manager: PaneManager,
   snapshot: TerminalLayoutSnapshot | null | undefined,
-  focusInitialPane: boolean
+  focusInitialPane: boolean,
+  suppressSplitFocus = false
 ): Map<string, number> {
   const paneByLeafId = new Map<string, number>()
 
@@ -34,7 +35,8 @@ export function replayTerminalLayout(
 
     const createdPane = manager.splitPane(paneId, node.direction as TerminalPaneSplitDirection, {
       ratio: node.ratio,
-      leafId: getLeftmostLeafId(node.second)
+      leafId: getLeftmostLeafId(node.second),
+      ...(suppressSplitFocus ? { activate: false } : {})
     })
     if (!createdPane) {
       restoreNode(node.first, paneId)

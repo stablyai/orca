@@ -12,6 +12,7 @@ export function runBootstrapSplitInMain(args: {
   ptyDeps: PtyConnectionDeps
   issueCommandSplit: TerminalPaneIssueCommandSplit | null | undefined
   isActive: boolean
+  suppressFocus?: boolean
 }): void {
   const { manager, issueCommandSplit } = args
   const targetPane = manager.getActivePane() ?? manager.getPanes()[0]
@@ -20,7 +21,8 @@ export function runBootstrapSplitInMain(args: {
       manager: args.manager,
       ptyDeps: args.ptyDeps,
       issueCommandSplit,
-      isActive: args.isActive
+      isActive: args.isActive,
+      suppressFocus: args.suppressFocus
     })
   if (!issueCommandSplit || !targetPane) {
     return

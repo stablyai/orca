@@ -154,12 +154,18 @@ export function BotHoverNeedsYou({
 
 /** Shows the open bot's panel at its Home tab, where Needs you leads, and moves focus into it.
  *  Call once the bot's page is open; the panel mounts a frame or two later. */
-export function revealBotHome(): void {
+export function revealBotHome(signal?: AbortSignal): void {
   const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
   setRightSidebarTab('bot-activity')
+  if (signal?.aborted) {
+    return
+  }
   setRightSidebarOpen(true)
   let frames = 0
   const focusPanel = (): void => {
+    if (signal?.aborted) {
+      return
+    }
     const panel = document.querySelector<HTMLElement>('[data-bot-home-panel]')
     if (panel) {
       panel.focus({ preventScroll: true })

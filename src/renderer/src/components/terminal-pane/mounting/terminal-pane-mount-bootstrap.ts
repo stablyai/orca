@@ -13,8 +13,9 @@ export function runTerminalPaneBootstrapSplits(args: {
   ptyDeps: PtyConnectionDeps
   issueCommandSplit: TerminalPaneIssueCommandSplit | null | undefined
   isActive: boolean
+  suppressFocus?: boolean
 }): void {
-  const { manager, ptyDeps, issueCommandSplit, isActive } = args
+  const { manager, ptyDeps, issueCommandSplit, isActive, suppressFocus } = args
   const targetPane = manager.getActivePane() ?? manager.getPanes()[0]
   if (!issueCommandSplit || !targetPane) {
     return
@@ -22,7 +23,10 @@ export function runTerminalPaneBootstrapSplits(args: {
   splitPaneWithOneShotStartup(
     ptyDeps,
     { command: issueCommandSplit.command, env: issueCommandSplit.env },
-    () => manager.splitPane(targetPane.id, 'vertical')
+    () =>
+      suppressFocus
+        ? manager.splitPane(targetPane.id, 'vertical', { activate: false })
+        : manager.splitPane(targetPane.id, 'vertical')
   )
-  manager.setActivePane(targetPane.id, { focus: isActive })
+  manager.setActivePane(targetPane.id, { focus: isActive && !suppressFocus })
 }

@@ -62,7 +62,7 @@ export type TerminalPaneMountPreparation = {
   ) => TerminalHttpLinkActionDestinations
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   linkDeps: LinkHandlerDeps
-  queueResizeAll: (focusActive: boolean) => void
+  queueResizeAll: (focusActive: boolean, shouldFocus?: () => boolean) => void
   cancelResizeAll: () => void
   syncCanExpandState: () => void
   syncPaneCount: () => void
@@ -175,7 +175,7 @@ export function prepareTerminalPaneMount(
     sourceTabId: deps.tabId
   }
   let resizeRaf: number | null = null
-  const queueResizeAll = (focusActive: boolean): void => {
+  const queueResizeAll = (focusActive: boolean, shouldFocus?: () => boolean): void => {
     if (resizeRaf !== null) {
       cancelAnimationFrame(resizeRaf)
     }
@@ -185,7 +185,7 @@ export function prepareTerminalPaneMount(
       if (!manager) {
         return
       }
-      if (focusActive) {
+      if (focusActive && shouldFocus?.() !== false) {
         fitAndFocusPanes(manager)
       } else {
         fitPanes(manager)

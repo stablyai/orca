@@ -161,9 +161,13 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   return true
 }
 
-export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
-  if (openBotFromSidebar(bot, onOpened)) {
-    revealBotHome()
+export function openBotHomePanelFromSidebar(
+  bot: Bot,
+  onOpened: () => void,
+  signal?: AbortSignal
+): void {
+  if (openBotFromSidebar(bot, onOpened) && !signal?.aborted) {
+    revealBotHome(signal)
   }
 }
 

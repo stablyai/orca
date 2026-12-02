@@ -331,7 +331,7 @@ function Sidebar({
               </DndContext>
 
               {/* mt-auto keeps the toolbar at the bottom when both sections are folded and nothing grows. */}
-              <div className="relative mt-auto shrink-0">
+              <div data-sidebar-workspace-footer="" className="relative mt-auto shrink-0">
                 <SetupScriptPromptCard />
 
                 <SidebarToolbar

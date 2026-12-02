@@ -9,7 +9,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemPanel } from './bot-item-number-panel'
 
-type Request = { bot: string; uid: string }
+type Request = { bot: string; uid: string; signal?: AbortSignal; retire: () => void }
 
 let request: Request | null = null
 const listeners = new Set<() => void>()
@@ -18,11 +18,34 @@ function announce(): void {
   listeners.forEach((listener) => listener())
 }
 
-export function openBotItem(bot: BotRef, uid: string): void {
-  request = { bot: botRefKey(bot), uid }
+export function openBotItem(bot: BotRef, uid: string, signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    return
+  }
+  request?.retire()
+  const retire = (): void => {
+    signal?.removeEventListener('abort', abort)
+    if (request === next) {
+      request = null
+    }
+  }
+  const abort = (): void => {
+    const wasPending = request === next
+    retire()
+    if (wasPending) {
+      announce()
+    }
+  }
+  const next = { bot: botRefKey(bot), uid, signal, retire }
+  request = next
+  signal?.addEventListener('abort', abort, { once: true })
   useAppStore.getState().setRightSidebarTab('bot-activity')
-  useAppStore.getState().setRightSidebarOpen(true)
-  announce()
+  if (request === next) {
+    useAppStore.getState().setRightSidebarOpen(true)
+  }
+  if (request === next) {
+    announce()
+  }
 }
 
 /** How an item link's open ended: `unreachable` when its computer didn't answer, as opposed to
@@ -80,9 +103,11 @@ export function useBotItemOpenRequest(bot: BotRef, open: (uid: string) => void):
   const key = botRefKey(bot)
   useEffect(() => {
     if (pending && pending.bot === key && request === pending) {
-      request = null
+      pending.retire()
       announce()
-      open(pending.uid)
+      if (!pending.signal?.aborted && request === null) {
+        open(pending.uid)
+      }
     }
   }, [pending, key, open])
 }

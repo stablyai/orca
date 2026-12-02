@@ -19,8 +19,9 @@ export function restoreTerminalPaneLayout(args: {
   refs: TerminalPaneLifecycleRefs
   ptyDeps: PtyConnectionDeps
   initialLayoutHadBuffers: boolean
+  suppressFocus?: boolean
 }): Map<string, number> {
-  const { manager, deps, refs, ptyDeps, initialLayoutHadBuffers } = args
+  const { manager, deps, refs, ptyDeps, initialLayoutHadBuffers, suppressFocus = false } = args
   const { initialLayoutRef, tabId, worktreeId, isActive, managerRef } = deps
   // Read before replay consumes the one-shot park intent.
   const liveAltScreenLeafIds = resolveParkRevealLiveTuiLeafIds(
@@ -28,7 +29,12 @@ export function restoreTerminalPaneLayout(args: {
     initialLayoutRef.current.ptyIdsByLeafId
   )
   const restoredPaneByLeafId = replayLayoutWithOneShotParkIntent(ptyDeps, () =>
-    replayTerminalLayout(manager, initialLayoutRef.current, isActive)
+    replayTerminalLayout(
+      manager,
+      initialLayoutRef.current,
+      isActive && !suppressFocus,
+      suppressFocus
+    )
   )
   // Switch point: history comes only from the terminal's host (L236), never the window's copy.
   const localOnlyBuffers = ORCA_LAYOUT_OWNER_IS_MAIN
@@ -95,7 +101,7 @@ export function restoreTerminalPaneLayout(args: {
     manager.getPanes()[0]?.id ??
     null
   if (restoredActivePaneId !== null) {
-    manager.setActivePane(restoredActivePaneId, { focus: isActive })
+    manager.setActivePane(restoredActivePaneId, { focus: isActive && !suppressFocus })
   }
   const restoredExpandedPaneId = initialLayoutRef.current.expandedLeafId
     ? (restoredPaneByLeafId.get(initialLayoutRef.current.expandedLeafId) ?? null)

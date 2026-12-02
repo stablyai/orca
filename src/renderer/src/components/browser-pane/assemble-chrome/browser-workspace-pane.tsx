@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import type { BrowserWorkspace as BrowserWorkspaceState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
 import { useBrowserAutomationVisiblePageIds } from '../host-guest/retention/browser-automation-visibility'
-import { getBrowserPagesForWorkspace } from './browser-pane-page-selection'
+import {
+  getBrowserPagesForWorkspace,
+  registerVisibleBrowserPage
+} from './browser-pane-page-selection'
 import { BrowserMobileDriverOverlay } from './feedback/BrowserMobileDriverOverlay'
 import {
   useBrowserDriverForPage,
@@ -57,6 +60,12 @@ export default function BrowserPane({
     : null
   const runtimeEnvironmentActive = Boolean(activeBrowserRuntimeEnvironmentId)
   const activeBrowserPageId = activeBrowserPage?.id ?? null
+  useLayoutEffect(() => {
+    if (!isActive || !isWorktreeActive || !activeBrowserPageId) {
+      return undefined
+    }
+    return registerVisibleBrowserPage(document, activeBrowserPageId)
+  }, [activeBrowserPageId, isActive, isWorktreeActive])
   const activeRemotePageHandle = useAppStore((state) =>
     activeBrowserPageId
       ? (state.remoteBrowserPageHandlesByPageId[activeBrowserPageId] ?? null)
