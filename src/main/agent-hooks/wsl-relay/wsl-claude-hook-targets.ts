@@ -2,12 +2,30 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import type { ClaudeHookService } from '../../claude/hook-service'
+import { WSL_HOOK_FS_METHODS } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import {
+  isWslClaudeHookAgent,
+  WSL_CLAUDE_HOOK_FILES,
+  type WslClaudeHookAgent
+} from '../../../shared/agent-hook-listener/configuration/wsl-claude-hook-config'
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 
+function isHookFilesResult(
+  value: unknown
+): value is { ok: true; pathsWithHooks: string[] } | { ok: false; message: string } {
+  if (!value || typeof value !== 'object' || !('ok' in value)) {
+    return false
+  }
+  return value.ok === true
+    ? 'pathsWithHooks' in value &&
+        Array.isArray(value.pathsWithHooks) &&
+        value.pathsWithHooks.every((path) => typeof path === 'string')
+    : value.ok === false && 'message' in value && typeof value.message === 'string'
+}
+
 type Guest = { distro: string; home: string }
-type GuestHook = Guest & { agent: AgentHookTarget; removeFailed?: true }
+type GuestHook = Guest & { agent: WslClaudeHookAgent; removeFailed?: true }
 
 function guestKey(guest: Guest): string {
   return JSON.stringify([wslHookRelayStateKey(guest.distro), guest.home])
@@ -31,8 +49,11 @@ function unavailableGuestStatus(hook: GuestHook): AgentHookInstallStatus {
 export class WslClaudeHookTargets {
   private readonly knownHooks = new Map<string, GuestHook>()
 
-  noteInstall(hook: GuestHook): void {
-    this.knownHooks.set(hookKey(hook), hook)
+  noteInstall(hook: Guest & { agent: AgentHookTarget }): void {
+    if (isWslClaudeHookAgent(hook.agent)) {
+      const target = { ...hook, agent: hook.agent }
+      this.knownHooks.set(hookKey(target), target)
+    }
   }
 
   async access(
@@ -43,10 +64,6 @@ export class WslClaudeHookTargets {
     if (agents.length === 0 || (states.size === 0 && this.knownHooks.size === 0)) {
       return []
     }
-    const { REMOTE_CLAUDE_COMPATIBLE_HOOK_SERVICES } =
-      await import('../installation/remote-managed-hook-installers')
-    const services: Partial<Record<AgentHookTarget, ClaudeHookService>> =
-      REMOTE_CLAUDE_COMPATIBLE_HOOK_SERVICES
     const targets = new Map<string, GuestHook>()
     for (const hook of this.knownHooks.values()) {
       if (agents.includes(hook.agent)) {
@@ -58,7 +75,7 @@ export class WslClaudeHookTargets {
         continue
       }
       for (const agent of agents) {
-        if (Object.hasOwn(services, agent)) {
+        if (isWslClaudeHookAgent(agent)) {
           const hook = { distro: state.distro, home: state.guestHome, agent }
           const key = hookKey(hook)
           if (!targets.has(key)) {
@@ -68,17 +85,13 @@ export class WslClaudeHookTargets {
       }
     }
     return await Promise.all(
-      [...targets.values()].flatMap((hook) => {
-        const service = services[hook.agent]
-        return service ? [this.accessGuest(states, hook, service, remove)] : []
-      })
+      [...targets.values()].map((hook) => this.accessGuest(states, hook, remove))
     )
   }
 
   private async accessGuest(
     states: ReadonlyMap<string, WslRelayDistroState>,
     hook: GuestHook,
-    service: ClaudeHookService,
     remove: boolean
   ): Promise<AgentHookInstallStatus> {
     const key = hookKey(hook)
@@ -88,7 +101,7 @@ export class WslClaudeHookTargets {
     if (!state || !mux || mux.isDisposed()) {
       status = unavailableGuestStatus(hook)
     } else {
-      const { accessWslClaudeHookFiles } = await import('./wsl-claude-hook-files')
+      const configPath = `${hook.home}/${WSL_CLAUDE_HOOK_FILES[hook.agent][0]}/settings.json`
       try {
         // A decline already fenced later installs. Wait for a writer admitted before that decline.
         if (remove) {
@@ -97,18 +110,22 @@ export class WslClaudeHookTargets {
         if (state.mux !== mux || mux.isDisposed()) {
           status = unavailableGuestStatus(hook)
         } else {
-          const { pathsWithHooks } = await accessWslClaudeHookFiles({
-            mux,
-            home: hook.home,
+          const result = await mux.request(WSL_HOOK_FS_METHODS.claudeHooks, {
             distro: hook.distro,
-            service,
-            includeProfiles: hook.agent === 'claude',
+            agent: hook.agent,
             remove
           })
+          if (!isHookFilesResult(result)) {
+            throw new Error('Invalid WSL hook settings response')
+          }
+          if (!result.ok) {
+            throw new Error(result.message)
+          }
+          const { pathsWithHooks } = result
           const present = pathsWithHooks.length > 0
           status = {
             agent: hook.agent,
-            configPath: pathsWithHooks[0] ?? service.remote.paths(hook.home).configPath,
+            configPath: pathsWithHooks[0] ?? configPath,
             additionalConfigPaths: pathsWithHooks.slice(1),
             state: present ? 'installed' : 'not_installed',
             managedHooksPresent: present,
@@ -121,7 +138,7 @@ export class WslClaudeHookTargets {
             ? unavailableGuestStatus(hook)
             : {
                 agent: hook.agent,
-                configPath: service.remote.paths(hook.home).configPath,
+                configPath: configPath,
                 state: 'error',
                 managedHooksPresent: false,
                 detail: error instanceof Error ? error.message : String(error)

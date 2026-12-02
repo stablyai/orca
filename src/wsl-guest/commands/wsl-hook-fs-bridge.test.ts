@@ -1,13 +1,5 @@
 // POSIX guest paths cannot resolve Windows temp roots; run this Linux-only bridge suite off Windows.
-import {
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  unlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { posix } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -87,29 +79,6 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
       dst: posix.join(home, 'stolen.txt')
     })
     expect(inbound).toMatchObject({ ok: false, errno: 'EACCES' })
-  })
-
-  it('preserves both files when a settings link retargets before the guarded rename', async () => {
-    const settings = posix.join(home, 'settings.json')
-    const first = posix.join(home, 'first.json')
-    const second = posix.join(home, 'second.json')
-    const staged = posix.join(home, 'staged.json')
-    writeFileSync(first, '{"hooks":{}}')
-    writeFileSync(second, '{"hooks":{}}')
-    writeFileSync(staged, '{}')
-    symlinkSync(first, settings)
-    const resolved = await call(WSL_HOOK_FS_METHODS.resolve, { path: settings })
-    expect(resolved).toEqual({ ok: true, path: first })
-    unlinkSync(settings)
-    symlinkSync(second, settings)
-    const result = await call(WSL_HOOK_FS_METHODS.rename, {
-      src: staged,
-      dst: first,
-      expected: { path: settings, target: first, contents: '{"hooks":{}}' }
-    })
-    expect(result).toMatchObject({ ok: false, errno: 'EAGAIN' })
-    expect(readFileSync(first, 'utf8')).toBe('{"hooks":{}}')
-    expect(readFileSync(second, 'utf8')).toBe('{"hooks":{}}')
   })
 
   it('refuses mkdir outside home and creates a dir inside home', async () => {

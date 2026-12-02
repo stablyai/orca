@@ -1,6 +1,8 @@
 // Install hook files through guest stdio RPCs instead of spawning wsl.exe per file.
 import { promises as fs } from 'node:fs'
 import { posix } from 'node:path'
+import { isWslClaudeHookAgent } from '../../shared/agent-hook-listener/configuration/wsl-claude-hook-config'
+import { accessWslClaudeHookFiles } from './wsl-claude-hook-files'
 
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import {
@@ -44,14 +46,6 @@ export function registerWslHookFsHandlers(
     }
     return scoped(rawPath)
   }
-  const resolveScoped = async (rawPath: unknown): Promise<string> => {
-    const [realHome, realFile] = await Promise.all([
-      fs.realpath(homeRoot),
-      fs.realpath(scoped(rawPath))
-    ])
-    return scoped(posix.join(homeRoot, posix.relative(realHome, realFile)))
-  }
-
   dispatcher.onRequest(
     WSL_HOOK_FS_METHODS.home,
     async (): Promise<WslFsResult<{ home: string }>> => {
@@ -71,16 +65,29 @@ export function registerWslHookFsHandlers(
     }
   )
 
-  dispatcher.onRequest(
-    WSL_HOOK_FS_METHODS.resolve,
-    async (params): Promise<WslFsResult<{ path: string }>> => {
-      try {
-        return { ok: true, path: await resolveScoped(params.path) }
-      } catch (err) {
-        return failure(err)
+  dispatcher.onRequest(WSL_HOOK_FS_METHODS.claudeHooks, async (params, context) => {
+    try {
+      const { agent, distro, remove } = params
+      if (
+        !isWslClaudeHookAgent(agent) ||
+        typeof distro !== 'string' ||
+        !distro.trim() ||
+        typeof remove !== 'boolean'
+      ) {
+        return { ok: false, errno: 'EINVAL', message: 'Invalid WSL hook settings request' }
       }
+      const pathsWithHooks = await accessWslClaudeHookFiles(
+        homeRoot,
+        distro,
+        agent,
+        remove,
+        context
+      )
+      return { ok: true, pathsWithHooks }
+    } catch (err) {
+      return failure(err)
     }
-  )
+  })
 
   dispatcher.onRequest(WSL_HOOK_FS_METHODS.writeFile, async (params): Promise<WslFsResult> => {
     try {
@@ -109,26 +116,9 @@ export function registerWslHookFsHandlers(
 
   dispatcher.onRequest(WSL_HOOK_FS_METHODS.rename, async (params): Promise<WslFsResult> => {
     try {
-      const target = scoped(params.dst)
-      const expected = params.expected
-      if (expected !== undefined) {
-        if (
-          typeof expected !== 'object' ||
-          expected === null ||
-          !('path' in expected) ||
-          !('target' in expected) ||
-          !('contents' in expected) ||
-          expected.target !== target ||
-          (await resolveScoped(expected.path)) !== target ||
-          (await fs.readFile(target, 'utf8')) !== expected.contents ||
-          (await resolveScoped(expected.path)) !== target
-        ) {
-          return { ok: false, errno: 'EAGAIN', message: 'Hook settings changed. Retry removal.' }
-        }
-      }
       // Why: POSIX rename overwrites atomically — exactly the OpenSSH
       // overwrite-rename semantics the installers prefer.
-      await fs.rename(scoped(params.src), target)
+      await fs.rename(scoped(params.src), scoped(params.dst))
       return { ok: true }
     } catch (err) {
       return failure(err)

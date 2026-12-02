@@ -2,6 +2,7 @@ import { codebuddyHookService } from '../../codebuddy/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
 import type { SFTPWrapper } from 'ssh2'
+import { isWslClaudeHookAgent } from '../../../shared/agent-hook-listener/configuration/wsl-claude-hook-config'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -41,15 +42,6 @@ export type RemoteManagedHookInstallOptions = {
   onClaudeCompatibleInstallAttempt?: (agent: AgentHookTarget) => void
   /** Only positively detected, enabled agents may mutate configs; omitted/empty installs nothing. */
   agents?: readonly AgentHookTarget[]
-}
-
-export const REMOTE_CLAUDE_COMPATIBLE_HOOK_SERVICES = {
-  claude: claudeHookService,
-  openclaude: openClaudeHookService,
-  qoder: qoderHookService,
-  'qoder-cn': qoderCnHookService,
-  'qwen-code': qwenCodeHookService,
-  codebuddy: codebuddyHookService
 }
 
 type RemoteManagedHookInstaller = readonly [
@@ -128,7 +120,7 @@ export async function installRemoteManagedAgentHooks(
     // Stop further config mutations when the owning relay request disappears.
     options?.signal?.throwIfAborted()
     try {
-      if (Object.hasOwn(REMOTE_CLAUDE_COMPATIBLE_HOOK_SERVICES, agent)) {
+      if (isWslClaudeHookAgent(agent)) {
         options?.onClaudeCompatibleInstallAttempt?.(agent)
       }
       const result = await install(sftp, remoteHome, options)

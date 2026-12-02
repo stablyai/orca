@@ -19,7 +19,7 @@ export const WSL_HOOK_RELAY_NO_NODE_EXIT_CODE = 43
 export const WSL_HOOK_FS_METHODS = {
   home: 'wslfs.home',
   readFile: 'wslfs.readFile',
-  resolve: 'wslfs.resolve',
+  claudeHooks: 'wslfs.claudeHooks',
   writeFile: 'wslfs.writeFile',
   stat: 'wslfs.stat',
   rename: 'wslfs.rename',

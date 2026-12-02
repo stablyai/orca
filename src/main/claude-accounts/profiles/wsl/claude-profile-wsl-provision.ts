@@ -2,7 +2,8 @@ import {
   provisionClaudeAccountProfile,
   type ClaudeProfileSetupReport
 } from '../setup/claude-profile-setup'
-import { wslClaudeProfile } from './claude-profile-wsl-paths'
+import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
+import { wslClaudeProfile, wslClaudeSettingsLockPath } from './claude-profile-wsl-paths'
 
 /**
  * Sets up or refreshes a WSL account's folder from the guest user's own Claude state, run as Linux
@@ -15,5 +16,7 @@ export function provisionWslClaudeAccountProfile(
   accountId: string
 ): Promise<ClaudeProfileSetupReport> {
   const { dataRoot, profile } = wslClaudeProfile(userHome, distro, accountId)
-  return provisionClaudeAccountProfile({ dataRoot, profile, userHome, installHooks: null })
+  return withFileTransactionLock(wslClaudeSettingsLockPath(userHome), () =>
+    provisionClaudeAccountProfile({ dataRoot, profile, userHome, installHooks: null })
+  )
 }

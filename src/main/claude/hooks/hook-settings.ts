@@ -7,6 +7,7 @@ import {
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
   createManagedCommandMatcher,
+  type ManagedCommandPredicate,
   removeManagedCommands,
   withPreviousManagedAsync
 } from '../../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -68,11 +69,7 @@ export function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): st
 export function getStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
   return process.platform === 'win32'
     ? `${getStatusLineScriptBaseName(settings)}.cmd`
-    : getPosixStatusLineScriptFileName(settings)
-}
-
-export function getPosixStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
-  return `${getStatusLineScriptBaseName(settings)}.sh`
+    : `${getStatusLineScriptBaseName(settings)}.sh`
 }
 
 export function getStatusLineScriptPath(settings = CLAUDE_HOOK_SETTINGS): string {
@@ -294,9 +291,9 @@ export function applyManagedStatusLine(
 
 export function removeManagedStatusLine(
   config: HooksConfig,
-  scriptFileName = getStatusLineScriptFileName()
+  scriptFileName = getStatusLineScriptFileName(),
+  isManagedCommand = createManagedCommandMatcher(scriptFileName)
 ): { config: HooksConfig; changed: boolean } {
-  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   const current = config.statusLine
   const currentCommand =
     isPlainObject(current) && typeof current.command === 'string' ? current.command : null
@@ -310,13 +307,13 @@ export function removeManagedStatusLine(
 
 export function removeManagedHooks(
   config: HooksConfig,
-  scriptFileName = getManagedScriptFileName()
+  scriptFileName = getManagedScriptFileName(),
+  isManagedCommand: ManagedCommandPredicate = createManagedCommandMatcher(scriptFileName)
 ): {
   config: HooksConfig
   changed: boolean
 } {
   const nextHooks = { ...config.hooks }
-  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   let changed = false
 
   for (const [eventName, definitions] of Object.entries(nextHooks)) {

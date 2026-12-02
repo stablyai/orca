@@ -5,6 +5,10 @@ function wslClaudeDataRoot(guestHome: string): string {
   return posix.join(guestHome, '.local/share/orca')
 }
 
+export function wslClaudeSettingsLockPath(guestHome: string): string {
+  return posix.join(wslClaudeDataRoot(guestHome), 'locks', 'claude-profile-settings')
+}
+
 export function wslClaudeProfilesDir(guestHome: string): string {
   return posix.join(wslClaudeDataRoot(guestHome), 'claude-profiles')
 }
