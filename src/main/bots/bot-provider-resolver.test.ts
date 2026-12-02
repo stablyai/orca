@@ -1,0 +1,351 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  _resetSecretStoreForTests,
+  setSecretStore,
+  type SecretStore
+} from '../../shared/secure-storage/secret-store'
+import type { Bot } from '../../shared/bot-types'
+import { BotProviderError } from '../../shared/bots/bot-provider-errors'
+import { BotProviderCredentialStore } from './bot-provider-credentials'
+import { BotProviderStore } from './bot-provider-store'
+import { resolveBotExecutionContext } from './bot-provider-resolver'
+import { applyBotProviderLaunchEnv } from './bot-provider-launch-env'
+
+function createMockSecretStore(): SecretStore {
+  return {
+    isEncryptionAvailable: () => true,
+    encryptString: (plainText: string) =>
+      Buffer.from(`ENC_MOCK:${Buffer.from(plainText, 'utf8').toString('base64')}`, 'utf8'),
+    decryptString: (cipher: Buffer) =>
+      Buffer.from(cipher.toString('utf8').slice('ENC_MOCK:'.length), 'base64').toString('utf8'),
+    describeProtectionGap: () => null,
+    describeSealing: () => ({ kind: 'os-keychain' })
+  }
+}
+
+function makeBot(overrides: Partial<Bot> = {}): Bot {
+  return {
+    id: overrides.id ?? 'bot-1',
+    name: overrides.name ?? 'Alpha Bot',
+    hostId: 'local',
+    folder: overrides.folder ?? 'alpha-bot',
+    folderWorkspaceId: overrides.folderWorkspaceId ?? 'fw-alpha',
+    agent: overrides.agent ?? 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 1700000000000,
+    updatedAt: 1700000000000,
+    ...overrides
+  }
+}
+
+describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07, A08, A11)', () => {
+  let tempRoot: string
+  let isolatedRoot: string
+  let credentialStore: BotProviderCredentialStore
+  let providerStore: BotProviderStore
+
+  beforeEach(() => {
+    tempRoot = mkdtempSync(join(tmpdir(), 'orca-bot-provider-store-'))
+    isolatedRoot = join(tempRoot, 'isolated-claude-homes')
+    setSecretStore(createMockSecretStore())
+    credentialStore = new BotProviderCredentialStore(tempRoot)
+    providerStore = new BotProviderStore(tempRoot, credentialStore)
+  })
+
+  afterEach(() => {
+    _resetSecretStoreForTests()
+    rmSync(tempRoot, { recursive: true, force: true })
+  })
+
+  it('keeps legacy and host_default bots on host default auth without provider override (A01)', () => {
+    const legacyBot = makeBot({ id: 'bot-legacy', execution: undefined })
+    const resolved = resolveBotExecutionContext({
+      bot: legacyBot,
+      runId: 'run-legacy-1',
+      executionHostId: 'local',
+      providerStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+    expect(resolved.context.authMode).toBe('host_default')
+    expect(resolved.context.resolvedProviderId).toBeNull()
+    expect(resolved.launchPlan).toBeNull()
+  })
+
+  it('isolates concurrent multi-Bot A/B providers, strips conflicting host OAuth vars, and leaves process.env untouched (A04, A07)', () => {
+    const provA = providerStore.create({
+      displayName: 'Org A API',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.anthropic.com',
+      defaultModel: 'claude-sonnet-4-5'
+    })
+    const provB = providerStore.create({
+      displayName: 'Org B Proxy',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      baseUrl: 'http://127.0.0.1:4312',
+      defaultModel: 'claude-haiku-4-5'
+    })
+
+    const keyA = 'sk-ant-mock-bot-a-key-11111'
+    const keyB = 'sk-ant-mock-bot-b-key-22222'
+    credentialStore.save({
+      providerId: provA.id,
+      credentialRef: provA.credentialRef,
+      executionHostId: 'local',
+      apiKey: keyA
+    })
+    credentialStore.save({
+      providerId: provB.id,
+      credentialRef: provB.credentialRef,
+      executionHostId: 'local',
+      apiKey: keyB
+    })
+
+    const botA = makeBot({
+      id: 'bot-a',
+      execution: { authMode: 'provider', providerId: provA.id, modelOverride: 'claude-opus-4-1' }
+    })
+    const botB = makeBot({
+      id: 'bot-b',
+      execution: { authMode: 'provider', providerId: provB.id }
+    })
+
+    const processEnvBefore = { ...process.env }
+
+    const resolvedA = resolveBotExecutionContext({
+      bot: botA,
+      runId: 'run-a',
+      executionHostId: 'local',
+      providerStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+    const resolvedB = resolveBotExecutionContext({
+      bot: botB,
+      runId: 'run-b',
+      executionHostId: 'local',
+      providerStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+
+    expect(Object.isFrozen(resolvedA.context)).toBe(true)
+    expect(Object.isFrozen(resolvedB.context)).toBe(true)
+    expect(resolvedA.context.effectiveModel).toBe('claude-opus-4-1')
+    expect(resolvedB.context.effectiveModel).toBe('claude-haiku-4-5')
+
+    const contaminatedHostEnv: Record<string, string> = {
+      PATH: '/usr/bin:/bin',
+      HOME: '/Users/example',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-subscription-token',
+      ANTHROPIC_AUTH_TOKEN: 'host-auth-token',
+      ANTHROPIC_API_KEY: 'host-unrelated-api-key',
+      ANTHROPIC_BASE_URL: 'https://host-proxy.invalid',
+      ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer host-leak',
+      AWS_BEARER_TOKEN_BEDROCK: 'bedrock-leak',
+      CLAUDE_CONFIG_DIR: '/Users/example/.claude',
+      ORCA_CLAUDE_PROFILE_POINTER: '/tmp/orca-pointer'
+    }
+
+    const envA = applyBotProviderLaunchEnv(contaminatedHostEnv, resolvedA.launchPlan!, {
+      platform: 'darwin'
+    })
+    const envB = applyBotProviderLaunchEnv(contaminatedHostEnv, resolvedB.launchPlan!, {
+      platform: 'darwin'
+    })
+
+    // Conflicting auth variables stripped, only this bot's credentials injected
+    expect(envA.ANTHROPIC_API_KEY).toBe(keyA)
+    expect(envA.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+    expect(envA.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
+    expect(envA.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
+    expect(envA.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
+    expect(envA.AWS_BEARER_TOKEN_BEDROCK).toBeUndefined()
+    expect(envA.ORCA_CLAUDE_PROFILE_POINTER).toBeUndefined()
+    expect(envA.CLAUDE_CONFIG_DIR).not.toBe('/Users/example/.claude')
+    expect(existsSync(envA.CLAUDE_CONFIG_DIR)).toBe(true)
+
+    expect(envB.ANTHROPIC_API_KEY).toBe(keyB)
+    expect(envB.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:4312')
+    expect(envB.CLAUDE_CONFIG_DIR).not.toBe(envA.CLAUDE_CONFIG_DIR)
+
+    // Caller env and global process.env untouched (A07)
+    expect(contaminatedHostEnv.CLAUDE_CODE_OAUTH_TOKEN).toBe('oauth-subscription-token')
+    expect(contaminatedHostEnv.ANTHROPIC_API_KEY).toBe('host-unrelated-api-key')
+    expect(process.env).toEqual(processEnvBefore)
+
+    // Non-sensitive store file never contains secrets (A09)
+    const providerFileText = readFileSync(join(tempRoot, 'bot-providers.json'), 'utf8')
+    expect(providerFileText).not.toContain(keyA)
+    expect(providerFileText).not.toContain(keyB)
+  })
+
+  it('strips conflicting auth env vars case-insensitively on Windows', () => {
+    const prov = providerStore.create({
+      displayName: 'Win Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages'
+    })
+    credentialStore.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      executionHostId: 'local',
+      apiKey: 'sk-ant-mock-win-key'
+    })
+    const resolved = resolveBotExecutionContext({
+      bot: makeBot({ execution: { authMode: 'provider', providerId: prov.id } }),
+      runId: 'run-win',
+      executionHostId: 'local',
+      providerStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+    const winEnv = applyBotProviderLaunchEnv(
+      {
+        Path: 'C:\\Windows\\System32',
+        anthropic_api_key: 'stale-lower-key',
+        Claude_Code_Oauth_Token: 'stale-mixed-oauth',
+        anthropic_base_url: 'https://stale.example.com'
+      },
+      resolved.launchPlan!,
+      { platform: 'win32' }
+    )
+    expect(winEnv.anthropic_api_key).toBeUndefined()
+    expect(winEnv.Claude_Code_Oauth_Token).toBeUndefined()
+    expect(winEnv.anthropic_base_url).toBeUndefined()
+    expect(winEnv.ANTHROPIC_API_KEY).toBe('sk-ant-mock-win-key')
+  })
+
+  it('fails closed in provider mode when config or credential is missing (never falls back to host subscription) (A08, A09)', () => {
+    const missingIdBot = makeBot({ execution: { authMode: 'provider' } })
+    expect(() =>
+      resolveBotExecutionContext({
+        bot: missingIdBot,
+        runId: 'run-fail-1',
+        executionHostId: 'local',
+        providerStore,
+        credentialStore,
+        isolatedConfigRoot: isolatedRoot
+      })
+    ).toThrowError(BotProviderError)
+
+    const prov = providerStore.create({
+      displayName: 'Unbound Key Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages'
+    })
+    const missingKeyBot = makeBot({
+      execution: { authMode: 'provider', providerId: prov.id }
+    })
+
+    try {
+      resolveBotExecutionContext({
+        bot: missingKeyBot,
+        runId: 'run-fail-2',
+        executionHostId: 'local',
+        providerStore,
+        credentialStore,
+        isolatedConfigRoot: isolatedRoot
+      })
+      expect.unreachable('should have thrown missing_credential')
+    } catch (error) {
+      expect(error).toBeInstanceOf(BotProviderError)
+      if (error instanceof BotProviderError) {
+        expect(error.code).toBe('missing_credential')
+      }
+    }
+
+    // Remote host missing credential mapping fails with remote_credential_missing even if local has a key (A08)
+    credentialStore.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      executionHostId: 'local',
+      apiKey: 'sk-ant-mock-local-only'
+    })
+    try {
+      resolveBotExecutionContext({
+        bot: missingKeyBot,
+        runId: 'run-remote-fail',
+        executionHostId: 'ssh:gpu-host-1',
+        providerStore,
+        credentialStore,
+        isolatedConfigRoot: isolatedRoot
+      })
+      expect.unreachable('should have thrown remote_credential_missing')
+    } catch (error) {
+      expect(error).toBeInstanceOf(BotProviderError)
+      if (error instanceof BotProviderError) {
+        expect(error.code).toBe('remote_credential_missing')
+        expect(error.executionHostId).toBe('ssh:gpu-host-1')
+      }
+    }
+
+    // Offline host fails explicitly with host_offline (A08)
+    try {
+      resolveBotExecutionContext({
+        bot: missingKeyBot,
+        runId: 'run-offline-fail',
+        executionHostId: 'ssh:gpu-host-1',
+        hostOnline: false,
+        providerStore,
+        credentialStore,
+        isolatedConfigRoot: isolatedRoot
+      })
+      expect.unreachable('should have thrown host_offline')
+    } catch (error) {
+      expect(error).toBeInstanceOf(BotProviderError)
+      if (error instanceof BotProviderError) {
+        expect(error.code).toBe('host_offline')
+      }
+    }
+  })
+
+  it('refuses deleting a provider still referenced by bots and invalidates verification on baseUrl change (A06, A11)', () => {
+    const prov = providerStore.create({
+      displayName: 'Shared Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.anthropic.com'
+    })
+    const verified = providerStore.markVerified(prov.id, 'https://api.anthropic.com')
+    expect(verified.verifiedBaseUrl).toBe('https://api.anthropic.com')
+
+    // Changing baseUrl bumps configVersion and invalidates verifiedBaseUrl
+    const updated = providerStore.update(prov.id, { baseUrl: 'https://proxy.example.com' })
+    expect(updated.configVersion).toBe(verified.configVersion + 1)
+    expect(updated.verifiedBaseUrl).toBeUndefined()
+
+    const botUsingIt = makeBot({
+      id: 'bot-bound-1',
+      execution: { authMode: 'provider', providerId: prov.id }
+    })
+
+    // Deleting while referenced throws provider_in_use with bot IDs
+    try {
+      providerStore.delete(prov.id, { bots: [botUsingIt] })
+      expect.unreachable('should have thrown provider_in_use')
+    } catch (error) {
+      expect(error).toBeInstanceOf(BotProviderError)
+      if (error instanceof BotProviderError) {
+        expect(error.code).toBe('provider_in_use')
+        expect(error.referencedByBotIds).toEqual(['bot-bound-1'])
+      }
+    }
+
+    // Once no bot references it, delete succeeds
+    providerStore.delete(prov.id, { bots: [] })
+    expect(providerStore.get(prov.id)).toBeNull()
+  })
+})

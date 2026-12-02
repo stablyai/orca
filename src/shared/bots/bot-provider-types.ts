@@ -1,0 +1,171 @@
+import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import type { BotAgent } from './bot-record-schemas'
+
+export const BOT_PROVIDER_ADAPTERS = ['claude'] as const
+export type BotProviderAdapter = (typeof BOT_PROVIDER_ADAPTERS)[number]
+
+export const BOT_PROVIDER_PROTOCOLS = ['anthropic-messages'] as const
+export type BotProviderProtocol = (typeof BOT_PROVIDER_PROTOCOLS)[number]
+
+export const BOT_AUTH_MODES = ['host_default', 'provider'] as const
+export type BotAuthMode = (typeof BOT_AUTH_MODES)[number]
+
+export const ANTHROPIC_DEFAULT_BASE_URL = 'https://api.anthropic.com'
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+
+export type ProviderBaseUrlValidation =
+  | { ok: true; normalizedUrl: string }
+  | { ok: false; reason: string }
+
+/** Remote endpoints require HTTPS; HTTP is restricted to explicit loopback addresses. */
+export function validateProviderBaseUrl(rawUrl: string): ProviderBaseUrlValidation {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) {
+    return { ok: false, reason: 'Base URL cannot be empty.' }
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    return { ok: false, reason: 'Base URL must be a valid URL.' }
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return { ok: false, reason: 'Base URL must use https:// (or http:// for localhost).' }
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, reason: 'Base URL must not embed credentials.' }
+  }
+  if (parsed.search || parsed.hash) {
+    return { ok: false, reason: 'Base URL must not include query parameters or fragments.' }
+  }
+  const hostname = parsed.hostname.toLowerCase()
+  if (parsed.protocol === 'http:' && !LOOPBACK_HOSTS.has(hostname)) {
+    return {
+      ok: false,
+      reason: 'Remote provider endpoints must use HTTPS; HTTP is only allowed for localhost.'
+    }
+  }
+  const normalizedPath = parsed.pathname.replace(/\/+$/, '')
+  return { ok: true, normalizedUrl: `${parsed.origin}${normalizedPath}` }
+}
+
+const ProviderBaseUrlSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .max(2048)
+    .refine((value) => validateProviderBaseUrl(value).ok, 'Invalid provider Base URL')
+    .transform((value) => {
+      const result = validateProviderBaseUrl(value)
+      return result.ok ? result.normalizedUrl : value
+    })
+)
+
+const ProviderModelSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(256)
+    .refine((value) => !/[\r\n\0]/.test(value), 'Model name cannot contain control characters')
+)
+
+export const ProviderConfigSchema = lazyZodSchema(() =>
+  z
+    .object({
+      id: z.string().min(1).max(128),
+      displayName: z
+        .string()
+        .trim()
+        .min(1)
+        .max(120)
+        .refine(
+          (value) => !/\p{Cc}/u.test(value),
+          'Display name cannot contain control characters'
+        ),
+      adapter: z.enum(BOT_PROVIDER_ADAPTERS),
+      protocol: z.enum(BOT_PROVIDER_PROTOCOLS),
+      baseUrl: ProviderBaseUrlSchema.optional(),
+      defaultModel: ProviderModelSchema.optional(),
+      credentialRef: z.string().min(1).max(128),
+      configVersion: z.number().int().positive().default(1),
+      verifiedBaseUrl: z.string().optional(),
+      createdAt: z.number().int().nonnegative(),
+      updatedAt: z.number().int().nonnegative()
+    })
+    .strict()
+)
+export type ProviderConfig = z.infer<typeof ProviderConfigSchema>
+
+export type CredentialProtectionState = 'os-keychain' | 'host-key' | 'none' | 'missing'
+
+/** Safe metadata returned to renderer/RPC clients; never includes secret values. */
+export type ProviderConfigPublicView = ProviderConfig & {
+  hasCredential: boolean
+  credentialProtection: CredentialProtectionState
+  needsReverification: boolean
+}
+
+export const BotExecutionConfigSchema = lazyZodSchema(() =>
+  z
+    .object({
+      authMode: z.enum(BOT_AUTH_MODES),
+      providerId: z.string().min(1).max(128).optional(),
+      modelOverride: ProviderModelSchema.optional()
+    })
+    .strict()
+)
+export type BotExecutionConfig = z.infer<typeof BotExecutionConfigSchema>
+
+/** Immutable per-run snapshot of resolved Bot execution provenance. */
+export type BotExecutionContext = Readonly<{
+  botId: string
+  runId: string
+  executionHostId: string
+  authMode: BotAuthMode
+  resolvedProviderId: string | null
+  adapter: BotProviderAdapter | null
+  protocol: BotProviderProtocol | null
+  baseUrl: string | null
+  effectiveModel: string | null
+  configVersion: number | null
+  credentialRef: string | null
+  inheritedFromBotId?: string
+}>
+
+export function normalizeBotExecutionConfig(
+  execution: BotExecutionConfig | undefined | null
+): BotExecutionConfig {
+  if (!execution || execution.authMode !== 'provider') {
+    return { authMode: 'host_default' }
+  }
+  return {
+    authMode: 'provider',
+    ...(execution.providerId ? { providerId: execution.providerId } : {}),
+    ...(execution.modelOverride ? { modelOverride: execution.modelOverride } : {})
+  }
+}
+
+const ADAPTER_PROTOCOLS: Record<BotProviderAdapter, readonly BotProviderProtocol[]> = {
+  claude: ['anthropic-messages']
+}
+
+export function isAdapterProtocolCompatible(
+  adapter: BotProviderAdapter,
+  protocol: BotProviderProtocol
+): boolean {
+  return ADAPTER_PROTOCOLS[adapter].includes(protocol)
+}
+
+export function isBotAgentCompatibleWithProvider(
+  agent: BotAgent,
+  adapter: BotProviderAdapter
+): boolean {
+  return agent === adapter
+}
+
+export function providerEffectiveBaseUrl(provider: Pick<ProviderConfig, 'baseUrl'>): string {
+  return provider.baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL
+}
