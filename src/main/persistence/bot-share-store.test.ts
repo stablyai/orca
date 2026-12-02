@@ -148,6 +148,20 @@ describe("agents' shares", () => {
     expect(createStore().getBots()[0]).toMatchObject({ name: 'Renamed', shares: [INVITE] })
   })
 
+  it("keep a share store of a shape this build can't read as it was when an agent is deleted", async () => {
+    const newerStore = ['a newer build keeps shares another way']
+    profileWith({
+      bots: [makeTestBot(), makeTestBot({ id: 'bot-2', name: 'Other', folder: 'other' })],
+      botShares: newerStore
+    })
+    const store = createStore()
+    expect(store.removeBot({ id: 'bot-1', hostId: 'local' })).toBe(true)
+    await store.flushAsync()
+    await closeTestStores()
+
+    expect(readPersistedState().botShares).toEqual(newerStore)
+  })
+
   it('move every record share without an id, beside the store’s own', () => {
     const storeNoId = { kind: 'team', teamId: 't-1' }
     const recordNoId = { kind: 'team', teamId: 't-2' }

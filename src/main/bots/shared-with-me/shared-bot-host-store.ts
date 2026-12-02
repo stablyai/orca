@@ -263,7 +263,8 @@ export class SharedBotHostStore {
   /** Whether the file keeps an entry for `shareId` this build can't read: another build's, with its
    *  keys. This build neither offers, accepts nor keeps a second entry for it. */
   hasUnread(shareId: string): boolean {
-    return this.kept.shares.some((raw) => shareIdOf(raw) === shareId)
+    // A whole file this build can't read may hold any share.
+    return this.unreadable || this.kept.shares.some((raw) => shareIdOf(raw) === shareId)
   }
 
   /** Share ids of the entries this build can't read. */
@@ -318,7 +319,7 @@ export class SharedBotHostStore {
 
   /** Keeps that this account declined the share at `at`, so it is never offered again. */
   decline(shareId: string, at: number): void {
-    if (!this.declinedAt.has(shareId)) {
+    if (!this.hasUnread(shareId) && !this.declinedAt.has(shareId)) {
       this.declinedAt.set(shareId, { shareId, declinedAt: at })
       this.write(this.entries)
     }
@@ -341,11 +342,12 @@ export class SharedBotHostStore {
   }
 
   private write(entries: SharedBotHostEntry[]): void {
-    this.entries = entries
+    // Memory follows only what the file keeps: an unsaved entry would pair with keys nothing keeps.
     if (this.unreadable) {
       console.warn('[shared-agents] not saving shared agents over a file this Orca cannot read')
       return
     }
+    this.entries = entries
     const declined = [...this.declinedAt.values(), ...this.kept.declined]
     const contents = JSON.stringify(
       { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined },
