@@ -74,7 +74,17 @@ case "\${!#}" in
 esac
 exec "$REAL_TAIL" "$@"
 `
-const REAL_TAIL = spawnSync('bash', ['-c', 'command -v tail'], { encoding: 'utf8' }).stdout.trim()
+// Looked up only when a POSIX run injects a copy failure; module collection must never spawn.
+function resolveRealTail() {
+  const lookup = spawnSync('bash', ['-c', 'command -v tail'], { encoding: 'utf8' })
+  const path = lookup.stdout?.trim()
+  if (lookup.error != null || lookup.status !== 0 || !path) {
+    throw new Error(
+      `cannot resolve tail for fault injection: ${lookup.error?.message ?? (lookup.stderr?.trim() || `exit ${lookup.status}`)}`
+    )
+  }
+  return path
+}
 
 const ghFailed = (http, stderr = 'gh: request failed\n') => ({ http, stderr })
 
@@ -137,6 +147,7 @@ function runBootstrap(failures = {}, { failTailFor } = {}) {
   }
   writeFileSync(join(binDir, 'gh'), STUB_GH)
   chmodSync(join(binDir, 'gh'), 0o755)
+  const realTail = failTailFor == null ? undefined : resolveRealTail()
   if (failTailFor != null) {
     writeFileSync(join(binDir, 'tail'), FAILING_TAIL)
     chmodSync(join(binDir, 'tail'), 0o755)
@@ -169,12 +180,76 @@ function runBootstrap(failures = {}, { failTailFor } = {}) {
         NODE_OPTIONS: `--import ${pathToFileURL(join(dir, 'stub-fetch.mjs')).href}`,
         STUB_GH_DIR: stubDir,
         STUB_TAIL_FAIL_FOR: failTailFor ?? '',
-        REAL_TAIL
+        ...(realTail == null ? {} : { REAL_TAIL: realTail })
       }
     }
   )
   return { ...result, runnerTemp, summary: readFileSync(join(dir, 'summary.md'), 'utf8') }
 }
+
+// Imports this module in a child faked as win32 with no bash on PATH, vitest stubbed to record collection,
+// and every child_process entry point trapped: collection must skip the suite without spawning anything.
+const COLLECTION_PRELOAD = `
+import { createRequire, registerHooks, syncBuiltinESMExports } from 'node:module'
+const require = createRequire(import.meta.url)
+const childProcess = require('node:child_process')
+globalThis.__spawns = []
+for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
+  childProcess[name] = (...args) => {
+    globalThis.__spawns.push(name + ' ' + String(args[0]))
+    throw new Error(name + ' called during collection')
+  }
+}
+syncBuiltinESMExports()
+Object.defineProperty(process, 'platform', { value: 'win32' })
+const vitestStub = \`
+const suites = (globalThis.__suites = [])
+const record = (name, skipped, factory) => {
+  suites.push({ name, skipped })
+  factory?.()
+}
+const it = () => {}
+it.each = () => () => {}
+const describe = (name, factory) => record(name, false, factory)
+describe.skipIf = (condition) => (name, factory) => record(name, Boolean(condition), factory)
+export { describe, it }
+export const afterEach = () => {}
+export const expect = () => {}
+\`
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === 'vitest') {
+      return { url: 'data:text/javascript,' + encodeURIComponent(vitestStub), shortCircuit: true }
+    }
+    return nextResolve(specifier, context)
+  }
+})
+`
+
+it('collects on win32 without bash by skipping the suite and spawning nothing', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pr-test-loc-collection-')))
+  tempDirs.push(dir)
+  const emptyPath = join(dir, 'no-bash')
+  mkdirSync(emptyPath)
+  writeFileSync(join(dir, 'preload.mjs'), COLLECTION_PRELOAD)
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      pathToFileURL(join(dir, 'preload.mjs')).href,
+      '--input-type=module',
+      '-e',
+      'await import(process.argv[1]); console.log(JSON.stringify({ spawns: globalThis.__spawns, suites: globalThis.__suites }))',
+      import.meta.url
+    ],
+    { encoding: 'utf8', env: { PATH: emptyPath } }
+  )
+  expect(result.stderr).toBe('')
+  expect(result.status).toBe(0)
+  const collected = JSON.parse(result.stdout)
+  expect(collected.spawns).toEqual([])
+  expect(collected.suites).toContainEqual({ name: 'pr-test-loc workflow bootstrap', skipped: true })
+})
 
 describe.skipIf(process.platform === 'win32')('pr-test-loc workflow bootstrap', () => {
   it('decodes both trusted scripts byte-for-byte and runs the summary', () => {
