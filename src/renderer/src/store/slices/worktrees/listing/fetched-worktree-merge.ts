@@ -28,6 +28,7 @@ import {
   type WorktreeListingMergeOutcome
 } from './detected-worktree-refresh-admission'
 import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'
 import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isDisplayNamePersistencePending } from '../metadata/worktree-meta-persist'
@@ -279,10 +280,9 @@ export function mergeFetchedWorktrees(
       ...authorityPatch,
       ...(worktreesChanged
         ? {
-            worktreesByRepo: {
-              ...s.worktreesByRepo,
-              [args.repoId]: mergedWorktrees
-            },
+            worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [
+              [args.repoId, mergedWorktrees]
+            ]),
             // Why: an order save re-reads as a sortOrder-only change; re-sorting on it would schedule the next save (#27268).
             ...(worktreesDifferOnlyInSortOrder(s.worktreesByRepo[args.repoId], mergedWorktrees)
               ? { sortOrderEpoch: s.sortOrderEpoch + 1 }

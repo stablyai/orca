@@ -83,7 +83,7 @@ export function answerProviderRelayRequest(
     case 'relayAcks':
       return Promise.resolve(ackEach(relays, clientId, payload.acks))
     case 'relayClose':
-      return relays.close(relayId, payload.grace).then(() => ({}))
+      return relays.close(relayId, payload.grace).then((closed) => ({ closed }))
     case 'relayList':
       return Promise.resolve({
         ...relays.list(namedRelays(payload.relayIds), payload.chatKeys),

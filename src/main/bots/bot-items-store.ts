@@ -24,8 +24,8 @@ export class BotItemsStore extends BotItemsOwner {
     const db = new SyncDatabase(path)
     db.pragma('journal_mode = WAL')
     db.pragma('busy_timeout = 5000')
-    const writable = migrateBotItems(db)
-    if (writable) {
+    const access = migrateBotItems(db)
+    if (access === 'current') {
       ensureKeptWaitingAsks(db)
       db.exec(`CREATE INDEX IF NOT EXISTS idx_item_events_comment_request
         ON item_events(item_uid, json_extract(data, '$.requestId'))
@@ -38,7 +38,7 @@ export class BotItemsStore extends BotItemsOwner {
     if (path !== ':memory:') {
       hardenSqliteDatabaseFiles(path)
     }
-    return new BotItemsStore(db, !writable)
+    return new BotItemsStore(db, access === 'read-only')
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */

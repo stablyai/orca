@@ -12,6 +12,7 @@ import { useUsagePercentageDisplay } from '../../accounts/usage/usage-percentage
 import {
   getUsageBarState,
   getWindowResetLabel,
+  hasRenderableUsage,
   type ProviderKey
 } from '../../accounts/usage/usage-selectors'
 import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
@@ -70,6 +71,7 @@ export function MobileHomeUsageTab(props: {
   const connected = host != null && props.hostStates[host.id] === 'connected'
   const [refreshingHostId, setRefreshingHostId] = useState<string | null>(null)
   const refreshing = host != null && refreshingHostId === host.id
+  const snapshot = host ? (props.accountsByHost[host.id] ?? null) : null
 
   // Why: the host pushes the refreshed usage over accounts.subscribe too, so the reply goes unread.
   const refresh = useCallback(async () => {
@@ -78,13 +80,18 @@ export function MobileHomeUsageTab(props: {
     }
     setRefreshingHostId(host.id)
     try {
-      await client.sendRequest('accounts.list', { refreshUsage: true })
+      const displayedAccounts = snapshot
+        ? (['claude', 'codex'] as const).filter((provider) =>
+            hasRenderableUsage(snapshot, provider)
+          )
+        : []
+      await client.sendRequest('accounts.list', { refreshUsage: true, displayedAccounts })
     } catch {
       // A failed refresh leaves the streamed usage on screen.
     } finally {
       setRefreshingHostId((current) => (current === host.id ? null : current))
     }
-  }, [client, host, refreshing])
+  }, [client, host, refreshing, snapshot])
 
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.usage', 'Usage')
@@ -137,7 +144,7 @@ export function MobileHomeUsageTab(props: {
               active={props.active !== false}
               host={host}
               connected={connected}
-              snapshot={props.accountsByHost[host.id] ?? null}
+              snapshot={snapshot}
               first={!props.stats}
               onOpenAccounts={props.onOpenAccounts}
             />
