@@ -237,10 +237,10 @@ function runLocalPrecheck(
       settle(null, error.message)
     })
     child.on('close', (code) => {
-      settle(
-        timedOut || typeof code !== 'number' ? null : code,
-        timedOut ? `Precheck timed out after ${precheck.timeoutSeconds}s.` : null
-      )
+      // Once timed out, only the kill path settles: POSIX pipes can close before the group SIGKILL.
+      if (!timedOut) {
+        settle(typeof code === 'number' ? code : null, null)
+      }
     })
   })
 }

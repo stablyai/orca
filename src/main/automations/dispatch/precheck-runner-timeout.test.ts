@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { processGroupExists } from '@orca/process-host/process-tree-termination'
 import { killLocalPrecheckProcessTree, runAutomationPrecheck } from './precheck-runner'
@@ -54,17 +55,17 @@ it('settles a timed-out precheck whose exited root left descendants holding its 
   expect(JSON.stringify(result)).toContain('Precheck timed out after 10s.')
 }, 60_000)
 
-// The root exits at once; a member of its process group ignores SIGTERM and holds the pipes, so only
-// the SIGKILL escalation ends it.
-const SIGTERM_IGNORING_GROUP_MEMBER = `
+// A member of the root's process group ignores SIGTERM, so only the SIGKILL escalation ends it. It
+// either holds the pipes after the root exits, or leaves them to a root that SIGTERM ends.
+const sigtermIgnoringGroupMember = (holdsPipes: boolean): string => `
 const { spawn } = require('node:child_process')
 const member = spawn(
   process.execPath,
   ['-e', "process.on('SIGTERM', () => {}); setTimeout(() => {}, 60000)"],
-  { stdio: 'inherit' }
+  { stdio: '${holdsPipes ? 'inherit' : 'ignore'}' }
 )
 process.stdout.write('member:' + member.pid + '\\n')
-member.unref()
+${holdsPipes ? 'member.unref()' : 'setInterval(() => {}, 1000)'}
 `
 
 const isRunning = (pid: number): boolean => {
@@ -77,24 +78,29 @@ const isRunning = (pid: number): boolean => {
 }
 
 // Waits out the precheck's 5 s timeout and its 2 s SIGKILL escalation, after real shell and node launches.
-it.skipIf(process.platform === 'win32')(
-  'still SIGKILLs a group member that ignored SIGTERM once the timed-out precheck settles',
-  async () => {
+it.skipIf(process.platform === 'win32').each([true, false])(
+  'SIGKILLs a group member that ignored SIGTERM before the timed-out precheck settles (holds pipes: %s)',
+  async (holdsPipes) => {
     const directory = mkdtempSync(join(tmpdir(), 'orca-precheck-'))
     directories.push(directory)
     const script = join(directory, 'group-member.cjs')
-    writeFileSync(script, SIGTERM_IGNORING_GROUP_MEMBER)
+    writeFileSync(script, sigtermIgnoringGroupMember(holdsPipes))
+    const kill = vi.spyOn(process, 'kill')
+    try {
+      const result = await runAutomationPrecheck({
+        precheck: { command: `"${process.execPath}" "${script}"`, timeoutSeconds: 5 },
+        target: { type: 'local', cwd: tmpdir() }
+      })
+      expect(kill.mock.calls.some(([pid, signal]) => pid < 0 && signal === 'SIGKILL')).toBe(true)
+      // Not a stray to kill later: the test proves it gone, and its own 60 s lifetime bounds a failure.
+      const pid = Number(/member:(\d+)/.exec(JSON.stringify(result))?.[1])
 
-    const result = await runAutomationPrecheck({
-      precheck: { command: `"${process.execPath}" "${script}"`, timeoutSeconds: 5 },
-      target: { type: 'local', cwd: tmpdir() }
-    })
-    // Not a stray to kill later: the test proves it gone, and its own 60 s lifetime bounds a failure.
-    const pid = Number(/member:(\d+)/.exec(JSON.stringify(result))?.[1])
-
-    expect(pid).toBeGreaterThan(0)
-    expect(JSON.stringify(result)).toContain('Precheck timed out after 5s.')
-    await vi.waitFor(() => expect(isRunning(pid)).toBe(false), { timeout: 10_000, interval: 100 })
+      expect(pid).toBeGreaterThan(0)
+      expect(JSON.stringify(result)).toContain('Precheck timed out after 5s.')
+      await vi.waitFor(() => expect(isRunning(pid)).toBe(false), { timeout: 10_000, interval: 100 })
+    } finally {
+      kill.mockRestore()
+    }
   },
   30_000
 )
@@ -116,6 +122,14 @@ const member = spawn(
 )
 member.unref()
 `
+
+// Polls on real time: vi.waitFor would advance the fake clock and could run the SIGKILL escalation early.
+async function untilReal(check: () => boolean): Promise<void> {
+  for (let poll = 0; poll < 200 && !check(); poll++) {
+    await sleep(50)
+  }
+  expect(check()).toBe(true)
+}
 
 // Real shell and node launches; fake timers stand in for the timeout and the SIGKILL escalation.
 it.skipIf(process.platform === 'win32')(
@@ -144,14 +158,14 @@ it.skipIf(process.platform === 'win32')(
         },
         target: { type: 'local', cwd: tmpdir() }
       })
-      await vi.waitFor(() => expect(existsSync(ready)).toBe(true), { timeout: 10_000 })
+      await untilReal(() => existsSync(ready))
       vi.advanceTimersByTime(60_000)
       const group = Number(kill.mock.calls.find(([, signal]) => signal === 'SIGTERM')?.[0])
       expect(group).toBeLessThan(0)
 
       // POSIX settles once the escalation sees the group gone, so the member leaves first.
       rmSync(ready)
-      await vi.waitFor(() => expect(processGroupExists(-group)).toBe(false), { timeout: 10_000 })
+      await untilReal(() => !processGroupExists(-group))
       vi.advanceTimersByTime(5_000)
       expect(JSON.stringify(await result)).toContain('Precheck timed out after 60s.')
       expect(kill).not.toHaveBeenCalledWith(group, 'SIGKILL')
