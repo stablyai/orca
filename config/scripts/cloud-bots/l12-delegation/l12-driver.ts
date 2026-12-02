@@ -5,6 +5,7 @@
 import type { DelegationAttempt } from '../../../../src/shared/cloud-bots/bot-delegation-wire'
 import { delegationPhase } from '../../../../src/main/cloud-bots/delegation/cloud-delegation-phase'
 import { L12Recorder, type L12RunEvidence } from './l12-evidence'
+import { recordOf } from './l12-json'
 
 export type L12StartInput = { repo: string; spec: string; baseBranch?: string }
 export type L12StartResult =
@@ -216,27 +217,31 @@ async function startAccepted(
     return null
   }
   const r = started.ok ? started.receipt : {}
-  const receipt = r.receipt as { durable?: boolean } | undefined
-  rec.check('receipt is durable', receipt?.durable === true, receipt)
+  rec.check('receipt is durable', recordOf(r.receipt).durable === true, r.receipt)
   rec.check('placement orca-cloud', r.placement === 'orca-cloud', r.placement)
   rec.check('phase provisioning', r.phase === 'provisioning', r.phase)
-  const repo = (r.input as { repo?: string } | undefined)?.repo
+  const repo = recordOf(r.input).repo
   rec.check(`input repository is ${L12_SCRATCH.fullName}`, repo === L12_SCRATCH.fullName, repo)
-  const ids = { dispatchId: r.dispatchId, taskId: r.taskId, attemptId: r.attemptId }
+  const { dispatchId, taskId, attemptId } = r
+  const named = [dispatchId, taskId, attemptId].every((v) => typeof v === 'string' && v.length > 0)
   if (
-    !rec.check(
-      'receipt names dispatch, task and attempt',
-      Object.values(ids).every((v) => typeof v === 'string' && v.length > 0),
-      ids
-    )
+    !rec.check('receipt names dispatch, task and attempt', named, {
+      dispatchId,
+      taskId,
+      attemptId
+    }) ||
+    typeof dispatchId !== 'string' ||
+    typeof taskId !== 'string' ||
+    typeof attemptId !== 'string'
   ) {
     return null
   }
-  rec.evidence.attempts.push(String(ids.attemptId))
+  const ids: Ids = { dispatchId, taskId, attemptId }
+  rec.evidence.attempts.push(ids.attemptId)
   rec.changed()
-  const row = (await h.localRows(ids as Ids)).delegation
+  const row = (await h.localRows(ids)).delegation
   rec.check('started under the configured account', row?.account === account, row?.account)
-  return ids as Ids
+  return ids
 }
 
 async function snapshot(h: L12Harness, attemptId: string, rec: L12Recorder, step: string) {

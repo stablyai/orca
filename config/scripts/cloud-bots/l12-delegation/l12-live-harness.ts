@@ -15,6 +15,7 @@ import type {
   L12StartResult
 } from './l12-driver'
 import { L12_LOCAL_ROW_SQL } from './l12-local-rows'
+import { recordOf, rowsOf } from './l12-json'
 
 const run = promisify(execFile)
 
@@ -52,7 +53,7 @@ export async function resolveL12RepoPath(
       timeout: 60_000
     }
   )
-  const path = (JSON.parse(stdout) as { result?: { repo?: { path?: unknown } } }).result?.repo?.path
+  const path = recordOf(recordOf(recordOf(JSON.parse(stdout)).result).repo).path
   if (typeof path !== 'string') {
     throw new Error(`--repo ${selector} does not resolve to a local clone on this host.`)
   }
@@ -98,7 +99,7 @@ export function createLiveL12Harness(config: L12LiveConfig): L12Harness {
       config.db,
       text
     ])
-    const rows = stdout.trim() ? (JSON.parse(stdout) as Record<string, unknown>[]) : []
+    const rows = stdout.trim() ? rowsOf(JSON.parse(stdout)) : []
     return rows[0] ?? null
   }
   const scratch = async (prefix: string, tracked: boolean): Promise<L12Scratch> => {
@@ -133,7 +134,7 @@ export function createLiveL12Harness(config: L12LiveConfig): L12Harness {
         ...(input.baseBranch ? ['--base-branch', input.baseBranch] : [])
       ])
       return answer.ok
-        ? { ok: true, receipt: (answer.result ?? {}) as Record<string, unknown> }
+        ? { ok: true, receipt: recordOf(answer.result) }
         : { ok: false, code: answer.error?.code, message: answer.error?.message ?? 'failed' }
     },
     async scGet(attemptId: string): Promise<L12ScAnswer> {
@@ -147,8 +148,12 @@ export function createLiveL12Harness(config: L12LiveConfig): L12Harness {
       )
       const body: unknown = await response.json().catch(() => null)
       if (!response.ok) {
-        const code = (body as { error?: { code?: string } } | null)?.error?.code
-        return { found: false, status: response.status, ...(code ? { code } : {}) }
+        const code = recordOf(recordOf(body).error).code
+        return {
+          found: false,
+          status: response.status,
+          ...(typeof code === 'string' && code ? { code } : {})
+        }
       }
       return { found: true, attempt: DelegationAttemptResponse.parse(body).attempt }
     },

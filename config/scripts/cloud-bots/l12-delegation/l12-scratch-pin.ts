@@ -7,6 +7,7 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { githubSlugOfUrl } from '../../../../src/main/cloud-bots/delegation/cloud-delegation-environment'
 import { L12_SCRATCH, l12DelegationBranch } from './l12-driver'
+import { recordOf } from './l12-json'
 
 const run = promisify(execFile)
 
@@ -19,7 +20,10 @@ export const ghRepoRead: GitHubRepoRead = async (fullName) => {
   const { stdout } = await run('gh', ['api', `repos/${fullName}`, '--jq', '{full_name, id}'], {
     timeout: 30_000
   })
-  const parsed = JSON.parse(stdout) as { full_name: string; id: number }
+  const parsed = recordOf(JSON.parse(stdout))
+  if (typeof parsed.full_name !== 'string' || typeof parsed.id !== 'number') {
+    throw new Error(`gh api repos/${fullName} did not answer with full_name and id.`)
+  }
   return { fullName: parsed.full_name, id: parsed.id }
 }
 
@@ -83,10 +87,7 @@ export function l12CleanupPlan(evidenceFiles: string[]): L12CleanupPlan {
   const branches = new Set<string>()
   const scratchRefs = new Set<string>()
   for (const file of evidenceFiles) {
-    const evidence = JSON.parse(readFileSync(file, 'utf8')) as {
-      attempts?: unknown
-      scratchRefs?: unknown
-    }
+    const evidence = recordOf(JSON.parse(readFileSync(file, 'utf8')))
     for (const id of Array.isArray(evidence.attempts) ? evidence.attempts : []) {
       if (typeof id === 'string' && ATTEMPT_ID.test(id)) {
         branches.add(l12DelegationBranch(id))

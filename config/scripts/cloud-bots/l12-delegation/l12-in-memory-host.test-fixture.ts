@@ -28,6 +28,7 @@ import {
   type L12StartResult
 } from './l12-driver'
 import { L12_LOCAL_ROW_SQL } from './l12-local-rows'
+import { isRecord, recordOf } from './l12-json'
 
 const COORDINATOR_PANE = 'tab_coord:11111111-1111-4111-8111-111111111111'
 
@@ -107,7 +108,7 @@ export class InMemoryL12Host implements L12Harness {
       orchestrationRequestId: `req-l12-${this.sequence}`
     })
     return response.ok
-      ? { ok: true, receipt: response.result as Record<string, unknown> }
+      ? { ok: true, receipt: recordOf(response.result) }
       : { ok: false, code: response.error.code, message: response.error.message }
   }
 
@@ -131,8 +132,10 @@ export class InMemoryL12Host implements L12Harness {
     }
     const db = this.db ?? new OrchestrationDb(this.dbPath)
     try {
-      const one = (sql: string, ...args: string[]) =>
-        (db.db.prepare(sql).get(...args) as Record<string, unknown> | undefined) ?? null
+      const one = (sql: string, ...args: string[]): Record<string, unknown> | null => {
+        const row: unknown = db.db.prepare(sql).get(...args)
+        return isRecord(row) ? row : null
+      }
       const task = one(L12_LOCAL_ROW_SQL.task, ids.taskId)
       return {
         delegation: one(L12_LOCAL_ROW_SQL.delegation, ids.dispatchId),

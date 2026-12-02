@@ -16,6 +16,8 @@ import { runL12Live } from './l12-live-run'
 import { createLiveL12Harness, resolveL12RepoPath } from './l12-live-harness'
 import { cleanupL12Refs, ghRepoRead, l12CleanupPlan, verifyL12Target } from './l12-scratch-pin'
 
+const isL12Run = (name: string): name is L12Run => L12_RUNS.some((run) => run === name)
+
 const [command, ...rest] = process.argv.slice(2)
 const { values, positionals } = parseArgs({
   args: rest,
@@ -78,13 +80,14 @@ async function runCommand(): Promise<boolean> {
   if (host !== 'desktop' && host !== 'orcad') {
     throw new Error('--host is desktop or orcad.')
   }
-  const runs = required('runs')
+  const runs: L12Run[] = []
+  for (const r of required('runs')
     .split(',')
-    .map((r) => r.trim())
-  for (const r of runs) {
-    if (!(L12_RUNS as readonly string[]).includes(r)) {
+    .map((name) => name.trim())) {
+    if (!isL12Run(r)) {
       throw new Error(`Unknown run ${r}; pick from ${L12_RUNS.join(', ')}.`)
     }
+    runs.push(r)
   }
   const target = { orca: required('orca'), environment: values.environment }
   const minutes = (name: keyof typeof values) => Number(required(name)) * 60_000
@@ -112,7 +115,7 @@ async function runCommand(): Promise<boolean> {
         hostStartCmd: required('host-start-cmd'),
         hostTimeoutMs: minutes('host-timeout-min')
       }),
-    runs: runs as L12Run[],
+    runs,
     options: {
       repo: required('repo'),
       account: required('account'),
