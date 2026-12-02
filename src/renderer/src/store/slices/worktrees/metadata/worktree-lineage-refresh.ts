@@ -32,6 +32,10 @@ import {
   withWorkspaceLineage
 } from './workspace-lineage-update-projection'
 import { beginWorktreeLineageRefresh } from './worktree-lineage-readiness'
+import {
+  fetchWorktreeLineagePayload,
+  runCoalescedLocalLineageRefresh
+} from './local-worktree-lineage-refresh'
 import type {
   BackgroundRuntimeRefreshOptions,
   WorktreeLineageUpdateResult,
@@ -62,35 +66,11 @@ export async function listWorktreeLineageForRuntime(
   target: RuntimeClientTarget,
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<HostLineageList> {
-  type LineageListResponse = {
-    lineage?: Record<string, WorktreeLineage>
-    workspaceLineage?: Record<string, WorkspaceLineage>
-    crossStoreLineage?: Record<string, unknown>
-    installationId?: string
+  const result = await fetchWorktreeLineagePayload(target, options)
+  if (result.unchanged) {
+    throw new Error('Unexpected unchanged lineage response without sinceRevision')
   }
-  const normalizeLineageResponse = (
-    value: Record<string, WorktreeLineage> | LineageListResponse
-  ): HostLineageList =>
-    Object.hasOwn(value, 'lineage') || Object.hasOwn(value, 'workspaceLineage')
-      ? {
-          worktreeLineageById: (value as LineageListResponse).lineage ?? {},
-          workspaceLineageByChildKey: (value as LineageListResponse).workspaceLineage ?? {},
-          crossStoreLineageByChildKey: (value as LineageListResponse).crossStoreLineage,
-          installationId: (value as LineageListResponse).installationId
-        }
-      : {
-          worktreeLineageById: value as Record<string, WorktreeLineage>,
-          workspaceLineageByChildKey: {}
-        }
-  if (target.kind === 'local') {
-    return normalizeLineageResponse(await window.api.worktrees.listLineage())
-  }
-  return normalizeLineageResponse(
-    await callRuntimeRpc<LineageListResponse>(target, 'worktree.lineageList', undefined, {
-      timeoutMs: 15_000,
-      reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
-    })
-  )
+  return result.list
 }
 
 export async function setWorktreeLineageForRuntime(
@@ -262,6 +242,24 @@ export async function refreshWorktreeLineageForTarget(
   getState: () => LineageRefreshState,
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<void> {
+  if (target.kind === 'local') {
+    await runCoalescedLocalLineageRefresh(getState, getState, async (sinceRevision) => {
+      const lineageAtRequestStart = captureLineageAtRequestStart(getState())
+      const result = await fetchWorktreeLineagePayload(target, options, sinceRevision)
+      if (result.unchanged) {
+        return result.revision ?? sinceRevision
+      }
+      applyHostLineageRefresh(
+        set,
+        getRuntimeTargetHostId(target),
+        result.list,
+        lineageAtRequestStart,
+        lineageStoreKeyOfTarget(target)
+      )
+      return result.revision
+    })
+    return
+  }
   const finish = beginWorktreeLineageRefresh(getState, target)
   let succeeded = false
   try {
