@@ -29,6 +29,7 @@ import {
   resolveHostWorkspaceFile,
   type HostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
@@ -37,6 +38,8 @@ import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-fi
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinations'
+import { prefersExternalAppForFile } from '../../../../../../shared/file-access/external-app-file-preference'
+import { fileHasDefaultPluginEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
@@ -135,7 +138,9 @@ export function openDetectedFilePath(
       try {
         const linkOwner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
           ...deps,
-          openWithSystemDefault
+          // Why: the host's path description never falls back to this computer, so an opted-in type
+          // cannot reroute a workspace file or launch a host's file in the OS.
+          openWithSystemDefault: openWithSystemDefault || isOptedInToExternalApp(mappedFilePath)
         })
         if (linkOwner?.kind === 'grant') {
           hostGrant = hostGrantedEditorFields(linkOwner)
@@ -186,9 +191,21 @@ export function openDetectedFilePath(
       explicitGroupRequest,
       openWithSystemDefault
     })
+    // A remembered opt-in routes like Shift only after resolution proves the file is this
+    // computer's; a client-local fallback or a host swap re-decides from the resolved context.
+    // An installed plugin editor that claims the file wins over the remembered external app.
+    const rememberedExternalOpen =
+      clientLocal &&
+      !openWithSystemDefault &&
+      !explicitGroupRequest &&
+      !explicitEditor &&
+      !explicitBrowser &&
+      !isPairedWebClientWindow() &&
+      isOptedInToExternalApp(mappedFilePath) &&
+      !fileHasDefaultPluginEditor(mappedFilePath)
     const opensWithSystemDefault = pageDestination
       ? pageDestination === 'system'
-      : openWithSystemDefault
+      : openWithSystemDefault || rememberedExternalOpen
     // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
       // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
@@ -220,6 +237,7 @@ export function openDetectedFilePath(
     }
 
     // Shift+Cmd/Ctrl must match popover’s Download & open with default app; OS cannot directly launch remote paths.
+    // The remembered opt-in stays off this branch: a remote download-and-launch needs an explicit choice per click.
     if (openWithSystemDefault && !canOpenWithSystemDefault) {
       const download = { grant: hostGrant, isCurrent: isCurrentRequest }
       if (await downloadAndOpenRemoteTerminalFile(fileContext, mappedFilePath, download)) {
@@ -328,4 +346,9 @@ export function openDetectedFilePath(
       refuseExplicitNonEditorRoute()
     }
   })()
+}
+
+/** The user's remembered opt-in for this file's type; untrusted link text never opts itself in. */
+function isOptedInToExternalApp(filePath: string): boolean {
+  return prefersExternalAppForFile(filePath, useAppStore.getState().settings?.externalAppFileTypes)
 }
