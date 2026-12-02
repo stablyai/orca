@@ -88,6 +88,37 @@ afterEach(() => {
 })
 
 describe('managed stop admission', () => {
+  it('honors a committed dispatch after staged cleanup fails and admission expires', async () => {
+    const request = makeManagedStopRequest(makeTempDir('orca-managed-stop-cleanup-'), {
+      schemaVersion: 2,
+      admissionDeadline: 100
+    })
+    vi.resetModules()
+    let failStagedCleanup = true
+    vi.doMock('node:fs', async (importOriginal) => {
+      const fs = await importOriginal<{ rmSync: typeof rmSync }>()
+      const remove: typeof fs.rmSync = (path, options) => {
+        if (failStagedCleanup && String(path).endsWith('.staged')) {
+          failStagedCleanup = false
+          throw new Error('staged decision is temporarily locked')
+        }
+        fs.rmSync(path, options)
+      }
+      return { ...fs, rmSync: remove }
+    })
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { claimOrcadManagedStopDecision: claim } = await import('./orcad-managed-stop-decision')
+      expect(claim(request, 'dispatched', () => true)).toBe('dispatched')
+      expect(readOrcadManagedStopDecision(request)).toBe('dispatched')
+      expect(claim(request, 'dispatched', () => false)).toBe('dispatched')
+    } finally {
+      warning.mockRestore()
+      vi.doUnmock('node:fs')
+      vi.resetModules()
+    }
+  })
+
   it('cancels late requests after admission has reopened and claims a fresh fence', async () => {
     // Other shutdown tests exercise process-wide exit admission. Use a fresh host instance here.
     vi.resetModules()

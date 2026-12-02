@@ -47,21 +47,28 @@ export function claimOrcadManagedStopDecision(
     throw new Error('orcad_managed_stop_decision_permissions_unconfirmed')
   }
   try {
-    if (mayClaim && !mayClaim()) {
-      return null
+    const canClaim = mayClaim?.() ?? true
+    if (canClaim) {
+      try {
+        linkSync(staged, path)
+        return decision
+      } catch (error) {
+        if (!hasErrorCode(error, 'EEXIST')) {
+          throw error
+        }
+      }
     }
-    linkSync(staged, path)
-    return decision
-  } catch (error) {
-    if (!hasErrorCode(error, 'EEXIST')) {
-      throw error
-    }
+    // Expiration prevents a new claim. A committed decision still owns the stop.
     const standing = readOrcadManagedStopDecision(request)
-    if (!standing) {
+    if (!standing && canClaim) {
       throw new Error('orcad_managed_stop_decision_unverifiable')
     }
     return standing
   } finally {
-    rmSync(staged, { force: true })
+    try {
+      rmSync(staged, { force: true })
+    } catch (error) {
+      console.warn('[orcad] could not remove staged managed-stop decision:', error)
+    }
   }
 }
