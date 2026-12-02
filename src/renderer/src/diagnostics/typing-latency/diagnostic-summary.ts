@@ -86,9 +86,25 @@ export function summarizeWorktreeNesting(
   for (const paths of pathsByHost.values()) {
     for (const candidate of paths) {
       let depth = 0
-      for (const ancestor of paths) {
-        const ancestorPrefix = ancestor.endsWith('/') ? ancestor : `${ancestor}/`
-        if (ancestor !== candidate && candidate.startsWith(ancestorPrefix)) {
+      const len = candidate.length
+      // Walk slash-delimited ancestor prefixes in O(pathDepth) instead of O(N) per worktree.
+      for (
+        let slash = candidate.indexOf('/');
+        slash !== -1 && slash < len - 1;
+        slash = candidate.indexOf('/', slash + 1)
+      ) {
+        if (slash === 0) {
+          if (paths.has('/')) {
+            depth += 1
+          }
+          continue
+        }
+        const prefix = candidate.slice(0, slash)
+        if (paths.has(prefix)) {
+          depth += 1
+        }
+        // Windows drive roots normalize to `c:/` (keeping the trailing slash).
+        if (slash === 2 && candidate.charCodeAt(1) === 0x3a && paths.has(candidate.slice(0, 3))) {
           depth += 1
         }
       }
