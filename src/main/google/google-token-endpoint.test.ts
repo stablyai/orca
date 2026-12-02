@@ -24,4 +24,23 @@ describe('defaultGoogleHttp', () => {
     expect(response.status).toBe(204)
     expect(seen).toEqual([TOKEN_URL])
   })
+
+  it('keeps the method and body from a Request', async () => {
+    const seen: { url: string; method: string | undefined; body: string | undefined }[] = []
+    setMainHttpClient({
+      fetch: async (url, init) => {
+        const body = init?.body === undefined ? undefined : await new Response(init.body).text()
+        seen.push({ url, method: init?.method, body })
+        return new Response(null, { status: 204 })
+      },
+      proxySession: () => null
+    })
+
+    const response = await defaultGoogleHttp(
+      new Request(TOKEN_URL, { method: 'POST', body: 'token=x' })
+    )
+
+    expect(response.status).toBe(204)
+    expect(seen).toEqual([{ url: TOKEN_URL, method: 'POST', body: 'token=x' }])
+  })
 })

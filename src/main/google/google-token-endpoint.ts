@@ -12,16 +12,32 @@ const REQUEST_TIMEOUT_MS = 15_000
 
 export type GoogleHttp = typeof fetch
 
-function googleHttpUrl(input: Parameters<GoogleHttp>[0]): string {
-  if (typeof input === 'string') {
-    return input
+// Session fetch accepts a string URL, so a Request's method and body are copied.
+function googleClientCall(
+  input: Parameters<GoogleHttp>[0],
+  init: RequestInit | undefined
+): { url: string; init: RequestInit | undefined } {
+  if (typeof input === 'string' || input instanceof URL) {
+    return { url: input instanceof URL ? input.href : input, init }
   }
-  return input instanceof URL ? input.href : input.url
+  const request = init === undefined ? input : new Request(input, init)
+  const bodyless = request.method === 'GET' || request.method === 'HEAD'
+  return {
+    url: request.url,
+    init: {
+      method: request.method,
+      headers: request.headers,
+      body: bodyless ? undefined : (request.body ?? undefined),
+      signal: request.signal
+    }
+  }
 }
 
 // The saved desktop proxy is on the session client. Global fetch skips it.
-export const defaultGoogleHttp: GoogleHttp = (input, init) =>
-  getMainHttpClient().fetch(googleHttpUrl(input), init)
+export const defaultGoogleHttp: GoogleHttp = (input, init) => {
+  const call = googleClientCall(input, init)
+  return getMainHttpClient().fetch(call.url, call.init)
+}
 
 export type GoogleClientSecret = { clientId: string; clientSecret: string }
 
