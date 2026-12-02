@@ -71,6 +71,7 @@ type MobileSocketWiringOptions = {
 function toAuthenticatedDevice(device: DeviceEntry): E2EEAuthenticatedDevice {
   return {
     ...devicePrincipalOf(device),
+    pairingReach: device.pairingReach,
     ...(device.token !== undefined ? { deviceToken: device.token } : {})
   }
 }

@@ -21,7 +21,10 @@ export function createOrcadRuntimeRpcServer(
     enableWebSocket: true,
     // Pin operator exposure across restarts; pairing must not silently widen a loopback bind.
     pinnedBindHost: bindHost,
-    onRemoteRuntimeClientReady,
+    onRemoteRuntimeClientReady: onRemoteRuntimeClientReady && {
+      notify: onRemoteRuntimeClientReady,
+      includeForwardedPairings: Boolean(options.pairingAddress)
+    },
     serveNetworkSources: {
       allowPublic: options.allowPublic === true,
       refusePublic: options.refusePublic === true,

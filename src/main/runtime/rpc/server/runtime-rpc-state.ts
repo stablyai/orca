@@ -70,7 +70,7 @@ export class RuntimeRpcState {
   protected readonly exposeNetworkByDefault: boolean
   protected readonly pinnedBindHost: string | null
   protected readonly serveNetworkSources: ServeNetworkSourceOptions | null
-  protected readonly onRemoteRuntimeClientReady?: () => void
+  protected readonly onRemoteRuntimeClientReady: OrcaRuntimeRpcServerOptions['onRemoteRuntimeClientReady']
   protected webSocketSourceGuard: WebSocketSourceGuard | null = null
   protected readonly webClientRoot: string | undefined
   // Track actual WS bind host for pairing exposure transitions (STA-2370).
@@ -201,13 +201,21 @@ export class RuntimeRpcState {
   }
 
   protected noteRemoteRuntimeClientReady(socket: AuthenticatedMobileSocket): void {
-    const { device, transport } = socket
+    const observer = this.onRemoteRuntimeClientReady
+    if (!observer) {
+      return
+    }
+    const {
+      device: { pairingReach },
+      transport
+    } = socket
     if (
-      this.onRemoteRuntimeClientReady &&
-      (transport.transport === 'relay' || transport.offComputer) &&
-      this.deviceRegistry?.getDevice(device.deviceId)?.pairingReach !== 'this-computer'
+      pairingReach !== 'this-computer' &&
+      (transport.transport === 'relay' ||
+        transport.offComputer ||
+        (pairingReach === 'network' && observer.includeForwardedPairings))
     ) {
-      this.onRemoteRuntimeClientReady()
+      observer.notify()
     }
   }
 

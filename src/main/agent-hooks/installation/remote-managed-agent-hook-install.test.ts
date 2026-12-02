@@ -29,9 +29,14 @@ afterEach(async () => {
   }
 })
 
-it.each(['desktop', 'Electron serve', 'orcad serve'] as const)(
-  'an authenticated remote client enables undecided hooks on %s, and a local client leaves them off',
-  async (mode) => {
+it.each([
+  { mode: 'desktop', forwarded: true },
+  { mode: 'Electron serve', forwarded: false },
+  { mode: 'orcad serve', forwarded: false },
+  { mode: 'orcad serve', forwarded: true }
+] as const)(
+  'remote pairing enables undecided hooks on $mode (forwarded: $forwarded)',
+  async ({ mode, forwarded }) => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-remote-hooks-'))
     cleanups.push(() => rm(dir, { recursive: true, force: true }))
     const home = join(dir, 'home')
@@ -82,21 +87,25 @@ it.each(['desktop', 'Electron serve', 'orcad serve'] as const)(
       server = createOrcadRuntimeRpcServer(
         runtime,
         profile,
-        { port: 0 },
+        { port: 0, pairingAddress: forwarded ? '127.0.0.1' : undefined },
         '127.0.0.1',
         hooks.onRemoteRuntimeClientReady
       )
     } else {
+      const installRemoteHooks = startHostManagedAgentHooks(store, {
+        isQuitting: () => stopping,
+        shouldHydrateShellPath: false
+      })
       server = new OrcaRuntimeRpcServer({
         runtime,
         userDataPath: profile,
         enableWebSocket: true,
         wsPort: 0,
         exposeNetworkByDefault: mode === 'Electron serve',
-        onRemoteRuntimeClientReady: startHostManagedAgentHooks(store, {
-          isQuitting: () => stopping,
-          shouldHydrateShellPath: false
-        })
+        onRemoteRuntimeClientReady: installRemoteHooks && {
+          notify: installRemoteHooks,
+          includeForwardedPairings: forwarded
+        }
       })
     }
     cleanups.push(() => {
@@ -107,27 +116,42 @@ it.each(['desktop', 'Electron serve', 'orcad serve'] as const)(
     const offer = server.createPairingOffer({
       address: '127.0.0.1',
       scope: 'runtime',
-      name: 'Test'
+      name: 'Local',
+      reach: forwarded ? 'this-computer' : 'network'
     })
     if (!offer.available) {
       throw new Error('Pairing unavailable')
     }
-    const pairing = pairedRuntimeConnectionFromOffer(parsePairingCode(offer.pairingUrl)!)
-    const local = new RemoteRuntimeSharedControlConnection(pairing)
+    const local = new RemoteRuntimeSharedControlConnection(
+      pairedRuntimeConnectionFromOffer(parsePairingCode(offer.pairingUrl)!)
+    )
     cleanups.push(() => local.close())
     expect((await local.request('status.get', { probe: true }, 5000)).ok).toBe(true)
     await setImmediate()
     expect(settings.agentHookConsent).toEqual({ codex: 'declined' })
     expect(JSON.parse(await readFile(configFile, 'utf8'))).toEqual(userConfig)
 
-    // Authenticate over a real socket while representing a second machine without binding to a LAN.
-    vi.spyOn(WebSocketTransport.prototype, 'peerSourceOf').mockReturnValue({
-      transport: 'direct',
-      sourceClass: 'private',
-      offComputer: true
+    if (!forwarded) {
+      // Represent an off-computer client without binding a test listener to the LAN.
+      vi.spyOn(WebSocketTransport.prototype, 'peerSourceOf').mockReturnValue({
+        transport: 'direct',
+        sourceClass: 'private',
+        offComputer: true
+      })
+    }
+    const remoteOffer = server.createPairingOffer({
+      address: '127.0.0.1',
+      scope: 'runtime',
+      name: 'Remote',
+      reach: 'network'
     })
-    local.close()
-    const remote = new RemoteRuntimeSharedControlConnection(pairing)
+    if (!remoteOffer.available) {
+      throw new Error('Remote pairing unavailable')
+    }
+    // A forwarded network pairing arrives over the same real loopback listener as a local pairing.
+    const remote = new RemoteRuntimeSharedControlConnection(
+      pairedRuntimeConnectionFromOffer(parsePairingCode(remoteOffer.pairingUrl)!)
+    )
     cleanups.push(() => remote.close())
     expect((await remote.request('status.get', { probe: true }, 5000)).ok).toBe(true)
     await vi.waitFor(async () => {
