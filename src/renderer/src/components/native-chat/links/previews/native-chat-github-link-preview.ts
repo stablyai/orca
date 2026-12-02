@@ -1,4 +1,4 @@
-import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
+import { lookupGitHubWorkItemPreviewForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { useAppStore } from '@/store/index'
 import type { GitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
@@ -24,13 +24,12 @@ export function githubLinkPreviewKey(repo: Repo, link: GitHubIssueOrPRLink): str
   return `${githubPreviewRepoIdentity(repo)}:${githubRepoIdentityKey(link.slug)}#${link.number}:${link.type}`
 }
 
-async function lookup(
+async function fetchPreview(
   repo: Repo,
   link: GitHubIssueOrPRLink,
-  type: 'issue' | 'pr',
   accepts?: () => boolean
 ): Promise<GitHubWorkItem | null> {
-  return lookupGitHubWorkItemByOwnerRepoForSource({
+  return lookupGitHubWorkItemPreviewForSource({
     repoPath: repo.path,
     repoId: repo.id,
     sourceContext: buildTaskSourceContextFromRepo({
@@ -42,20 +41,9 @@ async function lookup(
     repo: link.slug.repo,
     host: link.slug.host,
     number: link.number,
-    type,
-    preview: true,
+    type: link.type === 'pr' ? 'pr' : undefined,
     accepts
   })
-}
-
-async function fetchPreview(
-  repo: Repo,
-  link: GitHubIssueOrPRLink,
-  accepts?: () => boolean
-): Promise<GitHubWorkItem | null> {
-  const item = await lookup(repo, link, link.type, accepts)
-  // Hosts without the preview lookup answer null for a PR asked for as an issue (bare #N links).
-  return item || link.type !== 'issue' ? item : lookup(repo, link, 'pr', accepts)
 }
 
 /** Lets a reopened card paint its last answer without a loading frame. */

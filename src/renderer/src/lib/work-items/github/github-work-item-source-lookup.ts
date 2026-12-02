@@ -40,16 +40,14 @@ type GitHubWorkItemLookupArgs = {
   checkContract?: PRCheckContract
 }
 
-type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
-  owner: string
-  repo: string
-  host?: string
-  type: 'issue' | 'pr'
-  /** One light call for hover cards; older hosts ignore it. */
-  preview?: boolean
-  accepts?: () => boolean
-  rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
-}
+type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs &
+  GitHubOwnerRepo & {
+    type: 'issue' | 'pr'
+    /** One light call for hover cards; older hosts ignore it. */
+    preview?: boolean
+    accepts?: () => boolean
+    rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
+  }
 
 type GitHubWorkItemDetailsLookupArgs = {
   repoPath: string
@@ -216,6 +214,16 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   return row && records && !args.accepts
     ? records.cache.acceptSearch([row], records.binding)[0]
     : row
+}
+
+export async function lookupGitHubWorkItemPreviewForSource(
+  args: Omit<GitHubWorkItemByOwnerRepoLookupArgs, 'type' | 'preview'> & { type?: 'issue' | 'pr' }
+): Promise<GitHubWorkItem | null> {
+  const lookup = (type: 'issue' | 'pr') =>
+    lookupGitHubWorkItemByOwnerRepoForSource({ ...args, type, preview: true })
+  const item = await lookup(args.type ?? 'issue')
+  // Older hosts require an explicit PR lookup when resolving an untyped number.
+  return item || args.type ? item : lookup('pr')
 }
 
 export async function lookupGitHubWorkItemDetailsForSource(

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } 
 import { ChevronRight } from 'lucide-react'
 import { autoUpdate } from '@floating-ui/dom'
 import { Button } from '@/components/ui/button'
+import { deferredPickerEscapes } from '@/components/native-chat/composer/pickers/use-native-chat-picker-dismissal'
 import {
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -248,8 +249,13 @@ export function AgentLaunchSetupSubmenu({
           }
         }}
         onEscapeKeyDown={(event) => {
+          if (event.defaultPrevented) {
+            return
+          }
           event.preventDefault()
-          if (!content.current?.querySelector('[contenteditable][aria-expanded="true"]')) {
+          if (content.current?.querySelector('[contenteditable][aria-expanded="true"]')) {
+            deferredPickerEscapes.add(event)
+          } else {
             close('segment')
           }
         }}

@@ -1,8 +1,8 @@
 import {
   GITHUB_REFERENCE_NODE,
-  githubReferencesByOffset,
-  splitGitHubReferenceTokens
+  githubReferencesByOffset
 } from '../../../../../../shared/native-chat/input/composer/native-chat-github-reference'
+import { githubPromptNodeParts } from './native-chat-github-reference-parts'
 import type { JSONContent } from '@tiptap/react'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentReferenceToken } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -66,7 +66,7 @@ function botMentionContent(text: string): JSONContent[] {
   )
 }
 
-/** Upgrade only paragraph text in an adopted draft; existing atoms and unknown blocks stay intact. */
+/** Classify GitHub references against the whole draft while retaining other picked nodes. */
 function restorePromptReferences(document: JSONContent, text: string, offset = 0): JSONContent {
   if (!text.includes('[') || document.type !== 'doc' || !Array.isArray(document.content)) {
     return document
@@ -83,28 +83,28 @@ function restorePromptReferences(document: JSONContent, text: string, offset = 0
     let upgraded = false
     const content = block.content.flatMap((node) => {
       const start = offset
-      offset += promptLeafString(node.type, node.attrs, node.text).length
-      if (
-        block.type !== 'paragraph' ||
-        node?.type !== 'text' ||
-        typeof node.text !== 'string' ||
-        !node.text
-      ) {
+      const value = promptLeafString(node.type, node.attrs, node.text)
+      offset += value.length
+      if (block.type !== 'paragraph') {
         return [node]
       }
-      const parts = splitGitHubReferenceTokens(node.text, references, start).flatMap((part) =>
+      const github = githubPromptNodeParts(node.type, node.attrs, value, references, start)
+      if (!github && node.type !== 'text') {
+        return [node]
+      }
+      const parts = (github ?? [value]).flatMap((part) =>
         typeof part === 'string'
           ? botMentionContent(part)
           : [{ type: GITHUB_REFERENCE_NODE, attrs: part }]
       )
-      if (
-        !parts.some((part) => part.type === BOT_MENTION_NODE || part.type === GITHUB_REFERENCE_NODE)
-      ) {
+      if (!github && !parts.some((part) => part.type === BOT_MENTION_NODE)) {
         return [node]
       }
       upgraded = true
       return parts.map((part) =>
-        part.type === 'text' ? { ...node, text: part.text } : { ...part, marks: node.marks }
+        part.type === 'text' && node.type === 'text'
+          ? { ...node, text: part.text }
+          : { ...part, marks: node.marks }
       )
     })
     changed ||= upgraded

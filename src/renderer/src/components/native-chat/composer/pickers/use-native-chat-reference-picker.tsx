@@ -27,7 +27,10 @@ import {
   type ReferenceSearchResult,
   type ReferenceItem
 } from './native-chat-reference-search'
-import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal'
+import {
+  deferredPickerEscapes,
+  useNativeChatPickerDismissal
+} from './use-native-chat-picker-dismissal'
 import { PickerListbox, PickerOptionButton, PickerStatus } from './NativeChatPickerParts'
 
 const EMPTY_ITEMS: ReferenceItem[] = []
@@ -143,7 +146,12 @@ export function useNativeChatReferencePicker({
       event.preventDefault()
       return true
     }
-    if (!open || isComposing() || event.nativeEvent.isComposing || event.defaultPrevented) {
+    if (
+      !open ||
+      isComposing() ||
+      event.nativeEvent.isComposing ||
+      (event.defaultPrevented && !deferredPickerEscapes.delete(event.nativeEvent))
+    ) {
       return false
     }
     if (event.key === 'Escape') {

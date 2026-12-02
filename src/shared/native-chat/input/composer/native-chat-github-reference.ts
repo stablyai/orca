@@ -20,27 +20,60 @@ export function githubReferenceToken(url: string): string {
   return label ? `[${label}](${url})` : url
 }
 
-/** Markdown decides which source ranges are links, including inside lists, quotes and code. */
+/** Skip these spans for picker triggers. Only links in prose can restore a chip. */
+function visitNonProse(
+  source: string,
+  visit: (start: number, end: number, linkUrl?: string) => void
+): void {
+  const bom = Number(source.startsWith('\uFEFF'))
+  let pendingBacktick = false
+  let codeTagDepth = 0
+  function walk(node: Nodes): void {
+    if (node.type === 'paragraph' || node.type === 'heading') {
+      pendingBacktick = false
+      codeTagDepth = 0
+    }
+    if ('children' in node && node.type !== 'link' && node.type !== 'linkReference') {
+      node.children.forEach(walk)
+      return
+    }
+    if (node.position?.start.offset === undefined || node.position.end.offset === undefined) {
+      return
+    }
+    let start = node.position.start.offset + bom
+    const end = node.position.end.offset + bom
+    const inLiteral = pendingBacktick || codeTagDepth > 0
+    if (node.type === 'text' && !inLiteral) {
+      // An unfinished code span is still a text node until its closing delimiter is typed.
+      const tick = node.value.includes('`') && /(?<!\\)(?:\\\\)*`/.exec(source.slice(start, end))
+      if (!tick) {
+        return
+      }
+      start += tick.index + tick[0].length - 1
+      pendingBacktick = true
+    } else if (node.type === 'html' && !pendingBacktick) {
+      if (/^<code(?:\s|>)/i.test(node.value) && !node.value.endsWith('/>')) {
+        codeTagDepth++
+      } else if (/^<\/code\s*>$/i.test(node.value)) {
+        codeTagDepth = Math.max(0, codeTagDepth - 1)
+      }
+    }
+    visit(start, end, node.type === 'link' && !inLiteral ? node.url : undefined)
+  }
+  walk(markdown.parse(source))
+}
+
 export function githubReferencesByOffset(source: string): ReadonlyMap<number, GitHubReference> {
   const references = new Map<number, GitHubReference>()
   if (referenceStart.test(source)) {
-    const bom = Number(source.startsWith('\uFEFF'))
-    function collect(node: Nodes): void {
-      if (
-        node.type === 'link' &&
-        node.position?.start.offset !== undefined &&
-        node.position.end.offset !== undefined
-      ) {
-        const start = node.position.start.offset + bom
-        const token = source.slice(start, node.position.end.offset + bom)
-        if (referenceStart.test(token) && githubReferenceToken(node.url) === token) {
-          references.set(start, { token, url: node.url })
+    visitNonProse(source, (start, end, url) => {
+      if (url) {
+        const token = source.slice(start, end)
+        if (referenceStart.test(token) && githubReferenceToken(url) === token) {
+          references.set(start, { token, url })
         }
-      } else if ('children' in node) {
-        node.children.forEach(collect)
       }
-    }
-    collect(markdown.parse(source))
+    })
   }
   return references
 }
@@ -69,31 +102,6 @@ export function splitGitHubReferenceTokens(
   return parts
 }
 
-function outsideProse(node: Nodes, at: number, source: string): boolean {
-  const start = node.position?.start.offset
-  const end = node.position?.end.offset
-  if (start === undefined || end === undefined || at < start || at >= end) {
-    return false
-  }
-  if (node.type === 'text') {
-    // During typing, a backtick without its closer is still plain text to the Markdown parser.
-    return /(?<!\\)(?:\\\\)*`/.test(source.slice(start, at))
-  }
-  if (
-    node.type === 'code' ||
-    node.type === 'inlineCode' ||
-    node.type === 'html' ||
-    node.type === 'definition' ||
-    node.type === 'image' ||
-    node.type === 'imageReference' ||
-    node.type === 'link' ||
-    node.type === 'linkReference'
-  ) {
-    return true
-  }
-  return 'children' in node && node.children.some((child) => outsideProse(child, at, source))
-}
-
 export function githubReferenceQuery(
   text: string,
   caret: number
@@ -104,9 +112,12 @@ export function githubReferenceQuery(
     return null
   }
   const from = before.length - match[1].length - 1
-  if (/[`~[<]|^(?: {4}| {0,3}\t| {0,3}>)/m.test(text)) {
-    const source = text.replace(/^\uFEFF/, '')
-    if (outsideProse(markdown.parse(source), from - (text.length - source.length), source)) {
+  if (/[`~[<\t]| {4}/.test(text)) {
+    let literal = false
+    visitNonProse(text, (start, end) => {
+      literal ||= from >= start && from < end
+    })
+    if (literal) {
       return null
     }
   }

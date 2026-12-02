@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
 
+// A launch menu prevents its own dismissal while leaving this Escape for the open composer picker.
+export const deferredPickerEscapes = new WeakSet<KeyboardEvent>()
+
 function isMentionTriggerAt(value: string, at: number, marker = '@'): boolean {
   return value[at] === marker && (at === 0 || /\s/.test(value[at - 1]))
 }

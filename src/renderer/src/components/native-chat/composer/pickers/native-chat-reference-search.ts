@@ -1,5 +1,7 @@
 import { useAppStore } from '@/store'
-import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getGitHubSourceRuntimeHost } from '@/lib/work-items/github/github-source-runtime-context'
+import { lookupGitHubWorkItemPreviewForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import {
   getGitHubSourceTarget,
@@ -49,6 +51,7 @@ async function findExactNumber(
   const matches = items.filter((row) => row.number === number)
   const { issues, prs } = page.sources
   const sameRepo = issues && prs && githubRepoIdentityKey(issues) === githubRepoIdentityKey(prs)
+  const sourceContext = getTaskPageRepoSourceContext(repo, 'github')
   // A number is unique within one repository. Split issue/PR sources can each have that number.
   const lookups = (['issue', 'pr'] as const).map(async (type) => {
     const source = type === 'issue' ? issues : prs
@@ -61,17 +64,19 @@ async function findExactNumber(
     ) {
       return null
     }
-    const item = await lookupGitHubWorkItemByOwnerRepoForSource({
+    const includePr = type === 'issue' && sameRepo && !page.errors?.prs
+    const remoteNumberLookup =
+      includePr && (getGitHubSourceRuntimeHost(sourceContext) || isWebClientLocation())
+    const item = await lookupGitHubWorkItemPreviewForSource({
       ...source,
       repoId: repo.id,
       repoPath: repo.path,
-      sourceContext: getTaskPageRepoSourceContext(repo, 'github'),
+      sourceContext,
       number,
-      type,
-      preview: true,
+      type: remoteNumberLookup ? undefined : type,
       accepts
     })
-    return item && (item.type === type || (sameRepo && !page.errors?.prs)) ? item : null
+    return item && (item.type === type || includePr) ? item : null
   })
   let failure: SearchStatus | undefined
   for (const result of await Promise.allSettled(lookups)) {

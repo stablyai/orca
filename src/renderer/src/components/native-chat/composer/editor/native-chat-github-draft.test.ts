@@ -1,4 +1,9 @@
+// @vitest-environment happy-dom
+import { Editor } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
 import { expect, it } from 'vitest'
+import { promptText, promptTextOffset } from './native-chat-prompt-document'
+import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import {
   openingPromptContent,
   promptLeafString,
@@ -32,10 +37,39 @@ it('restores explicit references through text and document drafts without conver
   ])
 })
 
+it('reconciles a picked reference with surrounding edits, undo and a saved draft', () => {
+  const token = '[Issue #7](https://github.com/acme/app/issues/7)'
+  const picked = promptTextContent(`See ${token} now`)
+  const editor = new Editor({ extensions: nativeChatPromptExtensions(), content: picked })
+  try {
+    const tr = editor.state.tr.insertText('`', 5).insertText('`', 7)
+    editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, 8)))
+    const quoted = `See \`${token}\` now`
+    expect(promptText(editor.state.doc)).toBe(quoted)
+    expect(editor.state.doc.firstChild?.textContent).toBe(quoted)
+    expect(promptTextOffset(editor.state.doc, editor.state.selection.from)).toBe(quoted.length - 4)
+
+    const restored = editor.schema.nodeFromJSON(openingPromptContent(tr.doc.toJSON(), quoted))
+    expect(restored.eq(editor.state.doc)).toBe(true)
+
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.eq(editor.schema.nodeFromJSON(picked))).toBe(true)
+    expect(editor.commands.redo()).toBe(true)
+    expect(editor.state.doc.eq(restored)).toBe(true)
+    editor.view.dispatch(editor.state.tr.delete(5, 6).delete(5 + token.length, 6 + token.length))
+    expect(editor.state.doc.eq(editor.schema.nodeFromJSON(picked))).toBe(true)
+  } finally {
+    editor.destroy()
+  }
+})
+
 it('uses the surrounding draft when reconstructing an inserted range', () => {
   const token = '[Issue #7](https://github.com/acme/app/issues/7)'
   const draft = `Fix ${token}, then show \`${token}\`.`
   const code = draft.lastIndexOf(token)
+  expect(promptTextContent(draft.slice(0, code) + token, code).content?.[0].content).toEqual([
+    { type: 'text', text: token }
+  ])
   expect(promptTextContent(draft, code, code + token.length).content?.[0].content).toEqual([
     { type: 'text', text: token }
   ])
@@ -45,4 +79,22 @@ it('uses the surrounding draft when reconstructing an inserted range', () => {
       attrs: { token, url: 'https://github.com/acme/app/issues/7' }
     }
   ])
+})
+
+it('reclassifies a reference when editing a letter in the surrounding HTML', () => {
+  const token = '[Issue #7](https://github.com/acme/app/issues/7)'
+  const draft = `See <coda>${token}</code> here`
+  const editor = new Editor({
+    extensions: nativeChatPromptExtensions(),
+    content: promptTextContent(draft)
+  })
+  try {
+    expect(editor.state.doc.firstChild?.textContent).toBe('See <coda></code> here')
+    const letter = 1 + draft.indexOf('a>')
+    editor.view.dispatch(editor.state.tr.insertText('e', letter, letter + 1))
+    expect(editor.state.doc.firstChild?.textContent).toBe(`See <code>${token}</code> here`)
+    expect(promptText(editor.state.doc)).toBe(`See <code>${token}</code> here`)
+  } finally {
+    editor.destroy()
+  }
 })

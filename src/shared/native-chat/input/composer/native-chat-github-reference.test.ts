@@ -67,4 +67,41 @@ describe('explicit GitHub references', () => {
       expect(githubReferenceQuery(text, text.length)).toBeNull()
     }
   })
+  it('keeps both triggers and canonical links literal throughout a code example', () => {
+    const token = '[Issue #7](https://github.com/acme/app/issues/7)'
+    for (const example of [
+      `-     #7 ${token}`,
+      `Draft \`example *with emphasis* [and a link](example) #7 ${token}`,
+      `Draft <CODE class="sample"> #7 ${token}</CODE>`,
+      `Draft \`\`example \` #7 ${token}\`\``
+    ]) {
+      const text = `${example}\n\nThen #8 ${token}`
+      expect(githubReferenceQuery(text, text.indexOf('#7') + 2), example).toBeNull()
+      expect(githubReferenceQuery(text, text.indexOf('#8') + 2), example).toEqual({
+        from: text.indexOf('#8'),
+        query: '8'
+      })
+      expect(splitGitHubReferenceTokens(text), example).toEqual([
+        `${example}\n\nThen #8 `,
+        { token, url: 'https://github.com/acme/app/issues/7' }
+      ])
+    }
+    expect(githubReferenceQuery('-     #7', 8)).toBeNull()
+  })
+  it('allows neighboring prose after escaped backticks, closed code and HTML code', () => {
+    const url = 'https://github.com/acme/app/issues/7'
+    const token = `[Issue #7](${url})`
+    for (const prefix of [
+      '\\`literal ',
+      '``code ` here`` ',
+      '<code>`</code> ',
+      '[a ` label](url) '
+    ]) {
+      expect(githubReferenceQuery(`${prefix}#8`, prefix.length + 2)).toEqual({
+        from: prefix.length,
+        query: '8'
+      })
+      expect(splitGitHubReferenceTokens(`${prefix}${token}`)).toEqual([prefix, { token, url }])
+    }
+  })
 })
