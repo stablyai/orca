@@ -12,6 +12,7 @@ import {
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
 import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
 import { readDaemonWslQuitCwds } from '../wsl/daemon-wsl-sleep-cwd'
+import { settleRetiredProviderRelayStart } from '../../../provider-relay/provider-relay-ownership'
 
 export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInventory {
   onData(callback: (payload: DaemonPtyRouterDataEvent) => void): () => void {
@@ -92,7 +93,10 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.recordAuthenticatedIdentity()
   }
 
-  async requestIdleRetirement(expectedInstance?: string): Promise<DaemonIdleRetirementResult> {
+  async requestIdleRetirement(
+    expectedInstance?: string,
+    canDispatch?: () => boolean
+  ): Promise<DaemonIdleRetirementResult> {
     if (
       expectedInstance !== undefined &&
       this.client.getDaemonIdentity()?.launchNonce !== expectedInstance
@@ -117,7 +121,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.idleRetirementAdmissionClosed = true
     this.respawnAdoptionClosed = true
     this.idleRetirementState = 'checking'
-    const request = this.finishIdleRetirementRequest(expectedInstance).finally(() => {
+    const request = this.finishIdleRetirementRequest(expectedInstance, canDispatch).finally(() => {
       if (this.idleRetirementPromise === request) {
         this.idleRetirementPromise = null
       }
@@ -127,7 +131,8 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
 
   private async finishIdleRetirementRequest(
-    expectedInstance: string | undefined
+    expectedInstance: string | undefined,
+    canDispatch?: () => boolean
   ): Promise<DaemonIdleRetirementResult> {
     try {
       await this.client.ensureConnected()
@@ -136,9 +141,10 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       this.reopenAfterRefusedIdleRetirement()
       return { state: 'unverifiable' }
     }
+    const instance = this.client.getDaemonIdentity()?.launchNonce
     if (
-      expectedInstance !== undefined &&
-      this.client.getDaemonIdentity()?.launchNonce !== expectedInstance
+      (expectedInstance !== undefined && instance !== expectedInstance) ||
+      (canDispatch && !canDispatch())
     ) {
       this.reopenAfterRefusedIdleRetirement()
       return { state: 'unverifiable' }
@@ -146,6 +152,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     try {
       const result = await this.client.request<ShutdownIfIdleResult>('shutdownIfIdle', undefined)
       if (result.retiring) {
+        if (instance) {
+          settleRetiredProviderRelayStart(instance)
+        }
         this.idleRetirementState = 'retiring'
         return { state: 'retiring' }
       }

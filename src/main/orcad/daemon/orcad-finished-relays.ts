@@ -4,6 +4,10 @@ import type {
   ProviderRelayListResult
 } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import {
+  captureProviderRelayInventory,
+  settleProviderRelay
+} from '../../provider-relay/provider-relay-ownership'
 
 export function isSameRelayStart(client: DaemonClient, instance: string): boolean {
   return client.isConnected() && client.getDaemonIdentity()?.launchNonce === instance
@@ -18,6 +22,7 @@ export async function listOrcadRelays(
   if (!isSameRelayStart(client, instance) || client.getDaemonIdentity()?.providerRelay !== true) {
     throw new Error('Relay daemon identity unavailable')
   }
+  const settle = captureProviderRelayInventory(instance)
   const listing = await client.request<ProviderRelayListResult>('relayList', {}, undefined, signal)
   if (
     !Array.isArray(listing.relays) ||
@@ -26,6 +31,7 @@ export async function listOrcadRelays(
   ) {
     throw new Error('Relay daemon changed during inventory')
   }
+  settle?.(new Set(listing.relays.map(({ relayId }) => relayId)))
   return listing
 }
 
@@ -75,12 +81,15 @@ export async function reclaimFinishedOrcadRelays(
         signal
       )
       .catch(() => null)
-    return (
+    const proven =
       reply?.closed === true &&
       reply.relayId === relayId &&
       reply.daemonInstance === instance &&
       isSameRelayStart(client, instance)
-    )
+    if (proven) {
+      settleProviderRelay(instance, relayId)
+    }
+    return proven
   })
   return !signal.aborted && closed.every(Boolean)
 }

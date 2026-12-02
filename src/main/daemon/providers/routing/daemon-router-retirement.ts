@@ -23,13 +23,14 @@ export class DaemonRouterRetirement {
   }
 
   async requestIdleRetirement(
-    expected?: ReadonlyMap<DaemonPtyAdapter, string | null>
+    expected?: ReadonlyMap<DaemonPtyAdapter, string | null>,
+    canDispatch?: () => boolean
   ): Promise<DaemonIdleRetirementResult> {
     if (this.idleRetirementPromise) {
       return this.idleRetirementPromise
     }
     this.admissionClosed = true
-    const request = this.finishIdleRetirementRequest(expected).finally(() => {
+    const request = this.finishIdleRetirementRequest(expected, canDispatch).finally(() => {
       if (this.idleRetirementPromise === request) {
         this.idleRetirementPromise = null
       }
@@ -39,7 +40,8 @@ export class DaemonRouterRetirement {
   }
 
   private async finishIdleRetirementRequest(
-    expected: ReadonlyMap<DaemonPtyAdapter, string | null> | undefined
+    expected: ReadonlyMap<DaemonPtyAdapter, string | null> | undefined,
+    canDispatch?: () => boolean
   ): Promise<DaemonIdleRetirementResult> {
     const adapters = this.allAdapters()
     if (this.spawnInFlight > 0) {
@@ -75,20 +77,23 @@ export class DaemonRouterRetirement {
       }
     }
     if (
-      expected &&
-      (adapters.length !== expected.size ||
-        adapters.some(
-          (adapter) =>
-            !expected.get(adapter) ||
-            expected.get(adapter) !== adapter.getDaemonIdentity()?.launchNonce
-        ))
+      (canDispatch && !canDispatch()) ||
+      (expected &&
+        (adapters.length !== expected.size ||
+          adapters.some(
+            (adapter) =>
+              !expected.get(adapter) ||
+              expected.get(adapter) !== adapter.getDaemonIdentity()?.launchNonce
+          )))
     ) {
       this.admissionClosed = this.retirementAttempted
       return { state: 'unverifiable' }
     }
     this.retirementAttempted = true
     const results = await Promise.all(
-      adapters.map((adapter) => adapter.requestIdleRetirement(expected?.get(adapter) ?? undefined))
+      adapters.map((adapter) =>
+        adapter.requestIdleRetirement(expected?.get(adapter) ?? undefined, canDispatch)
+      )
     )
     if (results.every((result) => result.state === 'retiring')) {
       this.retired = true

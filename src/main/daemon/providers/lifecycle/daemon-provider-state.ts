@@ -194,7 +194,8 @@ export async function countInProcessTerminals(): Promise<number> {
 
 /** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */
 export async function requestIdleDaemonRetirement(
-  expected?: ReadonlyMap<DaemonPtyAdapter, string | null>
+  expected?: ReadonlyMap<DaemonPtyAdapter, string | null>,
+  canDispatch?: () => boolean
 ): Promise<DaemonIdleRetirementResult> {
   if (!adapter) {
     return { state: 'unverifiable' }
@@ -203,13 +204,13 @@ export async function requestIdleDaemonRetirement(
     return { state: 'unverifiable' }
   }
   if (adapter instanceof DaemonPtyRouter) {
-    return adapter.requestIdleRetirement(expected)
+    return adapter.requestIdleRetirement(expected, canDispatch)
   }
   const instance = expected?.get(adapter)
   if (expected && (expected.size !== 1 || !instance)) {
     return { state: 'unverifiable' }
   }
-  return adapter.requestIdleRetirement(instance ?? undefined)
+  return adapter.requestIdleRetirement(instance ?? undefined, canDispatch)
 }
 
 /** Whether an idle-retirement attempt left the daemon refusing new terminals. */

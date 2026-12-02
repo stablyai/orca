@@ -19,6 +19,7 @@ import {
 } from '../../protocol/daemon-rpc-contract'
 import type { SessionInfo } from '../../protocol/daemon-session-info'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import { captureProviderRelayInventory } from '../../../provider-relay/provider-relay-ownership'
 import { PtyProcessListAdmission } from '../../../providers/pty/process-list-admission'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 
@@ -138,6 +139,8 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
   }> {
     await this.ensureConnected(options?.deadlineMs)
     const identity = this.client.getDaemonIdentity()
+    const settleRelays =
+      options && identity?.launchNonce ? captureProviderRelayInventory(identity.launchNonce) : null
     const result = await this.client.request<ListSessionsResult>(
       'listSessions',
       undefined,
@@ -167,6 +170,9 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
         (outstanding !== undefined && (!validCount(outstanding) || outstanding > liveRelays)))
     ) {
       throw new Error('Daemon returned an invalid relay count')
+    }
+    if (result.liveRelays === 0) {
+      settleRelays?.()
     }
     return {
       sessions,

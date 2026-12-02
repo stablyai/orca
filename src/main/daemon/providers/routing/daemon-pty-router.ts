@@ -19,7 +19,6 @@ import type {
   DaemonPtyRouterExitEvent
 } from '../../protocol/daemon-pty-router-events'
 import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import { DaemonRouterRetirement } from './daemon-router-retirement'
 import { routeSpawnOrHold } from './daemon-router-newer-daemon-hold'
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
@@ -114,11 +113,8 @@ export class DaemonPtyRouter implements IPtyProvider {
     }
   }
 
-  requestIdleRetirement(
-    expected?: ReadonlyMap<DaemonPtyAdapter, string | null>
-  ): Promise<DaemonIdleRetirementResult> {
-    return this.retirement.requestIdleRetirement(expected)
-  }
+  requestIdleRetirement: DaemonRouterRetirement['requestIdleRetirement'] = (...args) =>
+    this.retirement.requestIdleRetirement(...args)
 
   releaseIdleRetirementFence(): void {
     this.retirement.releaseFence()

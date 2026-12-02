@@ -8,6 +8,7 @@ import {
 } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { providerRelayChannel } from './provider-relay-channel'
+import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
 import {
   forgetListedProviderRelayChat,
   keptProviderRelayOutstanding,
@@ -96,6 +97,9 @@ async function decide(
     forget()
     return 'gone'
   }
+  if (ask !== null) {
+    retainProviderRelay(placement.daemon.instance, placement.relayId)
+  }
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
   const listing = client
     ? await withTimeout(
@@ -145,6 +149,9 @@ async function decide(
       waitMs
     )
   ) {
+    if (ask !== null) {
+      settleProviderRelay(placement.daemon.instance, placement.relayId)
+    }
     forget()
     return 'gone'
   }

@@ -12,7 +12,8 @@ import {
   getDaemonProvider
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { heldNewerDaemonGenerations } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
-import { newerDaemonRelayClients } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { newerDaemonRelayProbes } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { providerRelayStartsCovered } from '../../provider-relay/provider-relay-ownership'
 import { remainingDaemonRequestTimeoutMs } from '../../daemon/launch/daemon-request-deadline'
 import {
   countOutstandingOrcadRelays,
@@ -70,8 +71,21 @@ export async function listOrcadDaemonWork(
   signal = AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS)
 ) {
   const held = heldNewerDaemonGenerations()
-  const newer = newerDaemonRelayClients()
+  const newer = newerDaemonRelayProbes(held)
+  let leased = false
+  let released = false
+  const release = (): void => {
+    if (!released) {
+      released = true
+      signal.removeEventListener('abort', release)
+      for (const client of newer) {
+        client.disconnect()
+      }
+    }
+  }
+  signal.addEventListener('abort', release, { once: true })
   try {
+    signal.throwIfAborted()
     const [installed, retained] = await Promise.all([
       listEveryDaemonGeneration(provider, (adapter) =>
         readInstalledGeneration(adapter, deadlineMs, signal)
@@ -99,20 +113,28 @@ export async function listOrcadDaemonWork(
       return null
     }
     const instances = new Map(installed.map(({ adapter, instance }) => [adapter, instance]))
-    const isCurrent = (): boolean => {
-      const current = getAllDaemonAdapters(provider)
+    const covered = new Set([...instances.values(), ...retained.map(({ instance }) => instance)])
+    const coversOwnedStarts = (): boolean => {
       const currentHeld = heldNewerDaemonGenerations()
       return (
-        !signal.aborted &&
         getDaemonProvider() === provider &&
+        currentHeld.protocols === held.protocols &&
+        currentHeld.instances === held.instances &&
+        currentHeld.runtimeDir === held.runtimeDir &&
+        providerRelayStartsCovered(covered)
+      )
+    }
+    const isCurrent = (): boolean => {
+      const current = getAllDaemonAdapters(provider)
+      return (
+        !signal.aborted &&
+        coversOwnedStarts() &&
         current.length === instances.size &&
         current.every(
           (adapter) =>
             instances.has(adapter) &&
             instances.get(adapter) === (adapter.getDaemonIdentity()?.launchNonce ?? null)
         ) &&
-        currentHeld.protocols === held.protocols &&
-        currentHeld.instances === held.instances &&
         retained.every(({ client, instance }) => isSameRelayStart(client, instance))
       )
     }
@@ -123,9 +145,23 @@ export async function listOrcadDaemonWork(
       installed.reduce((sum, generation) => sum + generation.outstanding, 0) +
       retained.reduce((sum, generation) => sum + generation.count, 0)
     const terminalCount = installed.reduce((sum, generation) => sum + generation.sessions.length, 0)
-    return { installed, retained, isCurrent, instances, liveRelays, terminalCount }
+    leased = true
+    return {
+      installed,
+      retained,
+      isCurrent,
+      coversOwnedStarts,
+      instances,
+      liveRelays,
+      terminalCount,
+      release
+    }
   } catch {
     return null
+  } finally {
+    if (!leased) {
+      release()
+    }
   }
 }
 
@@ -137,13 +173,27 @@ export async function collectOrcadTerminalCensus(
     provider ? listOrcadDaemonWork(provider) : null,
     countInProcessTerminals().catch(() => null)
   ])
-  if (!work?.isCurrent() || inProcess === null) {
-    return {
-      ...UNVERIFIABLE,
-      inProcessSessions: inProcess,
-      ...(provider || heldNewerDaemonGenerations().protocols.length > 0 ? { liveRelays: null } : {})
+  try {
+    if (!work?.isCurrent() || inProcess === null) {
+      return {
+        ...UNVERIFIABLE,
+        inProcessSessions: inProcess,
+        ...(provider || heldNewerDaemonGenerations().protocols.length > 0
+          ? { liveRelays: null }
+          : {})
+      }
     }
+    return summarizeWork(work, inProcess, activatedAt)
+  } finally {
+    work?.release()
   }
+}
+
+function summarizeWork(
+  work: NonNullable<Awaited<ReturnType<typeof listOrcadDaemonWork>>>,
+  inProcess: number,
+  activatedAt: number
+): OrcadTerminalCensus {
   const { installed, retained, liveRelays, terminalCount } = work
   const protocols = new Set<number>()
   let startedSinceActivation: number | null = inProcess === 0 ? 0 : null

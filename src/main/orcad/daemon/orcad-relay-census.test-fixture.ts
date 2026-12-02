@@ -72,6 +72,7 @@ export async function createRelayCensusDaemon(protocolVersion = PROTOCOL_VERSION
     const socketPath = getDaemonSocketPath(dir, protocolVersion)
     const tokenPath = getDaemonTokenPath(dir, protocolVersion)
     const pidPath = getDaemonPidPath(dir, protocolVersion)
+    const idle = Promise.withResolvers<void>()
     const providers = new Map<string, ReturnType<typeof fixtureProvider>>()
     const prepared: Awaited<ReturnType<typeof prepareProviderRelayDirectory>> = {
       directory: dir,
@@ -94,7 +95,8 @@ export async function createRelayCensusDaemon(protocolVersion = PROTOCOL_VERSION
       tokenPath,
       pidPath,
       protocolVersion,
-      launchNonce
+      launchNonce,
+      onIdleShutdown: idle.resolve
     })
     await server.start()
     // The test owns its listener in the runner process. Discovery must hold its live endpoint.
@@ -109,6 +111,7 @@ export async function createRelayCensusDaemon(protocolVersion = PROTOCOL_VERSION
       adapter,
       client,
       launchNonce,
+      idled: idle.promise,
       async spawn(chatKey: string, tree: DescendantTreeVerdict = 'exited') {
         const provider = fixtureProvider(tree)
         providers.set(chatKey, provider)

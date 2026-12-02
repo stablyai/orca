@@ -23,7 +23,11 @@ export type OrcadDaemonRetirement = {
 export async function countLiveOrcadDaemonSessions(): Promise<number | null> {
   const provider = getDaemonProvider()
   const work = provider ? await listOrcadDaemonWork(provider) : null
-  return work?.isCurrent() ? work.terminalCount + work.liveRelays : null
+  try {
+    return work?.isCurrent() ? work.terminalCount + work.liveRelays : null
+  } finally {
+    work?.release()
+  }
 }
 
 async function requestManagedIdleRetirement(
@@ -33,7 +37,23 @@ async function requestManagedIdleRetirement(
 ): Promise<DaemonIdleRetirementResult> {
   const provider = getDaemonProvider()
   const work = provider ? await listOrcadDaemonWork(provider, Date.now() + timeoutMs, signal) : null
-  if (!work?.isCurrent() || !ownsAttempt()) {
+  if (!work) {
+    return { state: 'unverifiable' }
+  }
+  try {
+    return await retireCountedWork(work, signal, ownsAttempt)
+  } finally {
+    work.release()
+  }
+}
+
+async function retireCountedWork(
+  work: NonNullable<Awaited<ReturnType<typeof listOrcadDaemonWork>>>,
+  signal: AbortSignal,
+  ownsAttempt: () => boolean
+): Promise<DaemonIdleRetirementResult> {
+  const canDispatch = () => work.isCurrent() && ownsAttempt()
+  if (!canDispatch()) {
     return { state: 'unverifiable' }
   }
   const liveSessions = work.terminalCount + work.liveRelays
@@ -66,10 +86,16 @@ async function requestManagedIdleRetirement(
       )
     })
   )
-  if (!reclaimed.every(Boolean) || !work.isCurrent() || !ownsAttempt()) {
+  if (!reclaimed.every(Boolean) || !canDispatch()) {
     return { state: 'unverifiable' }
   }
-  return requestIdleDaemonRetirement(work.instances)
+  const result = await requestIdleDaemonRetirement(
+    work.instances,
+    () => !signal.aborted && ownsAttempt() && work.coversOwnedStarts()
+  )
+  return result.state === 'retiring' && !work.coversOwnedStarts()
+    ? { state: 'unverifiable' }
+    : result
 }
 
 type RetirementPorts = {
