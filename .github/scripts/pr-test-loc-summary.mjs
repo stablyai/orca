@@ -200,8 +200,8 @@ function parseGitHubMessage({ text, state }) {
 // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
 async function describeFailure(response, { wallNow, readTimeoutMs, now }) {
   const header = (name) => response.headers.get(name)
+  const arrivedWallMs = wallNow()
   const body = await readErrorBody(response, readTimeoutMs, { now })
-  // Sampled after the body read so a slow read does not inflate the reset wait.
   const wallNowMs = wallNow()
   const githubMessage = parseGitHubMessage(body)
   const retryAfterSeconds = parseSeconds(header('retry-after'))
@@ -219,8 +219,9 @@ async function describeFailure(response, { wallNow, readTimeoutMs, now }) {
   if (retryAfterSeconds != null) {
     hintedWaits.push(retryAfterSeconds * 1000)
   }
-  if (exhausted && resetSeconds != null && resetSeconds * 1000 > wallNowMs) {
-    hintedWaits.push(resetSeconds * 1000 - wallNowMs)
+  // A reset already past on arrival is stale; one that passes during the body read means retry now.
+  if (exhausted && resetSeconds != null && resetSeconds * 1000 > arrivedWallMs) {
+    hintedWaits.push(Math.max(0, resetSeconds * 1000 - wallNowMs))
   }
   const waitMs = hintedWaits.length > 0 ? Math.max(...hintedWaits) : UNHINTED_RATE_LIMIT_WAIT_MS
 

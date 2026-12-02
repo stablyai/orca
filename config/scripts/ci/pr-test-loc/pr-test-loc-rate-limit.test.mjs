@@ -237,21 +237,26 @@ describe('GitHub throttle classification', () => {
   })
 
   it('measures the primary reset wait after the error body is read', async () => {
-    const clock = fakeClockBudget(60_000)
-    const reset = String((FAKE_START_MS + 50_000) / 1000)
-    const slowBody = steppedStream([
-      (controller) => {
-        clock.advance(3_000)
-        controller.close()
-      }
-    ])
-    const throttled = new Response(slowBody.stream, {
-      status: 403,
-      headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }
-    })
-    const { fetchImpl } = scripted([() => throttled, { body: FILES }])
-    await listPullFiles({ ...repoArgs, fetchImpl, budget: clock.budget })
-    expect(clock.sleeps).toEqual([47_000])
+    for (const [resetInMs, expectedWait] of [
+      [50_000, 47_000],
+      [2_000, 0]
+    ]) {
+      const clock = fakeClockBudget(60_000)
+      const reset = String((FAKE_START_MS + resetInMs) / 1000)
+      const slowBody = steppedStream([
+        (controller) => {
+          clock.advance(3_000)
+          controller.close()
+        }
+      ])
+      const throttled = new Response(slowBody.stream, {
+        status: 403,
+        headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }
+      })
+      const { fetchImpl } = scripted([() => throttled, { body: FILES }])
+      await listPullFiles({ ...repoArgs, fetchImpl, budget: clock.budget })
+      expect(clock.sleeps).toEqual([expectedWait])
+    }
   })
 
   it('does not classify a complete JSON prefix whose EOF arrives after the read deadline', async () => {
