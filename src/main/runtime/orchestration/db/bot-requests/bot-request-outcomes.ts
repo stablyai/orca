@@ -33,20 +33,28 @@ export function recordBotRequestOutcome(
 
 /** Any outcome ends what its asker may still be owed and releases the sender chat's delegation hold. */
 function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: awaiting is INTEGER|NULL and open_from_session is TEXT|NULL per bot_requests schema.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: awaiting/open_sequence are INTEGER|NULL and open_from_session is TEXT|NULL per bot_requests schema.
   const row = db.db
-    .prepare('SELECT awaiting, open_from_session FROM bot_requests WHERE message_id = ?')
-    .get(messageId) as { awaiting: number | null; open_from_session: string | null } | undefined
+    .prepare(
+      'SELECT awaiting, open_from_session, open_sequence FROM bot_requests WHERE message_id = ?'
+    )
+    .get(messageId) as
+    | { awaiting: number | null; open_from_session: string | null; open_sequence: number | null }
+    | undefined
   if (!row || (row.awaiting !== 1 && row.open_from_session === null)) {
     return
   }
   db.db
     .prepare(
-      'UPDATE bot_requests SET awaiting = NULL, open_from_session = NULL WHERE message_id = ?'
+      'UPDATE bot_requests SET awaiting = NULL, open_from_session = NULL, open_sequence = NULL WHERE message_id = ?'
     )
     .run(messageId)
   if (row.open_from_session) {
-    noteQuestionEdge({ kind: 'bot-request-settled', sessionId: row.open_from_session })
+    noteQuestionEdge({
+      kind: 'bot-request-settled',
+      sessionId: row.open_from_session,
+      sequence: row.open_sequence
+    })
   }
 }
 
@@ -102,11 +110,43 @@ export function listUnreadBotRequests(
   })
 }
 
+/** Read handoffs to a bot that still have no outcome (e.g. held on a child when the chat is deleted). */
+export function listOpenReadBotHandoffs(
+  this: OrchestrationDb,
+  toBotId: string
+): { request: BotRequestRow; message: MessageRow }[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them.
+  const rows = this.db
+    .prepare(
+      `SELECT r.* FROM bot_requests r
+       JOIN messages m ON m.id = r.message_id
+       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+       WHERE r.to_bot_id = ? AND r.purpose = 'handoff' AND m.read = 1 AND o.message_id IS NULL`
+    )
+    .all(toBotId) as BotRequestRow[]
+  return rows.flatMap((request) => {
+    const message = this.getMessageById(request.message_id)
+    return message ? [{ request, message }] : []
+  })
+}
+
+/** Retires unread bot requests ended by their session owner (e.g. a stopped group turn). */
+export function retireBotRequests(this: OrchestrationDb, messageIds: readonly string[]): void {
+  for (const id of messageIds) {
+    const row = this.getBotRequest(id)
+    if (row && row.purpose !== 'status') {
+      this.recordBotRequestOutcome(id, 'dropped')
+    }
+  }
+}
+
 export type BotRequestOutcomeMethods = {
   recordBotRequestOutcome: typeof recordBotRequestOutcome
   recordBotAnswer: typeof recordBotAnswer
   getBotRequestOutcome: typeof getBotRequestOutcome
   listUnreadBotRequests: typeof listUnreadBotRequests
+  listOpenReadBotHandoffs: typeof listOpenReadBotHandoffs
+  retireBotRequests: typeof retireBotRequests
 }
 
 export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
@@ -114,6 +154,8 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     recordBotRequestOutcome,
     recordBotAnswer,
     getBotRequestOutcome,
-    listUnreadBotRequests
+    listUnreadBotRequests,
+    listOpenReadBotHandoffs,
+    retireBotRequests
   })
 }

@@ -32,6 +32,8 @@ export type QuestionReconcilerDeps = {
 export class QuestionReconciler {
   /** Takers holding a question whose asker may be owed a notice. */
   private readonly awaiting = new Set<string>()
+  /** Highest open local child request sequence holding all of a taker's awaiting questions. */
+  private readonly heldByChildSeq = new Map<string, number>()
   /** Linked workers (and their helpers), to the takers whose questions they were started for. */
   private readonly linked = new Map<string, Set<string>>()
   /** Mailboxes whose mail held a taker at its last decision. */
@@ -148,6 +150,11 @@ export class QuestionReconciler {
         return
       case 'bot-request-settled': {
         const taker = `session:${edge.sessionId}`
+        const heldSeq = this.heldByChildSeq.get(taker)
+        if (heldSeq !== undefined && edge.sequence !== null && edge.sequence < heldSeq) {
+          return
+        }
+        this.heldByChildSeq.delete(taker)
         this.changed(`party:${taker}`)
         if (this.awaiting.has(taker)) {
           this.request(taker)
@@ -183,6 +190,7 @@ export class QuestionReconciler {
 
   private forget(taker: string): void {
     this.awaiting.delete(taker)
+    this.heldByChildSeq.delete(taker)
     for (const map of [this.linked, this.watched]) {
       for (const [key, takers] of map) {
         takers.delete(taker)
@@ -194,12 +202,28 @@ export class QuestionReconciler {
   }
 
   private async decide(taker: string): Promise<void> {
-    const questions = awaitingQuestions(this.db, taker).map((question) => question.messageId)
-    if (questions.length === 0) {
+    const entries = awaitingQuestions(this.db, taker)
+    if (entries.length === 0) {
       this.forget(taker)
       this.unverified.delete(taker)
       return
     }
+    if (taker.startsWith('session:')) {
+      const openChildSeq = this.db.latestOpenOutgoingLocalBotRequestSequence(
+        taker.slice('session:'.length)
+      )
+      if (
+        openChildSeq !== null &&
+        entries.every((q) => q.sequence !== null && q.sequence < openChildSeq)
+      ) {
+        this.forget(taker)
+        this.awaiting.add(taker)
+        this.heldByChildSeq.set(taker, openChildSeq)
+        return
+      }
+      this.heldByChildSeq.delete(taker)
+    }
+    const questions = entries.map((question) => question.messageId)
     const dispatches = questions.flatMap((id) => linkedDispatches(this.db, id))
     const workers = dispatches.flatMap((id) => dispatchParty(this.db, id) ?? [])
     const parties = [taker, ...workers]

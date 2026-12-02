@@ -15,7 +15,7 @@ export type QuestionEdge =
   /** A paired computer answered a pull again: a notice it couldn't take before is sent again. */
   | { kind: 'reachable'; environmentId: string }
   /** A local outgoing bot request settled, releasing any question its sending chat held on it. */
-  | { kind: 'bot-request-settled'; sessionId: string }
+  | { kind: 'bot-request-settled'; sessionId: string; sequence: number | null }
 
 const listeners = new Set<(edge: QuestionEdge) => void>()
 

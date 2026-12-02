@@ -181,7 +181,9 @@ function deliverNotice(
       subject,
       body: notice.body,
       // A word that is not the request's end names no thread, so nothing keyed on it reads it.
-      ...(notice.ends ? { threadId } : {}),
+      ...(notice.ends
+        ? { threadId, payload: JSON.stringify({ botRequestNotice: { requestId: request.id } }) }
+        : {}),
       runId: sender.runId
     })
   })

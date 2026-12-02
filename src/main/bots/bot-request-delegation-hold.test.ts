@@ -16,7 +16,11 @@ import type { ResolveDispatchInput } from '../native-chat/agent-session-journal/
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { QuestionReconciler } from '../runtime/orchestration/mailbox/questions/question-reconciler'
 import { agentQuestionNotices } from '../runtime/rpc/methods/orchestration/messaging/agent-question-notices'
-import { settleBotRequestTurn } from '../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
+import {
+  dropUnreadBotRequests,
+  settleBotRequestTurn
+} from '../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
+import { selectOwnedMail } from '../runtime/orchestration/structured-mail-owner-narrowing'
 import { codexTurnLifecycleIdentity } from '../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -454,12 +458,14 @@ it('uses the partial open_from_session index with no table scans past 10k settle
   const plan = db.db
     .prepare(
       `EXPLAIN QUERY PLAN
-       SELECT 1 FROM bot_requests r INDEXED BY idx_bot_requests_open_from_session
-       CROSS JOIN messages m ON m.id = r.message_id
-       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-       WHERE r.open_from_session = ?1 AND m.sequence > ?2 AND o.message_id IS NULL LIMIT 1`
+       SELECT r.open_sequence AS seq
+         FROM bot_requests r INDEXED BY idx_bot_requests_open_from_session
+         CROSS JOIN messages m ON m.id = r.message_id
+         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+        WHERE r.open_from_session = ?1 AND o.message_id IS NULL
+        ORDER BY r.open_sequence DESC LIMIT 1`
     )
-    .all('chat', 0)
+    .all('chat')
     .map((row) => String(row.detail))
   expect(plan[0]).toMatch(/SEARCH r USING INDEX idx_bot_requests_open_from_session/)
   expect(plan.some((line) => line.includes('SCAN'))).toBe(false)
@@ -467,21 +473,191 @@ it('uses the partial open_from_session index with no table scans past 10k settle
   const unreadPlan = db.db
     .prepare(
       `EXPLAIN QUERY PLAN
-       SELECT 1 FROM messages m INDEXED BY idx_messages_unread_current_inbox
-       WHERE m.to_handle IN (?1, ?2) AND m.read = 0 AND m.delivery_contract = 'current_delivery'
-         AND m.sequence > ?3 AND m.type = 'status' AND m.thread_id IS NOT NULL
-         AND (
-           EXISTS (SELECT 1 FROM messages req CROSS JOIN bot_requests br ON br.message_id = req.id
-                   WHERE req.id = m.thread_id AND req.from_handle IN (?1, ?2)
-                     AND req.sequence > ?3 AND br.purpose IN ('handoff', 'question'))
-           OR EXISTS (SELECT 1 FROM messages req CROSS JOIN bot_requests br ON br.message_id = req.id
-                      WHERE req.thread_id = m.thread_id AND req.from_handle IN (?1, ?2)
-                        AND req.sequence > ?3 AND br.purpose IN ('handoff', 'question'))
-         ) LIMIT 1`
+       SELECT 1
+         FROM messages m INDEXED BY idx_messages_unread_current_inbox
+         CROSS JOIN messages req ON req.id = COALESCE(
+           CASE
+             WHEN json_valid(m.payload) THEN COALESCE(
+               json_extract(m.payload, '$.requestId'),
+               json_extract(m.payload, '$.botRequestNotice.requestId')
+             )
+           END,
+           m.thread_id
+         )
+         CROSS JOIN bot_requests br ON br.message_id = req.id
+        WHERE m.to_handle = ?1 AND m.read = 0 AND m.delivery_contract = 'current_delivery'
+          AND m.sequence > ?2 AND m.type = 'status'
+          AND req.from_handle IN (?1) AND req.sequence > ?2
+          AND br.purpose IN ('handoff', 'question')
+        LIMIT 1`
     )
-    .all('orca_session_id:chat', 'orca_session_id:chat', 0)
+    .all('orca_session_id:chat', 0)
     .map((row) => String(row.detail))
   expect(unreadPlan[0]).toMatch(/SEARCH m USING INDEX idx_messages_unread_current_inbox/)
+  expect(unreadPlan.some((line) => line.includes('idx_thread'))).toBe(false)
   expect(unreadPlan.some((line) => line.includes('SCAN'))).toBe(false)
   expect(db.hasOpenOutgoingLocalBotRequest('chat', 0, true)).toBe(false)
+})
+
+it('skips repeated reconciler work when older children settle while a newer child still holds all questions', async () => {
+  const parents = Array.from({ length: 40 }, (_, i) => {
+    const id = request(`ask ${i}`, 'question')
+    db.markAsRead([id], { kind: 'session', sessionId: 'chat' })
+    return id
+  })
+  const children = Array.from({ length: 40 }, (_, i) =>
+    outgoingChild(`child ${i}`, { purpose: 'question', answersRequest: parents[0] })
+  )
+  const newest = outgoingChild('newest child', { purpose: 'question', answersRequest: parents[0] })
+  const noticesSpy = vi.fn((taker: string, ids: readonly string[]) =>
+    agentQuestionNotices(runtime(), taker, ids)
+  )
+  const reconciler = new QuestionReconciler(db, {
+    reads: {
+      liveSession: (root) => root,
+      chatRunning: async () => false,
+      chatReceiving: () => null,
+      chatHandingOver: () => false,
+      terminal: () => null,
+      terminalHandingOver: () => false
+    },
+    notices: noticesSpy,
+    sessionParty: (sessionId) => `session:${sessionId}`,
+    terminalParty: () => null
+  })
+  const quiesce = async () => {
+    for (let i = 0; i < 4; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+      await reconciler.settled()
+    }
+  }
+  const stop = reconciler.start()
+  try {
+    await quiesce()
+    expect(noticesSpy).not.toHaveBeenCalled()
+    for (const child of children) {
+      db.recordBotAnswer(child)
+    }
+    await quiesce()
+    expect(noticesSpy).not.toHaveBeenCalled()
+    expect(db.getBotRequestOutcome(parents[0]!)).toBeNull()
+
+    db.recordBotAnswer(newest)
+    await quiesce()
+    expect(noticesSpy).toHaveBeenCalledTimes(1)
+    expect(parents.every((id) => db.getBotRequestOutcome(id) === 'unanswered')).toBe(true)
+  } finally {
+    stop()
+  }
+})
+
+it('heals downgrade-settled open_from_session markers on reopen', () => {
+  const dbPath = join(directory, 'reopen.db')
+  const first = new OrchestrationDb(dbPath)
+  try {
+    first.db.exec('BEGIN IMMEDIATE')
+    for (let i = 0; i < 500; i += 1) {
+      const id = `msg_downgrade_${i}`
+      first.db
+        .prepare(
+          `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, type)
+           VALUES (?, 'run_legacy_local', 'orca_session_id:chat', 'orca_session_id:child', 's', 'handoff')`
+        )
+        .run(id)
+      const seq = (
+        first.db.prepare('SELECT sequence FROM messages WHERE id = ?').get(id) as {
+          sequence: number
+        }
+      ).sequence
+      first.db
+        .prepare(
+          `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, open_from_session, open_sequence)
+           VALUES (?, ?, 'helper', 'child', 'handoff', 1, '{}', 'chat', ?)`
+        )
+        .run(id, id, seq)
+      first.db
+        .prepare("INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, 'answered')")
+        .run(id)
+    }
+    first.db.exec('COMMIT')
+  } finally {
+    first.close()
+  }
+
+  const reopened = new OrchestrationDb(dbPath)
+  try {
+    expect(
+      reopened.db
+        .prepare('SELECT COUNT(*) AS count FROM bot_requests WHERE open_from_session IS NOT NULL')
+        .get()
+    ).toEqual({ count: 0 })
+    expect(reopened.latestOpenOutgoingLocalBotRequestSequence('chat')).toBeNull()
+  } finally {
+    reopened.close()
+  }
+})
+
+it('settles read-but-open handoffs when a helper chat is deleted so upstream parents do not strand', async () => {
+  const handoff = request('helper handoff')
+  db.markAsRead([handoff], { kind: 'session', sessionId: 'chat' })
+  outgoingChild('sub child', { purpose: 'handoff', answersRequest: handoff })
+
+  await dropUnreadBotRequests(runtime(), 'helper', 'chat-deleted', 'chat')
+  expect(db.getBotRequestOutcome(handoff)).toBe('dropped')
+  expect(db.latestOpenOutgoingLocalBotRequestSequence('chat')).toBeNull()
+  expect(notices()).toEqual([expect.stringContaining('deleted')])
+})
+
+it('retires stopped group child mail in selectOwnedMail and releases the parent question', async () => {
+  const parent = request('group parent', 'question')
+  db.markAsRead([parent], { kind: 'session', sessionId: 'chat' })
+  const child = outgoingChild('group child', { purpose: 'handoff', answersRequest: parent })
+  const childMsg = db.getMessageById(child)!
+
+  const selected = selectOwnedMail(
+    {
+      host: {
+        narrowBatch: (_sessionId, msgs) => ({ messages: [], ended: msgs.map((m) => m.id) })
+      },
+      getMessageWaiters: () => undefined
+    },
+    {
+      db,
+      mailboxHandle: childMsg.to_handle,
+      sessionId: 'child-chat',
+      offerable: () => true,
+      reservedTypes: new Set(['heartbeat'])
+    }
+  )
+  expect(selected).toEqual([])
+  expect(db.getBotRequestOutcome(child)).toBe('dropped')
+  expect(db.latestOpenOutgoingLocalBotRequestSequence('chat')).toBeNull()
+})
+
+it('holds a parent handoff when a fast child reply lands in a bound Run mailbox', async () => {
+  const coordinatorSession = testOrcaSessionId('00000000-0000-4000-8000-00000000c4a7')
+  const coordRun = db.createRun({
+    objective: 'coord',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: coordinatorSession
+  }).id
+  const parent = request('run-mailbox parent')
+  const child = outgoingChild('fast run child', {
+    purpose: 'question',
+    answersRequest: parent,
+    from: `run:${coordRun}`,
+    openFromSession: coordinatorSession
+  })
+  db.recordBotAnswer(child)
+  db.insertMessage({
+    from: 'orca_session_id:child-chat',
+    to: `run:${coordRun}`,
+    subject: 'Re: fast run child',
+    body: 'answered',
+    threadId: child,
+    payload: JSON.stringify({ requestId: child, botAnswer: { answers: 'your question' } })
+  })
+  const parentSeq = db.getMessageById(parent)!.sequence
+  expect(db.hasOpenOutgoingLocalBotRequest(coordinatorSession, parentSeq, true)).toBe(true)
 })

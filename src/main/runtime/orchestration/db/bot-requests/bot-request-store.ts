@@ -5,7 +5,14 @@ import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestPurpose } from '../../../../bots/bot-request-policy'
-import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
+import {
+  clearOpenBotRequestsFromSession,
+  hasOpenOutgoingLocalBotRequest,
+  latestOpenOutgoingLocalBotRequestSequence,
+  repairOpenBotRequestHolds
+} from './bot-request-open-holds'
+
+export { repairOpenBotRequestHolds }
 
 export const BOT_REQUEST_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_requests (
@@ -37,6 +44,8 @@ export type BotRequestRow = {
   send_key: string | null
   /** Local sending chat's lineage root while this request still awaits an outcome; cleared once settled. */
   open_from_session?: string | null
+  /** Message sequence paired with `open_from_session` for O(log N) max-sequence holds. */
+  open_sequence?: number | null
 }
 
 export type BotRequestAdmission =
@@ -126,7 +135,7 @@ function admitWithin(
     return blocked
   }
   const message = db.insertMessage(input.message)
-  insertRequestRow(db, message.id, input)
+  insertRequestRow(db, message.id, input, message.sequence)
   return { kind: 'sent', message }
 }
 
@@ -150,7 +159,8 @@ export function reserveBotRequest(
   if (blocked) {
     return blocked
   }
-  insertRequestRow(this, input.messageId, input)
+  // Open-hold markers are written only once the message row is committed in admitReservedBotRequest.
+  insertRequestRow(this, input.messageId, { ...input, openFromSession: null }, null)
   return { kind: 'reserved' }
 }
 
@@ -158,13 +168,21 @@ export function reserveBotRequest(
 export function admitReservedBotRequest(
   this: OrchestrationDb,
   message: MessageInsert & { id: string },
-  onAdmitted?: () => void
+  onAdmitted?: () => void,
+  openFromSession?: string | null
 ): MessageRow {
   if (!this.getBotRequest(message.id)) {
     throw new Error(`bot request ${message.id} is not reserved`)
   }
   return withinAdmission(this, () => {
     const stored = this.insertMessage(message)
+    if (openFromSession) {
+      this.db
+        .prepare(
+          'UPDATE bot_requests SET open_from_session = ?, open_sequence = ? WHERE message_id = ?'
+        )
+        .run(openFromSession, stored.sequence, stored.id)
+    }
     onAdmitted?.()
     return stored
   })
@@ -181,13 +199,15 @@ export function releaseBotRequest(this: OrchestrationDb, messageId: string): voi
 function insertRequestRow(
   db: OrchestrationDb,
   messageId: string,
-  input: Omit<BotRequestReservation, 'messageId'>
+  input: Omit<BotRequestReservation, 'messageId'>,
+  messageSequence: number | null
 ): void {
+  const openFromSession = input.openFromSession ?? null
   db.db
     .prepare(
       `INSERT INTO bot_requests
-         (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, send_key, open_from_session)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, send_key, open_from_session, open_sequence)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       messageId,
@@ -198,7 +218,8 @@ function insertRequestRow(
       input.depth,
       input.record,
       input.sendKey ?? null,
-      input.openFromSession ?? null
+      openFromSession,
+      openFromSession ? messageSequence : null
     )
 }
 
@@ -209,47 +230,6 @@ export function getBotRequest(this: OrchestrationDb, messageId: string): BotRequ
     | undefined
 }
 
-/** Whether `sessionId` has an open local outgoing handoff/question sent after `afterSequence`,
- *  or (when `includeUnreadReply`) an unread reply/notice from one already waiting in its inbox. */
-export function hasOpenOutgoingLocalBotRequest(
-  this: OrchestrationDb,
-  sessionId: string,
-  afterSequence: number,
-  includeUnreadReply = false
-): boolean {
-  const root = createChatOrcaSessionIdResolver()(sessionId)
-  const open = this.db
-    .prepare(
-      `SELECT 1 FROM bot_requests r INDEXED BY idx_bot_requests_open_from_session
-       CROSS JOIN messages m ON m.id = r.message_id
-       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-       WHERE r.open_from_session = ?1 AND m.sequence > ?2 AND o.message_id IS NULL LIMIT 1`
-    )
-    .get(root, afterSequence)
-  if (open || !includeUnreadReply) {
-    return Boolean(open)
-  }
-  const current = `orca_session_id:${sessionId}`
-  const canonical = `orca_session_id:${root}`
-  return Boolean(
-    this.db
-      .prepare(
-        `SELECT 1 FROM messages m INDEXED BY idx_messages_unread_current_inbox
-         WHERE m.to_handle IN (?1, ?2) AND m.read = 0 AND m.delivery_contract = 'current_delivery'
-           AND m.sequence > ?3 AND m.type = 'status' AND m.thread_id IS NOT NULL
-           AND (
-             EXISTS (SELECT 1 FROM messages req CROSS JOIN bot_requests br ON br.message_id = req.id
-                     WHERE req.id = m.thread_id AND req.from_handle IN (?1, ?2)
-                       AND req.sequence > ?3 AND br.purpose IN ('handoff', 'question'))
-             OR EXISTS (SELECT 1 FROM messages req CROSS JOIN bot_requests br ON br.message_id = req.id
-                        WHERE req.thread_id = m.thread_id AND req.from_handle IN (?1, ?2)
-                          AND req.sequence > ?3 AND br.purpose IN ('handoff', 'question'))
-           ) LIMIT 1`
-      )
-      .get(current, canonical, afterSequence)
-  )
-}
-
 export type BotRequestStoreMethods = {
   admitBotRequest: typeof admitBotRequest
   reserveBotRequest: typeof reserveBotRequest
@@ -257,7 +237,9 @@ export type BotRequestStoreMethods = {
   releaseBotRequest: typeof releaseBotRequest
   botRequestBlocked: typeof botRequestBlocked
   getBotRequest: typeof getBotRequest
+  latestOpenOutgoingLocalBotRequestSequence: typeof latestOpenOutgoingLocalBotRequestSequence
   hasOpenOutgoingLocalBotRequest: typeof hasOpenOutgoingLocalBotRequest
+  clearOpenBotRequestsFromSession: typeof clearOpenBotRequestsFromSession
 }
 
 export function attachBotRequestStore(ctor: { prototype: object }): void {
@@ -268,6 +250,8 @@ export function attachBotRequestStore(ctor: { prototype: object }): void {
     releaseBotRequest,
     botRequestBlocked,
     getBotRequest,
-    hasOpenOutgoingLocalBotRequest
+    latestOpenOutgoingLocalBotRequestSequence,
+    hasOpenOutgoingLocalBotRequest,
+    clearOpenBotRequestsFromSession
   })
 }

@@ -79,6 +79,7 @@ describe('v47-v48 bot dispatch migrations', () => {
     try {
       expect(db.db.pragma('user_version', { simple: true })).toBe(53)
       expect(db.hasColumn('bot_requests', 'open_from_session')).toBe(true)
+      expect(db.hasColumn('bot_requests', 'open_sequence')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
@@ -146,16 +147,30 @@ describe('v47-v48 bot dispatch migrations', () => {
     expectCurrentSchema(path, taskId)
   })
 
-  it('adds open_from_session column and partial index when reopening a v52 database', () => {
+  it('adds open_from_session and open_sequence when reopening a v52 database and backfills active holds', () => {
     const path = dbPath()
     const taskId = seedWithDispatch(path)
     const raw = new Database(path)
     raw.exec('DROP INDEX idx_bot_requests_open_from_session')
     raw.exec('ALTER TABLE bot_requests DROP COLUMN open_from_session')
+    raw.exec('ALTER TABLE bot_requests DROP COLUMN open_sequence')
+    raw.exec(`
+      INSERT INTO runs (id, objective) VALUES ('run_v52', 'v52');
+      INSERT INTO messages (id, run_id, from_handle, to_handle, subject, type)
+        VALUES ('msg_v52_active', 'run_v52', 'orca_session_id:chat_v52', 'orca_session_id:child', 'active', 'handoff');
+      INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record)
+        VALUES ('msg_v52_active', 'msg_v52_active', 'helper', 'child', 'handoff', 1, '{}');
+    `)
     raw.pragma('user_version = 52')
     raw.close()
 
     expectCurrentSchema(path, taskId)
+    const db = new OrchestrationDb(path)
+    try {
+      expect(db.latestOpenOutgoingLocalBotRequestSequence('chat_v52')).toBeGreaterThan(0)
+    } finally {
+      db.close()
+    }
   })
 
   it('adds the pending-notice table to a current-version database a build before it wrote', () => {

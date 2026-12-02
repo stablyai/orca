@@ -1,4 +1,9 @@
 // The record this host wrote beside a bot request when it admitted it.
+import type {
+  BotRequestAdmission,
+  admitBotRequest
+} from '../../../../orchestration/db/bot-requests/bot-request-store'
+import type { MessageInsert } from '../../../../orchestration/db/messages/message-insert'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -112,4 +117,20 @@ export function botRequestStorageRow<K extends { purpose: BotRequestPurpose }>(
     depth: record.depth,
     record: JSON.stringify(record)
   }
+}
+
+/** Commits either a reserved (`--chat new`) or direct bot request with its open-hold marker. */
+export function admitBotRequestRow(
+  db: OrchestrationDb,
+  request: Omit<Parameters<typeof admitBotRequest>[0], 'message' | 'onAdmitted'>,
+  mail: MessageInsert & { id: string },
+  reserved: boolean,
+  onAdmitted?: () => void
+): BotRequestAdmission {
+  return reserved
+    ? {
+        kind: 'sent',
+        message: db.admitReservedBotRequest(mail, onAdmitted, request.openFromSession)
+      }
+    : db.admitBotRequest({ ...request, message: mail, onAdmitted })
 }

@@ -323,15 +323,28 @@ export async function dropUnreadBotRequests(
         })
       }
     }
-    const dropped = unread
-      .filter(({ request }) => request.purpose !== 'question')
-      .map(({ message }) => message)
-    await ensureSenderRecords(runtime, dropped)
+    const dropped = unread.flatMap(({ request, message }) =>
+      request.purpose !== 'question' ? [message] : []
+    )
+    // A deleted or replaced chat can never wake up to answer read handoffs it held on children.
+    const abandoned =
+      why === 'paused'
+        ? []
+        : db
+            .listOpenReadBotHandoffs(botId)
+            .flatMap(({ message }) =>
+              !onlyTo || message.to_handle.endsWith(onlyTo) ? [message] : []
+            )
+    await ensureSenderRecords(runtime, [...dropped, ...abandoned])
     for (const message of dropped) {
       // Read in the same write as its outcome and notice, so the drop is never half done.
       tellSender(runtime, db, message, 'dropped', why, undefined, () =>
         db.markAsRead([message.id], { kind: 'dropped', why })
       )
+    }
+    abandoned.forEach((message) => tellSender(runtime, db, message, 'dropped', why))
+    if (why !== 'paused' && onlyTo) {
+      db.clearOpenBotRequestsFromSession(onlyTo)
     }
   } catch (error) {
     // The change itself stands; only the senders go untold.

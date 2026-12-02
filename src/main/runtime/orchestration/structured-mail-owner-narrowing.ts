@@ -37,6 +37,7 @@ export function selectOwnedMail(
     }
     if (narrowed.ended.length > 0) {
       selection.db.markAsDelivered(narrowed.ended, selection.mailboxHandle)
+      selection.db.retireBotRequests(narrowed.ended)
     }
     // Retired mail is progress: look past it; anything else waits for its own edge.
     if (narrowed.ended.length === 0 || narrowed.messages.length > 0) {
