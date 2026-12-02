@@ -56,6 +56,7 @@ import {
 } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { AgentLaunchDefaultsGroup } from '@/components/settings/agents/launch/AgentLaunchDefaultsGroup'
 import { DefaultAgentSetting } from '@/components/settings/agents/launch/DefaultAgentSetting'
+import { defaultAgentCustomChoices } from '@/components/settings/agents/launch/default-agent-custom-choices'
 import { AgentDetectionCatalog } from '@/components/settings/agents/launch/AgentDetectionCatalog'
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
@@ -339,6 +340,7 @@ export function AgentLaunchSettingsCatalog({
             agents={installedAgents}
             disabledTuiAgents={settings.disabledTuiAgents}
             catalog={catalog}
+            {...(local ? { custom: defaultAgentCustomChoices(local) } : {})}
             onChange={(agent) => save({ type: 'default', agent })}
           />
         }

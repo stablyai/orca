@@ -105,9 +105,11 @@ export async function resolveAcpLaunchCommandAsync(
       }
     )
   const { managedRuntime } = spec
+  // Only a built-in agent has a managed runtime or a Command setting.
   if (
     !managedRuntime ||
-    (isBuiltinAcpAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent))
+    !isBuiltinAcpAgent(spec.agent) ||
+    hasExplicitTuiLaunchCommand(settings, spec.agent)
   ) {
     return resolve(pathEnv)
   }

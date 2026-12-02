@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Sparkles, Terminal } from 'lucide-react'
+import { Bot, Sparkles, Terminal } from 'lucide-react'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,6 +20,18 @@ import {
   selectValueToDefaultTuiAgent
 } from './default-agent-select-value'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  isCustomAcpAgentId,
+  type CustomAcpAgentId
+} from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+
+/** This computer's switched-on custom ACP agents; a paired host's page offers none. */
+export type DefaultAgentCustomChoices = {
+  agents: readonly { id: CustomAcpAgentId; name: string }[]
+  /** The saved custom default, which takes Auto's place while set. */
+  selected: CustomAcpAgentId | null
+  onSelect: (agent: CustomAcpAgentId) => void
+}
 
 export type DefaultAgentSettingProps = {
   value: GlobalSettings['defaultTuiAgent'] | undefined
@@ -27,6 +39,7 @@ export type DefaultAgentSettingProps = {
   agents: readonly AgentCatalogEntry[]
   disabledTuiAgents?: readonly TuiAgent[] | null
   catalog?: readonly AgentCatalogEntry[]
+  custom?: DefaultAgentCustomChoices
   onChange: (agent: GlobalSettings['defaultTuiAgent']) => void
 }
 
@@ -53,12 +66,13 @@ export function DefaultAgentSetting({
   agents,
   disabledTuiAgents,
   catalog = agents,
+  custom,
   onChange
 }: DefaultAgentSettingProps): React.JSX.Element {
   const t = useTranslate()
   const labelId = useId()
   const title = t('settings.agents.defaultAgentTitle', 'Default agent')
-  const selectValue = defaultTuiAgentToSelectValue(value)
+  const selectValue = custom?.selected ?? defaultTuiAgentToSelectValue(value)
   const options = resolveDefaultAgentSelectOptions({
     installedAgents: agents,
     disabledTuiAgents,
@@ -74,7 +88,11 @@ export function DefaultAgentSetting({
       <Select
         value={loading ? '' : selectValue}
         disabled={loading}
-        onValueChange={(next) => onChange(selectValueToDefaultTuiAgent(next))}
+        onValueChange={(next) =>
+          isCustomAcpAgentId(next)
+            ? custom?.onSelect(next)
+            : onChange(selectValueToDefaultTuiAgent(next))
+        }
       >
         <SelectTrigger size="sm" aria-labelledby={labelId} className="w-52 max-w-full">
           {loading ? <span className="h-4" /> : <SelectValue />}
@@ -99,6 +117,12 @@ export function DefaultAgentSetting({
                 icon={<AgentVariantIcon agent={agent.id} size={14} />}
                 label={agent.label}
               />
+            </SelectItem>
+          ))}
+          {custom && custom.agents.length > 0 ? <SelectSeparator /> : null}
+          {custom?.agents.map((agent) => (
+            <SelectItem key={agent.id} value={agent.id}>
+              <DefaultAgentOptionLabel icon={<Bot className="size-3.5" />} label={agent.name} />
             </SelectItem>
           ))}
         </SelectContent>

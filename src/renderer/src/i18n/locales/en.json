@@ -1768,7 +1768,8 @@
       "reasoningEffort": "Reasoning effort",
       "search": {
         "duration": "duration"
-      }
+      },
+      "clearDefault": "Clear default agent"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -10640,7 +10641,9 @@
           "codexSessionSourceInfo": "About importing Codex conversations",
           "codexSessionSourceTooltip": "While history is shared across accounts, Orca copies this Codex home's conversations into ~/.codex so /resume lists them. Turns added in this folder after a conversation is copied don't reach the copy.",
           "noAgentsDetected": "No agents detected. If one is installed, the probe may have timed out.",
-          "9f30095d49": "Agent permissions"
+          "9f30095d49": "Agent permissions",
+          "24e032fa34": "Default",
+          "5f986a9b92": "Set as default"
         },
         "AppIconSelector": {
           "d5a112dc9b": "Next icon",
