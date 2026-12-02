@@ -2495,6 +2495,10 @@
     "run": {
       "minutes_one": "{{count}} min of cloud time",
       "minutes_other": "{{count}} min of cloud time"
+    },
+    "slack": {
+      "listening_one": "Listening in {{count}} channel",
+      "listening_other": "Listening in {{count}} channels"
     }
   },
   "cloudEnvironment": {

@@ -13,6 +13,7 @@ import type {
 
 import { cloudBotsFailureCopy } from './cloud-bots-call'
 import { CloudBotSettingsPanel } from './CloudBotSettingsPanel'
+import { CloudBotSlackMount } from './CloudBotSlackSection'
 import { publishPolicyInput } from './cloud-bot-publish-policy'
 import { policyInputFrom } from './cloud-bot-policy-edit'
 import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
@@ -76,6 +77,11 @@ export function CloudBotSettingsContainer({
       checks={checks.state === 'ready' ? checks.value : null}
       rerunning={runner.pending.has('checks')}
       onRerunChecks={rerun}
+      slack={
+        value.me.capabilities.includes('configure') ? (
+          <CloudBotSlackMount botId={id} routes={value.routes} reloadBot={bot.reload} />
+        ) : null
+      }
       onSavePublish={async (draft) => {
         const result = await runner.run('publish', 'patchBot', (requestId) => ({
           botId: id,

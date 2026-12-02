@@ -35,7 +35,8 @@ export function CloudBotSettingsPanel({
   onRerunChecks,
   rerunning,
   onSavePublish,
-  login
+  login,
+  slack
 }: {
   bot: Bot
   meUserId: string | null
@@ -45,6 +46,8 @@ export function CloudBotSettingsPanel({
   /** Resolves true once saved; the panel then shows the saved policy. */
   onSavePublish?: (draft: CloudBotPublishDraft) => Promise<boolean>
   login: CloudBotAgentLoginHandlers
+  /** The bot's Slack section, for a caller who may configure it. */
+  slack?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const configure = bot.me.capabilities.includes('configure')
@@ -112,6 +115,7 @@ export function CloudBotSettingsPanel({
           ) : null}
         </div>
       </SettingsInsetGroup>
+      {slack}
       {checks ? (
         <SettingsInsetGroup title={t('cloudBots.settings.checks', 'Setup checks')}>
           <div className="px-3 py-3">
