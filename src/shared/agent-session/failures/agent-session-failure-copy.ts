@@ -295,5 +295,3 @@ export const sayAgentSessionFailureEnglish: AgentSessionFailureSay = (id, values
     (placeholder, name: string) => filled.get(name) ?? placeholder
   )
 }
-
-export { agentSessionForkSourceFailureWords } from './agent-session-fork-source-failure-words'
