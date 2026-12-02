@@ -110,23 +110,45 @@ export function listUnreadBotRequests(
   })
 }
 
-/** Read handoffs to a bot that still have no outcome (e.g. held on a child when the chat is deleted). */
+/** Read handoffs from local chats to a bot (optionally one chat or its bound Runs) with no outcome. */
 export function listOpenReadBotHandoffs(
   this: OrchestrationDb,
-  toBotId: string
+  toBotId: string,
+  onlyTo?: string
 ): { request: BotRequestRow; message: MessageRow }[] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them.
   const rows = this.db
     .prepare(
-      `SELECT r.* FROM bot_requests r
-       JOIN messages m ON m.id = r.message_id
+      `SELECT r.* FROM bot_requests r INDEXED BY idx_bot_requests_open_from_session
+       CROSS JOIN messages m ON m.id = r.message_id
        LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-       WHERE r.to_bot_id = ? AND r.purpose = 'handoff' AND m.read = 1 AND o.message_id IS NULL`
+       WHERE r.open_from_session IS NOT NULL
+         AND r.to_bot_id = ?
+         AND r.purpose = 'handoff'
+         AND m.read = 1
+         AND o.message_id IS NULL`
     )
     .all(toBotId) as BotRequestRow[]
+  if (rows.length === 0) {
+    return []
+  }
+  const runHandles = onlyTo
+    ? new Set(
+        this.db
+          .prepare('SELECT run_id FROM run_coordinator_handles WHERE terminal_handle = ?')
+          .all(`orca_session_id:${onlyTo}`)
+          .flatMap(({ run_id }) => (typeof run_id === 'string' ? [`run:${run_id}`] : []))
+      )
+    : null
   return rows.flatMap((request) => {
     const message = this.getMessageById(request.message_id)
-    return message ? [{ request, message }] : []
+    if (!message) {
+      return []
+    }
+    if (onlyTo && !message.to_handle.endsWith(onlyTo) && !runHandles?.has(message.to_handle)) {
+      return []
+    }
+    return [{ request, message }]
   })
 }
 

@@ -98,8 +98,19 @@ export function clearOpenBotRequestsFromSession(this: OrchestrationDb, sessionId
     .run(sessionId, root)
 }
 
+/** Drops open-hold markers owned by a deleted bot across all of its chats. */
+export function clearOpenBotRequestsFromBot(this: OrchestrationDb, botId: string): void {
+  this.db
+    .prepare(
+      `UPDATE bot_requests
+          SET open_from_session = NULL, open_sequence = NULL
+        WHERE open_from_session IS NOT NULL AND from_bot_id = ?`
+    )
+    .run(botId)
+}
+
 /** Runs once on open: clears stale markers left by downgraded builds or deleted mail, and
- *  populates recent active local requests written by pre-v53 builds using only partial indexes. */
+ *  backfills open awaiting questions written by downgraded builds using only tiny partial indexes. */
 export function repairOpenBotRequestHolds(db: OrchestrationDb): void {
   if (!db.hasColumn('bot_requests', 'open_sequence')) {
     return
@@ -120,11 +131,6 @@ export function repairOpenBotRequestHolds(db: OrchestrationDb): void {
              SELECT m.sequence FROM messages m WHERE m.id = bot_requests.message_id
            )
      WHERE message_id IN (
-       SELECT m.id FROM messages m INDEXED BY idx_messages_unread_current_inbox
-        WHERE m.read = 0 AND m.delivery_contract = 'current_delivery'
-          AND substr(m.from_handle, 1, 16) = 'orca_session_id:'
-          AND m.created_at >= datetime('now', '-24 hours')
-       UNION
        SELECT r.message_id FROM bot_requests r INDEXED BY idx_bot_requests_awaiting
         WHERE r.awaiting = 1 AND r.open_from_session IS NULL
      )

@@ -598,14 +598,166 @@ it('heals downgrade-settled open_from_session markers on reopen', () => {
 })
 
 it('settles read-but-open handoffs when a helper chat is deleted so upstream parents do not strand', async () => {
-  const handoff = request('helper handoff')
-  db.markAsRead([handoff], { kind: 'session', sessionId: 'chat' })
-  outgoingChild('sub child', { purpose: 'handoff', answersRequest: handoff })
+  const handoff = db.admitBotRequest({
+    rootKey: 'helper-handoff',
+    openFromSession: 'asker-chat',
+    fromBotId: 'asker',
+    toBotId: 'helper',
+    purpose: 'handoff',
+    depth: 1,
+    record: JSON.stringify({
+      fromBotId: 'asker',
+      fromBotName: 'Asker',
+      toBotId: 'helper',
+      toBotName: 'Helper',
+      purpose: 'handoff',
+      depth: 1,
+      askers: [],
+      request: null,
+      conversation: null
+    }),
+    message: {
+      from: ASKER(),
+      to: 'orca_session_id:chat',
+      subject: 'helper handoff',
+      type: 'handoff',
+      runId
+    }
+  })
+  if (handoff.kind !== 'sent') {
+    throw new Error('not admitted')
+  }
+  db.markAsRead([handoff.message.id], { kind: 'session', sessionId: 'chat' })
+  outgoingChild('sub child', { purpose: 'handoff', answersRequest: handoff.message.id })
 
   await dropUnreadBotRequests(runtime(), 'helper', 'chat-deleted', 'chat')
-  expect(db.getBotRequestOutcome(handoff)).toBe('dropped')
+  expect(db.getBotRequestOutcome(handoff.message.id)).toBe('dropped')
   expect(db.latestOpenOutgoingLocalBotRequestSequence('chat')).toBeNull()
   expect(notices()).toEqual([expect.stringContaining('deleted')])
+})
+
+it('skips older child settlements in QuestionReconciler even when a newer unheld question is also awaiting', async () => {
+  const olderParents = Array.from({ length: 30 }, (_, i) => {
+    const id = request(`older ${i}`, 'question')
+    db.markAsRead([id], { kind: 'session', sessionId: 'chat' })
+    return id
+  })
+  const olderChildren = Array.from({ length: 30 }, (_, i) =>
+    outgoingChild(`older child ${i}`, { purpose: 'question', answersRequest: olderParents[0] })
+  )
+  const newestChild = outgoingChild('newest child', {
+    purpose: 'question',
+    answersRequest: olderParents[0]
+  })
+  const newerQuestion = request('newer while running', 'question')
+  db.markAsRead([newerQuestion], { kind: 'session', sessionId: 'chat' })
+
+  let running = true
+  const noticesSpy = vi.fn((taker: string, ids: readonly string[]) =>
+    agentQuestionNotices(runtime(), taker, ids)
+  )
+  const reconciler = new QuestionReconciler(db, {
+    reads: {
+      liveSession: (root) => root,
+      chatRunning: async () => running,
+      chatReceiving: () => null,
+      chatHandingOver: () => false,
+      terminal: () => null,
+      terminalHandingOver: () => false
+    },
+    notices: noticesSpy,
+    sessionParty: (sessionId) => `session:${sessionId}`,
+    terminalParty: () => null
+  })
+  const quiesce = async () => {
+    for (let i = 0; i < 4; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+      await reconciler.settled()
+    }
+  }
+  const stop = reconciler.start()
+  try {
+    await quiesce()
+    // Initial pass only prepares the single unheld newer question, not the 30 held older ones.
+    expect(noticesSpy).toHaveBeenCalledTimes(1)
+    expect(noticesSpy).toHaveBeenCalledWith('session:chat', [newerQuestion])
+    noticesSpy.mockClear()
+
+    for (const child of olderChildren) {
+      db.recordBotAnswer(child)
+    }
+    await quiesce()
+    expect(noticesSpy).not.toHaveBeenCalled()
+
+    running = false
+    db.recordBotAnswer(newestChild)
+    await quiesce()
+    expect(noticesSpy).toHaveBeenCalledTimes(1)
+    expect(olderParents.every((id) => db.getBotRequestOutcome(id) === 'unanswered')).toBe(true)
+    expect(db.getBotRequestOutcome(newerQuestion)).toBe('unanswered')
+  } finally {
+    stop()
+  }
+})
+
+it('clears outgoing holds on whole-bot deletion and settles Run-addressed handoffs on chat deletion', async () => {
+  const chatRun = db.createRun({
+    objective: 'helper run',
+    coordinatorHandle: 'orca_session_id:chat',
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: null
+  }).id
+  const runHandoff = db.admitBotRequest({
+    rootKey: 'run-handoff',
+    openFromSession: 'asker-chat',
+    fromBotId: 'asker',
+    toBotId: 'helper',
+    purpose: 'handoff',
+    depth: 1,
+    record: JSON.stringify({
+      fromBotId: 'asker',
+      fromBotName: 'Asker',
+      toBotId: 'helper',
+      toBotName: 'Helper',
+      purpose: 'handoff',
+      depth: 1,
+      askers: [],
+      request: null,
+      conversation: null
+    }),
+    message: { from: ASKER(), to: `run:${chatRun}`, subject: 'run handoff', type: 'handoff', runId }
+  })
+  if (runHandoff.kind !== 'sent') {
+    throw new Error('not admitted')
+  }
+  db.markAsRead([runHandoff.message.id], { kind: 'session', sessionId: 'chat' })
+  await dropUnreadBotRequests(runtime(), 'helper', 'chat-deleted', 'chat')
+  expect(db.getBotRequestOutcome(runHandoff.message.id)).toBe('dropped')
+
+  outgoingChild('bot-wide child', { purpose: 'question' })
+  expect(db.latestOpenOutgoingLocalBotRequestSequence('chat')).not.toBeNull()
+  await dropUnreadBotRequests(runtime(), 'helper', 'deleted')
+  expect(db.latestOpenOutgoingLocalBotRequestSequence('chat')).toBeNull()
+})
+
+it('keeps listOpenReadBotHandoffs indexed without scanning settled bot_requests', () => {
+  const plan = db.db
+    .prepare(
+      `EXPLAIN QUERY PLAN
+       SELECT r.* FROM bot_requests r INDEXED BY idx_bot_requests_open_from_session
+       CROSS JOIN messages m ON m.id = r.message_id
+       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+       WHERE r.open_from_session IS NOT NULL AND r.to_bot_id = ?
+         AND r.purpose = 'handoff' AND m.read = 1 AND o.message_id IS NULL`
+    )
+    .all('helper')
+    .map((row) => String(row.detail))
+  expect(plan[0]).toMatch(
+    /SEARCH r USING INDEX idx_bot_requests_open_from_session|SCAN r USING INDEX idx_bot_requests_open_from_session/
+  )
+  expect(
+    plan.some((line) => /SCAN r(?! USING INDEX idx_bot_requests_open_from_session)/.test(line))
+  ).toBe(false)
 })
 
 it('retires stopped group child mail in selectOwnedMail and releases the parent question', async () => {

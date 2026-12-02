@@ -330,11 +330,7 @@ export async function dropUnreadBotRequests(
     const abandoned =
       why === 'paused'
         ? []
-        : db
-            .listOpenReadBotHandoffs(botId)
-            .flatMap(({ message }) =>
-              !onlyTo || message.to_handle.endsWith(onlyTo) ? [message] : []
-            )
+        : db.listOpenReadBotHandoffs(botId, onlyTo).map(({ message }) => message)
     await ensureSenderRecords(runtime, [...dropped, ...abandoned])
     for (const message of dropped) {
       // Read in the same write as its outcome and notice, so the drop is never half done.
@@ -343,8 +339,12 @@ export async function dropUnreadBotRequests(
       )
     }
     abandoned.forEach((message) => tellSender(runtime, db, message, 'dropped', why))
-    if (why !== 'paused' && onlyTo) {
-      db.clearOpenBotRequestsFromSession(onlyTo)
+    if (why !== 'paused') {
+      if (onlyTo) {
+        db.clearOpenBotRequestsFromSession(onlyTo)
+      } else if (why === 'deleted') {
+        db.clearOpenBotRequestsFromBot(botId)
+      }
     }
   } catch (error) {
     // The change itself stands; only the senders go untold.

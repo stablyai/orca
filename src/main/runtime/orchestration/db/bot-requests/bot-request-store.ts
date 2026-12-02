@@ -6,6 +6,7 @@ import type { MessageInsert } from '../messages/message-insert'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestPurpose } from '../../../../bots/bot-request-policy'
 import {
+  clearOpenBotRequestsFromBot,
   clearOpenBotRequestsFromSession,
   hasOpenOutgoingLocalBotRequest,
   latestOpenOutgoingLocalBotRequestSequence,
@@ -240,6 +241,7 @@ export type BotRequestStoreMethods = {
   latestOpenOutgoingLocalBotRequestSequence: typeof latestOpenOutgoingLocalBotRequestSequence
   hasOpenOutgoingLocalBotRequest: typeof hasOpenOutgoingLocalBotRequest
   clearOpenBotRequestsFromSession: typeof clearOpenBotRequestsFromSession
+  clearOpenBotRequestsFromBot: typeof clearOpenBotRequestsFromBot
 }
 
 export function attachBotRequestStore(ctor: { prototype: object }): void {
@@ -252,6 +254,7 @@ export function attachBotRequestStore(ctor: { prototype: object }): void {
     getBotRequest,
     latestOpenOutgoingLocalBotRequestSequence,
     hasOpenOutgoingLocalBotRequest,
-    clearOpenBotRequestsFromSession
+    clearOpenBotRequestsFromSession,
+    clearOpenBotRequestsFromBot
   })
 }
