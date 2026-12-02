@@ -48,7 +48,9 @@ it.each([10, 100])('shares one encoding read across %i status publications', asy
   const loadFileContent = vi.fn()
   const { rerender, result } = renderHook(
     ({ status }: { status: GitStatusEntry[] }) => {
-      const [diffContents, setDiffContents] = useState({ [file.id]: cached })
+      const [diffContents, setDiffContents] = useState<Record<string, DiffContent>>({
+        [file.id]: cached
+      })
       const loadDiffContent = useEditorPanelDiffContentLoader({
         diffReadGenerationCounterRef,
         diffReadGenerationRef,
