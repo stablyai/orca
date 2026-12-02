@@ -202,9 +202,9 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'stop-accept', ...input }, receipted(receipt)))
   }
 
-  /** Queue ownership is selected in the writer, after every earlier admitted command. */
-  async settleLateDispatch(input: JournalLateDispatchInput): Promise<void> {
-    await this.write({ kind: 'late-dispatch', input })
+  /** Return the physical handover position only when this receipt newly accepts the send. */
+  settleLateDispatch(input: JournalLateDispatchInput): Promise<AgentJournalCursor | undefined> {
+    return this.answerOf(this.write({ kind: 'late-dispatch', input }))
   }
 
   async appendShutdownCut(input: JournalShutdownCutInput): Promise<void> {

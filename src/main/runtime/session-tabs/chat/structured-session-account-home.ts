@@ -10,6 +10,7 @@ import {
   requestedAgentSessionAccount,
   type AgentSessionAccountOverride
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
@@ -131,5 +132,32 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     await this.accounts.prepareHostAgentLaunch(provider)
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await prepare?.({ launchEnv, location })) ?? null
+  }
+
+  /** Resolve account home through this host's agent registration when reading catalogs or switching harnesses. */
+  async resolveStructuredAgentAccountHome(
+    agent: StructuredAgentId,
+    purpose: 'read' | 'catalog' | 'launch' = 'read',
+    scope?: {
+      worktree?: string
+      location?: AgentSessionRecord['location'] | null
+      launchDirectory?: string
+    }
+  ): Promise<AgentSessionAccountHome> {
+    const resolveAccountHome = this.structuredAgentAccountHomeResolver(
+      agent,
+      scope?.worktree ?? '',
+      purpose,
+      scope?.launchDirectory
+    )
+    if (!resolveAccountHome) {
+      throw agentSessionRefusalError('structured_agent_session_unsupported', {
+        reason: 'hostUnsupported'
+      })
+    }
+    // Read and catalog lookups still await the initial host account push (null = no agent prep).
+    await this.accounts.prepareHostAgentLaunch(purpose === 'launch' ? agent : null)
+    const launchEnv = this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
+    return resolveAccountHome({ launchEnv, location: scope?.location ?? null })
   }
 }

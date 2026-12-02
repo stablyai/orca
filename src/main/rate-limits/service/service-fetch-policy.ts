@@ -64,11 +64,6 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     this.providerUsageGate.abort(provider)
   }
 
-  // Off by default until the user explicitly opts in past the Antigravity risk disclaimer.
-  protected isAntigravityUsageEnabled(): boolean {
-    return this.antigravityUsageEnabledResolver?.() ?? false
-  }
-
   protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
     return AbortSignal.any([
       signal,
