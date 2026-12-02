@@ -42,7 +42,7 @@ export const keptHint = defineFixture({
   width: 280,
   store: {
     settings: { ...settings, experimentalNewWorktreeCardStyle: true },
-    worktreeCardsIntroKeptHintOpen: true
+    workspaceOptionsHint: 'cards-kept'
   },
   render: () => (
     <div className="flex h-28 items-start justify-end bg-worktree-sidebar p-2">
