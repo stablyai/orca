@@ -6,6 +6,7 @@ import { buildRows } from '../grouping/build-rows.test-fixture'
 import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { getWorkspaceStatusGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { getCollapsibleSectionHeaderKeys, toggleSectionHeaderCollapse } from './header-event-guards'
+import type { RenderRow } from '../listing/render-row'
 
 const repo = (id: string, projectGroupId?: string): Repo => ({
   id,
@@ -29,7 +30,7 @@ const group = (id: string, parentGroupId: string | null): ProjectGroup => ({
   updatedAt: 0
 })
 
-function isCollapsible(rows: Row[], key: string): boolean {
+function isCollapsible(rows: readonly RenderRow[], key: string): boolean {
   return getCollapsibleSectionHeaderKeys(rows).has(key)
 }
 
