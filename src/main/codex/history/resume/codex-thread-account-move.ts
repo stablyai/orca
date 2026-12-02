@@ -5,10 +5,8 @@ import {
   getOrcaUserDataPath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
-import {
-  assertMatchingExistingTarget,
-  prepareCodexAccountRestartResume
-} from './codex-legacy-session-resume'
+import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
+import { assertMatchingExistingTarget } from '../rollouts/codex-rollout-comparison'
 import { isSameDirectory } from '../shared-store/codex-account-history-fastpath'
 import { WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -45,9 +43,12 @@ async function scopedCodexThreadTransfer(args: CodexThreadAccountMove): Promise<
       realpath(source),
       realpath(destination)
     ])
-    await assertMatchingExistingTarget(sourcePath, destinationPath, async () => {
-      if (!(await sharesWriterLocks(args.fromHome, args.toHome))) {
-        throw new Error('The accounts share this chat’s history without a shared writer lock.')
+    await assertMatchingExistingTarget(sourcePath, destinationPath, {
+      signal,
+      checkSharedWriterLock: async () => {
+        if (!(await sharesWriterLocks(args.fromHome, args.toHome))) {
+          throw new Error('The accounts share this chat’s history without a shared writer lock.')
+        }
       }
     })
     signal?.throwIfAborted()
@@ -146,7 +147,7 @@ export async function moveCodexThreadIntoAccountHome(
       transcriptPath,
       targetHome: args.toHome,
       systemCodexHomePath: getSystemCodexHomePath(),
-      scoped: { copyOnly }
+      scoped: { copyOnly, signal: args.signal }
     })
     return
   }

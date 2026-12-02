@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
 import { link, lstat, mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
@@ -19,6 +17,7 @@ import {
   AtomicNoReplaceUnsupportedError,
   copyCodexRolloutWithoutOverwrite
 } from '../rollouts/codex-rollout-copy'
+import { assertMatchingExistingTarget } from '../rollouts/codex-rollout-comparison'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
 import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
@@ -142,7 +141,7 @@ export async function prepareCodexAccountRestartResume(args: {
   targetHome: string
   systemCodexHomePath: string
   /** Scoped moves may only link between homes already sharing a writer lock directory. */
-  scoped?: { copyOnly: boolean }
+  scoped?: { copyOnly: boolean; signal?: AbortSignal }
 }): Promise<string> {
   if (sameRuntimePath(args.sourceHome, args.targetHome)) {
     return args.targetHome
@@ -172,7 +171,8 @@ export async function prepareCodexAccountRestartResume(args: {
     args.transcriptPath,
     targetPath,
     paths.auditLogPath,
-    args.scoped?.copyOnly
+    args.scoped?.copyOnly,
+    args.scoped?.signal
   )
   return args.targetHome
 }
@@ -224,8 +224,10 @@ async function materializeLegacyRollout(
   sourcePath: string,
   targetPath: string,
   auditLogPath: string,
-  copyOnly = false
+  copyOnly = false,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted()
   const sourceStat = await lstat(sourcePath)
   if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
     throw new Error('Legacy rollout source is not a regular file.')
@@ -233,7 +235,7 @@ async function materializeLegacyRollout(
   // A cleanup deleting every name of this rollout would miss one installed meanwhile.
   if (
     (await linkCodexRolloutUnlessHeld(sourcePath, () =>
-      installRollout(sourcePath, targetPath, copyOnly)
+      installRollout(sourcePath, targetPath, copyOnly, signal)
     )) === 'held'
   ) {
     throw new Error('This rollout is being deleted with its workspace.')
@@ -262,23 +264,27 @@ async function materializeLegacyRollout(
 async function installRollout(
   sourcePath: string,
   targetPath: string,
-  copyOnly: boolean
+  copyOnly: boolean,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted()
   await mkdir(dirname(targetPath), { recursive: true })
+  signal?.throwIfAborted()
   if (!copyOnly) {
     try {
       await link(sourcePath, targetPath)
       return
     } catch (linkError) {
       if (isExistsError(linkError)) {
-        return assertMatchingExistingTarget(sourcePath, targetPath)
+        return assertMatchingExistingTarget(sourcePath, targetPath, { signal })
       }
     }
   }
+  signal?.throwIfAborted()
   try {
     const outcome = await copyCodexRolloutWithoutOverwrite(sourcePath, targetPath)
     if (outcome === 'existing') {
-      await assertMatchingExistingTarget(sourcePath, targetPath)
+      await assertMatchingExistingTarget(sourcePath, targetPath, { signal })
     }
   } catch (copyError) {
     if (copyError instanceof AtomicNoReplaceUnsupportedError) {
@@ -288,34 +294,6 @@ async function installRollout(
     }
     throw copyError
   }
-}
-
-export async function assertMatchingExistingTarget(
-  sourcePath: string,
-  targetPath: string,
-  checkSharedWriterLock?: () => Promise<void>
-): Promise<void> {
-  const [sourceStat, targetStat] = await Promise.all([lstat(sourcePath), lstat(targetPath)])
-  const sharedFile = sourceStat.dev === targetStat.dev && sourceStat.ino === targetStat.ino
-  if (
-    !targetStat.isFile() ||
-    targetStat.isSymbolicLink() ||
-    sourceStat.size !== targetStat.size ||
-    (!sharedFile && (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
-  ) {
-    throw new Error('The destination account has a different copy of this chat’s history.')
-  }
-  if (sharedFile) {
-    await checkSharedWriterLock?.()
-  }
-}
-
-async function fileDigest(filePath: string): Promise<string> {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk as Buffer)
-  }
-  return hash.digest('hex')
 }
 
 function sameRuntimePath(left: string, right: string): boolean {
