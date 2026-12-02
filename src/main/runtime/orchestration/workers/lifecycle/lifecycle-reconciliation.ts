@@ -3,6 +3,7 @@ import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-rec
 import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { openDispatchForResend, workerDoneResendCommand } from './worker-done-resend'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -204,31 +205,22 @@ function reconcileWorkerDoneMessage(
     )
   }
 
+  const rejectWithResendHint = (code: LifecycleRejectionCode, requirement: string) =>
+    rejectLifecycleMessage(db, msg, code, workerDoneRejectionReason(db, msg, requirement), onLog)
+
   const taskId = payload.taskId
   if (typeof taskId !== 'string' || taskId.length === 0) {
-    return rejectLifecycleMessage(db, msg, 'missing_task_id', 'worker_done requires taskId.', onLog)
+    return rejectWithResendHint('missing_task_id', '--task-id')
   }
 
   const dispatchId = payload.dispatchId
   if (typeof dispatchId !== 'string' || dispatchId.length === 0) {
-    return rejectLifecycleMessage(
-      db,
-      msg,
-      'missing_dispatch_id',
-      'worker_done requires dispatchId.',
-      onLog
-    )
+    return rejectWithResendHint('missing_dispatch_id', '--dispatch-id')
   }
 
   const outcome = payload.outcome
   if (outcome !== 'succeeded' && outcome !== 'failed') {
-    return rejectLifecycleMessage(
-      db,
-      msg,
-      'invalid_outcome',
-      'worker_done requires outcome=succeeded or outcome=failed.',
-      onLog
-    )
+    return rejectWithResendHint('invalid_outcome', '--outcome succeeded or --outcome failed')
   }
 
   // Task id alone cannot authorize completion across racing retries.
@@ -311,6 +303,19 @@ function reconcileWorkerDoneMessage(
   }
   onLog(`Task ${taskId} completed by worker report`)
   return { action: 'completed', taskId, dispatchId, autoReleaseAt }
+}
+
+// The open Dispatch is only a hint: the resent report must name its ids itself (#9650).
+function workerDoneRejectionReason(
+  db: OrchestrationDb,
+  msg: MessageRow,
+  requirement: string
+): string {
+  const open = openDispatchForResend(db, msg.from_handle, msg.sender_pane_key)
+  const command = workerDoneResendCommand(msg.from_handle, open)
+  return open
+    ? `worker_done requires ${requirement}. Your open Dispatch is ${open.id} (task ${open.task_id}). If this report is for task ${open.task_id}, resend with your Orca CLI's ${command}.`
+    : `worker_done requires ${requirement}. Resend with your Orca CLI's ${command}, using the ids from your Dispatch prompt.`
 }
 
 function rejectLifecycleMessage(

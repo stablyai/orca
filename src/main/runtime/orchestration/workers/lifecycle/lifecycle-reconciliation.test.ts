@@ -216,6 +216,48 @@ describe('lifecycle reconciliation', () => {
     expect(rereadLogs.some((line) => line.includes('worker_done rejected'))).toBe(true)
   })
 
+  it('keeps worker_done rejection codes and names the missing flag with the open Dispatch ids', () => {
+    db = new OrchestrationDb(':memory:')
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+    const paneKey = `tab_w1:${LEAF_A}`
+    const dispatch = createRootDispatch(db, task.id, 'term_worker', paneKey)
+    const send = (payload: string | undefined) =>
+      reconcileLifecycleMessage(
+        db,
+        db.insertMessage({
+          runId: 'run_legacy_local',
+          from: 'term_worker',
+          to: 'term_coordinator',
+          subject: 'Done',
+          type: 'worker_done',
+          payload,
+          senderPaneKey: paneKey
+        })
+      )
+    const resend = `--task-id ${task.id} --dispatch-id ${dispatch.id} --outcome <succeeded|failed>`
+
+    expect(send(undefined)).toMatchObject({ action: 'rejected', code: 'invalid_payload' })
+    expect(send(JSON.stringify({ dispatchId: dispatch.id, outcome: 'succeeded' }))).toMatchObject({
+      code: 'missing_task_id',
+      reason: expect.stringMatching(/^worker_done requires --task-id\./)
+    })
+    expect(send(JSON.stringify({ outcome: 'succeeded' }))).toMatchObject({
+      code: 'missing_task_id',
+      reason: expect.stringContaining(resend)
+    })
+    expect(send(JSON.stringify({ taskId: task.id, outcome: 'succeeded' }))).toMatchObject({
+      code: 'missing_dispatch_id',
+      reason: expect.stringMatching(/^worker_done requires --dispatch-id\./)
+    })
+    expect(send(JSON.stringify({ taskId: task.id, dispatchId: dispatch.id }))).toMatchObject({
+      code: 'invalid_outcome',
+      reason: expect.stringMatching(
+        /^worker_done requires --outcome succeeded or --outcome failed\./
+      )
+    })
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+  })
+
   it('uses exact handle equality only for a legacy dispatch without a pane key', () => {
     db = new OrchestrationDb(':memory:')
     const acceptedTask = db.createTask({
