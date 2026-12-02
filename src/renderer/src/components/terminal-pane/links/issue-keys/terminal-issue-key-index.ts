@@ -23,6 +23,8 @@ type HostIssueKeys = {
 }
 
 const REFRESH_INTERVAL_MS = 10 * 60_000
+// Why: a failed read leaves keys unlinked, so retry sooner than the normal refresh.
+const FAILED_RETRY_MS = 30_000
 const hosts = new Map<string, HostIssueKeys>()
 
 function hostKey(target: RuntimeClientTarget): string {
@@ -48,7 +50,11 @@ async function loadLinear(target: RuntimeClientTarget): Promise<TrackerTargets> 
     addTarget(next, team.key, {
       provider: 'linear',
       workspaceId,
-      organizationUrlKey: workspace?.organizationUrlKey ?? status.viewer?.organizationUrlKey ?? null
+      // Why: the viewer's slug belongs to the active workspace only.
+      organizationUrlKey:
+        workspace?.organizationUrlKey ??
+        (workspaceId === status.activeWorkspaceId ? status.viewer?.organizationUrlKey : null) ??
+        null
     })
   }
   return next
@@ -72,10 +78,17 @@ function settle(
   load: Promise<TrackerTargets>,
   tracker: string,
   apply: (targets: TrackerTargets) => void
-): Promise<void> {
-  return load.then(apply, (error: unknown) => {
-    console.warn(`[terminal-issue-key] ${tracker} keys failed:`, error)
-  })
+): Promise<boolean> {
+  return load.then(
+    (targets) => {
+      apply(targets)
+      return true
+    },
+    (error: unknown) => {
+      console.warn(`[terminal-issue-key] ${tracker} keys failed:`, error)
+      return false
+    }
+  )
 }
 
 // Why background: hover must never wait on the network, so a key links once its tracker has been read.
@@ -98,8 +111,11 @@ function refreshIfStale(target: RuntimeClientTarget): HostIssueKeys {
       settle(loadJira(target), 'Jira', (jira) => {
         entry.jira = jira
       })
-    ]).finally(() => {
+    ]).then((loaded) => {
       entry.loading = false
+      if (loaded.includes(false)) {
+        entry.loadedAt = Date.now() - REFRESH_INTERVAL_MS + FAILED_RETRY_MS
+      }
     })
   }
   return entry

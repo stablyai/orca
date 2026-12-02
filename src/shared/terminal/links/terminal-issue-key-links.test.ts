@@ -43,10 +43,17 @@ describe('extractTerminalIssueKeyLinks', () => {
           'ENG-56.txt',
           'v1.ENG-56',
           'ENG-56/foo',
+          'C:\\work\\ENG-56\\notes',
+          'https://example.com/?issue=ENG-56&view=full',
+          'https://example.com/page#ENG-56',
           'eng-56',
           'ENG-0'
         ].join(' ')
       )
     ).toEqual([])
+  })
+
+  it('still links a key written next to a URL', () => {
+    expect(keys('https://example.com/a ENG-56 (OPS-7)')).toEqual(['ENG-56', 'OPS-7'])
   })
 })
