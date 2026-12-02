@@ -101,7 +101,11 @@ describe('bot-items-page-host workspace slot isolation (STA-21489)', () => {
       onRead: (h: BotItemsPageHost | null, front: boolean) => void
     }) {
       usePublishBotItemsPage(keyId, host)
-      onRead(useBotItemsPageHost(keyId), useBotItemsPageInFront(keyId))
+      const active = useBotItemsPageHost(keyId)
+      const front = useBotItemsPageInFront(keyId)
+      useEffect(() => {
+        onRead(active, front)
+      }, [active, front, onRead])
       return null
     }
     function Pushed({ keyId, back }: { keyId: string; back: () => void }) {
@@ -161,7 +165,10 @@ describe('bot-items-page-host pending opens bound (STA-21491)', () => {
     let oldestOpen: unknown = null
     let newestOpen: unknown = null
     function Probe({ id, onRead }: { id: string; onRead: (v: unknown) => void }) {
-      onRead(useBotItemsPageOpen(id))
+      const open = useBotItemsPageOpen(id)
+      useEffect(() => {
+        onRead(open)
+      }, [open, onRead])
       return null
     }
     mount(

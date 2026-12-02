@@ -22,7 +22,7 @@ let mockRouteRequest: { value: string } | null = null
 let mockRouteBot: ReturnType<typeof makeRouteBot> | null = null
 let mockItemsCap = true
 let capturedTrips: TripsCtx = null
-const mockSignInSheetProps: Array<{ tab: MobileBrowserTab | null }> = []
+const mockSignInSheetProps: { tab: MobileBrowserTab | null }[] = []
 
 vi.mock('react-native', () => ({
   View: 'View',
@@ -551,7 +551,7 @@ describe('MobileSessionBotItemsHost showSignIn & memoization (STA-21490 & STA-21
       })
     }
 
-    const seenHosts: Array<BotItemsPageHost | null> = []
+    const seenHosts: (BotItemsPageHost | null)[] = []
     function Reader() {
       const host = useBotItemsPageHost(botItemsPageKey('host-1', 'wt-1'))
       seenHosts.push(host)
