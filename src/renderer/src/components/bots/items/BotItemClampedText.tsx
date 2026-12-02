@@ -49,7 +49,12 @@ export function BotItemClampedText({
   }
   return (
     <div>
-      <div ref={body} id={id} className={open ? undefined : cn('overflow-hidden', clampClassName)}>
+      <div
+        ref={body}
+        id={id}
+        inert={variant === 'underlined' && clamped && !open}
+        className={open ? undefined : cn('overflow-hidden', clampClassName)}
+      >
         <BotItemMarkdown text={text} />
       </div>
       {clamped || open ? (

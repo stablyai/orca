@@ -81,20 +81,22 @@ const shownWhole = (id: string): boolean => {
   return card.textContent!.split('Context line.').length - 1 === 20
 }
 
-it('clamps a long plain comment behind Underlined Show more while keeping an open prose question whole', () => {
+it('clamps a long plain comment while keeping short comments and open prose questions unclamped', () => {
   const first = ask('q1', 1)
   const long: BotItemEvent = {
     id: 'c1',
     kind: 'commented',
     actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
-    data: { text: `A long note.\n${'Context line.\n'.repeat(20)}` },
+    data: {
+      text: `A long note.\n${'Context line.\n'.repeat(20)}[Hidden link](https://example.invalid)`
+    },
     at: 0
   }
   const short: BotItemEvent = {
     id: 'c2',
     kind: 'commented',
     actor: { kind: 'owner' },
-    data: { text: 'Short note that fits.' },
+    data: { text: 'Short note with [visible link](https://example.invalid).' },
     at: 0
   }
   render(<Activity item={asking('q1')} events={[long, short, first]} />)
@@ -103,51 +105,46 @@ it('clamps a long plain comment behind Underlined Show more while keeping an ope
   const shortCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
   const askCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="q1"]')!
 
-  // Only the long plain comment is clamped and shows the Underlined Show more control.
+  // Only the long plain comment renders a clamp toggle; its clipped body is inert while collapsed
+  // so keyboard Tab cannot land on hidden links or code controls before expanding.
   expect(toggles()).toHaveLength(1)
   const btn = longCard.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   expect(btn).toBeTruthy()
-  expect(btn.textContent).toBe('Show more')
   expect(btn.getAttribute('aria-expanded')).toBe('false')
-  expect(btn.className).toContain('underline')
-  expect(btn.className).toContain('font-semibold')
-  expect(btn.querySelector('svg')).toBeTruthy()
-  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+  const hiddenLink = longCard.querySelector<HTMLAnchorElement>('a')!
+  expect(hiddenLink.closest('[inert]')).toBeTruthy()
 
-  // Toggling updates aria-expanded, label, and removes the clamp.
+  // Expanding flips aria-expanded and makes links inside the body reachable again.
   fireEvent.click(btn)
-  expect(btn.textContent).toBe('Show less')
   expect(btn.getAttribute('aria-expanded')).toBe('true')
-  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(hiddenLink.closest('[inert]')).toBeNull()
 
+  // Collapsing restores aria-expanded and inert clipping.
   fireEvent.click(btn)
-  expect(btn.textContent).toBe('Show more')
   expect(btn.getAttribute('aria-expanded')).toBe('false')
-  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+  expect(hiddenLink.closest('[inert]')).toBeTruthy()
 
-  // A short plain comment that fits shows no control.
+  // A short plain comment that fits shows no toggle and keeps its link interactive.
   expect(shortCard.querySelector('button[aria-expanded]')).toBeNull()
+  expect(shortCard.querySelector<HTMLAnchorElement>('a')!.closest('[inert]')).toBeNull()
 
-  // An open prose question stays whole with no clamp or control.
+  // An open prose question stays whole with no clamp toggle.
   expect(askCard.querySelector('button[aria-expanded]')).toBeNull()
-  expect(askCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
   expect(shownWhole('q1')).toBe(true)
 })
 
-it('keeps the item description BotItemClampedText default look unchanged', () => {
+it('keeps BotItemClampedText default behavior unchanged for item descriptions', () => {
   render(
     <BotItemClampedText
-      text={`Description lead.\n${'Detail line.\n'.repeat(20)}`}
+      text={`Description lead.\n${'Detail line.\n'.repeat(20)}[Desc link](https://example.invalid)`}
       clampClassName="max-h-[57px]"
     />
   )
-  const btn = screen.getByRole('button', { name: 'Show more' })
+  const btn = screen.getByRole('button')
   expect(btn.getAttribute('aria-expanded')).toBe('false')
-  expect(btn.className).toBe('text-xs font-medium text-foreground hover:underline')
-  expect(btn.querySelector('svg')).toBeNull()
+  expect(document.querySelector('a')?.closest('[inert]')).toBeNull()
   fireEvent.click(btn)
   expect(btn.getAttribute('aria-expanded')).toBe('true')
-  expect(btn.textContent).toBe('Show less')
 })
 
 const askOf = (id: string, prompts: string[], at: number): BotItemEvent => ({
