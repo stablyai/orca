@@ -133,11 +133,9 @@ describe.skipIf(process.platform === 'win32')('createLocalOrcadHostTransport', (
     const closed = new Promise<void>((resolve) => channel.once('close', () => resolve()))
     const joined = Promise.withResolvers<void>()
     const permitClose = Promise.withResolvers<void>()
-    const processTree = await vi.importActual<{ forceTerminateProcessTree: typeof ForceTerminate }>(
-      '@orca/process-host/process-tree-termination'
-    )
+    const terminate = vi.mocked(forceTerminateProcessTree).getMockImplementation()!
     vi.mocked(forceTerminateProcessTree).mockImplementationOnce(async (child) => {
-      const quiet = await processTree.forceTerminateProcessTree(child)
+      const quiet = await terminate(child)
       joined.resolve()
       await permitClose.promise
       return quiet
