@@ -81,8 +81,10 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   },
   // The owner's snooze: hidden from its group until then, keeping its status. The Needs you counts read
   // it too, so their index covers it.
+  // Writers must clear it on a new question, a comment, a status change or a close; an older build
+  // wouldn't, and the item would stay hidden.
   {
-    raisesWriteFloor: false,
+    raisesWriteFloor: true,
     sql: `
   ALTER TABLE items ADD COLUMN snoozed_until INTEGER;
   DROP INDEX idx_items_needs_you;

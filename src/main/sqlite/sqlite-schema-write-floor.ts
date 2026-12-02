@@ -6,47 +6,35 @@ import type SyncDatabase from './sync-database'
 
 export type SqliteMigration = {
   sql: string
-  /** A build without this step must not write the file: a rename, drop, changed meaning or CHECK, or a
-   *  NOT NULL column without a default. A nullable column, index, table or trigger older builds can
-   *  ignore does not raise it. */
+  /** A build without this step must not write the file: a rename, drop, changed meaning or CHECK, a
+   *  NOT NULL column without a default, or a column whose value writers must keep up. A nullable
+   *  column, index, table or trigger older builds can ignore does not raise it. */
   raisesWriteFloor: boolean
 }
 
-/** current: this build's schema. newer: a newer build's, whose floor lets this one write rows but not
- *  change the schema. read-only: a newer build's this one must not write. */
+/** current: this build's schema or an older one. newer: a newer build's, whose floor lets this one
+ *  write rows but not change the schema. read-only: a newer build's this one must not write. */
 export type SqliteSchemaAccess = 'current' | 'newer' | 'read-only'
 
-const META_SQL = `CREATE TABLE IF NOT EXISTS schema_meta (
-  key TEXT PRIMARY KEY,
-  value INTEGER NOT NULL
-) WITHOUT ROWID`
+/** Reads only, so stores that must not touch a newer file (WAL, auto_vacuum) can probe it first. */
+export function sqliteSchemaAccess(db: SyncDatabase, knownVersion: number): SqliteSchemaAccess {
+  const version = sqliteUserVersion(db)
+  if (version <= knownVersion) {
+    return 'current'
+  }
+  return knownVersion >= storedWriteFloor(db, version) ? 'newer' : 'read-only'
+}
 
-/** Runs the steps a file lacks, each one transaction that also records the floor. */
-export function migrateSqliteSchema(
-  db: SyncDatabase,
-  migrations: readonly SqliteMigration[]
-): SqliteSchemaAccess {
-  const version = Number(db.pragma('user_version', { simple: true }) ?? 0)
-  if (version > migrations.length) {
-    return migrations.length >= storedWriteFloor(db, version) ? 'newer' : 'read-only'
-  }
-  for (let step = version; step < migrations.length; step++) {
-    db.exec('BEGIN IMMEDIATE')
-    try {
-      db.exec(migrations[step]!.sql)
-      db.exec(META_SQL)
-      db.prepare(
-        `INSERT INTO schema_meta (key, value) VALUES ('write_floor', ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-      ).run(writeFloorAfter(migrations, step + 1))
-      db.exec(`PRAGMA user_version = ${step + 1}`)
-      db.exec('COMMIT')
-    } catch (error) {
-      db.exec('ROLLBACK')
-      throw error
-    }
-  }
-  return 'current'
+/** Records the floor; call inside the transaction that sets `user_version`. */
+export function writeSqliteWriteFloor(db: SyncDatabase, floor: number): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS schema_meta (
+    key TEXT PRIMARY KEY,
+    value INTEGER NOT NULL
+  ) WITHOUT ROWID`)
+  db.prepare(
+    `INSERT INTO schema_meta (key, value) VALUES ('write_floor', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+  ).run(floor)
 }
 
 /** The highest step among the first `version` that raises the floor. */
@@ -57,6 +45,37 @@ export function writeFloorAfter(migrations: readonly SqliteMigration[], version:
     }
   }
   return 0
+}
+
+/** Runs the steps a file lacks, each one transaction that also records the floor. */
+export function migrateSqliteSchema(
+  db: SyncDatabase,
+  migrations: readonly SqliteMigration[]
+): SqliteSchemaAccess {
+  const access = sqliteSchemaAccess(db, migrations.length)
+  if (access !== 'current') {
+    return access
+  }
+  for (let step = sqliteUserVersion(db); step < migrations.length; step++) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(migrations[step]!.sql)
+      writeSqliteWriteFloor(db, writeFloorAfter(migrations, step + 1))
+      db.exec(`PRAGMA user_version = ${step + 1}`)
+      db.exec('COMMIT')
+    } catch (error) {
+      // SQLite may already have rolled back (SQLITE_FULL, IOERR); keep the step's own error.
+      if (db.isTransaction) {
+        db.exec('ROLLBACK')
+      }
+      throw error
+    }
+  }
+  return 'current'
+}
+
+function sqliteUserVersion(db: SyncDatabase): number {
+  return Number(db.pragma('user_version', { simple: true }) ?? 0)
 }
 
 function storedWriteFloor(db: SyncDatabase, version: number): number {
