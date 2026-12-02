@@ -75,21 +75,21 @@ export function giteaApiBaseUrlForRepo(repo: {
 }
 
 // Require a configured Gitea server URL (ORCA_GITEA_API_BASE_URL or Settings) matching the request origin so untrusted remotes cannot harvest ORCA_GITEA_TOKEN.
-export function giteaAuthHeadersForBaseUrl(
+export function giteaTokenForBaseUrl(
   baseUrl: string,
   config: GiteaAuthConfig = getGiteaAuthConfig()
-): Record<string, string> {
+): string | null {
   if (!config.token || !config.apiBaseUrl) {
-    return {}
+    return null
   }
   try {
     const target = new URL(baseUrl)
     const configured = new URL(config.apiBaseUrl)
     return (target.protocol === 'http:' || target.protocol === 'https:') &&
       target.origin === configured.origin
-      ? { Authorization: `token ${config.token}` }
-      : {}
+      ? config.token
+      : null
   } catch {
-    return {}
+    return null
   }
 }

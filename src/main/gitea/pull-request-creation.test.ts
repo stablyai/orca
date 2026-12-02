@@ -4,13 +4,20 @@ vi.mock('./repository-ref', () => ({
   getGiteaRepoRef: async () => ({
     owner: 'team',
     repo: 'repo',
+    host: 'gitea.example',
     apiBaseUrl: 'https://gitea.example/api/v1'
   })
 }))
 
+vi.mock('./servers/gitea-server-store', () => ({
+  getServerForRepo: async () => null,
+  getServerTokens: async () => []
+}))
+
 import { giteaApiBaseUrlForRepo, setGiteaApiBaseUrlResolver } from './auth-config'
-import { giteaAuthHeadersForBaseUrl } from './client'
 import { createGiteaPullRequest, isGiteaReviewCreationAuthenticated } from './pull-request-creation'
+import { resolveGiteaAuth } from './requests/gitea-request'
+import type { GiteaRepoRef } from './repository-ref'
 
 afterEach(() => {
   setGiteaApiBaseUrlResolver(null)
@@ -69,20 +76,6 @@ it('does not suggest creation completed when a success response is a non-JSON pa
   })
 })
 
-it('only attaches ORCA_GITEA_TOKEN when ORCA_GITEA_API_BASE_URL matches the request origin', () => {
-  vi.stubEnv('ORCA_GITEA_TOKEN', 'secret-token')
-  vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
-  expect(giteaAuthHeadersForBaseUrl('https://attacker.example/api/v1')).toEqual({})
-  expect(isGiteaReviewCreationAuthenticated()).toBe(false)
-
-  vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example')
-  expect(giteaAuthHeadersForBaseUrl('https://attacker.example/api/v1')).toEqual({})
-  expect(giteaAuthHeadersForBaseUrl('https://gitea.example/api/v1')).toEqual({
-    Authorization: 'token secret-token'
-  })
-  expect(isGiteaReviewCreationAuthenticated()).toBe(true)
-})
-
 it('only reroutes a repo through the Settings server URL when it is on that host', () => {
   const repo = { apiBaseUrl: 'https://gitea.example/api/v1' }
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
@@ -135,28 +128,46 @@ it('creates the PR on the repository host, not a Settings server on another host
   }
 })
 
-it('uses persisted giteaApiBaseUrl setting when ORCA_GITEA_API_BASE_URL is unset and lets env override it', () => {
+// An SSH remote, so the Settings URL may reroute it within the same host.
+function repoAt(host: string): GiteaRepoRef {
+  return {
+    owner: 'team',
+    repo: 'repo',
+    host,
+    apiBaseUrl: `https://${host}/api/v1`,
+    webBaseUrl: `https://${host}`,
+    explicitHttpRemote: false
+  }
+}
+
+it('only sends ORCA_GITEA_TOKEN to the configured Gitea server URL', async () => {
   vi.stubEnv('ORCA_GITEA_TOKEN', 'secret-token')
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
-  setGiteaApiBaseUrlResolver(() => 'https://gitea.example')
+  expect((await resolveGiteaAuth(repoAt('gitea.example'))).token).toBeNull()
+  expect(await isGiteaReviewCreationAuthenticated('/repo')).toBe(false)
 
-  expect(giteaAuthHeadersForBaseUrl('https://gitea.example/api/v1')).toEqual({
-    Authorization: 'token secret-token'
+  setGiteaApiBaseUrlResolver(() => 'https://gitea.example')
+  expect(await resolveGiteaAuth(repoAt('attacker.example'))).toEqual({
+    apiBaseUrl: 'https://attacker.example/api/v1',
+    token: null
   })
-  expect(giteaAuthHeadersForBaseUrl('https://attacker.example/api/v1')).toEqual({})
-  expect(isGiteaReviewCreationAuthenticated()).toBe(true)
+  expect(await resolveGiteaAuth(repoAt('gitea.example'))).toEqual({
+    apiBaseUrl: 'https://gitea.example/api/v1',
+    token: 'secret-token'
+  })
+  expect(await isGiteaReviewCreationAuthenticated('/repo')).toBe(true)
 
   // Non-http(s) URLs are rejected.
   setGiteaApiBaseUrlResolver(() => 'file:///etc/passwd')
-  expect(giteaAuthHeadersForBaseUrl('file:///etc/passwd')).toEqual({})
-  expect(isGiteaReviewCreationAuthenticated()).toBe(false)
+  expect(await isGiteaReviewCreationAuthenticated('/repo')).toBe(false)
 
-  // Explicit env var takes precedence over settings.
+  // The env URL overrides the Settings URL and reaches every repo, so the token goes only there.
+  setGiteaApiBaseUrlResolver(() => 'https://gitea.example')
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://env.gitea.example')
-  expect(giteaAuthHeadersForBaseUrl('https://env.gitea.example/api/v1')).toEqual({
-    Authorization: 'token secret-token'
+  expect(await resolveGiteaAuth(repoAt('gitea.example'))).toEqual({
+    apiBaseUrl: 'https://env.gitea.example/api/v1',
+    token: 'secret-token'
   })
-  expect(giteaAuthHeadersForBaseUrl('https://gitea.example/api/v1')).toEqual({})
 })
 
 it('marks a draft with the WIP: title prefix, since Gitea has no draft field', async () => {

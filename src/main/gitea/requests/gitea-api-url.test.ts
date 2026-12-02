@@ -5,8 +5,7 @@ import { parseGiteaRepoRef } from '../repository-ref'
 
 const { serverForRepo } = vi.hoisted(() => ({ serverForRepo: vi.fn() }))
 vi.mock('../servers/gitea-server-store', () => ({
-  getServerForRepo: serverForRepo,
-  normalizeGiteaApiBaseUrl: (value: string) => value
+  getServerForRepo: serverForRepo
 }))
 
 afterEach(() => {
@@ -50,7 +49,7 @@ describe('Gitea credential destinations', () => {
     await expect(resolveGiteaAuth(repo)).resolves.toMatchObject({ token: null })
   })
 
-  it('scopes an environment token to ORCA_GITEA_API_BASE_URL when it is set', async () => {
+  it('sends other hosts to ORCA_GITEA_API_BASE_URL, never the token to the remote host', async () => {
     vi.stubEnv('ORCA_GITEA_TOKEN', 'env-token')
     vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://git.example.com')
     serverForRepo.mockResolvedValue(null)
@@ -58,7 +57,24 @@ describe('Gitea credential destinations', () => {
     if (!repo) {
       throw new Error('Missing test repository')
     }
-    await expect(resolveGiteaAuth(repo)).resolves.toMatchObject({ token: null })
+    await expect(resolveGiteaAuth(repo)).resolves.toEqual({
+      apiBaseUrl: 'https://git.example.com/api/v1',
+      token: 'env-token'
+    })
+  })
+
+  it('prefers a server saved for the repo host over ORCA_GITEA_API_BASE_URL on another host', async () => {
+    vi.stubEnv('ORCA_GITEA_TOKEN', 'env-token')
+    vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://git.example.com')
+    const apiBaseUrl = 'https://other.example.com/api/v1'
+    serverForRepo.mockImplementation(({ host }: { host: string }) =>
+      host === 'other.example.com' ? { server: { apiBaseUrl }, token: 'saved-token' } : null
+    )
+    const repo = parseGiteaRepoRef('https://other.example.com/team/project.git')
+    if (!repo) {
+      throw new Error('Missing test repository')
+    }
+    await expect(resolveGiteaAuth(repo)).resolves.toEqual({ apiBaseUrl, token: 'saved-token' })
   })
 
   it('sends the environment token to its API on another port for an SSH remote of that host', async () => {
@@ -71,10 +87,14 @@ describe('Gitea credential destinations', () => {
       throw new Error('Missing test repository')
     }
     await expect(resolveGiteaAuth(sameHost)).resolves.toEqual({
-      apiBaseUrl: 'http://git.lan:3000',
+      apiBaseUrl: 'http://git.lan:3000/api/v1',
       token: 'env-token'
     })
-    await expect(resolveGiteaAuth(otherHost)).resolves.toMatchObject({ token: null })
+    // Another host still goes to the configured URL, not to the host its remote names.
+    await expect(resolveGiteaAuth(otherHost)).resolves.toEqual({
+      apiBaseUrl: 'http://git.lan:3000/api/v1',
+      token: 'env-token'
+    })
   })
 
   it.each([
@@ -96,7 +116,7 @@ describe('Gitea credential destinations', () => {
       throw new Error('Missing test repository')
     }
     await expect(resolveGiteaAuth(repo)).resolves.toEqual({
-      apiBaseUrl: 'http://[::1]:3000',
+      apiBaseUrl: 'http://[::1]:3000/api/v1',
       token: 'env-token'
     })
   })
