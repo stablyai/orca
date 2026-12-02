@@ -1195,7 +1195,7 @@
         "firstLook": "首次巡视：{{time}}",
         "notArmed": "首次巡视会在你第一次对话的几小时后进行",
         "took": "用时 {{value}} 分钟",
-        "suggestions": "{{value}} 条建议",
+        "suggestions_other": "{{count}} 条建议",
         "title": "巡视",
         "onDescription": "读取已连接的应用和项目，以建议下一步操作。只读；无法发布内容或更改文件",
         "every": "频率",
