@@ -4,8 +4,7 @@ import type {
 } from '../../../../shared/linear/agent-result-types'
 import { LINEAR_RELATIONS_CAP } from '../../../../shared/linear/agent-access'
 import type { ResolvedIssue } from './issue-context-resolution'
-import { getRequiredEntry } from './issue-context-resolution'
-import { withLinearRead } from './workspace-read-fanout'
+import { getRequiredEntry, withLinearRead } from './issue-context-resolution'
 import { readConnectionPages } from './linear-connection-pages'
 import {
   INVERSE_RELATIONS_QUERY,

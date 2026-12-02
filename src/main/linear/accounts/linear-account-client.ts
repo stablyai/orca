@@ -57,7 +57,7 @@ export async function getClient(workspaceId?: string | null): Promise<LinearClie
   if (!credential) {
     return null
   }
-  const workspace = (await getWorkspaceState()).workspaces.find(({ id }) => id === resolved)
+  const workspace = (await getWorkspaceFile()).workspaces.find(({ id }) => id === resolved)
   return createLinearClient(withRateLimitAccount(credential, workspace))
 }
 
@@ -230,7 +230,7 @@ export async function testConnection(
   }
 
   try {
-    const record = (await getWorkspaceState()).workspaces.find(
+    const record = (await getWorkspaceFile()).workspaces.find(
       ({ id }) => id === resolvedWorkspaceId
     )
     const client = createLinearClient(withRateLimitAccount(credential, record))

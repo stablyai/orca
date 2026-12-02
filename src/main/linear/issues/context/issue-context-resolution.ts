@@ -1,18 +1,24 @@
 import type { LinearSearchResult } from '../../../../shared/linear/agent-result-types'
 import { clampLinearSearchLimit } from '../../../../shared/linear/agent-access'
 import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
+import { acquire, release } from '../../requests/linear-request-concurrency'
+import { clearToken } from '../../accounts/linear-token-store'
 import {
   getClients,
   getPublicFileUrlClient,
   getStatus,
+  isAuthError,
   type LinearClientForWorkspace
 } from '../../accounts/linear-account-client'
 import { ISSUE_QUERY, SEARCH_QUERY, mapIssue, pickSearchIssue } from './issue-context-graphql'
 import type { RawIssueResponse } from './issue-context-graphql'
 import { LinearAgentAccessError, linearError, toLinearAccessError } from './linear-access-errors'
 import { linearNotConnectedError } from './linear-not-connected-error'
-import { getFanoutClientEntries, withLinearRead, workspaceFailure } from './workspace-read-fanout'
-import type { WorkspaceReadFailure } from './workspace-read-fanout'
+import {
+  getFanoutClientEntries,
+  workspaceFailure,
+  type WorkspaceReadFailure
+} from './workspace-read-fanout'
 import { sumSearchTotals, type WorkspaceSearchResult } from './linear-search-totals'
 import {
   ambiguousWorkspace,
@@ -31,7 +37,12 @@ export async function searchLinearIssuesForAgents(args: {
   workspaceId?: (string & {}) | 'all'
 }): Promise<LinearSearchResult> {
   const limit = clampLinearSearchLimit(args.limit)
-  const workspaceId = await resolveSearchWorkspaceId(args.workspaceId)
+  const requested = args.workspaceId
+  const workspaceId =
+    requested && requested !== 'all'
+      ? (resolveWorkspaceSelector({ workspaceId: requested }, await getConnectedWorkspaces())?.id ??
+        requested)
+      : requested
   const { entries, failures: entryFailures } = await (workspaceId === 'all'
     ? getFanoutClientEntries()
     : getExplicitClientEntries(workspaceId))
@@ -100,11 +111,9 @@ export async function resolveIssue(
 
   const results = await readIssueWorkspaces(
     entries,
-    identifier,
+    (entry) => readIssueWorkspace(entry, identifier, signal, selectors.freshIssue),
     selection,
-    entryFailures,
-    signal,
-    selectors.freshIssue
+    entryFailures
   )
 
   if (results.length === 0) {
@@ -150,16 +159,6 @@ async function getExplicitClientEntries(
   }
 }
 
-async function resolveSearchWorkspaceId(
-  workspaceId?: (string & {}) | 'all'
-): Promise<(string & {}) | 'all' | undefined> {
-  if (!workspaceId || workspaceId === 'all') {
-    return workspaceId
-  }
-  const workspaces = await getConnectedWorkspaces()
-  return resolveWorkspaceSelector({ workspaceId }, workspaces)?.id ?? workspaceId
-}
-
 async function throwIfExplicitWorkspaceHasConnectedAlternatives(
   workspaceId?: (string & {}) | 'all'
 ): Promise<void> {
@@ -174,6 +173,28 @@ async function throwIfExplicitWorkspaceHasConnectedAlternatives(
     if (error instanceof LinearAgentAccessError && error.code === 'linear_invalid_workspace') {
       throw error
     }
+  }
+}
+
+export async function withLinearRead<T>(
+  entry: LinearClientForWorkspace,
+  read: () => Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  await acquire(signal)
+  try {
+    signal?.throwIfAborted()
+    return await read()
+  } catch (error) {
+    if (isAuthError(error)) {
+      await clearToken(entry.workspace.id)
+      throw linearError('linear_auth_expired', 'Linear authentication expired.', {
+        nextSteps: ['Reconnect Linear from Orca settings.']
+      })
+    }
+    throw toLinearAccessError(error)
+  } finally {
+    release()
   }
 }
 
@@ -200,20 +221,16 @@ async function readIssueWorkspace(
 
 async function readIssueWorkspaces(
   entries: LinearClientForWorkspace[],
-  identifier: string,
+  read: (entry: LinearClientForWorkspace) => Promise<ResolvedIssue | null>,
   selection: (string & {}) | 'all',
-  initialFailures: WorkspaceReadFailure[] = [],
-  signal?: AbortSignal,
-  freshIssue?: boolean
+  initialFailures: WorkspaceReadFailure[]
 ): Promise<ResolvedIssue[]> {
   if (selection !== 'all') {
-    const selected = await readIssueWorkspace(entries[0], identifier, signal, freshIssue)
+    const selected = await read(entries[0])
     return selected ? [selected] : []
   }
 
-  const settled = await Promise.allSettled(
-    entries.map((entry) => readIssueWorkspace(entry, identifier, signal, freshIssue))
-  )
+  const settled = await Promise.allSettled(entries.map(read))
   const results: ResolvedIssue[] = []
   const failures: LinearAgentAccessError[] = initialFailures.map((failure) => failure.error)
 

@@ -4,44 +4,15 @@ import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
 import {
   getClients,
   getStatus,
-  isAuthError,
   type LinearClientForWorkspace
 } from '../../accounts/linear-account-client'
-import { clearToken } from '../../accounts/linear-token-store'
-import { acquire, release } from '../../requests/linear-request-concurrency'
-import {
-  linearError,
-  toLinearAccessError,
-  type LinearAgentAccessError
-} from './linear-access-errors'
+import { toLinearAccessError, type LinearAgentAccessError } from './linear-access-errors'
 
 export type WorkspaceReadFailure = {
   workspace: LinearWorkspaceCandidate
   code: LinearErrorCode
   message: string
   error: LinearAgentAccessError
-}
-
-export async function withLinearRead<T>(
-  entry: LinearClientForWorkspace,
-  read: () => Promise<T>,
-  signal?: AbortSignal
-): Promise<T> {
-  await acquire(signal)
-  try {
-    signal?.throwIfAborted()
-    return await read()
-  } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-      throw linearError('linear_auth_expired', 'Linear authentication expired.', {
-        nextSteps: ['Reconnect Linear from Orca settings.']
-      })
-    }
-    throw toLinearAccessError(error)
-  } finally {
-    release()
-  }
 }
 
 export async function getFanoutClientEntries(signal?: AbortSignal): Promise<{

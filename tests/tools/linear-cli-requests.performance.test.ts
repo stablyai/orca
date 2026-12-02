@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { main } from '../../../cli/index'
-import { RuntimeClientError } from '../../../cli/runtime/connection/types'
-import { RuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-connection-commands'
-import { LINEAR_AGENT_ACCESS_METHODS } from '../../runtime/rpc/methods/integrations/linear/linear-agent-access'
-import { setActiveSink } from '../../observability/tracer'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { RpcMethod } from '../../runtime/rpc/core'
-import { withLinearRpcCaller } from './linear-request-caller'
-import { createLinearClient } from './linear-sdk'
+import { main } from '../../src/cli/index'
+import { RuntimeClientError } from '../../src/cli/runtime/connection/types'
+import { RuntimeLinearCommands } from '../../src/main/runtime/integrations/linear/runtime-linear-connection-commands'
+import { LINEAR_AGENT_ACCESS_METHODS } from '../../src/main/runtime/rpc/methods/integrations/linear/linear-agent-access'
+import { setActiveSink } from '../../src/main/observability/tracer'
+import type { OrcaRuntimeService } from '../../src/main/runtime/orca-runtime'
+import type { RpcMethod } from '../../src/main/runtime/rpc/core'
+import { withLinearRpcCaller } from '../../src/main/linear/requests/linear-request-caller'
+import { createLinearClient } from '../../src/main/linear/requests/linear-sdk'
 
 const { workspace, readWorkspaces, loadCredential, callRuntime } = vi.hoisted(() => ({
   workspace: {
@@ -21,18 +21,19 @@ const { workspace, readWorkspaces, loadCredential, callRuntime } = vi.hoisted(()
   callRuntime: vi.fn()
 }))
 
-vi.mock('../../../cli/runtime/client.js', () => ({
+vi.mock('../../src/cli/runtime/client.js', () => ({
   RuntimeClient: class {
     isRemote = true
     call = callRuntime
   }
 }))
-vi.mock('../accounts/linear-token-store', () => ({
+vi.mock('../../src/main/linear/accounts/linear-token-store', () => ({
   loadCredential,
   getWorkspaceTokenProtection: async () => null
 }))
-vi.mock('../accounts/linear-workspace-registry', () => ({
+vi.mock('../../src/main/linear/accounts/linear-workspace-registry', () => ({
   getWorkspaceState: async () => ({ workspaces: readWorkspaces() }),
+  getWorkspaceFile: async () => ({ workspaces: readWorkspaces() }),
   resolveWorkspaceId: async (id?: string | null) => id ?? workspace.id,
   getCredentialError: async () => undefined
 }))
@@ -129,18 +130,23 @@ function fixture(apiKey: string) {
     operations.length = 0
     stdout.mockClear()
     stderr.mockClear()
-    process.exitCode = undefined
-    await main(['linear', ...args], '/tmp')
-    return {
-      operations: [...operations],
-      stdout: stdout.mock.calls.map(([value]) => String(value)).join(''),
-      stderr: stderr.mock.calls.map(([value]) => String(value)).join(''),
-      exitCode: process.exitCode
+    const previousExitCode = process.exitCode ?? 0
+    process.exitCode = 0
+    try {
+      await main(['linear', ...args], '/tmp')
+      return {
+        operations: [...operations],
+        stdout: stdout.mock.calls.map(([value]) => String(value)).join(''),
+        stderr: stderr.mock.calls.map(([value]) => String(value)).join(''),
+        exitCode: process.exitCode
+      }
+    } finally {
+      process.exitCode = previousExitCode
     }
   }
   const run = async (...args: string[]) => {
     const result = await invoke(...args)
-    expect(result.exitCode, result.stdout + result.stderr).toBeUndefined()
+    expect(result.exitCode, result.stdout + result.stderr).toBe(0)
     expect(result.stdout).not.toBe('')
     return result.operations
   }
@@ -156,7 +162,6 @@ function fixture(apiKey: string) {
 }
 
 afterEach(() => {
-  process.exitCode = undefined
   setActiveSink(null)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
