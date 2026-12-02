@@ -17,6 +17,7 @@ import { getOpenRemoteRunLink, type RemoteRunLinkRow } from './remote-run-links'
 import {
   currentRemoteAttempt,
   getRemotePlacement,
+  markRemotePlacementNeverSent,
   noteRemoteRunLinkPeerRun,
   resendRemoteReservation,
   resolveRemotePlacementCreator,
@@ -156,25 +157,32 @@ export function reserveRemotePlacement(
 /**
  * The server said the start applied nothing, so the Task goes back to where it was and is free to
  * start again. A Task the start itself created ends failed, as a local start that fails after
- * creating its Task leaves it: others may already depend on it.
+ * creating its Task leaves it. A transport failure before sending keeps the Task reserved for
+ * a retry, but removes the matching parent hold in the same transaction.
  */
-export function releaseRemotePlacement(
+export function settleUnansweredRemotePlacement(
   db: OrchestrationDb,
   taskId: string,
   requestKey: string,
-  {
-    createdByStart = false,
-    unsentParentStart
-  }: {
-    createdByStart?: boolean
+  options: {
+    createdByStart: boolean
+    neverSentAttempt?: number
     unsentParentStart?: { conversationId: string; attemptId: string }
-  } = {}
+  }
 ): void {
-  runLifecycleWriteTransaction(db.db, 'release_remote_placement', () => {
-    if (unsentParentStart) {
+  const { createdByStart, neverSentAttempt, unsentParentStart } = options
+  runLifecycleWriteTransaction(db.db, 'settle_unanswered_remote_placement', () => {
+    const conversationId = unsentParentStart?.conversationId
+    const canClearHold =
+      neverSentAttempt === undefined ||
+      markRemotePlacementNeverSent(db, taskId, requestKey, neverSentAttempt, conversationId)
+    if (unsentParentStart && canClearHold) {
       db.db
         .prepare(CLEAR_PARENT_WORKER_RESERVATION_SQL)
         .run(taskId, unsentParentStart.conversationId, requestKey, unsentParentStart.attemptId)
+    }
+    if (neverSentAttempt !== undefined) {
+      return
     }
     const placement = getRemotePlacement(db, taskId)
     if (placement?.state === 'reserved' && placement.request_key === requestKey) {

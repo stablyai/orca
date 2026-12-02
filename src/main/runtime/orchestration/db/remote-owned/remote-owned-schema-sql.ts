@@ -74,14 +74,9 @@ CREATE INDEX IF NOT EXISTS idx_parent_worker_reservations_parent
   ON parent_worker_reservations(parent_instance_id);
 CREATE INDEX IF NOT EXISTS idx_parent_worker_reservations_dispatch
   ON parent_worker_reservations(dispatch_id) WHERE dispatch_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_parent_worker_reservations_conversation
-  ON parent_worker_reservations(conversation_id);
-CREATE TRIGGER IF NOT EXISTS trg_parent_worker_reservation_peer_canceled
-  AFTER UPDATE OF state ON remote_run_links
-  WHEN OLD.state = 'cancel_owed' AND NEW.state = 'closed' AND NEW.last_error IS NULL
-  BEGIN
-    DELETE FROM parent_worker_reservations WHERE conversation_id = NEW.conversation_id;
-  END;
+-- A preview build inferred exit from a peer cancel's dispatch count.
+DROP TRIGGER IF EXISTS trg_parent_worker_reservation_peer_canceled;
+DROP INDEX IF EXISTS idx_parent_worker_reservations_conversation;
 
 -- What the server last said about one of its Dispatches here, and any stop this Orca owes it.
 CREATE TABLE IF NOT EXISTS remote_dispatches (

@@ -21,13 +21,10 @@ import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import {
   recordRemoteStart,
-  releaseRemotePlacement,
-  reserveRemotePlacement
+  reserveRemotePlacement,
+  settleUnansweredRemotePlacement
 } from '../../db/remote-owned/remote-placements'
-import {
-  markRemotePlacementNeverSent,
-  refuseTaskOfClosedPairing
-} from '../../db/remote-owned/remote-placement-hold'
+import { refuseTaskOfClosedPairing } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { forwardedChatLineage, serverSupports } from './remote-owned-start-preflight'
@@ -309,12 +306,16 @@ function settleUnansweredStart(
       requestKey: key,
       parentStart
     })
-  } else if (!remoteStartOutcomeUnknown(error)) {
-    releaseRemotePlacement(db, taskId, key, {
+    return
+  }
+  const outcomeUnknown = remoteStartOutcomeUnknown(error)
+  const neverSent = outcomeUnknown && nothingSent && failedBeforeSending(error)
+  if (!outcomeUnknown || neverSent) {
+    settleUnansweredRemotePlacement(db, taskId, key, {
       createdByStart,
-      unsentParentStart: nothingSent && data?.effectsApplied === false ? parentStart : undefined
+      neverSentAttempt: neverSent ? sendAttempt : undefined,
+      unsentParentStart:
+        nothingSent && (neverSent || data?.effectsApplied === false) ? parentStart : undefined
     })
-  } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt, parentStart)
   }
 }
