@@ -6,6 +6,8 @@ import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebin
 
 /** Chats whose current run's daemon start couldn't say at their newest applied ask. */
 const unknownRuns = new Set<string>()
+/** Unknown runs whose finite event-driven backoff exhausted without settling; they must not look live. */
+const unreachableExhaustedRuns = new Set<string>()
 let askSeq = 0
 /**
  * Per chat with an ask in flight: how many, and the newest ask a later answer, close, deletion or
@@ -47,6 +49,7 @@ export function noteProviderRelayRunVerdict(
     // No ask already in flight can undo this answer with an unknown.
     ask.unknownFloor = askSeq
     unknownRuns.delete(chatKey)
+    unreachableExhaustedRuns.delete(chatKey)
     cancelProviderRelayExitProbes(chatKey)
   }
   ask.inFlight -= 1
@@ -76,6 +79,7 @@ export function providerRelayRunAskCurrent(chatKey: string, seq: number): boolea
 export function forgetIdleProviderRelayRunVerdict(chatKey: string): void {
   if (!asks.has(chatKey)) {
     unknownRuns.delete(chatKey)
+    unreachableExhaustedRuns.delete(chatKey)
     noteKeptProviderRelayUnderNewerOrca(chatKey, false)
     cancelProviderRelayExitProbes(chatKey)
   }
@@ -84,6 +88,7 @@ export function forgetIdleProviderRelayRunVerdict(chatKey: string): void {
 /** Its chat closed or was deleted, or a new run replaced the one asked about. */
 export function forgetProviderRelayRunVerdict(chatKey: string): void {
   unknownRuns.delete(chatKey)
+  unreachableExhaustedRuns.delete(chatKey)
   noteKeptProviderRelayUnderNewerOrca(chatKey, false)
   cancelProviderRelayExitProbes(chatKey)
   const ask = asks.get(chatKey)
@@ -96,4 +101,17 @@ export function forgetProviderRelayRunVerdict(chatKey: string): void {
 /** Its daemon start couldn't say at the last ask; the host holds the chat until it can. */
 export function providerRelayRunUnknown(chatKey: string): boolean {
   return unknownRuns.has(chatKey)
+}
+
+/** Marks an unknown run whose finite backoff exhausted so UI projection never shows it as live. */
+export function noteProviderRelayRunUnreachableExhausted(chatKey: string): boolean {
+  if (!unknownRuns.has(chatKey) || unreachableExhaustedRuns.has(chatKey)) {
+    return false
+  }
+  unreachableExhaustedRuns.add(chatKey)
+  return true
+}
+
+export function providerRelayRunUnreachableExhausted(chatKey: string): boolean {
+  return unreachableExhaustedRuns.has(chatKey)
 }

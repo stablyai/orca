@@ -209,6 +209,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       await settleGoneStructuredAgentSessionGeneration(deps, id, open)
       await recoverStructuredAgentSessionKeptOpen(open.journal, fence, openedSince)
     },
+    onUnreachable: (id) => input.clientDelivery.publishGenerationEnded(id),
+    onRecovered: (id) => input.clientDelivery.publishStatusAndSettlement(id),
     logger: deps.logger
   })
   const adoptOpened = async (

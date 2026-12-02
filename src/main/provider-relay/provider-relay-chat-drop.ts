@@ -9,12 +9,14 @@ import {
   sharedProviderRelayChatDropped,
   sharedProviderRelayDropped
 } from './provider-relay-shared-agents'
+import { dropUnansweredSpawn } from './provider-relay-unanswered-spawn'
 
 /** Ended relays found at launch are dropped once their chat cold-resumes. */
 /** `keepUnread`: output no app took stays with the daemon (it expires there); a deleted chat drops it. */
 export function dropListedProviderRelay(chatKey: string, keepUnread = false): void {
   if (!keepUnread) {
     forgetProviderRelayRunVerdict(chatKey)
+    dropUnansweredSpawn(chatKey)
   }
   const relay = keptProviderRelay(chatKey)
   if (!relay && !keepUnread) {

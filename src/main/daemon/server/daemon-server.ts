@@ -152,22 +152,9 @@ export class DaemonServer {
           })
         })
       },
-      onControlReplaced: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.historySeedTransfers.clearOwner(clientId)
-        this.streamDataBatcher.clear(clientId)
-      },
-      onClientDisconnected: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.historySeedTransfers.clearOwner(clientId)
-        this.streamDataBatcher.clear(clientId)
-        this.attachments.detachClientSessions(clientId)
-      },
-      onStreamDisconnected: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.streamDataBatcher.clear(clientId)
-        this.attachments.detachClientSessions(clientId)
-      }
+      onControlReplaced: (clientId) => this.clearClientState(clientId, true, false),
+      onClientDisconnected: (clientId) => this.clearClientState(clientId, true, true),
+      onStreamDisconnected: (clientId) => this.clearClientState(clientId, false, true)
     })
     this.endpoint = new DaemonEndpointLifecycle({
       socketPath: options.socketPath,
@@ -288,6 +275,14 @@ export class DaemonServer {
     // Let canceled in-flight RPCs enqueue their protocol errors before transport destruction.
     await waitForImmediate()
     this.connections.dispose()
+  }
+
+  private clearClientState(clientId: string, clearTransfers: boolean, detach: boolean): void {
+    this.preparations.cancelForClient(clientId)
+    this.relays.cancelSpawnsForClient(clientId)
+    this.streamDataBatcher.clear(clientId)
+    void (clearTransfers && this.historySeedTransfers.clearOwner(clientId))
+    void (detach && this.attachments.detachClientSessions(clientId))
   }
 
   private async handleRequest(

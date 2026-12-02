@@ -170,6 +170,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
     toolRelayFront?: unknown
+    providerRelayUnclaimedClose?: unknown
   }
   if (
     !Number.isSafeInteger(identity.pid) ||
@@ -190,6 +191,9 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       : {}),
     ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
+    ...(identity.providerRelayUnclaimedClose === true
+      ? { providerRelayUnclaimedClose: true as const }
+      : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,

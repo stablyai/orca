@@ -161,3 +161,341 @@ it.skipIf(process.platform === 'win32')(
     keptOpens.dispose()
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'antigravity recovers from a transient listing timeout on bounded backoff, settles dead daemons, and stops polling with an honest non-live state after 3 attempts',
+  async () => {
+    const { spawnSync } = await import('node:child_process')
+    const { DaemonClientListeners } =
+      await import('../../../daemon/transport/client/daemon-client-listener-registry')
+    const { structuredAgentSessionLiveFence } =
+      await import('../observations/structured-agent-session-work-policy')
+    const realStartMs = await readProcessStartTimeMs(process.pid)
+    const flush = async () => {
+      for (let i = 0; i < 16; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+
+    // (1) Transient listing timeout (socket stays connected, no hello) recovers on bounded backoff.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+    vi.resetModules()
+    {
+      const relays = await import('../../../provider-relay/app-provider-relays')
+      const { StructuredAgentSessionKeptOpens: KeptOpens } =
+        await import('./structured-agent-session-kept-open-reconciler')
+      relays.registerReattachableProviderRelayAgent('antigravity', { provider: 'antigravity' })
+
+      let listAttempt = 0
+      const client = {
+        getDaemonIdentity: () => ({
+          providerRelay: true,
+          pid: process.pid,
+          startedAtMs: realStartMs ?? 1,
+          launchNonce: 'agy-transient-inst'
+        }),
+        ensureConnectedWithin: async () => {},
+        onEvent: () => () => {},
+        onDisconnected: () => () => {},
+        connectedListeners: new DaemonClientListeners<() => void>(),
+        request: async (type: string) => {
+          if (type !== 'relayList') {
+            return {}
+          }
+          listAttempt += 1
+          if (listAttempt <= 2) {
+            throw new Error('relayList timed out')
+          }
+          return {
+            daemonInstance: 'agy-transient-inst',
+            relays: [
+              {
+                relayId: 'r-agy-1',
+                chatKey: 'agy-transient',
+                agent: 'antigravity',
+                pid: process.pid,
+                spawnedAtMs: 1,
+                attached: false,
+                exit: null,
+                nextSeq: 5,
+                ackedSeq: 4,
+                pendingCount: 0
+              }
+            ]
+          }
+        }
+      }
+      relays.installProviderRelayRoute({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements only members used by liveness
+        current: async () => client as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements only members used by liveness
+        all: async () => [client as never],
+        appVersion: 'test',
+        idleStopMs: () => null
+      })
+
+      const record: ProviderRelayRunRecord = {
+        sessionId: 'agy-transient',
+        provider: 'antigravity',
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 2,
+          kind: 'relayed',
+          relayId: 'r-agy-1',
+          daemon: {
+            instance: 'agy-transient-inst',
+            pid: process.pid,
+            startedAtMs: realStartMs ?? 1
+          },
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: process.pid,
+            processStartTimeMs: realStartMs,
+            spawnToken: 't-1'
+          }
+        }
+      }
+      // Initial open times out -> unknown.
+      expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+      const open = { child: null, journal: { cursor: () => ({ sequence: 0 }) } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reconciler reads only child and journal.cursor
+      const sessions = new Map([
+        ['agy-transient', open as unknown as StructuredAgentSessionHostSession]
+      ])
+      const keptOpens = new KeptOpens({
+        sessions,
+        serialize: (_id, task) => task(),
+        trackStart: (s) => s,
+        record: () => record,
+        fence: () => 2,
+        settle: async () => {},
+        logger: { warn: () => {} }
+      })
+      keptOpens.adopted('agy-transient', sessions.get('agy-transient')!)
+
+      // Attempt 1 at +2s still times out; attempt 2 at +5s succeeds and recovers automatically!
+      await vi.advanceTimersByTimeAsync(2_000)
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+      expect(relays.providerRelayRunUnknown('agy-transient')).toBe(true)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.waitFor(() => expect(relays.providerRelayRunUnknown('agy-transient')).toBe(false))
+      expect(relays.keptRunningProviderRelayPid('agy-transient')).toBe(process.pid)
+      expect(vi.getTimerCount()).toBe(0)
+      keptOpens.dispose()
+    }
+
+    // (2) Dead daemon with no hello settles via processesProvenGone within the finite backoff.
+    vi.resetModules()
+    {
+      const relays = await import('../../../provider-relay/app-provider-relays')
+      const inventory = await import('../../../provider-relay/provider-relay-launch-inventory')
+      const { StructuredAgentSessionKeptOpens: KeptOpens } =
+        await import('./structured-agent-session-kept-open-reconciler')
+      relays.registerReattachableProviderRelayAgent('antigravity', { provider: 'antigravity' })
+      relays.installProviderRelayRoute({
+        current: async () => null,
+        all: async () => [],
+        appVersion: 'test',
+        idleStopMs: () => null
+      })
+      const deadPid = spawnSync(process.execPath, ['-e', '0']).pid ?? 999_999
+      const record: ProviderRelayRunRecord = {
+        sessionId: 'agy-dead',
+        provider: 'antigravity',
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 2,
+          kind: 'relayed',
+          relayId: 'r-agy-dead',
+          daemon: { instance: 'agy-dead-inst', pid: deadPid, startedAtMs: 1 },
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: deadPid,
+            processStartTimeMs: null,
+            spawnToken: 't-dead'
+          }
+        }
+      }
+      inventory.noteProviderRelayRunVerdict(
+        'agy-dead',
+        inventory.beginProviderRelayRunAsk('agy-dead'),
+        'unknown'
+      )
+      const settled: string[] = []
+      const open = { child: null, journal: { cursor: () => ({ sequence: 3 }) } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reconciler reads only child and journal.cursor
+      const sessions = new Map([['agy-dead', open as unknown as StructuredAgentSessionHostSession]])
+      const keptOpens = new KeptOpens({
+        sessions,
+        serialize: (_id, task) => task(),
+        trackStart: (s) => s,
+        record: () => record,
+        fence: () => 2,
+        settle: async (id) => {
+          settled.push(id)
+        },
+        logger: { warn: () => {} }
+      })
+      keptOpens.adopted('agy-dead', sessions.get('agy-dead')!)
+      await vi.advanceTimersByTimeAsync(2_000)
+      await vi.waitFor(() => expect(settled).toEqual(['agy-dead']))
+      expect(vi.getTimerCount()).toBe(0)
+      keptOpens.dispose()
+    }
+
+    // (3) Permanently unreachable run: 0 timers after 3 finite attempts, honest non-live state,
+    //     and immediate recovery on daemon hello or providerRelayRunGate demand.
+    vi.resetModules()
+    {
+      const relays = await import('../../../provider-relay/app-provider-relays')
+      const { watchProviderRelayClient } =
+        await import('../../../provider-relay/provider-relay-instance-signals')
+      const { StructuredAgentSessionKeptOpens: KeptOpens } =
+        await import('./structured-agent-session-kept-open-reconciler')
+      relays.registerReattachableProviderRelayAgent('antigravity', { provider: 'antigravity' })
+
+      const connectedListeners = new DaemonClientListeners<() => void>()
+      let reachable = false
+      let listCalls = 0
+      const client = {
+        getDaemonIdentity: () =>
+          reachable
+            ? {
+                providerRelay: true,
+                pid: process.pid,
+                startedAtMs: realStartMs ?? 1,
+                launchNonce: 'agy-unreach-inst'
+              }
+            : null,
+        ensureConnectedWithin: async () => {},
+        onEvent: () => () => {},
+        onDisconnected: () => () => {},
+        connectedListeners,
+        request: async (type: string) => {
+          if (type !== 'relayList') {
+            return {}
+          }
+          listCalls += 1
+          return {
+            daemonInstance: 'agy-unreach-inst',
+            relays: [
+              {
+                relayId: 'r-agy-unreach',
+                chatKey: 'agy-unreach',
+                agent: 'antigravity',
+                pid: process.pid,
+                spawnedAtMs: 1,
+                attached: false,
+                exit: null,
+                nextSeq: 5,
+                ackedSeq: 4,
+                pendingCount: 0
+              }
+            ]
+          }
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements only DaemonClient members used by liveness/signals
+      watchProviderRelayClient(client as never)
+      relays.installProviderRelayRoute({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements only members used by liveness
+        current: async () => client as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements only members used by liveness
+        all: async () => [client as never],
+        appVersion: 'test',
+        idleStopMs: () => null
+      })
+
+      const record: ProviderRelayRunRecord = {
+        sessionId: 'agy-unreach',
+        provider: 'antigravity',
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 2,
+          kind: 'relayed',
+          relayId: 'r-agy-unreach',
+          daemon: {
+            instance: 'agy-unreach-inst',
+            pid: process.pid,
+            startedAtMs: realStartMs ?? 1
+          },
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: process.pid,
+            processStartTimeMs: realStartMs,
+            spawnToken: 't-u'
+          }
+        }
+      }
+      expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+      // While within the 3 backoff attempts, kept-from-last-run stays true.
+      expect(relays.providerRelayKeptFromLastRun('agy-unreach')).toBe(true)
+
+      const unreachableEvents: string[] = []
+      const recoveredEvents: string[] = []
+      const open = { child: null, journal: { cursor: () => ({ sequence: 0 }) } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reconciler reads only child and journal.cursor
+      const sessions = new Map([
+        ['agy-unreach', open as unknown as StructuredAgentSessionHostSession]
+      ])
+      const keptOpens = new KeptOpens({
+        sessions,
+        serialize: (_id, task) => task(),
+        trackStart: (s) => s,
+        record: () => record,
+        fence: () => 2,
+        settle: async () => {},
+        onUnreachable: (id) => unreachableEvents.push(id),
+        onRecovered: (id) => recoveredEvents.push(id),
+        logger: { warn: () => {} }
+      })
+      keptOpens.adopted('agy-unreach', sessions.get('agy-unreach')!)
+
+      // Run all 3 finite backoff attempts (2s + 5s + 15s), waiting for each async probe to settle.
+      await vi.advanceTimersByTimeAsync(2_000)
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+      await vi.advanceTimersByTimeAsync(15_000)
+      await vi.waitFor(() => expect(unreachableEvents).toEqual(['agy-unreach']))
+
+      // Zero recurring timers after exhaustion, and 0 wakeups over 60 simulated minutes.
+      expect(vi.getTimerCount()).toBe(0)
+      // Honest non-live state: never looks live while unreachable!
+      expect(relays.providerRelayRunUnknown('agy-unreach')).toBe(true)
+      expect(relays.providerRelayRunUnreachableExhausted('agy-unreach')).toBe(true)
+      expect(relays.providerRelayKeptFromLastRun('agy-unreach')).toBe(false)
+      expect(
+        structuredAgentSessionLiveFence({
+          record: {
+            currentFence: 2,
+            ownerObservation: { claimStatus: 'live', unreconciled: false, handoffStage: null }
+          },
+          replaced: {
+            fence: 2,
+            ...(relays.providerRelayKeptFromLastRun('agy-unreach') ? { kept: true as const } : {})
+          },
+          child: null
+        })
+      ).toBeNull()
+
+      const callsBeforeIdle = listCalls
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      await flush()
+      expect(listCalls).toBe(callsBeforeIdle)
+      expect(vi.getTimerCount()).toBe(0)
+
+      // Daemon reconnect/hello wakes and reconciles immediately!
+      reachable = true
+      connectedListeners.each((listener) => listener())
+      await vi.advanceTimersByTimeAsync(2_000)
+      await vi.waitFor(() => expect(recoveredEvents).toEqual(['agy-unreach']))
+      expect(relays.providerRelayRunUnknown('agy-unreach')).toBe(false)
+      expect(relays.providerRelayRunUnreachableExhausted('agy-unreach')).toBe(false)
+      expect(relays.providerRelayKeptFromLastRun('agy-unreach')).toBe(true)
+      expect(vi.getTimerCount()).toBe(0)
+      keptOpens.dispose()
+    }
+  }
+)

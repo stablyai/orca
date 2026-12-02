@@ -1,7 +1,9 @@
 import {
   installProviderRelayRunGate,
+  noteProviderRelayRunUnreachableExhausted,
   providerRelayRunLiveness,
   providerRelayRunUnknown,
+  providerRelayRunUnreachableExhausted,
   type ProviderRelayRunRecord
 } from '../../../provider-relay/app-provider-relays'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
@@ -22,19 +24,31 @@ export type StructuredAgentSessionKeptOpensInput = {
     fence: number,
     openedSince: number
   ) => Promise<void>
+  /** Called once an event-driven chat exhausts finite backoff so UI stops showing it as live. */
+  onUnreachable?: (sessionId: string) => void
+  /** Called when an unreachable-exhausted chat recovers as kept on daemon hello or demand. */
+  onRecovered?: (sessionId: string) => void
   logger: Pick<StructuredAgentSessionLogger, 'warn'>
 }
 
 const RETRY_FIRST_MS = 2_000
 /** Brennan 11-26 (option C): the backoff ceiling, with no cap while an open chat waits. */
 const RETRY_MAX_MS = 5 * 60_000
+/** Event-driven providers reconcile via daemon hello/demand after a finite transient-blip backoff. */
+const EVENT_DRIVEN_PROVIDERS: ReadonlySet<string> = new Set(['antigravity'])
+export const EVENT_DRIVEN_BACKOFF_MS = [2_000, 5_000, 15_000] as const
 
-/** One daemon start's open waiting chats and its retry: due, or running. */
+/** One daemon start's open waiting chats and its retry: due, running, or parked on hello. */
 type InstanceRetry = {
   chats: Set<string>
-  /** When its next ask is due; null while one runs. */
+  /** Non-event-driven waiting chats that keep the recurring 5-min ceiling cadence. */
+  pollingChats: Set<string>
+  /** When its next ask is due; null while running or parked after finite event-driven backoff. */
   dueAt: number | null
+  running: boolean
   attempt: number
+  /** Finite backoff attempts completed for event-driven chats since adoption or last hello. */
+  eventAttempts: number
   lastStartedAt: number
   /** Its start said hello again while an ask ran: ask once more when that one ends. */
   woken: boolean
@@ -66,28 +80,37 @@ export class StructuredAgentSessionKeptOpens {
       if (!record) {
         return 'gone'
       }
+      const wasExhausted = providerRelayRunUnreachableExhausted(chatKey)
       const verdict = await providerRelayRunLiveness(record, { fresh: true })
       if (verdict === 'gone') {
         await this.settleNow(chatKey)
       } else if (verdict === 'kept') {
         this.release(chatKey)
+        if (wasExhausted) {
+          this.input.onRecovered?.(chatKey)
+        }
       }
       return verdict
     })
   }
 
   adopted(sessionId: string, session: StructuredAgentSessionHostSession): void {
-    const instance = providerRelayRunUnknown(sessionId) ? this.instanceOf(sessionId) : null
-    if (!instance || this.disposed) {
+    const record = providerRelayRunUnknown(sessionId) ? this.input.record(sessionId) : null
+    const instance = record ? this.instanceFromRecord(record) : null
+    if (!instance || !record || this.disposed) {
       return
     }
+    const isEventDriven = EVENT_DRIVEN_PROVIDERS.has(record.provider)
     this.opened.set(session, session.journal.cursor().sequence + 1)
     let retry = this.retries.get(instance)
     if (!retry) {
       const created: InstanceRetry = {
         chats: new Set<string>(),
-        dueAt: Date.now() + RETRY_FIRST_MS,
+        pollingChats: new Set<string>(),
+        dueAt: Date.now() + (isEventDriven ? EVENT_DRIVEN_BACKOFF_MS[0] : RETRY_FIRST_MS),
+        running: false,
         attempt: 1,
+        eventAttempts: 0,
         lastStartedAt: 0,
         woken: false,
         unwatch: () => {}
@@ -95,9 +118,16 @@ export class StructuredAgentSessionKeptOpens {
       created.unwatch = watchProviderRelayInstance(instance, () => this.wake(instance, created))
       retry = created
       this.retries.set(instance, retry)
+    } else if (retry.dueAt === null && !retry.running) {
+      // Parked after earlier event-driven exhaustion: a newly adopted chat gets its finite backoff window.
+      retry.eventAttempts = 0
+      retry.dueAt = Date.now() + (isEventDriven ? EVENT_DRIVEN_BACKOFF_MS[0] : RETRY_FIRST_MS)
     }
-    // A new waiter joins its start's retry; it never restarts the backoff.
+    // A new waiter joins its start's retry; it never restarts an active backoff.
     retry.chats.add(sessionId)
+    if (!isEventDriven) {
+      retry.pollingChats.add(sessionId)
+    }
     this.waitingOn.set(sessionId, instance)
     this.arm(retry.dueAt)
   }
@@ -111,7 +141,8 @@ export class StructuredAgentSessionKeptOpens {
       return
     }
     retry.chats.delete(sessionId)
-    if (retry.chats.size === 0 && retry.dueAt !== null) {
+    retry.pollingChats.delete(sessionId)
+    if (retry.chats.size === 0 && !retry.running) {
       this.end(instance, retry)
     }
   }
@@ -127,9 +158,8 @@ export class StructuredAgentSessionKeptOpens {
     installProviderRelayRunGate(null)
   }
 
-  private instanceOf(sessionId: string): string | null {
-    const record = this.input.record(sessionId)
-    const placement = record ? agentSessionRunPlacement(record) : null
+  private instanceFromRecord(record: ProviderRelayRunRecord): string | null {
+    const placement = agentSessionRunPlacement(record)
     return placement?.kind === 'relayed' ? placement.daemon.instance : null
   }
 
@@ -138,11 +168,13 @@ export class StructuredAgentSessionKeptOpens {
     if (this.disposed || this.retries.get(instance) !== retry) {
       return
     }
-    if (retry.dueAt === null) {
+    retry.eventAttempts = 0
+    if (retry.running) {
       retry.woken = true
       return
     }
-    retry.dueAt = Math.min(retry.dueAt, retry.lastStartedAt + RETRY_FIRST_MS)
+    const earliest = retry.lastStartedAt + RETRY_FIRST_MS
+    retry.dueAt = retry.dueAt === null ? earliest : Math.min(retry.dueAt, earliest)
     this.arm(retry.dueAt)
   }
 
@@ -182,6 +214,7 @@ export class StructuredAgentSessionKeptOpens {
         continue
       }
       retry.dueAt = null
+      retry.running = true
       retry.lastStartedAt = now
       void this.retry(retry)
         .catch((error: unknown) => this.warn(instance, error))
@@ -191,6 +224,7 @@ export class StructuredAgentSessionKeptOpens {
   }
 
   private reschedule(instance: string, retry: InstanceRetry): void {
+    retry.running = false
     if (this.disposed || this.retries.get(instance) !== retry) {
       return
     }
@@ -200,13 +234,34 @@ export class StructuredAgentSessionKeptOpens {
     }
     if (retry.woken) {
       retry.woken = false
+      retry.eventAttempts = 0
       retry.dueAt = retry.lastStartedAt + RETRY_FIRST_MS
-    } else {
+      this.arm(retry.dueAt)
+      return
+    }
+    retry.eventAttempts += 1
+    if (retry.eventAttempts >= EVENT_DRIVEN_BACKOFF_MS.length) {
+      // Mark still-unknown event-driven chats unreachable so they never look live while parked.
+      for (const id of retry.chats) {
+        if (!retry.pollingChats.has(id) && noteProviderRelayRunUnreachableExhausted(id)) {
+          this.input.onUnreachable?.(id)
+        }
+      }
+    }
+    if (retry.pollingChats.size > 0) {
       retry.attempt += 1
       const backoffMs = RETRY_FIRST_MS * 2 ** (retry.attempt - 1)
       retry.dueAt = backoffMs < RETRY_MAX_MS ? Date.now() + backoffMs : this.nextCeilingTick()
+      this.arm(retry.dueAt)
+      return
     }
-    this.arm(retry.dueAt)
+    if (retry.eventAttempts < EVENT_DRIVEN_BACKOFF_MS.length) {
+      retry.dueAt = Date.now() + EVENT_DRIVEN_BACKOFF_MS[retry.eventAttempts]
+      this.arm(retry.dueAt)
+      return
+    }
+    // Event-driven chats exhausted finite backoff: zero recurring timers; wait for daemon hello or demand.
+    retry.dueAt = null
   }
 
   /**
@@ -237,17 +292,23 @@ export class StructuredAgentSessionKeptOpens {
         const record = this.input.record(id)
         if (!session || !this.opened.has(session) || !record) {
           retry.chats.delete(id)
+          retry.pollingChats.delete(id)
           this.waitingOn.delete(id)
           return
         }
+        const wasExhausted = providerRelayRunUnreachableExhausted(id)
         const verdict = await providerRelayRunLiveness(record, { fresh: true })
         if (verdict === 'gone') {
           await this.settleSerialized(id)
         } else if (verdict === 'kept') {
           this.release(id)
+          if (wasExhausted) {
+            this.input.onRecovered?.(id)
+          }
         }
         if (verdict !== 'unknown') {
           retry.chats.delete(id)
+          retry.pollingChats.delete(id)
           this.waitingOn.delete(id)
         }
       })

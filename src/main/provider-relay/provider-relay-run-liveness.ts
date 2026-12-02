@@ -11,7 +11,7 @@ import { providerRelayChannel } from './provider-relay-channel'
 import {
   forgetListedProviderRelayChat,
   keptProviderRelayOutstanding,
-  listProviderRelayInstance,
+  listProviderRelayOne,
   beginProviderRelayRunAsk,
   noteProviderRelayRunVerdict,
   providerRelayRunAskAwaitsProof,
@@ -97,15 +97,21 @@ async function decide(
     return 'gone'
   }
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
-  const listing = client
+  const lookup = client
     ? await withTimeout(
-        listProviderRelayInstance(client, placement.daemon.instance, fresh, ask === null),
+        listProviderRelayOne(
+          client,
+          placement.daemon.instance,
+          placement.relayId,
+          fresh,
+          ask === null
+        ),
         waitMs,
         null
       )
     : null
-  if (client && listing) {
-    const info = listing.get(placement.relayId)
+  if (client && lookup?.answered) {
+    const info = lookup.info
     if (
       info &&
       keptProviderRelayOutstanding(info) &&

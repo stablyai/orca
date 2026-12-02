@@ -42,6 +42,7 @@ type DaemonClientConnectionOptions = {
     providerRelayAcks?: true
     /** Advertised as `toolRelayFront`; its `tool-relay` connections are spliced into it. */
     toolRelayFront?: DaemonToolRelayFront
+    providerRelayUnclaimedClose?: true
   }
   log: DaemonFileLog
   streamDataBatcher: DaemonStreamDataBatcher
@@ -185,6 +186,9 @@ export class DaemonClientConnections {
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
                 ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
+                ...(identity.providerRelayUnclaimedClose
+                  ? { providerRelayUnclaimedClose: true }
+                  : {}),
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,
