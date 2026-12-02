@@ -30464,11 +30464,12 @@
       "sortName": "Name",
       "sortManualDescription": "Drag bots to arrange them. New bots go on top.",
       "sortSmartDescription": "Bots that need you, then most recent activity.",
-      "filters": "Filters",
       "hidePaused": "Hide paused bots",
+      "hideSleepingBots": "Hide sleeping bots",
+      "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
       "hideSleepingWorkers": "Hide sleeping workers",
       "hideSleepingWorkersAria": "Hide a bot's worker workspaces that have nothing running",
-      "allHidden": "All bots are paused and hidden."
+      "noneMatch": "No bots match these filters."
     },
     "share": {
       "shareBot": "Share bot…",
@@ -32097,13 +32098,18 @@
     "settings": {
       "checking": "Checking…",
       "unreadable": "Couldn’t read its settings",
+      "installing": "Installing…",
+      "removing": "Removing…",
       "installed": "Installed",
       "inWsl": "Approved, added inside WSL",
       "pending": "Added when it next starts",
       "approved": "Approved, not added yet",
       "notInstalled": "Not installed",
       "retry": "Retry",
-      "remove": "Remove"
+      "remove": "Remove",
+      "hostTitle": "Agent status hooks on {{host}}",
+      "hostUnavailable": "Host unavailable",
+      "hostDescription": "Install and Remove change the agent settings on {{host}}, not on this computer."
     }
   },
   "statusBar": {
