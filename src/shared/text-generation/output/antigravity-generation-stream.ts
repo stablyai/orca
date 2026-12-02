@@ -148,21 +148,18 @@ function hasValidMultilineObjectBody(
   return nextChar === 0x22 || nextChar === 0x7d
 }
 
-const MULTILINE_ROOT_CHAR_MULTIPLIER = 3
+const MAX_MULTILINE_PARSE_DEPTH = 3
 
 function parseJsonObjects(lines: readonly string[]): unknown[] {
   const lineCount = lines.length
   const singleLineCandidates = new Uint8Array(lineCount)
   const matchEnd = new Int32Array(lineCount).fill(-1)
-  const prefixChars = new Float64Array(lineCount + 1)
 
   const openStack: { index: number; depth: number }[] = []
   let depth = 0
 
   for (let index = 0; index < lineCount; index += 1) {
     const line = lines[index]
-    prefixChars[index + 1] = prefixChars[index] + line.length + 1
-
     const trimmed = line.trim()
     const maybeObjectStart = startsLikeJsonObject(trimmed)
     if (openStack.length === 0 && !maybeObjectStart) {
@@ -204,10 +201,14 @@ function parseJsonObjects(lines: readonly string[]): unknown[] {
   }
 
   const objects: unknown[] = []
-  let currentRootEnd = -1
-  let rootMultilineCharBudget = 0
+  // Intervals attempted at each failed-ancestor depth are pairwise disjoint, bounding total parse input to <= 3x stdout.
+  const failedAncestorEnds: number[] = []
 
   for (let index = 0; index < lineCount; index += 1) {
+    while (failedAncestorEnds.length > 0 && failedAncestorEnds.at(-1)! < index) {
+      failedAncestorEnds.pop()
+    }
+
     if (singleLineCandidates[index] === 1) {
       try {
         const value: unknown = JSON.parse(lines[index].trim())
@@ -221,30 +222,24 @@ function parseJsonObjects(lines: readonly string[]): unknown[] {
     }
 
     const end = matchEnd[index]
-    if (end < 0) {
+    if (
+      end < 0 ||
+      failedAncestorEnds.length >= MAX_MULTILINE_PARSE_DEPTH ||
+      !hasValidMultilineObjectBody(lines, index, end, nextNonBlank)
+    ) {
       continue
     }
-    const candidateChars = prefixChars[end + 1] - prefixChars[index] - 1
-    if (index > currentRootEnd) {
-      currentRootEnd = end
-      rootMultilineCharBudget = candidateChars * MULTILINE_ROOT_CHAR_MULTIPLIER
-    }
-    if (!hasValidMultilineObjectBody(lines, index, end, nextNonBlank)) {
-      continue
-    }
-    if (candidateChars > rootMultilineCharBudget) {
-      continue
-    }
-    rootMultilineCharBudget -= candidateChars
     try {
       const value: unknown = JSON.parse(lines.slice(index, end + 1).join('\n'))
       if (isRecord(value)) {
         objects.push(value)
         index = end
+        continue
       }
     } catch {
       // Not a valid multi-line JSON object; keep scanning from the next line.
     }
+    failedAncestorEnds.push(end)
   }
 
   return objects

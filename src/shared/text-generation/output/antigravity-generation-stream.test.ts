@@ -149,5 +149,26 @@ describe('parseAntigravityGenerationOutput', () => {
       ok: true,
       text: 'recovered multiline'
     })
+
+    const siblingUnderSharedRoot = [
+      '{"a":',
+      '{"b":',
+      '{"c":',
+      'x'.repeat(10_000),
+      '{"d":',
+      '!'.repeat(100),
+      '}',
+      '}',
+      '}',
+      '{',
+      '"event":"result",',
+      '"result":{"status":"SUCCESS","response":"ok"}',
+      '}',
+      '}'
+    ].join('\n')
+    expect(parseAntigravityGenerationOutput(siblingUnderSharedRoot)).toEqual({
+      ok: true,
+      text: 'ok'
+    })
   })
 })
