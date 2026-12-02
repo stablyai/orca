@@ -11,6 +11,7 @@ import {
 } from '../../credentials/integration-credential-file'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
 import { createIntegrationTokenFileCache } from '../../credentials/integration-token-file-cache'
+import { normalizeGiteaApiBaseUrl as withApiV1Suffix } from '../auth-config'
 import { giteaApiBelongsToRepoHost, validateGiteaApiUrl } from '../requests/gitea-api-url'
 import type { GiteaServer } from '../../../shared/gitea/gitea-types'
 import type { GiteaRepoRef } from '../repository-ref'
@@ -33,8 +34,7 @@ const serverFileCache = createIntegrationStateFileCache({
 const tokenFileCache = createIntegrationTokenFileCache({ service: 'Gitea', filePath: getTokenPath })
 
 export function normalizeGiteaApiBaseUrl(value: string): string {
-  const trimmed = validateGiteaApiUrl(value)
-  return /\/api\/v1$/i.test(trimmed) ? trimmed : `${trimmed}/api/v1`
+  return withApiV1Suffix(validateGiteaApiUrl(value))
 }
 
 export function deriveGiteaWebBaseUrl(apiBaseUrl: string): string {
