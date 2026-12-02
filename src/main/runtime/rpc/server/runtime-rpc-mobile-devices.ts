@@ -71,7 +71,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     this.onPairedDevicesChanged?.()
   }
 
-  // Deferred, so a save has taken the saved list, and once per cascade of saves.
+  // Deferred until the registry has taken the saved list.
   protected queueRelayPhonesChanged(): void {
     if (!this.relayPhonesChangeQueued) {
       this.relayPhonesChangeQueued = true
@@ -89,41 +89,52 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
 
   private revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {
     const registry = this.deviceRegistry
-    if (!registry) {
-      return false
+    if (!registry || roots.length === 0) {
+      return registry !== null
     }
-    // Saves adopt disk deletions, so capture every descendant's cleanup facts before the first write.
-    const paired = registry.listDevices()
-    const plan: DeviceEntry[] = []
-    const visited = new Set<string>()
-    const visit = (device: DeviceEntry): void => {
-      if (visited.has(device.deviceId)) {
-        return
-      }
-      visited.add(device.deviceId)
-      for (const child of paired) {
-        if (
-          child.parentDeviceId === device.deviceId ||
-          child.forkedFrom === device.deviceId ||
-          child.createdByDeviceId === device.deviceId
-        ) {
-          visit(child)
+    const childrenByDeviceId = new Map<string, DeviceEntry[]>()
+    for (const device of registry.listDevices({ fresh: true })) {
+      for (const parent of [device.parentDeviceId, device.forkedFrom, device.createdByDeviceId]) {
+        if (parent !== undefined) {
+          const children = childrenByDeviceId.get(parent)
+          if (children) {
+            children.push(device)
+          } else {
+            childrenByDeviceId.set(parent, [device])
+          }
         }
       }
-      plan.push(device)
     }
-    roots.forEach(visit)
+    const plan: DeviceEntry[] = []
+    const revokedIds = new Set<string>()
+    const remaining = [...roots]
+    for (const device of remaining) {
+      if (!revokedIds.has(device.deviceId)) {
+        revokedIds.add(device.deviceId)
+        plan.push(device)
+        for (const child of childrenByDeviceId.get(device.deviceId) ?? []) {
+          remaining.push(child)
+        }
+      }
+    }
+    // Keep cleanup facts in the registry if the Relay outbox cannot accept the revoke.
+    for (const device of plan) {
+      if (
+        device.scope === 'mobile' &&
+        device.relayBinding &&
+        !this.queueRelayDeviceRevoke(device.relayBinding)
+      ) {
+        return false
+      }
+    }
+    registry.removeDevices(revokedIds)
+    for (const deviceId of revokedIds) {
+      this.mobileSocketWiring?.terminateDeviceConnections(deviceId)
+    }
     for (const device of plan) {
       const { deviceId } = device
-      // Keep ancestors until child cleanup is durable so retry can rediscover them.
       if (device.scope === 'mobile') {
-        if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
-          return false
-        }
         this.queuePushUnregister(deviceId, device.pushRegistration?.registrationId)
-      }
-      registry.removeDevice(deviceId)
-      if (device.scope === 'mobile') {
         this.mobileRelayPairingProvider?.onDemandStateChanged?.()
       }
       this.runtime.forgetClientNavigationState(deviceId)
@@ -131,7 +142,6 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         // Asks this Orca's agents sent that computer under this pairing will not be answered.
         settleRemovedPairedClient(this.runtime, device)
       }
-      this.mobileSocketWiring?.terminateDeviceConnections(deviceId)
     }
     return true
   }

@@ -1,11 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { runWithActiveRpcCaller } from '../callers/active-call'
+import { noteCallerOpenedTerminal } from './pairing/paired-terminal-creators'
+import { DeviceRegistry } from './pairing/device-registry'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 import { readRuntimeMetadata } from './runtime-metadata'
 import { sendRequest } from './runtime-rpc-test-harness'
@@ -53,6 +56,7 @@ describe('revoking a paired client', () => {
     })
     await server.start()
     const connections: RemoteRuntimeSharedControlConnection[] = []
+    const offerCanFinish = Promise.withResolvers<void>()
     try {
       const offer = (args: { name: string; createdByDeviceId?: string }) => {
         const made = server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime', ...args })
@@ -75,6 +79,7 @@ describe('revoking a paired client', () => {
       const minted = offer({ name: 'Minted', createdByDeviceId: teammate.deviceId })
       registry.updateLastSeen(minted.deviceId)
       const unscanned = offer({ name: 'Unscanned', createdByDeviceId: teammate.deviceId })
+      const descendantOffer = offer({ name: 'Grandchild', createdByDeviceId: minted.deviceId })
       const owners = offer({ name: 'Owner' })
 
       // The owner's request never reuses a link the teammate minted.
@@ -103,6 +108,21 @@ describe('revoking a paired client', () => {
         expect(JSON.stringify(list)).not.toContain(device.token)
       }
 
+      const offerStarted = Promise.withResolvers<void>()
+      const exposure = vi.spyOn(server, 'ensureNetworkExposure').mockImplementation(async () => {
+        offerStarted.resolve()
+        await offerCanFinish.promise
+      })
+      const terminalHandle = 'pairing-revoke-test-terminal'
+      runWithActiveRpcCaller({ kind: 'paired-device', deviceId: minted.deviceId }, () =>
+        noteCallerOpenedTerminal(terminalHandle)
+      )
+      const lateOffer = ownerRequest('pairing.createOffer', {
+        scope: 'runtime',
+        address: '127.0.0.1',
+        callerTerminalHandle: terminalHandle
+      })
+      await offerStarted.promise
       expect(await ownerRequest('pairing.revokeDevice', target)).toMatchObject({
         ok: true,
         result: { status: 'revoked' }
@@ -111,12 +131,22 @@ describe('revoking a paired client', () => {
         ok: true,
         result: { status: 'not_found' }
       })
+      offerCanFinish.resolve()
+      expect(await lateOffer).toMatchObject({
+        ok: true,
+        result: { available: false, reason: 'pairing_creator_revoked' }
+      })
+      exposure.mockRestore()
 
       expect(registry.validateToken(teammate.token)).toBeNull()
       expect(registry.validateToken(minted.token)).toBeNull()
       expect(registry.validateToken(unscanned.token)).toBeNull()
-      expect(registry.validateToken(owners.token)?.deviceId).toBe(owners.deviceId)
+      const reloaded = new DeviceRegistry(userDataPath)
+      expect(reloaded.validateToken(descendantOffer.token)).toBeNull()
+      expect(reloaded.listDevices().map((device) => device.deviceId)).toEqual([owners.deviceId])
+      expect(reloaded.validateToken(owners.token)?.deviceId).toBe(owners.deviceId)
     } finally {
+      offerCanFinish.resolve()
       for (const connection of connections) {
         connection.close()
       }

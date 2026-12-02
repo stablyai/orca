@@ -138,12 +138,16 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   }
 
   removeDevice(deviceId: string): boolean {
-    const nextDevices = this.devices.filter((d) => d.deviceId !== deviceId)
+    return this.removeDevices(new Set([deviceId]))
+  }
+
+  removeDevices(deviceIds: ReadonlySet<string>): boolean {
+    const nextDevices = this.devices.filter((device) => !deviceIds.has(device.deviceId))
     if (nextDevices.length === this.devices.length) {
       return false
     }
-    // Persist before swapping memory so failure cannot revoke a device only until restart.
-    this.devices = this.save(nextDevices)
+    // Revoke the entire set in one durable snapshot before invalidating live connections.
+    this.devices = this.save(nextDevices, { durable: true })
     return true
   }
 

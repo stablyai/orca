@@ -244,6 +244,18 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     if (!advertised.ok) {
       return pairingUnavailable(advertised.reason, advertised.guidance)
     }
+    // Network and Relay preparation can yield. Check the creator at the synchronous mint boundary.
+    if (
+      args.createdByDeviceId &&
+      !this.deviceRegistry
+        .listDevices({ fresh: true })
+        .some((d) => d.deviceId === args.createdByDeviceId)
+    ) {
+      return pairingUnavailable(
+        'pairing_creator_revoked',
+        'The device that requested this pairing was revoked.'
+      )
+    }
     const endpoint = advertised.endpoint
     const deviceName = args.name ?? `CLI ${new Date().toLocaleDateString()}`
     const scope = args.scope ?? 'runtime'
