@@ -74,6 +74,15 @@ function formatPairingDevices({ devices }: PairingListDevicesResult): string {
     .join('\n')
 }
 
+function requirePairingOwner(client: RuntimeClient): void {
+  if (client.isRemote) {
+    throw new RuntimeClientError(
+      'forbidden',
+      'Run this command in a shell on the server as the user running Orca. An SSH shell works. Use --environment local on the server to override a paired selection.'
+    )
+  }
+}
+
 export const PAIR_HANDLERS: Record<string, CommandHandler> = {
   pair: async ({ client, flags, json }) => {
     const mobile = flags.get('mobile') === true
@@ -104,6 +113,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     }
   },
   'pair devices': async ({ client, json }) => {
+    requirePairingOwner(client)
     const response = await client.call<PairingListDevicesResult>(PAIRING_LIST_DEVICES_METHOD)
     printResult(response, json, formatPairingDevices)
   },
@@ -112,6 +122,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     if (!deviceId) {
       throw new RuntimeClientError('invalid_argument', 'Usage: orca pair revoke <id>')
     }
+    requirePairingOwner(client)
     const response = await client.call<PairingRevokeDeviceResult>(PAIRING_REVOKE_DEVICE_METHOD, {
       deviceId
     })

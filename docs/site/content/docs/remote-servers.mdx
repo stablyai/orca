@@ -335,7 +335,7 @@ Keep the Orca desktop app open and the PC awake while you use it as a server. `o
 
 ### The access link was shared with the wrong person
 
-In a shell on the server, as the user running Orca, list the devices and access links, then revoke the affected ID:
+Run these commands in a shell on the server as the user running Orca. An SSH shell works. A paired desktop CLI cannot manage server access through `--environment <server>`.
 
 ```bash
 orca pair devices --environment local

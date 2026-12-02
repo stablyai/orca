@@ -57,7 +57,10 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
         connectionSignal: context?.signal,
         caller: LOCAL_CLI_RPC_CALLER,
         callerScope,
-        pairingAdmin: callerScope.kind === 'owner' ? this.ownerPairingAdmin() : undefined
+        pairingAdmin:
+          callerScope.kind === 'owner' && request.method.startsWith('pairing.')
+            ? this.ownerPairingAdmin()
+            : undefined
       })
     } finally {
       this.releaseLongPoll(longPoll)
