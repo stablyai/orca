@@ -142,7 +142,8 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
     content,
     submit: submit === true,
     agent,
-    inputKind: 'launch'
+    inputKind: 'launch',
+    beforePaste: args.beforePaste
   })
 }
 
@@ -172,7 +173,7 @@ async function sendBracketedPasteToAgent(args: {
   submit: boolean
   agent?: TuiAgent
   inputKind: TerminalInputKind
-  beforePaste?: () => boolean
+  beforePaste?: () => boolean | Promise<boolean>
 }): Promise<boolean> {
   const { ptyId, content, submit, agent } = args
   const { inputKind } = args
@@ -180,11 +181,21 @@ async function sendBracketedPasteToAgent(args: {
   try {
     // Keep paste, Enter and retry under one PTY lock or another paste could submit a half-written prompt.
     return await runTerminalPtyInputTransaction(ptyId, async () => {
-      if (args.beforePaste?.() === false) {
+      if ((await args.beforePaste?.()) === false) {
         return false
       }
-      const pasted = await sendAgentDraftPasteContentNow(ptyId, content, inputKind)
-      if (!pasted || !submit) {
+      let draftContent = content
+      let shouldSubmit = submit
+      if (inputKind === 'launch' && window.api?.pty?.evaluateDraftHook) {
+        const verdict = await window.api.pty.evaluateDraftHook(ptyId, content, inputKind, submit)
+        if (!verdict.allowed || (await args.beforePaste?.()) === false) {
+          return false
+        }
+        draftContent = verdict.text
+        shouldSubmit = verdict.enter
+      }
+      const pasted = await sendAgentDraftPasteContentNow(ptyId, draftContent, inputKind)
+      if (!pasted || !shouldSubmit) {
         return pasted
       }
 

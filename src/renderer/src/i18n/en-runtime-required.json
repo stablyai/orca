@@ -32,6 +32,7 @@
   },
   "agentCliUpdate": {
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "auggieProduct": "Auggie",
     "claudeProduct": "Claude Code",
     "codebuddyProduct": "CodeBuddy Code",

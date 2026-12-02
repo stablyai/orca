@@ -14,7 +14,10 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
 /** Native choices never establish an unobserved model's capability or configured default. */
 export function acpModelMenuModels(input: {
-  dialect: Pick<AcpDialect, 'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies'>
+  dialect: Pick<
+    AcpDialect,
+    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue'
+  >
   modelOption: SelectOption | null
   effortOption: SelectOption | null
   state: SessionModelState | null
@@ -23,7 +26,7 @@ export function acpModelMenuModels(input: {
   const { dialect, modelOption, effortOption, state, currentModel } = input
   const sessionEfforts: AgentSessionOptionChoice[] = effortOption
     ? acpSelectChoices(effortOption).map((choice) => ({
-        value: choice.value,
+        value: toOrcaEffort(dialect, choice.value),
         label: choice.name,
         ...(choice.description ? { description: choice.description } : {})
       }))
@@ -144,7 +147,8 @@ export function resolveAcpOptionWrite(
   if (key === 'effort') {
     const option = acpEffortOption(configOptions)
     if (option) {
-      return { method: 'config', configId: option.id, value }
+      const wireValue = dialect.wireEffortValue ? dialect.wireEffortValue.toWire(value) : value
+      return { method: 'config', configId: option.id, value: wireValue }
     }
     const modelOption = selectByCategory(configOptions, 'model')
     const rawModels = acpListedModels(modelOption, models)
@@ -202,6 +206,10 @@ export function acpConcreteModelId(
   return model
 }
 
+function toOrcaEffort(dialect: Pick<AcpDialect, 'wireEffortValue'>, value: string): string {
+  return dialect.wireEffortValue ? dialect.wireEffortValue.toOrca(value) : value
+}
+
 function idSelect(
   options: readonly SessionConfigOption[],
   id: string | undefined
@@ -211,7 +219,7 @@ function idSelect(
 }
 
 export function acpCurrentModelAndEffort(
-  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies'>,
+  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies' | 'wireEffortValue'>,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null
 ): { model: string | undefined; effort: string | undefined } {
@@ -223,9 +231,11 @@ export function acpCurrentModelAndEffort(
     valid && dialect.modelVariantFamilies
       ? dialect.modelVariantFamilies.splitCurrent(valid, acpListedModels(modelOption, state))
       : null
+  const rawEffort = effortOption?.currentValue
+  const effort = rawEffort !== undefined ? toOrcaEffort(dialect, rawEffort) : split?.effort
   return {
     model: split?.model ?? valid,
-    effort: effortOption?.currentValue ?? split?.effort
+    effort
   }
 }
 
@@ -245,7 +255,10 @@ export function acpVariantModelEfforts(
 }
 
 export function acpEffortAvailability(
-  dialect: Pick<AcpDialect, 'clampsUnlistedEffort' | 'invalidOptionValue' | 'modelVariantFamilies'>,
+  dialect: Pick<
+    AcpDialect,
+    'clampsUnlistedEffort' | 'invalidOptionValue' | 'modelVariantFamilies' | 'wireEffortValue'
+  >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
   value: string
@@ -254,7 +267,7 @@ export function acpEffortAvailability(
   if (effortOption) {
     const offers = Boolean(
       dialect.clampsUnlistedEffort ||
-      acpSelectChoices(effortOption).some((choice) => choice.value === value)
+      acpSelectChoices(effortOption).some((choice) => toOrcaEffort(dialect, choice.value) === value)
     )
     return { offers, refuses: !offers }
   }
@@ -274,6 +287,7 @@ export function buildAcpOptionsMenu(
     | 'modelVariantFamilies'
     | 'invalidOptionValue'
     | 'fastConfigId'
+    | 'wireEffortValue'
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
