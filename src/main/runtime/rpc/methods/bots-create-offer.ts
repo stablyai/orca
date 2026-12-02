@@ -2,15 +2,40 @@
 // created until the owner presses Create bot on it.
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar, randomMascotAvatar } from '../../../../shared/bot-avatar'
-import { botCreateOfferBody } from '../../../../shared/bots/bot-proposal'
+import {
+  BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+  botCreateOfferBody,
+  botCreateOfferText,
+  type BotCreateOffer
+} from '../../../../shared/bots/bot-proposal'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { BotCreateOfferRequest } from '../../../../shared/rpc-contract/bots-params'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { checkBotOfferDestination } from './bots-create-offer-destination'
+
+function remoteBotOfferBody(offer: BotCreateOffer, botName: string): AgentJournalPlainStatusItem {
+  const payload = boundPayload(JSON.stringify(offer), PROVIDER_FRAME_PAYLOAD_LIMITS)
+  if (payload.truncated) {
+    throw new InvalidArgumentError('This remote bot offer is too long to save.')
+  }
+  // The notice envelope keeps the chat readable and the offer inert on older builds.
+  return {
+    kind: 'status',
+    text: botCreateOfferText(offer, botName),
+    presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+    providerFrame: { provider: 'orca', kind: BOT_CREATE_OFFER_DESTINATION_FRAME_KIND, payload }
+  }
+}
 
 export const BOT_CREATE_OFFER_METHOD = defineMethod({
   name: 'bots.createOffer',
@@ -55,22 +80,21 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     const mascot = parseBotAvatar(randomMascotAvatar(null))
     const offeredAt = Date.now()
     const offerId = randomUUID()
+    const offer = {
+      botId: bot.id,
+      offerId,
+      proposal: { ...proposal, ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {}) },
+      offeredAt
+    }
     const appended = await host.appendAgentStart(
       chat,
       {
-        body: botCreateOfferBody(
-          {
-            botId: bot.id,
-            offerId,
-            proposal: {
-              ...proposal,
-              ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {}),
-              ...(remote ? { agent, destination: remote.destination } : {})
-            },
-            offeredAt
-          },
-          bot.name
-        ),
+        body: remote
+          ? remoteBotOfferBody(
+              { ...offer, proposal: { ...offer.proposal, agent, destination: remote.destination } },
+              bot.name
+            )
+          : botCreateOfferBody(offer, bot.name),
         messageId: `bot-create-offer:${offerId}`
       },
       offeredAt

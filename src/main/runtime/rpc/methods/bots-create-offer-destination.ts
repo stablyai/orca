@@ -7,7 +7,13 @@ import { RuntimeHostDescriptorSchema } from '../../../../shared/remote-runtime/h
 import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { onRuntimeEnvironmentTransportGenerationRetired } from '../../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
+import {
+  isRuntimeEnvironmentManuallyDisconnected,
+  runtimeEnvironmentManualDisconnectCount
+} from '../../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { OrchestrationWorkerServer } from '../../orchestration/federation/environment-transport'
 import { InvalidArgumentError } from '../core'
 
 const OfferDestinationStatus = lazyZodSchema(() =>
@@ -45,6 +51,52 @@ export async function checkBotOfferDestination(
   agent: BotAgent
 ): Promise<{ destination: BotOfferDestination; nameTaken: boolean }> {
   const server = await resolveOfferServer(runtime, selector)
+  const id = server.environmentId
+  const disconnects = runtimeEnvironmentManualDisconnectCount(id)
+  const disconnected = () =>
+    isRuntimeEnvironmentManuallyDisconnected(id) ||
+    runtimeEnvironmentManualDisconnectCount(id) !== disconnects
+  const failure = () =>
+    new RemoteRuntimeClientError(
+      'runtime_manually_disconnected',
+      `The saved server ${server.name} was disconnected. Connect it before proposing a bot there.`
+    )
+  if (disconnected()) {
+    throw failure()
+  }
+  const controller = new AbortController()
+  const release = onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
+    if (environmentId === id && disconnected()) {
+      controller.abort(failure())
+    }
+  })
+  try {
+    const result = await readBotOfferDestination(
+      runtime,
+      server,
+      selector,
+      name,
+      agent,
+      controller.signal
+    )
+    if (disconnected()) {
+      throw failure()
+    }
+    return result
+  } finally {
+    release()
+    controller.abort()
+  }
+}
+
+async function readBotOfferDestination(
+  runtime: OrcaRuntimeService,
+  server: OrchestrationWorkerServer,
+  selector: string,
+  name: string,
+  agent: BotAgent,
+  signal: AbortSignal
+): Promise<{ destination: BotOfferDestination; nameTaken: boolean }> {
   const read = async <T>(method: string, schema: z.ZodType<T>): Promise<T> => {
     const result = schema.safeParse(
       await runtime.callOrchestrationWorkerServer(
@@ -53,7 +105,7 @@ export async function checkBotOfferDestination(
         undefined,
         15_000,
         undefined,
-        { expectedEnvironmentPairingRevision: server.pairingRevision, observeOnly: true }
+        { expectedEnvironmentPairingRevision: server.pairingRevision, observeOnly: true, signal }
       )
     )
     if (!result.success) {

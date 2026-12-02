@@ -205,6 +205,7 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
 // ---- The card a bot shows with `orca bot create --offer` ----
 
 export const BOT_CREATE_OFFER_PRESENTATION = 'bot-create-offer'
+export const BOT_CREATE_OFFER_DESTINATION_FRAME_KIND = 'bot-create-offer:destination.v1'
 
 export const BotCreateOfferSchema = lazyZodSchema(() =>
   z.object({
@@ -218,6 +219,9 @@ export const BotCreateOfferSchema = lazyZodSchema(() =>
 )
 
 export type BotCreateOffer = z.infer<typeof BotCreateOfferSchema>
+export type LocalBotCreateOffer = Omit<BotCreateOffer, 'proposal'> & {
+  proposal: Omit<BotProposal, 'destination'>
+}
 
 /** The line a client that can't draw the card shows instead. */
 export function botCreateOfferText(offer: BotCreateOffer, botName: string): string {
@@ -232,31 +236,22 @@ export function botCreateOfferText(offer: BotCreateOffer, botName: string): stri
   return `${botName} suggests a new bot, ${name}: ${purpose}${takes}${runs}${action}`
 }
 
-/** Separate keys give older clients a text fallback instead of a Create action with the wrong placement. */
+/** A card that names its agent goes under its own key: older clients show the line instead. */
 export function botCreateOfferBody(
-  offer: BotCreateOffer,
+  offer: LocalBotCreateOffer,
   botName: string
 ): AgentJournalPlainStatusItem &
-  (
-    | { botCreateOffer: BotCreateOffer }
-    | { botCreateOfferWithAgent: BotCreateOffer }
-    | { botCreateOfferWithDestination: BotCreateOffer }
-  ) {
-  const card = offer.proposal.destination
-    ? { botCreateOfferWithDestination: offer }
-    : offer.proposal.agent
-      ? { botCreateOfferWithAgent: offer }
-      : { botCreateOffer: offer }
+  ({ botCreateOffer: LocalBotCreateOffer } | { botCreateOfferWithAgent: LocalBotCreateOffer }) {
   return {
     kind: 'status',
     text: botCreateOfferText(offer, botName),
     presentation: BOT_CREATE_OFFER_PRESENTATION,
-    ...card
+    ...(offer.proposal.agent ? { botCreateOfferWithAgent: offer } : { botCreateOffer: offer })
   }
 }
 
 /** The offer on a journal item, or null when it carries none or one this build can't read. */
-export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | null {
+export function botCreateOfferOf(body: AgentJournalItemBody): LocalBotCreateOffer | null {
   const offer =
     'botCreateOffer' in body
       ? BotCreateOfferSchema.safeParse(body.botCreateOffer)

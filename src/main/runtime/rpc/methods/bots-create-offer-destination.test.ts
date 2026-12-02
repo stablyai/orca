@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { botCreateOfferOf } from '../../../../shared/bots/bot-proposal'
+import { BotCreateOfferSchema, botCreateOfferOf } from '../../../../shared/bots/bot-proposal'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { structuredAgentSessionStatusBlock } from '../../../../shared/agent-session/view/structured-agent-session-status-block'
@@ -13,6 +13,12 @@ import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing
 import { storedItemBody } from '../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { runtimeEnvironmentRevisionFailure } from '../../../ipc/runtime-environments/requests/runtime-environment-revision-guard'
+import { advanceRuntimeEnvironmentTransportGeneration } from '../../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
+import {
+  clearRuntimeEnvironmentManualDisconnect,
+  markRuntimeEnvironmentManuallyDisconnected
+} from '../../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { journalRowDeclaresMore } from '../../../native-chat/agent-session-journal/durable-rows/journal-storage-row-schema'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   pairedOrchestrationPeers,
@@ -68,6 +74,7 @@ function pairedFixture(
     off?: boolean
     unavailableAgent?: boolean
     signedOut?: boolean
+    disconnect?: boolean
   } = {}
 ) {
   const initial = makePairing('saved-id', 1)
@@ -126,7 +133,8 @@ function pairedFixture(
         ...pairedOrchestrationPeers(connection.hostPublicKeyB64, connection.credential.deviceToken)
       }
     },
-    call: async (selector, method, params, _timeout, _envelope, revision) => {
+    call: async (selector, method, params, _timeout, _envelope, revision, send) => {
+      send?.signal?.throwIfAborted()
       methods.push(method)
       if (options.unavailable) {
         return {
@@ -147,6 +155,12 @@ function pairedFixture(
       if (options.replace && method === 'status.get') {
         store.environments = [{ ...initial, name: 'Renamed server' }, replacement]
       }
+      if (options.disconnect && method === 'bots.list') {
+        markRuntimeEnvironmentManuallyDisconnected(saved.id)
+        advanceRuntimeEnvironmentTransportGeneration(saved.id)
+        clearRuntimeEnvironmentManualDisconnect(saved.id)
+      }
+      send?.signal?.throwIfAborted()
       return response
     }
   }
@@ -175,9 +189,9 @@ function savedStatus() {
   expect(appendAgentStart).toHaveBeenCalledTimes(1)
   expect(appendAgentStart.mock.calls[0]?.[0]).toEqual({ sessionId: 'asking-chat' })
   const entry = appendAgentStart.mock.calls[0]?.[1]
-  const body = storedItemBody.parse(
-    JSON.parse(JSON.stringify(entry && 'body' in entry ? entry.body : entry))
-  )
+  const raw = JSON.parse(JSON.stringify(entry && 'body' in entry ? entry.body : entry))
+  expect(journalRowDeclaresMore({ kind: 'item', body: raw })).toBe(false)
+  const body = storedItemBody.parse(raw)
   if (body.kind !== 'status') {
     throw new Error('Expected a bot offer status row')
   }
@@ -193,10 +207,14 @@ describe('a bot offering to create on a paired server', () => {
     const { offer, methods } = pairedFixture()
     expect(await offer({ on: alias })).toMatchObject({ ok: true, result: { offered: true } })
     const body = savedStatus()
-    expect(body).toMatchObject({
-      botCreateOfferWithDestination: {
-        proposal: { name, purpose, destination: { installationId, label: alias, version: 1 } }
-      }
+    expect(body.providerFrame).toMatchObject({
+      provider: 'orca',
+      kind: 'bot-create-offer:destination.v1',
+      payload: { truncated: false }
+    })
+    const payload = JSON.parse(body.providerFrame?.payload.head ?? '')
+    expect(BotCreateOfferSchema.parse(payload)).toMatchObject({
+      proposal: { name, purpose, destination: { installationId, label: alias, version: 1 } }
     })
     expect(JSON.stringify(body)).not.toMatch(/private-device-token|saved-id/)
     expect(body).not.toHaveProperty('botCreateOffer')
@@ -239,6 +257,15 @@ describe('a bot offering to create on a paired server', () => {
     expect(await offer({ on: alias })).toMatchObject({
       ok: true,
       result: { offered: false, message: expect.stringContaining(alias) }
+    })
+    expect(appendAgentStart).not.toHaveBeenCalled()
+  })
+
+  it('refuses an offer when Disconnect retires its in-flight checks, even after Connect', async () => {
+    const { offer } = pairedFixture({ disconnect: true })
+    expect(await offer({ on: alias })).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('was disconnected') }
     })
     expect(appendAgentStart).not.toHaveBeenCalled()
   })
