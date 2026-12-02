@@ -28,7 +28,6 @@ import {
 import { usageLimitAccountSources } from './usage-limit-account-usage'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/automatic-account-switching'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
-import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
@@ -114,10 +113,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           return Infinity
         }
         const reading = this.accounts.usageRateLimits()?.usageReading(provider) ?? null
-        const now = Date.now()
-        return reading?.usageMetadata?.readingAccount?.runtime === 'host' &&
-          now - reading.updatedAt <= STALE_THRESHOLD_MS &&
-          subscriptionSpentUntil(reading, undefined, now) !== undefined
+        return subscriptionSpentUntil(reading, undefined, Date.now()) !== undefined
           ? after
           : Number.POSITIVE_INFINITY
       },
@@ -145,7 +141,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           }),
           launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
           accountUsage: (home) => sources.accountUsage(provider, home),
-          transcript: async (record, env) => {
+          transcript: async (record, env, assertCurrent) => {
             const cache = transcripts.get(record) ?? {}
             transcripts.set(record, cache)
             return (
@@ -153,7 +149,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
                 cache,
                 resolveWorkspacePath: async (id) =>
                   (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
-                transcriptOnly: true
+                assertCurrent
               })
             ).transcriptPath
           },

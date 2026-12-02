@@ -19,7 +19,7 @@ import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
-import { createGuardedOperationQueue } from '../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 
 // Sign-in only reads the proxy, so selection and registration never see network fields.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
@@ -27,9 +27,12 @@ type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
 }
 
 export class ClaudeAccountService {
-  private readonly mutationQueue = createGuardedOperationQueue()
-  private readonly serializeMutation = this.mutationQueue.run
-  readonly accountMutationIdle = this.mutationQueue.isIdle
+  private readonly mutationQueue = new Map<string, Promise<void>>()
+  readonly accountMutationIdle = () => !this.mutationQueue.has('accounts')
+
+  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+    return runKeyedSerializedOperation(this.mutationQueue, 'accounts', operation)
+  }
   private readonly renameListeners = new Set<() => void>()
   private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
   /** Bumped whenever the saved selection settles: taken effect, or failed and restored. */
@@ -182,11 +185,15 @@ export class ClaudeAccountService {
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
-    return this.mutationQueue.runIfIdle((stillIdle) =>
-      this.trackSelection(() =>
-        this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
-      )
+    if (!this.accountMutationIdle()) {
+      return Promise.resolve(undefined)
+    }
+    const check = () => beforeCommit(() => this.mutationQueue.get('accounts') === tail)
+    const selected = this.serializeMutation(() =>
+      this.trackSelection(() => this.selection.select(accountId, { runtime: 'host' }, check))
     )
+    const tail = this.mutationQueue.get('accounts')
+    return selected
   }
 
   /** Called once a select, or a remove of the selected account, reaches new launches, whichever

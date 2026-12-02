@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { createGuardedOperationQueue } from '../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
@@ -64,9 +64,12 @@ function killLoginProcessTree(
 
 export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
-  private readonly mutationQueue = createGuardedOperationQueue()
-  private readonly serializeMutation = this.mutationQueue.run
-  readonly accountMutationIdle = this.mutationQueue.isIdle
+  private readonly mutationQueue = new Map<string, Promise<void>>()
+  readonly accountMutationIdle = () => !this.mutationQueue.has('accounts')
+
+  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+    return runKeyedSerializedOperation(this.mutationQueue, 'accounts', operation)
+  }
   private readonly renameListeners = new Set<() => void>()
   private cancelPendingCodexLogin: (() => boolean) | null = null
   private pendingLoginUrl: string | null = null
@@ -260,9 +263,15 @@ export class CodexAccountService {
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
-    return this.mutationQueue.runIfIdle((stillIdle) =>
-      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+    if (!this.accountMutationIdle()) {
+      return Promise.resolve(undefined)
+    }
+    const check = () => beforeCommit(() => this.mutationQueue.get('accounts') === tail)
+    const selected = this.serializeMutation(() =>
+      this.selection.select(accountId, { runtime: 'host' }, check)
     )
+    const tail = this.mutationQueue.get('accounts')
+    return selected
   }
 
   consumeRateLimitResetCredit(

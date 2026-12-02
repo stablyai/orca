@@ -6,6 +6,7 @@ import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routin
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
 import type { StructuredAgentTranscriptImport } from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 
 export type RecoveryContextCache = {
   key?: string
@@ -58,7 +59,7 @@ export async function structuredSessionRecoveryOptions(
   input: {
     cache: RecoveryContextCache
     resolveWorkspacePath?: (workspaceId: string) => Promise<string>
-    transcriptOnly?: true
+    assertCurrent?: () => void
   }
 ): Promise<{ canSwitchAccount: boolean; transcriptPath?: string }> {
   const metadata = record && structuredAgentRuntimeMetadata(record.provider)
@@ -84,15 +85,26 @@ export async function structuredSessionRecoveryOptions(
         ''
     }
     const key = JSON.stringify([record.providerHandleChain, source])
-    const transcriptPath = await readableContext(input.cache, key, store, importer, () =>
-      importer.handleNamesTranscript
+    const assertCurrent = input.assertCurrent
+    const provider = record.provider
+    const transcriptPath = await readableContext(input.cache, key, store, importer, () => {
+      if (assertCurrent && (provider === 'claude' || provider === 'codex')) {
+        return resolveSessionFilePath(provider, source.providerSessionId, {
+          assertCurrent,
+          strictErrors: true,
+          cwd: source.workspaceCwd,
+          ...(provider === 'claude' ? { claudeProjectsDir: store } : { codexSessionsDirs: [store] })
+        })
+      }
+      return importer.handleNamesTranscript
         ? importer.admitTranscriptPath({ store, transcriptPath: head.handle.nativeId })
         : importer.findTranscript({ ...source, launchEnv })
-    )
+    })
     if (!transcriptPath) {
       return { canSwitchAccount: false }
     }
-    if (input.transcriptOnly) {
+    if (assertCurrent) {
+      assertCurrent()
       return { canSwitchAccount: false, transcriptPath }
     }
     const router = getClaudeProfileRouter()

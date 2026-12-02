@@ -1,24 +1,18 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import {
   subscriptionSpentUntil,
   type AccountOrderAdvance
 } from '../../../shared/agent-accounts/next-account-in-order'
-import {
-  getObservedAccountUsage,
-  isSameUsageSlot
-} from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { rateLimitShowsRoom } from '../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
-  agentSessionAccountHomePath,
+  isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import {
-  automaticAccountSwitchAfter,
-  type AutomaticAccountSwitchSettings
-} from '../../../shared/settings/automatic-account-switching'
+import { automaticAccountSwitchAfter } from '../../../shared/settings/automatic-account-switching'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
 import { normalizeCodexRuntimeSelection } from '../../codex-accounts/account-management/runtime-selection'
@@ -28,7 +22,7 @@ import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/rec
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitAccountScope } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-scope'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
-import { resolveNextAccountForHost, type RecoverySettings } from './next-account-resolution'
+import { resolveNextAccountForHost } from './next-account-resolution'
 
 export type AutomaticAccountSwitchCut = {
   id: string
@@ -41,32 +35,21 @@ export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
   cuts: readonly AutomaticAccountSwitchCut[]
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
-  commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
-}
-
-export type AutomaticAccountSwitchResult = {
-  cuts: readonly AutomaticAccountSwitchCut[]
-  to: string
+  commitAtCut: (cut: AutomaticAccountSwitchCut, run: () => Promise<void>) => Promise<void>
 }
 
 type Deps = {
-  settings: () => RecoverySettings &
-    AutomaticAccountSwitchSettings &
-    Partial<
-      Pick<
-        GlobalSettings,
-        | 'activeClaudeManagedAccountId'
-        | 'activeClaudeManagedAccountIdsByRuntime'
-        | 'activeCodexManagedAccountId'
-        | 'activeCodexManagedAccountIdsByRuntime'
-      >
-    >
+  settings: NonNullable<RuntimeStore['getSettings']>
   saveHistory: (history: GlobalSettings['automaticAccountSwitchHistory']) => void
   rateLimits: Pick<RateLimitService, 'usageReading' | 'cachedAccountUsage'>
   launchEnv: () => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   accountUsage: (home: AgentSessionAccountHome) => Promise<UsageLimitAccountScope | undefined>
-  transcript: (record: AgentSessionRecord, env: NodeJS.ProcessEnv) => Promise<string | undefined>
+  transcript: (
+    record: AgentSessionRecord,
+    env: NodeJS.ProcessEnv,
+    assertCurrent: () => void
+  ) => Promise<string | undefined>
   canPrepare: () => boolean
   select: (
     id: string,
@@ -80,7 +63,7 @@ const superseded = new Error('Automatic account switch superseded')
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps
-): Promise<AutomaticAccountSwitchResult | undefined> {
+): Promise<void> {
   const settings = deps.settings()
   const now = deps.now()
   const after = automaticAccountSwitchAfter(settings, provider)
@@ -99,9 +82,8 @@ export async function switchAccountAfterLimit(
     return
   }
   const claude = provider === 'claude'
-  const id = (
-    claude ? normalizeClaudeRuntimeSelection(settings) : normalizeCodexRuntimeSelection(settings)
-  ).host
+  const selection = claude ? normalizeClaudeRuntimeSelection : normalizeCodexRuntimeSelection
+  const id = selection(settings).host
   const accounts = (claude ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   if (!accounts.some((account) => account.id !== id)) {
     return
@@ -111,8 +93,7 @@ export async function switchAccountAfterLimit(
     return
   }
   const launch = await deps.launchHome(pending[0].record)
-  const home = agentSessionAccountHomePath(launch)
-  if (!launch || !home) {
+  if (!launch || !isLegacyAgentSessionAccountHome(launch)) {
     return
   }
   const affected = pending.filter(
@@ -131,15 +112,21 @@ export async function switchAccountAfterLimit(
       ? (await claudeRecoveryLogin(router, launchEnv)(active)).covered
       : false
   const activeSlot = { accountId: covered ? null : id, runtime: 'host' as const, wslDistro: null }
-  const stillExhausted = () =>
+  const current = () =>
+    deps.settings() === settings &&
+    isCurrent(trigger) &&
     deps.rateLimits.usageReading(provider) === reading &&
     deps.now() - reading.updatedAt <= STALE_THRESHOLD_MS &&
     subscriptionSpentUntil(reading, undefined, deps.now()) !== undefined
-  const current = () => deps.settings() === settings && isCurrent(trigger) && stillExhausted()
   const preparing = () => deps.canPrepare() && current()
+  const assertCurrent = () => {
+    if (!preparing()) {
+      throw superseded
+    }
+  }
   const observations = deps.rateLimits.cachedAccountUsage(provider)
   if (
-    !isSameUsageSlot(slot, activeSlot) ||
+    slot.accountId !== activeSlot.accountId ||
     getObservedAccountUsage(observations, activeSlot) !== reading ||
     scope?.account?.read() !== reading ||
     (id !== null && !active) ||
@@ -153,7 +140,7 @@ export async function switchAccountAfterLimit(
     if (!preparing()) {
       return
     }
-    const transcriptPath = await deps.transcript(record, launchEnv)
+    const transcriptPath = await deps.transcript(record, launchEnv, assertCurrent)
     if (!transcriptPath) {
       break
     }
@@ -176,6 +163,10 @@ export async function switchAccountAfterLimit(
     if (hold.spentUntil !== null) {
       return hold.spentUntil > now
     }
+    if (hold.accountId === activeSlot.accountId) {
+      // A genuinely newer cut on the held account followed a manual return to it.
+      return false
+    }
     const latest = getObservedAccountUsage(observations, slotFor(hold.accountId))
     return !(
       latest?.status === 'ok' &&
@@ -192,20 +183,17 @@ export async function switchAccountAfterLimit(
           {
             provider,
             launchEnv,
-            activeAccount: { id, home, coveredBySystemDefault: covered },
+            activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
             affectedChats,
             advances,
-            subscriptionOnly: true
+            assertCurrent
           },
           { settings: deps.settings, rateLimits: deps.rateLimits, now }
         )
   if (!choice || !preparing()) {
     return
   }
-  const through = affected.reduce(
-    (latest, { cut }) => Math.max(latest, cut.turnEndedAt),
-    trigger.cut.turnEndedAt
-  )
+  const through = affected.reduce((latest, { cut }) => Math.max(latest, cut.turnEndedAt), 0)
   const remember = (advance?: AccountOrderAdvance) => {
     const history = deps.settings().automaticAccountSwitchHistory
     deps.saveHistory({
@@ -216,7 +204,7 @@ export async function switchAccountAfterLimit(
       }
     })
   }
-  return commitAtCut(trigger, async () => {
+  await commitAtCut(trigger, async () => {
     if (!current()) {
       return
     }
@@ -245,19 +233,14 @@ export async function switchAccountAfterLimit(
         remember(choice.advance)
         attempted = true
       })
-      if (selected?.activeAccountId !== choice.id) {
-        return
+      if (selected && selected.activeAccountId !== choice.id) {
+        remember()
       }
-      const to =
-        getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, choice.id) ??
-        accounts.find((account) => account.id === choice.id)?.email ??
-        'the selected account'
-      return { cuts: affected, to }
     } catch (error) {
       if (error === superseded) {
         return
       }
-      if (!attempted && current()) {
+      if (attempted ? selection(deps.settings()).host === id : current()) {
         remember()
       }
       throw error

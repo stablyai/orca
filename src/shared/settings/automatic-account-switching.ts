@@ -2,12 +2,11 @@ import * as z from 'zod'
 import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
 import type { AccountOrderAdvance } from '../agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-const acceptance = z.strictObject({ acceptedAt: z.number().int().positive() }).nullable()
-
-export const AutomaticAccountSwitchingSchema = z.strictObject({
-  claude: acceptance.optional(),
-  codex: acceptance.optional()
+export const AutomaticAccountSwitchingSchema = lazyZodSchema(() => {
+  const acceptance = z.strictObject({ acceptedAt: z.number().int().positive() }).nullish()
+  return z.strictObject({ claude: acceptance, codex: acceptance })
 })
 
 export type AutomaticAccountSwitching = z.output<typeof AutomaticAccountSwitchingSchema>
@@ -44,9 +43,8 @@ export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
   provider: OrderedAccountProvider
 ): number {
-  const acceptedAt = automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching, provider)
-  const through = settings.automaticAccountSwitchHistory?.[provider]?.through
-  return acceptedAt === undefined
-    ? Number.POSITIVE_INFINITY
-    : Math.max(acceptedAt - 1, Number.isFinite(through) ? (through ?? 0) : 0)
+  return automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching, provider) ===
+    undefined
+    ? Infinity
+    : (settings.automaticAccountSwitchHistory?.[provider]?.through ?? 0)
 }

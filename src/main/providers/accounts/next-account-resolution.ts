@@ -43,7 +43,7 @@ export type AccountRecoveryRead = {
 }
 type LimitedChat = Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>
 
-export type RecoverySettings = Partial<
+type RecoverySettings = Partial<
   Pick<
     GlobalSettings,
     | 'claudeManagedAccounts'
@@ -67,10 +67,12 @@ async function canonicalPath(path: string): Promise<string | null> {
 
 async function readRecoveryHistory(
   provider: OrderedAccountProvider,
-  chats: readonly LimitedChat[]
+  chats: readonly LimitedChat[],
+  assertCurrent?: () => void
 ): Promise<RecoveryHistory> {
   let projects: string | undefined
   for (const { record, transcriptPath } of chats) {
+    assertCurrent?.()
     if (record.provider !== provider || record.location.wslDistro !== null || !transcriptPath) {
       return 'blocked'
     }
@@ -112,10 +114,11 @@ async function readAccountCandidates(input: {
   currentId?: string | null
   chats: readonly LimitedChat[]
   holds?: ReadonlyMap<string | null, number | null>
-  subscriptionOnly?: boolean
+  assertCurrent?: () => void
   signal?: AbortSignal
 }) {
   const { provider, launchEnv, settings, observations, now, currentHome, currentId, chats } = input
+  const { assertCurrent } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   let validUntil = now + STALE_THRESHOLD_MS
@@ -127,7 +130,9 @@ async function readAccountCandidates(input: {
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const history = roster.length ? await readRecoveryHistory(provider, chats) : 'reachable'
+  const history = roster.length
+    ? await readRecoveryHistory(provider, chats, assertCurrent)
+    : 'reachable'
   const hasFable = chats.some(({ record }) =>
     /^(?:claude-)?fable(?:-|$)/i.test(record.options?.model ?? '')
   )
@@ -140,15 +145,13 @@ async function readAccountCandidates(input: {
     settings.providerAccountOrder?.[provider]
   )) {
     input.signal?.throwIfAborted()
+    assertCurrent?.()
     const runtime =
       'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
     const label = getManagedAccountDisplayName(names, provider, account.id) ?? account.email
     if (account.id === currentId) {
-      current = {
-        id: account.id,
-        label,
-        spentUntil: subscriptionSpentUntil(read(currentId), modelWindow, now)
-      }
+      const spentUntil = subscriptionSpentUntil(read(currentId), modelWindow, now)
+      current = { id: account.id, label, spentUntil }
       continue
     }
     if (
@@ -183,7 +186,7 @@ async function readAccountCandidates(input: {
       current ??= { id: account.id, label, spentUntil }
       continue
     }
-    if (input.subscriptionOnly && !hasIncludedUsageReading(reading)) {
+    if (assertCurrent && !hasIncludedUsageReading(reading)) {
       continue
     }
     const failure = reading?.usageMetadata?.failureKind
@@ -195,13 +198,8 @@ async function readAccountCandidates(input: {
         (typeof history === 'object' &&
           history.projects === (await resolveHome(join(home, 'projects')))))
     accounts.push({ id: account.id, label, signedIn, canOpen, spentUntil, quotaId })
-    if (
-      signedIn &&
-      (history === 'blocked' ||
-        (canOpen &&
-          spentUntil === undefined &&
-          !input.holds?.has(quotaId === null ? null : account.id)))
-    ) {
+    const held = input.holds?.has(covered ? null : account.id)
+    if (signedIn && (history === 'blocked' || (canOpen && spentUntil === undefined && !held))) {
       break
     }
   }
@@ -261,7 +259,7 @@ export async function resolveNextAccountForHost(
     activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
     affectedChats: readonly LimitedChat[]
     advances: readonly AccountOrderAdvance[]
-    subscriptionOnly?: boolean
+    assertCurrent?: () => void
   },
   deps: RecoveryDeps
 ): Promise<(HostNextAccount & { destinationQuotaId?: string | null }) | undefined> {
@@ -293,7 +291,7 @@ export async function resolveNextAccountForHost(
     currentId: id,
     chats: affectedChats,
     holds,
-    subscriptionOnly: input.subscriptionOnly
+    assertCurrent: input.assertCurrent
   })
   const latest = deps.rateLimits?.cachedAccountUsage(provider)
   if (deps.settings() !== settings || freshAccountReading(latest, usageId, deps.now) !== reading) {

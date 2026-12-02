@@ -1,5 +1,6 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { homedir } from 'node:os'
+import { readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -62,6 +63,7 @@ function grokSessionsDir(): string {
 
 export type ResolveSessionFileOptions = {
   strictErrors?: boolean
+  assertCurrent?: () => void
   claudeProjectsDir?: string
   /** Claude only: probe this cwd's project bucket first in each root. */
   cwd?: string
@@ -163,6 +165,7 @@ async function resolveSessionFileById(
       wslTier: wslTier && !override,
       cwd: options.cwd,
       signal,
+      assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors
     })
   }
@@ -172,6 +175,7 @@ async function resolveSessionFileById(
       wslTier: wslTier && !override,
       ...(override ? {} : { accountDirs: codexAccountSessionsDirs }),
       signal,
+      assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors
     })
   }
@@ -200,12 +204,9 @@ async function resolveTiered(
   agent: SessionIdLookupAgent,
   sessionId: string,
   hostDirs: readonly string[],
-  options: {
+  options: HostLookupOptions & {
     wslTier: boolean
     accountDirs?: () => readonly string[]
-    cwd?: string
-    signal?: AbortSignal
-    strictErrors?: boolean
   }
 ): Promise<string | null> {
   const { signal } = options
@@ -225,7 +226,10 @@ async function resolveTiered(
   return findFirstInDirs(agent, sessionId, wslDirs, options)
 }
 
-type HostLookupOptions = { cwd?: string; signal?: AbortSignal; strictErrors?: boolean }
+type HostLookupOptions = Pick<
+  ResolveSessionFileOptions,
+  'cwd' | 'strictErrors' | 'assertCurrent'
+> & { signal?: AbortSignal }
 
 // Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
 async function findFirstInDirs(
@@ -265,7 +269,7 @@ async function findHostSessionFile(
   sessionId: string,
   options: HostLookupOptions
 ): Promise<string | null> {
-  const { signal, strictErrors } = options
+  const { signal, strictErrors, assertCurrent } = options
   if (agent === 'grok' && !strictErrors) {
     // Bound main-thread work with direct-layout async lookup rather than a recursive scan.
     signal?.throwIfAborted()
@@ -294,6 +298,14 @@ async function findHostSessionFile(
           ? (name, depth) => directoryPredicate(name, depth, wanted)
           : undefined,
         signal: signal ? AbortSignal.any([signal, found.signal]) : found.signal,
+        readDirectory:
+          assertCurrent &&
+          (async (path) => {
+            assertCurrent()
+            const entries = await readdir(path, { withFileTypes: true })
+            assertCurrent()
+            return entries
+          }),
         strictErrors
       },
       (path) => {

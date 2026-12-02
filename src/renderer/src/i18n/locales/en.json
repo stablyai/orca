@@ -26159,6 +26159,13 @@
       "matchCount": "{{value0}} of {{value1}}",
       "clear": "Clear search",
       "clearButton": "Clear"
+    },
+    "automaticSwitch": {
+      "saveFailed": "Could not save automatic account switching",
+      "title": "Switch accounts automatically",
+      "dialogTitle": "Switch {{provider}} accounts automatically?",
+      "risk": "When the active account runs out, Orca can pick the next eligible account in your order on this host. {{company}} may restrict or suspend your accounts if it treats automatic switching as bypassing usage limits.",
+      "acceptRisk": "I understand and accept this risk"
     }
   },
   "fileSearch": {

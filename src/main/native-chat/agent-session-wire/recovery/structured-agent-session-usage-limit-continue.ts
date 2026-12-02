@@ -1,4 +1,4 @@
-import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
@@ -50,7 +50,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     return () => this.told.delete(listener)
   }
 
-  constructor(private readonly deps: UsageLimitContinueDeps) {
+  constructor(private readonly deps: UsageLimitSweepDeps) {
     const switchReset = (id: string, cut: HostUsageLimitCut) => this.holds.withSwitchReset(id, cut)
     this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
   }

@@ -31,7 +31,6 @@ import {
   type CodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
-import { hasCodexSubscription } from '../../providers/accounts/next-account-sign-in'
 
 type CodexAccountSelectionDependencies = {
   store: Store
@@ -169,8 +168,17 @@ export class CodexAccountSelection {
       ) {
         throw new Error('That Codex account belongs to a different runtime.')
       }
-      if (beforeCommit && !(await hasCodexSubscription(account))) {
-        throw new Error('The selected Codex account no longer has a subscription sign-in.')
+      if (beforeCommit) {
+        const identity = this.dependencies.readIdentityFromHostHome(
+          account.managedHomePath,
+          account.id
+        )
+        const matches = account.providerAccountId
+          ? identity.providerAccountId === account.providerAccountId
+          : identity.email?.toLowerCase() === account.email.toLowerCase()
+        if (!matches) {
+          throw new Error('The selected Codex account no longer has a subscription sign-in.')
+        }
       }
       effectiveTarget = accountTarget
     }

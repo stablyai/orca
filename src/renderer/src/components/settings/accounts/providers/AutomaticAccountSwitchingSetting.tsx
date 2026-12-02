@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -19,7 +19,6 @@ import type { OrderedAccountProvider } from '../../../../../../shared/agent-acco
 import { automaticAccountSwitchAcceptedAt } from '../../../../../../shared/settings/automatic-account-switching'
 import { readHostOwnedSetting } from '../../../../../../shared/settings/host-owned-settings'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
@@ -34,7 +33,6 @@ export function AutomaticAccountSwitchingSetting({
   model: Pick<AccountsPaneSectionModel, 'accountOwner' | 'settings' | 'updateSettingsOrThrow'>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const acceptanceId = useId()
   const [accepted, setAccepted] = useState<boolean | null>(null)
   const [saving, startTransition] = useTransition()
   const environmentId =
@@ -74,14 +72,12 @@ export function AutomaticAccountSwitchingSetting({
   }
   return (
     <>
-      <SearchableSetting title={title} keywords={[providerName, 'rate limit']}>
-        <SettingsSwitchRow
-          label={title}
-          checked={enabled}
-          disabled={saving}
-          onChange={() => (enabled ? save(false) : setAccepted(false))}
-        />
-      </SearchableSetting>
+      <SettingsSwitchRow
+        label={title}
+        checked={enabled}
+        disabled={saving}
+        onChange={() => (enabled ? save(false) : setAccepted(false))}
+      />
       <Dialog open={accepted !== null} onOpenChange={(open) => setAccepted(open ? false : null)}>
         <DialogContent size="confirm" surface="security" initialFocus="cancel">
           <DialogHeader>
@@ -100,16 +96,13 @@ export function AutomaticAccountSwitchingSetting({
               )}
             </DialogDescription>
           </DialogHeader>
-          <div className="flex items-center gap-2">
+          <Label className="flex items-center gap-2">
             <Checkbox
-              id={acceptanceId}
               checked={accepted === true}
               onCheckedChange={(checked) => setAccepted(checked === true)}
             />
-            <Label htmlFor={acceptanceId}>
-              {t('accounts.automaticSwitch.acceptRisk', 'I understand and accept this risk')}
-            </Label>
-          </div>
+            {t('accounts.automaticSwitch.acceptRisk', 'I understand and accept this risk')}
+          </Label>
           <DialogFooter>
             <DialogCancel>{t('antigravity.usage.disclaimer.cancel', 'Cancel')}</DialogCancel>
             <Button
