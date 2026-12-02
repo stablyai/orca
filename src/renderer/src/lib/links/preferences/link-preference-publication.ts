@@ -77,7 +77,7 @@ export function applyArrivedLinkFields<S extends { settings: GlobalSettings | nu
     return { settings }
   })
   if (publication.before) {
-    noteIncomingLinkPatch(fields, publication.before)
+    noteIncomingLinkPatch(fields, publication.before, 'reply')
   }
   if (publication.current) {
     noteLinkFieldsArrived(publication.current)

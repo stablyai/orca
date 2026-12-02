@@ -52,6 +52,8 @@ export function installDashboardPreviewLinkInteraction(
 ) {
   const element = terminal.element
   let disposed = false
+  // Only the link whose own foreground open closed this preview keeps its source; close and replace don't.
+  let foregroundHandoffUrl: string | null = null
   let hovered: { uri: string; range: IBufferRange } | null = null
   const isActionUri = (uri: string): boolean => /^https?:\/\//i.test(uri)
   const actionsFor = (uri: string, source = deps.getSource()) =>
@@ -62,6 +64,7 @@ export function installDashboardPreviewLinkInteraction(
           deps.onForegroundOpen()
             ? () => {
                 if (!disposed) {
+                  foregroundHandoffUrl = uri
                   deps.onForegroundOpen()?.()
                 }
               }
@@ -128,7 +131,7 @@ export function installDashboardPreviewLinkInteraction(
             currentRoute: (url) =>
               dashboardPreviewDiscoveryRoute(
                 source,
-                disposed ? source : deps.getSource(),
+                disposed ? (foregroundHandoffUrl === url ? source : undefined) : deps.getSource(),
                 url,
                 deps.onForegroundOpen()
               )
@@ -197,11 +200,10 @@ export function installDashboardPreviewLinkInteraction(
       }
       return
     }
-    let handled = false
+    let handled = true
     if (isTerminalLinkDirectActivation(event)) {
       event.preventDefault()
       actions.open(httpLinkDirectClickDestination(actions.destinations, event.shiftKey))
-      handled = true
     } else {
       handled = requestTerminalLinkAction(event, context, {
         destination: uri,

@@ -24,6 +24,8 @@ export type LinkPreferenceWriter = {
 
 let latestId = 0
 const notIssued = new Set<LinkPreferenceOperation>()
+/** Written but not yet settled; their replies are this window's own echo, not another window's choice. */
+const inFlight = new Set<LinkPreferenceOperation>()
 const choiceListeners = new Set<() => void>()
 let visible: { opId: number; requested: LinkPreferenceFields } | null = null
 
@@ -49,6 +51,11 @@ function end(op: LinkPreferenceOperation): void {
   op.phase = 'ended'
 }
 
+// A function read, so the acknowledgement callback's phase change is not narrowed away.
+function isSettled(op: LinkPreferenceOperation): boolean {
+  return op.phase === 'settled'
+}
+
 function isCurrent(op: LinkPreferenceOperation): boolean {
   return op.id === latestId
 }
@@ -62,13 +69,34 @@ function notify(op: LinkPreferenceOperation, kind: 'saved' | 'failed' | 'unknown
   if (op.source !== 'remember' || !isCurrent(op)) {
     return
   }
-  if (kind === 'saved') {
-    visible = { opId: op.id, requested: op.requested }
-    showLinkPreferenceNotice({ kind, openLinksInApp: op.requested.openLinksInApp === true })
-    return
+  visible = kind === 'saved' ? { opId: op.id, requested: op.requested } : null
+  try {
+    showLinkPreferenceNotice(
+      kind === 'saved' ? { kind, openLinksInApp: op.requested.openLinksInApp === true } : { kind }
+    )
+  } catch (error) {
+    // A notice that fails to render must not read as a failed write or reach the opener.
+    console.error('[links] preference notice failed:', error)
   }
-  visible = null
-  showLinkPreferenceNotice({ kind })
+}
+
+/** Every changed field is what before plus one of this window's in-flight writes would give. */
+function isOwnEcho(
+  patch: Readonly<Record<string, unknown>>,
+  before: Partial<GlobalSettings> | null
+): boolean {
+  for (const op of inFlight) {
+    const requested: Readonly<Record<string, unknown>> = op.requested
+    if (
+      LINK_KEYS.every(
+        (key) =>
+          !(key in patch) || patch[key] === (key in requested ? requested[key] : before?.[key])
+      )
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 /** A newer choice in this window supersedes every earlier one (E1). */
@@ -91,11 +119,13 @@ export function beginLinkPreferenceOperation(
 /** Another window or main accepted a different link choice; a choice not yet written yields to it (E2). */
 export function noteIncomingLinkPatch(
   patch: Readonly<Record<string, unknown>>,
-  before: Partial<GlobalSettings> | null
+  before: Partial<GlobalSettings> | null,
+  origin: 'broadcast' | 'reply' = 'broadcast'
 ): void {
   // Any link field counts: re-picking Ask in another window changes only the prompted flag on upgraded profiles.
   const changed = LINK_KEYS.some((key) => key in patch && patch[key] !== before?.[key])
-  if (!changed) {
+  // The origin window gets no broadcast of its own write, so only a reply can carry its older echo.
+  if (!changed || (origin === 'reply' && isOwnEcho(patch, before))) {
     return
   }
   for (const op of notIssued) {
@@ -138,30 +168,39 @@ export async function writeLinkPreference(
   }
   notIssued.delete(op)
   op.phase = 'issued'
+  inFlight.add(op)
   try {
-    await writer.updateSettingsOrThrow(op.requested, (accepted) => {
-      op.phase = 'settled'
-      // A later accepted change already in this reply means the choice did not stick.
-      if (matches(accepted, op.requested)) {
-        notify(op, 'saved')
+    try {
+      await writer.updateSettingsOrThrow(op.requested, (accepted) => {
+        op.phase = 'settled'
+        // Main replies after the committed write; a later accepted change in it means the choice did not stick.
+        if (matches(accepted, op.requested)) {
+          notify(op, 'saved')
+        }
+      })
+      return
+    } catch {
+      // Work after an acknowledged reply can still throw; the write itself already settled.
+      if (isSettled(op)) {
+        return
       }
-    })
-    return
-  } catch {
-    // A rejected reply does not prove main refused the write; one read decides.
-  }
-  let reconciled: LinkPreferenceFields | null
-  try {
-    reconciled = await writer.reconcile()
-  } catch {
-    reconciled = null
-  }
-  op.phase = 'settled'
-  if (reconciled === null) {
-    notify(op, 'unknown')
-  } else if (matches(reconciled, op.requested)) {
-    notify(op, 'saved')
-  } else {
-    notify(op, 'failed')
+      // A rejected reply does not prove main refused the write; one committed read decides.
+    }
+    let reconciled: LinkPreferenceFields | null
+    try {
+      reconciled = await writer.reconcile()
+    } catch {
+      reconciled = null
+    }
+    op.phase = 'settled'
+    if (reconciled === null) {
+      notify(op, 'unknown')
+    } else if (matches(reconciled, op.requested)) {
+      notify(op, 'saved')
+    } else {
+      notify(op, 'failed')
+    }
+  } finally {
+    inFlight.delete(op)
   }
 }

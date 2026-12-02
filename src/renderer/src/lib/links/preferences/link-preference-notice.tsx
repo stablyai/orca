@@ -118,6 +118,12 @@ export function showLinkPreferenceNotice(notice: LinkPreferenceNoticeKind): void
           }
         })
       : undefined
+  // Once Sonner closes it (close button, swipe, timeout), a late blur or resize must not re-show it.
+  const retire = (): void => {
+    if (revision === noticeRevision) {
+      noticeRevision += 1
+    }
+  }
   const show = (): void => {
     if (revision !== noticeRevision) {
       return
@@ -125,6 +131,8 @@ export function showLinkPreferenceNotice(notice: LinkPreferenceNoticeKind): void
     toast(title, {
       id: LINK_PREFERENCE_NOTICE_ID,
       duration,
+      onDismiss: retire,
+      onAutoClose: retire,
       classNames: saved
         ? { content: inline ? INLINE_ACTION.content : '!basis-full', title: 'break-words' }
         : INLINE_ACTION,

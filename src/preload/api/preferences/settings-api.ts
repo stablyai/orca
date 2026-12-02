@@ -11,6 +11,8 @@ import type {
 
 export type SettingsApi = {
   get: () => Promise<GlobalSettings>
+  /** Settings once all earlier writes are durable; rejects when storage cannot confirm them. */
+  getCommitted: () => Promise<GlobalSettings>
   /** Blocking IPC for startup decisions that cannot wait for hydration; call sparingly. */
   getSync: () => GlobalSettings | null
   set: (args: Partial<GlobalSettings>) => Promise<GlobalSettings>

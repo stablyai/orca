@@ -76,6 +76,8 @@ export type HttpLinkActionDestinations = {
   alternate?: HttpLinkDestination
   /** Plain and Cmd/Ctrl-click order when it differs from the setting's (a localhost link Orca can reach). */
   plainClick?: { primary: 'orca'; alternate: 'system' }
+  /** The Shift switch is on, so Shift+Cmd/Ctrl opens the alternate; otherwise it opens the system browser. */
+  shiftOpensAlternate?: true
 }
 
 export type HttpLinkActionChoice = { remember: boolean }
@@ -85,6 +87,8 @@ export type HttpLinkAction = {
   label: string
   /** Destination rows only: the browser a ticked "Always open links this way" saves. */
   rememberAs?: HttpLinkDestination
+  /** An alternate row that Shift+Cmd/Ctrl does not open, so it shows no shortcut. */
+  noShiftShortcut?: true
   run: (choice?: HttpLinkActionChoice) => void | Promise<void>
 }
 
@@ -101,7 +105,10 @@ export function canSourceOwnerOpenInOrca(
 /** Which destinations a clicked link offers, primary first; a remote source that
  *  cannot reach Orca's managed browser offers only the system browser. */
 export function httpLinkActionDestinationsFor(
-  settings: { openLinksInApp?: boolean } | null | undefined,
+  settings:
+    | { openLinksInApp?: boolean; openLinksInAppModifierInverts?: boolean }
+    | null
+    | undefined,
   sourceOwner: HttpLinkSourceOwner,
   canOpenOwnedBrowser: boolean,
   url?: string,
@@ -112,10 +119,12 @@ export function httpLinkActionDestinationsFor(
   if (!canSourceOwnerOpenInOrca(sourceOwner, canOpenOwnedBrowser)) {
     return { primary: 'system' }
   }
-  const destinations: HttpLinkActionDestinations =
-    settings?.openLinksInApp === true || isRemoteLoopbackHttpLink(url, sourceOwner, worktreeId)
+  const destinations: HttpLinkActionDestinations = {
+    ...(settings?.openLinksInApp === true || isRemoteLoopbackHttpLink(url, sourceOwner, worktreeId)
       ? { primary: 'orca', alternate: 'system' }
-      : { primary: 'system', alternate: 'orca' }
+      : { primary: 'system', alternate: 'orca' }),
+    ...(settings?.openLinksInAppModifierInverts === true ? { shiftOpensAlternate: true } : {})
+  }
   return localOwnerConfirmed && isDesktopLocalhostLink(url, sourceOwner)
     ? { ...destinations, plainClick: { primary: 'orca', alternate: 'system' } }
     : destinations
@@ -125,7 +134,13 @@ export function httpLinkDirectClickDestination(
   destinations: HttpLinkActionDestinations,
   shiftKey: boolean
 ): HttpLinkDestination {
-  return shiftKey ? (destinations.alternate ?? destinations.primary) : destinations.primary
+  if (!shiftKey) {
+    return destinations.primary
+  }
+  // Same Shift rule as Open mode (resolveModifierRouting): the system browser unless the switch inverts.
+  return destinations.shiftOpensAlternate
+    ? (destinations.alternate ?? destinations.primary)
+    : 'system'
 }
 
 export function httpLinkDestinationLabel(
@@ -191,6 +206,10 @@ export function buildHttpLinkActions(
       external: alternateDestination === 'system',
       label: httpLinkDestinationLabel(alternateDestination, t),
       rememberAs: alternateDestination,
+      ...(destinations &&
+      httpLinkDirectClickDestination(destinations, true) !== alternateDestination
+        ? { noShiftShortcut: true }
+        : {}),
       run: (choice) => open(alternateDestination, choice)
     }
   }

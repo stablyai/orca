@@ -3,7 +3,10 @@ import '@/store/testing/app-store-test-fixture'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
 import type * as HttpLinkDestinations from '@/lib/browser/navigation/http-link-destinations'
-import { httpLinkActionDestinationsFor } from '@/lib/browser/navigation/http-link-destinations'
+import {
+  httpLinkActionDestinationsFor,
+  type HttpLinkActionDestinations
+} from '@/lib/browser/navigation/http-link-destinations'
 import { handleTerminalHttpLink } from './terminal-url-link-hit-testing'
 import { resolveTerminalHttpLinkSourceOwner } from './terminal-http-link-source-owner'
 import { terminalPaneHttpLinkDestinations } from './terminal-pane-http-link-destinations'
@@ -54,13 +57,18 @@ function linkContext(
   }
 }
 
-function open(event: MouseEvent, behavior: 'actions' | 'open', requests: LinkActionRequest[] = []) {
+function open(
+  event: MouseEvent,
+  behavior: 'actions' | 'open',
+  requests: LinkActionRequest[] = [],
+  actionDestinations: HttpLinkActionDestinations = { primary: 'system', alternate: 'orca' }
+) {
   handleTerminalHttpLink(URL, event, {
     worktreeId: 'w',
     sourceTabId: 'tab',
     sourceOwner: { kind: 'local' },
     linkActionContext: linkContext(behavior, requests),
-    actionDestinations: { primary: 'system', alternate: 'orca' }
+    actionDestinations
   })
   return requests
 }
@@ -70,10 +78,13 @@ beforeEach(() => {
 })
 
 describe('terminal URL opens force the chosen destination', () => {
-  it('forces a destination on modifier clicks', () => {
+  it('forces a destination on modifier clicks; Shift opens Orca only when its switch is on', () => {
+    const shiftOn = { primary: 'system', alternate: 'orca', shiftOpensAlternate: true } as const
     open(click({ metaKey: true, ctrlKey: true }), 'actions')
     open(click({ metaKey: true, ctrlKey: true, shiftKey: true }), 'actions')
+    open(click({ metaKey: true, ctrlKey: true, shiftKey: true }), 'actions', [], shiftOn)
     expect(openRoutedHttpLink.mock.calls.map(([, deps]) => deps.forceDestination)).toEqual([
+      'system',
       'system',
       'orca'
     ])

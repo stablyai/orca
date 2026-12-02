@@ -17,14 +17,21 @@ export type LinkDiscoveryInteraction = {
   claimSelection: () => boolean
   dismiss: (restore?: boolean) => void
   dispose: () => void
+  /** Moves focus into the open chooser: its first row from the keyboard, else the dialog. */
+  focus: (fromKeyboard: boolean) => void
 }
 
 let active: { trigger: LinkDiscoveryTrigger; interaction: LinkDiscoveryInteraction } | null = null
 let generation = 0
 const ACTIVATION_TOLERANCE = 4
 
-export function isActiveDiscoveryTrigger(event: MouseEvent): boolean {
-  return Boolean(active?.trigger.isLive() && active.trigger.matches(event))
+/** A repeat activation of the open chooser's link hands focus back to the chooser, not the link. */
+export function refocusActiveDiscovery(event: MouseEvent): boolean {
+  if (!active?.trigger.isLive() || !active.trigger.matches(event)) {
+    return false
+  }
+  active.interaction.focus(event.detail === 0)
+  return true
 }
 
 export function startLinkDiscoveryInteraction(
@@ -247,7 +254,13 @@ export function startLinkDiscoveryInteraction(
       return available
     },
     dismiss,
-    dispose
+    dispose,
+    focus: (fromKeyboard) => {
+      const row = fromKeyboard
+        ? content?.querySelector<HTMLElement>('[data-link-popover-item]')
+        : null
+      ;(row ?? content)?.focus({ preventScroll: true })
+    }
   }
   active = { trigger, interaction }
   stopTriggerWatch = trigger.subscribe?.(dismiss, check)
