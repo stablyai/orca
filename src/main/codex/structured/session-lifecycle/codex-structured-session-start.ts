@@ -32,6 +32,7 @@ import {
   reportedCodexSessionOptions
 } from '../catalog/codex-structured-session-options'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
+import { watchCodexSilentTurns } from '../turns/codex-silent-turn-watch'
 import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
 import {
@@ -267,6 +268,7 @@ export async function openCodexStructuredSession(
       start.forceCloseUnexpected(sessionId, input.fence, generation, reason),
     ...(start.unbindReadingControl ? { unbindReadingControl: start.unbindReadingControl } : {})
   }
+  session.silentTurnWatch = watchCodexSilentTurns(session, sessions, sessionId, deps)
   current()
   sessions.set(sessionId, session)
   for (const event of attempt.window.drain()) {

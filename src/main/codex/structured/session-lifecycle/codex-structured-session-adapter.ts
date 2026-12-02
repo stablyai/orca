@@ -167,11 +167,13 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       turnEnd.settleCodexSendsInEndedTurn(session, event)
       // Child records observe refused frames only after a retry reaches the journal.
       session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())
+      session.silentTurnWatch?.observeNotification(event.threadId, event.method, event.params)
       // After the journal and the parent's republished row, never ahead of either.
       session.backgroundTasks.publishChildWork()
       startCodexTerminalStopProbe(this.sessions, event.sessionId, session, this.deps)
       this.predictions.observe(session, event)
     }
+    session.silentTurnWatch?.syncHolds()
     requestEndWait.settleCodexRequestEndWaiters(session)
     this.deps.onEvent?.(event)
     return admission
