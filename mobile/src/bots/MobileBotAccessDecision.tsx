@@ -8,7 +8,7 @@ import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-a
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
-import { radii, spacing, typography } from '../theme/mobile-theme'
+import { radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -183,7 +183,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   tileWash: { ...StyleSheet.absoluteFill, opacity: 0.16 },
   warning: {
-    fontSize: typography.bodySize,
+    ...type.emptyBody,
     color: colors.textSecondary,
     textAlign: 'center',
     marginTop: spacing.sm,

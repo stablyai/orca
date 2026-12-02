@@ -30,15 +30,24 @@ function resolveAppDataPath(): string {
   return env('XDG_CONFIG_HOME') ?? join(homedir(), '.config')
 }
 
+/** True when running inside a `bun build --compile` standalone binary (virtual `/$bunfs/` entry). */
+export function isBunCompiledExecutable(scriptPath = process.argv[1]): boolean {
+  if (!('bun' in process.versions) || !scriptPath) {
+    return false
+  }
+  return scriptPath.startsWith('/$bunfs/') || /^[A-Za-z]:\\~BUN\\/.test(scriptPath)
+}
+
 /** Resolve bundle siblings beside the real entry script; cwd and symlink locations can be unrelated. */
 export function resolveOrcadInstallRoot(scriptPath = process.argv[1]): string {
-  if (!scriptPath) {
+  const target = isBunCompiledExecutable(scriptPath) ? process.execPath : scriptPath
+  if (!target) {
     throw new Error(
       'orcad_install_root_unavailable — process.argv[1] is unset, so this process has no ' +
         'bundle root to resolve sibling entry points against'
     )
   }
-  const absolute = resolve(scriptPath)
+  const absolute = resolve(target)
   let script = absolute
   try {
     script = realpathSync(absolute)

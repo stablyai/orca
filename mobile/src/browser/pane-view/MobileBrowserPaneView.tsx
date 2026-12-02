@@ -1,4 +1,4 @@
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
+import { memo, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -197,59 +197,19 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
                     }
                   ]}
                 >
-                  {([0, 1] as const).map((layer) => (
-                    <View
-                      key={layer}
-                      ref={frameLayers[layer].attachView}
-                      pointerEvents="none"
-                      style={
-                        layer === 0
-                          ? styles.browserImageLayer
-                          : [styles.browserImageLayer, styles.browserImageLayerHidden]
-                      }
-                    >
-                      <Image
-                        ref={frameLayers[layer].attachImage}
-                        source={renderedFrameSource}
-                        resizeMode="stretch"
-                        fadeDuration={0}
-                        onLoad={frameLayers[layer].onLoad}
-                        onError={frameLayers[layer].onError}
-                        style={[
-                          styles.browserImage,
-                          {
-                            width: frameGeometry.renderedWidth,
-                            height: frameGeometry.renderedHeight
-                          }
-                        ]}
-                      />
-                    </View>
-                  ))}
+                  <MobileBrowserFrameLayers
+                    frameLayers={frameLayers}
+                    renderedFrameSource={renderedFrameSource}
+                    width={frameGeometry.renderedWidth}
+                    height={frameGeometry.renderedHeight}
+                  />
                 </View>
               </View>
             ) : (
-              ([0, 1] as const).map((layer) => (
-                <View
-                  key={layer}
-                  ref={frameLayers[layer].attachView}
-                  pointerEvents="none"
-                  style={
-                    layer === 0
-                      ? styles.browserImageLayer
-                      : [styles.browserImageLayer, styles.browserImageLayerHidden]
-                  }
-                >
-                  <Image
-                    ref={frameLayers[layer].attachImage}
-                    source={renderedFrameSource}
-                    resizeMode="contain"
-                    fadeDuration={0}
-                    onLoad={frameLayers[layer].onLoad}
-                    onError={frameLayers[layer].onError}
-                    style={styles.browserImageFill}
-                  />
-                </View>
-              ))
+              <MobileBrowserFrameLayers
+                frameLayers={frameLayers}
+                renderedFrameSource={renderedFrameSource}
+              />
             )}
           </View>
         ) : null}
@@ -338,3 +298,45 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     </View>
   )
 }
+
+// Memoized so toolbar, address bar, loading, and zoom transforms never re-diff the dual Image layers.
+const MobileBrowserFrameLayers = memo(function MobileBrowserFrameLayers({
+  frameLayers,
+  renderedFrameSource,
+  width,
+  height
+}: {
+  frameLayers: readonly [BrowserFrameLayerBinding, BrowserFrameLayerBinding]
+  renderedFrameSource: { uri: string }
+  width?: number
+  height?: number
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const sized = width !== undefined && height !== undefined
+  return (
+    <>
+      {([0, 1] as const).map((layer) => (
+        <View
+          key={layer}
+          ref={frameLayers[layer].attachView}
+          pointerEvents="none"
+          style={
+            layer === 0
+              ? styles.browserImageLayer
+              : [styles.browserImageLayer, styles.browserImageLayerHidden]
+          }
+        >
+          <Image
+            ref={frameLayers[layer].attachImage}
+            source={renderedFrameSource}
+            resizeMode={sized ? 'stretch' : 'contain'}
+            fadeDuration={0}
+            onLoad={frameLayers[layer].onLoad}
+            onError={frameLayers[layer].onError}
+            style={sized ? [styles.browserImage, { width, height }] : styles.browserImageFill}
+          />
+        </View>
+      ))}
+    </>
+  )
+})

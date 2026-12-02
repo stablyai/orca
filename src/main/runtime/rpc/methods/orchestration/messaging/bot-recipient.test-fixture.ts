@@ -10,6 +10,12 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import type { BotItemsStore } from '../../../../../bots/bot-items-store'
+import {
+  BOT_ITEMS_OPS,
+  callBotItemsOp,
+  type BotItemsRemote
+} from '../../../../../bots/bot-items-ops'
 import type * as RecipientRouting from './recipient-routing'
 
 export const RANGER_THREAD = '11111111-1111-4111-8111-111111111111'
@@ -199,4 +205,13 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
     publishTab,
     conversationTurn: seam.conversationTurn
   }
+}
+
+/** `items` answered as the DB worker answers it: one async call per op. */
+export function memoryBotItemsRemote(items: BotItemsStore): BotItemsRemote {
+  const remote = Object.fromEntries(
+    BOT_ITEMS_OPS.map((op) => [op, async (...args: unknown[]) => callBotItemsOp(items, op, args)])
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one async wrapper per op of the real store, as the DB worker answers them.
+  return remote as unknown as BotItemsRemote
 }
