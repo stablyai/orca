@@ -80,8 +80,8 @@ export async function sendWebSocketRequest<TResult>(
       params,
       timeoutMs,
       envelope,
-      signal,
       undefined,
+      signal,
       clientCapabilitiesFor(method),
       undefined,
       undefined
@@ -140,9 +140,9 @@ async function readStagedReply<TResult>(
       RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
       params,
       timeoutMs,
+      undefined,
+      undefined,
       signal,
-      undefined,
-      undefined,
       CLI_CLIENT_CAPABILITIES
     )
   )

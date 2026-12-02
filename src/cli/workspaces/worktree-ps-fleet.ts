@@ -33,7 +33,12 @@ async function serverRows(
   if (!known) {
     return null
   }
-  const server = new RuntimeClient(undefined, WORKTREE_PS_PAIRED_READ_TIMEOUT_MS, null, known.id)
+  const server = new RuntimeClient(
+    undefined,
+    signal ? WORKTREE_PS_PAIRED_READ_TIMEOUT_MS : undefined,
+    null,
+    known.id
+  )
   // An unreachable server stays listed as not covered.
   const reply = await server
     .call<RuntimeWorktreePsResult>('worktree.ps', params, signal ? { signal } : undefined)
