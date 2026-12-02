@@ -25,7 +25,7 @@ export type SessionRecordForProvider = {
 
 export type BotProviderSessionResolver = (
   record: SessionRecordForProvider
-) => BotProviderLaunchPlan | null
+) => Promise<BotProviderLaunchPlan | null> | BotProviderLaunchPlan | null
 
 function readStringField(row: unknown, key: string): string | null {
   if (typeof row !== 'object' || row === null || !(key in row)) {
@@ -129,7 +129,7 @@ export function createBotProviderSessionResolver(deps: {
 }): BotProviderSessionResolver {
   const lookup = createBotLookupIndex(() => deps.getBots())
 
-  return (record) => {
+  return async (record) => {
     let bot = lookup.byHome(record.location.workspaceId)
     let inheritedFromBotId: string | undefined
 
@@ -161,7 +161,7 @@ export function createBotProviderSessionResolver(deps: {
 
     const parsedAgent = BotAgentReadSchema.safeParse(record.provider)
     const effectiveAgent = parsedAgent.success ? parsedAgent.data : bot.agent
-    const resolved = resolveBotExecutionContext({
+    const resolved = await resolveBotExecutionContext({
       bot: { ...bot, agent: effectiveAgent },
       runId: `run_${record.sessionId}_${randomUUID().slice(0, 8)}`,
       executionHostId: record.location.executionHostId,

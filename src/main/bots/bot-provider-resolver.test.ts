@@ -12,7 +12,10 @@ import { BotProviderError } from '../../shared/bots/bot-provider-errors'
 import { BotProviderCredentialStore } from './bot-provider-credentials'
 import { BotProviderStore } from './bot-provider-store'
 import { resolveBotExecutionContext } from './bot-provider-resolver'
-import { applyBotProviderLaunchEnv } from './bot-provider-launch-env'
+import {
+  applyBotProviderLaunchEnv,
+  ensureBotProviderIsolatedConfigDir
+} from './bot-provider-launch-env'
 
 function createMockSecretStore(): SecretStore {
   return {
@@ -67,9 +70,9 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     rmSync(tempRoot, { recursive: true, force: true })
   })
 
-  it('keeps legacy and host_default bots on host default auth without provider override (A01)', () => {
+  it('keeps legacy and host_default bots on host default auth without provider override (A01)', async () => {
     const legacyBot = makeBot({ id: 'bot-legacy', execution: undefined })
-    const resolved = resolveBotExecutionContext({
+    const resolved = await resolveBotExecutionContext({
       bot: legacyBot,
       runId: 'run-legacy-1',
       executionHostId: 'local',
@@ -82,15 +85,15 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     expect(resolved.launchPlan).toBeNull()
   })
 
-  it('isolates concurrent multi-Bot A/B providers, strips conflicting host OAuth vars, and leaves process.env untouched (A04, A07)', () => {
-    const provA = providerStore.create({
+  it('isolates concurrent multi-Bot A/B providers, strips conflicting host OAuth vars, and leaves process.env untouched (A04, A07)', async () => {
+    const provA = await providerStore.create({
       displayName: 'Org A API',
       adapter: 'claude',
       protocol: 'anthropic-messages',
       baseUrl: 'https://api.anthropic.com',
       defaultModel: 'claude-sonnet-4-5'
     })
-    const provB = providerStore.create({
+    const provB = await providerStore.create({
       displayName: 'Org B Proxy',
       adapter: 'claude',
       protocol: 'anthropic-messages',
@@ -100,13 +103,13 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
 
     const keyA = 'sk-ant-mock-bot-a-key-11111'
     const keyB = 'sk-ant-mock-bot-b-key-22222'
-    credentialStore.save({
+    await credentialStore.save({
       providerId: provA.id,
       credentialRef: provA.credentialRef,
       executionHostId: 'local',
       apiKey: keyA
     })
-    credentialStore.save({
+    await credentialStore.save({
       providerId: provB.id,
       credentialRef: provB.credentialRef,
       executionHostId: 'local',
@@ -124,7 +127,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
 
     const processEnvBefore = { ...process.env }
 
-    const resolvedA = resolveBotExecutionContext({
+    const resolvedA = await resolveBotExecutionContext({
       bot: botA,
       runId: 'run-a',
       executionHostId: 'local',
@@ -132,7 +135,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
       credentialStore,
       isolatedConfigRoot: isolatedRoot
     })
-    const resolvedB = resolveBotExecutionContext({
+    const resolvedB = await resolveBotExecutionContext({
       bot: botB,
       runId: 'run-b',
       executionHostId: 'local',
@@ -159,6 +162,8 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
       ORCA_CLAUDE_PROFILE_POINTER: '/tmp/orca-pointer'
     }
 
+    await ensureBotProviderIsolatedConfigDir(resolvedA.launchPlan!.isolatedConfigDir)
+    await ensureBotProviderIsolatedConfigDir(resolvedB.launchPlan!.isolatedConfigDir)
     const envA = applyBotProviderLaunchEnv(contaminatedHostEnv, resolvedA.launchPlan!, {
       platform: 'darwin'
     })
@@ -192,19 +197,19 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     expect(providerFileText).not.toContain(keyB)
   })
 
-  it('strips conflicting auth env vars case-insensitively on Windows', () => {
-    const prov = providerStore.create({
+  it('strips conflicting auth env vars case-insensitively on Windows', async () => {
+    const prov = await providerStore.create({
       displayName: 'Win Provider',
       adapter: 'claude',
       protocol: 'anthropic-messages'
     })
-    credentialStore.save({
+    await credentialStore.save({
       providerId: prov.id,
       credentialRef: prov.credentialRef,
       executionHostId: 'local',
       apiKey: 'sk-ant-mock-win-key'
     })
-    const resolved = resolveBotExecutionContext({
+    const resolved = await resolveBotExecutionContext({
       bot: makeBot({ execution: { authMode: 'provider', providerId: prov.id } }),
       runId: 'run-win',
       executionHostId: 'local',
@@ -230,9 +235,9 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     expect(winEnv.ANTHROPIC_API_KEY).toBe('sk-ant-mock-win-key')
   })
 
-  it('fails closed in provider mode when config or credential is missing (never falls back to host subscription) (A08, A09)', () => {
+  it('fails closed in provider mode when config or credential is missing (never falls back to host subscription) (A08, A09)', async () => {
     const missingIdBot = makeBot({ execution: { authMode: 'provider' } })
-    expect(() =>
+    await expect(
       resolveBotExecutionContext({
         bot: missingIdBot,
         runId: 'run-fail-1',
@@ -241,9 +246,9 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
         credentialStore,
         isolatedConfigRoot: isolatedRoot
       })
-    ).toThrowError(BotProviderError)
+    ).rejects.toThrowError(BotProviderError)
 
-    const prov = providerStore.create({
+    const prov = await providerStore.create({
       displayName: 'Unbound Key Provider',
       adapter: 'claude',
       protocol: 'anthropic-messages'
@@ -253,7 +258,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     })
 
     try {
-      resolveBotExecutionContext({
+      await resolveBotExecutionContext({
         bot: missingKeyBot,
         runId: 'run-fail-2',
         executionHostId: 'local',
@@ -270,14 +275,14 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     }
 
     // Remote host missing credential mapping fails with remote_credential_missing even if local has a key (A08)
-    credentialStore.save({
+    await credentialStore.save({
       providerId: prov.id,
       credentialRef: prov.credentialRef,
       executionHostId: 'local',
       apiKey: 'sk-ant-mock-local-only'
     })
     try {
-      resolveBotExecutionContext({
+      await resolveBotExecutionContext({
         bot: missingKeyBot,
         runId: 'run-remote-fail',
         executionHostId: 'ssh:gpu-host-1',
@@ -296,7 +301,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
 
     // Offline host fails explicitly with host_offline (A08)
     try {
-      resolveBotExecutionContext({
+      await resolveBotExecutionContext({
         bot: missingKeyBot,
         runId: 'run-offline-fail',
         executionHostId: 'ssh:gpu-host-1',
@@ -314,18 +319,18 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     }
   })
 
-  it('refuses deleting a provider still referenced by bots and invalidates verification on baseUrl change (A06, A11)', () => {
-    const prov = providerStore.create({
+  it('refuses deleting a provider still referenced by bots and invalidates verification on baseUrl change (A06, A11)', async () => {
+    const prov = await providerStore.create({
       displayName: 'Shared Provider',
       adapter: 'claude',
       protocol: 'anthropic-messages',
       baseUrl: 'https://api.anthropic.com'
     })
-    const verified = providerStore.markVerified(prov.id, 'https://api.anthropic.com')
+    const verified = await providerStore.markVerified(prov.id, 'https://api.anthropic.com')
     expect(verified.verifiedBaseUrl).toBe('https://api.anthropic.com')
 
     // Changing baseUrl bumps configVersion and invalidates verifiedBaseUrl
-    const updated = providerStore.update(prov.id, { baseUrl: 'https://proxy.example.com' })
+    const updated = await providerStore.update(prov.id, { baseUrl: 'https://proxy.example.com' })
     expect(updated.configVersion).toBe(verified.configVersion + 1)
     expect(updated.verifiedBaseUrl).toBeUndefined()
 
@@ -336,7 +341,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
 
     // Deleting while referenced throws provider_in_use with bot IDs
     try {
-      providerStore.delete(prov.id, { bots: [botUsingIt] })
+      await providerStore.delete(prov.id, { bots: [botUsingIt] })
       expect.unreachable('should have thrown provider_in_use')
     } catch (error) {
       expect(error).toBeInstanceOf(BotProviderError)
@@ -347,7 +352,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     }
 
     // Once no bot references it, delete succeeds
-    providerStore.delete(prov.id, { bots: [] })
-    expect(providerStore.get(prov.id)).toBeNull()
+    await providerStore.delete(prov.id, { bots: [] })
+    expect(await providerStore.get(prov.id)).toBeNull()
   })
 })

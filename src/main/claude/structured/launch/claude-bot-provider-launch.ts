@@ -2,6 +2,7 @@ import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifec
 import { withoutClaudeChatEntrypoint } from '../../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import {
   applyBotProviderLaunchEnv,
+  ensureBotProviderIsolatedConfigDir,
   type BotProviderLaunchPlan
 } from '../../../bots/bot-provider-launch-env'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
@@ -47,6 +48,9 @@ export async function prepareClaudeAccountWithProvider(
         configDir: providerPlan.isolatedConfigDir
       }
     : await prepareClaudeLaunchAccount(router, baseEnv, recordHome)
+  if (providerPlan) {
+    await ensureBotProviderIsolatedConfigDir(providerPlan.isolatedConfigDir)
+  }
   const effectiveBaseEnv = providerPlan ? applyBotProviderLaunchEnv(baseEnv, providerPlan) : baseEnv
   const effectiveRecordHome = providerPlan ? providerPlan.isolatedConfigDir : recordHome
   const launchHome = accountRecipe.home

@@ -59,7 +59,7 @@ export async function testBotProviderConnection(
   input: TestBotProviderConnectionInput
 ): Promise<BotProviderConnectionTestResult> {
   const executionHostId = input.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-  const provider = input.providers.get(input.providerId)
+  const provider = await input.providers.get(input.providerId)
   if (!provider) {
     return {
       ok: false,
@@ -84,7 +84,7 @@ export async function testBotProviderConnection(
     }
   }
 
-  const apiKey = input.credentials.read({
+  const apiKey = await input.credentials.read({
     providerId: provider.id,
     credentialRef: provider.credentialRef,
     executionHostId
@@ -193,7 +193,7 @@ export async function testBotProviderConnection(
       }
     }
 
-    input.providers.markVerified(provider.id, urlCheck.normalizedUrl)
+    await input.providers.markVerified(provider.id, urlCheck.normalizedUrl)
     return {
       ok: true,
       providerId: provider.id,

@@ -69,7 +69,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     rmSync(tempRoot, { recursive: true, force: true })
   })
 
-  it('returns null for ordinary Claude sessions and host_default bots (A01)', () => {
+  it('returns null for ordinary Claude sessions and host_default bots (A01)', async () => {
     const defaultBot = makeBot({ id: 'bot-default', folderWorkspaceId: 'fw-default' })
     const resolver = createBotProviderSessionResolver({
       getBots: () => [defaultBot],
@@ -80,7 +80,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
 
     // Ordinary workspace session (not a bot, not a bot worker)
     expect(
-      resolver({
+      await resolver({
         sessionId: 'sess-normal-1',
         provider: 'claude',
         location: { executionHostId: 'local', workspaceId: 'repo-1::/tmp/worktree-1' }
@@ -89,7 +89,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
 
     // Legacy/host_default bot session
     expect(
-      resolver({
+      await resolver({
         sessionId: 'sess-bot-default',
         provider: 'claude',
         location: { executionHostId: 'local', workspaceId: folderWorkspaceKey('fw-default') }
@@ -97,8 +97,8 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     ).toBeNull()
   })
 
-  it('inherits Bot provider binding across Bot Home, automation/retry/resume, and nested/follow-up Workers (A05)', () => {
-    const prov = providers.create({
+  it('inherits Bot provider binding across Bot Home, automation/retry/resume, and nested/follow-up Workers (A05)', async () => {
+    const prov = await providers.create({
       displayName: 'Team Claude API',
       adapter: 'claude',
       protocol: 'anthropic-messages',
@@ -106,7 +106,11 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
       defaultModel: 'claude-sonnet-4-5'
     })
     const secret = 'sk-ant-mock-worker-inherit-key'
-    credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: secret })
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: secret
+    })
 
     const bot = makeBot({
       id: 'bot-alpha',
@@ -137,7 +141,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     })
 
     // 1. Direct Bot Home / Automation / Retry / Resume session
-    const directPlan = resolver({
+    const directPlan = await resolver({
       sessionId: 'bot-automation-sess-1',
       provider: 'claude',
       location: { executionHostId: 'local', workspaceId: folderWorkspaceKey('fw-alpha') }
@@ -149,7 +153,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     expect(directPlan!.envToInject.ANTHROPIC_API_KEY).toBe(secret)
 
     // 2. Worker session in a separate git worktree inherits initiating Bot's provider
-    const workerPlan = resolver({
+    const workerPlan = await resolver({
       sessionId: 'worker-sess-1',
       provider: 'claude',
       location: { executionHostId: 'local', workspaceId: 'repo::/tmp/worker-wt-1' }
@@ -161,7 +165,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     expect(workerPlan!.envToInject.ANTHROPIC_API_KEY).toBe(secret)
 
     // 3. Follow-up / retried worker session continues to inherit the same Bot provider
-    const followUpPlan = resolver({
+    const followUpPlan = await resolver({
       sessionId: 'worker-followup-sess-2',
       provider: 'claude',
       location: { executionHostId: 'local', workspaceId: 'repo::/tmp/worker-wt-2' }
@@ -190,15 +194,19 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     expect(optsDefault.model).toBe('claude-sonnet-4-5')
   })
 
-  it('excludes secrets and credential refs from Bot share export and flags providerBindingRequired (A09)', () => {
-    const prov = providers.create({
+  it('excludes secrets and credential refs from Bot share export and flags providerBindingRequired (A09)', async () => {
+    const prov = await providers.create({
       displayName: 'Private Org API',
       adapter: 'claude',
       protocol: 'anthropic-messages',
       baseUrl: 'https://api.anthropic.com'
     })
     const secret = 'sk-ant-mock-never-export-this'
-    credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: secret })
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: secret
+    })
 
     const bot = makeBot({
       execution: { authMode: 'provider', providerId: prov.id, modelOverride: 'claude-sonnet-4-5' }

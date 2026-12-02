@@ -34,6 +34,63 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+async function fetchProvidersWithLoading(
+  bot: Bot,
+  setLoading: (loading: boolean) => void,
+  setProviders: (providers: ProviderConfigPublicView[]) => void
+): Promise<void> {
+  setLoading(true)
+  try {
+    setProviders(await listBotProviders(bot))
+  } catch (error) {
+    toast.error(errorText(error))
+  } finally {
+    setLoading(false)
+  }
+}
+
+async function runWithBusy(
+  setBusy: (busy: boolean) => void,
+  work: () => Promise<void>
+): Promise<boolean> {
+  setBusy(true)
+  try {
+    await work()
+    return true
+  } catch (error) {
+    toast.error(errorText(error))
+    return false
+  } finally {
+    setBusy(false)
+  }
+}
+
+async function runProviderConnectionTest(input: {
+  bot: Bot
+  providerId: string
+  modelOverride?: string
+  setTesting: (testing: boolean) => void
+  setTestResult: (result: BotProviderConnectionTestOutcome | null) => void
+  reloadProviders: () => Promise<void>
+}): Promise<void> {
+  input.setTesting(true)
+  input.setTestResult(null)
+  try {
+    const outcome = await testBotProvider(input.bot, {
+      providerId: input.providerId,
+      modelOverride: input.modelOverride
+    })
+    input.setTestResult(outcome)
+    if (outcome.ok) {
+      await input.reloadProviders()
+    }
+  } catch (error) {
+    toast.error(errorText(error))
+  } finally {
+    input.setTesting(false)
+  }
+}
+
 export function BotProviderSettingsSection({
   bot,
   update
@@ -55,16 +112,10 @@ export function BotProviderSettingsSection({
 
   const selectedProvider = providers.find((item) => item.id === execution.providerId) ?? null
 
-  const reloadProviders = useCallback(async () => {
-    setLoading(true)
-    try {
-      setProviders(await listBotProviders(bot))
-    } catch (error) {
-      toast.error(errorText(error))
-    } finally {
-      setLoading(false)
-    }
-  }, [bot])
+  const reloadProviders = useCallback(
+    () => fetchProvidersWithLoading(bot, setLoading, setProviders),
+    [bot]
+  )
 
   useEffect(() => {
     if (supportsClaudeProvider) {
@@ -90,30 +141,17 @@ export function BotProviderSettingsSection({
     )
   }
 
-  const runBusy = async (work: () => Promise<void>): Promise<void> => {
-    setBusy(true)
-    try {
-      await work()
-    } catch (error) {
-      toast.error(errorText(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const handleCreate = async (draft: NewBotProviderDraft): Promise<boolean> => {
     if (!draft.displayName) {
       toast.error(t('settings.bots.provider.nameRequired', 'Enter a provider name.'))
       return false
     }
-    let createdOk = false
-    await runBusy(async () => {
+    return runWithBusy(setBusy, async () => {
       const created = await createBotProvider(bot, {
         ...draft,
         adapter: 'claude',
         protocol: 'anthropic-messages'
       })
-      createdOk = true
       setCreating(false)
       await reloadProviders()
       await update({
@@ -125,43 +163,31 @@ export function BotProviderSettingsSection({
       })
       toast.success(t('settings.bots.provider.created', 'Provider saved'))
     })
-    return createdOk
   }
 
   const handleReplaceKey = async (apiKey: string): Promise<boolean> => {
     if (!selectedProvider) {
       return false
     }
-    let ok = false
-    await runBusy(async () => {
+    return runWithBusy(setBusy, async () => {
       await setBotProviderCredential(bot, selectedProvider.id, apiKey)
-      ok = true
       await reloadProviders()
       toast.success(t('settings.bots.provider.keySaved', 'API key stored in system keychain'))
     })
-    return ok
   }
 
   const handleTest = async (modelDraft: string): Promise<void> => {
     if (!selectedProvider) {
       return
     }
-    setTesting(true)
-    setTestResult(null)
-    try {
-      const outcome = await testBotProvider(bot, {
-        providerId: selectedProvider.id,
-        modelOverride: modelDraft.trim() || undefined
-      })
-      setTestResult(outcome)
-      if (outcome.ok) {
-        await reloadProviders()
-      }
-    } catch (error) {
-      toast.error(errorText(error))
-    } finally {
-      setTesting(false)
-    }
+    await runProviderConnectionTest({
+      bot,
+      providerId: selectedProvider.id,
+      modelOverride: modelDraft.trim() || undefined,
+      setTesting,
+      setTestResult,
+      reloadProviders
+    })
   }
 
   return (
@@ -179,7 +205,7 @@ export function BotProviderSettingsSection({
           aria-checked={!isProviderMode}
           disabled={busy}
           onClick={() =>
-            void runBusy(async () => {
+            void runWithBusy(setBusy, async () => {
               await update({ execution: null })
               setTestResult(null)
             })
@@ -202,7 +228,7 @@ export function BotProviderSettingsSection({
           aria-checked={isProviderMode}
           disabled={busy}
           onClick={() =>
-            void runBusy(async () => {
+            void runWithBusy(setBusy, async () => {
               const first = providers.find((item) =>
                 isBotAgentCompatibleWithProvider(bot.agent, item.adapter)
               )
@@ -286,7 +312,7 @@ export function BotProviderSettingsSection({
                     size="sm"
                     disabled={busy}
                     onClick={() =>
-                      void runBusy(async () => {
+                      void runWithBusy(setBusy, async () => {
                         await update({
                           execution: {
                             authMode: 'provider',
@@ -334,22 +360,22 @@ export function BotProviderSettingsSection({
                 testing={testing}
                 testResult={activeTestResult}
                 onReplaceKey={handleReplaceKey}
-                onDeleteKey={() =>
-                  runBusy(async () => {
+                onDeleteKey={async () => {
+                  await runWithBusy(setBusy, async () => {
                     await deleteBotProviderCredential(bot, selectedProvider.id)
                     await reloadProviders()
                     toast.success(t('settings.bots.provider.keyRemoved', 'API key removed'))
                   })
-                }
-                onDeleteProvider={() =>
-                  runBusy(async () => {
+                }}
+                onDeleteProvider={async () => {
+                  await runWithBusy(setBusy, async () => {
                     await deleteBotProvider(bot, selectedProvider.id)
                     await reloadProviders()
                     toast.success(t('settings.bots.provider.deleted', 'Provider deleted'))
                   })
-                }
-                onUpdateBaseUrl={(baseUrl) =>
-                  runBusy(async () => {
+                }}
+                onUpdateBaseUrl={async (baseUrl) => {
+                  await runWithBusy(setBusy, async () => {
                     await updateBotProvider(bot, {
                       providerId: selectedProvider.id,
                       baseUrl: baseUrl.trim() || null
@@ -362,9 +388,9 @@ export function BotProviderSettingsSection({
                       )
                     )
                   })
-                }
-                onSaveModelOverride={(model) =>
-                  runBusy(async () => {
+                }}
+                onSaveModelOverride={async (model) => {
+                  await runWithBusy(setBusy, async () => {
                     const trimmed = model.trim()
                     await update({
                       execution: {
@@ -375,7 +401,7 @@ export function BotProviderSettingsSection({
                     })
                     toast.success(t('settings.bots.provider.modelSaved', 'Model override saved'))
                   })
-                }
+                }}
                 onTestConnection={handleTest}
               />
             ) : null}

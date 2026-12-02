@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import * as z from 'zod'
 import type { Bot } from '../../shared/bot-types'
@@ -15,9 +15,10 @@ import {
   type ProviderConfig,
   type ProviderConfigPublicView
 } from '../../shared/bots/bot-provider-types'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import {
   BotProviderCredentialStore,
   defaultBotProviderStorageRoot
@@ -59,6 +60,8 @@ function validateOptionalBaseUrl(baseUrl: string | undefined): string | undefine
   return checked.normalizedUrl
 }
 
+const pendingStoreWritesByPath = new Map<string, Promise<void>>()
+
 export class BotProviderStore {
   constructor(
     private readonly storageRoot: string = defaultBotProviderStorageRoot(),
@@ -71,10 +74,10 @@ export class BotProviderStore {
     return botProvidersFilePath(this.storageRoot)
   }
 
-  list(): ProviderConfig[] {
+  async list(): Promise<ProviderConfig[]> {
     let raw: string
     try {
-      raw = readFileSync(this.filePath(), 'utf8')
+      raw = await readFile(this.filePath(), 'utf8')
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return []
@@ -89,21 +92,24 @@ export class BotProviderStore {
     }
   }
 
-  listPublic(executionHostId: string = LOCAL_EXECUTION_HOST_ID): ProviderConfigPublicView[] {
-    return this.list().map((provider) => this.toPublicView(provider, executionHostId))
+  async listPublic(
+    executionHostId: string = LOCAL_EXECUTION_HOST_ID
+  ): Promise<ProviderConfigPublicView[]> {
+    const providers = await this.list()
+    return Promise.all(providers.map((provider) => this.toPublicView(provider, executionHostId)))
   }
 
-  toPublicView(
+  async toPublicView(
     provider: ProviderConfig,
     executionHostId: string = LOCAL_EXECUTION_HOST_ID
-  ): ProviderConfigPublicView {
+  ): Promise<ProviderConfigPublicView> {
     const lookup = {
       providerId: provider.id,
       credentialRef: provider.credentialRef,
       executionHostId
     }
-    const hasCredential = this.credentials.has(lookup)
-    const credentialProtection = this.credentials.describeProtection(lookup)
+    const credentialProtection = await this.credentials.describeProtection(lookup)
+    const hasCredential = credentialProtection !== 'missing'
     const effectiveBaseUrl = providerEffectiveBaseUrl(provider)
     return {
       ...provider,
@@ -113,19 +119,23 @@ export class BotProviderStore {
     }
   }
 
-  get(providerId: string): ProviderConfig | null {
-    return this.list().find((entry) => entry.id === providerId) ?? null
+  async get(providerId: string): Promise<ProviderConfig | null> {
+    const providers = await this.list()
+    return providers.find((entry) => entry.id === providerId) ?? null
   }
 
-  private persist(providers: readonly ProviderConfig[]): void {
+  private async persist(providers: readonly ProviderConfig[]): Promise<void> {
     const path = this.filePath()
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-    writeFileAtomically(path, `${JSON.stringify({ version: 1, providers }, null, 2)}\n`, {
-      mode: 0o600
-    })
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+    await writeFileDurable(
+      durableWriteTempPath(path),
+      path,
+      `${JSON.stringify({ version: 1, providers }, null, 2)}\n`,
+      0o600
+    )
   }
 
-  create(input: CreateBotProviderInput): ProviderConfig {
+  async create(input: CreateBotProviderInput): Promise<ProviderConfig> {
     if (!isAdapterProtocolCompatible(input.adapter, input.protocol)) {
       throw new BotProviderError(
         'incompatible_provider_adapter',
@@ -146,98 +156,121 @@ export class BotProviderStore {
       createdAt: now,
       updatedAt: now
     })
-    const providers = [...this.list(), created]
-    this.persist(providers)
+    await runKeyedSerializedOperation(pendingStoreWritesByPath, this.filePath(), async () => {
+      const providers = [...(await this.list()), created]
+      await this.persist(providers)
+    })
     return created
   }
 
-  update(providerId: string, patch: UpdateBotProviderInput): ProviderConfig {
-    const providers = this.list()
-    const index = providers.findIndex((entry) => entry.id === providerId)
-    if (index === -1) {
-      throw new BotProviderError('missing_provider_config', `Provider "${providerId}" not found.`, {
-        providerId
-      })
-    }
-    const existing = providers[index]!
-    const nextBaseUrl =
-      patch.baseUrl === undefined
-        ? existing.baseUrl
-        : patch.baseUrl === null || patch.baseUrl.trim() === ''
-          ? undefined
-          : validateOptionalBaseUrl(patch.baseUrl)
-    const baseUrlChanged = nextBaseUrl !== existing.baseUrl
-    const nextDefaultModel =
-      patch.defaultModel === undefined
-        ? existing.defaultModel
-        : patch.defaultModel === null || patch.defaultModel.trim() === ''
-          ? undefined
-          : patch.defaultModel.trim()
+  async update(providerId: string, patch: UpdateBotProviderInput): Promise<ProviderConfig> {
+    return runKeyedSerializedOperation(pendingStoreWritesByPath, this.filePath(), async () => {
+      const providers = await this.list()
+      const index = providers.findIndex((entry) => entry.id === providerId)
+      if (index === -1) {
+        throw new BotProviderError(
+          'missing_provider_config',
+          `Provider "${providerId}" not found.`,
+          {
+            providerId
+          }
+        )
+      }
+      const existing = providers[index]!
+      const nextBaseUrl =
+        patch.baseUrl === undefined
+          ? existing.baseUrl
+          : patch.baseUrl === null || patch.baseUrl.trim() === ''
+            ? undefined
+            : validateOptionalBaseUrl(patch.baseUrl)
+      const baseUrlChanged = nextBaseUrl !== existing.baseUrl
+      const nextDefaultModel =
+        patch.defaultModel === undefined
+          ? existing.defaultModel
+          : patch.defaultModel === null || patch.defaultModel.trim() === ''
+            ? undefined
+            : patch.defaultModel.trim()
 
-    const updated = ProviderConfigSchema.parse({
-      ...existing,
-      displayName:
-        patch.displayName !== undefined ? patch.displayName.trim() : existing.displayName,
-      ...(nextBaseUrl ? { baseUrl: nextBaseUrl } : { baseUrl: undefined }),
-      ...(nextDefaultModel ? { defaultModel: nextDefaultModel } : { defaultModel: undefined }),
-      // Changing the endpoint invalidates previous verification until re-tested.
-      verifiedBaseUrl: baseUrlChanged ? undefined : existing.verifiedBaseUrl,
-      configVersion: existing.configVersion + 1,
-      updatedAt: Date.now()
+      const updated = ProviderConfigSchema.parse({
+        ...existing,
+        displayName:
+          patch.displayName !== undefined ? patch.displayName.trim() : existing.displayName,
+        ...(nextBaseUrl ? { baseUrl: nextBaseUrl } : { baseUrl: undefined }),
+        ...(nextDefaultModel ? { defaultModel: nextDefaultModel } : { defaultModel: undefined }),
+        // Changing the endpoint invalidates previous verification until re-tested.
+        verifiedBaseUrl: baseUrlChanged ? undefined : existing.verifiedBaseUrl,
+        configVersion: existing.configVersion + 1,
+        updatedAt: Date.now()
+      })
+      const next = [...providers]
+      next[index] = updated
+      await this.persist(next)
+      return updated
     })
-    const next = [...providers]
-    next[index] = updated
-    this.persist(next)
-    return updated
   }
 
-  markVerified(providerId: string, verifiedBaseUrl: string): ProviderConfig {
-    const providers = this.list()
-    const index = providers.findIndex((entry) => entry.id === providerId)
-    if (index === -1) {
-      throw new BotProviderError('missing_provider_config', `Provider "${providerId}" not found.`, {
-        providerId
+  async markVerified(providerId: string, verifiedBaseUrl: string): Promise<ProviderConfig> {
+    return runKeyedSerializedOperation(pendingStoreWritesByPath, this.filePath(), async () => {
+      const providers = await this.list()
+      const index = providers.findIndex((entry) => entry.id === providerId)
+      if (index === -1) {
+        throw new BotProviderError(
+          'missing_provider_config',
+          `Provider "${providerId}" not found.`,
+          {
+            providerId
+          }
+        )
+      }
+      const existing = providers[index]!
+      const updated = ProviderConfigSchema.parse({
+        ...existing,
+        verifiedBaseUrl,
+        updatedAt: Date.now()
       })
-    }
-    const existing = providers[index]!
-    const updated = ProviderConfigSchema.parse({
-      ...existing,
-      verifiedBaseUrl,
-      updatedAt: Date.now()
+      const next = [...providers]
+      next[index] = updated
+      await this.persist(next)
+      return updated
     })
-    const next = [...providers]
-    next[index] = updated
-    this.persist(next)
-    return updated
   }
 
-  delete(
+  async delete(
     providerId: string,
     options: { bots?: readonly Pick<Bot, 'id' | 'execution'>[]; executionHostId?: string } = {}
-  ): void {
-    const providers = this.list()
-    const target = providers.find((entry) => entry.id === providerId)
-    if (!target) {
-      return
-    }
-    const referencingBotIds = (options.bots ?? [])
-      .filter((bot) => {
-        const exec = normalizeBotExecutionConfig(bot.execution)
-        return exec.authMode === 'provider' && exec.providerId === providerId
+  ): Promise<void> {
+    const deletedTarget = await runKeyedSerializedOperation(
+      pendingStoreWritesByPath,
+      this.filePath(),
+      async () => {
+        const providers = await this.list()
+        const target = providers.find((entry) => entry.id === providerId)
+        if (!target) {
+          return null
+        }
+        const referencingBotIds = (options.bots ?? [])
+          .filter((bot) => {
+            const exec = normalizeBotExecutionConfig(bot.execution)
+            return exec.authMode === 'provider' && exec.providerId === providerId
+          })
+          .map((bot) => bot.id)
+        if (referencingBotIds.length > 0) {
+          throw new BotProviderError(
+            'provider_in_use',
+            `Cannot delete provider "${target.displayName}" while referenced by ${referencingBotIds.length} bot(s). Unbind those bots first.`,
+            { providerId, referencedByBotIds: referencingBotIds }
+          )
+        }
+        await this.persist(providers.filter((entry) => entry.id !== providerId))
+        return target
+      }
+    )
+    if (deletedTarget) {
+      await this.credentials.delete({
+        credentialRef: deletedTarget.credentialRef,
+        executionHostId: options.executionHostId
       })
-      .map((bot) => bot.id)
-    if (referencingBotIds.length > 0) {
-      throw new BotProviderError(
-        'provider_in_use',
-        `Cannot delete provider "${target.displayName}" while referenced by ${referencingBotIds.length} bot(s). Unbind those bots first.`,
-        { providerId, referencedByBotIds: referencingBotIds }
-      )
     }
-    this.persist(providers.filter((entry) => entry.id !== providerId))
-    this.credentials.delete({
-      credentialRef: target.credentialRef,
-      executionHostId: options.executionHostId
-    })
   }
 }
 

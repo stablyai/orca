@@ -97,14 +97,14 @@ describe('testBotProviderConnection with mock provider server (A04, A06, A09, A1
     })
 
     try {
-      const provA = providers.create({
+      const provA = await providers.create({
         displayName: 'Mock Provider A',
         adapter: 'claude',
         protocol: 'anthropic-messages',
         baseUrl: serverA.url,
         defaultModel: 'claude-sonnet-4-5'
       })
-      const provB = providers.create({
+      const provB = await providers.create({
         displayName: 'Mock Provider B',
         adapter: 'claude',
         protocol: 'anthropic-messages',
@@ -113,8 +113,16 @@ describe('testBotProviderConnection with mock provider server (A04, A06, A09, A1
       })
       const keyA = 'sk-ant-mock-conn-key-aaaa1111'
       const keyB = 'sk-ant-mock-conn-key-bbbb2222'
-      credentials.save({ providerId: provA.id, credentialRef: provA.credentialRef, apiKey: keyA })
-      credentials.save({ providerId: provB.id, credentialRef: provB.credentialRef, apiKey: keyB })
+      await credentials.save({
+        providerId: provA.id,
+        credentialRef: provA.credentialRef,
+        apiKey: keyA
+      })
+      await credentials.save({
+        providerId: provB.id,
+        credentialRef: provB.credentialRef,
+        apiKey: keyB
+      })
 
       const [resA, resB] = await Promise.all([
         testBotProviderConnection({ providerId: provA.id, providers, credentials }),
@@ -133,7 +141,8 @@ describe('testBotProviderConnection with mock provider server (A04, A06, A09, A1
       }
       expect(seenA).toEqual([{ key: keyA, model: 'claude-sonnet-4-5' }])
       expect(seenB).toEqual([{ key: keyB, model: 'claude-haiku-4-5' }])
-      expect(providers.get(provA.id)?.verifiedBaseUrl).toBe(serverA.url)
+      expect((await providers.get(provA.id))?.verifiedBaseUrl).toBe(serverA.url)
+      expect((await providers.get(provB.id))?.verifiedBaseUrl).toBe(serverB.url)
     } finally {
       await Promise.all([serverA.close(), serverB.close()])
     }
@@ -152,14 +161,18 @@ describe('testBotProviderConnection with mock provider server (A04, A06, A09, A1
     })
 
     try {
-      const prov = providers.create({
+      const prov = await providers.create({
         displayName: 'Redirecting Proxy',
         adapter: 'claude',
         protocol: 'anthropic-messages',
         baseUrl: redirectServer.url
       })
       const secret = 'sk-ant-mock-redirect-secret-999'
-      credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: secret })
+      await credentials.save({
+        providerId: prov.id,
+        credentialRef: prov.credentialRef,
+        apiKey: secret
+      })
 
       const result = await testBotProviderConnection({
         providerId: prov.id,
@@ -219,14 +232,18 @@ describe('testBotProviderConnection with mock provider server (A04, A06, A09, A1
         res.end(JSON.stringify(scenario.body))
       })
       try {
-        const prov = providers.create({
+        const prov = await providers.create({
           displayName: `Scenario ${scenario.expectedCode}`,
           adapter: 'claude',
           protocol: 'anthropic-messages',
           baseUrl: server.url
         })
         const secret = 'sk-ant-mock-leak-401'
-        credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: secret })
+        await credentials.save({
+          providerId: prov.id,
+          credentialRef: prov.credentialRef,
+          apiKey: secret
+        })
         const result = await testBotProviderConnection({
           providerId: prov.id,
           providers,

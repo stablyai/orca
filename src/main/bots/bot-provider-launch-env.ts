@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
 import { withoutClaudeChatEntrypoint } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -40,11 +40,16 @@ function isAuthLikeCustomHeaders(value: string | undefined): boolean {
   return /authorization|x-api-key|api-key|bearer/i.test(value)
 }
 
+/** Ensures the per-bot isolated Claude config directory exists off the event loop. */
+export async function ensureBotProviderIsolatedConfigDir(isolatedConfigDir: string): Promise<void> {
+  await mkdir(isolatedConfigDir, { recursive: true, mode: 0o700 })
+}
+
 /** Purely computes a child process environment for a provider-backed Bot without mutating process.env or baseEnv. */
 export function applyBotProviderLaunchEnv(
   baseEnv: Readonly<Record<string, string | undefined>>,
   plan: BotProviderLaunchPlan,
-  options: { platform?: NodeJS.Platform; ensureIsolatedDir?: boolean } = {}
+  options: { platform?: NodeJS.Platform } = {}
 ): Record<string, string> {
   const platform = options.platform ?? process.platform
   const next: Record<string, string> = {}
@@ -69,10 +74,6 @@ export function applyBotProviderLaunchEnv(
       continue
     }
     next[key] = value
-  }
-
-  if (options.ensureIsolatedDir !== false) {
-    mkdirSync(plan.isolatedConfigDir, { recursive: true, mode: 0o700 })
   }
 
   for (const [key, value] of Object.entries(plan.envToInject)) {

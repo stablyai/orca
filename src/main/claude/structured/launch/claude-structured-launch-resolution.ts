@@ -93,7 +93,7 @@ export function claudeStructuredLaunchPart(
   return async (basis, identity) => {
     const { record } = basis
     // Resolve independent Bot provider first: incomplete provider config fails closed before host auth runs.
-    const providerPlan = deps.resolveBotProviderLaunch?.(record) ?? null
+    const providerPlan = (await deps.resolveBotProviderLaunch?.(record)) ?? null
     const accountHome =
       keptClaudeAgentAccountHome(record) ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = providerPlan ? undefined : getClaudeProfileRouter()

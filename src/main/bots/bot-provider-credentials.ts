@@ -1,13 +1,14 @@
-import { readFileSync, rmSync } from 'node:fs'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import * as z from 'zod'
 import { BotProviderError } from '../../shared/bots/bot-provider-errors'
 import type { CredentialProtectionState } from '../../shared/bots/bot-provider-types'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
-import { writeSecureFile } from '../../shared/secure-storage/secure-file'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 
 const SEALED_ENVELOPE_PATTERN = /^sealed:[A-Za-z0-9+/=]+$/
 
@@ -49,6 +50,8 @@ export type CredentialLookup = {
   executionHostId?: string
 }
 
+const pendingCredentialWritesByPath = new Map<string, Promise<void>>()
+
 export class BotProviderCredentialStore {
   constructor(private readonly storageRoot: string = defaultBotProviderStorageRoot()) {}
 
@@ -56,10 +59,10 @@ export class BotProviderCredentialStore {
     return botProviderCredentialsFilePath(this.storageRoot)
   }
 
-  private readEnvelopes(): Record<string, string> {
+  private async readEnvelopes(): Promise<Record<string, string>> {
     let raw: string
     try {
-      raw = readFileSync(this.filePath(), 'utf8')
+      raw = await readFile(this.filePath(), 'utf8')
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return {}
@@ -83,19 +86,23 @@ export class BotProviderCredentialStore {
     }
   }
 
-  private writeEnvelopes(envelopes: Record<string, string>): void {
+  private async writeEnvelopes(envelopes: Record<string, string>): Promise<void> {
     const path = this.filePath()
     if (Object.keys(envelopes).length === 0) {
-      rmSync(path, { force: true })
+      await rm(path, { force: true })
       return
     }
-    writeSecureFile(path, `${JSON.stringify({ version: 1, envelopes }, null, 2)}\n`, {
-      durable: true
-    })
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+    await writeFileDurable(
+      durableWriteTempPath(path),
+      path,
+      `${JSON.stringify({ version: 1, envelopes }, null, 2)}\n`,
+      0o600
+    )
   }
 
-  describeProtection(lookup: CredentialLookup): CredentialProtectionState {
-    if (!this.has(lookup)) {
+  async describeProtection(lookup: CredentialLookup): Promise<CredentialProtectionState> {
+    if (!(await this.has(lookup))) {
       return 'missing'
     }
     if (!hasSecretStore()) {
@@ -109,7 +116,7 @@ export class BotProviderCredentialStore {
   }
 
   /** Seals an API key using the host's OS keyring/safeStorage; refuses plaintext fallback. */
-  save(input: CredentialLookup & { apiKey: string }): void {
+  async save(input: CredentialLookup & { apiKey: string }): Promise<void> {
     const apiKey = input.apiKey.trim()
     if (!apiKey) {
       throw new BotProviderError('missing_credential', 'API key cannot be empty.', {
@@ -131,19 +138,21 @@ export class BotProviderCredentialStore {
       apiKey
     })
     const sealed = `sealed:${getSecretStore().encryptString(payload).toString('base64')}`
-    const envelopes = this.readEnvelopes()
-    envelopes[slotKey(executionHostId, input.credentialRef)] = sealed
-    this.writeEnvelopes(envelopes)
+    await runKeyedSerializedOperation(pendingCredentialWritesByPath, this.filePath(), async () => {
+      const envelopes = await this.readEnvelopes()
+      envelopes[slotKey(executionHostId, input.credentialRef)] = sealed
+      await this.writeEnvelopes(envelopes)
+    })
   }
 
-  has(lookup: CredentialLookup): boolean {
-    return this.read(lookup) !== null
+  async has(lookup: CredentialLookup): Promise<boolean> {
+    return (await this.read(lookup)) !== null
   }
 
   /** Reads and verifies envelope binding against providerId, credentialRef, and executionHostId. */
-  read(lookup: CredentialLookup): string | null {
+  async read(lookup: CredentialLookup): Promise<string | null> {
     const executionHostId = lookup.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-    const envelopes = this.readEnvelopes()
+    const envelopes = await this.readEnvelopes()
     const envelope = envelopes[slotKey(executionHostId, lookup.credentialRef)]
     if (!envelope || !SEALED_ENVELOPE_PATTERN.test(envelope)) {
       return null
@@ -172,14 +181,16 @@ export class BotProviderCredentialStore {
     }
   }
 
-  delete(input: { credentialRef: string; executionHostId?: string }): void {
+  async delete(input: { credentialRef: string; executionHostId?: string }): Promise<void> {
     const executionHostId = input.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-    const envelopes = this.readEnvelopes()
-    const key = slotKey(executionHostId, input.credentialRef)
-    if (!Object.hasOwn(envelopes, key)) {
-      return
-    }
-    delete envelopes[key]
-    this.writeEnvelopes(envelopes)
+    await runKeyedSerializedOperation(pendingCredentialWritesByPath, this.filePath(), async () => {
+      const envelopes = await this.readEnvelopes()
+      const key = slotKey(executionHostId, input.credentialRef)
+      if (!Object.hasOwn(envelopes, key)) {
+        return
+      }
+      delete envelopes[key]
+      await this.writeEnvelopes(envelopes)
+    })
   }
 }

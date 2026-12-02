@@ -44,12 +44,12 @@ describe('BotProviderCredentialStore (A09)', () => {
     rmSync(tempRoot, { recursive: true, force: true })
   })
 
-  it('seals credentials via SecretStore, never writes plaintext to disk, and supports add/replace/delete (A09)', () => {
+  it('seals credentials via SecretStore, never writes plaintext to disk, and supports add/replace/delete (A09)', async () => {
     const store = new BotProviderCredentialStore(tempRoot)
     const fakeKey1 = 'sk-ant-mock-0001-first-secret-value'
     const fakeKey2 = 'sk-ant-mock-0002-replaced-secret-value'
 
-    store.save({
+    await store.save({
       providerId: 'prov-a',
       credentialRef: 'cred-ref-a',
       executionHostId: 'local',
@@ -57,10 +57,18 @@ describe('BotProviderCredentialStore (A09)', () => {
     })
 
     expect(
-      store.has({ providerId: 'prov-a', credentialRef: 'cred-ref-a', executionHostId: 'local' })
+      await store.has({
+        providerId: 'prov-a',
+        credentialRef: 'cred-ref-a',
+        executionHostId: 'local'
+      })
     ).toBe(true)
     expect(
-      store.read({ providerId: 'prov-a', credentialRef: 'cred-ref-a', executionHostId: 'local' })
+      await store.read({
+        providerId: 'prov-a',
+        credentialRef: 'cred-ref-a',
+        executionHostId: 'local'
+      })
     ).toBe(fakeKey1)
 
     const diskContent = readFileSync(botProviderCredentialsFilePath(tempRoot), 'utf8')
@@ -68,42 +76,54 @@ describe('BotProviderCredentialStore (A09)', () => {
     expect(diskContent).toContain('sealed:')
 
     // Replace credential
-    store.save({
+    await store.save({
       providerId: 'prov-a',
       credentialRef: 'cred-ref-a',
       executionHostId: 'local',
       apiKey: fakeKey2
     })
     expect(
-      store.read({ providerId: 'prov-a', credentialRef: 'cred-ref-a', executionHostId: 'local' })
+      await store.read({
+        providerId: 'prov-a',
+        credentialRef: 'cred-ref-a',
+        executionHostId: 'local'
+      })
     ).toBe(fakeKey2)
     expect(readFileSync(botProviderCredentialsFilePath(tempRoot), 'utf8')).not.toContain(fakeKey2)
 
     // Delete credential
-    store.delete({ credentialRef: 'cred-ref-a', executionHostId: 'local' })
+    await store.delete({ credentialRef: 'cred-ref-a', executionHostId: 'local' })
     expect(
-      store.has({ providerId: 'prov-a', credentialRef: 'cred-ref-a', executionHostId: 'local' })
+      await store.has({
+        providerId: 'prov-a',
+        credentialRef: 'cred-ref-a',
+        executionHostId: 'local'
+      })
     ).toBe(false)
     expect(
-      store.read({ providerId: 'prov-a', credentialRef: 'cred-ref-a', executionHostId: 'local' })
+      await store.read({
+        providerId: 'prov-a',
+        credentialRef: 'cred-ref-a',
+        executionHostId: 'local'
+      })
     ).toBeNull()
   })
 
-  it('refuses saving credentials when OS keychain encryption is unavailable (no plaintext fallback) (A09)', () => {
+  it('refuses saving credentials when OS keychain encryption is unavailable (no plaintext fallback) (A09)', async () => {
     setSecretStore(createMockSealedSecretStore(false))
     const store = new BotProviderCredentialStore(tempRoot)
 
-    expect(() =>
+    await expect(
       store.save({
         providerId: 'prov-a',
         credentialRef: 'cred-ref-a',
         executionHostId: 'local',
         apiKey: 'sk-ant-mock-refuse-plaintext'
       })
-    ).toThrowError(BotProviderError)
+    ).rejects.toThrowError(BotProviderError)
 
     try {
-      store.save({
+      await store.save({
         providerId: 'prov-a',
         credentialRef: 'cred-ref-a',
         executionHostId: 'local',
@@ -117,9 +137,9 @@ describe('BotProviderCredentialStore (A09)', () => {
     }
   })
 
-  it('rejects reading an envelope bound to a different providerId or executionHostId (A08, A09)', () => {
+  it('rejects reading an envelope bound to a different providerId or executionHostId (A08, A09)', async () => {
     const store = new BotProviderCredentialStore(tempRoot)
-    store.save({
+    await store.save({
       providerId: 'prov-a',
       credentialRef: 'cred-ref-a',
       executionHostId: 'local',
@@ -128,12 +148,16 @@ describe('BotProviderCredentialStore (A09)', () => {
 
     // Wrong providerId fails closed
     expect(
-      store.read({ providerId: 'prov-b', credentialRef: 'cred-ref-a', executionHostId: 'local' })
+      await store.read({
+        providerId: 'prov-b',
+        credentialRef: 'cred-ref-a',
+        executionHostId: 'local'
+      })
     ).toBeNull()
 
     // Different executionHostId (remote host) does not see local credential
     expect(
-      store.read({
+      await store.read({
         providerId: 'prov-a',
         credentialRef: 'cred-ref-a',
         executionHostId: 'ssh:remote-box-1'

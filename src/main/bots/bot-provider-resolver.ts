@@ -50,7 +50,9 @@ export function defaultBotProviderIsolatedConfigRoot(
 }
 
 /** Resolves an immutable per-run execution snapshot; fails closed in provider mode without fallback. */
-export function resolveBotExecutionContext(input: ResolveBotExecutionInput): ResolvedBotExecution {
+export async function resolveBotExecutionContext(
+  input: ResolveBotExecutionInput
+): Promise<ResolvedBotExecution> {
   const executionHostId = input.executionHostId ?? input.bot.hostId ?? LOCAL_EXECUTION_HOST_ID
   const execution = normalizeBotExecutionConfig(input.bot.execution)
 
@@ -88,7 +90,7 @@ export function resolveBotExecutionContext(input: ResolveBotExecutionInput): Res
     )
   }
 
-  const provider = input.providerStore.get(execution.providerId)
+  const provider = await input.providerStore.get(execution.providerId)
   if (!provider) {
     throw new BotProviderError(
       'missing_provider_config',
@@ -122,7 +124,7 @@ export function resolveBotExecutionContext(input: ResolveBotExecutionInput): Res
     })
   }
 
-  const apiKey = input.credentialStore.read({
+  const apiKey = await input.credentialStore.read({
     providerId: provider.id,
     credentialRef: provider.credentialRef,
     executionHostId

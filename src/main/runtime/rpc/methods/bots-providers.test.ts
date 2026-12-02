@@ -105,9 +105,9 @@ describe('bots.providers.* RPC methods & BotUpdate execution migration (A09, A11
     expect(boundBot.execution).toEqual({ authMode: 'provider', providerId: created.provider.id })
 
     // Deleting a provider still bound to a bot fails with provider_in_use
-    expect(() => deleteMethod.handler({ providerId: created.provider.id }, ownerContext)).toThrow(
-      /referenced by 1 bot/i
-    )
+    await expect(
+      deleteMethod.handler({ providerId: created.provider.id }, ownerContext)
+    ).rejects.toThrow(/referenced by 1 bot/i)
 
     // Rotating & removing credentials never echoes the key
     const secret2 = 'sk-ant-mock-rpc-secret-2222'

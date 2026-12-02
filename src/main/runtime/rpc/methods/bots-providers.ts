@@ -26,10 +26,10 @@ export const BOT_PROVIDER_METHODS = [
     name: 'bots.providers.list',
     permission: 'workspace',
     params: BotProvidersList,
-    handler: (params) => {
+    handler: async (params) => {
       const { providers } = createHostBotProviderServices()
       return {
-        providers: providers.listPublic(params.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
+        providers: await providers.listPublic(params.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
       }
     }
   }),
@@ -37,12 +37,12 @@ export const BOT_PROVIDER_METHODS = [
     name: 'bots.providers.create',
     permission: 'workspace',
     params: BotProviderCreate,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can create bot providers.')
       const { providers, credentials } = createHostBotProviderServices()
       const executionHostId = params.executionHostId ?? LOCAL_EXECUTION_HOST_ID
       try {
-        const created = providers.create({
+        const created = await providers.create({
           displayName: params.displayName,
           adapter: params.adapter,
           protocol: params.protocol,
@@ -51,18 +51,18 @@ export const BOT_PROVIDER_METHODS = [
         })
         if (params.apiKey?.trim()) {
           try {
-            credentials.save({
+            await credentials.save({
               providerId: created.id,
               credentialRef: created.credentialRef,
               executionHostId,
               apiKey: params.apiKey
             })
           } catch (credError) {
-            providers.delete(created.id, { executionHostId })
+            await providers.delete(created.id, { executionHostId })
             throw credError
           }
         }
-        return { provider: providers.toPublicView(created, executionHostId) }
+        return { provider: await providers.toPublicView(created, executionHostId) }
       } catch (error) {
         mapProviderError(error)
       }
@@ -72,17 +72,17 @@ export const BOT_PROVIDER_METHODS = [
     name: 'bots.providers.update',
     permission: 'workspace',
     params: BotProviderUpdate,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can update bot providers.')
       const { providers } = createHostBotProviderServices()
       const executionHostId = params.executionHostId ?? LOCAL_EXECUTION_HOST_ID
       try {
-        const updated = providers.update(params.providerId, {
+        const updated = await providers.update(params.providerId, {
           displayName: params.displayName,
           baseUrl: params.baseUrl,
           defaultModel: params.defaultModel
         })
-        return { provider: providers.toPublicView(updated, executionHostId) }
+        return { provider: await providers.toPublicView(updated, executionHostId) }
       } catch (error) {
         mapProviderError(error)
       }
@@ -92,12 +92,12 @@ export const BOT_PROVIDER_METHODS = [
     name: 'bots.providers.delete',
     permission: 'workspace',
     params: BotProviderDelete,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can delete bot providers.')
       const { providers } = createHostBotProviderServices()
       const executionHostId = params.executionHostId ?? LOCAL_EXECUTION_HOST_ID
       try {
-        providers.delete(params.providerId, {
+        await providers.delete(params.providerId, {
           bots: context.runtime.bots.list(),
           executionHostId
         })
@@ -111,24 +111,24 @@ export const BOT_PROVIDER_METHODS = [
     name: 'bots.providers.setCredential',
     permission: 'workspace',
     params: BotProviderSetCredential,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can update provider credentials.')
       const { providers, credentials } = createHostBotProviderServices()
       const executionHostId = params.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-      const provider = providers.get(params.providerId)
+      const provider = await providers.get(params.providerId)
       if (!provider) {
         throw new InvalidArgumentError(
           `[missing_provider_config] Provider "${params.providerId}" not found.`
         )
       }
       try {
-        credentials.save({
+        await credentials.save({
           providerId: provider.id,
           credentialRef: provider.credentialRef,
           executionHostId,
           apiKey: params.apiKey
         })
-        return { provider: providers.toPublicView(provider, executionHostId) }
+        return { provider: await providers.toPublicView(provider, executionHostId) }
       } catch (error) {
         mapProviderError(error)
       }
@@ -138,21 +138,21 @@ export const BOT_PROVIDER_METHODS = [
     name: 'bots.providers.deleteCredential',
     permission: 'workspace',
     params: BotProviderDeleteCredential,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       ownerOnly(context, 'Only the owner can delete provider credentials.')
       const { providers, credentials } = createHostBotProviderServices()
       const executionHostId = params.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-      const provider = providers.get(params.providerId)
+      const provider = await providers.get(params.providerId)
       if (!provider) {
         throw new InvalidArgumentError(
           `[missing_provider_config] Provider "${params.providerId}" not found.`
         )
       }
-      credentials.delete({
+      await credentials.delete({
         credentialRef: provider.credentialRef,
         executionHostId
       })
-      return { provider: providers.toPublicView(provider, executionHostId) }
+      return { provider: await providers.toPublicView(provider, executionHostId) }
     }
   }),
   defineMethod({

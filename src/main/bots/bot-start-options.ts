@@ -21,13 +21,7 @@ export function botStartOptions(
   const own = botLaunchSeedOptions(bot.launch)
   const execution = normalizeBotExecutionConfig(bot.execution)
   if (execution.authMode === 'provider') {
-    const providerDefaultModel =
-      providerOptions !== undefined
-        ? providerOptions.providerDefaultModel
-        : execution.providerId
-          ? (createHostBotProviderServices().providers.get(execution.providerId)?.defaultModel ??
-            null)
-          : null
+    const providerDefaultModel = providerOptions?.providerDefaultModel ?? null
     const providerModel = execution.modelOverride ?? own?.model ?? providerDefaultModel ?? undefined
     return {
       ...own,
@@ -41,4 +35,19 @@ export function botStartOptions(
     ...explicitStructuredLaunchSeedOptions(settings(), bot.agent),
     ...own
   }
+}
+
+/** Async wrapper that resolves a provider's default model off the event loop before computing start options. */
+export async function resolveBotStartOptions(
+  settings: () => LaunchSettings,
+  bot: Pick<Bot, 'agent' | 'launch' | 'execution'>,
+  background: boolean
+): Promise<Record<string, string>> {
+  const execution = normalizeBotExecutionConfig(bot.execution)
+  const providerDefaultModel =
+    execution.authMode === 'provider' && execution.providerId
+      ? ((await createHostBotProviderServices().providers.get(execution.providerId))
+          ?.defaultModel ?? null)
+      : null
+  return botStartOptions(settings, bot, background, { providerDefaultModel })
 }

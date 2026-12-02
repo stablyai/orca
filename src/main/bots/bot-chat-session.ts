@@ -40,7 +40,7 @@ import {
   botRunAdmission,
   type BotRunFields
 } from './bot-run-message-body'
-import { botStartOptions } from './bot-start-options'
+import { resolveBotStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
@@ -277,7 +277,7 @@ export async function startBotSession(
   }
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
-  const saved = botStartOptions(
+  const saved = await resolveBotStartOptions(
     () => runtime.requireStore().getSettings(),
     bot,
     input.background === true

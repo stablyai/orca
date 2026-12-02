@@ -98,14 +98,14 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
   })
 
   it('isolates Bot A and Bot B Claude launches while keeping normal Claude sessions on host default auth', async () => {
-    const provA = providers.create({
+    const provA = await providers.create({
       displayName: 'Org A',
       adapter: 'claude',
       protocol: 'anthropic-messages',
       baseUrl: 'https://api.anthropic.com',
       defaultModel: 'claude-sonnet-4-5'
     })
-    const provB = providers.create({
+    const provB = await providers.create({
       displayName: 'Org B',
       adapter: 'claude',
       protocol: 'anthropic-messages',
@@ -114,8 +114,16 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
     })
     const keyA = 'sk-ant-mock-launch-a-111'
     const keyB = 'sk-ant-mock-launch-b-222'
-    credentials.save({ providerId: provA.id, credentialRef: provA.credentialRef, apiKey: keyA })
-    credentials.save({ providerId: provB.id, credentialRef: provB.credentialRef, apiKey: keyB })
+    await credentials.save({
+      providerId: provA.id,
+      credentialRef: provA.credentialRef,
+      apiKey: keyA
+    })
+    await credentials.save({
+      providerId: provB.id,
+      credentialRef: provB.credentialRef,
+      apiKey: keyB
+    })
 
     const botA = makeBot('bot-a', 'fw-a', {
       authMode: 'provider',
@@ -202,7 +210,7 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
     expect(launchB.options.model).toBe('claude-haiku-4-5')
 
     // Revoking Bot A's credential causes launch to fail closed (never falls back to host subscription)
-    credentials.delete({ credentialRef: provA.credentialRef })
+    await credentials.delete({ credentialRef: provA.credentialRef })
     await expect(
       resolver({
         identity: makeIdentity('sess-bot-a', folderWorkspaceKey('fw-a')),
@@ -212,7 +220,7 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
   })
 
   it('preserves injected provider env while stripping conflicting host env through buildClaudeChildProcessEnv and naming inputs', async () => {
-    const prov = providers.create({
+    const prov = await providers.create({
       displayName: 'Isolated Provider',
       adapter: 'claude',
       protocol: 'anthropic-messages',
@@ -220,7 +228,11 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
       defaultModel: 'claude-haiku-5-5'
     })
     const fakeKey = 'sk-ant-fake-provider-only-key-999'
-    credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: fakeKey })
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: fakeKey
+    })
 
     const bot = makeBot('bot-iso', 'fw-iso', {
       authMode: 'provider',
@@ -325,7 +337,7 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
   })
 
   it('strips CLAUDE_CODE_ENTRYPOINT from final child env in provider mode while keeping orca in host_default mode', async () => {
-    const prov = providers.create({
+    const prov = await providers.create({
       displayName: 'Entrypoint Test Provider',
       adapter: 'claude',
       protocol: 'anthropic-messages',
@@ -333,7 +345,11 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
       defaultModel: 'claude-haiku-5-5'
     })
     const fakeKey = 'sk-ant-fake-entrypoint-key-777'
-    credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: fakeKey })
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: fakeKey
+    })
 
     const providerBot = makeBot('bot-prov-ep', 'fw-prov-ep', {
       authMode: 'provider',
