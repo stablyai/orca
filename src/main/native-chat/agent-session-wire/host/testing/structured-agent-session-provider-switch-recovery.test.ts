@@ -343,10 +343,9 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     })
 
     await current.settleAccepted(runningId, 'turn-full-access')
-    const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
     await eventually(async () => {
       expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-      expect((await journal.queuedMessages.pauses()).length).toBeGreaterThan(0)
+      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
     })
 
     // Permission stepped down to ask and queued turn stays paused with text preserved.
@@ -356,15 +355,30 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     expect(historyAfterSwitch.ok).toBe(true)
     if (historyAfterSwitch.ok) {
       expect(historyAfterSwitch.page.queuedMessages).toHaveLength(1)
+      expect(historyAfterSwitch.page.queuedMessages?.[0]?.paused).toBe(true)
       expect(historyAfterSwitch.page.queuedMessages?.[0]?.body.blocks).toEqual([
         { type: 'text', text: 'Do not auto-run on Codex under full-access' }
       ])
     }
 
-    // Explicit resume dispatches the queued turn onto Codex.
-    expect(await current.resume()).toMatchObject({ ok: true })
+    // A brand-new turn sent on the new provider runs immediately and must NOT unpause pre-switch cards.
+    const manualSend = current.send('Check current branch first', undefined, {
+      fence: currentFence(current)
+    })
+    expect(await manualSend.result).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
     expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
+      'Check current branch first'
+    )
+    await current.settleAccepted(manualSend.id, 'turn-codex-manual')
+    expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
+    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1)
+
+    // Explicit Send on the paused card dispatches it onto Codex.
+    const [heldDraft] = await current.drafts()
+    expect(await current.sendNow(heldDraft!.messageId)).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 2))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore + 1]!)).toContain(
       'Do not auto-run on Codex under full-access'
     )
   })

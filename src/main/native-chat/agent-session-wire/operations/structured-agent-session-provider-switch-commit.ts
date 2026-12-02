@@ -137,6 +137,11 @@ export async function commitProviderSwitchOnRecord(
           now
         })
       : undefined
+  // Hold pre-switch queued submissions/cards before committing the switch so a failed hold never leaves them runnable on the new provider.
+  const heldQueuedTurns = await holdProviderSwitchQueuedTurns(
+    session.journal,
+    record.lease.runtimeFence
+  )
   // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
   const switchedAtPosition = session.journal.physicalCursor()
   const updated = await context.deps.store.updateRecord(sessionId, {
@@ -159,7 +164,7 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
-  let publishedJournal = false
+  let publishedJournal = heldQueuedTurns
   if (hasHistory && dividerItemId) {
     await appendHarnessSwitchDivider(session.journal, {
       dividerItemId,
@@ -174,16 +179,6 @@ export async function commitProviderSwitchOnRecord(
       { provider: 'orca', clientMessageId: hadDividerId },
       { fence: updated.lease.runtimeFence }
     )
-    publishedJournal = true
-  }
-  if (
-    await holdProviderSwitchQueuedTurns(
-      context.deps,
-      sessionId,
-      session.journal,
-      updated.lease.runtimeFence
-    )
-  ) {
     publishedJournal = true
   }
   if (publishedJournal) {
