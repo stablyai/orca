@@ -17,6 +17,7 @@ afterEach(() => {
 function mouseAwarePane(winner?: (claim: () => boolean) => void) {
   const element = document.createElement('div')
   document.body.append(element)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a terminal fake: suppression reads only element and options.mouseEventsRequireAlt.
   const terminal = { element, options: {} } as unknown as Terminal
   const suppression = installTerminalLinkPtyMouseSuppression(
     terminal,
