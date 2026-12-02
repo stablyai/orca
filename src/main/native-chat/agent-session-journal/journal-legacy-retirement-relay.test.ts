@@ -154,11 +154,11 @@ it('relays a headless outcome through paired client events only with consent, on
       .map(([event]) => event)
       .filter(({ event }) => event === 'legacy_journal_retirement')
   try {
-    await new LegacyJournalRetirementReporter(writer, '1.2.3', () => false).report({
-      outcome: 'absent'
-    })
+    const reporter = new LegacyJournalRetirementReporter(writer, '1.2.3', () => false)
+    await reporter.report({ outcome: 'absent' })
     pairDesktop('first')
     pairDesktop('second')
+    await reporter.report({ outcome: 'absent' })
     expect(available).toBe(2)
     expect(claims).toBe(0)
     expect(retirementEvents()).toEqual([])
@@ -216,26 +216,29 @@ it('retains a lost reply for the claiming desktop and retries a failed write aft
   }
   const reporter = new LegacyJournalRetirementReporter(writer, '1.2.3', () => false)
   try {
-    await reporter.report({ outcome: 'absent' })
+    await reporter.report({ outcome: 'proving' })
     const lostReply = relay.claim('desktop-one')!
-    expect(lostReply.event.outcome).toBe('absent')
+    expect(lostReply.event.outcome).toBe('proving')
     expect(writer.maintain).not.toHaveBeenCalled()
+    await reporter.report({ outcome: 'absent' })
     expect(relay.claim('desktop-two')).toBeNull()
     expect(relay.claim('desktop-one')).toEqual(lostReply)
 
+    await reporter.report({ outcome: 'proving' })
     relay.settle('desktop-two', { receipt: lostReply.receipt, accepted: true })
     expect(writer.maintain).not.toHaveBeenCalled()
     relay.settle('desktop-one', { receipt: lostReply.receipt, accepted: false })
     const reoffered = relay.claim('desktop-two')!
-    expect(reoffered.event.outcome).toBe('absent')
+    expect(reoffered.event.outcome).toBe('proving')
     expect(reoffered.receipt).not.toBe(lostReply.receipt)
+    await reporter.report({ outcome: 'absent' })
     await relay.settle('desktop-two', { receipt: reoffered.receipt, accepted: true })
     expect(writer.maintain).toHaveBeenCalledTimes(1)
     expect(saved).toBeUndefined()
     expect(relay.claim('desktop-one')).toBeNull()
 
-    await reporter.resendUnsent()
-    await vi.waitFor(() => expect(saved).toContain('1.2.3'))
+    await reporter.report({ outcome: 'proving' })
+    await vi.waitFor(() => expect(saved).toContain('proving'))
     expect(relay.claim('desktop-two')).toBeNull()
     expect(writer.maintain).toHaveBeenCalledTimes(2)
   } finally {

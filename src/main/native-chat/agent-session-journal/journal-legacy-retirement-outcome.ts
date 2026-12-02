@@ -226,22 +226,22 @@ export class LegacyJournalRetirementReporter {
     }
     // Whatever it says, this observation supersedes a refused older one.
     this.unsent = null
-    this.withdrawOffer?.()
-    this.withdrawOffer = undefined
-    if (this.news(outcome, progress)) {
-      if (host?.offer) {
-        // An unversioned run cannot safely record a cross-launch claim.
-        if (this.version) {
-          this.withdrawOffer = host.offer({
-            signature,
-            event,
-            commit: () => this.commitAccepted(signature)
-          })
-        }
-      } else {
-        await this.deliver(event, signature)
+    if (!this.news(outcome, progress)) {
+      this.withdrawOffer?.()
+      this.withdrawOffer = undefined
+    } else if (host?.offer) {
+      // An unversioned run cannot safely record a cross-launch claim.
+      if (this.version) {
+        this.withdrawOffer = host.offer({
+          signature,
+          event,
+          commit: () => this.commitAccepted(signature)
+        })
       }
+    } else {
+      await this.deliver(event, signature)
     }
+    host?.refreshOffer?.()
   }
 
   /** A report the usage client refused (no consent yet, say) goes once it would take it. */

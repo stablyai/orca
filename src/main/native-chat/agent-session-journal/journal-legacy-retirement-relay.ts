@@ -41,15 +41,11 @@ class LegacyJournalRetirementRelay {
   private readonly listeners = new Set<() => void>()
 
   offer(report: LegacyJournalRetirementOffer): () => void {
+    const changed = this.pending?.signature !== report.signature
     this.pending = report
-    if (
-      this.claimed &&
-      !this.claimed.accepted &&
-      this.claimed.report.signature !== report.signature
-    ) {
-      this.claimed = undefined
+    if (changed && !this.claimed) {
+      this.publish()
     }
-    this.publish()
     return () => {
       if (this.pending === report) {
         this.pending = undefined
