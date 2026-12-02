@@ -7,6 +7,7 @@ export type StructuredAgentSessionConversationCopyInput = {
   checkpoint?: {
     selectedItemId: string
     settled: boolean
+    latest?: boolean
     beforeMessage?: { sessionId: string; uuid: string }
     throughMessage?: { sessionId: string; uuid: string }
     rootMessage?: { sessionId: string; uuid: string }

@@ -133,7 +133,8 @@ export function decideTurnEnd(
     completedAt: event.at,
     ...(event.outcome !== undefined ? { outcome: event.outcome } : {}),
     ...(event.steered ? { steered: true as const } : {}),
-    ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {})
+    ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
+    ...(event.providerTurnId !== undefined ? { providerTurnId: event.providerTurnId } : {})
   }
   return {
     ends: { turnItemId: turn.itemId, current: !state.open || state.open.itemId === turn.itemId },

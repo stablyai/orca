@@ -68,6 +68,8 @@ export type ProviderTimelineEvent =
       /** A cancellation Orca made only to take a newer message (AgentJournalTurnLifecycle). */
       steered?: true
       durationMs?: number
+      /** Provider-native turn or leaf anchor captured when the turn settles. */
+      providerTurnId?: string
     }
   /** Background-task messages outlive their initiating call/turn and become unverifiable on session end. */
   | ({ type: 'item.open'; item: string; body: ProviderTimelineItemBody } & Produced &

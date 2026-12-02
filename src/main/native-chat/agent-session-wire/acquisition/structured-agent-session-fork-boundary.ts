@@ -58,6 +58,7 @@ export function structuredAgentSessionForkBoundary(
   const checkpoint: Checkpoint = {
     selectedItemId: keys.providerKey(selected.itemId),
     settled,
+    latest: !next,
     ...(turn ? { turnId: turn.providerTurnId ?? turn.turnId } : {}),
     ...(identity?.provider === 'codex' ? { turnId: identity.turnId } : {}),
     ...(opener?.provider === 'claude'
