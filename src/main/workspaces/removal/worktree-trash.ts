@@ -220,7 +220,8 @@ async function collectLegacyTrashRoots(
     const directTrashRoot = join(root.path, WORKTREE_TRASH_DIR_NAME)
     addCandidate(directTrashRoot, [...rootChain, { path: directTrashRoot }])
     // A nested repo container stays direct-only even through another workspace base's alias.
-    if (nestedRepoDirectories.has(directoryScopeKey(rootChain[rootChain.length - 1]))) {
+    const rootStep = rootChain.at(-1)
+    if (rootStep && nestedRepoDirectories.has(directoryScopeKey(rootStep))) {
       continue
     }
 
