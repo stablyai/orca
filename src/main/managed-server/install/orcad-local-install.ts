@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -35,7 +35,14 @@ export async function fenceLocalInstall(
   const gateFile = localInstallGateFile(host, slot)
   await execCommand(
     conn,
-    `umask 077; command -v flock >/dev/null && mkdir -p -- ${quotePosixShell(root)} && : >>${gateFile}`,
+    [
+      `umask 077; command -v flock >/dev/null && mkdir -p -- ${quotePosixShell(root)} || exit 1;`,
+      `[ ! -f ${gateFile} ] || exit 0;`,
+      `probe=$(mktemp -- ${quotePosixShell(join(root, '.local-install-fence.XXXXXX'))}) || exit 1;`,
+      'trap \'rm -f -- "$probe"\' EXIT;',
+      'command exec 8>>"$probe" && flock -x 8 || exit 1;',
+      `ln -T -- "$probe" ${gateFile} 2>/dev/null || [ -f ${gateFile} ]`
+    ].join(' '),
     {
       signal
     }
@@ -144,6 +151,9 @@ export async function publishLocalOrcadInstall(options: {
     )
   } catch (error) {
     unconfirmed = isUnconfirmedSshCommandTermination(error)
+    if (unconfirmed) {
+      await writeFile(`${stage}.retired`, '', { flag: 'wx', mode: 0o600 }).catch(() => undefined)
+    }
     throw error
   } finally {
     if (!unconfirmed) {

@@ -44,7 +44,17 @@ export async function clearLocalInstallMarker(
   }
   // A slot with missing artifacts may still have a marker from an earlier install.
   const staleMarker = joinRemotePath(host, destinationDir, marker)
-  await execCommand(conn, `rm -f -- ${quotePosixShell(staleMarker)}`, { signal })
+  // The publication gate has drained commands from the retired stages before this runs.
+  await execCommand(
+    conn,
+    [
+      `rm -f -- ${quotePosixShell(staleMarker)} || exit 1;`,
+      `for retired in ${quotePosixShell(destinationDir)}/.local-upload-*.retired; do`,
+      '[ -f "$retired" ] || continue;',
+      'rm -rf -- "${retired%.retired}" && rm -f -- "$retired" || exit 1; done'
+    ].join(' '),
+    { signal }
+  )
 }
 
 export async function verifyLocalInstallArtifacts(

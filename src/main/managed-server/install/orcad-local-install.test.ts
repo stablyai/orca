@@ -123,6 +123,50 @@ async function stagedSources(standalone = true) {
 
 describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
   it.skipIf(process.platform !== 'linux')(
+    'reclaims retired copies on retry while preserving another attempt’s private copy',
+    async () => {
+      const { options, slot } = await stagedSources()
+      const live = join(slot, '.local-upload-live')
+      const retired = ['.local-upload-older', '.local-upload-old'].map((name) => join(slot, name))
+      await mkdir(live, { recursive: true })
+      for (const stage of retired) {
+        await mkdir(stage)
+        await writeFile(join(stage, 'partial'), 'staged bytes')
+        await writeFile(`${stage}.retired`, '')
+      }
+
+      await expect(installOrcadBundle(options, version, slot)).resolves.toBe('uploaded')
+      expect((await readdir(slot)).filter((name) => name.startsWith('.local-upload-'))).toEqual([
+        '.local-upload-live'
+      ])
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'leaves regular POSIX installs available if the store cannot lock the publication gate',
+    async () => {
+      const { root, slot } = await stagedSources()
+      const bin = join(root, 'bin')
+      await mkdir(bin)
+      await writeFile(join(bin, 'flock'), '#!/bin/sh\nexit 69\n', { mode: 0o755 })
+      const base = createLocalOrcadHostTransport()
+      const conn = {
+        ...base,
+        exec: (...[command, options]: Parameters<typeof base.exec>) =>
+          base.exec(`PATH=${quotePosixShell(bin)}:"$PATH"; export PATH; ${command}`, options),
+        execWithClosedStdin: undefined
+      }
+      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
+      const owner = { fileName: '.orca-fence-owner', token: 'ssh-contender' }
+      await expect(fenceLocalInstall(conn, host, slot, owner)).rejects.toThrow()
+      await mkdir(slot)
+      expect((await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).trim()).toBe(
+        'OK'
+      )
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
     'collects a complete idle slot whose publication lock was abandoned',
     async () => {
       const { slot } = await stagedSources()
