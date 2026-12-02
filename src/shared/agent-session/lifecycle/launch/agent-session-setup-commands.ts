@@ -168,8 +168,17 @@ export function agentSessionSignInCommand(
   if (argv.length === 0) {
     return null
   }
-  return renderSignInArgv(head ? [...head, ...argv.slice(1)] : argv, options.shell)
+  return head
+    ? renderSignInArgv([...head, ...argv.slice(1)], options.shell, 'line')
+    : renderSignInArgv(argv, options.shell)
 }
+
+// cmd runs its own command for these names before looking for a program.
+const CMD_BUILTINS = new Set(
+  'assoc break call cd chdir cls color copy date del dir echo endlocal erase exit for ftype goto if md mkdir mklink move path pause popd prompt pushd rd rem ren rename rmdir set setlocal shift start time title type ver verify vol'.split(
+    ' '
+  )
+)
 
 /** The Command's program and leading args, or null for the stock CLI when this shell can't type them as chat runs them. */
 function signInOverrideHead(options: {
@@ -192,7 +201,17 @@ function signInOverrideHead(options: {
       (!word.startsWith('~') || (posix && word.startsWith('~/'))) &&
       (shell !== 'powershell' || (word !== '' && !word.includes('"') && word !== '--%'))
   )
-  return typeable ? head : null
+  // An unknown Windows shell can't be guarded; `command` would read a leading `-` as its own option.
+  const program = head?.[0] ?? ''
+  const runnable =
+    shell !== null &&
+    !program.startsWith('-') &&
+    !(
+      shell === 'cmd' &&
+      !/[\\/:]/.test(program) &&
+      CMD_BUILTINS.has(program.split('.')[0].toLowerCase())
+    )
+  return typeable && runnable ? head : null
 }
 
 const SAFE_SHELL_WORD = /^[A-Za-z0-9_./:\\-]+$/
@@ -209,11 +228,6 @@ function isSafeSignInWord(word: string, shell: AgentStartupShell | null | undefi
   return (shell === 'powershell' || !word.includes('/')) && (shell === 'cmd' || word !== '--')
 }
 
-// Shell syntax a POSIX shell won't run as the program even quoted, e.g. zsh's and fish's `time`.
-const POSIX_RESERVED_WORDS = new Set(
-  'time if then else elif fi case esac for while until do done function select coproc in'.split(' ')
-)
-
 function quoteSignInWord(word: string, shell: AgentStartupShell): string {
   if (isSafeSignInWord(word, shell)) {
     return word
@@ -224,23 +238,28 @@ function quoteSignInWord(word: string, shell: AgentStartupShell): string {
     : quoteStartupArg(word, shell)
 }
 
-/** `afterExec`: the line follows `exec`, which already runs a keyword-named program. */
+/** `override` when argv starts with the user's program: run it past shell syntax and functions, as chat runs it
+ *  directly; `exec` when the line follows sh's `exec`, which already does. */
 function renderSignInArgv(
   argv: readonly string[],
   shell: AgentStartupShell | null | undefined,
-  afterExec = false
+  override?: 'line' | 'exec'
 ): string | null {
   if (shell === null) {
     return argv.every((word) => isSafeSignInWord(word, shell)) ? argv.join(' ') : null
   }
-  const line = argv.map((word) => quoteSignInWord(word, shell ?? 'posix')).join(' ')
+  const line = argv
+    .map((word, index) =>
+      index === 0 && override && shell === 'powershell'
+        ? quoteStartupArg(word, shell)
+        : quoteSignInWord(word, shell ?? 'posix')
+    )
+    .join(' ')
   // PowerShell runs a quoted program only through the call operator.
   if (shell === 'powershell') {
     return line.startsWith("'") ? `& ${line}` : line
   }
-  return shell !== 'cmd' && !afterExec && POSIX_RESERVED_WORDS.has(argv[0])
-    ? `command ${line}`
-    : line
+  return override === 'line' && shell !== 'cmd' ? `command ${line}` : line
 }
 
 /** What the sign-in terminal adds to its environment, e.g. so a self-updating CLI doesn't update. */
@@ -258,7 +277,7 @@ function claudeSystemSignInCommand(
 ): string {
   const login =
     head && head.join(' ') !== 'claude'
-      ? renderSignInArgv([...head, 'auth', 'login'], shell, true)
+      ? renderSignInArgv([...head, 'auth', 'login'], shell, 'exec')
       : null
   if (shell === 'powershell') {
     return [
