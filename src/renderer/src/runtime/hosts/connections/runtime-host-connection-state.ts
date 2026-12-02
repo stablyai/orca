@@ -54,9 +54,19 @@ export function runtimeHostConnectionStateForEntry(
       remoteControl: entry?.remoteControl ?? entry?.status?.remoteControl ?? null
     })
   }
-  // No snapshot: host hasn't been dialed yet. Return 'checking' to avoid showing
-  // the destructive "disconnected" icon for hosts that are simply not-yet-attempted.
-  return 'checking'
+  // No snapshot: an entry with no status and no remote-control state has not been dialed.
+  // Return 'checking' to avoid showing the destructive "disconnected" icon for hosts
+  // that are simply not-yet-attempted. Entries that carry real transport state are
+  // still passed through the shared helper.
+  const remoteControl = entry?.remoteControl ?? entry?.status?.remoteControl ?? null
+  if (!entry?.status && !remoteControl) {
+    return 'checking'
+  }
+  return runtimeHostConnectionState({
+    hasStatusEntry: Boolean(entry),
+    status: entry?.status ?? null,
+    remoteControl
+  })
 }
 
 /** Checked at least once, with no live socket and no verified answer, so a request would only wait out the
