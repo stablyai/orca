@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import { OMP_ACP_DIALECT } from '../../../acp/acp-dialects/omp-dialect'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import { parseAgyModelListing } from '../../../antigravity/antigravity-model-listing'
 import { getAgentSessionOptionCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
@@ -96,4 +97,24 @@ it("answers a live Antigravity chat's saved level id as the family row and level
     acceptedInputSources: { model: 'saved', effort: 'saved' }
   })
   expect(host.record.options).toEqual({ model: 'gemini-4-neon-high' })
+})
+
+it('narrows live steering from declared capability and never widens it', async () => {
+  const agy = antigravityHost({})
+  agy.live = { models: [], current: {}, steering: 'inject' }
+  expect((await agy.read()).steering).toBe('queue')
+
+  const omp = optionRefreshHost({
+    provider: 'omp',
+    options: {},
+    definition: acpStructuredAgentDefinition({
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      agent: 'omp',
+      dialect: OMP_ACP_DIALECT
+    })
+  })
+  omp.live = { models: [], current: {}, steering: 'inject' }
+  expect((await omp.read()).steering).toBe('inject')
+  omp.live = { models: [], current: {}, steering: 'queue' }
+  expect((await omp.read()).steering).toBe('queue')
 })
