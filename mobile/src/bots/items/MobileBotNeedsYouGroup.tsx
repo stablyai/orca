@@ -1,15 +1,15 @@
 // The Items tab's Needs you group on the phone: approvals, then questions (chats, workers, the items
 // the bot set to Needs you), then access requests, then one row for every connector sign-in. Each row
-// is a glyph, a title, one line and its age. Five rows, then Show N more; approvals never fold. A tap
-// opens where the ask was made, or an access request's decision; a row the phone can't reach is dimmed.
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+// is a glyph, a title, one line, its age and the answers the phone can give. Five rows, then Show N more;
+// approvals never fold. A tap opens where the ask was made; a row the phone can't reach is dimmed.
+import { Fragment, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { CircleHelp, KeyRound, Shield, UserPlus } from 'lucide-react-native'
+import { KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
-import { formatBotItemNumber, type BotItem } from '../../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import {
   ListGroup,
@@ -18,152 +18,46 @@ import {
   LIST_LEADING_INSET
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import type { PhoneAsk } from './phone-needs-you-asks'
-import { chatSessionId } from './use-phone-chat-prompts'
+import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
+import type { ToastContent } from '../../components/feedback/toast-content'
+import { useNeedsYouUnanswered } from './needs-you-held-answers'
+import { AccessAnswers, ItemAskAnswers, useNeedsYouAnswer } from './MobileBotNeedsYouAnswers'
+import { AskRow } from './MobileBotNeedsYouAskRow'
+import { MobileBotRowAge } from './MobileBotItemRow'
+import { WorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
 import type { PhoneConnectorNeed } from '../connectors/phone-connector-needs'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
-import { useMobileStructuredAsyncQuestions } from '../../session/native-chat/agent-session/use-mobile-structured-async-questions'
-import { MobileBotTextButton } from '../MobileBotTextButton'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotRowAge, MobileBotItemOwnerLine } from './MobileBotItemRow'
 
 /** In a group's list: the member an ask is from. */
 export type PhoneAskOwner = { name: string; avatar: MobileBotAvatarSource }
 
-type Row = { key: string; approval: boolean; ask?: PhoneAsk; item?: BotItem }
-
-/** The row's title: Home Chat as the Chats tab names it, else the chat's, worker's or item's own. */
-function askRowTitle(ask: PhoneAsk, t: Translate): string {
-  return ask.open && 'chat' in ask.open && ask.open.chat.origin === 'home'
-    ? t('bots.chats.home', 'Home Chat')
-    : ask.title
-}
-
-/** The ask's title as read aloud: an item's number first, as the row shows it. */
-function askTitle(ask: PhoneAsk, title: string): string {
-  return ask.number === null ? title : `${formatBotItemNumber(ask.number)} ${title}`
-}
-
-/** One line: the worker that asks, then the tool and what it would run, or the question. */
-function askLine(ask: PhoneAsk, t: Translate, question: string | undefined): string {
-  const need = ask.approval
-    ? ask.tool
-      ? [ask.tool.name, ask.tool.input].filter(Boolean).join(' · ')
-      : t('bots.needs.permission', 'Permission needed')
-    : question || t('bots.needs.waiting', 'Waiting for you')
-  const line = ask.open
-    ? need
-    : t('bots.needs.whereItRuns', '{{need}} · open it where it runs', { need })
-  return ask.worker ? `${ask.worker} · ${line}` : line
-}
-
 const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
 
-/** One ask; a chat's says the question it waits on without stopping, as its host publishes it,
- *  with Skip to settle it here. */
-function AskRow({
-  ask,
-  owner,
-  now,
-  client,
-  disabled,
-  onOpen,
-  onSkipFailed
-}: {
-  ask: PhoneAsk
-  owner: PhoneAskOwner | undefined
-  now: number
-  client: RpcClient | null
-  disabled: boolean
-  onOpen: () => void
-  onSkipFailed: (message: string) => void
-}) {
-  const colors = useMobileColors()
-  const t = useMobileTranslation()
-  const capabilities = useOptionalHostProtocolGates()?.hostCapabilities
-  const hostSupport = useMemo(
-    () => structuredAgentSessionHostSupport(capabilities ?? []),
-    [capabilities]
-  )
-  const sessionId = ask.open && 'chat' in ask.open ? chatSessionId(ask.open.chat) : null
-  const { asyncQuestionSkip } = useMobileStructuredAsyncQuestions(
-    { client, sessionId, enabled: sessionId !== null, hostSupport, agent: null },
-    null
-  )
-  // A prompt the turn stopped for is the one it waits on, as on the desktop; Skip is for the others.
-  const asked = ask.approval || ask.question ? undefined : asyncQuestionSkip?.awaiting
-  const save = asyncQuestionSkip?.save
-  const title = askRowTitle(ask, t)
-  const line = askLine(ask, t, ask.question ?? asked?.text)
-  return (
-    <ListRow
-      title={title}
-      emphasis="content"
-      titlePrefix={ask.number === null ? undefined : formatBotItemNumber(ask.number)}
-      subtitle={owner ? undefined : line}
-      subtitleLines={1}
-      detail={owner ? <MobileBotItemOwnerLine owner={owner} line={line} /> : undefined}
-      leading={
-        ask.approval ? (
-          <Shield {...NEED_GLYPH} color={colors.agentQuestion} />
-        ) : (
-          <CircleHelp {...NEED_GLYPH} color={colors.agentQuestion} />
-        )
-      }
-      accessory={
-        asked && save ? (
-          <MobileBotTextButton
-            label={t('chat.ask.skip', 'Skip')}
-            accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
-              action: t('chat.ask.skip', 'Skip'),
-              title: askTitle(ask, title)
-            })}
-            disabled={disabled}
-            onPress={() =>
-              void save(asked.itemId).catch(() =>
-                onSkipFailed(t('common.loadError.generic', 'Something went wrong. Try again.'))
-              )
-            }
-          />
-        ) : ask.at !== null ? (
-          <MobileBotRowAge at={ask.at} now={now} />
-        ) : undefined
-      }
-      disabled={disabled || !ask.open}
-      accessibilityRole="button"
-      accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
-        action: t('bots.needs.open', 'Open'),
-        title: askTitle(ask, title)
-      })}
-      onPress={onOpen}
-    />
-  )
-}
+type Row = { key: string; approval: boolean; ask?: PhoneAsk; item?: BotItem }
 
 /** Someone asked for access: a tap opens the decision, as the desktop's Review does. */
 function AccessAskRow({
   request,
   now,
   disabled,
-  onOpen
+  onOpen,
+  ...answers
 }: {
   request: ConnectorAccessRequest
   now: number
   disabled: boolean
   onOpen: () => void
-}) {
+} & Pick<Parameters<typeof AccessAnswers>[0], 'answer' | 'decline'>) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const title = t('bots.needs.access', '{{person}} asked for access', {
     person: accessRequestPerson(request)
   })
-  return (
+  const row = (
     <ListRow
       title={title}
       emphasis="content"
@@ -181,6 +75,12 @@ function AccessAskRow({
       })}
       onPress={onOpen}
     />
+  )
+  return (
+    <View>
+      {row}
+      <AccessAnswers {...{ request, title, disabled, ...answers }} onReview={onOpen} />
+    </View>
   )
 }
 
@@ -272,13 +172,17 @@ export function MobileBotNeedsYouGroup({
   items,
   now,
   disabled,
+  askDisabled,
   renderItem,
   onOpenAsk,
+  onDeclineAccess,
   ownerOf,
   client,
   clientOf,
-  askDisabled,
-  onSkipFailed,
+  clientOfItem,
+  hostName,
+  hostNameOfItem,
+  showToast,
   wrapAskRow
 }: {
   botName: string
@@ -292,13 +196,21 @@ export function MobileBotNeedsYouGroup({
   disabled: boolean
   /** One ask's host failed while another is healthy. Falls back to `disabled`. */
   askDisabled?: (ask: PhoneAsk) => boolean
-  renderItem: (item: BotItem) => ReactNode
+  /** `answers`: the item's answers under its row, given what its Other… opens. */
+  renderItem: (item: BotItem, answers: (open: () => void) => ReactNode) => ReactNode
   onOpenAsk: (ask: PhoneAsk) => void
-  /** The host's client, which a chat's Skip saves through. */
+  /** Declines an access request; resolves whether the host took it. */
+  onDeclineAccess?: (request: ConnectorAccessRequest) => Promise<boolean>
+  /** The host's client, which the rows' answers and a chat's Skip go through. */
   client: RpcClient | null
   /** The client that owns one ask, when a group lists asks from more than one host. */
   clientOf?: (ask: PhoneAsk) => RpcClient | null
-  onSkipFailed: (message: string) => void
+  /** The client that owns one item, when a group lists items from more than one host. */
+  clientOfItem?: (item: BotItem) => RpcClient | null
+  hostName: string
+  /** The computer name for one item, when a group lists more than one host. */
+  hostNameOfItem?: (item: BotItem) => string
+  showToast: (toast: string | ToastContent) => void
   /** Puts one ask's row under that host's gates. Skip reads them from context. */
   wrapAskRow?: (ask: PhoneAsk, row: ReactNode) => ReactNode
 }) {
@@ -308,10 +220,13 @@ export function MobileBotNeedsYouGroup({
   const last = (ask: PhoneAsk) =>
     ask.open !== null && ('access' in ask.open || 'connectors' in ask.open)
   const askRow = (ask: PhoneAsk): Row => ({ key: ask.key, approval: ask.approval, ask })
+  // Answered asks already left `asks`.
+  const unanswered = useNeedsYouUnanswered(items, needsYouItemKey)
+  const answer = useNeedsYouAnswer(showToast)
   // Items are questions too: after the chats' asks, before access and sign-ins.
   const rows: Row[] = [
     ...asks.filter((ask) => !last(ask)).map(askRow),
-    ...items.map((item) => ({ key: `item:${item.uid}`, approval: false, item })),
+    ...unanswered.map((item) => ({ key: `item:${item.uid}`, approval: false, item })),
     ...asks.filter(last).map(askRow)
   ]
   if (rows.length === 0) {
@@ -325,11 +240,12 @@ export function MobileBotNeedsYouGroup({
     <>
       <SectionHeader
         title={botItemStatusName('needs_you', t)}
-        count={botNeedsYouCount(asks.length, items.length)}
-        accessibilityLabel={`${botItemStatusName('needs_you', t)} ${botNeedsYouCount(asks.length, items.length)}`}
+        count={botNeedsYouCount(asks.length, unanswered.length)}
+        accessibilityLabel={`${botItemStatusName('needs_you', t)} ${botNeedsYouCount(asks.length, unanswered.length)}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />
+      {folded ? null : <WorkerApprovalStreams {...{ rows, shown, client, disabled }} />}
       {folded ? null : (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {[
@@ -360,6 +276,8 @@ export function MobileBotNeedsYouGroup({
                     now={now}
                     disabled={rowDisabled(row.ask)}
                     onOpen={() => onOpenAsk(row.ask!)}
+                    answer={answer(needsYouAskKey(row.ask))}
+                    decline={onDeclineAccess}
                   />
                 ) : row.ask ? (
                   <Fragment key={row.key}>
@@ -372,12 +290,22 @@ export function MobileBotNeedsYouGroup({
                         client={askClient(row.ask)}
                         disabled={rowDisabled(row.ask)}
                         onOpen={() => onOpenAsk(row.ask!)}
-                        onSkipFailed={onSkipFailed}
+                        onSkipFailed={showToast}
+                        answer={answer(needsYouAskKey(row.ask))}
                       />
                     )}
                   </Fragment>
                 ) : (
-                  renderItem(row.item!)
+                  renderItem(row.item!, (onOpen) => (
+                    <ItemAskAnswers
+                      item={row.item!}
+                      answer={answer(needsYouItemKey(row.item!))}
+                      onOpen={onOpen}
+                      client={clientOfItem ? clientOfItem(row.item!) : client}
+                      hostName={hostNameOfItem ? hostNameOfItem(row.item!) : hostName}
+                      disabled={disabled}
+                    />
+                  ))
                 )
               ),
             ...(fold.hidden > 0

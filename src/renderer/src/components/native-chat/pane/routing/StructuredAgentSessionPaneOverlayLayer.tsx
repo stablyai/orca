@@ -9,6 +9,7 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { ActivityPortalContainer } from '@/components/ui/activity-portal-container'
+import { takePendingChatPaneFlash } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { RetainedPaneHost } from '../../../tab-group/retained-pane/RetainedPaneHost'
 import { NativeChatComposerEditorOwner } from '../../composer/editor/native-chat-composer-editor-owner'
 import { NativeChatHostOutageOwner } from '../../host-access/native-chat-host-outage-owner'
@@ -57,6 +58,10 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
     [tab.id, tab.worktreeId, owner, tab.entityId]
   )
   const backdropActive = useWindowBackdropActive()
+  const takeChatPaneFlash = useCallback(
+    (pane: HTMLElement) => takePendingChatPaneFlash(tab.id, pane),
+    [tab.id]
+  )
   if (!target) {
     return null
   }
@@ -68,6 +73,7 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
       dimmed={hasSplitGroups && !isFocusedGroup && !backdropActive}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
+      onShown={takeChatPaneFlash}
     >
       <NativeChatViewTabContext value={viewTab}>
         <NativeChatPaneLifetime key={`${owner}:${tab.entityId}`} isVisible={effectsConnected}>

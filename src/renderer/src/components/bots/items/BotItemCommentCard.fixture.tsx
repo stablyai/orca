@@ -271,7 +271,7 @@ function AnsweredWhileOpen(): React.JSX.Element {
   )
 }
 
-// A long context and a long comment: both shown whole, with no Show more.
+// A long plain comment clamps behind Show more; a long ask context stays whole.
 const longComment: BotItemEvent = {
   ...plain,
   id: 'p2',
