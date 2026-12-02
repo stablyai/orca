@@ -332,13 +332,11 @@ it.skipIf(process.platform === 'win32')(
   'preserves tail output and delivers one relayExit when closing a busy paused relay',
   () =>
     withDaemon(async ({ client, addRelay }) => {
-      const tailReceived = Promise.withResolvers<void>()
       const { stdout } = addRelay('busy-close', {
         onClose: async (stream, emitExit) => {
           stream.write('tail-before-exit\n')
           stream.end()
           emitExit({ code: 0, signal: null })
-          await tailReceived.promise
         }
       })
       const channel = new ProviderRelayChannel(client)
@@ -353,11 +351,7 @@ it.skipIf(process.platform === 'win32')(
       const lines: string[] = []
       const exits: (number | null)[] = []
       child.stdout.on('data', (chunk: Buffer) => {
-        const added = chunk.toString().split('\n').filter(Boolean)
-        lines.push(...added)
-        if (added.includes('tail-before-exit')) {
-          tailReceived.resolve()
-        }
+        lines.push(...chunk.toString().split('\n').filter(Boolean))
       })
       child.on('exit', (code) => exits.push(code))
       await child.start(0)
@@ -369,13 +363,18 @@ it.skipIf(process.platform === 'win32')(
       await vi.waitFor(() => expect(lines).toHaveLength(16))
 
       const closed = new Promise<void>((resolve) => child.once('close', () => resolve()))
-      const closing = child.close()
+      await child.close()
       barrier.resolve(true)
-      await closing
       await vi.waitFor(() => expect(lines.at(-1)).toBe('tail-before-exit'), { timeout: 2_000 })
       await closed
       expect(exits).toEqual([0])
       expect(child.outcomeLost).toBeUndefined()
+      await vi.waitFor(async () => {
+        const listing = await client.request<ProviderRelayListResult>('relayList', {
+          relayIds: ['busy-close']
+        })
+        expect(listing.relays).toEqual([])
+      })
     })
 )
 
