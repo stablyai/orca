@@ -186,13 +186,13 @@ describe('createWorkspaceCopy (same stream)', () => {
       throw new Error('no source client')
     }
     host.copyTree = async (from, to, exclusions) => {
-      // p4 sync a.txt#4 lands before the copier reaches it; p4 sync a.txt#3 lands after.
+      // p4 sync a.txt#4 lands before the copier reaches it; p4 sync a.txt#3 lands after, so later.
       source.have.set('a.txt', { rel: 'a.txt', rev: 4 })
       writeRev(source, 'a.txt', 4)
       const copied = await copyTree(from, to, exclusions)
       source.have.set('a.txt', { rel: 'a.txt', rev: 3 })
       writeRev(source, 'a.txt', 3)
-      const later = new Date(Date.now() + 60_000)
+      const later = new Date('2100-01-01T00:00:00Z')
       await utimes(join(ws, 'a.txt'), later, later)
       return copied
     }

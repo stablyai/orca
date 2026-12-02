@@ -7,13 +7,15 @@ import { haveRevisions, unescapeP4Path, type ClientPathMap } from './workspace-c
 import type { CopySource } from './workspace-copy-source'
 
 const STAT_CONCURRENCY = 64
+// Why a tolerance: some copiers set times through a float and land a fraction of a millisecond off,
+// while a sync rewrites the file and moves its time by seconds.
+const SAME_TIME_MS = 1
 
 type Stamp = { size: number; mtimeMs: number }
 
 async function stampOf(path: string): Promise<Stamp | null> {
   const info = await lstat(path).catch(() => null)
-  // Why whole milliseconds: some copiers keep timestamps only to the millisecond.
-  return info?.isFile() ? { size: info.size, mtimeMs: Math.trunc(info.mtimeMs) } : null
+  return info?.isFile() ? { size: info.size, mtimeMs: info.mtimeMs } : null
 }
 
 /**
@@ -42,7 +44,8 @@ async function trackedFilesDifferingFromSource(
       if (
         copied &&
         original &&
-        (copied.size !== original.size || copied.mtimeMs !== original.mtimeMs)
+        (copied.size !== original.size ||
+          Math.abs(copied.mtimeMs - original.mtimeMs) >= SAME_TIME_MS)
       ) {
         differing.add(key)
       }
