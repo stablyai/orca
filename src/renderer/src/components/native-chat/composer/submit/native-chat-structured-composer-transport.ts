@@ -1,5 +1,6 @@
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import type { CaptureStructuredAgentSessionPresentation } from '../../session/structured/writes/use-structured-agent-session-mutate'
+import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import type { AgentSessionConversationCommand } from '../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
@@ -60,7 +61,9 @@ export type NativeChatStructuredComposerTransport = {
   pendingCreationId?: string
   worktreeId?: string
   /** Present only where the host can set this session's goal. */
-  threadGoal?: { setObjective: (objective: string) => Promise<boolean> }
+  threadGoal?: {
+    setObjective: (objective: string) => Promise<AgentSessionThreadGoalOutcome>
+  }
   /** `/btw`; absent where Orca can't fork this chat, so the command stays the agent's. */
   sideChat?: NativeChatSideChat
   /** Present only where the host can read this chat's Codex account usage. */
