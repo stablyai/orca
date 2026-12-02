@@ -41,6 +41,26 @@ export type AcpAdvertisedEfforts = {
   declaredDefaultEffort?: string | null
 }
 
+export type AcpListedModelChoice = { id: string; label: string; description?: string }
+
+export type AcpModelVariantFamilies = {
+  collapseChoices(models: readonly AcpListedModelChoice[]): AcpListedModelChoice[]
+  splitCurrent(
+    modelId: string,
+    rawModels: readonly AcpListedModelChoice[]
+  ): { model: string; effort: string } | null
+  resolveModelId(
+    family: string,
+    effort: string | undefined,
+    rawModels: readonly AcpListedModelChoice[],
+    currentRawModel?: string
+  ): string | null
+  efforts(
+    family: string,
+    rawModels: readonly AcpListedModelChoice[]
+  ): AcpAdvertisedEfforts | undefined
+}
+
 export type AcpRequestPresentation = {
   body: ProviderTimelineRequestBody
   reply(response: AgentSessionPromptResponse | null): unknown
@@ -85,6 +105,7 @@ export type AcpChildSessionReport = {
   parentAgentId?: string
   label?: string
   state?: NativeChatSubagentState
+  tokens?: number
   /** The child began an execution. */
   started?: true
   /** Why a failed child failed. */
@@ -142,9 +163,12 @@ export type AcpTurnEnding = {
   /** Structured error data shows the model provider failed; runtime only. */
   providerFailure?: boolean
   hookBlock?: AcpHookBlock
-  /** Orca asked the agent to stop this prompt, whatever reason it then gave. */
-  cancelRequested?: boolean
+  /** Orca asked the agent to stop this prompt, whatever reason it then gave, and why. */
+  cancel?: AcpPromptCancel
 }
+
+/** Why Orca cancelled a prompt: a Stop, or to take a newer message (an agent without steering). */
+export type AcpPromptCancel = 'stop' | 'steer'
 
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
@@ -214,6 +238,8 @@ export type AcpDialect = {
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
   /** Efforts of a listed model family that `models` advertises only as per-effort variants. */
   familyEfforts?(family: string, models: readonly ModelInfo[]): AcpAdvertisedEfforts | undefined
+  /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
+  modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
@@ -244,8 +270,12 @@ export type AcpDialect = {
   sessionLostNotice?(notice: string): boolean
   /** A session loss on a resumed session proves the saved provider session cannot be resumed again. */
   replacesPoisonedSession?(error: Error): boolean
+  /** Some failed turns only make the conversation unusable if it was resumed. */
+  sessionLossNeedsResume?(error: Error): boolean
   /** Rejects a config-option value the agent reported (e.g. an internal display enum); returns reason. */
   invalidOptionValue?(key: string, value: string): string | undefined
+  /** Model rejection that may come from a degraded startup model list and warrants one fresh process. */
+  staleModelOptionError?(error: AcpAgentError, value: string): boolean
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */

@@ -42,6 +42,32 @@ describe('automations edit schedule flags', () => {
   })
 })
 
+describe('automations edit --trigger', () => {
+  it('sends a lowercase RRULE in uppercase so an older host parses it', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: { automation: { id: 'automation', workspaceMode: 'new_per_run' }, owner: null },
+      _meta: { runtimeId: 'host' }
+    })
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    const flags = new Map([
+      ['id', 'automation'],
+      ['trigger', 'freq=weekly;byday=mo,fr;byhour=9;byminute=0']
+    ])
+
+    await AUTOMATION_HANDLERS['automations edit']({ flags, client, cwd: '/unused', json: true })
+
+    expect(call).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({
+        updates: expect.objectContaining({ rrule: 'FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=0' })
+      })
+    )
+  })
+})
+
 describe('automations --prompt', () => {
   it('rejects a whitespace-only --prompt on create and passes valid text through unchanged', async () => {
     const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')

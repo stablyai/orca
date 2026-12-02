@@ -116,14 +116,18 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
+  /** Mail restored before chats could be resolved; run once per install. */
+  redriveRestoredStructuredMail: () => void
 }
 
 export async function ensureRuntimeStructuredAgentSessionHost(
   context: RuntimeStructuredAgentSessionHostBootstrapContext,
   request?: StructuredAgentSessionHostRequest
 ): Promise<void> {
+  let installs = false
   // Built only when this call installs: deps run install-time work such as each bot's tool-secret sweep.
   await installStructuredAgentSessionHost(() => {
+    installs = true
     const logger = createStructuredAgentSessionLogger()
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(
@@ -213,5 +217,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       hasOpenDispatch: (record) =>
         structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record)
     }
-  }, request).then(() => context.backfillBotBackgroundChats())
+  }, request).then(() => {
+    if (installs) {
+      context.redriveRestoredStructuredMail()
+    }
+    return context.backfillBotBackgroundChats()
+  })
 }

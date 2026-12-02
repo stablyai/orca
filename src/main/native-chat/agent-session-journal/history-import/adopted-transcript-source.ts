@@ -171,6 +171,8 @@ export function adoptedTranscriptSourceObserver(input: {
     observe(line: string): boolean {
       return observeRecord(parseJsonObject(line))
     },
+    /** For a reader that parsed the lines itself. */
+    observeRecord,
     identity,
     async validate() {
       await assertAdoptedSourceIdentity(
