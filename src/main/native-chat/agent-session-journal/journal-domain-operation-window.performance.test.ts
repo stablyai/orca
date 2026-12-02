@@ -281,11 +281,12 @@ it('attributes a send without testing the tool rows in its turn', () => {
       const prepare = db.prepare.bind(db)
       db.prepare = (sql: string) => {
         if (sql.includes('evidence.key AS position')) {
-          const plan = prepare(`EXPLAIN QUERY PLAN ${sql}`).all()
-          expect(plan.some((step) => String(step.detail).includes('USING INTEGER PRIMARY KEY'))).toBe(
-            true
-          )
-          expect(plan.some((step) => String(step.detail).includes('TEMP B-TREE'))).toBe(false)
+          const plan = prepare(`EXPLAIN QUERY PLAN ${sql}`)
+            .all()
+            .map((step) => step.detail)
+            .join('\n')
+          expect(plan).toContain('USING INTEGER PRIMARY KEY')
+          expect(plan).not.toContain('TEMP B-TREE')
         }
         return prepare(
           sql.replace(

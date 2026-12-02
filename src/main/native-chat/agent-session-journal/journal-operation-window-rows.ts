@@ -28,7 +28,7 @@ const SEND_TURN_EVIDENCE_ROWS = `FROM (
     SELECT journal_items.rowid FROM json_each(?) opener
     CROSS JOIN journal_items ON item_id=opener.value
     WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? ${TURN_SHAPE}
-      AND (turn_id IS NULL OR root<>1)
+      AND (turn_id IS NULL OR journal_items.root<>1)
   ) CROSS JOIN journal_items ON journal_items.rowid=evidence_rowid`
 
 const EVIDENCE_BY_ROWID = `FROM json_each(?) evidence
