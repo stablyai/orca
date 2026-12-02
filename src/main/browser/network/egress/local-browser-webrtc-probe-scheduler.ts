@@ -64,8 +64,10 @@ function finishBaselineProbe(
 ): void {
   scheduler.totalUnsettledBaselineProbes -= 1
   scheduler.lastBaselineOutcome = baselineDirect ? 'direct' : 'proxied'
-  if (baselineDirect && scheduler.pendingBaselineRecovery !== null) {
-    if (hadLiveWaiters && scheduler.pendingBaselineRecoveryProbe === probe) {
+  const recoveryProbe = scheduler.pendingBaselineRecoveryProbe
+  const matchesRecovery = recoveryProbe === null || recoveryProbe === probe
+  if (baselineDirect && scheduler.pendingBaselineRecovery !== null && matchesRecovery) {
+    if (hadLiveWaiters && recoveryProbe === probe) {
       return
     }
     const recovery = scheduler.pendingBaselineRecovery
@@ -73,7 +75,7 @@ function finishBaselineProbe(
     queueMicrotask(recovery)
   } else if (
     scheduler.totalUnsettledBaselineProbes === 0 ||
-    (!baselineDirect && scheduler.pendingBaselineRecoveryProbe === probe)
+    (!baselineDirect && recoveryProbe === probe)
   ) {
     clearPendingRecovery(scheduler)
   }

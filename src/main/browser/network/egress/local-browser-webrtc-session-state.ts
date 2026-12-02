@@ -64,6 +64,7 @@ function scheduleSessionVerification(
     entry.lastSessionReverifyAt = options.now
   }
   entry.reverifyRequested = directCandidate
+  entry.reverifyFencedOnly = !options.fence && !entry.probing
   if (directCandidate && !entry.probing) {
     void runSessionProxyVerification(entry)
   }
@@ -194,7 +195,9 @@ async function runSessionProxyVerification(entry: TrackedSessionEntry): Promise<
   entry.probing = true
   try {
     do {
+      const fencedOnly = entry.reverifyFencedOnly
       entry.reverifyRequested = false
+      entry.reverifyFencedOnly = false
       clearFocusReverifyTimer(entry)
       if (!isActiveEntry(entry)) {
         return
@@ -209,12 +212,14 @@ async function runSessionProxyVerification(entry: TrackedSessionEntry): Promise<
       const capturedGeneration = entry.generation
       const isStale = (): boolean =>
         !isActiveEntry(entry) || entry.generation !== capturedGeneration
-      const { snapshots, uniqueUrls } = collectSessionProbeSnapshots(entry.guests)
+      const { snapshots, uniqueUrls } = collectSessionProbeSnapshots(entry.guests, fencedOnly)
       if (pruneEmptySessionEntry(entry)) {
         return
       }
       if (uniqueUrls.size === 0) {
-        fenceAllTrackedGuests(entry)
+        if (!fencedOnly) {
+          fenceAllTrackedGuests(entry)
+        }
         continue
       }
       const outcome = await probeBaselineAndUrls(
@@ -244,7 +249,8 @@ async function runSessionProxyVerification(entry: TrackedSessionEntry): Promise<
         entry.guests,
         snapshots,
         outcome.results,
-        isDirectLocalProfileSession(entry.session)
+        isDirectLocalProfileSession(entry.session),
+        fencedOnly
       )
     } while (!pruneEmptySessionEntry(entry) && entry.reverifyRequested)
   } finally {

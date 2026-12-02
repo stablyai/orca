@@ -14,6 +14,7 @@ export type TrackedSessionEntry = {
   generation: number
   probing: boolean
   reverifyRequested: boolean
+  reverifyFencedOnly: boolean
   baselineProxied: boolean
   baselineTimeoutProbe: ActiveNativeProbe | null
   baselineTimeoutGeneration: number | null
@@ -117,6 +118,7 @@ export function getOrCreateSessionEntry(guestSession: Session): TrackedSessionEn
       generation: allocateSessionGeneration(),
       probing: false,
       reverifyRequested: false,
+      reverifyFencedOnly: false,
       baselineProxied: false,
       baselineTimeoutProbe: null,
       baselineTimeoutGeneration: null,
