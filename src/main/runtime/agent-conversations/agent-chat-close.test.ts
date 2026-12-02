@@ -175,6 +175,8 @@ it('drops the journal hide when a phone selects the tab after admission but befo
     // No durable hide and no compensating restore: the selection won at the write itself.
     expect(visibility.mock.calls.map(([, visible]) => visible)).toEqual([false])
     expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+    // The journal never held the hide, so a restart before any compensation finds the tab, not a retired one.
+    expect(rig.store.listVisibleSessionIds()).toContain(sessionId)
   }))
 
 it('keeps the exact tab when a client selection lands while the window’s reply is still held', () =>
