@@ -57,16 +57,19 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       projectQueuePublication: (publication) =>
         queuedImages.projectQueuedImageCardPublication(publication, ctx),
       emit: (event) =>
-        emit(
-          projectReceiptDeviceEvent(
-            projectTurnItemEvent(
-              projectBackgroundTaskEvent(event, ctx),
-              ctx,
-              host.sessionAgent(params.sessionId)
+        // A receipt carries no rows and the reader drops it, so it must not move the append state.
+        event.type === 'batch' && event.providerReceived !== undefined
+          ? emitFrame(event)
+          : emit(
+              projectReceiptDeviceEvent(
+                projectTurnItemEvent(
+                  projectBackgroundTaskEvent(event, ctx),
+                  ctx,
+                  host.sessionAgent(params.sessionId)
+                ),
+                ctx
+              )
             ),
-            ctx
-          )
-        ),
       end: (cause) => {
         if (stream.isClosed()) {
           return
