@@ -93,22 +93,27 @@ export function shouldUseNativeContextMenu(target: EventTarget | null): boolean 
   return closestContextMenuElement(target, `[${WORKTREE_NATIVE_CONTEXT_MENU_ATTR}]`) !== null
 }
 
-export function isFromWorkspaceAgentRow(scope: Element, target: EventTarget | null): boolean {
+export function getWorkspaceAgentRowTabId(
+  scope: Element,
+  target: EventTarget | null
+): string | null {
   const row = closestContextMenuElement(target, '[data-workspace-agent-row]')
   return row?.closest(`[${WORKTREE_CONTEXT_MENU_SCOPE_ATTR}]`) === scope
+    ? row.getAttribute('data-workspace-agent-row')
+    : null
 }
 
 /** A right-click on an agent row that this menu's owner rendered into a portal, such as its details hover. */
-export function isOwnedWorktreeContextMenuPortal(
+export function getPortaledWorkspaceAgentRowTabId(
   target: EventTarget | null,
   scopeId: string
-): boolean {
+): string | null {
   const scope = closestContextMenuElement(target, `[${WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR}]`)
   if (scope?.getAttribute(WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR) !== scopeId) {
-    return false
+    return null
   }
-  const row = closestContextMenuElement(target, '.agent-disclosure-row')
-  return row !== null && scope.contains(row)
+  const row = closestContextMenuElement(target, '[data-workspace-agent-row]')
+  return row && scope.contains(row) ? row.getAttribute('data-workspace-agent-row') : null
 }
 
 export function shouldIgnoreNestedWorktreeContextMenuScope(
