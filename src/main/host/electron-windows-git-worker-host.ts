@@ -83,10 +83,15 @@ function startWindowsGitWorker(): WorkerRequestTransport {
     if (!portTransferred) {
       port1.close()
     }
+    if (!ready) {
+      // Before ready, no spawn requests crossed the port, even if transfer failed silently.
+      portClosed = true
+      port2.close()
+    }
     finish()
   })
   port2.on('message', ({ data }) => {
-    if (startExpired) {
+    if (startExpired || (exitCode !== undefined && !ready)) {
       return
     }
     if (data.type === 'ready') {

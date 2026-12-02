@@ -113,7 +113,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       }
       // Chromium copies the chunk into IPC; a worker thread needs its own buffer to transfer.
       if (port.copiesOutput) {
-        port.postMessage({ type, id, chunk })
+        const ownsBuffer = chunk.byteOffset === 0 && chunk.byteLength === chunk.buffer.byteLength
+        port.postMessage({ type, id, chunk: ownsBuffer ? chunk : new Uint8Array(chunk) })
         return
       }
       const bytes = new Uint8Array(chunk)

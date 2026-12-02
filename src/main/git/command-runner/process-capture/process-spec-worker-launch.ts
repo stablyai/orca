@@ -263,6 +263,14 @@ function launchProcessSpecOnWorker(
       onTerminated()
       return
     }
+    if (typeof barrier === 'object') {
+      void proven.then((guestEnded) => {
+        if (guestEnded) {
+          onTerminated()
+        }
+      })
+      return
+    }
     reportWhenAbandonedRootEnds(child, proven, onTerminated)
   })
   return {
