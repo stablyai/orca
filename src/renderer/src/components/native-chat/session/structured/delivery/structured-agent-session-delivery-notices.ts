@@ -25,20 +25,17 @@ export function structuredAgentSessionDeliveryNotices(args: {
   agentName: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
-  /** Client message ids the provider confirmed it holds. */
-  received?: ReadonlySet<string>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, submissions } = args
   const notices = new Map<string, NativeChatDeliveryNotice>()
-  const sending = (clientMessageId: string): NativeChatDeliveryNotice =>
-    args.received?.has(clientMessageId)
-      ? { sending: true, receivedBy: agentName }
-      : STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
   // A row under the id is the host's to describe, before the sender settles from it.
   const recorded = new Set(submissions.map((submission) => submission.clientMessageId))
   for (const entry of args.pending) {
     if (entry.phase !== 'unconfirmed' && !recorded.has(entry.clientMessageId)) {
-      notices.set(agentJournalSubmissionKey(entry.clientMessageId), sending(entry.clientMessageId))
+      notices.set(
+        agentJournalSubmissionKey(entry.clientMessageId),
+        STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
+      )
     }
   }
   const shown = submissions.some((submission) => submission.dispatchState === 'rejected')
@@ -48,7 +45,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
   for (const submission of submissions) {
     const id = agentJournalSubmissionKey(submission.clientMessageId)
     if (submission.dispatchState === 'pending') {
-      notices.set(id, sending(submission.clientMessageId))
+      notices.set(id, STRUCTURED_AGENT_SESSION_DELIVERY_SENDING)
     } else if (submission.dispatchState === 'rejected' && shown.has(id)) {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
@@ -74,4 +71,21 @@ export function structuredAgentSessionDeliveryNotices(args: {
     }
   }
   return notices
+}
+
+/** Relabels rows still sending whose message the provider confirmed; touches only those rows. */
+export function withStructuredAgentSessionProviderReceipts(
+  notices: ReadonlyMap<string, NativeChatDeliveryNotice>,
+  received: ReadonlySet<string>,
+  agentName: string
+): ReadonlyMap<string, NativeChatDeliveryNotice> {
+  let relabeled: Map<string, NativeChatDeliveryNotice> | null = null
+  for (const clientMessageId of received) {
+    const id = agentJournalSubmissionKey(clientMessageId)
+    if (notices.get(id)?.sending) {
+      relabeled ??= new Map(notices)
+      relabeled.set(id, { sending: true, receivedBy: agentName })
+    }
+  }
+  return relabeled ?? notices
 }

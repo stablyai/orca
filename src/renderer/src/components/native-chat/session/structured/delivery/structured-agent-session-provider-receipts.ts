@@ -1,8 +1,9 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
 // Per local chat, the client message ids the provider confirmed it holds, kept across tab switches
-// for the most recent chats. Memory only: a lost or evicted receipt keeps "Sending…" until the echo.
-// Claude has at most 64 sends in flight per chat.
+// for recent chats. Memory only: a lost or evicted receipt keeps "Sending…" until the echo. A chat on
+// screen is never evicted, so a shown label is never taken back. Claude has at most 64 sends in
+// flight per chat.
 const MAX_RECEIPTS_PER_SESSION = 64
 const MAX_SESSIONS = 32
 const NONE: ReadonlySet<string> = new Set()
@@ -23,10 +24,11 @@ export function noteStructuredAgentSessionProviderReceived(
   }
   bySession.delete(sessionId)
   bySession.set(sessionId, new Set([...held, clientMessageId].slice(-MAX_RECEIPTS_PER_SESSION)))
-  const oldest = bySession.size > MAX_SESSIONS ? bySession.keys().next().value : undefined
-  if (oldest !== undefined) {
-    bySession.delete(oldest)
-    notify(oldest)
+  if (bySession.size > MAX_SESSIONS) {
+    const unwatched = [...bySession.keys()].find((id) => !listeners.has(id))
+    if (unwatched !== undefined) {
+      bySession.delete(unwatched)
+    }
   }
   notify(sessionId)
 }

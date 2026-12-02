@@ -5,7 +5,10 @@ import type {
 } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionCommandItemIds } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { structuredAgentSessionDeliveryNotices } from './structured-agent-session-delivery-notices'
+import {
+  structuredAgentSessionDeliveryNotices,
+  withStructuredAgentSessionProviderReceipts
+} from './structured-agent-session-delivery-notices'
 import { useStructuredAgentSessionProviderReceipts } from './structured-agent-session-provider-receipts'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
@@ -36,17 +39,21 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
   const received = useStructuredAgentSessionProviderReceipts(args.sessionId)
-  const notices = useMemo(
+  const recorded = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
         pending,
         submissions,
         agentName,
         startFailures,
-        commandItemIds,
-        received
+        commandItemIds
       }),
-    [pending, submissions, agentName, startFailures, commandItemIds, received]
+    [pending, submissions, agentName, startFailures, commandItemIds]
+  )
+  // A receipt relabels its row without rebuilding every notice from the submission history.
+  const notices = useMemo(
+    () => withStructuredAgentSessionProviderReceipts(recorded, received, agentName),
+    [recorded, received, agentName]
   )
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
   const previousRef = useRef(notices)
