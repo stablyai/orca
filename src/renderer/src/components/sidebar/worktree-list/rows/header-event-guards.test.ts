@@ -3,7 +3,8 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Row } from '../../../../../../shared/sidebar-list/row-types'
 import { buildRows } from '../grouping/build-rows.test-fixture'
-import { sectionHeaderHasChildRows } from './header-event-guards'
+import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
 
 const repo = (id: string, projectGroupId?: string): Repo => ({
   id,
@@ -28,10 +29,7 @@ const group = (id: string, parentGroupId: string | null): ProjectGroup => ({
 })
 
 function hasChildRows(rows: Row[], key: string): boolean {
-  return sectionHeaderHasChildRows(
-    rows,
-    rows.findIndex((row) => row.type === 'header' && row.key === key)
-  )
+  return getCollapsibleSectionHeaderKeys(rows).has(key)
 }
 
 function emptyProjectRows(repos: Repo[], projectGroups: ProjectGroup[] = [], pending = false) {
@@ -56,7 +54,7 @@ function emptyProjectRows(repos: Repo[], projectGroups: ProjectGroup[] = [], pen
   )
 }
 
-describe('sectionHeaderHasChildRows', () => {
+describe('getCollapsibleSectionHeaderKeys', () => {
   it('counts a pending create under an empty project header, which its count excludes', () => {
     expect(hasChildRows(emptyProjectRows([repo('r1')]), 'repo:r1')).toBe(false)
     expect(hasChildRows(emptyProjectRows([repo('r1')], [], true), 'repo:r1')).toBe(true)
@@ -66,5 +64,47 @@ describe('sectionHeaderHasChildRows', () => {
     const rows = emptyProjectRows([repo('r1')], [group('g1', null), group('g2', 'g1')])
     expect(hasChildRows(rows, 'project-group:g1')).toBe(true)
     expect(hasChildRows(rows, 'project-group:g2')).toBe(false)
+  })
+
+  it('lets an empty host copy collapse a project whose other host copy has rows', () => {
+    const local = repo('r1')
+    const remote = { ...local, connectionId: 'box' }
+    const header: Row = {
+      type: 'header',
+      key: 'repo:r1',
+      count: 0,
+      icon: { kind: 'project' },
+      repo: local,
+      hostRepos: new Map([
+        ['local', local],
+        ['ssh:box', remote]
+      ]),
+      hostWorktreeCounts: new Map([['local', 0]])
+    }
+    const pending: Row = {
+      type: 'pending-creation',
+      key: 'pending:c1',
+      creationId: 'c1',
+      repo: local
+    }
+    const rows = addHostSectionRows({
+      rows: [header, pending],
+      hostOptions: [
+        { id: 'local', kind: 'local', label: 'Local', detail: '', health: 'local' },
+        { id: 'ssh:box', kind: 'ssh', label: 'box', detail: '', health: 'available' }
+      ],
+      workspaceHostScope: 'all',
+      visibleWorkspaceHostIds: ['local', 'ssh:box'],
+      defaultHostId: 'local',
+      localHostLabel: 'Local'
+    })
+    expect(rows.map((row) => row.type)).toEqual([
+      'host-header',
+      'header',
+      'pending-creation',
+      'host-header',
+      'header'
+    ])
+    expect(getCollapsibleSectionHeaderKeys(rows).has('repo:r1')).toBe(true)
   })
 })

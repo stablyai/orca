@@ -60,7 +60,7 @@ export function renderWorktreeSectionHeaderRow(
     isActiveStickyHeader: boolean
     hasStickyHost: boolean
     hasHeaderTopSpacing: boolean
-    hasChildRows: boolean
+    collapsibleHeaderKeys: ReadonlySet<string>
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
   },
   t?: Translate
@@ -164,7 +164,8 @@ export function renderWorktreeSectionHeaderRow(
     : null
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
-  const headerSection = { collapseKey, canToggle: args.hasChildRows || isHeaderCollapsed }
+  const canToggle = args.collapsibleHeaderKeys.has(collapseKey) || isHeaderCollapsed
+  const headerSection = { collapseKey, canToggle }
   const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
     toggleSectionHeaderCollapse(event, headerSection, ctx)
   // Why: repo/project/status/pinned share compact section chrome; flat "All" stays a simple label.

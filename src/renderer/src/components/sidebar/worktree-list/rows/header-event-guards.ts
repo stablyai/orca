@@ -33,7 +33,7 @@ export function shouldIgnoreRepoHeaderToggle(event: React.SyntheticEvent<HTMLEle
 }
 
 // Notices, pending creates and nested group headers sit under a header without adding to its count.
-export function sectionHeaderHasChildRows(rows: readonly RenderRow[], index: number): boolean {
+function sectionHeaderHasChildRows(rows: readonly RenderRow[], index: number): boolean {
   const header = rows[index]
   if (header?.type !== 'header') {
     return false
@@ -46,6 +46,24 @@ export function sectionHeaderHasChildRows(rows: readonly RenderRow[], index: num
     return false
   }
   return next.type !== 'header' || (next.projectGroupDepth ?? 0) > (header.projectGroupDepth ?? 0)
+}
+
+const collapsibleHeaderKeysCache = new WeakMap<readonly RenderRow[], ReadonlySet<string>>()
+
+/** Collapse keys with rows to hide; host-section copies share a key, so any copy's rows count. */
+export function getCollapsibleSectionHeaderKeys(rows: readonly RenderRow[]): ReadonlySet<string> {
+  let keys = collapsibleHeaderKeysCache.get(rows)
+  if (!keys) {
+    const collapsible = new Set<string>()
+    rows.forEach((row, index) => {
+      if (row.type === 'header' && sectionHeaderHasChildRows(rows, index)) {
+        collapsible.add(row.collapseKey ?? row.key)
+      }
+    })
+    keys = collapsible
+    collapsibleHeaderKeysCache.set(rows, keys)
+  }
+  return keys
 }
 
 // Alt/Option-click toggles all projects and Pinned together.
