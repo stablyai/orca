@@ -18,6 +18,7 @@ import {
   type CloudWorkspace
 } from './cloud-format'
 import { cloudProgress, type CloudProgressMode } from './cloud-progress'
+import { openUrlWithOs } from './cloud-open-url'
 
 export type CloudHandlerDeps = {
   env: CloudCredentialEnv
@@ -28,6 +29,8 @@ export type CloudHandlerDeps = {
   sleep: (ms: number) => Promise<void>
   /** Piped stdin (for `login` without --token); null when stdin is a terminal. */
   readStdin: () => Promise<string | null>
+  /** Hands an orca:// link to the Orca app (`cloud bots open`); absent: the link is only printed. */
+  openUrl?: (url: string) => void
 }
 
 export const CLOUD_AGENTS = ['claude', 'codex'] as const
@@ -67,7 +70,8 @@ export const defaultCloudHandlerDeps = (): CloudHandlerDeps => ({
   home: homedir(),
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  readStdin: readPipedStdin
+  readStdin: readPipedStdin,
+  openUrl: openUrlWithOs
 })
 
 export function cloudClient(deps: CloudHandlerDeps): CloudApiClient {

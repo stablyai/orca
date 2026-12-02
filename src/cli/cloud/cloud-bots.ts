@@ -17,6 +17,7 @@ import {
 } from '../../shared/cloud-bots/cloud-bots-run-wire'
 import type { TranscriptEvent } from '../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { gatewayFor, type Gateway } from './cloud-bots-gateway'
+import { createCloudBotsOpenHandler } from './cloud-bots-open'
 import {
   requestIdFlag,
   resolveBotId,
@@ -154,6 +155,7 @@ export function createCloudBotsHandlers(
           `${runPhaseLine(value.run)}: stopping ${value.run.runId}. Work already pushed stays on its branch.`
       )
     },
+    'cloud bots open': createCloudBotsOpenHandler(getDeps),
     'cloud bots ask': async ({ flags, json }) => {
       const deps = getDeps()
       const api = gatewayFor(deps)

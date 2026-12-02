@@ -75,9 +75,14 @@ export async function resolveRunId(api: Gateway, reference: RunReference): Promi
  * command itself never fails on it.
  */
 export async function teamOf(deps: CloudHandlerDeps): Promise<{ orgId: string | null } | null> {
+  const me = await meOf(deps)
+  return me ? { orgId: me.orgId } : null
+}
+
+/** Who these credentials act for (/v1/me), or null when it can't be read. */
+export async function meOf(deps: CloudHandlerDeps): Promise<CloudMe | null> {
   try {
-    const me = await cloudClient(deps).request<CloudMe>('GET', '/v1/me', { timeoutMs: 10_000 })
-    return { orgId: me.orgId }
+    return await cloudClient(deps).request<CloudMe>('GET', '/v1/me', { timeoutMs: 10_000 })
   } catch {
     return null
   }

@@ -32,6 +32,8 @@ export type BotDeepLinkOutcome =
   | { kind: 'bot-share'; shareId: string }
   /** An Orca Cloud bot's run link from Slack, resolved signed in by the renderer. */
   | { kind: 'cloud-bot-link'; token: string }
+  /** `orca cloud bots open`: show a cloud bot run and, with a task, open its taken-over worktree. */
+  | { kind: 'cloud-bot-run'; runId: string; taskKey: string | null }
 
 const ACCESS_REQUEST_PATH = 'access-request'
 

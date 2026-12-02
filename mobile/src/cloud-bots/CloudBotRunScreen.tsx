@@ -16,6 +16,7 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useCloudEnrollment } from '../cloud/use-cloud-workspaces'
 import { CloudBotBoardSummary } from './CloudBotBoardSummary'
 import { CloudBotComposer } from './CloudBotComposer'
+import { takenOverFooter, takenOverTaskKeys } from './cloud-bots-takeover'
 import { retryableRequestIds } from './cloud-bots-request-id'
 import { cloudBotsFailureOf } from './cloud-bots-gateway'
 import {
@@ -105,6 +106,8 @@ export function CloudBotRunScreen(props: { runId: string }) {
       item.actions.includes('answer')
   )
   const wait = waitReasonLabel(run.waitReason, t)
+  const takenOver = takenOverTaskKeys(run)
+  const takenOverNote = takenOverFooter(takenOver, t)
   const review = safeReviewUrl(reviewLink(run))
   return (
     <SettingsScreen
@@ -144,9 +147,20 @@ export function CloudBotRunScreen(props: { runId: string }) {
         </SettingsSection>
       ) : null}
       {run.tasks.length > 0 ? (
-        <SettingsSection title={t('cloudBots.run.tasks', 'Tasks')}>
+        <SettingsSection
+          title={t('cloudBots.run.tasks', 'Tasks')}
+          {...(takenOverNote ? { footer: takenOverNote } : {})}
+        >
           {run.tasks.map((task) => (
-            <ListRow key={task.taskKey} title={task.title} value={taskStateLabel(task.state, t)} />
+            <ListRow
+              key={task.taskKey}
+              title={task.title}
+              value={
+                takenOver.has(task.taskKey)
+                  ? t('cloudBots.task.takenOver', 'Taken over')
+                  : taskStateLabel(task.state, t)
+              }
+            />
           ))}
         </SettingsSection>
       ) : null}
