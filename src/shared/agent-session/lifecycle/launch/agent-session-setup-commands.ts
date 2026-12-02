@@ -169,7 +169,7 @@ export function agentSessionSignInCommand(
   }
   const effectiveHead = isStockSignInProgramOnly(head, argv[0], options.shell) ? null : head
   return effectiveHead
-    ? renderSignInArgv([...effectiveHead, ...argv.slice(1)], options.shell, true)
+    ? renderSignInArgv([...effectiveHead, ...argv.slice(1)], options.shell, 'line')
     : renderSignInArgv(argv, options.shell)
 }
 
@@ -223,7 +223,7 @@ function claudeSystemSignInCommand(
 ): string {
   const login =
     head && !isStockSignInProgramOnly(head, 'claude', shell)
-      ? renderSignInArgv([...head, 'auth', 'login'], shell, true)
+      ? renderSignInArgv([...head, 'auth', 'login'], shell, 'exec')
       : null
   if (shell === 'powershell') {
     return [

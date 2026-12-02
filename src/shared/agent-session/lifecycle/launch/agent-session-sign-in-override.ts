@@ -72,11 +72,12 @@ function quoteSignInWord(word: string, shell: AgentStartupShell): string {
 }
 
 /** `override` when argv starts with the user's program: bypass shell builtins, keywords, aliases and functions
- *  so the terminal runs the same external executable chat resolves directly. */
+ *  so the terminal runs the same external executable chat resolves directly. Use `'exec'` after `sh`'s `exec`,
+ *  which searches PATH for an executable and cannot invoke the `command` builtin on Linux. */
 export function renderSignInArgv(
   argv: readonly string[],
   shell: AgentStartupShell | null | undefined,
-  override = false
+  override?: 'line' | 'exec'
 ): string | null {
   if (shell === null) {
     return argv.every((word) => isSafeSignInWord(word, shell)) ? argv.join(' ') : null
@@ -97,5 +98,8 @@ export function renderSignInArgv(
     return rest.length > 0 ? `${program} ${rest.join(' ')}` : program
   }
   const line = argv.map((word) => quoteSignInWord(word, shell ?? 'posix')).join(' ')
-  return override && shell !== 'cmd' ? `command env ${line}` : line
+  if (!override || shell === 'cmd') {
+    return line
+  }
+  return override === 'exec' ? `env ${line}` : `command env ${line}`
 }

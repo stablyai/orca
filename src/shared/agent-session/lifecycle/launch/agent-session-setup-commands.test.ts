@@ -197,6 +197,7 @@ describe('sign-in honors the Command setting', () => {
         chmodSync(echoBin, 0o755)
         rmSync(join(root, 'argv'), { force: true })
         const echoLine = signIn('claude', "echo --x 'y z'", 'posix', 'system')
+        expect(echoLine).not.toContain('exec command ')
         execFileSync('/bin/sh', ['-c', echoLine ?? 'false'], {
           env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` }
         })
