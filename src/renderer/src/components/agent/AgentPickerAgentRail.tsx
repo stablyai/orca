@@ -26,12 +26,14 @@ const revealSelectedAgent = (rail: HTMLElement | null) => {
     return
   }
   const reveal = () => {
-    const selected = rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-    const bottom = selected ? selected.offsetTop + selected.offsetHeight : 0
-    if (selected && bottom > rail.scrollTop + rail.clientHeight) {
+    // A keyboard-focused agent wins over the browsed one, so a resize never hides focus.
+    const focused = rail.querySelector<HTMLElement>('[role="tab"]:focus')
+    const target = focused ?? rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    const bottom = target ? target.offsetTop + target.offsetHeight : 0
+    if (target && bottom > rail.scrollTop + rail.clientHeight) {
       rail.scrollTop = bottom - rail.clientHeight
-    } else if (selected && selected.offsetTop < rail.scrollTop) {
-      rail.scrollTop = selected.offsetTop
+    } else if (target && target.offsetTop < rail.scrollTop) {
+      rail.scrollTop = target.offsetTop
     }
   }
   const observer = new ResizeObserver(reveal)
