@@ -213,6 +213,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
+  'src/main/qwenwork/qwenwork-models.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
   'src/main/runtime/terminal/input/windows-antigravity-prompt-file.win32.test.ts',
   'src/main/runtime/rpc/server/pairing/unreadable-secret-store-preservation.win32.test.ts',
