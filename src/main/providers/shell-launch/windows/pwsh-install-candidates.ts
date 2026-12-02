@@ -13,6 +13,10 @@ const STORE_PACKAGE_DIRECTORY = /^Microsoft\.PowerShell(Preview)?_/i
 const PREVIEW_PATH =
   /[\\/]\d+-preview[\\/]|[\\/]Microsoft\.PowerShellPreview_|[\\/]pwsh-preview\.exe$/i
 
+export function isPreviewPwshPath(candidate: string): boolean {
+  return PREVIEW_PATH.test(candidate)
+}
+
 /** Store alias reparse stubs may launch through execFile PATH lookup but fail ConPTY absolute CreateProcessW (5). */
 export function isWindowsAppExecutionAliasPath(candidate: string): boolean {
   return /[\\/]Microsoft[\\/]WindowsApps[\\/]/i.test(pathWin32.normalize(candidate))

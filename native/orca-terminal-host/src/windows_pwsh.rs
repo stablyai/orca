@@ -15,12 +15,17 @@ pub fn is_powershell_family(shell: &str) -> bool {
     POWERSHELL_FAMILY.contains(&shell_base_name(shell).as_str())
 }
 
+/// Bare name or `System32\WindowsPowerShell\v1.0\powershell.exe`, under any Windows root.
+fn is_inbox_powershell(shell: &str) -> bool {
+    let normalized = shell.to_ascii_lowercase().replace('/', "\\");
+    matches!(normalized.as_str(), "powershell.exe" | "powershell")
+        || normalized.ends_with("\\system32\\windowspowershell\\v1.0\\powershell.exe")
+}
+
 /// Inbox Windows PowerShell to retry with when a PowerShell-family spawn fails, so a missing or
-/// blocked pwsh still opens a tab.
+/// blocked pwsh (or a custom powershell.exe path) still opens a tab.
 pub fn powershell_spawn_fallback(shell: &str) -> Option<&'static str> {
-    let base = shell_base_name(shell);
-    (is_powershell_family(shell) && !matches!(base.as_str(), "powershell.exe" | "powershell"))
-        .then_some("powershell.exe")
+    (is_powershell_family(shell) && !is_inbox_powershell(shell)).then_some("powershell.exe")
 }
 
 /// Filesystem and environment reads, injectable so the search order is testable off Windows.
@@ -34,18 +39,24 @@ fn join(dir: &str, name: &str) -> String {
     format!("{}\\{}", dir.trim_end_matches(['\\', '/']), name)
 }
 
-/// `<root>\<major>\pwsh.exe` across roots, highest stable major first; ties keep root order.
+/// `<root>\<major>[-preview]\pwsh.exe` across roots: stable before preview, then highest major;
+/// ties keep root order.
 fn versioned_candidates(roots: &[String], probe: &PwshProbe) -> Vec<String> {
-    let mut installs: Vec<(u32, String)> = Vec::new();
+    let mut installs: Vec<(bool, u32, String)> = Vec::new();
     for root in roots {
         for name in (probe.list_dir)(root) {
-            if let Ok(major) = name.parse::<u32>() {
-                installs.push((major, join(&join(root, &name), "pwsh.exe")));
+            let lower = name.to_ascii_lowercase();
+            let (digits, preview) = match lower.strip_suffix("-preview") {
+                Some(digits) => (digits, true),
+                None => (lower.as_str(), false),
+            };
+            if let Ok(major) = digits.parse::<u32>() {
+                installs.push((preview, major, join(&join(root, &name), "pwsh.exe")));
             }
         }
     }
-    installs.sort_by_key(|(major, _)| std::cmp::Reverse(*major));
-    installs.into_iter().map(|(_, path)| path).collect()
+    installs.sort_by_key(|(preview, major, _)| (*preview, std::cmp::Reverse(*major)));
+    installs.into_iter().map(|(_, _, path)| path).collect()
 }
 
 /// Store alias stubs fail ConPTY CreateProcessW, so PATH entries in WindowsApps are skipped.
@@ -89,10 +100,14 @@ pub fn find_pwsh_with(terminal_path: Option<&str>, probe: &PwshProbe) -> Option<
         .into_iter()
         .collect();
     let paths = [terminal_path.map(str::to_string), (probe.getenv)("PATH")];
-    versioned_candidates(&program_files, probe)
+    let (preview, stable): (Vec<String>, Vec<String>) = versioned_candidates(&program_files, probe)
         .into_iter()
         .chain(versioned_candidates(&per_user, probe))
         .chain(path_candidates(&paths))
+        .partition(|candidate| candidate.to_ascii_lowercase().contains("-preview\\"));
+    stable
+        .into_iter()
+        .chain(preview)
         .find(|candidate| (probe.is_file)(candidate))
 }
 
@@ -177,6 +192,23 @@ mod tests {
     }
 
     #[test]
+    fn preview_installs_are_found_only_after_every_stable_one() {
+        let pf = r"C:\Program Files\PowerShell";
+        let preview = r"C:\Program Files\PowerShell\8-preview\pwsh.exe";
+        let per_user = r"C:\Users\u\AppData\Local\Microsoft\PowerShell\7\pwsh.exe";
+        let env = [
+            ("ProgramW6432", r"C:\Program Files"),
+            ("LOCALAPPDATA", r"C:\Users\u\AppData\Local"),
+        ];
+        let dirs: [(&str, &[&str]); 2] = [
+            (pf, &["8-preview"]),
+            (r"C:\Users\u\AppData\Local\Microsoft\PowerShell", &["7"]),
+        ];
+        assert_eq!(find(&env, &dirs, &[preview, per_user], None).as_deref(), Some(per_user));
+        assert_eq!(find(&env, &dirs, &[preview], None).as_deref(), Some(preview));
+    }
+
+    #[test]
     fn path_search_prefers_terminal_path_and_skips_store_aliases_and_relative_dirs() {
         let local_apps = r"C:\Users\u\AppData\Local\Microsoft\WindowsApps";
         let found = find(
@@ -205,6 +237,10 @@ mod tests {
             Some("powershell.exe")
         );
         assert_eq!(powershell_spawn_fallback("powershell.exe"), None);
+        assert_eq!(
+            powershell_spawn_fallback(r"C:\custom\powershell.exe"),
+            Some("powershell.exe")
+        );
         assert_eq!(
             powershell_spawn_fallback(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
             None

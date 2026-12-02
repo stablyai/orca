@@ -6,6 +6,7 @@ import {
   getPwshSearchEnvs,
   getWindowsPowerShellPath,
   isLaunchablePwshTarget,
+  isPreviewPwshPath,
   isWindowsAppExecutionAliasPath,
   orderPwshCandidates,
   powerShellFamilyOf,
@@ -57,13 +58,19 @@ function findPwsh(options: WindowsPowerShellResolveOptions): string | null {
     listDirectory: options.listDirectory ?? defaultListDirectory,
     appPaths: (options.readAppPaths ?? readAppPathValues)()
   })
+  let firstPreview: string | null = null
   for (const candidate of candidates) {
     const target = isWindowsAppExecutionAliasPath(candidate) ? resolveAlias(candidate) : candidate
     if (isLaunchablePwshTarget(candidate, target) && isRealExecutable(target)) {
-      return pathWin32.normalize(target)
+      const found = pathWin32.normalize(target)
+      // A flat Store alias can resolve to a preview package; previews wait for every stable candidate.
+      if (!isPreviewPwshPath(found)) {
+        return found
+      }
+      firstPreview ??= found
     }
   }
-  return null
+  return firstPreview
 }
 
 export function getWindowsCmdPath(env: NodeJS.ProcessEnv = process.env): string {

@@ -1639,9 +1639,7 @@ fn resolve_windows_shell_command_args(
         // A path of the requested family is the exe main already resolved; keep it.
         let bare = !chosen.contains(['\\', '/']);
         match ps_impl.map(str::to_ascii_lowercase).as_deref() {
-            Some("pwsh" | "pwsh.exe") if bare || !is_pwsh => {
-                chosen = find_pwsh().unwrap_or_else(|| "pwsh.exe".to_string())
-            }
+            Some("pwsh" | "pwsh.exe") if bare || !is_pwsh => chosen = "pwsh.exe".to_string(),
             Some("powershell" | "powershell.exe" | "windows-powershell") if bare || is_pwsh => {
                 chosen = "powershell.exe".to_string()
             }
@@ -1651,6 +1649,11 @@ fn resolve_windows_shell_command_args(
                 }
             }
             _ => {}
+        }
+        // A bare pwsh goes through PATH, where the Store alias stub may sit; spawn the found exe or
+        // inbox PowerShell, as Node does when 7+ is missing.
+        if shell_base_name(&chosen).starts_with("pwsh") && !chosen.contains(['\\', '/']) {
+            chosen = find_pwsh().unwrap_or_else(|| "powershell.exe".to_string());
         }
     }
 
@@ -1896,7 +1899,8 @@ mod tests {
         assert_eq!(resolve("powershell.exe", "auto", Some(pwsh)), pwsh);
         assert_eq!(resolve("powershell.exe", "auto", None), "powershell.exe");
         assert_eq!(resolve("powershell.exe", "pwsh.exe", Some(pwsh)), pwsh);
-        assert_eq!(resolve("powershell.exe", "pwsh.exe", None), "pwsh.exe");
+        assert_eq!(resolve("powershell.exe", "pwsh.exe", None), "powershell.exe");
+        assert_eq!(resolve("pwsh.exe", "auto", None), "powershell.exe");
         // Main sends an absolute path with its settled implementation; neither is rewritten.
         assert_eq!(resolve(pwsh, "pwsh.exe", None), pwsh);
         assert_eq!(resolve(inbox, "powershell.exe", Some(pwsh)), inbox);
@@ -1912,9 +1916,9 @@ mod tests {
             None,
             None,
             Some("pwsh"),
-            &|| None,
+            &|| Some(r"C:\Program Files\PowerShell\7\pwsh.exe".to_string()),
         );
-        assert_eq!(sh, "pwsh.exe");
+        assert_eq!(sh, r"C:\Program Files\PowerShell\7\pwsh.exe");
         assert_eq!(args, vec!["-NoLogo", "-Command", "echo hi"]);
 
         let (sh, args) = resolve_windows_shell_command_args(

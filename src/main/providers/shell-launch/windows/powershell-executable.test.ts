@@ -89,6 +89,17 @@ describe('resolveWindowsPowerShellLaunch', () => {
     ).toBe(preview)
   })
 
+  it('classifies a Store alias by its target, so a preview package waits for stable installs', () => {
+    const previewTarget =
+      'C:\\Program Files\\WindowsApps\\Microsoft.PowerShellPreview_7.8.0.0_x64__8wekyb3d8bbwe\\pwsh.exe'
+    const dotnet = 'C:\\Users\\u\\.dotnet\\tools\\pwsh.exe'
+    const options = machine({
+      files: [previewTarget, dotnet],
+      aliases: { [`${LOCAL}\\Microsoft\\WindowsApps\\pwsh.exe`]: previewTarget }
+    })
+    expect(resolveWindowsPowerShellLaunch('powershell.exe', 'auto', options)).toBe(dotnet)
+  })
+
   it('opens inbox 5.1 for Auto or explicit 7+ when no pwsh exists, and when 5.1 is chosen', () => {
     const options = machine({ files: ['C:\\Program Files\\PowerShell\\7\\pwsh.exe'] })
     const none = machine({})

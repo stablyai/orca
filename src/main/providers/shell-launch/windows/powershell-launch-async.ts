@@ -6,6 +6,7 @@ import {
   getPwshSearchEnvs,
   getWindowsPowerShellPath,
   isLaunchablePwshTarget,
+  isPreviewPwshPath,
   isWindowsAppExecutionAliasPath,
   listPwshInstallRoots,
   orderPwshCandidates,
@@ -62,15 +63,21 @@ export async function findWindowsPwshAsync(
     listDirectory: (dir) => listings.get(dir) ?? [],
     appPaths: (options.readAppPaths ?? readAppPathValues)()
   })
+  let firstPreview: string | null = null
   for (const candidate of candidates) {
     const target = isWindowsAppExecutionAliasPath(candidate)
       ? await resolveAlias(candidate)
       : candidate
     if (isLaunchablePwshTarget(candidate, target) && (await isRealExecutable(target))) {
-      return pathWin32.normalize(target)
+      const found = pathWin32.normalize(target)
+      // A flat Store alias can resolve to a preview package; previews wait for every stable candidate.
+      if (!isPreviewPwshPath(found)) {
+        return found
+      }
+      firstPreview ??= found
     }
   }
-  return null
+  return firstPreview
 }
 
 /** resolveWindowsPowerShellLaunch without blocking the event loop. */
