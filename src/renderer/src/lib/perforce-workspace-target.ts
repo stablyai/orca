@@ -3,8 +3,9 @@ import { useAppStore } from '@/store'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { findRepoForHost, repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
@@ -61,6 +62,19 @@ export function perforceTargetForWorktreeRow(
       defaultTuiAgent: state.settings?.defaultTuiAgent
     }
   )
+}
+
+/** The connection of the worktree's own project row, never of a same-id project on another host. */
+export function usePerforceRepoConnectionId(
+  worktree: Pick<Worktree, 'repoId' | 'hostId'> | null | undefined
+): string | undefined {
+  return useAppStore((s) => {
+    const hostId = worktree?.hostId ?? LOCAL_EXECUTION_HOST_ID
+    const repo = worktree
+      ? s.repos.find((candidate) => repoMatchesHostIdentity(candidate, worktree.repoId, hostId))
+      : undefined
+    return repo?.connectionId ?? undefined
+  })
 }
 
 /**

@@ -3,17 +3,20 @@ import { Button } from '../ui/button'
 import { useAppStore } from '../../store'
 import { translate } from '@/i18n/i18n'
 import { runPerforceOperation } from '../../runtime/runtime-perforce-client'
-import { usePerforceWorkspaceTarget } from '@/lib/perforce-workspace-target'
+import {
+  usePerforceRepoConnectionId,
+  usePerforceWorkspaceTarget
+} from '@/lib/perforce-workspace-target'
 
 export function PerforceConnectionTest(): React.JSX.Element {
   const worktree = useAppStore((s) =>
     s.activeWorktreeId ? (s.getKnownWorktreeById(s.activeWorktreeId) ?? null) : null
   )
-  const repo = useAppStore((s) => s.repos.find((r) => r.id === worktree?.repoId))
+  const connectionId = usePerforceRepoConnectionId(worktree)
   const target = usePerforceWorkspaceTarget(
     worktree?.id,
     worktree?.path,
-    repo?.connectionId,
+    connectionId,
     worktree?.hostId
   )
   const [pending, setPending] = useState(false)

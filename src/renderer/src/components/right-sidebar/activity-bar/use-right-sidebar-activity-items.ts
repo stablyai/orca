@@ -5,7 +5,10 @@ import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getVisibleRightSidebarActivityItems } from './right-sidebar-activity-visibility'
 import { usePerforceWorkspace } from '../perforce/use-perforce-workspace'
-import { usePerforceWorkspaceTarget } from '@/lib/perforce-workspace-target'
+import {
+  usePerforceRepoConnectionId,
+  usePerforceWorkspaceTarget
+} from '@/lib/perforce-workspace-target'
 import {
   builtInTabNames,
   getPluginPanelActivityItems,
@@ -70,7 +73,7 @@ export function useRightSidebarActivityItems({
   const perforceTarget = usePerforceWorkspaceTarget(
     activeWorktreeId,
     activeWorktree?.path,
-    activeRepo?.connectionId,
+    usePerforceRepoConnectionId(activeWorktree),
     activeWorktree?.hostId
   )
   const { isPerforce, redetect: redetectPerforce } = usePerforceWorkspace(
