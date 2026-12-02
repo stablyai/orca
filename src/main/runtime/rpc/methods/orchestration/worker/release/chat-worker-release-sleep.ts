@@ -98,8 +98,8 @@ async function workspaceHoldsOnlyWorkerChat(
   )
 }
 
-/** A bot's chat worker in a workspace made for it, and holding nothing else, is released by
- *  sleeping that workspace: its chat stays with its conversation, and the next message wakes it. */
+/** Sleep keeps the conversation of a chat worker alone in its own workspace. Automatic release
+ *  only sleeps bot workers, so other temporary workers still close at their deadline. */
 export async function sleepChatWorkerForRelease(args: {
   runtime: WorkerTerminalReleaseRuntime
   db: OrchestrationDb
@@ -114,9 +114,9 @@ export async function sleepChatWorkerForRelease(args: {
   const { bots, sleepWorkspaces } = runtime
   if (
     !worktreeId ||
-    !bots ||
     !sleepWorkspaces ||
-    !startedForBot(db, dispatchId, (id) => botOfSession(bots, id) !== null) ||
+    (admitClose &&
+      (!bots || !startedForBot(db, dispatchId, (id) => botOfSession(bots, id) !== null))) ||
     !workspaceMadeForWorker(db, dispatchId, worktreeId)
   ) {
     return 'not_applicable'
