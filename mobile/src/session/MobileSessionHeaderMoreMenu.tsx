@@ -15,6 +15,7 @@ import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import type { useMobileChatHandoff } from './native-chat/history/use-mobile-chat-handoff'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { getMobileNativeChatCliForkActions } from './native-chat/history/mobile-native-chat-cli-fork'
 import {
@@ -38,10 +39,11 @@ type Props = {
   controller: MobileSessionController
   anchorRef: RefObject<HostInstance | null>
   align?: 'end' | 'center'
+  handoff: ReturnType<typeof useMobileChatHandoff>
 }
 
 /** The header's one menu, from ⋯ or the title: this tab's actions, the workspace's, then Close. */
-export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Props) {
+export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align, handoff }: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
@@ -140,6 +142,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     }
     // Continue in terminal for a chat, in chat for a terminal: [] for any other tab.
     const continueIn: ActionSheetAction[] = [
+      ...handoff.actionsForTab(tab, tabActionsDisabled),
       ...getMobileNativeChatCliForkActions({
         controller,
         tab: tab.type === 'agent-session' ? tab : null,
