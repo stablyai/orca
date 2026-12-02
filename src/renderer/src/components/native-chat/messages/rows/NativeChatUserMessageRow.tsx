@@ -62,7 +62,7 @@ function UserMessageMeta({
       {sending ? (
         <span className="text-xs whitespace-nowrap text-chat-foreground-faint">
           {receivedBy
-            ? t('components.native-chat.messageReceivedBy', 'Received by {{agent}}', {
+            ? t('components.native-chat.messageReceivedBy', 'Received · {{agent}} is responding…', {
                 agent: receivedBy
               })
             : t('components.native-chat.messageSending', 'Sending…')}
