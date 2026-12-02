@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readWorktreeList } from '../../git/worktrees/catalog/worktree-list-reader'
 import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
@@ -67,6 +67,13 @@ async function catalogWorktreeIds(): Promise<string[]> {
 }
 
 describe('plugin git changed forwarder with a real linked worktree', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('TC-003-10 正常：未点名的 HEAD 移动通知根仓与链接工作树两个 workspace', async () => {
     const emitted: { event: string; payload: unknown }[] = []
     const listedIds = await catalogWorktreeIds()
@@ -84,7 +91,7 @@ describe('plugin git changed forwarder with a real linked worktree', () => {
     })
     const change: RuntimeClientEvent = { type: 'gitStatusChanged', repoId }
     forwarder.forward(change)
-    await new Promise((settle) => setTimeout(settle, PLUGIN_GIT_CHANGED_MERGE_MS + 50))
+    await vi.advanceTimersByTimeAsync(PLUGIN_GIT_CHANGED_MERGE_MS)
 
     expect(emitted.map((entry) => entry.payload)).toEqual(
       listedIds.map((worktreeId) => ({
@@ -106,7 +113,7 @@ describe('plugin git changed forwarder with a real linked worktree', () => {
       resolveRepoWorktreeIds: () => null
     })
     forwarder.forward({ type: 'gitStatusChanged', repoId })
-    await new Promise((settle) => setTimeout(settle, PLUGIN_GIT_CHANGED_MERGE_MS + 50))
+    await vi.advanceTimersByTimeAsync(PLUGIN_GIT_CHANGED_MERGE_MS)
 
     expect(emitted).toEqual([])
     forwarder.dispose()
