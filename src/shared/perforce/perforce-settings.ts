@@ -224,7 +224,7 @@ export function perforceSettingsOnHost(
 }
 
 /**
- * How long a transport (SSH relay, Orca server) waits for Perforce operation `operation`. p4 stops
+ * How long a transport (desktop IPC, Orca server) waits for Perforce operation `operation`. p4 stops
  * each command at its own limit, so this outlasts that limit: one command, then the longer of the
  * status scan and the changelist chain (changes, describe, where) beside it, or p4's longer limit
  * for submit and sync.

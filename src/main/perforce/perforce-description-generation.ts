@@ -11,6 +11,7 @@ import {
 } from '../text-generation/execution/commit-message-agent-environment'
 import { generateCommitMessageFromContext } from '../text-generation/commit-message-text-generation'
 import type { GenerateCommitMessageResult } from '../text-generation/source-control-text-generation-types'
+import { SSH_HOST_NOT_SERVED_MESSAGE } from '../providers/ssh-host-not-served-error'
 
 export type PerforceDescriptionChangelist = 'default' | 'new' | number
 
@@ -68,12 +69,9 @@ export async function generatePerforceDescription(input: {
   if (!resolved.ok) {
     return { success: false, error: resolved.error }
   }
-  // Remote (SSH) descriptions rode on the SSH relay that main removed; they need re-homing onto orcad.
+  // Why: an SSH host's Orca server writes its own descriptions; one no server serves refuses as Git does.
   if (agentHost.kind === 'ssh') {
-    return {
-      success: false,
-      error: 'Remote Perforce descriptions are unavailable after the SSH relay change.'
-    }
+    return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
   }
   const context = await buildContext(input.backend, cwd, input.changelist, input.filePaths).catch(
     () => null

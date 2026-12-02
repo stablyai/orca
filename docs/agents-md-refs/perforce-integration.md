@@ -13,8 +13,8 @@ Orca can drive a Perforce (Helix Core) client workspace from the Source Control 
 - **Remote folders work the same way**, with `p4` (and its login ticket) needed only on the host that owns the folder:
   - On an SSH host that runs a managed Orca server (the default), and on a paired Orca server, the renderer calls
     that server's `perforce.*` runtime RPC methods, exactly as it calls `git.*` there.
-  - An SSH host that stays on the relay has no Perforce for now: since the SSH relay change, every request for a
-    relay-hosted folder fails with "Remote Perforce is unavailable", until Perforce moves to the host's Orca runtime.
+  - Every SSH host is served by its managed Orca server; upstream no longer has an SSH relay client. A request that
+    still names an SSH connection over desktop IPC is refused the way Git refuses it (`SshHostNotServedError`).
   - A host whose Orca build predates this answers without the `perforce.v1` capability; the app asks the user to
     update Orca on that host instead of failing each call.
 
@@ -71,9 +71,8 @@ removed from the project menu; see [perforce-workspace-copies.md](./perforce-wor
 - `src/shared/perforce/` — everything that runs `p4`: runner, tagged-output parser, detection, status/diff,
   mutations, changelists, `PerforceBackend` (the full operation set) and `perforce-operations.ts` (the operation table
   every transport dispatches through).
-- `src/main/ipc/perforce.ts` + `src/preload/api/perforce-*.ts` — `perforce:run` IPC for this desktop's folders. A
-  relay-hosted SSH folder (`connectionId`) gets the deferred backend in `src/main/perforce/perforce-ssh-backend.ts`,
-  which refuses every operation.
+- `src/main/ipc/perforce.ts` + `src/preload/api/perforce-*.ts` — `perforce:run` IPC for this desktop's folders. An SSH
+  folder (`connectionId`) that reaches IPC gets the refusing backend in `src/main/perforce/perforce-ssh-backend.ts`.
 - `src/main/runtime/runtime-perforce-commands.ts` + `src/main/runtime/rpc/methods/perforce.ts` — the same table as
   `perforce.*` runtime RPC (`src/shared/rpc-contract/perforce-params.ts`), served by every Orca runtime.
 - `src/renderer/src/runtime/runtime-perforce-client.ts` — routes a workspace the way Git routes it: IPC for this

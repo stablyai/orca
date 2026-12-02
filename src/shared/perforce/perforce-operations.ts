@@ -15,7 +15,7 @@ type Params = Readonly<Record<string, unknown>>
 type Operation = (backend: PerforceBackend, cwd: string, params: Params) => Promise<unknown>
 
 /**
- * Every Perforce workspace operation by name. Desktop IPC, the SSH relay and the runtime's
+ * Every Perforce workspace operation by name. Desktop IPC and the runtime's
  * `perforce.*` methods all dispatch through this table, so each validates its arguments once.
  */
 export const PERFORCE_WORKSPACE_OPERATIONS = {

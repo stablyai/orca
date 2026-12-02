@@ -1,21 +1,17 @@
 import { localPerforceBackend, type PerforceBackend } from '../../shared/perforce/perforce-backend'
 import { currentPerforceSettings } from '../../shared/perforce/p4-settings-context'
 import { perforceSettingsForRemoteHost } from '../../shared/perforce/perforce-settings'
+import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 
-/** What an SSH relay receives: the request's settings, without the ones that only make sense on this computer. */
+/** What a remote host receives: the request's settings, without the ones that only make sense on this computer. */
 export function remotePerforceSettings(): ReturnType<typeof perforceSettingsForRemoteHost> {
   return perforceSettingsForRemoteHost(currentPerforceSettings())
 }
 
-// Remote (SSH) Perforce rode on the SSH relay that main removed; it needs re-homing onto orcad.
-// Desktop/local Perforce is fully supported. A remote workspace refuses rather than running p4
-// on the wrong host, and keeps the async backend contract so detection resolves to "unavailable".
-const REMOTE_PERFORCE_DEFERRED_MESSAGE =
-  'Remote Perforce is unavailable after the SSH relay change. Use a local Perforce workspace for now.'
-
-function deferredRemotePerforceBackend(): PerforceBackend {
-  const unavailable = (): Promise<never> =>
-    Promise.reject(new Error(REMOTE_PERFORCE_DEFERRED_MESSAGE))
+// Why: an SSH host's Orca server runs its Perforce over runtime RPC, as it runs Git; a request that
+// reaches here names a host no server serves, so it refuses as Git does instead of running p4 locally.
+function unservedRemotePerforceBackend(connectionId: string): PerforceBackend {
+  const unavailable = (): Promise<never> => Promise.reject(new SshHostNotServedError(connectionId))
   return {
     detect: unavailable,
     status: unavailable,
@@ -45,7 +41,7 @@ function deferredRemotePerforceBackend(): PerforceBackend {
   }
 }
 
-/** Picks where p4 runs: this machine. Remote (SSH) Perforce is deferred pending orcad re-homing. */
+/** Picks where p4 runs: this machine; an SSH folder is served by its host's Orca server instead. */
 export function resolvePerforceBackend(connectionId?: string | null): PerforceBackend {
-  return connectionId ? deferredRemotePerforceBackend() : localPerforceBackend
+  return connectionId ? unservedRemotePerforceBackend(connectionId) : localPerforceBackend
 }

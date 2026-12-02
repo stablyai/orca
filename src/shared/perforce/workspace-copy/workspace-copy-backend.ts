@@ -21,7 +21,7 @@ import type {
   WorkspaceCopyUpResult
 } from './workspace-copy-types'
 
-/** Copy operations, executed where the source workspace lives: this machine or an SSH relay. */
+/** Copy operations, executed where the source workspace lives: this machine, or the Orca server that serves its host. */
 export type WorkspaceCopyBackend = {
   readiness: (cwd: string, minFreeBytes?: number) => Promise<WorkspaceCopyReadiness>
   list: (cwd: string) => Promise<WorkspaceCopyListResult>

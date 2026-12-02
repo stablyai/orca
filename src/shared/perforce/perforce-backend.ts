@@ -39,7 +39,7 @@ type Cwd = string
 type Files = readonly string[]
 type Target = 'default' | number
 
-/** Every Perforce operation, executed where `cwd` lives: the local machine or an SSH relay. */
+/** Every Perforce operation, executed where `cwd` lives: this machine, or the Orca server that serves its host. */
 export type PerforceBackend = {
   detect: (cwd: Cwd) => Promise<PerforceDetectResult>
   status: (cwd: Cwd, options?: { waitForUnopened?: boolean }) => Promise<PerforceStatusResult>

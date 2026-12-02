@@ -7,11 +7,7 @@ import {
 import { createWorkspaceCopyHost } from '../../shared/perforce/workspace-copy/workspace-copy-host'
 import { endWorkspaceCopyHolder } from './perforce-copy-holder-termination'
 import { listCopyHostProcesses } from './perforce-copy-host-processes'
-
-// Remote (SSH) Perforce copies rode on the SSH relay that main removed; they need re-homing onto
-// orcad. Local copies are fully supported; a remote workspace refuses rather than copying elsewhere.
-const REMOTE_COPY_DEFERRED_MESSAGE =
-  'Remote Perforce workspace copies are unavailable after the SSH relay change. Use a local workspace for now.'
+import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 
 let localBackend: WorkspaceCopyBackend | null = null
 
@@ -29,8 +25,9 @@ function createLocalBackend(): WorkspaceCopyBackend {
   )
 }
 
-function deferredRemoteBackend(): WorkspaceCopyBackend {
-  const unavailable = (): Promise<never> => Promise.reject(new Error(REMOTE_COPY_DEFERRED_MESSAGE))
+// Why: an SSH host's Orca server makes its copies over runtime RPC; one no server serves refuses as Git does.
+function unservedRemoteBackend(connectionId: string): WorkspaceCopyBackend {
+  const unavailable = (): Promise<never> => Promise.reject(new SshHostNotServedError(connectionId))
   return {
     readiness: unavailable,
     list: unavailable,
@@ -43,10 +40,10 @@ function deferredRemoteBackend(): WorkspaceCopyBackend {
   }
 }
 
-/** Picks where copies are made: this machine. Remote (SSH) copies are deferred pending orcad re-homing. */
+/** Picks where copies are made: this machine; an SSH host's Orca server makes its own. */
 export function resolveWorkspaceCopyBackend(connectionId?: string | null): WorkspaceCopyBackend {
   if (connectionId) {
-    return deferredRemoteBackend()
+    return unservedRemoteBackend(connectionId)
   }
   localBackend ??= createLocalBackend()
   return localBackend

@@ -8,7 +8,7 @@ import type {
   WorkspaceCopyUpOptions
 } from './workspace-copy-types'
 
-// Validation for copy requests arriving over IPC or the SSH relay; the engine trusts its arguments.
+// Validation for copy requests arriving over IPC or runtime RPC; the engine trusts its arguments.
 
 export function requireCopyName(value: unknown): string {
   if (typeof value !== 'string' || !COPY_NAME_PATTERN.test(value)) {
