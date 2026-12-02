@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ActiveSettingsSectionProvider } from '@/components/settings/section-layout/SettingsSection'
 import { PluginsSectionFrame } from './PluginsSectionFrame'
+
+const ALPHA_NOTICE = 'The plugin interface may change. Expect nuances.'
 
 afterEach(() => {
   cleanup()
@@ -30,15 +32,19 @@ function frameElement(
   )
 }
 
-describe('PluginsSectionFrame Alpha tag visibility', () => {
+describe('PluginsSectionFrame Alpha tag', () => {
   it.each([
     ['rail page', { onClose: vi.fn() }],
     ['settings section', undefined]
-  ])('omits the Alpha tag when a plugin detail page is open (%s)', (_home, railPage) => {
-    const { container, rerender } = render(frameElement(railPage, null))
-    expect(container.querySelector('[data-plugins-alpha-tag]')).not.toBeNull()
+  ])(
+    'exposes the Alpha tag as role="note" on overview and omits it when a plugin detail page is open (%s)',
+    (_home, railPage) => {
+      const { rerender } = render(frameElement(railPage, null))
+      const tag = screen.getByRole('note', { name: ALPHA_NOTICE })
+      expect(tag.getAttribute('title')).toBe(ALPHA_NOTICE)
 
-    rerender(frameElement(railPage, 'example.plugin'))
-    expect(container.querySelector('[data-plugins-alpha-tag]')).toBeNull()
-  })
+      rerender(frameElement(railPage, 'example.plugin'))
+      expect(screen.queryByRole('note', { name: ALPHA_NOTICE })).toBeNull()
+    }
+  )
 })

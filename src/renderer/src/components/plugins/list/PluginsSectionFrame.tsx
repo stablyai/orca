@@ -43,6 +43,7 @@ export function PluginsSectionFrame({
         badgeAccessory={pageOpen ? undefined : <PluginsAlphaTag />}
         description={<PluginsSectionDescription text={presentation.description} />}
         hideHeader={pageOpen}
+        fullWidthDescriptionOnNarrow
         bodyClassName="gap-6"
         headerAction={headerAction}
       >
