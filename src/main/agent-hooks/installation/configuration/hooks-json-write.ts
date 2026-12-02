@@ -3,7 +3,7 @@ import {
   observedExistsSync as existsSync,
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
-import { mkdirSync, statSync, writeFileSync, chmodSync, renameSync, unlinkSync } from 'node:fs'
+import { mkdirSync, statSync, writeFileSync, chmodSync, unlinkSync } from 'node:fs'
 
 import { dirname, join } from 'node:path'
 
@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { writeRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
+import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 
 export function writeHooksJson(
   configPath: string,
@@ -57,8 +58,12 @@ export function writeHooksJson(
     if (existsSync(writePath)) {
       writeRollingFileBackup(writePath, `${writePath}.bak`)
     }
-    assertGuardedFileCurrent(writePath)
-    renameSync(tmpPath, writePath)
+    // The async writer retries the same publish; a scanner's momentary lock must not fail the install.
+    // Re-check the guard before every retry so a concurrent edit still wins over a pending publish.
+    renameFileWithWindowsRetry(tmpPath, writePath, () => {
+      assertGuardedFileCurrent(writePath)
+      return true
+    })
     observeFilePublication(writePath, serialized)
   } finally {
     if (existsSync(tmpPath)) {
