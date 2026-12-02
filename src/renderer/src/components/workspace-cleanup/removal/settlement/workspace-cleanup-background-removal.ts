@@ -95,6 +95,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
   const removedIds: string[] = []
   const removedIdentities: string[] = []
   const failures: WorkspaceCleanupFailure[] = []
+  const supersededIdentities: string[] = []
   const preservedBranches: NonNullable<WorkspaceCleanupRemoveResult['preservedBranches']> = []
   const blockerIndex = new WorkspaceCleanupBlockerIndex()
   const lateSettlementTrackers: WorkspaceCleanupLateSettlementTracker[] = []
@@ -225,6 +226,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
                 provisionallyBlocked.delete(candidate)
                 removedIds.push(...lateResult.removedIds)
                 removedIdentities.push(...(lateResult.removedIdentities ?? []))
+                supersededIdentities.push(...(lateResult.supersededIdentities ?? []))
                 preservedBranches.push(...(lateResult.preservedBranches ?? []))
                 reportFailures(lateResult.failures)
                 if (reportsRemoved(lateResult, candidate)) {
@@ -240,6 +242,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
           const result = outcome.result
           removedIds.push(...result.removedIds)
           removedIdentities.push(...(result.removedIdentities ?? []))
+          supersededIdentities.push(...(result.supersededIdentities ?? []))
           preservedBranches.push(...(result.preservedBranches ?? []))
           reportFailures(result.failures)
           if (reportsRemoved(result, candidate)) {
@@ -291,6 +294,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
       removedIds,
       removedIdentities,
       failures,
+      ...(supersededIdentities.length > 0 ? { supersededIdentities } : {}),
       ...(preservedBranches.length > 0 ? { preservedBranches } : {})
     }
     try {

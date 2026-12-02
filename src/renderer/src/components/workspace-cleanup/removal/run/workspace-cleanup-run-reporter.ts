@@ -105,10 +105,17 @@ export function createWorkspaceCleanupRunReporter(started: {
       provisionalIdentities.add(identity)
       scheduleProvisionalExpiry(identity)
     }
+    const supersededIdentities = new Set(result.supersededIdentities)
+    for (const identity of supersededIdentities) {
+      // Another attempt owns the outcome: stop waiting so the ceiling cannot invent a failure.
+      nextGeneration(identity)
+      settledFailures.add(identity)
+    }
     store().applyBatchResult(runId, attempts, {
       deletedIdentities: result.removedIdentities,
       failedByIdentity,
       provisionalIdentities,
+      supersededIdentities,
       settleUnfinished: options?.settleUnfinished
     })
   }

@@ -34,6 +34,8 @@ export type WorkspaceCleanupRemoveResult = {
   removedIds: string[]
   removedIdentities: string[]
   failures: WorkspaceCleanupFailure[]
+  /** Rows another attempt took over: neither removed nor failed, so their run rows settle without an error. */
+  supersededIdentities?: string[]
   preservedBranches?: PreservedBranchCleanup[]
 }
 export type WorkspaceCleanupRemoveOptions = {
@@ -55,6 +57,7 @@ export async function removeWorkspaceCleanupCandidates(
   const removedIds: string[] = []
   const removedIdentities = new Set<string>()
   const failures: WorkspaceCleanupFailure[] = []
+  const supersededIdentities: string[] = []
   const preservedBranches: PreservedBranchCleanup[] = []
 
   // Carry confirmed owner throughout removal; re-deriving from active workspace can select a same-ID twin (STA-4343).
@@ -157,8 +160,10 @@ export async function removeWorkspaceCleanupCandidates(
             : {})
         })
       }
-    } else if (!result.superseded) {
-      // A superseded row is neither removed nor failed here: another attempt owns its outcome.
+    } else if (result.superseded) {
+      // Neither removed nor failed here: another attempt owns its outcome.
+      supersededIdentities.push(getWorkspaceCleanupCandidateIdentity(candidate))
+    } else {
       failures.push({
         worktreeId: candidate.worktreeId,
         ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
@@ -213,6 +218,7 @@ export async function removeWorkspaceCleanupCandidates(
     removedIds,
     removedIdentities: [...removedIdentities],
     failures,
+    ...(supersededIdentities.length > 0 ? { supersededIdentities } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})
   }
 }

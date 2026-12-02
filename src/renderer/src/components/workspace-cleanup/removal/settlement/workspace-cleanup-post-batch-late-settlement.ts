@@ -18,6 +18,7 @@ import {
   type WorkspaceCleanupLateSettlementCandidate,
   type WorkspaceCleanupLateSettlementReporter
 } from './workspace-cleanup-removal-settlement'
+import { reportsWorkspaceCleanupRemoval as reportsRemoved } from './workspace-cleanup-removal-evidence'
 import { reclassifySkippedWorkspaceCleanupAncestors } from './workspace-cleanup-skipped-ancestor-reclassification'
 import {
   getWorkspaceCleanupCandidateHostId,
@@ -124,7 +125,11 @@ export function createPostBatchLateSettlementReporter({
         const failures = reconciled.result.failures.filter(
           (failure) => !state.supersededTimeouts.has(failure)
         )
-        if (reconciled.result.removedIds.length > 0 || failures.length > 0) {
+        if (
+          reconciled.result.removedIds.length > 0 ||
+          failures.length > 0 ||
+          (reconciled.result.supersededIdentities?.length ?? 0) > 0
+        ) {
           reportResult({ ...reconciled.result, failures }, reconciled.pendingSettlementFailures)
         }
       })
@@ -159,16 +164,14 @@ async function reconcilePostBatchLateSettlement(
   if (settledCandidate) {
     state.provisionallyBlocked.delete(settledCandidate)
     // Release ancestors only on host-qualified removal evidence; a superseded row reports no failure either.
-    if (
-      lateResult.failures.length === 0 &&
-      (lateResult.removedIdentities ?? []).includes(settledIdentity)
-    ) {
+    if (reportsRemoved(lateResult, settledCandidate)) {
       state.blockerIndex.remove(settledCandidate)
     }
   }
 
   const removedIds: string[] = []
   const removedIdentities: string[] = []
+  const supersededIdentities: string[] = []
   const lateFailures: WorkspaceCleanupFailure[] = []
   const pendingSettlementFailures = new Set<WorkspaceCleanupFailure>()
 
@@ -260,15 +263,22 @@ async function reconcilePostBatchLateSettlement(
           }
     removedIds.push(...result.removedIds)
     removedIdentities.push(...(result.removedIdentities ?? []))
-    if (result.failures.length > 0) {
+    supersededIdentities.push(...(result.supersededIdentities ?? []))
+    lateFailures.push(...result.failures)
+    if (!reportsRemoved(result, ancestor)) {
+      // Failed or superseded: the checkout may remain, so outer ancestors stay blocked.
       state.blockerIndex.add(ancestor)
-      lateFailures.push(...result.failures)
     }
   }
 
   releaseSettledPostBatchState(state)
   return {
-    result: { removedIds, removedIdentities, failures: lateFailures },
+    result: {
+      removedIds,
+      removedIdentities,
+      failures: lateFailures,
+      ...(supersededIdentities.length > 0 ? { supersededIdentities } : {})
+    },
     pendingSettlementFailures:
       pendingSettlementFailures.size > 0 ? pendingSettlementFailures : undefined
   }

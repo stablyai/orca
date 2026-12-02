@@ -79,6 +79,8 @@ type WorkspaceCleanupRunStore = {
       deletedIdentities?: readonly string[]
       failedByIdentity?: ReadonlyMap<string, WorkspaceCleanupFailure>
       provisionalIdentities?: ReadonlySet<string>
+      /** Rows another attempt took over; they end without a failure message. */
+      supersededIdentities?: ReadonlySet<string>
       settleUnfinished?: boolean
     }
   ) => void
@@ -239,14 +241,21 @@ export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((s
   applyBatchResult: (
     runId,
     attempts,
-    { deletedIdentities, failedByIdentity, provisionalIdentities, settleUnfinished = false }
+    {
+      deletedIdentities,
+      failedByIdentity,
+      provisionalIdentities,
+      supersededIdentities,
+      settleUnfinished = false
+    }
   ) =>
     set((state) => {
       const deletedSet =
         deletedIdentities && deletedIdentities.length > 0 ? new Set(deletedIdentities) : null
       const hasFailures = failedByIdentity !== undefined && failedByIdentity.size > 0
       const hasProvisional = provisionalIdentities !== undefined && provisionalIdentities.size > 0
-      if (!deletedSet && !hasFailures && !hasProvisional && !settleUnfinished) {
+      const hasSuperseded = supersededIdentities !== undefined && supersededIdentities.size > 0
+      if (!deletedSet && !hasFailures && !hasProvisional && !hasSuperseded && !settleUnfinished) {
         return state
       }
       return updateOwnedRows(state, runId, attempts, null, (row, identity) => {
@@ -256,6 +265,10 @@ export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((s
         const failure = hasFailures ? failedByIdentity.get(identity) : undefined
         if (failure !== undefined) {
           return failRow(row, failure)
+        }
+        if (hasSuperseded && supersededIdentities.has(identity)) {
+          // Same terminal state the batch gives an unfinished row: settled, with no error text.
+          return UNSETTLED.has(row.status) ? { ...row, status: 'failed', failure: null } : row
         }
         if (hasProvisional && provisionalIdentities.has(identity)) {
           return row.status === 'deleted' || row.status === 'provisional'
