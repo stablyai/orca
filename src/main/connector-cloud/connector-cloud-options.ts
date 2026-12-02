@@ -27,4 +27,7 @@ export type ConnectorCloudOptions = {
   signIn?: InviteWakeSignIn
   /** Opens wake sockets; tests pass a fake. */
   wakeSocketFactory?: ConnectorWakeSocketFactory
+  /** Whether an agent's link to an item names one on this computer, read for the profile in use;
+   *  null when its numbers can't be read (connector-item-links.ts). */
+  botItemNumbers?: () => Promise<((number: number) => boolean) | null>
 }

@@ -3,7 +3,7 @@
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
 // Its text always shows whole, with no Show more: an open ask's context reads muted over the bold question and
 // its reply rows, a Needs you tag by its name. Answered, a one-question ask folds to
-// "Answered <answer>", which opens the whole comment again.
+// "Answered <question>", which opens the whole comment again; the owner's answer stays its own card.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +28,7 @@ import { BotOwnerAvatar } from '../bot-connector-people'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
-import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
@@ -224,11 +224,13 @@ export function BotItemCommentCard({
             {total === 1 ? (
               <>
                 <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
-                <span className="min-w-0 truncate font-medium text-foreground">{lineWords[0]}</span>
+                <span className="min-w-0 truncate font-medium text-foreground">
+                  {botItemQuestionLine(shape.decisions[0]!.question)}
+                </span>
               </>
             ) : (
               <span className="min-w-0 truncate">
-                {t('bots.items.ask.sentCount', 'Sent {{count}} of {{total}}', {
+                {t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', {
                   count: answeredCount,
                   total
                 })}

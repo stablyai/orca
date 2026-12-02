@@ -34,7 +34,10 @@ import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchan
 import { createPairingDirectEndpointsReader } from './pairing/network/pairing-direct-endpoints'
 import { socketPairingRpcContext } from './runtime-rpc-socket-pairing-context'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
-import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
+import {
+  effectiveStagedReplyCapabilities,
+  RuntimeRpcStagedReplies
+} from './runtime-rpc-staged-replies'
 import type { OpenedBinaryChannel } from './runtime-binary-channels'
 import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
 import {
@@ -74,8 +77,9 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
     return {
       updateClientCapabilities:
         authenticatedSocket && device.scope === 'mobile'
-          ? (clientCapabilities) => {
-              authenticatedSocket.clientCapabilities = clientCapabilities
+          ? (next) => {
+              authenticatedSocket.clientCapabilities =
+                effectiveStagedReplyCapabilities(next, device.parentDeviceId !== undefined) ?? next
             }
           : undefined,
       deviceSelf:
@@ -161,17 +165,15 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
 
     const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
 
+    const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
+    const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
+
     // Older pairings lack scope metadata; stamp authenticated scope on status.get.
     const boundedReply = limitRuntimeRpcReplySize(
       request.id,
       reply,
       (id, code, message) => this.buildError(id, code, message),
-      this.stagedReplies.stagerFor(
-        authenticatedSocket?.clientCapabilities,
-        request.id,
-        device.deviceId,
-        abortRegistration?.signal
-      )
+      this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
     )
     const replyForRequest =
       request.method === 'status.get'
@@ -222,8 +224,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
         clientKind: device.scope,
         callerScope,
         // A stream on a channel reads by what its own socket would have declared.
-        clientCapabilities:
-          channel?.capabilities.current ?? authenticatedSocket?.clientCapabilities,
+        clientCapabilities: channel?.capabilities.current ?? caps,
         capabilitySource: channel?.capabilities ?? authenticatedSocket?.capabilitySource,
         pairing: socketPairingRpcContext(this.mobileRelayPairingProvider, authenticatedSocket),
         ...paired,

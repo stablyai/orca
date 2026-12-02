@@ -11,6 +11,7 @@ import type { DeviceEntry } from './pairing/device-entry'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { RuntimeRpcDeviceDispatch } from './runtime-rpc-device-dispatch'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
+import { readTerminalStreamFrameId } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
@@ -102,7 +103,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
           clientCapabilities: () => socket.clientCapabilities,
           reply,
           sendBinary: (bytes) => {
-            sendBinary(bytes)
+            sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null })
           }
         },
         target.environmentId,

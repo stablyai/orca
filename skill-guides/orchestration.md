@@ -60,9 +60,19 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   report then.
 - If a receipt has `next`, follow it. When Orca has nothing for you, end your
   turn.
-- `--worktree current` uses your workspace. Use a new one only when the user
-  asks or sharing would conflict: `--worktree new-child --name <short-name>`
-  nests it under yours. For one with no parent, use
+- `--worktree current` uses your workspace (folder projects stay in `current` or
+  an existing workspace selector; `new-child` and `new-top-level` create Git
+  worktrees only). For another existing workspace—when the user names or passes
+  one, when work is expected to continue on an existing workspace already in
+  progress (such as a branch, PR or lane from `ORCA worktree ps` with no live
+  worker to message), or when `SOUL.md` says to—pass `--worktree <selector>`
+  and omit `--repo` (add `--on <server>` on a paired server); message a live
+  worker already running there rather than starting a second one, and never
+  touch unrelated active workspaces. Use a new Git worktree only when the user
+  asks or sharing would conflict (or by default for fresh, unrelated Git code
+  work from a bot): `--worktree new-child --name <short-name>` nests it under
+  yours (bots and multi-repo folder workspaces add `--repo <git-repo>`). For
+  one with no parent, use
   `--worktree new-top-level --repo id:<repoId> --name <short-name>`
   (`ORCA repo list --json` gives the id). If nothing needs to come back to you
   (the user will work in those chats), don't start workers; per workspace run
@@ -78,9 +88,13 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   `references/recovery-and-cleanup.md`.
 - To talk to a worker, use
   `ORCA orchestration send --to dispatch:<dispatch_id> --subject "<topic>" --body "<message>"`
-  in any state: a working worker gets it when its current turn ends; a finished
-  or closed one gets it as a follow-up Task and reports with `worker_done` (do
-  not pass `--on` for a Dispatch follow-up). The receipt says which.
+  in any state: a working worker gets it when its current turn ends; add
+  `--interrupt` to stop a busy supported chat worker's (Claude/Codex) current
+  turn so the message arrives as its next turn after any prompts already queued
+  (an idle worker or a provider-refused interrupt gets normal mail; unsupported
+  agents and terminal workers refuse `--interrupt`); a finished or closed one
+  gets it as a follow-up Task and reports with `worker_done` (do not pass `--on`
+  for a Dispatch follow-up). The receipt says which.
   If a legacy paired-server attachment refuses `send --to dispatch:<id>` with
   `dispatch_inactive`, start new work there with `worker-start --on <server>`
   (load `references/placement-and-remote.md` first).

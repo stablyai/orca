@@ -96,7 +96,7 @@ export async function acquireOwner(
         }
       })
       // The launch's front pin served its spawn, or the launch failed: none outlives it.
-      .finally(() => takeProviderRelayFrontPin({ chatKey: record.sessionId, spawnToken }))
+      .finally(() => takeProviderRelayFrontPin(record.sessionId))
     if (record.lease.ownerProcess === null) {
       await input.store.commitProcessIdentity({
         sessionId: record.sessionId,

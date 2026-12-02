@@ -1,5 +1,6 @@
 import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
 import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import { AgentSessionClearIndex } from './agent-session-record-lineage'
 import type { createAgentSessionOwnerProof } from '../ownership/agent-session-owner-proof'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
@@ -49,6 +50,7 @@ import {
   listAgentSessionWorkspaceSessions,
   requireWritableAgentSessionRecord,
   heldAgentSessionIds,
+  type LoadedAgentSessionStoreState,
   type AgentSessionStoreState
 } from './agent-session-store-state'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
@@ -100,17 +102,19 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
    *  `records` must come from this database's own load. */
   static open(args: {
     journalDatabase: JournalSqlDatabase
-    records: AgentSessionStoreState
+    records: LoadedAgentSessionStoreState
     hostId: string
     legacySessionTabIds: readonly string[]
     deletedChats?: readonly DeletedChat[]
     teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
+    const { clearPredecessors, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
-      args.records,
+      records,
       args.hostId,
-      args.legacySessionTabIds
+      args.legacySessionTabIds,
+      new AgentSessionClearIndex(clearPredecessors)
     )
     return new AgentSessionRecordStore(
       transactions,
@@ -152,7 +156,11 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     this.titles.all(this.transactions.keyIndexes.conversations(this.state, keys, key))
   senderIdentityRevision = (): number => this.transactions.senderIdentityRevision
   connectorReplies = () => new JournalSqlConnectorReplies(this.journalDatabase)
-  listClearedFrom = (sessionId: string): string[] => this.titles.clearedFrom(sessionId)
+  /** Sessions a committed /clear continued into this one. */
+  listClearedFrom = (sessionId: string): string[] => this.transactions.clearIndex.list(sessionId)
+  /** The latest committed /clear predecessor of this session, without copying the bucket. */
+  latestClearedFrom = (sessionId: string): string | null =>
+    this.transactions.clearIndex.latest(sessionId)
   lineageRevision = (): object => this.transactions.lineageRevision()
   providerAliasOwner = (nativeId: string): string | null =>
     this.transactions.keyIndexes.providerAliasOwner(this.state, nativeId)

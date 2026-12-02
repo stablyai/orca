@@ -28,7 +28,7 @@ function normalizeConnectError(error: unknown): unknown {
   return error
 }
 
-/** The host's answer; any refusal (switch off, a Look around, an older host) is a server with no tools. */
+/** The host's answer; any refusal (a Look around, an older host) is a server with no tools. */
 async function readConnection(
   client: RuntimeClient,
   params: {

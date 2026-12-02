@@ -7,13 +7,8 @@ import type { BotAutomationSessions } from '../automations/bot-automation-launch
 import type { BotRunSend } from './bot-run-turn-watch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StructuredSessionTurnOutcome } from '../runtime/orchestration/turn-delivery/send-agent-turn'
-import {
-  botMessageBody,
-  runtimeBotChats,
-  startBotSession,
-  type BotRunFields,
-  type botChatSessions
-} from './bot-chat-session'
+import { runtimeBotChats, startBotSession, type botChatSessions } from './bot-chat-session'
+import { botMessageBody, type BotRunFields } from './bot-run-message-body'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatIsIdle, stopChat } from '../external-conversations/external-conversation-chat'
 import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
@@ -27,9 +22,11 @@ export type BotAutomationSessionDependencies = {
   chats: Pick<ReturnType<typeof botChatSessions>, 'sendToChat' | 'sendToSession'>
   /** The session running one of the bot's chats that takes mail; null when it is gone. */
   chatTakingMail: (bot: Bot, chatId: string) => Promise<{ sessionId: string } | null>
-  /** A new conversation in the bot's home, started by the message; resolves to its session id. */
+  /** A new conversation in the bot's home, named `title` and started by the message; resolves to
+   *  its session id. */
   startSession: (
     bot: Bot,
+    title: string,
     message: { text: string; clientMessageId: string; run?: BotRunFields },
     actsFor: BotConversationActsFor,
     sessionId?: string,
@@ -38,7 +35,6 @@ export type BotAutomationSessionDependencies = {
       beforeDelivery?: () => boolean
     }
   ) => Promise<string>
-  nameSession: (sessionId: string, name: string) => Promise<void>
   homeOf: BotAutomationSessions['homeOf']
   /** A run in a group room the bot is a member of, by its member session there. */
   sendToGroupRoom: (
@@ -90,15 +86,12 @@ export function botAutomationSessions(
       const clientMessageId = run?.messageId ?? randomUUID()
       const sessionId = await deps.startSession(
         bot,
+        title,
         { text, clientMessageId, ...(run ? { run } : {}) },
         actsFor,
         named,
         ...(beforeFirstMessage || beforeDelivery ? [{ beforeFirstMessage, beforeDelivery }] : [])
       )
-      // The prompt is already in: a failed rename must not disown the run's session.
-      await deps.nameSession(sessionId, title).catch((error: unknown) => {
-        console.warn('[bots] could not name an automation conversation', error)
-      })
       return {
         sessionId,
         clientMessageId,
@@ -137,10 +130,11 @@ export function runtimeBotAutomationSessions(
   const sessions = botAutomationSessions({
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
-    startSession: (bot, message, actsFor, sessionId, gates) =>
+    startSession: (bot, title, message, actsFor, sessionId, gates) =>
       startBotSession(runtime, bot, {
         message,
         background: true,
+        userConversationName: title,
         actsFor,
         ...gates,
         ...(sessionId ? { sessionId } : {}),
@@ -148,10 +142,6 @@ export function runtimeBotAutomationSessions(
       }),
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
-    // The start installed the host.
-    nameSession: async (sessionId, name) => {
-      await getStructuredAgentSessionHost()?.setUserConversationName(sessionId, name, 'rename')
-    },
     homeOf: (bot, target) => automationHome(runtime, bot, target)
   })
   return {
@@ -166,8 +156,7 @@ export function runtimeBotAutomationSessions(
 
 /** A bot conversation's turn, stopped with the chat's own Stop; no installed host runs none. */
 export const botTurns = {
-  stop: async (sessionId: string): Promise<void> => {
-    await stopChat(getStructuredAgentSessionHost(), { sessionId })
-  },
+  stop: (sessionId: string, signal?: AbortSignal) =>
+    stopChat(getStructuredAgentSessionHost(), { sessionId }, signal),
   running: (sessionId: string): boolean => !chatIsIdle(getStructuredAgentSessionHost(), sessionId)
 }

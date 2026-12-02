@@ -138,6 +138,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       leaf.tailPendingAnsi = ''
     }
     this.oscTitleScanTailByPtyId.delete(ptyId)
+    this.clearPtyEscapeTail(ptyId)
     this.osc7ScanTailByPtyId.delete(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.disposeHeadlessTerminal(ptyId)

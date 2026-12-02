@@ -276,7 +276,8 @@ export class SharedBotHosts {
     await this.ready()
     const share = this.shares?.get(shareId)
     // Declined here, it stays declined: the cloud may list it until it hears, or never (an older cloud).
-    if (!share || !usableHere(this.store, shareId)) {
+    // Another build's entry for it (or a file this build can't read) is that build's to answer.
+    if (!share || !usableHere(this.store, shareId) || this.store.hasUnread(shareId)) {
       return false
     }
     this.store.put(
@@ -289,7 +290,7 @@ export class SharedBotHosts {
   /** Decline: kept, so it is never offered again, and told to the cloud for the owner. */
   async decline(shareId: string): Promise<boolean> {
     await this.ready()
-    if (!this.shares?.has(shareId) || this.store.get(shareId)) {
+    if (!this.shares?.has(shareId) || this.store.get(shareId) || this.store.hasUnread(shareId)) {
       return false
     }
     this.store.decline(shareId, this.now())

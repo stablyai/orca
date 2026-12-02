@@ -1,5 +1,6 @@
 // An item's links as the rows its Links section draws, in order: workers, PRs and issues, other links,
 // files. A worker's PR is listed once with the PRs, beside any link to the same PR.
+import { shownRowCount, visibleWithOverflow } from '../list-overflow'
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotChatTreeWorker } from './bot-chat-tree'
 import type {
@@ -157,16 +158,14 @@ export function botItemLinkPage(
   shown: number
 ): { rows: BotItemLinkRow[]; more: number } {
   const { rows, newestAt } = botItemLinkRowsWithRecency(links)
-  if (rows.length <= BOT_ITEM_LINK_ROWS) {
+  if (shownRowCount(rows.length, BOT_ITEM_LINK_ROWS) === rows.length) {
     return { rows, more: 0 }
   }
   const at = (row: BotItemLinkRow) => newestAt.get(row.key) ?? -1
   // Stable: a worker and its PR, from one link, keep the grouped order.
   const newest = rows.toSorted((a, b) => at(b) - at(a))
-  return {
-    rows: newest.slice(0, shown),
-    more: Math.min(Math.max(rows.length - shown, 0), BOT_ITEM_LINK_ROWS)
-  }
+  const page = visibleWithOverflow(newest, shown)
+  return { rows: page.visible, more: Math.min(page.hiddenCount, BOT_ITEM_LINK_ROWS) }
 }
 
 export function botItemLinkRows(links: readonly BotItemLinkView[]): BotItemLinkRow[] {

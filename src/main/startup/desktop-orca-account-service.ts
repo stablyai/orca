@@ -6,6 +6,7 @@ import {
 } from './cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from './main-process-state'
 import { redeclarePairedDesktopAccounts } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import { broadcastOrcaProfileAuthStatusChanged } from '../ipc/profiles/orca-profile-auth-status-broadcast'
 import { scheduleTeamPolicyRefresh } from '../orca-profiles/cloud-auth/team-policy-refresh'
 
 export function createDesktopOrcaAccountService(
@@ -24,6 +25,7 @@ export function createDesktopOrcaAccountService(
         mainProcessConnectorCloud()?.accountChanged()
         refreshSharedBotHosts()
         redeclarePairedDesktopAccounts()
+        broadcastOrcaProfileAuthStatusChanged()
       },
       onSignedIn: () => mainProcessConnectorCloud()?.signedIn(),
       // Only sign-out fences paired phones; reasonless quit/relaunch must not look like logout.

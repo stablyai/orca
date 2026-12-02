@@ -55,7 +55,13 @@ export type PhoneAsk = {
 }
 
 /** What the activity read says of a worker: its dot and the tool its permission prompt asks for. */
-export type PhoneWorkerAsk = { dot: string; tool?: { name: string; input: string | null } }
+export type PhoneWorkerAsk = {
+  dot: string
+  tool?: { name: string; input: string | null }
+  /** The activity row's time: when its state began, or for a worker a chat recorded, when it started;
+   *  0 when the host knows neither. */
+  at?: number
+}
 
 /** Approvals first, then the rest: chats and their workers in the tree's order (needs-you first, then
  *  newest), then access requests, then the connectors' one ask. */
@@ -105,7 +111,8 @@ export function phoneNeedsYouAsks(
         number: item?.number ?? null,
         tool: seen?.tool ?? null,
         question: null,
-        at: null,
+        // The time its Activity row shows, else when the tree says it started.
+        at: seen?.at || worker.startedAt || null,
         // A handed agent with no Dispatch opens only where the tree placed it.
         open: worker.dispatchId || worker.worktreeId ? { worker } : null
       })

@@ -16,7 +16,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     clientKind?: 'mobile' | 'runtime',
     options?: Pick<
       MobileSessionTabSubscription,
-      'observation' | 'acceptsWorktree' | 'list' | 'scope'
+      'observation' | 'acceptsWorktree' | 'list' | 'scope' | 'readsChatStatus'
     >
   ): () => void {
     // Drain coalesced notifications before subscribing: the initial snapshot already includes them.
@@ -28,7 +28,8 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
       observation: options?.observation,
       acceptsWorktree: options?.acceptsWorktree,
       list: options?.list,
-      scope: options?.scope
+      scope: options?.scope,
+      readsChatStatus: options?.readsChatStatus
     }
     this.mobileSessionTabListeners.add(subscription)
     return () => {
@@ -36,7 +37,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
       this.mobileSessionTabsNotifyCoalescer.flushAll()
       const removed = this.mobileSessionTabListeners.delete(subscription)
       this.clientHostedPageReconciliation.forgetObservation(clientNavigationId, subscription)
-      if (removed && clientKind !== 'mobile') {
+      if (removed) {
         this.releaseAgentSenderHistoryIfUnobserved()
       }
       if (this.mobileSessionTabListeners.size === 0) {
@@ -120,11 +121,20 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     return selected
   }
 
-  /** Whether a pane's hook status reaches any listener: chat-scoped listeners read chat panes only. */
+  /** Whether a pane's hook status reaches any listener: non-mobile inventory streams strip chatStatus and chat-scoped streams skip terminals. */
   protected hasPaneStatusListeners(paneKey: string): boolean {
     return paneKey.startsWith(CHAT_PANE_ADDRESS_PREFIX)
-      ? this.mobileSessionTabListeners.size > 0
+      ? this.hasChatStatusListeners()
       : this.hasTerminalStatusListeners()
+  }
+
+  protected hasChatStatusListeners(): boolean {
+    for (const { readsChatStatus } of this.mobileSessionTabListeners) {
+      if (readsChatStatus !== false) {
+        return true
+      }
+    }
+    return false
   }
 
   protected hasTerminalStatusListeners(): boolean {
@@ -145,12 +155,7 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     ) {
       return true
     }
-    for (const { clientKind } of this.mobileSessionTabListeners) {
-      if (clientKind !== 'mobile') {
-        return true
-      }
-    }
-    return false
+    return this.mobileSessionTabListeners.size > 0
   }
 
   protected releaseAgentSenderHistoryIfUnobserved(): void {
@@ -162,5 +167,19 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
   forgetClientNavigationState(clientNavigationId: string): void {
     this.clientSessionTabSelections.forgetClient(clientNavigationId)
     this.clientHostedPageReconciliation.forgetClient(clientNavigationId)
+  }
+
+  getMobileSessionTabsContentRevision(
+    worktreeId: string,
+    publicationEpoch: string,
+    snapshotVersion: number,
+    scope?: MobileSessionTabSubscription['scope']
+  ): number | undefined {
+    return this.mobileSessionTabsByWorktree.contentRevisionForSnapshot(
+      worktreeId,
+      publicationEpoch,
+      snapshotVersion,
+      scope
+    )
   }
 }

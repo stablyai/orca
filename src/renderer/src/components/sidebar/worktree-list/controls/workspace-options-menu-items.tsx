@@ -2,6 +2,7 @@ import { Fragment, type ComponentType, type JSX } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -38,6 +39,7 @@ import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-st
 import { trackWorktreeCardStyleChanged } from '../../workspace-card/template/worktree-card-style-telemetry'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+const clearProjectFilter = (): void => getAppStoreState().setFilterRepoIds([])
 
 type OptionItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -213,10 +215,13 @@ function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Ele
 }
 
 export function WorkspaceOptionsMenuItems({
-  preserveWorkspaceBoardOpen = false
+  preserveWorkspaceBoardOpen = false,
+  showClearProjectFilter
 }: {
   preserveWorkspaceBoardOpen?: boolean
+  showClearProjectFilter: boolean
 }): JSX.Element {
+  const t = useTranslate()
   const repoCount = useUserManagedRepos().length
   const groupBy = useAppStore((s) => s.groupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
@@ -237,6 +242,17 @@ export function WorkspaceOptionsMenuItems({
 
   return (
     <>
+      {showClearProjectFilter && (
+        <>
+          <DropdownMenuItem onSelect={clearProjectFilter}>
+            {t(
+              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.clearProjectFilter',
+              'Clear project filter'
+            )}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
       {sections.map(({ section, options }, index) => (
         <Fragment key={section}>
           {index > 0 && <DropdownMenuSeparator />}

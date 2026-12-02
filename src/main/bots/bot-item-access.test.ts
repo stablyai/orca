@@ -98,7 +98,7 @@ it("reads an item from before teammates as the owner's: listed for him, still re
   // An items file as the build before this one left it, with one item.
   const path = join(directory, 'bot-items.sqlite')
   const old = new SyncDatabase(path)
-  BOT_ITEMS_MIGRATIONS.slice(0, 4).forEach((step) => old.exec(step))
+  BOT_ITEMS_MIGRATIONS.slice(0, 4).forEach((step) => old.exec(step.sql))
   old.exec(`PRAGMA user_version = 4`)
   old.exec(`INSERT INTO items (uid, number, owner_bot_id, chat_id, source, title, status, version,
     last_event_id, last_activity_at, created_at, updated_at)

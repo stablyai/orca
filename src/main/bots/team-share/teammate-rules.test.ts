@@ -25,6 +25,25 @@ describe('the workspace tier’s method table', () => {
     expect([...classOf.keys()].filter((name) => !registered.includes(name))).toEqual([])
   })
 
+  it("gives teammates every chat method the owner has, except the host's own restart and tool plumbing", () => {
+    const hostOnly = new Set([
+      'agentSession.restartContinue',
+      'agentSession.restartLaunchSettled',
+      'agentSession.restartResumable',
+      'agentSession.restartResumableDismiss',
+      'agentSession.restartResume',
+      'agentSession.subscribeTurnCompletions',
+      'agentSession.toolCaller'
+    ])
+    const refusedChat = ALL_RPC_METHODS.filter(
+      (method) =>
+        method.name.startsWith('agentSession.') &&
+        !hostOnly.has(method.name) &&
+        classOf.get(method.name) === 'refused'
+    ).map((method) => method.name)
+    expect(refusedChat).toEqual([])
+  })
+
   it('keeps every method a chats-only teammate already has', () => {
     const lost = ALL_RPC_METHODS.filter(
       (method) => method.share !== 'not-shared' && classOf.get(method.name) === 'refused'

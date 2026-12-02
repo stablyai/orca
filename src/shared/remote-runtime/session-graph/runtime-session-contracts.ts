@@ -69,6 +69,8 @@ export type RuntimeStatus = {
   runtimeId: string
   /** Authenticated requester identity. Missing for in-process callers and older hosts. */
   pairedDeviceId?: string
+  /** The requester's tab snapshots omit every chat: a phone paired with a desktop link. Missing from older hosts. */
+  agentSessionsHidden?: true
   rendererGraphEpoch: number
   graphStatus: RuntimeGraphStatus
   authoritativeWindowId: number | null
@@ -95,6 +97,8 @@ export type RuntimeStatus = {
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
   terminalWindowsShell?: string | null
+  /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
+  gitBashAvailable?: boolean
   deviceScope?: DeviceScope
   floatingWorkspaceEnabled?: boolean
   // COMPAT(runtimeStatusMobileAliases): added 2026-05-15 for older mobile builds.
@@ -290,6 +294,8 @@ export type RuntimeMobileSessionRetiredTerminalSurface = {
 
 export type RuntimeMobileSessionTabsResult = {
   agentSenderAssociations?: AgentSenderPublication
+  /** Set when mobile frame/reply budgeting drops a sender revision so clients reconcile via RPC or clear stale senders. */
+  agentSenderAssociationsOmitted?: AgentSenderRevision
   worktree: string
   /** Query-only truth about an executing launch that owns this workspace's first surface. */
   initialSurfaceLaunch?: { launchId: string; agent: TuiAgent }

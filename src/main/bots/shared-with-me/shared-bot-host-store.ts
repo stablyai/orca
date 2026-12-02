@@ -1,8 +1,9 @@
 // The agents other people shared with this Orca account, one entry per share: this device's keys for it,
 // the host's offer and the relay resume credential. Kept apart from the paired-server registry, which
-// older builds read and would dial as a paired server.
+// older builds read and would dial as a paired server. It holds each share's keys, so a save keeps
+// every field and entry this build can't read, as written.
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { BotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
@@ -11,41 +12,42 @@ import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import nacl from 'tweetnacl'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isMissingFileError } from '../../runtime/rpc/server/pairing/device-registry-corruption'
 
 export const SHARED_BOT_HOSTS_FILENAME = 'shared-bot-hosts.json'
 
 const Text = lazyZodSchema(() => z.string().min(1))
-const KeyPair = lazyZodSchema(() => z.object({ publicKeyB64: Text, secretKeyB64: Text }))
+const KeyPair = lazyZodSchema(() => z.looseObject({ publicKeyB64: Text, secretKeyB64: Text }))
 
 export const SharedBotHeldMessage = lazyZodSchema(() =>
-  z.object({
+  z.looseObject({
     clientMessageId: Text,
-    chat: z.union([z.object({ sessionId: Text }), z.object({ newChatId: Text })]),
+    chat: z.union([z.looseObject({ sessionId: Text }), z.looseObject({ newChatId: Text })]),
     // A new chat's session once the host started it: the chat the message lands in.
     startedAs: Text.optional(),
     // Kept on this device only, to draw it in its chat and send it again if the host refuses it.
     // Absent in a store written before held messages kept their words.
     text: z.string().default(''),
     // Sealed with it, and kept to send it again.
-    attachments: z.array(z.object({ name: Text, contentBase64: z.string() })).optional(),
+    attachments: z.array(z.looseObject({ name: Text, contentBase64: z.string() })).optional(),
     sentAt: z.number().int().nonnegative()
   })
 )
 export type SharedBotHeldMessage = z.infer<typeof SharedBotHeldMessage>
 
 const ResumeCredential = lazyZodSchema(() =>
-  z.object({
+  z.looseObject({
     token: Text,
     hash: Text,
     version: z.number().int().positive(),
     // Where the host's relay is now: it can move cells after the invite.
-    relay: z.object({ cellUrl: Text, relayHostId: Text })
+    relay: z.looseObject({ cellUrl: Text, relayHostId: Text })
   })
 )
 
 /** The host's last status answer, kept so a host away reads as it last said after a restart too. */
 const KeptStatus = lazyZodSchema(() =>
-  z.object({
+  z.looseObject({
     runtimeId: Text,
     runtimeProtocolVersion: z.number().int().optional(),
     minCompatibleRuntimeClientVersion: z.number().int().optional(),
@@ -58,7 +60,7 @@ export type SharedBotKeptStatus = z.infer<typeof KeptStatus>
 // A phone of this computer's that the host gave a key of its own: `removed` once the phone was unpaired
 // here, until the host has ended that key.
 const SharedBotPhone = lazyZodSchema(() =>
-  z.object({
+  z.looseObject({
     phoneDeviceId: Text,
     hostDeviceId: Text,
     removed: z.literal(true).optional()
@@ -67,7 +69,7 @@ const SharedBotPhone = lazyZodSchema(() =>
 export type SharedBotPhone = z.infer<typeof SharedBotPhone>
 
 const SharedBotHostEntry = lazyZodSchema(() =>
-  z.object({
+  z.looseObject({
     shareId: BotShareIdSchema,
     // The paired-server id the app routes this host's calls by; minted once, kept for the share's life.
     environmentId: Text,
@@ -80,11 +82,13 @@ const SharedBotHostEntry = lazyZodSchema(() =>
     deviceKey: KeyPair,
     sealKey: KeyPair,
     // The host's latest answer: its key and this device's id there, and a relay invite while unexpired.
-    offer: BotTeamShareOffer.optional(),
+    offer: lazyZodSchema(() =>
+      BotTeamShareOffer.loose().extend({ relay: BotTeamShareOffer.shape.relay.loose() })
+    ).optional(),
     // The offer's invite the relay refused (spent or expired early): never dialed again.
     refusedInvite: Text.optional(),
     // Minted and persisted before install, so a lost reply retries the same request.
-    pendingResume: z.object({ token: Text, hash: Text, reqId: Text }).optional(),
+    pendingResume: z.looseObject({ token: Text, hash: Text, reqId: Text }).optional(),
     resume: ResumeCredential.optional(),
     acceptedAt: z.number().int().nonnegative().optional(),
     // When Accept on this computer put its row in the sidebar: it sorts there as a bot made then.
@@ -132,45 +136,70 @@ export function sharedBotHostKey(
 }
 
 const SharedBotHostsFile = lazyZodSchema(() =>
-  z.object({
+  z.looseObject({
     v: z.literal(1),
     shares: z.array(z.unknown()),
     // Shares this account declined, and when: never offered again. Absent in a file from before.
-    declined: z
-      .array(z.object({ shareId: BotShareIdSchema, declinedAt: z.number().int().nonnegative() }))
-      .max(1000)
-      .catch([])
-      .default([])
+    declined: z.array(z.unknown()).default([])
   })
 )
+const Declined = lazyZodSchema(() =>
+  z.looseObject({ shareId: BotShareIdSchema, declinedAt: z.number().int().nonnegative() })
+)
 
-/** Entry by entry, so one this build can't read is dropped, never the whole file. */
-function parseFile(text: string): {
+type DeclinedRow = z.infer<typeof Declined>
+
+type ParsedFile = {
   entries: SharedBotHostEntry[]
-  declined: Map<string, number>
-  whole: boolean
-} {
+  declined: Map<string, DeclinedRow>
+  /** What this build couldn't read, written back as it was: another build's shares and keys. */
+  kept: { shares: unknown[]; declined: unknown[]; top: Record<string, unknown> }
+}
+
+/** Entry by entry, so one this build can't read is kept as it was, never the whole file. Null when
+ *  the file itself isn't one this build can read. */
+function parseFile(text: string): ParsedFile | null {
   const file = SharedBotHostsFile.safeParse(JSON.parse(text))
   if (!file.success) {
-    return { entries: [], declined: new Map(), whole: false }
+    return null
   }
-  const entries = file.data.shares.flatMap(
-    (entry) => SharedBotHostEntry.safeParse(entry).data ?? []
-  )
-  return {
-    entries,
-    declined: new Map(file.data.declined.map((entry) => [entry.shareId, entry.declinedAt])),
-    whole: entries.length === file.data.shares.length
+  const { v: _v, shares, declined, ...top } = file.data
+  const kept: ParsedFile['kept'] = { shares: [], declined: [], top }
+  const entries = shares.flatMap((raw) => {
+    const entry = SharedBotHostEntry.safeParse(raw)
+    if (!entry.success) {
+      kept.shares.push(raw)
+    }
+    return entry.data ?? []
+  })
+  const declinedAt = new Map<string, DeclinedRow>()
+  for (const raw of declined) {
+    const entry = Declined.safeParse(raw)
+    if (entry.success) {
+      declinedAt.set(entry.data.shareId, entry.data)
+    } else {
+      kept.declined.push(raw)
+    }
   }
+  return { entries, declined: declinedAt, kept }
+}
+
+const NOTHING_KEPT: ParsedFile['kept'] = { shares: [], declined: [], top: {} }
+
+function shareIdOf(raw: unknown): unknown {
+  return typeof raw === 'object' && raw !== null && 'shareId' in raw ? raw.shareId : undefined
 }
 
 /** Read once at start; every change is kept in memory at once and written behind, in order. */
 export class SharedBotHostStore {
   private readonly path: string
   private entries: SharedBotHostEntry[] = []
-  private declinedAt = new Map<string, number>()
-  // False when the last load dropped a share it could not read, so the kept list is not every share.
+  private declinedAt = new Map<string, DeclinedRow>()
+  private kept = NOTHING_KEPT
+  // False when the last load met a share it could not read, so the kept list is not every share.
   private readWhole = true
+  // The file is there but not one this build reads: it is never written over.
+  private unreadable = false
   private writes: Promise<void> = Promise.resolve()
   // Hosts whose share ended this launch: their calls still answer, as no longer shared.
   private readonly removed = new Set<string>()
@@ -181,15 +210,40 @@ export class SharedBotHostStore {
   }
 
   async load(): Promise<void> {
+    let file: ParsedFile | null = null
+    let setAside = false
     try {
-      const file = parseFile(await readFile(this.path, 'utf8'))
-      this.entries = file.entries
-      this.declinedAt = file.declined
-      this.readWhole = file.whole
+      file = parseFile(await readFile(this.path, 'utf8'))
     } catch (error) {
-      this.entries = []
-      // No file is no shares; any other failure is shares this load could not read.
-      this.readWhole = error instanceof Error && 'code' in error && error.code === 'ENOENT'
+      // No file is no shares.
+      if (isMissingFileError(error)) {
+        this.entries = []
+        this.unreadable = false
+        this.readWhole = true
+        return
+      }
+      // Not JSON: set aside for recovery by hand, so a fresh file can take new shares.
+      if (error instanceof SyntaxError) {
+        try {
+          await rename(this.path, `${this.path}.corrupt-${Date.now()}`)
+          setAside = true
+        } catch (moveError) {
+          console.warn(
+            '[shared-agents] could not set aside an unreadable shared agents file',
+            moveError
+          )
+        }
+      }
+    }
+    this.entries = file?.entries ?? []
+    this.declinedAt = file?.declined ?? new Map()
+    this.kept = file?.kept ?? NOTHING_KEPT
+    this.unreadable = file === null && !setAside
+    this.readWhole = file !== null && file.kept.shares.length === 0
+    if (!this.readWhole) {
+      console.warn(
+        '[shared-agents] some shared agents could not be read; they are kept as they were'
+      )
     }
   }
 
@@ -206,7 +260,26 @@ export class SharedBotHostStore {
     return this.entries.find((entry) => entry.shareId === shareId)
   }
 
+  /** Whether the file keeps an entry for `shareId` this build can't read: another build's, with its
+   *  keys. This build neither offers, accepts nor keeps a second entry for it. */
+  hasUnread(shareId: string): boolean {
+    // A whole file this build can't read may hold any share.
+    return this.unreadable || this.kept.shares.some((raw) => shareIdOf(raw) === shareId)
+  }
+
+  /** Share ids of the entries this build can't read. */
+  unreadShareIds(): string[] {
+    return this.kept.shares.flatMap((raw) => {
+      const shareId = shareIdOf(raw)
+      return typeof shareId === 'string' ? [shareId] : []
+    })
+  }
+
   put(entry: SharedBotHostEntry): void {
+    if (this.hasUnread(entry.shareId)) {
+      console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
+      return
+    }
     this.write([...this.entries.filter((other) => other.shareId !== entry.shareId), entry])
   }
 
@@ -223,7 +296,14 @@ export class SharedBotHostStore {
     for (const entry of this.entries.filter((candidate) => shareIds.has(candidate.shareId))) {
       this.removed.add(entry.environmentId)
     }
-    if (this.entries.some((entry) => shareIds.has(entry.shareId))) {
+    // An ended share's unread entry goes with it: its keys open nothing any more.
+    const unread = this.kept.shares.filter((raw) => {
+      const shareId = shareIdOf(raw)
+      return typeof shareId !== 'string' || !shareIds.has(shareId)
+    })
+    const unreadGone = unread.length !== this.kept.shares.length
+    this.kept = { ...this.kept, shares: unread }
+    if (unreadGone || this.entries.some((entry) => shareIds.has(entry.shareId))) {
       this.write(this.entries.filter((entry) => !shareIds.has(entry.shareId)))
       for (const listener of this.removedListeners) {
         listener()
@@ -239,15 +319,15 @@ export class SharedBotHostStore {
 
   /** Keeps that this account declined the share at `at`, so it is never offered again. */
   decline(shareId: string, at: number): void {
-    if (!this.declinedAt.has(shareId)) {
-      this.declinedAt.set(shareId, at)
+    if (!this.hasUnread(shareId) && !this.declinedAt.has(shareId)) {
+      this.declinedAt.set(shareId, { shareId, declinedAt: at })
       this.write(this.entries)
     }
   }
 
   /** This account's answer to the share, for `botShareUsable`. */
   answer(shareId: string): BotShareAnswered {
-    const declinedAt = this.declinedAt.get(shareId)
+    const declinedAt = this.declinedAt.get(shareId)?.declinedAt
     return declinedAt === undefined ? {} : { declinedAt }
   }
 
@@ -262,9 +342,18 @@ export class SharedBotHostStore {
   }
 
   private write(entries: SharedBotHostEntry[]): void {
+    // Memory follows only what the file keeps: an unsaved entry would pair with keys nothing keeps.
+    if (this.unreadable) {
+      console.warn('[shared-agents] not saving shared agents over a file this Orca cannot read')
+      return
+    }
     this.entries = entries
-    const declined = [...this.declinedAt].map(([shareId, declinedAt]) => ({ shareId, declinedAt }))
-    const contents = JSON.stringify({ v: 1, shares: entries, declined }, null, 2)
+    const declined = [...this.declinedAt.values(), ...this.kept.declined]
+    const contents = JSON.stringify(
+      { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined },
+      null,
+      2
+    )
     this.writes = this.writes
       .then(() => writeSecureFileAsync(this.path, contents))
       .then(

@@ -13,6 +13,7 @@ import {
 import type { AgentSessionWriteNoticePart } from '../../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { structuredAgentSessionMessageSendMutation } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { isStructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   structuredAgentSessionSendEvidence,
@@ -136,6 +137,8 @@ export async function attemptStructuredAgentSessionSend(args: {
   const shared = answersAsTeammateDevice(target)
   let fence: number | null
   let body = entry.body
+  const sendOptionsAgent =
+    entry.optionsAgent && isStructuredAgentId(entry.optionsAgent) ? entry.optionsAgent : undefined
   try {
     // A shared host is checked by its share (and holds the message while away), not by a probe.
     if (target.kind === 'environment' && !shared) {
@@ -170,6 +173,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     ...(entry.delivery ? { delivery: entry.delivery } : {}),
     ...(entry.options ? { options: entry.options } : {}),
     ...(entry.selection !== undefined ? { selection: entry.selection } : {}),
+    ...(sendOptionsAgent ? { optionsAgent: sendOptionsAgent } : {}),
     ...(entry.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: entry.usageLimitContinuationOfTurnItemId }
       : {})

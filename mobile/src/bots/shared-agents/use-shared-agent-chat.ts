@@ -109,7 +109,7 @@ export function useSharedAgentChat(args: {
     readSeededLaunchDraft: controller.readSeededLaunchDraft,
     showToast,
     onNativeChatSendError: sendError.show,
-    onSuccess: triggerSelection,
+    onUploadStart: triggerSelection,
     onError: triggerError
   })
   const structuredComposer = useMobileNativeChatStructuredComposer({

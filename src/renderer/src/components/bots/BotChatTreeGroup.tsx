@@ -12,6 +12,7 @@ import { usageLimitStopText } from '../../../../shared/bots/bot-usage-limit-stop
 import type { Bot } from '../../../../shared/bot-types'
 import {
   CHAT_TREE_CAPS,
+  botChatTreeWorkerIsWorking,
   chatFoldCounts,
   chatFoldSummary,
   chatRunningCount,
@@ -23,6 +24,7 @@ import {
   botChatPlace,
   chatsTabWorkers
 } from '../../../../shared/bots/bot-chat-tree-view'
+import { shownRowCount } from '../../../../shared/list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, FOLD_TOGGLE_CLASS, MENU_TAKES_PLACE } from './BotChatRowControls'
@@ -156,7 +158,7 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
   const running =
     chatRunningCount(chat) -
     stoppedWorkers.filter(
-      (worker) => chat.running.includes(worker) && worker.state !== 'unreachable'
+      (worker) => botChatTreeWorkerIsWorking(worker) && chat.running.includes(worker)
     ).length
   if (waiting + running + stopped.length > 0) {
     const waitingLabel = t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting })
@@ -370,7 +372,7 @@ export function BotChatTreeGroup({
                 ? [
                     {
                       label: t('bots.chats.showMoreCount', 'Show {{count}} more', {
-                        count: Math.min(more, CHAT_TREE_CAPS.step)
+                        count: shownRowCount(more, CHAT_TREE_CAPS.step)
                       }),
                       onClick: showMore
                     }

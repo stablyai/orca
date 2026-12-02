@@ -208,6 +208,7 @@ export function reserveRequestFor(input: {
   fingerprint: string
   now: number
   models?: Parameters<AgentSessionRecordStore['reserveOwner']>[0]['models']
+  userConversationName?: string
 }): Parameters<AgentSessionRecordStore['reserveOwner']>[0] {
   const { params, authority } = input
   return {
@@ -229,7 +230,9 @@ export function reserveRequestFor(input: {
           adoptedHandleLink: adoptedProviderHandleLink(params.adopt.providerHandle, input.now)
         }
       : {}),
-    conversationName: params.adopt?.conversationName,
+    ...(input.userConversationName === undefined
+      ? { conversationName: params.adopt?.conversationName }
+      : { conversationName: input.userConversationName, conversationNameSource: 'user' }),
     expectedFence: params.envelope.expectedRuntimeFence,
     spawnToken: authority.spawnToken,
     claimKeyId: authority.claimKeyId,

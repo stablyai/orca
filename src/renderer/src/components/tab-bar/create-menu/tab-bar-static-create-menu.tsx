@@ -25,6 +25,17 @@ import {
 
 const ICON_CLASS = 'size-4'
 
+export type TabBarStaticCreateMenuActions = Pick<
+  TabBarProps,
+  | 'newTabMenuSurface'
+  | 'onNewTerminalTab'
+  | 'onNewTerminalWithShell'
+  | 'onNewBrowserTab'
+  | 'onNewSimulatorTab'
+  | 'onNewFileTab'
+  | 'onOpenFileTab'
+>
+
 export function TabBarStaticCreateMenu({
   workspaceTabs = 'all',
   groupId,
@@ -40,7 +51,7 @@ export function TabBarStaticCreateMenu({
   pwshAvailable,
   queueNewActiveTerminalFocusAfterNewTabMenuClose
 }: {
-  props: TabBarProps
+  props: TabBarStaticCreateMenuActions
   workspaceTabs?: BotHomeOffers['workspaceTabs']
   groupId: string
   terminalOnly: boolean

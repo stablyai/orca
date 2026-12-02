@@ -23,6 +23,19 @@ const VIEWPORT_CHANGING_CDP_METHODS: ReadonlySet<string> = new Set([
   'Emulation.clearDeviceMetricsOverride'
 ])
 
+// Tracks every viewport/device-metrics mutation on a guest so screencast caches invalidate across writers.
+const guestDeviceMetricsEpoch = new WeakMap<WebContents, number>()
+
+export function readGuestDeviceMetricsEpoch(guest: WebContents): number {
+  return guestDeviceMetricsEpoch.get(guest) ?? 0
+}
+
+export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
+  const next = readGuestDeviceMetricsEpoch(guest) + 1
+  guestDeviceMetricsEpoch.set(guest, next)
+  return next
+}
+
 /** Gate viewport and passthrough CDP commands against crashed guests. */
 export function sendGuestCdpCommand(
   guest: WebContents,
@@ -66,6 +79,7 @@ export function sendGuestCdpCommand(
     return withAgentInputInjection(guest, send, { keyboard: method === 'Input.dispatchKeyEvent' })
   }
   if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
+    bumpGuestDeviceMetricsEpoch(guest)
     return readRemoteCliAdmittedPage(guest.id, () => changeOffscreenPageViewport(guest, send))
   }
   if (method === 'Page.captureScreenshot') {
