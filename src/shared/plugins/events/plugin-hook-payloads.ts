@@ -95,7 +95,7 @@ export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
     command: z.string().min(1).max(TERMINAL_INPUT_MAX_BYTES),
     /** The shell that parses `command` (`posix` also covers WSL and Git Bash); `unknown` for an SSH host, whose shell Orca cannot see. */
     shell: z.enum(['posix', 'powershell', 'cmd', 'unknown']),
-    /** `command` as a program and its arguments, absent when it is a script, holds an expansion, or `shell` is `unknown`; return it changed and Orca quotes it for `shell`. */
+    /** `command` as a program and its arguments, absent when it is a script, holds an expansion, or `shell` is `unknown`; when present, return it changed and Orca quotes it for `shell`; one added when absent is ignored. */
     argv: z
       .array(z.string().max(TERMINAL_INPUT_MAX_BYTES))
       .min(1)
@@ -186,7 +186,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['command', 'argv', 'env'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` (written for `shell`) or `argv` (Orca quotes it for `shell`, and ignores it when `shell` is `unknown` or when it is for `powershell` and an element is empty or holds a double quote; `command` wins if both change), or add `env`, with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
+      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` (written for `shell`) or `argv` when the event has one (Orca quotes it for `shell`, and ignores it when `shell` is `unknown` or when it is for `powershell` and an element is empty or holds a double quote; `command` wins if both change; an `argv` added to an event without one is ignored, so change `command` instead), or add `env`, with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,
