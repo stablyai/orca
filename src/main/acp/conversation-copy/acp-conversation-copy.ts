@@ -21,6 +21,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
+import { acpProcessCwd } from '../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 
 class AcpCopyAccountMismatchError extends Error {
@@ -85,7 +86,7 @@ export async function copyAcpConversation(
         {
           command: launch.command,
           args: launch.args,
-          cwd: launch.cwd,
+          cwd: acpProcessCwd(launch),
           env: launch.env,
           envToDelete: launch.envToDelete
         },

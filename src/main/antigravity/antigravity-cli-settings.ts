@@ -1,10 +1,11 @@
-import { join, resolve } from 'node:path'
+import { join, resolve, win32 } from 'node:path'
 import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { isWindowsWslUncPath } from './antigravity-process-cwd'
 
 export const ANTIGRAVITY_SETTINGS_MAX_BYTES = 1024 * 1024
 
@@ -87,11 +88,26 @@ export async function antigravityOwnPermissionGrantsFullAccess(
   return settings?.toolPermission === 'always-proceed'
 }
 
+function resolveLaunchPathValue(
+  value: string,
+  homePath: string | undefined,
+  platform: NodeJS.Platform,
+  workspaceCwd: string | undefined
+): string {
+  const expanded = expandHomePath(value, homePath, platform)
+  // Relative path flags must still target the WSL workspace when agy.exe spawns in a local Windows cwd.
+  if (workspaceCwd && isWindowsWslUncPath(workspaceCwd, platform) && !win32.isAbsolute(expanded)) {
+    return win32.resolve(workspaceCwd, expanded)
+  }
+  return expanded
+}
+
 /** Extracts safe `agy acp`-compatible flags from saved Arguments while dropping TUI-only, Orca-owned, and unknown flags. */
 export function resolveAntigravityUserLaunchArgs(
   tokens: readonly string[],
   homePath?: string,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  workspaceCwd?: string
 ): string[] {
   const forwarded: string[] = []
   for (let index = 0; index < tokens.length; index += 1) {
@@ -143,7 +159,7 @@ export function resolveAntigravityUserLaunchArgs(
         throw new StructuredAgentArgumentsError('Antigravity', allowedValue.option, 'missingValue')
       }
       const value = allowedValue.expandHome
-        ? expandHomePath(rawValue, homePath, platform)
+        ? resolveLaunchPathValue(rawValue, homePath, platform, workspaceCwd)
         : rawValue
       forwarded.push(allowedValue.option, value)
       continue

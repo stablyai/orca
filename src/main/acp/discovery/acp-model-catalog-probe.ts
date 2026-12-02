@@ -32,10 +32,8 @@ import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { prepareAcpListingAccount } from './acp-listing-account'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
-import {
-  resolveAcpLaunchInvocation,
-  type AcpLaunchInvocationDeps
-} from '../launch/acp-structured-launch-resolution'
+import { acpProcessCwd, type AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
+import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
 import {
   readSessionModels,
   type AcpModelCatalogConnection,
@@ -136,7 +134,7 @@ export function createAcpModelCatalogProbe(
           const launch = {
             command,
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
-            cwd,
+            cwd: acpProcessCwd({ spec, cwd, env }),
             // A shared tool process started by this listing keeps its environment for later chats.
             ...(spec.sharedToolProcess
               ? sealSharedToolProcessChild(env, envToDelete)

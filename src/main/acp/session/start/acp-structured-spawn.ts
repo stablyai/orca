@@ -8,6 +8,7 @@ import {
   acpLaunchConnect,
   currentAcpLaunchAccount
 } from '../../launch/acp-structured-launch-preparation'
+import { acpProcessCwd } from '../../launch/acp-launch-invocation'
 import {
   acpProcessEnvironment,
   type AcpStructuredLaunch
@@ -73,8 +74,13 @@ export async function spawnAcpStructuredConnection(input: {
     async (releaseWindow, handoff) => {
       // Keep the last abort check and spawn synchronous when no temp directory is needed.
       const connect = await acpLaunchConnect(deps, launch, closedBeforeSpawn)
-      const { command, args, cwd } = launch
-      const processLaunch = { command, args, cwd, ...acpProcessEnvironment(launch) }
+      const { command, args } = launch
+      const processLaunch = {
+        command,
+        args,
+        cwd: acpProcessCwd(launch),
+        ...acpProcessEnvironment(launch)
+      }
       const shared = acpSharedToolLaunch(launch, { sessionId })
       const relayed = await shared.relay((kept) =>
         launchRelayedAcpAgent(input, kept, processLaunch)
