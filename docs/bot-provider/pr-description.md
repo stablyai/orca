@@ -129,3 +129,13 @@ This change introduces per-Bot independent Provider binding (`execution.authMode
 2. **Remote Execution (`hostId`)**: Current Orca `BotSchema` restricts v1 bots to `hostId: 'local'`. Schema, credential sealing, and resolver explicitly enforce per-host credential isolation (`remote_credential_missing` / `host_offline`) without cross-device secret transport, ready for future SSH/WSL bot hosting.
 3. **Additional Engines**: First phase targets `adapter: 'claude'` (`protocol: 'anthropic-messages'`). Extending to Pi, Codex, CodeBuddy, or OpenAI-compatible gateways can build on the same `ProviderConfig` / `BotExecutionConfig` abstractions in follow-up PRs.
 4. **UI Screenshots**: Electron CDP rendered UI screenshots were not captured in this headless implementation pass; visual polish and interactive verification in desktop light/dark mode should be run before upstream PR submission.
+
+---
+
+## Performance
+
+Minimal and strictly scoped to provider-backed Bot management and launch, with zero overhead on startup, rendering, typing, terminal output, polling, ordinary Claude sessions, or legacy `host_default` Bots:
+
+- **Hot paths**: Ordinary sessions and `host_default` Bots return immediately from `resolveBotProviderLaunch` without reading provider or credential files. `BotProviderSettingsSection` loads providers only when opened for a Claude Bot and is React Compiler compatible (0 bailouts).
+- **Disk I/O & event loop**: Provider metadata (`~/.orca/bot-providers.json`), sealed credentials (`~/.orca/bot-provider-credentials.json`), and isolated `CLAUDE_CONFIG_DIR` creation use asynchronous `node:fs/promises` + `writeFileDurable` off the Electron main / daemon event loop, serialized per path via `runKeyedSerializedOperation` (verified by `main-sync-fs-ratchet` and `main-blocking-helper-ratchet` with 0 new sync calls or blocking helpers).
+- **Subprocesses & scale**: Adds no background timers, polling loops, or extra subprocesses. Storage files scale linearly with configured providers (typically a handful of small JSON entries), and per-run `BotExecutionContext` snapshots are small frozen objects allocated once per provider-backed Bot launch.
