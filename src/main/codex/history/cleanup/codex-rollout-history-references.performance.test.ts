@@ -1,13 +1,25 @@
 // Guards STA-21402 (follow-up to PR #53899): the pre-scan archive snapshot and workspace-local
 // archive filter must use names-only readdir (no withFileTypes, zero per-entry stat/lstat) at N
 // and 10N archived files so DT_UNKNOWN filesystems pay zero added metadata probes per sweep.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findUnseenSwitchedArchiveRoots } from './codex-rollout-archive-snapshot'
+import { findUnseenUnwalkedArchiveRoots } from './codex-rollout-archive-snapshot'
 import { createCodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import {
+  createCodexRolloutDeleteKeptCounts,
+  deleteCodexRolloutsPermanently
+} from './codex-rollout-permanent-delete'
 import { buildWorkspaceLocalReferences } from './codex-rollout-workspace-references'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -49,6 +61,7 @@ function write(path: string, contents: string): string {
 let root: string | undefined
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   if (root) {
     rmSync(root, { recursive: true, force: true })
     root = undefined
@@ -57,12 +70,15 @@ afterEach(() => {
 
 function buildArchiveFixture(count: number): {
   home: string
+  homeAlias: string
   target: string
   archivedReal: string
   cachePath: string
 } {
   root = mkdtempSync(join(tmpdir(), `orca-codex-archive-perf-${count}-`))
+  vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
   const home = join(root, 'codex')
+  mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
   const target = write(
     join(home, 'sessions', '2026', '11', '01', NAMED(1)),
     paginatedRollout('/gone')
@@ -73,10 +89,16 @@ function buildArchiveFixture(count: number): {
   for (let i = 0; i < count; i++) {
     writeFileSync(join(archivedDir, NAMED(10_000 + i)), body)
   }
+  const homeAlias = process.platform === 'win32' ? join(root, 'CODEX') : join(root, 'codex-alias')
+  if (process.platform !== 'win32') {
+    symlinkSync(home, homeAlias)
+  }
   return {
     home,
+    homeAlias,
     target,
-    archivedReal: realpathSync(archivedDir),
+    // realpathSync.native expands Windows 8.3 short paths (e.g. RUNNER~1) to match fsPromises.realpath.
+    archivedReal: realpathSync.native(archivedDir),
     cachePath: join(root, 'codex-rollout-history-bases.json')
   }
 }
@@ -88,15 +110,15 @@ describe('codex archive snapshot names-only readdir contract', () => {
     const statSpy = vi.mocked(fsPromises.stat)
 
     for (const count of [25, 250]) {
-      const { home, target, archivedReal, cachePath } = buildArchiveFixture(count)
+      const { home, homeAlias, target, archivedReal, cachePath } = buildArchiveFixture(count)
 
-      // 1. Backfill fork index scan across two aliases of the same canonical home.
+      // 1. Backfill fork index scan across two distinct raw paths to the same canonical home.
       readdirSpy.mockClear()
       lstatSpy.mockClear()
       statSpy.mockClear()
 
       const references = createCodexRolloutHistoryReferences(cachePath)
-      expect(await references.scan([home, join(home, '.')])).toBe(true)
+      expect(await references.scan([home, homeAlias])).toBe(true)
 
       const archivedReaddirs = readdirSpy.mock.calls.filter(([dir]) => dir === archivedReal)
       expect(archivedReaddirs).toHaveLength(2)
@@ -132,21 +154,32 @@ describe('codex archive snapshot names-only readdir contract', () => {
 
   it('keeps files and never fails open when pre-scan archive readdir throws EIO', async () => {
     const readdirSpy = vi.mocked(fsPromises.readdir)
-    const { home, archivedReal, cachePath } = buildArchiveFixture(5)
+    const { home, target, archivedReal, cachePath } = buildArchiveFixture(5)
     readdirSpy.mockClear()
     // The first readdir in scan() is the pre-scan names-only snapshot of archived_sessions.
     readdirSpy.mockRejectedValueOnce(Object.assign(new Error('i/o error'), { code: 'EIO' }))
 
+    const kept = createCodexRolloutDeleteKeptCounts()
     const references = createCodexRolloutHistoryReferences(cachePath)
-    expect(await references.scan([home])).toBe(false)
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: target }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      references,
+      async () => true,
+      { referenceScope: 'backfill', kept }
+    )
+
+    expect(result.deleted).toBe(0)
+    expect(kept.forkIndexIncomplete).toBe(1)
     expect(readdirSpy.mock.calls[0]?.[0]).toBe(archivedReal)
     expect(readdirSpy.mock.calls[0]?.[1]).toBeUndefined()
     expect(await references.getIncompleteReasons?.()).toEqual(['readError'])
-    // Subsequent scans in the same sweep must stay incomplete.
-    expect(await references.scan([home])).toBe(false)
+    // Subsequent scans in the same sweep (even for a different home) must stay incomplete.
+    expect(await references.scan([join(root!, 'other-home')])).toBe(false)
   })
 
-  it('deduplicates switched canonical prePath across aliases at N and 10N archived files', () => {
+  it('checks each unwalked pre-scan archive root once at N and 10N archived files', () => {
     for (const count of [25, 250]) {
       const rolloutNames = new Set<string>()
       const seenIds = new Set<string>()
@@ -156,40 +189,40 @@ describe('codex archive snapshot names-only readdir contract', () => {
       }
       const hasSpy = vi.spyOn(seenIds, 'has')
       const prePath = '/canonical/archive-a'
-      const rawToPrePath = new Map([
-        ['/alias-1/archived_sessions', prePath],
-        ['/alias-2/archived_sessions', prePath],
-        ['/alias-3/archived_sessions', prePath],
-        ['/alias-4/archived_sessions', prePath]
-      ])
-      const finalPathByRawRoot = new Map([
-        ['/alias-1/archived_sessions', '/canonical/archive-b'],
-        ['/alias-2/archived_sessions', '/canonical/archive-b'],
-        ['/alias-3/archived_sessions', '/canonical/archive-b'],
-        ['/alias-4/archived_sessions', '/canonical/archive-b']
-      ])
       const archiveSnapshot = {
         complete: true,
-        snapshotsByPath: new Map([[prePath, { path: prePath, rolloutNames }]]),
-        rawToPrePath
+        snapshotsByPath: new Map([[prePath, { path: prePath, rolloutNames }]])
       }
 
-      const unseenAllSeen = findUnseenSwitchedArchiveRoots({
-        archiveSnapshot,
-        finalPathByRawRoot,
-        seen: seenIds
-      })
-      expect(unseenAllSeen).toEqual([])
+      // When Phase 2 already reconciled prePath via another alias, zero re-checks occur.
+      expect(
+        findUnseenUnwalkedArchiveRoots({
+          archiveSnapshot,
+          reconciledArchivedRoots: new Set([prePath]),
+          seen: seenIds
+        })
+      ).toEqual([])
+      expect(hasSpy).toHaveBeenCalledTimes(0)
+
+      // When prePath was not reconciled by Phase 2, each entry is checked once.
+      expect(
+        findUnseenUnwalkedArchiveRoots({
+          archiveSnapshot,
+          reconciledArchivedRoots: new Set(),
+          seen: seenIds
+        })
+      ).toEqual([])
       expect(hasSpy).toHaveBeenCalledTimes(count)
 
-      // Control: removing one ID from seen still flags prePath once across all 4 aliases.
+      // Control: removing one ID from seen flags prePath once.
       seenIds.delete(uuid(20_000))
-      const unseenMissing = findUnseenSwitchedArchiveRoots({
-        archiveSnapshot,
-        finalPathByRawRoot,
-        seen: seenIds
-      })
-      expect(unseenMissing).toEqual([prePath])
+      expect(
+        findUnseenUnwalkedArchiveRoots({
+          archiveSnapshot,
+          reconciledArchivedRoots: new Set(),
+          seen: seenIds
+        })
+      ).toEqual([prePath])
     }
   })
 })

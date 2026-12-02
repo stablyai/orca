@@ -13,7 +13,6 @@ export type ArchivedRootSnapshot = {
 export type PreScanArchiveSnapshots = {
   complete: boolean
   snapshotsByPath: Map<string, ArchivedRootSnapshot>
-  rawToPrePath: Map<string, string>
 }
 
 export async function resolveCodexSubdirRoot(args: {
@@ -59,7 +58,6 @@ export async function snapshotArchivedRolloutRoots(args: {
 }): Promise<PreScanArchiveSnapshots> {
   let complete = true
   const snapshotsByPath = new Map<string, ArchivedRootSnapshot>()
-  const rawToPrePath = new Map<string, string>()
 
   for (const home of args.homes) {
     args.signal?.throwIfAborted()
@@ -83,7 +81,6 @@ export async function snapshotArchivedRolloutRoots(args: {
       complete = false
       continue
     }
-    rawToPrePath.set(rawRoot, realPath)
     if (args.scannedRoots.has(realPath) || snapshotsByPath.has(realPath)) {
       continue
     }
@@ -92,7 +89,6 @@ export async function snapshotArchivedRolloutRoots(args: {
       names = await readdir(realPath)
     } catch (error) {
       if (isNotDirectoryError(error)) {
-        rawToPrePath.delete(rawRoot)
         continue
       }
       args.scannedRoots.set(realPath, false)
@@ -109,7 +105,7 @@ export async function snapshotArchivedRolloutRoots(args: {
     snapshotsByPath.set(realPath, { path: realPath, rolloutNames })
   }
 
-  return { complete, snapshotsByPath, rawToPrePath }
+  return { complete, snapshotsByPath }
 }
 
 /** Detects pre-scan archived rollouts that were not settled into `seen` during the sweep. */
@@ -137,21 +133,18 @@ export function hasMissingPreScanArchivedRollout(args: {
   return false
 }
 
-/** Checks pre-scan archived roots whose raw path vanished or switched symlink target mid-scan. */
-export function findUnseenSwitchedArchiveRoots(args: {
+/**
+ * Checks unique pre-scan archived roots that Phase 2 did not reconcile (e.g. switched symlink,
+ * removed archive dir, or an archive root aliased to a `sessions/` root already walked in Phase 1).
+ */
+export function findUnseenUnwalkedArchiveRoots(args: {
   archiveSnapshot: PreScanArchiveSnapshots
-  finalPathByRawRoot: ReadonlyMap<string, string | null>
+  reconciledArchivedRoots: ReadonlySet<string>
   seen: ReadonlySet<string>
 }): string[] {
-  const checkedPrePaths = new Set<string>()
   const unseenPaths: string[] = []
-  for (const [rawRoot, prePath] of args.archiveSnapshot.rawToPrePath) {
-    if (args.finalPathByRawRoot.get(rawRoot) === prePath || checkedPrePaths.has(prePath)) {
-      continue
-    }
-    checkedPrePaths.add(prePath)
-    const before = args.archiveSnapshot.snapshotsByPath.get(prePath)
-    if (!before) {
+  for (const [prePath, before] of args.archiveSnapshot.snapshotsByPath) {
+    if (args.reconciledArchivedRoots.has(prePath)) {
       continue
     }
     for (const name of before.rolloutNames) {

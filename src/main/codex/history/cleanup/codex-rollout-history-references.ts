@@ -11,7 +11,7 @@ import {
   type CodexRolloutHistoryBaseCache
 } from './codex-rollout-history-base-cache'
 import {
-  findUnseenSwitchedArchiveRoots,
+  findUnseenUnwalkedArchiveRoots,
   hasMissingPreScanArchivedRollout,
   resolveCodexSubdirRoot,
   snapshotArchivedRolloutRoots,
@@ -149,6 +149,7 @@ export function createCodexRolloutHistoryReferences(
           } else if (isArchivedRoot) {
             // Archived entries that vanish or are unfinished after readdir may have been restored.
             complete = false
+            archiveSnapshotIncomplete = true
             incompleteReasons.add('archiveRestoredDuringScan')
             incompleteRolloutIds.add(rolloutId)
           }
@@ -175,17 +176,14 @@ export function createCodexRolloutHistoryReferences(
   ): Promise<boolean> => {
     let complete = true
     const toWalk: string[] = []
-    const finalPathByRawRoot = new Map<string, string | null>()
     for (const home of homes) {
       signal?.throwIfAborted()
-      const rawRoot = join(home, subdir)
       const resolved = await resolveCodexSubdirRoot({
         home,
         subdir,
         resolvedRoots,
         onReadError: () => incompleteReasons.add('readError')
       })
-      finalPathByRawRoot.set(rawRoot, resolved.kind === 'path' ? resolved.path : null)
       if (resolved.kind !== 'path') {
         if (resolved.kind === 'failed') {
           complete = false
@@ -204,21 +202,25 @@ export function createCodexRolloutHistoryReferences(
       }
     }
     const isArchived = subdir === 'archived_sessions'
+    const reconciledArchivedRoots = new Set<string>()
     for (const rootPath of toWalk) {
       const outcome = await walkRoot(rootPath, isArchived)
       let ok = outcome.complete
-      if (
-        isArchived &&
-        !outcome.topLevelReadFailed &&
-        hasMissingPreScanArchivedRollout({
-          before: archiveSnapshot?.snapshotsByPath.get(rootPath),
-          nonFileTopLevelNames: outcome.nonFileTopLevelNames,
-          incompleteRolloutIds: outcome.incompleteRolloutIds,
-          seen
-        })
-      ) {
-        ok = false
-        incompleteReasons.add('archiveRestoredDuringScan')
+      if (isArchived) {
+        reconciledArchivedRoots.add(rootPath)
+        if (
+          !outcome.topLevelReadFailed &&
+          hasMissingPreScanArchivedRollout({
+            before: archiveSnapshot?.snapshotsByPath.get(rootPath),
+            nonFileTopLevelNames: outcome.nonFileTopLevelNames,
+            incompleteRolloutIds: outcome.incompleteRolloutIds,
+            seen
+          })
+        ) {
+          ok = false
+          archiveSnapshotIncomplete = true
+          incompleteReasons.add('archiveRestoredDuringScan')
+        }
       }
       scannedRoots.set(rootPath, ok)
       if (!ok) {
@@ -226,12 +228,12 @@ export function createCodexRolloutHistoryReferences(
       }
     }
     if (isArchived && archiveSnapshot) {
-      const unseenSwitched = findUnseenSwitchedArchiveRoots({
+      const unseenUnwalked = findUnseenUnwalkedArchiveRoots({
         archiveSnapshot,
-        finalPathByRawRoot,
+        reconciledArchivedRoots,
         seen
       })
-      for (const prePath of unseenSwitched) {
+      for (const prePath of unseenUnwalked) {
         archiveSnapshotIncomplete = true
         scannedRoots.set(prePath, false)
         incompleteReasons.add('archiveRestoredDuringScan')

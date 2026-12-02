@@ -649,7 +649,7 @@ describe('codex-rollout-history-references edge cases', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'keeps rollouts when pre-scan archived_sessions listing fails with a read error (never fails open)',
     async () => {
       root = mkdtempSync(join(tmpdir(), 'orca-codex-archive-unreadable-'))
