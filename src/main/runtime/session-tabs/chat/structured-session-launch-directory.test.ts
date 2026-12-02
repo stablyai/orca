@@ -3,13 +3,11 @@ import { launchDirectoryInsideWorkspace } from './structured-session-launch-dire
 
 describe('launchDirectoryInsideWorkspace', () => {
   it('runs a chat in a folder inside the workspace and refuses one outside it', () => {
-    const root = 'C:\\Users\\me\\Coursework'
-    expect(launchDirectoryInsideWorkspace(root, 'C:/Users/me/Coursework/pipeline/stage4', false)).toBe(
-      'C:/Users/me/Coursework/pipeline/stage4'
-    )
+    const root = 'C:\\Users\\me\\Projects'
     expect(
-      launchDirectoryInsideWorkspace(root, 'c:\\users\\me\\coursework', false)
-    ).toBeUndefined()
+      launchDirectoryInsideWorkspace(root, 'C:/Users/me/Projects/pipeline/stage4', false)
+    ).toBe('C:/Users/me/Projects/pipeline/stage4')
+    expect(launchDirectoryInsideWorkspace(root, 'c:\\users\\me\\projects', false)).toBeUndefined()
     expect(launchDirectoryInsideWorkspace(root, undefined, true)).toBe(root)
     expect(() => launchDirectoryInsideWorkspace(root, 'C:\\Users\\me\\Other', false)).toThrow()
     expect(() =>

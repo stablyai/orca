@@ -22,6 +22,7 @@ function remoteHost() {
         })
       })
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the writer only calls updateWorktreeMeta, which this stub provides.
   return { sent, getState: () => state as never, stored: () => stored }
 }
 
