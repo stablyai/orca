@@ -80,6 +80,7 @@ export function useAiVaultPanelSessionResume(args: {
     [getSessionRowResumeArgs, launchRoute, chatProgramFactsVersion]
   )
   return {
+    sessionWorktreeById,
     getSessionWorktreeInfo,
     getSessionResumeState,
     getSessionResumeActions,

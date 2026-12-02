@@ -7,6 +7,8 @@ import type {
   AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { useAiVaultPanelSessions, type AiVaultPanelListMode } from './ai-vault-session-filters'
+import { groupAiVaultSessions } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { buildAiVaultSessionWorktreeMap } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
 function session(id: string, agent: AiVaultAgent, messageCount: number): AiVaultSession {
   return {
@@ -32,6 +34,42 @@ function session(id: string, agent: AiVaultAgent, messageCount: number): AiVault
     subagent: null
   }
 }
+
+it('keeps shared-folder owners separate without assigning ambiguous or stale sessions', () => {
+  const row = (id: string, workspaceId?: string): AiVaultSession => ({
+    ...session(id, 'claude', 1),
+    structuredSession: workspaceId ? { sessionId: id, workspaceId } : undefined
+  })
+  const a = { id: 'folder:a', repoId: 'repo', displayName: 'Task', path: '/repo' }
+  const rows: AiVaultSession[] = [
+    row('first', a.id),
+    row('second', 'folder:b'),
+    row('cli'),
+    { ...row('remote', a.id), executionHostId: 'ssh:dev' },
+    { ...row('git'), cwd: '/repo/nested/src' },
+    { ...row('deleted', 'folder:gone'), cwd: '/repo/nested' },
+    row('older', a.id)
+  ]
+  const sessionWorktreeById = buildAiVaultSessionWorktreeMap({
+    sessions: rows,
+    repos: [],
+    worktrees: [
+      a,
+      { ...a, id: 'folder:b', path: '/repo/' },
+      { ...a, hostId: 'ssh:dev' },
+      { ...a, id: 'repo::/repo/nested', path: '/repo/nested' }
+    ]
+  })
+  const groups = groupAiVaultSessions(rows, 'workspace', { sessionWorktreeById })
+  expect(groups.map((group) => group.sessions.map((s) => s.id))).toEqual([
+    ['first', 'older'],
+    ['second'],
+    ['cli', 'deleted'],
+    ['remote'],
+    ['git']
+  ])
+  expect(sessionWorktreeById.get('cli')?.worktreeId).toBe(a.id)
+})
 
 // An older index can report no turns for a conversation whose preview shows one.
 const previewOnly: AiVaultSession = {

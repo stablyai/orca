@@ -10,7 +10,10 @@ import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/res
 import { cn } from '@/lib/class-names'
 import { VaultGroupHeader } from '../panel/AiVaultPanelControls'
 import { VaultSessionRow } from './AiVaultSessionRow'
-import type { AiVaultSessionGroup } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import {
+  UNASSIGNED_WORKSPACE_GROUP_KEY,
+  type AiVaultSessionGroup
+} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 import {
   aiVaultSessionResumeLabel,
@@ -138,7 +141,10 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
 
   const originalPaneTarget = row.type === 'session' ? getOriginalPaneTarget(row.session) : null
   const structuredSessionOpen = row.type === 'session' && isStructuredSessionOpen(row.session)
-  const worktreeInfo = row.type === 'session' ? getWorktreeInfo(row.session) : null
+  const worktreeInfo =
+    row.type === 'session' && row.groupKey !== UNASSIGNED_WORKSPACE_GROUP_KEY
+      ? getWorktreeInfo(row.session)
+      : null
   // Do not offer Jump for a session already in the on-screen workspace.
   const showJumpToWorktree = !isAiVaultSessionInCurrentWorktree(worktreeInfo)
   const worktreeJumpId =
