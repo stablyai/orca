@@ -7,6 +7,7 @@ import type { WorktreeCardDisplaySettings } from '../worktree/card-display-setti
 import type { BrowserLinkOpeningSettings } from '../browser/navigation/browser-link-opening-settings'
 import type { BrowserPasswordsGlobalSettings } from '../browser/passwords/browser-passwords-types'
 import type { BrowserMemorySaverGlobalSettings } from '../browser/guest-lifecycle/browser-memory-saver'
+import type { BrowserUseGlobalSettings } from '../browser/browser-use-settings'
 import type { PerfNoticeGlobalSettings } from '../perf-notices/perf-notice-settings'
 import type { ClaudeAccountSwitchSettings } from '../agent-accounts/claude/claude-account-switch-settings'
 import type { AntigravityAccountSwitchSettings } from '../agent-accounts/antigravity/antigravity-account-switch-settings'
@@ -38,6 +39,7 @@ import type { ManagedAccountNameSettings } from '../agent-accounts/managed-accou
 import type { NewTabMenuSettings } from '../new-tab-menu/new-tab-menu-layout'
 import type { UiLanguageSettings } from '../i18n/ui-language-settings'
 import type { ChatDeleteSettings } from '../agent-session/chat-deletion/orca-chat-delete'
+import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
@@ -50,6 +52,7 @@ type DesktopWindowSettings = {
 
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
+  UpdateGlobalSettings &
   WorkspaceChatHistorySettings &
   EmulatorOpeningSettings &
   SshRemoteControlSettings &
@@ -79,6 +82,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   BotsGlobalSettings &
   BrowserPasswordsGlobalSettings &
   BrowserMemorySaverGlobalSettings &
+  BrowserUseGlobalSettings &
   PerfNoticeGlobalSettings &
   NestedWorkerDepthSettings &
   AgentWorkspaceTrustSettings &

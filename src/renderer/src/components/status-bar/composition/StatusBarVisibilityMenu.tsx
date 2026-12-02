@@ -28,9 +28,7 @@ export function StatusBarVisibilityMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const {
-    antigravityUsageEnabled,
     detectedAgentIds,
-    handleRequestEnableAntigravityUsage,
     menuOpen,
     menuPoint,
     recordFeatureInteraction,
@@ -80,12 +78,8 @@ export function StatusBarVisibilityMenu({
         )}
         {isStatusBarItemAvailable('antigravity', detectedAgentIds) && (
           <DropdownMenuCheckboxItem
-            checked={antigravityUsageEnabled && statusBarItems.includes('antigravity')}
+            checked={statusBarItems.includes('antigravity')}
             onCheckedChange={() => {
-              if (!antigravityUsageEnabled) {
-                handleRequestEnableAntigravityUsage()
-                return
-              }
               recordFeatureInteraction('usage-tracking')
               toggleStatusBarItem('antigravity')
             }}

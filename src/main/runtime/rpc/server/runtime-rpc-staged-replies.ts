@@ -16,7 +16,17 @@ const MAX_STAGED_BYTES = 2 * RUNTIME_RPC_MAX_STAGED_REPLY_BYTES
 // A client reads parts back to back; an abandoned reply is dropped after this idle time.
 const STAGED_REPLY_IDLE_MS = 60_000
 
-type StagedReply = { deviceId: string; text: string; bytes: number; timer: NodeJS.Timeout }
+export type StagedReply = { deviceId: string; text: string; bytes: number; timer: NodeJS.Timeout }
+
+/** Delegated phones arrive via a desktop relay that intercepts rpc.readStagedReply locally; never stage for them. */
+export function effectiveStagedReplyCapabilities(
+  capabilities: readonly RuntimeCapability[] | undefined,
+  delegatedMobile: boolean
+): readonly RuntimeCapability[] | undefined {
+  return delegatedMobile && capabilities
+    ? capabilities.filter((capability) => capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
+    : capabilities
+}
 
 /** Replies too large for one frame, held until the paired device that asked reads them in parts. */
 export class RuntimeRpcStagedReplies {
@@ -32,7 +42,12 @@ export class RuntimeRpcStagedReplies {
     const replyId = randomUUID()
     this.replies.set(replyId, { deviceId, text, bytes, timer: this.expiry(replyId) })
     this.stagedBytes += bytes
-    return { replyId, length: text.length }
+    const partOffsets = computeStagedReplyPartOffsets(text)
+    return {
+      replyId,
+      length: text.length,
+      ...(partOffsets.length > 1 ? { partOffsets } : {})
+    }
   }
 
   /** The part at `offset`, or null when this device has no such reply; the last part frees it. */
@@ -120,6 +135,23 @@ export class RuntimeRpcStagedReplies {
       this.stagedBytes -= reply.bytes
     }
   }
+}
+
+function computeStagedReplyPartOffsets(text: string): number[] {
+  const offsets: number[] = []
+  let offset = 0
+  while (offset < text.length) {
+    offsets.push(offset)
+    let end = Math.min(offset + RUNTIME_RPC_STAGED_REPLY_PART_CHARS, text.length)
+    if (end < text.length && isHighSurrogate(text.charCodeAt(end - 1))) {
+      end -= 1
+    }
+    if (end <= offset) {
+      break
+    }
+    offset = end
+  }
+  return offsets
 }
 
 function isHighSurrogate(code: number): boolean {

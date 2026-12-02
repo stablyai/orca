@@ -20,6 +20,7 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.fileChooserAnswer',
   'browser.keyboardInsertText',
   'browser.keypress',
+  'browser.type',
   'browser.mouseClick',
   'browser.mouseDown',
   'browser.mouseMove',
@@ -77,6 +78,16 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.clientPage.initializationAction'
 ])
 
+let agentBrowserUseEnabledResolver: (() => boolean) | null = null
+
+export function setAgentBrowserUseEnabledResolver(resolver: (() => boolean) | null): void {
+  agentBrowserUseEnabledResolver = resolver
+}
+
+export function isAgentBrowserUseDisabledBySetting(): boolean {
+  return agentBrowserUseEnabledResolver !== null && !agentBrowserUseEnabledResolver()
+}
+
 export function isTeamBrowserUseBlocked(): boolean {
   return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)
 }
@@ -85,16 +96,32 @@ export function assertTeamAllowsBrowserUse(): void {
   if (isTeamBrowserUseBlocked()) {
     throw new BrowserError('browser_use_disabled', 'Browser Use is turned off by your team.')
   }
+  if (isAgentBrowserUseDisabledBySetting()) {
+    throw new BrowserError(
+      'browser_use_disabled',
+      'Agent Browser Use is turned off in Settings > Browser.'
+    )
+  }
 }
 
 export function assertTeamAllowsBrowserRpc(
   method: string,
   caller: RpcCallerIdentity | undefined
 ): void {
-  if (!method.startsWith('browser.') || !isTeamBrowserUseBlocked()) {
+  if (!method.startsWith('browser.')) {
+    return
+  }
+  const blockedByTeam = isTeamBrowserUseBlocked()
+  const blockedBySetting = !blockedByTeam && isAgentBrowserUseDisabledBySetting()
+  if (!blockedByTeam && !blockedBySetting) {
     return
   }
   if (isAgentRpcCaller(caller) || !HUMAN_VIEWER_BROWSER_RPC_METHODS.has(method)) {
-    throw new BrowserError('browser_use_disabled', 'Browser Use is turned off by your team.')
+    throw new BrowserError(
+      'browser_use_disabled',
+      blockedByTeam
+        ? 'Browser Use is turned off by your team.'
+        : 'Agent Browser Use is turned off in Settings > Browser.'
+    )
   }
 }

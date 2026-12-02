@@ -13,7 +13,11 @@ import {
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
 import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
-import { getGiteaPullRequestForBranch, invalidateGiteaPullRequestScanForRepo } from './client'
+import {
+  getGiteaPullRequestForBranch,
+  giteaAuthHeadersForBaseUrl,
+  invalidateGiteaPullRequestScanForRepo
+} from './client'
 import { mapGiteaPullRequest, type RawGiteaPullRequest } from './pull-request-mappers'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 
@@ -35,12 +39,8 @@ function configuredApiBaseUrl(repo: GiteaRepoRef): string {
 }
 
 export function isGiteaReviewCreationAuthenticated(): boolean {
-  return envValue('ORCA_GITEA_TOKEN') !== null
-}
-
-function authHeaders(): Record<string, string> {
-  const token = envValue('ORCA_GITEA_TOKEN')
-  return token ? { Authorization: `token ${token}` } : {}
+  const apiBaseUrl = envValue('ORCA_GITEA_API_BASE_URL')
+  return apiBaseUrl !== null && Object.keys(giteaAuthHeadersForBaseUrl(apiBaseUrl)).length > 0
 }
 
 function apiUrl(repo: GiteaRepoRef, path: string): URL {
@@ -73,7 +73,7 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
       ok: false,
       code: 'auth_required',
       error:
-        'Create PR failed: Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN in this environment.',
+        'Create PR failed: Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN and ORCA_GITEA_API_BASE_URL in this environment.',
       reason: 'auth_required'
     }
   }
@@ -184,6 +184,7 @@ export async function createGiteaPullRequest(
   }
 
   try {
+    const targetBaseUrl = configuredApiBaseUrl(repo)
     const raw = await requestHostedReviewJson<RawGiteaPullRequest>(
       apiUrl(repo, `/repos/${encodedRepoPath(repo)}/pulls`),
       {
@@ -191,7 +192,7 @@ export async function createGiteaPullRequest(
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
-          ...authHeaders()
+          ...giteaAuthHeadersForBaseUrl(targetBaseUrl)
         },
         body: JSON.stringify(requestBody)
       },

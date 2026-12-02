@@ -23,7 +23,11 @@ import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-l
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
 import type { collectLocalSavedStructuredAgentSessionIds } from '../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type { AgentSessionRecordStoreStartupOpen } from '../../runtime/agent-session/records/local-agent-session-record-store-startup-open'
-import { ORCAD_SHUTDOWN_DEADLINE_MS } from './managed-stop/orcad-stop-deadlines'
+import {
+  ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS,
+  ORCAD_SHUTDOWN_DEADLINE_MS
+} from './managed-stop/orcad-stop-deadlines'
+import { runBoundedOrcadStopPrepare } from './managed-stop/orcad-bounded-stop-prepare'
 import { holdOrcadTerminalAdmissionUntilExit } from './managed-stop/orcad-stop-terminal-admission'
 import {
   acquireProfileStateRuntimeAdmission,
@@ -41,11 +45,17 @@ function createIdempotentOrcadCleanup(cleanup: () => Promise<void>): () => Promi
   }
 }
 
+export type OrcadShutdownBeforeStop = {
+  run: (signal: AbortSignal) => Promise<void>
+  deadlineMs?: number
+}
+
 /** Return whether this caller owns the stop; fatal faults supply a nonzero completed-stop code. */
 export type OrcadShutdownTrigger = (
   reason: string,
   onFailed?: () => void,
-  stoppedExitCode?: number
+  stoppedExitCode?: number,
+  beforeStop?: OrcadShutdownBeforeStop
 ) => boolean
 
 let installedShutdown: OrcadShutdownTrigger | null = null
@@ -53,8 +63,10 @@ let installedShutdown: OrcadShutdownTrigger | null = null
 /** Deduplicate launcher/child signals into one bounded stop; onFailed retracts clean-stop records. */
 export function installOrcadShutdownSignals(
   stop: () => Promise<void>,
-  deadlineMs = ORCAD_SHUTDOWN_DEADLINE_MS
+  deadlineMs = ORCAD_SHUTDOWN_DEADLINE_MS,
+  options?: { exit?: (code: number) => void }
 ): OrcadShutdownTrigger {
+  const exit = options?.exit ?? ((code: number) => process.exit(code))
   let stopping = false
   let exitCode = 0
   let failed = false
@@ -65,7 +77,7 @@ export function installOrcadShutdownSignals(
       retractClean?.()
     }
   }
-  const shutdown: OrcadShutdownTrigger = (signal, onFailed, stoppedExitCode = 0) => {
+  const shutdown: OrcadShutdownTrigger = (signal, onFailed, stoppedExitCode = 0, beforeStop) => {
     // Yielding a lost lock is not a crash; the successor owns the lock now.
     if (stoppedExitCode !== 0 && stoppedExitCode !== SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE) {
       markOrcadRunFailed()
@@ -85,17 +97,58 @@ export function installOrcadShutdownSignals(
     holdOrcadTerminalAdmissionUntilExit()
     exitCode = stoppedExitCode
     retractClean = onFailed
-    setTimeout(() => {
-      console.error(`orcad: shutdown after ${signal} exceeded ${deadlineMs}ms — exiting`)
+    const prepareBudgetMs = beforeStop
+      ? Math.max(0, beforeStop.deadlineMs ?? ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS)
+      : 0
+    const totalDeadlineMs = deadlineMs + prepareBudgetMs
+    const prepareController = beforeStop ? new AbortController() : null
+    let exited = false
+    let stopDeadlineTimer: ReturnType<typeof setTimeout> | undefined
+    const clearDeadlines = (): void => {
+      clearTimeout(deadlineTimer)
+      if (stopDeadlineTimer) {
+        clearTimeout(stopDeadlineTimer)
+      }
+    }
+    const finishExit = (code: number): void => {
+      if (exited) {
+        return
+      }
+      exited = true
+      clearDeadlines()
+      exit(code)
+    }
+    const expire = (exceededMs: number): void => {
+      prepareController?.abort()
+      console.error(`orcad: shutdown after ${signal} exceeded ${exceededMs}ms — exiting`)
       markFailed()
-      process.exit(1)
-    }, deadlineMs)
-    stop()
-      .then(() => process.exit(exitCode))
+      finishExit(1)
+    }
+    const deadlineTimer = setTimeout(() => expire(totalDeadlineMs), totalDeadlineMs)
+    const run = async (): Promise<void> => {
+      if (beforeStop && prepareController) {
+        await runBoundedOrcadStopPrepare(
+          beforeStop.run,
+          prepareBudgetMs,
+          `orcad: managed stop preparation after ${signal} exceeded ${prepareBudgetMs}ms — continuing shutdown`,
+          prepareController
+        )
+        if (exited) {
+          return
+        }
+        // Enforce the shutdown budget from entry into stop() even when preparation finishes early.
+        stopDeadlineTimer = setTimeout(() => expire(deadlineMs), deadlineMs)
+      }
+      await stop()
+    }
+    run()
+      .then(() => {
+        finishExit(exitCode)
+      })
       .catch((error) => {
         console.error(`orcad: shutdown after ${signal} failed:`, error)
         markFailed()
-        process.exit(resolveOrcadExitCode(error))
+        finishExit(resolveOrcadExitCode(error))
       })
     return true
   }
@@ -138,22 +191,10 @@ export async function startOrcadAgentSessionRecordStoreOpen(
   }
 }
 
-/** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
 export async function stopOrcadStructuredAgentSessions(): Promise<void> {
   const { stopStructuredAgentSessionRuntime } =
     await import('../../runtime/agent-session/installation/structured-agent-session-runtime')
-  const { setStructuredAgentSessionTeardownTrigger } =
-    await import('../../runtime/agent-session/installation/structured-agent-session-runtime-teardown')
-  const { beginProviderRelayQuit, providerRelayDetachesSettled } =
-    await import('../../provider-relay/app-provider-relays')
-  setStructuredAgentSessionTeardownTrigger('quit')
-  // From here a dropped daemon stream means quit: teardown detaches relays instead of closing them.
-  beginProviderRelayQuit()
-  // Cleanups run one at a time with the daemon disconnect last, so every detach (a shared server's
-  // hand-off too, which settles after the runtime stops) lands before it.
-  const shutdown = stopStructuredAgentSessionRuntime({ trigger: 'quit' })
-  await shutdown
-  await providerRelayDetachesSettled(shutdown)
+  await stopStructuredAgentSessionRuntime({ trigger: 'quit' })
 }
 
 export async function startOrcadWithLifecycle<T extends object>(

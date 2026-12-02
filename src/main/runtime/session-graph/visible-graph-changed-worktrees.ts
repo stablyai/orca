@@ -8,15 +8,17 @@ export function visibleGraphChangedWorktrees(
   leaves: ReadonlyMap<string, RuntimeLeafRecord>
 ): Set<string> {
   const changed = new Set<string>()
-  for (const [tabId, tab] of tabs) {
-    const prev = previousTabs.get(tabId)
-    if (!prev || prev.title !== tab.title) {
-      changed.add(tab.worktreeId)
+  if (previousTabs !== tabs) {
+    for (const [tabId, tab] of tabs) {
+      const prev = previousTabs.get(tabId)
+      if (!prev || (prev !== tab && prev.title !== tab.title)) {
+        changed.add(tab.worktreeId)
+      }
     }
-  }
-  for (const [tabId, tab] of previousTabs) {
-    if (!tabs.has(tabId)) {
-      changed.add(tab.worktreeId)
+    for (const [tabId, tab] of previousTabs) {
+      if (!tabs.has(tabId)) {
+        changed.add(tab.worktreeId)
+      }
     }
   }
   for (const [leafKey, leaf] of leaves) {

@@ -441,7 +441,8 @@
       "copyFailed": "No se pudo copiar",
       "copyMessage": "Copiar mensaje",
       "selectText": "Seleccionar texto",
-      "rewind": "Rebobinar hasta aquí"
+      "rewind": "Rebobinar hasta aquí",
+      "title": "Mensaje"
     },
     "nativeChatImageViewer": {
       "closeImage": "Cerrar imagen",
@@ -1241,6 +1242,7 @@
       }
     },
     "messageTime": {
+      "today": "Hoy {{time}}",
       "yesterday": "Ayer {{time}}"
     },
     "mcp": {
@@ -1454,6 +1456,11 @@
     "authFailedBannerActions": {
       "repair": "Volver a emparejar"
     },
+    "desktopLinkPairing": {
+      "message": "Este teléfono se emparejó con un enlace para otra app de Orca, por lo que sus chats están ocultos. Vuelve a emparejarlo con el código en Ajustes → Móvil en tu equipo o ejecuta orca pair --mobile en tu servidor.",
+      "repair": "Volver a emparejar",
+      "title": "Los chats están ocultos en este teléfono"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Restablecimiento ya aplicado",
       "available_many": "{{count}} restablecimientos disponibles",
@@ -1589,7 +1596,6 @@
       "editFileNote": "Editar nota del archivo",
       "stale": "Desactualizada",
       "untracked": "Sin seguimiento",
-      "notStaged": "Fuera del stage",
       "viewed": "Visto",
       "renamedFrom": "Renombrado desde {{oldPath}}",
       "threadsWhenInSync_many": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con la pull request.",
@@ -1619,7 +1625,8 @@
       "deletedLine": "Línea eliminada",
       "deletedLineNumber": "Línea {{number}} eliminada",
       "editNoteOnLine": "Editar la nota en la línea {{number}}",
-      "selectLine": "Seleccionar línea {{number}}"
+      "selectLine": "Seleccionar línea {{number}}",
+      "fileLine": "Línea {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Arrastrar para reordenar",
@@ -1647,9 +1654,7 @@
       "dismissNotice": "Descartar aviso"
     },
     "htmlPreview": {
-      "preview": "Vista previa",
       "previewRenderedHtml": "Previsualizar HTML renderizado",
-      "source": "Código fuente",
       "title": "Vista previa de HTML",
       "viewHtmlSource": "Ver el código fuente HTML"
     },
@@ -1933,7 +1938,6 @@
       "title": "Archivos",
       "search": "Ir a un archivo",
       "noMatches": "Ningún archivo coincide",
-      "current": "actual",
       "viewedFile": "{{path}} visto"
     },
     "native-chat": {
@@ -2410,8 +2414,6 @@
       "unconfirmed": "No se pudo confirmar la subida. Revisa la carpeta."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Copiar código fuente Markdown cargado",
-      "copySource": "Copiar código fuente Markdown",
       "previewMode": "Vista previa",
       "sourceMode": "Código fuente",
       "viewPreview": "Ver vista previa renderizada de Markdown",
@@ -2472,11 +2474,13 @@
       "notUtf8": "Este archivo no es texto UTF-8, así que no se puede guardar aquí",
       "cannotOverwrite": "El archivo del disco ya no se puede editar aquí",
       "tooLargeToSave": "Demasiado grande para guardarlo desde tu teléfono",
-      "title": "Vista previa"
+      "title": "Vista previa",
+      "fileActions": "Más acciones de archivo"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Vista previa del archivo",
-      "truncatedNote": "Vista previa truncada. Tamaño del archivo: {{size}}."
+      "truncatedNote": "Vista previa truncada. Tamaño del archivo: {{size}}.",
+      "lineNotLoaded": "La línea {{line}} no está en la parte cargada. Se muestra el final.",
+      "linePastEnd": "La línea {{line}} está después del final del archivo. Se muestra el final."
     },
     "markdownPreviewImage": {
       "expandFallback": "Ampliar imagen",
@@ -2497,6 +2501,10 @@
       "discard": "Descartar",
       "restore": "Restaurar",
       "unsavedFrom": "Cambios sin guardar ({{time}})"
+    },
+    "filePreviewActions": {
+      "openInSession": "Abrir en sesión",
+      "saveFirst": "Guarda primero los cambios"
     }
   },
   "home": {
@@ -2581,17 +2589,17 @@
       "offManyTitle": "Los bots están desactivados en tus equipos",
       "offManyBody": "Para activarlos, abre Orca en cada equipo y ve a Ajustes › Bots › Activar bots.",
       "waits": {
+        "questions_one": "{{count}} pregunta",
         "questions_many": "{{count}} preguntas",
-        "questions_one": "pregunta",
         "questions_other": "{{count}} preguntas",
+        "access_one": "{{count}} solicitud de acceso",
         "access_many": "{{count}} solicitudes de acceso",
-        "access_one": "solicitud de acceso",
         "access_other": "{{count}} solicitudes de acceso",
+        "workers_one": "{{count}} worker",
         "workers_many": "{{count}} workers",
-        "workers_one": "worker",
         "workers_other": "{{count}} workers",
+        "items_one": "{{count}} elemento",
         "items_many": "{{count}} elementos",
-        "items_one": "elemento",
         "items_other": "{{count}} elementos"
       },
       "pairComputer": "Empareja un equipo para ver aquí sus bots.",
@@ -2807,12 +2815,15 @@
     "workspaceOptionsSheet": {
       "backToOptions": "Volver a las opciones de espacio de trabajo",
       "cardDisplay": "Visualización de tarjeta",
+      "showSleeping": "En reposo",
+      "showDefaultBranch": "Rama predeterminada",
+      "showAutomationWorkspaces": "Automatizaciones",
+      "showCliWorkspaces": "CLI",
+      "showOtherDevicesWorkspaces": "Otros dispositivos",
+      "showNoBranch": "Sin rama",
       "cardLayout": "Diseño de tarjeta",
       "exceptDefaultBranch": "Excepto la rama predeterminada",
-      "filters": "Filtros",
       "groupBy": "Agrupar por",
-      "hideDefaultBranch": "Ocultar rama predeterminada",
-      "hideSleeping": "Ocultar en reposo",
       "localLinux": "Linux local",
       "localMac": "Mac local",
       "localWindows": "Windows local",
@@ -2824,10 +2835,6 @@
       "done": "Listo",
       "reset": "Restablecer",
       "computers": "Equipos",
-      "hideAutomationWorkspaces": "Ocultar espacios de automatización",
-      "hideCliWorkspaces": "Ocultar espacios de la CLI",
-      "hideOtherDevicesWorkspaces": "Ocultar espacios de otros dispositivos",
-      "hideNoBranch": "Ocultar espacios sin rama",
       "saving": "Guardando…",
       "stillSaving": "Aún guardando…",
       "thisComputer": "Este equipo",
@@ -3095,7 +3102,9 @@
       "willMergeWhenReady": "Merge automático pendiente",
       "mergeWhenReady": "Hacer merge cuando sea posible",
       "viewedOf": "{{viewed}} de {{total}} vistos",
-      "commentsOnFiles": "{{comments}} comentarios en {{files}} archivos",
+      "fileComments_one": "{{count}} comentario",
+      "fileComments_many": "{{count}} comentarios",
+      "fileComments_other": "{{count}} comentarios",
       "filesChanged_many": "{{count}} archivos modificados",
       "filesChanged_one": "{{count}} archivo modificado",
       "filesChanged_other": "{{count}} archivos modificados",
@@ -3160,13 +3169,19 @@
       "namesAndMore": "{{names}} y {{count}} más",
       "running": "{{count}} en ejecución",
       "filterComments": "Filtrar comentarios",
+      "unresolved": "Sin resolver",
+      "all": "Todos",
+      "resolved": "Resueltos",
+      "commentsSubtitleUnresolved": "#{{number}} · {{count}} sin resolver",
+      "commentsSubtitleAll": "#{{number}} · {{count}} en total",
+      "comment": "Comentario",
+      "previewSuggestion": "Cambio sugerido",
+      "previewNoText": "Solo código o imágenes",
+      "showAll": "Mostrar todos",
       "commentOnPr": "Comentar en #{{number}}…",
-      "unresolvedCount": "Sin resolver {{count}}",
       "allCount": "Todos {{count}}",
       "noUnresolved": "No hay hilos sin resolver.",
-      "resolvedCount": "Resueltos {{count}}",
       "hideBots": "Ocultar bots",
-      "bot": "bot",
       "commentActions": "Más opciones para este comentario",
       "replyAndMore": "{{body}} (+{{count}} más)",
       "severityCritical": "Crítico",
@@ -3398,7 +3413,6 @@
       "workflow": "Flujo de trabajo en segundo plano"
     },
     "browserTabActionSheet": {
-      "title": "Navegador",
       "hardReload": "Forzar recarga"
     },
     "bulkCloseSheetActions": {
@@ -3450,9 +3464,6 @@
       "branch": "Rama",
       "staged": "En el área de preparación",
       "unstaged": "Fuera del área de preparación",
-      "positionUncommitted": "{{position}} de {{count}} sin confirmar",
-      "positionInCommit": "{{position}} de {{count}} en este commit",
-      "positionViewed": "{{position}} de {{count}} · vistos: {{viewedCount}}",
       "commitFiles_many": "{{count}} archivos",
       "commitFiles_one": "{{count}} archivo",
       "commitFiles_other": "{{count}} archivos",
@@ -3635,8 +3646,7 @@
       "sourceControl": "Control de código fuente",
       "itemsNeedYou": "Elementos, por atender: {{count}}",
       "quickCommands": "Comandos rápidos",
-      "items": "Elementos",
-      "textSize": "Tamaño del texto"
+      "items": "Elementos"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",
@@ -3659,9 +3669,6 @@
       "photos": "Fotos",
       "skills": "Habilidades",
       "workspaceFile": "Archivo del espacio de trabajo"
-    },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Contraer"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Continuar en terminal"
@@ -3799,8 +3806,6 @@
       "discard": "Descartar",
       "discardChanges": "Descartar cambios",
       "discardMessage": "¿Reemplazar el borrador del teléfono por la última versión del archivo del escritorio?",
-      "file": "Archivo",
-      "markdown": "Markdown",
       "markdownNote": "Nota en Markdown",
       "newTab": "Nueva pestaña",
       "notesCopied": "Notas copiadas",
@@ -3819,6 +3824,9 @@
       "allowAutoClose": "Permitir cierre automático",
       "agents": "Agentes",
       "renameTerminalFailed": "No se pudo cambiar el nombre del terminal. {{reason}}",
+      "renameChat": "Renombrar chat",
+      "chatName": "Nombre del chat",
+      "renameChatFailed": "No se pudo cambiar el nombre del chat. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Solo CLI",
       "saveChangesTo": "¿Guardar los cambios de {{name}}?",
@@ -3881,7 +3889,8 @@
     },
     "useCloseActions": {
       "closeFailed": "No se pudo cerrar la pestaña. Inténtalo de nuevo.",
-      "closeFailedDesktopNotReady": "No se pudo cerrar la pestaña. Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento."
+      "closeFailedDesktopNotReady": "No se pudo cerrar la pestaña. Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento.",
+      "chatNameEmpty": "El nombre del chat no puede estar vacío"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "No se pudo ejecutar el comando del navegador",
@@ -3937,7 +3946,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "No se pudo copiar",
-      "copyPathFailed": "No se pudo copiar la ruta",
       "markdownTitle": "Markdown",
       "pathCopied": "Ruta copiada",
       "saveFailed": "No se pudo guardar",
@@ -4179,11 +4187,6 @@
       "closeFinishedTitle_other": "¿Cerrar {{count}} pestañas terminadas?"
     },
     "tabRows": {
-      "browser": "Navegador",
-      "markdown": "Nota en Markdown",
-      "file": "Archivo",
-      "chat": "Chat",
-      "terminal": "Terminal",
       "asks": "Pregunta",
       "allowTool": "¿Permitir {{tool}}?"
     },
@@ -4258,14 +4261,6 @@
       "needsYou": "Te necesita",
       "files": "Archivos",
       "otherWorkspaces": "Otros espacios de trabajo"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Texto del chat",
-      "size": "Tamaño",
-      "moreChat": "Más ajustes de texto",
-      "terminalTitle": "Texto de la terminal",
-      "pointsAndColumns": "{{points}} · {{count}} columnas",
-      "moreTerminal": "Más ajustes de la terminal"
     },
     "terminalChatContinuation": {
       "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a intentarlo.",
@@ -5773,6 +5768,7 @@
     "hostWorkspaceListStates": {
       "checkHost": "Comprueba que tu equipo no esté en reposo y que Orca esté en ejecución.",
       "empty": "No hay espacios de trabajo",
+      "tapPlusToStart": "Toca + para crear uno",
       "loadFailed": "No se pudieron cargar los espacios de trabajo de este host",
       "pairingRefused": "Se rechazó el emparejamiento",
       "pairAgain": "Vuelve a emparejar desde Orca en tu equipo.",
@@ -5866,8 +5862,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "El panel original del agente ya no se puede abrir. La salida guardada permanece aquí.",
       "allRuns": "Todas las ejecuciones",
       "scheduledFor": "Programada para",
-      "capturedTruncated": "Capturado {{date}} · Salida truncada por el host",
-      "capturedDate": "Capturado {{date}}",
       "openAgent": "Abrir agente",
       "retryHistory": "Reintentar historial",
       "fullOutputUnavailable": "No se pudo cargar la salida completa.",
@@ -6015,7 +6009,8 @@
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
       "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
-      "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s."
+      "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s.",
+      "runCancelled": "Cancelada antes de que Orca viera que terminaba."
     },
     "botTarget": {
       "fieldLabel": "Bot o proyecto",
@@ -6253,6 +6248,7 @@
           "kimiCredentialsUnreadable": "No se pudieron leer las credenciales de Kimi",
           "kimiUsageRequestFailed": "La solicitud de uso de Kimi falló",
           "grokUsageRequestFailed": "La solicitud de uso de Grok falló",
+          "grokBuild2UsageUnsupported": "El uso de Grok aún no está disponible para los inicios de sesión de Grok Build 2.0",
           "rpcTimeout": "Tiempo de espera de RPC agotado",
           "rpcFailed": "Error de RPC",
           "signInWithChatgpt": "Inicia sesión con ChatGPT",
@@ -6330,6 +6326,7 @@
     },
     "sections": {
       "needsYou": "Requieren tu atención",
+      "failed": "Fallido",
       "working": "Trabajando",
       "done": "Terminados",
       "offline": "Sin conexión",
@@ -6370,14 +6367,21 @@
       "pairAction": "Vincular un ordenador",
       "openFailed": "No se pudo abrir este enlace",
       "ambiguous": "Este bot está en {{names}}. Abre el chat en Orca en el ordenador que quieras.",
+      "ambiguousUnnamed": "Este bot está en más de un ordenador. Abre el chat en Orca en el ordenador que quieras.",
       "computer": "tu ordenador",
       "updateNeeded": "Actualiza Orca en {{names}} para abrir este enlace.",
+      "updateNeededUnnamed": "Actualiza Orca en tu ordenador para abrir este enlace.",
       "unreachable": "No se pudo conectar con {{names}}. Asegúrate de que Orca esté abierto en uno de ellos e inténtalo de nuevo.",
+      "unreachableUnnamed": "No se pudo conectar con tu ordenador. Asegúrate de que Orca esté abierto allí e inténtalo de nuevo.",
+      "unreachableUnnamedMany": "No se pudo conectar con tus ordenadores. Asegúrate de que Orca esté abierto en uno de ellos e inténtalo de nuevo.",
       "missing": "Ninguno de tus ordenadores vinculados tiene este bot.",
       "offline": "{{name}} está desconectado. Vuelve a abrir el enlace cuando se conecte.",
+      "offlineUnnamed": "Tu ordenador está desconectado. Vuelve a abrir el enlace cuando se conecte.",
       "chatOpenFailed": "{{name}} no pudo abrir este chat. Vuelve a intentar el enlace.",
+      "chatOpenFailedUnnamed": "Tu ordenador no pudo abrir este chat. Vuelve a intentar el enlace.",
       "unreachableSingle": "No se pudo conectar con {{name}}. Asegúrate de que Orca esté abierto allí e inténtalo de nuevo.",
-      "workspaceDeleted": "El espacio de trabajo de este chat se eliminó en {{name}}.",
+      "workspaceUnavailable": "El espacio de trabajo de este chat ya no está disponible en {{name}}.",
+      "workspaceUnavailableUnnamed": "El espacio de trabajo de este chat ya no está disponible en tu ordenador.",
       "needsNewerOrca": "Abrir este enlace requiere una versión más reciente."
     },
     "activity": {
@@ -6474,19 +6478,15 @@
       "looked": "Última revisión: {{time}}",
       "yesterdayAt": "ayer, {{time}}",
       "looking": "Revisando…",
-      "start": "Comenzar",
       "dismiss": "Descartar",
       "dismissTitle": "Descartar {{title}}",
-      "showMore_many": "Mostrar {{count}} más",
-      "showMore_one": "Mostrar {{count}} más",
-      "showMore_other": "Mostrar {{count}} más",
+      "openSource": "Abrir {{source}}",
       "empty": "No hay sugerencias de la última revisión.",
       "notYet": "{{name}} aún no ha hecho ninguna revisión. Usa «Revisar ahora» en Ajustes; si no, revisa por su cuenta varias veces al día.",
       "startFailed": "Esa sugerencia ya no aparece en la lista.",
       "lookNowRunning": "Ya está revisando.",
       "lookNowPaused": "Activa el bot para que revise.",
       "lookNowFailed": "No se pudo iniciar la revisión. Vuelve a intentarlo.",
-      "showMore": "Mostrar {{count}} más",
       "newInUpNext": "Nuevas en Sugerencias: {{count}}"
     },
     "lookAround": {
@@ -6656,11 +6656,19 @@
       "never": "Aún no",
       "tidying": "Limpiando…",
       "now": "Limpiar ahora",
-      "merged": "Líneas repetidas fusionadas: {{count}}",
+      "merged_one": "{{count}} línea repetida fusionada",
+      "merged_many": "{{count}} líneas repetidas fusionadas",
+      "merged_other": "{{count}} líneas repetidas fusionadas",
       "replaced": "Marcado como reemplazado: {{fact}}",
-      "filed": "Líneas archivadas en memory/{{topic}}.md: {{count}}",
-      "moved": "Líneas antiguas movidas al archivo histórico: {{count}}",
-      "readChats": "chats leídos: {{count}}",
+      "filed_one": "{{count}} línea archivada en memory/{{topic}}.md",
+      "filed_many": "{{count}} líneas archivadas en memory/{{topic}}.md",
+      "filed_other": "{{count}} líneas archivadas en memory/{{topic}}.md",
+      "moved_one": "{{count}} línea antigua movida al archivo histórico",
+      "moved_many": "{{count}} líneas antiguas movidas al archivo histórico",
+      "moved_other": "{{count}} líneas antiguas movidas al archivo histórico",
+      "readChats_one": "{{count}} chat leído",
+      "readChats_many": "{{count}} chats leídos",
+      "readChats_other": "{{count}} chats leídos",
       "took": "tardó {{value}} min",
       "learned": "Aprendido de los chats",
       "tidied": "Cambios de la limpieza",
@@ -6829,7 +6837,8 @@
         "showMore": "Mostrar más",
         "placeOf": "{{index}} de {{total}}",
         "previous": "Elemento anterior",
-        "next": "Elemento siguiente"
+        "next": "Elemento siguiente",
+        "numberLabel": "Elemento {{number}}"
       },
       "readFailedShort": "No se pudieron cargar los elementos.",
       "lastRead": "Se muestran los últimos elementos leídos.",
@@ -6887,7 +6896,6 @@
         "replaced": "El agente ha hecho una nueva pregunta. Léela y luego responde.",
         "replacedByNewer": "Sustituida por una pregunta más reciente",
         "skipped": "Omitidas",
-        "notNow": "Ahora no",
         "heldImagesLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} fotos. Quita algunas e inténtalo de nuevo.",
         "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Quita algunas e inténtalo de nuevo.",
         "heldTextLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} caracteres. Acorta una respuesta e inténtalo de nuevo."
@@ -6933,7 +6941,6 @@
       "whereItRuns": "{{need}} · ábrelo donde se ejecuta",
       "actionFor": "{{action}}: {{title}}",
       "open": "Abrir",
-      "chat": "Tu chat con {{name}}",
       "access": "{{person}} pidió acceso",
       "fixConnector": "Abrir {{name}}",
       "pairedAsk": "{{from}} quiere enviar un mensaje a {{name}}",
@@ -7535,7 +7542,6 @@
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat secundario",
       "replyingState": "Respondiendo",
-      "showEightMoreWorkers": "Mostrar 8 workers más",
       "showMoreWorkers_many": "Mostrar {{count}} workers más",
       "showMoreWorkers_one": "Mostrar {{count}} worker más",
       "showMoreWorkers_other": "Mostrar {{count}} workers más",
@@ -7955,7 +7961,7 @@
     "new": {
       "failed": "No se pudo crear el bot",
       "title": "Nuevo bot",
-      "runsOnHost": "Se ejecuta en {{host}}.",
+      "runsOnHost": "Se ejecuta en {{host}}",
       "shuffle": "Otra imagen",
       "namePlaceholder": "Ponle nombre a tu bot",
       "purposeLabel": "Identidad",
@@ -8113,6 +8119,7 @@
     },
     "composio": {
       "viaComposio": "mediante Composio",
+      "viaComposioLine": "Mediante Composio",
       "group": "Más apps con Composio",
       "showMore": "Mostrar más",
       "loading": "Leyendo las apps de Composio…",
@@ -8177,6 +8184,7 @@
     "homeFile": {
       "offline": "{{file}} se abrirá cuando {{host}} vuelva.",
       "retry": "Reintentar",
+      "readFailed": "No se pudo leer {{name}}",
       "reading": "Leyendo {{file}}…"
     },
     "soul": {
@@ -8500,6 +8508,7 @@
     "headerValue": "Valor",
     "removeHeader": "Quitar encabezado",
     "headers": "Encabezados",
+    "reenterHeader": "Volver a introducir los encabezados",
     "headerEmpty": "Vacío",
     "addHeader": "Añadir encabezado",
     "addButton": "Añadir",
@@ -8518,6 +8527,7 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "En tus agentes",
     "needsSignIn": "Necesita iniciar sesión",
+    "unreadableHttp": "No se puede acceder a las credenciales guardadas o a la clave guardada. Vuelve a iniciar sesión o introduce de nuevo los encabezados abajo.",
     "signIn": "Iniciar sesión",
     "projectsOnly": "Solo {{projects}}",
     "moreFor": "Más opciones de {{name}}",

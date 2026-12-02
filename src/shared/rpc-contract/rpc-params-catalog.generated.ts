@@ -58,7 +58,6 @@ import {
   WorkerDockSubscribe
 } from '../orchestration/dock/worker-dock'
 import {
-  CrewSubscribeParams,
   WorkerApprovalsSubscribeParams,
   WorkerApprovalsUnsubscribeParams
 } from '../orchestration/orchestration-crew'
@@ -122,7 +121,13 @@ import {
   AgentActivityOrchestrationParams,
   AgentActivitySetReadParams
 } from './agent-activity/agent-activity-params'
-import { AgentListParams, AgentReadParams, AgentShowParams } from './agent-conversation-params'
+import {
+  AgentListParams,
+  AgentReadParams,
+  AgentSendParams,
+  AgentShowParams,
+  AgentWaitParams
+} from './agent-conversation-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
 import {
@@ -143,6 +148,7 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
+  AutomationRunCancel,
   AutomationRuns,
   AutomationUpdate
 } from './automations/automation-params'
@@ -228,6 +234,7 @@ import {
 import {
   BotActivityRead,
   BotChat,
+  BotChatOpen,
   BotChatReset,
   BotChatSearch,
   BotChatTreeRead,
@@ -904,6 +911,8 @@ import {
   GitForkSync,
   GitGenerateCommitMessage,
   GitGeneratePullRequestFields,
+  GitLocalBaseBranchSync,
+  GitLocalBaseBranchSyncOperation,
   GitPush,
   GitRebaseFromBase,
   GitRemoteCommitUrl,
@@ -1000,6 +1009,7 @@ import {
   RewindParams,
   SleepWorkspaceParams,
   SubscribeTurnCompletionsParams,
+  SwitchProviderParams,
   ThreadGoalParams,
   ToolCallerParams,
   UnsubscribeParams
@@ -1011,7 +1021,10 @@ import {
   QueuedMessageUpdateParams
 } from './structured-agent-session/structured-agent-session-queued-edit-params'
 import { RenameParams } from './structured-agent-session/structured-agent-session-rename-params'
-import { SendRecordedParams } from './structured-agent-session/structured-agent-session-send-recorded-params'
+import {
+  EarlierOperationsParams,
+  SendRecordedParams
+} from './structured-agent-session/structured-agent-session-send-recorded-params'
 import {
   LiveTextShownParams,
   SubscribeParams
@@ -1213,7 +1226,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.launchReplay': AgentLaunchReplay,
   'agent.list': AgentListParams,
   'agent.read': AgentReadParams,
+  'agent.send': AgentSendParams,
   'agent.show': AgentShowParams,
+  'agent.wait': AgentWaitParams,
   'agentActivity.clear': AgentActivityClearParams,
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
@@ -1238,7 +1253,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.createSupport': CreateSupportParams,
   'agentSession.currentRequests': CurrentRequestsParams,
   'agentSession.delete': OptionsParams,
-  'agentSession.endHostChats': null,
+  'agentSession.earlierOperations': EarlierOperationsParams,
   'agentSession.ensure': AttachParams,
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
@@ -1276,6 +1291,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeAvailability': AvailabilityParams,
   'agentSession.subscribeStatus': null,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
+  'agentSession.switchProvider': SwitchProviderParams,
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,
@@ -1303,6 +1319,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'artifacts.share': WriteRequest,
   'artifacts.unshare': SourceRequest,
   'artifacts.update': WriteRequest,
+  'automation.cancelRun': AutomationRunCancel,
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,
   'automation.list': AutomationList,
@@ -1326,6 +1343,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chat.reset': BotChatReset,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
+  'bots.chats.open': BotChatOpen,
   'bots.chats.own': BotChatsOwn,
   'bots.chats.search': BotChatSearch,
   'bots.chats.seen': BotChatsSeen,
@@ -1723,6 +1741,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generateCommitMessage': GitGenerateCommitMessage,
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
+  'git.localBaseBranchSyncStatus': GitLocalBaseBranchSyncOperation,
   'git.localBranches': WorktreeSelectorOfGitCoreParams,
   'git.mutationInFlight': WorktreeSelectorOfGitCoreParams,
   'git.pull': GitTargetedRemote,
@@ -1740,6 +1759,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.status': GitStatusParams,
   'git.submoduleStatus': GitSubmoduleStatus,
   'git.switchBranch': GitSwitchBranch,
+  'git.syncLocalBaseBranch': GitLocalBaseBranchSync,
+  'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,
   'github.addIssueComment': IssueComment,
@@ -2032,7 +2053,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.ask': AskParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
-  'orchestration.crewSubscribe': CrewSubscribeParams,
   'orchestration.dispatch': DispatchParams,
   'orchestration.dispatchShow': DispatchShowParams,
   'orchestration.federationAck': FederationAckParams,

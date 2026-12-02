@@ -37,6 +37,7 @@ const FINGERPRINT_FILES = [
   'native/orca-terminal-host/src/emulator.rs',
   'native/orca-terminal-host/src/endpoint.rs',
   'native/orca-terminal-host/src/framing.rs',
+  'native/orca-terminal-host/src/handover.rs',
   'native/orca-terminal-host/src/main.rs',
   'native/orca-terminal-host/src/process_inspect.rs',
   'native/orca-terminal-host/src/protocol.rs',

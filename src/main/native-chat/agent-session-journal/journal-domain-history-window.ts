@@ -5,6 +5,7 @@ import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS } from './durable-rows/journal-row-schema'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
+import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 import type { HistoryItemForm } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { readJournalDomainClientForms } from './journal-domain-item-presentation'
 import { readJournalDomainStopStates } from './journal-domain-item-display'
@@ -21,11 +22,13 @@ export type JournalDomainHistoryHeader = {
   submissionBytes?: number
 }
 
+const KNOWN_WIRE_SIZE_SQL = `(item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} OR (item.wire_version=${JOURNAL_COMPRESSED_WIRE_VERSION} AND item.wire_bytes IS NOT NULL))`
+
 /** Requires the item alias; octet_length reads a stored length, never the payload. */
 export const JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES = `COALESCE((SELECT octet_length(attempt.payload_json) FROM journal_submission_attempts attempt
     WHERE attempt.session_id=item.session_id AND attempt.epoch=item.epoch
       AND attempt.item_id=item.item_id AND attempt.current=1), 0)`
-export const JOURNAL_DOMAIN_HISTORY_ITEM_BYTES = `CASE WHEN item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION}
+export const JOURNAL_DOMAIN_HISTORY_ITEM_BYTES = `CASE WHEN ${KNOWN_WIRE_SIZE_SQL}
   THEN COALESCE(item.wire_bytes, octet_length(item.payload_json)) END
   + ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES}`
 
@@ -61,7 +64,7 @@ function selectJournalDomainHistoryHeaders(
   limit: number
 ): JournalDomainHistoryHeader[] {
   const columns = `item_id, sequence, sequence_index, ordinal, root, subagent_row, subagent_group_key,
-    CASE WHEN item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} THEN 0
+    CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN 0
       ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes,
     ${JOURNAL_DOMAIN_HISTORY_ITEM_BYTES} AS bytes`
   const order = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
@@ -133,13 +136,14 @@ function historyWindow(
   return [...headers]
 }
 
-/** Newest whole groups whose stored sizes fit; a lone first group over budget is oversized. */
+/** Newest whole groups whose stored sizes fit; a lone first group over `maxItemBytes` is oversized. */
 export function admitJournalDomainHistoryGroups(
   window: readonly JournalDomainHistoryHeader[],
   budgetBytes: number,
   db: Database.Database,
   target: { sessionId: string; epoch: string },
-  forms: Map<string, HistoryItemForm>
+  forms: Map<string, HistoryItemForm>,
+  maxItemBytes = budgetBytes
 ): { groups: JournalDomainHistoryHeader[][]; oversized: boolean } {
   const groups: JournalDomainHistoryHeader[][] = []
   let total = 0
@@ -170,8 +174,11 @@ export function admitJournalDomainHistoryGroups(
     }
     groups.push(group)
     total += bytes
-    if (bytes > budgetBytes) {
+    if (bytes > maxItemBytes) {
       return { groups, oversized: true }
+    }
+    if (bytes > budgetBytes) {
+      break
     }
   }
   return { groups, oversized: false }
@@ -229,7 +236,7 @@ export function fittingJournalDomainEventCount(
   const sizes = new Map(
     db
       .prepare(`SELECT item.item_id, item.sequence, item.sequence_index, item.ordinal, ${JOURNAL_DOMAIN_HISTORY_ITEM_BYTES} AS bytes,
-        CASE WHEN item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} THEN 0
+        CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN 0
         ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes FROM json_each(?) wanted
         CROSS JOIN journal_items item
         WHERE item.session_id=? AND item.epoch=? AND item.item_id=wanted.value AND item.hidden=0`)

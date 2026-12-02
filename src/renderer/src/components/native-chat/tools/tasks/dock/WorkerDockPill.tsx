@@ -87,7 +87,8 @@ export function WorkerDockPill({
   total: number
   expanded: boolean
   listId: string
-  onToggle: () => void
+  /** A pointer's press, or a key's (Enter or Space: a click with no detail). */
+  onToggle: (by: 'pointer' | 'key') => void
   /** Moves focus into the open panel's first row. */
   onEnterList: () => void
 }) {
@@ -113,7 +114,7 @@ export function WorkerDockPill({
         'flex h-6 w-full min-w-0 items-center justify-start gap-2 rounded-[inherit] pr-2.5 pl-3 text-xs whitespace-nowrap hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
         expanded && 'bg-accent'
       )}
-      onClick={onToggle}
+      onClick={(event) => onToggle(event.detail === 0 ? 'key' : 'pointer')}
       onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
         // The panel sits above the chip, so up (or down, as before) moves into its first row.
         if (expanded && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {

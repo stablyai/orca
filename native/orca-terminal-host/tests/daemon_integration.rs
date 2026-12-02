@@ -125,7 +125,7 @@ mod unix_tests {
             &mut ctrl_w,
             &json!({
                 "type": "hello",
-                "version": 66,
+                "version": 67,
                 "token": token,
                 "clientId": "client-1",
                 "role": "control"
@@ -145,7 +145,7 @@ mod unix_tests {
             &mut stream_s,
             &json!({
                 "type": "hello",
-                "version": 66,
+                "version": 67,
                 "token": token,
                 "clientId": "client-1",
                 "role": "stream",
@@ -179,7 +179,7 @@ mod unix_tests {
             .to_string();
         send_json(
             &mut ctrl_w,
-            &json!({ "id": "1c", "type": "appendHistorySeedTransfer", "payload": { "transferId": tid, "chunk": "SEEDED_LINE\r\n" } }),
+            &json!({ "id": "1c", "type": "appendHistorySeedTransfer", "payload": { "transferId": tid, "index": 0, "data": "SEEDED_LINE\r\n" } }),
         );
         assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
         send_json(
@@ -317,6 +317,15 @@ mod unix_tests {
         let insp = read_json_line(&mut ctrl_r);
         assert_eq!(insp["payload"]["hasChildProcesses"], false);
         assert_eq!(insp["payload"]["idleShellProven"], true);
+        assert_eq!(insp["payload"]["runningWork"], "unverifiable");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6c3b", "type": "cancelProcessInspection", "payload": { "requestId": "6c3" } }),
+        );
+        let cancel_insp = read_json_line(&mut ctrl_r);
+        assert_eq!(cancel_insp["ok"], true);
+        assert_eq!(cancel_insp["payload"], json!({}));
 
         send_json(
             &mut ctrl_w,
@@ -369,6 +378,14 @@ mod unix_tests {
 
         send_json(
             &mut ctrl_w,
+            &json!({ "id": "7a2", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id, "requireIdle": true } }),
+        );
+        let idle_unsupported = read_json_line(&mut ctrl_r);
+        assert_eq!(idle_unsupported["payload"]["outcome"], "refused");
+        assert_eq!(idle_unsupported["payload"]["reason"], "unsupported");
+
+        send_json(
+            &mut ctrl_w,
             &json!({ "id": "7b", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id, "requireUnattached": true } }),
         );
         assert_eq!(read_json_line(&mut ctrl_r)["payload"]["outcome"], "ended");
@@ -409,6 +426,85 @@ mod unix_tests {
             thread::sleep(Duration::from_millis(30));
         }
         assert!(pruned, "naturally exited session must be auto-pruned");
+
+        // 8b. agentSessionEnsure: invalid claim rejected before spawn; valid claim creates then adopts same ptyId.
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8c",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "bad-claim",
+                    "cols": 80,
+                    "rows": 24,
+                    "agentSessionEnsure": { "claim": { "digestVersion": 2 }, "surface": {} }
+                }
+            }),
+        );
+        let bad_claim = read_json_line(&mut ctrl_r);
+        assert_eq!(bad_claim["ok"], false);
+        assert_eq!(bad_claim["error"], "agent_session_identity_required");
+
+        let valid_ensure = json!({
+            "claim": {
+                "digestVersion": 1,
+                "keyId": "k1",
+                "identityDigest": "id-digest-1",
+                "worktreeScopeDigest": "wt-digest-1",
+                "agent": "claude"
+            },
+            "surface": {
+                "worktreeId": "wt-1",
+                "tabId": "tab-1",
+                "leafId": "leaf-1",
+                "terminalHandle": "term-1"
+            }
+        });
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8d",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "claimed-1",
+                    "cols": 80,
+                    "rows": 24,
+                    "shellOverride": "/bin/sh",
+                    "agentSessionEnsure": valid_ensure
+                }
+            }),
+        );
+        let created_claim = read_json_line(&mut ctrl_r);
+        assert_eq!(created_claim["ok"], true);
+        assert_eq!(created_claim["payload"]["agentSessionEnsure"]["disposition"], "created");
+        assert_eq!(created_claim["payload"]["agentSessionEnsure"]["owner"]["ptyId"], "claimed-1");
+
+        // Second request with a different sessionId but same claim must adopt claimed-1.
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8e",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "claimed-2",
+                    "cols": 80,
+                    "rows": 24,
+                    "shellOverride": "/bin/sh",
+                    "agentSessionEnsure": valid_ensure
+                }
+            }),
+        );
+        let adopted_claim = read_json_line(&mut ctrl_r);
+        assert_eq!(adopted_claim["ok"], true);
+        assert_eq!(adopted_claim["payload"]["isNew"], false);
+        assert_eq!(adopted_claim["payload"]["agentSessionEnsure"]["disposition"], "adopted");
+        assert_eq!(adopted_claim["payload"]["agentSessionEnsure"]["owner"]["ptyId"], "claimed-1");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "8f", "type": "kill", "payload": { "sessionId": "claimed-1" } }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
 
         send_json(&mut ctrl_w, &json!({ "id": "9", "type": "shutdownIfIdle" }));
         let idle = read_json_line(&mut ctrl_r);
@@ -452,27 +548,27 @@ mod unix_tests {
         let mut r_bad = BufReader::new(c_bad.try_clone().unwrap());
         send_json(
             &mut c_bad,
-            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "stalled", "role": "control" }),
+            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_bad)["ok"], true);
         let mut s_bad = UnixStream::connect(&sock).unwrap();
         send_json(
             &mut s_bad,
-            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
         );
 
         let mut c_ok = UnixStream::connect(&sock).unwrap();
         let mut r_ok = BufReader::new(c_ok.try_clone().unwrap());
         send_json(
             &mut c_ok,
-            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "healthy", "role": "control" }),
+            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "control" }),
         );
         assert_eq!(read_json_line(&mut r_ok)["ok"], true);
         let mut s_ok = UnixStream::connect(&sock).unwrap();
         s_ok.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
         send_json(
             &mut s_ok,
-            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
+            &json!({ "type": "hello", "version": 67, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
         );
         let mut hbuf = Vec::new();
         loop {
@@ -495,7 +591,7 @@ mod unix_tests {
                 let mut r = BufReader::new(s.try_clone().unwrap());
                 send_json(
                     &mut s,
-                    &json!({ "type": "hello", "version": 66, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
+                    &json!({ "type": "hello", "version": 67, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
                 );
                 let _ = read_json_line(&mut r);
                 send_json(
@@ -560,6 +656,306 @@ mod unix_tests {
         drop(s_ok);
         drop(c_ok);
         assert!(daemon.0.wait().unwrap().success());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn live_pty_handover_across_three_daemons_preserves_pids_env_cwd_and_io() {
+        let dir = unique_temp_dir("handover");
+        let spawn_daemon = |tag: &str| {
+            let sock = dir.join(format!("{tag}.sock"));
+            let tok_path = dir.join(format!("{tag}.tok"));
+            let child = GuardChild(
+                Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+                    .args([
+                        "--socket",
+                        sock.to_str().unwrap(),
+                        "--token",
+                        tok_path.to_str().unwrap(),
+                    ])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .expect("spawn daemon"),
+            );
+            let token = wait_for_file(&tok_path, Duration::from_secs(5));
+            (child, sock, token)
+        };
+        let connect_ctrl = |sock: &PathBuf, token: &str, cid: &str| {
+            let mut s = UnixStream::connect(sock).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            send_json(
+                &mut s,
+                &json!({ "type": "hello", "version": 67, "token": token, "clientId": cid, "role": "control" }),
+            );
+            assert_eq!(read_json_line(&mut r)["ok"], true);
+            (s, r)
+        };
+
+        let (mut d1, sock1, tok1) = spawn_daemon("d1");
+        let (mut d2, sock2, tok2) = spawn_daemon("d2");
+        let (mut d3, sock3, tok3) = spawn_daemon("d3");
+
+        let (mut c1, mut r1) = connect_ctrl(&sock1, &tok1, "m1");
+        // Spawn 10 live interactive shells on Daemon 1 with unique shell variables + CWD.
+        let count = 10usize;
+        let mut orig_pids = Vec::new();
+        let mut orig_incs = Vec::new();
+        for i in 0..count {
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": format!("c-{i}"),
+                    "type": "createOrAttach",
+                    "payload": {
+                        "sessionId": format!("live-{i}"),
+                        "cols": 80,
+                        "rows": 24,
+                        "shellOverride": "/bin/sh",
+                        "cwd": dir.to_str().unwrap()
+                    }
+                }),
+            );
+            let resp = read_json_line(&mut r1);
+            assert_eq!(resp["ok"], true);
+            orig_pids.push(resp["payload"]["pid"].as_u64().unwrap());
+            orig_incs.push(resp["payload"]["incarnationId"].as_str().unwrap().to_string());
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": format!("notify_w-{i}"),
+                    "type": "write",
+                    "payload": {
+                        "sessionId": format!("live-{i}"),
+                        "data": format!("export HANDOVER_TOKEN=SECRET_{i}; printf '\\033]7;file://localhost/tmp/ho-{i}\\007BEFORE_{i}\\n'\n")
+                    }
+                }),
+            );
+        }
+        // Wait until all 10 shells have emitted BEFORE_i into Daemon 1's VT emulator.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        for i in 0..count {
+            loop {
+                send_json(
+                    &mut c1,
+                    &json!({ "id": "sn", "type": "getSnapshot", "payload": { "sessionId": format!("live-{i}") } }),
+                );
+                let sn = read_json_line(&mut r1);
+                if sn["payload"]["snapshot"]["snapshotAnsi"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains(&format!("BEFORE_{i}"))
+                {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "timed out waiting for BEFORE_{i}");
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+
+        // HOP 1: Export all 10 live PTYs from Daemon 1 -> Daemon 2, then shut down Daemon 1 completely!
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "exp1",
+                "type": "exportSessions",
+                "payload": { "targetSocketPath": sock2.to_str().unwrap(), "targetToken": tok2 }
+            }),
+        );
+        let exp1 = read_json_line(&mut r1);
+        assert_eq!(exp1["ok"], true, "export1 failed: {exp1}");
+        assert_eq!(exp1["payload"]["exported"], count);
+
+        send_json(&mut c1, &json!({ "id": "sd1", "type": "shutdownIfIdle" }));
+        assert_eq!(read_json_line(&mut r1)["payload"]["retiring"], true);
+        drop(c1);
+        drop(r1);
+        assert!(d1.0.wait().unwrap().success(), "Daemon 1 must exit cleanly after handover");
+
+        // HOP 2: Export all 10 ALREADY-ADOPTED live PTYs from Daemon 2 -> Daemon 3, then shut down Daemon 2!
+        let (mut c2, mut r2) = connect_ctrl(&sock2, &tok2, "m2");
+        send_json(
+            &mut c2,
+            &json!({
+                "id": "exp2",
+                "type": "exportSessions",
+                "payload": { "targetSocketPath": sock3.to_str().unwrap(), "targetToken": tok3 }
+            }),
+        );
+        let exp2 = read_json_line(&mut r2);
+        assert_eq!(exp2["ok"], true, "export2 failed: {exp2}");
+        assert_eq!(exp2["payload"]["exported"], count);
+
+        send_json(&mut c2, &json!({ "id": "sd2", "type": "shutdownIfIdle" }));
+        assert_eq!(read_json_line(&mut r2)["payload"]["retiring"], true);
+        drop(c2);
+        drop(r2);
+        assert!(d2.0.wait().unwrap().success(), "Daemon 2 must exit cleanly after hop 2");
+
+        // Verify on Daemon 3: all 10 sessions have IDENTICAL PIDs, incarnationIds, CWD, scrollback,
+        // AND the live shell process still holds HANDOVER_TOKEN=SECRET_i and responds to new commands + resize!
+        let (mut c3, mut r3) = connect_ctrl(&sock3, &tok3, "m3");
+        send_json(&mut c3, &json!({ "id": "ls3", "type": "listSessions" }));
+        let ls3 = read_json_line(&mut r3);
+        assert_eq!(ls3["payload"]["sessions"].as_array().unwrap().len(), count);
+
+        for i in 0..count {
+            let sid = format!("live-{i}");
+            send_json(
+                &mut c3,
+                &json!({ "id": format!("att-{i}"), "type": "createOrAttach", "payload": { "sessionId": sid, "cols": 80, "rows": 24, "attachOnly": true } }),
+            );
+            let att = read_json_line(&mut r3);
+            assert_eq!(att["ok"], true);
+            assert_eq!(att["payload"]["isNew"], false);
+            assert_eq!(att["payload"]["pid"].as_u64().unwrap(), orig_pids[i]);
+            assert_eq!(att["payload"]["incarnationId"], orig_incs[i]);
+            assert_eq!(att["payload"]["snapshot"]["cwd"], format!("/tmp/ho-{i}"));
+            assert!(att["payload"]["snapshot"]["snapshotAnsi"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("BEFORE_{i}")));
+
+            // Resize adopted PTY + write a command proving the EXACT same shell process is alive!
+            send_json(
+                &mut c3,
+                &json!({ "id": format!("rz-{i}"), "type": "resize", "payload": { "sessionId": sid, "cols": 100, "rows": 30 } }),
+            );
+            assert_eq!(read_json_line(&mut r3)["ok"], true);
+            send_json(
+                &mut c3,
+                &json!({ "id": format!("notify_after-{i}"), "type": "write", "payload": { "sessionId": sid, "data": "echo AFTER_${HANDOVER_TOKEN}_PID=$$\n" } }),
+            );
+        }
+
+        let after_deadline = Instant::now() + Duration::from_secs(5);
+        for (i, &orig_pid) in orig_pids.iter().enumerate() {
+            let expected = format!("AFTER_SECRET_{i}_PID={orig_pid}");
+            loop {
+                send_json(
+                    &mut c3,
+                    &json!({ "id": "sn3", "type": "getSnapshot", "payload": { "sessionId": format!("live-{i}") } }),
+                );
+                let sn = read_json_line(&mut r3);
+                if sn["payload"]["snapshot"]["snapshotAnsi"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains(&expected)
+                {
+                    break;
+                }
+                assert!(
+                    Instant::now() < after_deadline,
+                    "expected {expected} after 2-hop live handover on live-{i}"
+                );
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+
+        // Clean shutdown of Daemon 3 + all 10 migrated shells.
+        send_json(
+            &mut c3,
+            &json!({ "id": "sd3", "type": "shutdown", "payload": { "killSessions": true } }),
+        );
+        assert_eq!(read_json_line(&mut r3)["ok"], true);
+        drop(c3);
+        drop(r3);
+        assert!(d3.0.wait().unwrap().success());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_sessions_with_retire_retires_atomically_without_a_separate_shutdown() {
+        let dir = unique_temp_dir("retire");
+        let spawn_daemon = |tag: &str| {
+            let sock = dir.join(format!("{tag}.sock"));
+            let tok_path = dir.join(format!("{tag}.tok"));
+            let child = GuardChild(
+                Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+                    .args([
+                        "--socket",
+                        sock.to_str().unwrap(),
+                        "--token",
+                        tok_path.to_str().unwrap(),
+                    ])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .expect("spawn daemon"),
+            );
+            let token = wait_for_file(&tok_path, Duration::from_secs(5));
+            (child, sock, token)
+        };
+        let (mut d1, sock1, tok1) = spawn_daemon("d1");
+        let (d2, sock2, tok2) = spawn_daemon("d2");
+
+        let mut c1 = UnixStream::connect(&sock1).unwrap();
+        c1.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut r1 = BufReader::new(c1.try_clone().unwrap());
+        send_json(
+            &mut c1,
+            &json!({ "type": "hello", "version": 67, "token": tok1, "clientId": "m1", "role": "control" }),
+        );
+        assert_eq!(read_json_line(&mut r1)["ok"], true);
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "c0",
+                "type": "createOrAttach",
+                "payload": { "sessionId": "live-0", "cols": 80, "rows": 24, "shellOverride": "/bin/sh", "cwd": dir.to_str().unwrap() }
+            }),
+        );
+        let created = read_json_line(&mut r1);
+        assert_eq!(created["ok"], true);
+        let pid = created["payload"]["pid"].as_u64().unwrap();
+
+        // One round-trip exports every PTY and retires the incumbent under the same spawn gate:
+        // no separate shutdownIfIdle, so nothing can be admitted and lost in between.
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "exp",
+                "type": "exportSessions",
+                "payload": { "targetSocketPath": sock2.to_str().unwrap(), "targetToken": tok2, "retire": true }
+            }),
+        );
+        let exp = read_json_line(&mut r1);
+        assert_eq!(exp["ok"], true, "export failed: {exp}");
+        assert_eq!(exp["payload"]["exported"], 1);
+        assert_eq!(exp["payload"]["retiring"], true, "retire must commit with the export: {exp}");
+        drop(c1);
+        drop(r1);
+        assert!(d1.0.wait().unwrap().success(), "incumbent must exit after retiring export");
+
+        let mut c2 = UnixStream::connect(&sock2).unwrap();
+        c2.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut r2 = BufReader::new(c2.try_clone().unwrap());
+        send_json(
+            &mut c2,
+            &json!({ "type": "hello", "version": 67, "token": tok2, "clientId": "m2", "role": "control" }),
+        );
+        assert_eq!(read_json_line(&mut r2)["ok"], true);
+        send_json(
+            &mut c2,
+            &json!({ "id": "att", "type": "createOrAttach", "payload": { "sessionId": "live-0", "cols": 80, "rows": 24, "attachOnly": true } }),
+        );
+        let att = read_json_line(&mut r2);
+        assert_eq!(att["ok"], true);
+        assert_eq!(att["payload"]["isNew"], false);
+        assert_eq!(att["payload"]["pid"].as_u64().unwrap(), pid);
+
+        send_json(
+            &mut c2,
+            &json!({ "id": "sd", "type": "shutdown", "payload": { "killSessions": true } }),
+        );
+        assert_eq!(read_json_line(&mut r2)["ok"], true);
+        drop(c2);
+        drop(r2);
+        let mut d2 = d2;
+        assert!(d2.0.wait().unwrap().success());
         let _ = fs::remove_dir_all(&dir);
     }
 }
@@ -654,7 +1050,7 @@ mod windows_tests {
         };
         let hello_c = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 66, "token": token, "clientId": "win-1", "role": "control" })
+            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "control" })
         );
         ctrl.write_all(hello_c.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
@@ -663,7 +1059,7 @@ mod windows_tests {
         let mut stream = Stream::connect(fs_name).expect("connect stream pipe");
         let hello_s = format!(
             "{}\n",
-            json!({ "type": "hello", "version": 66, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
+            json!({ "type": "hello", "version": 67, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
         );
         stream.write_all(hello_s.as_bytes()).unwrap();
         assert_eq!(read_line_bytes(&mut stream)["streamFraming"], "binary-v1");
@@ -702,6 +1098,41 @@ mod windows_tests {
         assert!(
             collected.contains("ORCA_WIN_OK"),
             "expected ORCA_WIN_OK over Windows binary-v1 pipe, got: {collected:?}"
+        );
+
+        // Interactive PowerShell session + notify_ write + file sentinel verification.
+        let sentinel = dir.join("ps_sentinel.txt");
+        let create_ps = format!(
+            "{}\n",
+            json!({ "id": "ps1", "type": "createOrAttach", "payload": { "sessionId": "w-ps", "cols": 100, "rows": 24, "cwd": dir.to_string_lossy() } })
+        );
+        ctrl.write_all(create_ps.as_bytes()).unwrap();
+        let ps_resp = read_line_bytes(&mut ctrl);
+        assert_eq!(ps_resp["ok"], true, "interactive PS createOrAttach failed: {ps_resp}");
+        thread::sleep(Duration::from_millis(800));
+        let cmd_line = format!(
+            "Set-Content -LiteralPath '{}' -Value 'WIN_PS_OK'\r",
+            sentinel.to_string_lossy()
+        );
+        let write_ps = format!(
+            "{}\n",
+            json!({ "id": "notify_1", "type": "write", "payload": { "sessionId": "w-ps", "data": cmd_line } })
+        );
+        ctrl.write_all(write_ps.as_bytes()).unwrap();
+        let ps_deadline = Instant::now() + Duration::from_secs(10);
+        let mut sentinel_text = String::new();
+        while Instant::now() < ps_deadline {
+            if let Ok(t) = fs::read_to_string(&sentinel) {
+                if t.contains("WIN_PS_OK") {
+                    sentinel_text = t;
+                    break;
+                }
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert!(
+            sentinel_text.contains("WIN_PS_OK"),
+            "interactive PowerShell write did not execute sentinel command"
         );
 
         let sd = format!(

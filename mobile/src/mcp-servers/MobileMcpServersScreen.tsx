@@ -175,7 +175,6 @@ export function MobileMcpServersScreen() {
           workspaceNames={workspaceNames}
           online={online}
           onOpen={open}
-          onSignIn={setSigningIn}
           onAdd={() => setAdding(true)}
           onMove={actions.move}
           onCopy={actions.copy}
