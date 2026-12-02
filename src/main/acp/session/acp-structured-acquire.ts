@@ -26,6 +26,7 @@ import {
   prepareAcpStructuredLaunch
 } from '../launch/acp-structured-launch-preparation'
 import { acpProcessEnvironment } from '../launch/acp-structured-launch-resolution'
+import { AcpSessionLaneSlot } from './acp-session-lane-slot'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { acpSharedToolLaunch } from './acp-shared-tool-launch'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
@@ -33,7 +34,6 @@ import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mod
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { acpRunRequests, acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
 import { withAcpUrlElicitation } from '../requests/acp-url-elicitation'
-import { AcpLoadHistory } from '../history/acp-history-replay'
 import { asReattachHistory } from '../history/acp-reattach-history'
 import {
   reportAcpReadySessionUpdate,
@@ -85,25 +85,13 @@ export async function acquireAcpStructuredSession(input: {
   const { spec } = launch
   let session: childState.AcpStructuredChild | null = null
   // Use a slot so closure writes do not conflict with control-flow narrowing.
-  const slot: {
-    lane: AcpStructuredLane | null
-    reattaching: boolean
-    history: AcpLoadHistory | null
-  } = { lane: null, reattaching: false, history: null }
+  const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
-  const early: (() => void)[] = []
-  const whenLane = (deliver: () => void): void => {
-    if (slot.lane) {
-      deliver()
-    } else if (early.length < 2_048) {
-      // Frames before the lane exists, bounded.
-      early.push(deliver)
-    }
-  }
+  const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
   // Keep the last abort check and spawn synchronous when no temp directory is needed.
   const connect = await acpLaunchConnect(deps, launch, closedBeforeSpawn)
   const { command, args, cwd } = launch
@@ -149,6 +137,7 @@ export async function acquireAcpStructuredSession(input: {
     },
     // Read final diagnostics at process exit, which may follow stdout EOF.
     onExit: () => {
+      slot.disposeChildObserver()
       sharedTools?.end()
       session?.historyCatchUp?.abort()
       input.onExit(session)
@@ -169,6 +158,9 @@ export async function acquireAcpStructuredSession(input: {
           slot.history?.keep('session/update', update)
         }
         routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
+        if (event.kind === 'known') {
+          slot.observeChildUpdate(event.notification.update)
+        }
         if (
           event.kind === 'known' &&
           event.notification.update.sessionUpdate === 'available_commands_update'
@@ -212,23 +204,19 @@ export async function acquireAcpStructuredSession(input: {
           `Orca stopped ${agentName} after its chat journal refused a write (${reason})`
         )
     })
-    slot.lane = lane
-    slot.reattaching = attaching
-    // What the agent replays is kept for catch-up, never written as it arrives.
-    slot.history =
-      attaching && spec.historyCatchUp
-        ? new AcpLoadHistory(providerSessionId, () =>
-            logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
-              scope: 'acp-history-catch-up',
-              sessionId,
-              reason: 'replay-too-large'
-            })
-          )
-        : null
-    if (attaching) {
-      lane.translator.beginLoad()
-    }
-    early.splice(0).forEach((deliver) => deliver())
+    slot.open({
+      launch,
+      lane,
+      providerSessionId,
+      attaching,
+      now,
+      onReplayOverflow: () =>
+        logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
+          scope: 'acp-history-catch-up',
+          sessionId,
+          reason: 'replay-too-large'
+        })
+    })
     return lane
   }
   await connection.spawned
@@ -272,16 +260,8 @@ export async function acquireAcpStructuredSession(input: {
         abandoned: () => signal.aborted,
         lanes: {
           create: makeLane,
-          clear: () => {
-            slot.lane = null
-            slot.history = null
-          },
-          finishLoad: () => {
-            slot.reattaching = false
-            const replayed = slot.history?.frames() ?? null
-            slot.history = null
-            return replayed
-          }
+          clear: () => slot.clear(),
+          finishLoad: () => slot.finishLoad()
         },
         onSettled: input.onSettled,
         onSessionLost: (error) => input.onConnectionLost(child, error),
@@ -294,8 +274,7 @@ export async function acquireAcpStructuredSession(input: {
     dispose: () => {
       disposeAcpPermissionMode(child)
       child.historyCatchUp?.abort()
-      slot.lane?.dispose()
-      early.length = 0
+      slot.dispose()
     }
   }
   session = child

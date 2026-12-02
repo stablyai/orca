@@ -12,6 +12,7 @@ import type { ModelInfo, ToolCallUpdate } from '../generated/acp-protocol.genera
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { pendingAcpResolution, type AcpDialect, type AcpRequestPresentation } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
+import { antigravityChildUpdate } from './antigravity-child-sessions'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
@@ -309,6 +310,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // Not marked signed out: agy may already hold a refreshed token for the next prompt. A Google API
   // error leads with Google's sentence, its full line under Details.
   notification: (method, params, at) =>
+    antigravityChildUpdate(method, params) ??
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (notice) =>
       noticeFailure(notice, at)
     ),
