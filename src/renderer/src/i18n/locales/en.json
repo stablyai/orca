@@ -2206,7 +2206,9 @@
       "teamDisabled": "Keep computer awake is turned off by your team."
     },
     "artifacts": {
-      "teamDisabled": "Artifact sharing is turned off by your team."
+      "teamDisabled": "Artifact sharing is turned off by your team.",
+      "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
+      "hostUnsupported": "Artifact publishing is unavailable on {{host}}."
     },
     "navigation": {
       "accounts": {
