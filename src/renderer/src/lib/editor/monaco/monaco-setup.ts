@@ -12,6 +12,7 @@ import { registerAstroLanguage } from '../../monaco-languages/register-astro'
 import { registerCMakeLanguage } from '../../monaco-languages/register-cmake'
 import { registerCudaLanguage } from '../../monaco-languages/register-cuda'
 import { registerDotenvLanguage } from '../../monaco-languages/register-dotenv'
+import { registerEtsLanguage } from '../../monaco-languages/register-ets'
 import { registerGlimmerLanguages } from '../../monaco-languages/register-glimmer'
 import { registerGroovyLanguage } from '../../monaco-languages/register-groovy'
 import { registerJsonlLanguage } from '../../monaco-languages/register-jsonl'
@@ -90,6 +91,7 @@ runMonacoSetupSteps([
   ['Swift language registration', () => registerSwiftLanguage(monaco)],
   ['JSONL language registration', () => registerJsonlLanguage(monaco)],
   ['dotenv language registration', () => registerDotenvLanguage(monaco)],
+  ['ArkTS language registration', () => registerEtsLanguage(monaco)],
   ['Quarto language registration', () => registerQuartoLanguage(monaco)],
   ['Markdown language registration', () => registerMarkdownLanguage(monaco)],
   ['shell Markdown alias registration', () => registerShellMarkdownAliases(monaco)],

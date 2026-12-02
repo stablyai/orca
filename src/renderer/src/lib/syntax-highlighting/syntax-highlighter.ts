@@ -1,6 +1,7 @@
 import type { Grammar } from 'shiki/core'
 import type { StateStack } from 'shiki/textmate'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { customHighlightLanguage, resolveHighlightLanguageKey } from './custom-highlight-languages'
 import {
   COLD_GRAMMAR_LINE_ATTEMPTS,
   createTextMateCore,
@@ -251,20 +252,27 @@ function createSyntaxHighlighter(
 
 async function loadLanguage(key: string, attempts: number): Promise<SyntaxLanguageStatus> {
   try {
-    const { bundledLanguagesInfo } = await import('shiki/langs')
-    const info = bundledLanguagesInfo.find(
-      (language) => language.id === key || language.aliases?.includes(key)
-    )
-    if (!info) {
-      pendingLanguages.set(key, { status: 'unsupported' })
-      return 'unsupported'
+    const custom = customHighlightLanguage(key)
+    if (custom) {
+      const [highlighter, grammars] = await Promise.all([loadHighlighter(), custom.load()])
+      await highlighter.core.loadLanguage(...grammars)
+      readyLanguages.set(key, createSyntaxHighlighter(highlighter, custom.id))
+    } else {
+      const { bundledLanguagesInfo } = await import('shiki/langs')
+      const info = bundledLanguagesInfo.find(
+        (language) => language.id === key || language.aliases?.includes(key)
+      )
+      if (!info) {
+        pendingLanguages.set(key, { status: 'unsupported' })
+        return 'unsupported'
+      }
+      const [highlighter, { default: grammars }] = await Promise.all([
+        loadHighlighter(),
+        info.import()
+      ])
+      await highlighter.core.loadLanguage(...withVueTemplateInjections(grammars))
+      readyLanguages.set(key, createSyntaxHighlighter(highlighter, info.id))
     }
-    const [highlighter, { default: grammars }] = await Promise.all([
-      loadHighlighter(),
-      info.import()
-    ])
-    await highlighter.core.loadLanguage(...withVueTemplateInjections(grammars))
-    readyLanguages.set(key, createSyntaxHighlighter(highlighter, info.id))
     pendingLanguages.delete(key)
     return 'ready'
   } catch (error) {
@@ -282,7 +290,7 @@ async function loadLanguage(key: string, attempts: number): Promise<SyntaxLangua
 }
 
 function languageKey(language: string): string {
-  return language.trim().toLowerCase()
+  return resolveHighlightLanguageKey(language)
 }
 
 /** Load a language for synchronous loadedSyntaxHighlighter access; later calls retry failures up to the cap. */

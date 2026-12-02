@@ -56,6 +56,11 @@ const LANGUAGE_ALIASES = new Map([
   ['cuda-cpp', 'cpp'],
   ['glimmer-js', 'javascript'],
   ['glimmer-ts', 'typescript'],
+  // ArkTS is TypeScript plus `struct`; highlight.js ships no ArkTS grammar.
+  ['ets', 'typescript'],
+  ['arkts', 'typescript'],
+  // HarmonyOS HML pages use HTML-like markup, covered by the XML grammar.
+  ['hml', 'xml'],
   // lowlight has no dotenv grammar; ini covers KEY=value and # comments.
   ['dotenv', 'ini'],
   // HCL assignments, strings and comments use the bundled ini grammar on mobile.

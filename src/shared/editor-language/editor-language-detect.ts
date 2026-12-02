@@ -16,6 +16,8 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tsx': 'typescript',
   '.cts': 'typescript',
   '.mts': 'typescript',
+  // ArkTS (HarmonyOS/OpenHarmony) is TypeScript plus `struct`; .ets is its file extension.
+  '.ets': 'ets',
   '.js': 'javascript',
   '.jsx': 'javascript',
   '.mjs': 'javascript',
@@ -41,6 +43,8 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.less': 'less',
   '.html': 'html',
   '.htm': 'html',
+  // HarmonyOS HML pages use HTML-like markup.
+  '.hml': 'html',
   // Why: stopgap until a real JSP grammar — 'html' colors the markup; <% %> and ${} stay plain.
   '.jsp': 'html',
   '.jspf': 'html',
