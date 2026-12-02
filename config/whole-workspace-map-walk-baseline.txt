@@ -12,7 +12,6 @@
 1 src/renderer/src/components/native-chat/session/attention/structured-attention-surface.ts
 1 src/renderer/src/components/native-chat/session/options/catalog/native-chat-session-option-discovery.ts
 1 src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-original-pane.ts
-1 src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-delete-tabs.ts
 1 src/renderer/src/components/settings/repository/runtime/repository-runtime-session-summary.ts
 2 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts
@@ -43,8 +42,6 @@
 1 src/renderer/src/components/wsl-move/wsl-move-slept-pane-bindings.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-automation-bootstrap-lease.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-request-ipc-bridge.ts
-2 src/renderer/src/hooks/ipc-events/browser/browser-request-workspace-owner.ts
-3 src/renderer/src/hooks/ipc-events/browser/browser-tab-close-request.ts # moved from browser-request-ipc-bridge.ts by the main merge
 1 src/renderer/src/hooks/ipc-events/browser/browser-tab-split-placement.ts
 2 src/renderer/src/hooks/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts

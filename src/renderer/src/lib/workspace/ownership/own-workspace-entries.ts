@@ -11,6 +11,11 @@ export function ownWorkspaceValues<T>(record: Readonly<Record<string, T>>): T[] 
   return ownWorkspaceEntries(record).map(([, value]) => value)
 }
 
+/** The other side: only a teammate's viewed workspaces, for an act that must refuse what they hold. */
+export function viewedWorkspaceEntries<T>(record: Readonly<Record<string, T>>): [string, T][] {
+  return Object.entries(record).filter(([key]) => isPersonWorkspaceKey(key))
+}
+
 export function ownWorkspaceKeys(record: Readonly<Record<string, unknown>>): string[] {
   return Object.keys(record).filter((key) => !isPersonWorkspaceKey(key))
 }

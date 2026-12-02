@@ -21,6 +21,7 @@ import {
   pairedServerKeyOf,
   type PairedServerHostRead
 } from './paired-server-host-match'
+import { readsPairedServerAsks } from './paired-server-read-hosts'
 
 const HostStatus = z.object({
   hostDescriptor: z.looseObject({ installationId: z.string() }).nullish()
@@ -97,6 +98,9 @@ export function showPairedServerAccess(
 
 /** Reads `hostId`'s pairings unless a recent read stands; `fresh` re-reads after a change made here. */
 export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false): void {
+  if (!readsPairedServerAsks(hostId)) {
+    return
+  }
   if (reading.has(hostId)) {
     if (fresh) {
       readAgain.add(hostId)

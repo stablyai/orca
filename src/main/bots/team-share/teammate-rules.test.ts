@@ -44,6 +44,13 @@ describe('the workspace tier’s method table', () => {
     expect(refusedChat).toEqual([])
   })
 
+  it("gives teammates every git method the owner has in a shared agent's workspace", () => {
+    const refusedGit = ALL_RPC_METHODS.filter(
+      (method) => method.name.startsWith('git.') && classOf.get(method.name) === 'refused'
+    ).map((method) => method.name)
+    expect(refusedGit).toEqual([])
+  })
+
   it('keeps every method a chats-only teammate already has', () => {
     const lost = ALL_RPC_METHODS.filter(
       (method) => method.share !== 'not-shared' && classOf.get(method.name) === 'refused'

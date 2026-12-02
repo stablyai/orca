@@ -11,6 +11,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { createBotHostRead, useBotHostRead } from './use-bot-host-read'
 import { isPairedServerAskHeld } from './paired-server-held-asks'
+import { readsPairedServerAsks } from './paired-server-read-hosts'
 
 const NO_CARDS: readonly PairedServerAskCard[] = []
 
@@ -30,6 +31,9 @@ const botCardsRead = createBotHostRead<readonly PairedServerAskCard[]>(
     partsOf: () => null,
     maxParts: 0,
     load: async (bot) => {
+      if (!readsPairedServerAsks(bot.hostId)) {
+        return NO_CARDS
+      }
       try {
         const read = await callBotRpc(bot, 'pairedServerAsks.list', { botId: bot.id })
         return PairedServerAskList.parse(read).cards
@@ -75,6 +79,9 @@ function hostCardsOf(hostId: ExecutionHostId): HostCards {
 }
 
 function readHostCards(hostId: ExecutionHostId): void {
+  if (!readsPairedServerAsks(hostId)) {
+    return
+  }
   const entry = hostCardsOf(hostId)
   if (entry.reading) {
     entry.again = true
