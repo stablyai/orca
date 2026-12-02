@@ -90,4 +90,18 @@ it.each([10, 100])('shares one encoding read across %i status publications', asy
   })
   expect(result.current.modifiedContent).toBe('// latest')
   expect(read).toHaveBeenCalledTimes(2)
+
+  const obsolete = Promise.withResolvers<DiffContent>()
+  read.mockReturnValueOnce(obsolete.promise)
+  act(() =>
+    useAppStore.setState({ settings: createGlobalSettingsFixture({ diffFileEncoding: 'gbk' }) })
+  )
+  act(() =>
+    useAppStore.setState({ settings: createGlobalSettingsFixture({ diffFileEncoding: 'gb18030' }) })
+  )
+  await act(async () => {
+    obsolete.resolve({ ...cached, modifiedContent: '// stale after changing settings back' })
+  })
+  expect(result.current.modifiedContent).toBe('// latest')
+  expect(read).toHaveBeenCalledTimes(3)
 })

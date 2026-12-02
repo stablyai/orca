@@ -58,7 +58,10 @@ export async function decodeLegacyGitDiffText(
     return undefined
   }
   if (fileEncoding && fileEncoding !== 'utf8') {
-    const explicit = await decodeWithEncoding(bytes, fileEncoding)
+    const explicit =
+      fileEncoding === 'utf16le' || fileEncoding === 'utf16be'
+        ? await decodeGitDiffUtf16Text(bytes, fileEncoding, true)
+        : await decodeWithEncoding(bytes, fileEncoding)
     if (explicit !== undefined) {
       return explicit
     }

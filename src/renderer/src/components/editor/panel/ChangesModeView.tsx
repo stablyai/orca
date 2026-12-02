@@ -62,10 +62,12 @@ export function ChangesModeView({
   }
   // Matching sides render blank in Monaco; explain that Changes mode has no changes to show.
   const isDiffBodyPruned = dc.largeDiffRenderLimit?.limited === true
+  const isCurrentDecodedFile =
+    !dc.modifiedFromCommit &&
+    dc.modifiedUtf8DiskSignature !== undefined &&
+    dc.modifiedUtf8DiskSignature === activeFile.lastKnownDiskSignature
   const modifiedContent =
-    !hasEditBuffer && dc.modifiedUtf8DiskSignature !== undefined
-      ? dc.modifiedContent
-      : workingTreeContent
+    !hasEditBuffer && isCurrentDecodedFile ? dc.modifiedContent : workingTreeContent
   const isIdentical = !isDiffBodyPruned && dc.originalContent === modifiedContent
   // Rotate only the HEAD model after commit/pull/rebase to refresh Monaco’s retained snapshot while preserving modified-side undo.
   const headContentSignature = getDiffContentSignature(dc.originalContent)

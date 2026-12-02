@@ -83,6 +83,21 @@ it('honors a UTF-16 BOM and protects the explicit BOM-less decoding from unconfi
   ).resolves.toBe('not-utf8')
 })
 
+it('keeps the trailing byte of malformed explicit UTF-16 text visible', async () => {
+  const path = join(repo, 'utf16.c')
+  const encoding = { fileEncoding: 'utf16be' } as const
+  await writeFile(path, Buffer.from('4e2d6587', 'hex'))
+  expect(await getDiff(repo, 'utf16.c', false, false, encoding)).toMatchObject({
+    kind: 'text',
+    modifiedContent: '中文'
+  })
+  await writeFile(path, Buffer.from('4e2d658741', 'hex'))
+  expect(await getDiff(repo, 'utf16.c', false, false, encoding)).toMatchObject({
+    kind: 'text',
+    modifiedContent: 'N-e�A'
+  })
+})
+
 afterEach(async () => {
   if (repo) {
     await removeTree(repo)

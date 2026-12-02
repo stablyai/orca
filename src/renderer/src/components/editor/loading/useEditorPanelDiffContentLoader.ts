@@ -75,6 +75,15 @@ export function useEditorPanelDiffContentLoader({
       diffReadGenerationCounterRef.current = generation
       diffReadGenerationRef.current[file.id] = generation
       outstandingDiffReadsRef.current[file.id] = { generation, encodingKey }
+      const isCurrentRead = (): boolean => {
+        const current = useAppStore.getState().settings
+        return (
+          diffReadGenerationRef.current[file.id] === generation &&
+          gitDiffEncodingKey(
+            getGitDiffEncodingOptions(current?.diffFileEncoding, current?.diffGuessFileEncoding)
+          ) === encodingKey
+        )
+      }
       await runWithFinally(
         async () => {
           try {
@@ -182,7 +191,7 @@ export function useEditorPanelDiffContentLoader({
               })
             }
             const result = await pending.promise
-            if (diffReadGenerationRef.current[file.id] !== generation) {
+            if (!isCurrentRead()) {
               return
             }
             setDiffContents((prev) => ({
@@ -202,7 +211,7 @@ export function useEditorPanelDiffContentLoader({
               )
             }
           } catch (err) {
-            if (diffReadGenerationRef.current[file.id] !== generation) {
+            if (!isCurrentRead()) {
               return
             }
             setDiffContents((prev) => {

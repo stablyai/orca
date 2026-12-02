@@ -7,16 +7,7 @@ import { getVisibleEditorTypographySearchDescriptors } from './editor-typography
 import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
-
-function getDiffEncodingSearchKeywords(): string[] {
-  return [
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordDiff', 'diff'),
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordEncoding', 'encoding'),
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordCharset', 'charset'),
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordGbk', 'GBK'),
-    ...translateSearchKeyword('settings.general.diffEncodingKeywordGb18030', 'GB18030')
-  ]
-}
+import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
 
 export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.formatOnSave, getFormatOnSaveSearchEntry()),
@@ -84,22 +75,11 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.foldKw', 'fold')
     ]
   }),
-  generalSetting(GENERAL_SETTING_ANCHORS.diffFileEncoding, {
-    title: translate('settings.general.diffFileEncoding', 'File encoding'),
-    description: translate(
-      'settings.general.diffFileEncodingDescription',
-      'Choose how Git diffs display files saved in a legacy encoding such as GBK.'
-    ),
-    keywords: getDiffEncodingSearchKeywords()
-  }),
-  generalSetting(GENERAL_SETTING_ANCHORS.diffGuessFileEncoding, {
-    title: translate('settings.general.diffGuessFileEncoding', 'Guess file encoding'),
-    description: translate(
-      'settings.general.diffGuessFileEncodingDescription',
-      'Try to detect the encoding of non-UTF-8 files when opening Git diffs.'
-    ),
-    keywords: getDiffEncodingSearchKeywords()
-  }),
+  generalSetting(GENERAL_SETTING_ANCHORS.diffFileEncoding, getDiffEncodingSearchEntries().selected),
+  generalSetting(
+    GENERAL_SETTING_ANCHORS.diffGuessFileEncoding,
+    getDiffEncodingSearchEntries().guess
+  ),
   generalSetting(GENERAL_SETTING_ANCHORS.diffView, {
     title: translate('auto.components.settings.general.search.aa1c06eb2c', 'Default diff view'),
     description: translate(
