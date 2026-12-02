@@ -7,6 +7,7 @@ import type { LegacyJournalRetirementClaimParams } from '../../../../shared/remo
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 
 const claimSchema = lazyZodSchema(() => z.strictObject({ receipt: z.uuid(), event: z.unknown() }))
+const CLAIM_RETRY_MS = 60_000
 let consumer: string | undefined
 const decisions = new Map<string, boolean>()
 
@@ -51,7 +52,7 @@ export function observeRemoteLegacyJournalRetirement(
   let stopWaiting: (() => void) | undefined
   let closed = false
   let claiming = false
-  let refusalRetry: ReturnType<typeof setTimeout> | undefined
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
   let paused: { runtimeId: string; until: number } | undefined
   let latestRuntimeId: string | undefined
   let pendingRuntimeId: string | undefined
@@ -71,8 +72,8 @@ export function observeRemoteLegacyJournalRetirement(
     ) {
       return
     }
-    clearTimeout(refusalRetry)
-    refusalRetry = undefined
+    clearTimeout(retryTimer)
+    retryTimer = undefined
     const admission = isTelemetryEnabled() ? reserveBurstToken('legacy_journal_retirement') : true
     const consumerId = (consumer ??= randomUUID())
     const until = typeof admission === 'number' ? performance.now() + admission : Infinity
@@ -80,12 +81,15 @@ export function observeRemoteLegacyJournalRetirement(
     pendingRuntimeId = undefined
     claiming = true
     let retry = false
+    let awaitingClaim = typeof admission === 'function'
     try {
       if (typeof admission !== 'function') {
         await request(runtimeId, { consumer: consumerId, notAccepting: admission })
         retry = true
       } else {
-        const claim = claimSchema.safeParse(await request(runtimeId, { consumer: consumerId }))
+        const response = await request(runtimeId, { consumer: consumerId })
+        awaitingClaim = false
+        const claim = claimSchema.safeParse(response)
         // Return the reserved slot immediately before the synchronous capture charges it.
         admission()
         if (claim.success) {
@@ -103,18 +107,21 @@ export function observeRemoteLegacyJournalRetirement(
         }
       }
     } catch {
-      // A lost timed refusal may leave the host unaware it needs to wake us.
+      // A lost claim or timed refusal may leave the host unaware it needs to wake us.
       retry = true
-      if (typeof admission === 'number' && current()) {
-        refusalRetry = setTimeout(
+      if (current() && (typeof admission === 'number' || (awaitingClaim && isTelemetryEnabled()))) {
+        const now = performance.now()
+        const retryAt = awaitingClaim ? now + CLAIM_RETRY_MS : until
+        paused = { runtimeId, until: retryAt }
+        retryTimer = setTimeout(
           () => {
-            refusalRetry = undefined
+            retryTimer = undefined
             paused = undefined
             void tryClaim()
           },
-          Math.max(1, Math.ceil(until - performance.now()))
+          Math.max(1, Math.ceil(retryAt - now))
         )
-        refusalRetry.unref()
+        retryTimer.unref()
       }
     } finally {
       if (typeof admission === 'function') {
@@ -147,7 +154,7 @@ export function observeRemoteLegacyJournalRetirement(
     },
     close: () => {
       closed = true
-      clearTimeout(refusalRetry)
+      clearTimeout(retryTimer)
       stop()
     }
   }

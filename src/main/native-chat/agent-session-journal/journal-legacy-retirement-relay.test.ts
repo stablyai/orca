@@ -322,9 +322,15 @@ it('publishes one availability notice when a timed admission refusal expires', a
 })
 
 it.each([
-  { name: 'captures after two lost timed refusals', closeBeforeRecovery: false },
-  { name: 'releases the retry timer on close', closeBeforeRecovery: true }
-])('$name', async ({ closeBeforeRecovery }) => {
+  { name: 'captures after two lost timed refusals', failClaim: false, closeBeforeRecovery: false },
+  { name: 'cancels a timed-refusal retry on close', failClaim: false, closeBeforeRecovery: true },
+  {
+    name: 'captures after an initial claim fails before delivery',
+    failClaim: true,
+    closeBeforeRecovery: false
+  },
+  { name: 'cancels a failed-claim retry on close', failClaim: true, closeBeforeRecovery: true }
+])('$name', async ({ failClaim, closeBeforeRecovery }) => {
   initTestTelemetry(true)
   await setOptIn('settings', true)
   capture.mockClear()
@@ -335,6 +341,7 @@ it.each([
   const writer = { maintain: vi.fn(async () => true) }
   const reporter = new LegacyJournalRetirementReporter(writer, '1.2.3', () => false)
   let failedRefusals = 0
+  let claims = 0
   const observer = observeRemoteLegacyJournalRetirement(
     async (_runtimeId, params) => {
       const owner = `desktop:${params.consumer}`
@@ -346,35 +353,48 @@ it.each([
         failedRefusals++
         throw new Error('Timed refusal failed before reaching the host')
       }
+      claims++
+      if (failClaim && claims === 1) {
+        throw new Error('Claim failed before reaching the host')
+      }
       return relay.claim('desktop', owner)
     },
     () => true
   )
   const disconnect = relay.subscribe('desktop', () => observer.available('host'))
   try {
-    for (let i = 0; i < 30; i++) {
-      expect(consumeBurstToken('legacy_journal_retirement')).toBe(true)
+    if (!failClaim) {
+      for (let i = 0; i < 30; i++) {
+        expect(consumeBurstToken('legacy_journal_retirement')).toBe(true)
+      }
     }
     await reporter.report({ outcome: 'absent' })
-    expect(failedRefusals).toBe(1)
+    expect(failedRefusals).toBe(failClaim ? 0 : 1)
+    expect(claims).toBe(failClaim ? 1 : 0)
     expect(vi.getTimerCount()).toBe(1)
 
-    clock.mockReturnValue(2_000)
-    expect(consumeBurstToken('legacy_journal_retirement')).toBe(true)
-    await vi.advanceTimersToNextTimerAsync()
-    expect(failedRefusals).toBe(2)
-    expect(vi.getTimerCount()).toBe(1)
+    if (!failClaim) {
+      clock.mockReturnValue(2_000)
+      expect(consumeBurstToken('legacy_journal_retirement')).toBe(true)
+      await vi.advanceTimersToNextTimerAsync()
+      expect(failedRefusals).toBe(2)
+      expect(vi.getTimerCount()).toBe(1)
+    }
     expect(capture).not.toHaveBeenCalled()
 
     if (closeBeforeRecovery) {
       observer.close()
       expect(vi.getTimerCount()).toBe(0)
     }
-    clock.mockReturnValue(4_000)
-    await vi.advanceTimersByTimeAsync(60_000)
+    for (let tick = 1; tick <= 60; tick++) {
+      clock.mockReturnValue(tick * 60_000)
+      await reporter.resendUnsent()
+      await vi.advanceTimersByTimeAsync(60_000)
+    }
     expect(capture).toHaveBeenCalledTimes(closeBeforeRecovery ? 0 : 1)
     expect(writer.maintain).toHaveBeenCalledTimes(closeBeforeRecovery ? 0 : 1)
-    expect(failedRefusals).toBe(2)
+    expect(failedRefusals).toBe(failClaim ? 0 : 2)
+    expect(claims).toBe(Number(failClaim) + Number(!closeBeforeRecovery))
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     observer.close()
