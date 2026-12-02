@@ -53,10 +53,11 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   }
 
   private readPairingDevices(): readonly DeviceEntry[] {
-    if (this.deviceRegistry && !this.deviceRegistry.isReadable()) {
+    const registry = this.deviceRegistry
+    if (!registry?.isReadable()) {
       throw new Error('The server could not read its saved pairings.')
     }
-    return this.deviceRegistry?.listDevices({ fresh: true }) ?? []
+    return registry.listDevices({ fresh: true })
   }
 
   async revokeMobileDevice(deviceId: string): Promise<boolean> {
