@@ -16,6 +16,7 @@ import { agentDeliversDraftViaNativePrefill } from './agent-native-draft-prefill
 import { waitForAgentDraftInputReady } from './agent-draft-readiness'
 import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { shellReplacedAgentInPty } from './agent-exited-shell-check'
+import { evaluateLaunchDraftBeforePaste } from './agent-launch-draft-hook'
 
 // Bracketed paste keeps prompt insertion atomic; callers separately choose whether to submit with Enter.
 
@@ -175,8 +176,7 @@ async function sendBracketedPasteToAgent(args: {
   inputKind: TerminalInputKind
   beforePaste?: () => boolean | Promise<boolean>
 }): Promise<boolean> {
-  const { ptyId, content, submit, agent } = args
-  const { inputKind } = args
+  const { ptyId, agent, inputKind } = args
   const submitRetryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
   try {
     // Keep paste, Enter and retry under one PTY lock or another paste could submit a half-written prompt.
@@ -184,18 +184,12 @@ async function sendBracketedPasteToAgent(args: {
       if ((await args.beforePaste?.()) === false) {
         return false
       }
-      let draftContent = content
-      let shouldSubmit = submit
-      if (inputKind === 'launch' && window.api?.pty?.evaluateDraftHook) {
-        const verdict = await window.api.pty.evaluateDraftHook(ptyId, content, inputKind, submit)
-        if (!verdict.allowed || (await args.beforePaste?.()) === false) {
-          return false
-        }
-        draftContent = verdict.text
-        shouldSubmit = verdict.enter
+      const evaluated = await evaluateLaunchDraftBeforePaste(args)
+      if (!evaluated.allowed) {
+        return false
       }
-      const pasted = await sendAgentDraftPasteContentNow(ptyId, draftContent, inputKind)
-      if (!pasted || !shouldSubmit) {
+      const pasted = await sendAgentDraftPasteContentNow(ptyId, evaluated.text, inputKind)
+      if (!pasted || !evaluated.submit) {
         return pasted
       }
 

@@ -75,7 +75,7 @@ function openLeadSessionId(state: HookListenerState, paneKey: string): string | 
   const previous = state.lastStatusByPaneKey.get(paneKey)
   return previous?.payload.agentType === 'dsh' &&
     !previous.providerSessionOnly &&
-    previous.payload.state !== 'done'
+    (previous.payload.mainAgent?.state ?? previous.payload.state) !== 'done'
     ? previous.providerSession?.id
     : undefined
 }

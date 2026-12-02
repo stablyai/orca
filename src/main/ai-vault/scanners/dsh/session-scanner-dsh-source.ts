@@ -28,5 +28,6 @@ export const DSH_AGENT_SOURCE: AiVaultAgentSource = {
   rootDirs: (options, wslHomeDirs) => dshSessionRootDirs(options.dshSessionsDir, wslHomeDirs),
   extensions: ['.jsonl', '.zstd'],
   filePredicate: isDshSessionLogPath,
-  selectFiles: selectDshCanonicalGenerationFiles
+  selectFiles: selectDshCanonicalGenerationFiles,
+  dedupeRealRootDirs: true
 }
