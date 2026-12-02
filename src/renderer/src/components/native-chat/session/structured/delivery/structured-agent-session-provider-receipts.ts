@@ -1,8 +1,7 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
-// Per chat, the client message ids the provider confirmed it holds. Memory only: a lost receipt
-// keeps "Sending…" until the echo. A chat holds at most as many as Claude has sends in flight.
-const MAX_RECEIPTS_PER_SESSION = 64
+// Per local chat, the client message ids the provider confirmed it holds while their rows are
+// still sending. Memory only: a lost receipt keeps "Sending…" until the echo.
 const NONE: ReadonlySet<string> = new Set()
 const bySession = new Map<string, ReadonlySet<string>>()
 const listeners = new Map<string, Set<() => void>>()
@@ -19,7 +18,20 @@ export function noteStructuredAgentSessionProviderReceived(
   if (held.has(clientMessageId)) {
     return
   }
-  bySession.set(sessionId, new Set([...held, clientMessageId].slice(-MAX_RECEIPTS_PER_SESSION)))
+  bySession.set(sessionId, new Set([...held, clientMessageId]))
+  notify(sessionId)
+}
+
+/** Lets go of receipts whose rows stopped sending (echoed or failed). */
+export function pruneStructuredAgentSessionProviderReceipts(
+  sessionId: string,
+  stillSending: (clientMessageId: string) => boolean
+): void {
+  const held = bySession.get(sessionId)
+  if (!held || [...held].every(stillSending)) {
+    return
+  }
+  bySession.set(sessionId, new Set([...held].filter(stillSending)))
   notify(sessionId)
 }
 
@@ -45,8 +57,11 @@ function subscribe(sessionId: string, listener: () => void): () => void {
 export function useStructuredAgentSessionProviderReceipts(
   sessionId: string | undefined
 ): ReadonlySet<string> {
-  return useSyncExternalStore(
-    (listener) => (sessionId ? subscribe(sessionId, listener) : () => {}),
-    () => (sessionId ? (bySession.get(sessionId) ?? NONE) : NONE)
+  const subscribeSession = useCallback(
+    (listener: () => void) => (sessionId ? subscribe(sessionId, listener) : () => {}),
+    [sessionId]
+  )
+  return useSyncExternalStore(subscribeSession, () =>
+    sessionId ? (bySession.get(sessionId) ?? NONE) : NONE
   )
 }

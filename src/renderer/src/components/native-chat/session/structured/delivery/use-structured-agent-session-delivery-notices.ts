@@ -6,7 +6,10 @@ import type {
 import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionCommandItemIds } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { structuredAgentSessionDeliveryNotices } from './structured-agent-session-delivery-notices'
-import { useStructuredAgentSessionProviderReceipts } from './structured-agent-session-provider-receipts'
+import {
+  pruneStructuredAgentSessionProviderReceipts,
+  useStructuredAgentSessionProviderReceipts
+} from './structured-agent-session-provider-receipts'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
@@ -19,7 +22,7 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   submissions: readonly AgentJournalSubmission[]
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
-  /** The chat whose provider receipts relabel its pending rows. */
+  /** The local chat whose provider receipts relabel its pending rows. */
   sessionId?: string
   startFailures?: readonly AgentSessionFailureFact[]
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
@@ -35,7 +38,18 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   )
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
-  const received = useStructuredAgentSessionProviderReceipts(args.sessionId)
+  const { sessionId } = args
+  const received = useStructuredAgentSessionProviderReceipts(sessionId)
+  useEffect(() => {
+    if (sessionId && received.size > 0) {
+      pruneStructuredAgentSessionProviderReceipts(
+        sessionId,
+        (id) =>
+          pending.some((entry) => entry.clientMessageId === id) ||
+          submissions.some((s) => s.clientMessageId === id && s.dispatchState === 'pending')
+      )
+    }
+  }, [sessionId, received, pending, submissions])
   const notices = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({

@@ -84,7 +84,12 @@ export function createReadOwnerTransport(
       getCursor: () => getSnapshot().state.cursor,
       ...commandCredit.forRun(),
       onHistoryReadInvalidated: invalidateOlderPages,
-      onProviderReceived: (id) => noteStructuredAgentSessionProviderReceived(sessionId, id),
+      ...(target.kind === 'local'
+        ? {
+            onProviderReceived: (id: string) =>
+              noteStructuredAgentSessionProviderReceived(sessionId, id)
+          }
+        : {}),
       hydrate: getSnapshot().state.epoch === null ? hydrate : undefined,
       sessionId,
       target
@@ -93,7 +98,9 @@ export function createReadOwnerTransport(
     stopActiveRun = () => {
       captureActiveHistoryReadGuard = () => retiredHistoryRead
       transport.dispose()
-      forgetStructuredAgentSessionProviderReceipts(sessionId)
+      if (target.kind === 'local') {
+        forgetStructuredAgentSessionProviderReceipts(sessionId)
+      }
       stopActiveRun = null
       commandCredit.lost()
     }
