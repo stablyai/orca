@@ -1,9 +1,12 @@
-import { Home, Power, RotateCw, Smartphone } from 'lucide-react'
+import { Camera, Circle, Home, Power, RotateCw, Smartphone, Square } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { EmulatorDevicePicker } from './emulator-device-picker'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { EmulatorCaptureActivity } from '../session/use-emulator-pane-capture'
 import { useTranslate } from '@/i18n/use-translate'
 
 type EmulatorPaneToolbarProps = {
@@ -18,6 +21,25 @@ type EmulatorPaneToolbarProps = {
   onShutdown: () => void
   onHome: () => void
   onRotate: () => void
+  captureActivity: EmulatorCaptureActivity
+  recordingStartedAt: number | null
+  onScreenshot: () => void
+  onToggleRecording: () => void
+}
+
+function formatRecordingElapsed(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function RecordingElapsed({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  // The elapsed clock is the feature; it pauses while the window is hidden.
+  useEffect(
+    () => installWindowVisibilityInterval({ run: () => setNow(Date.now()), intervalMs: 1000 }),
+    []
+  )
+  return <span className="tabular-nums">{formatRecordingElapsed(now - startedAt)}</span>
 }
 
 export function EmulatorPaneToolbar({
@@ -31,7 +53,11 @@ export function EmulatorPaneToolbar({
   onAttach,
   onShutdown,
   onHome,
-  onRotate
+  onRotate,
+  captureActivity,
+  recordingStartedAt,
+  onScreenshot,
+  onToggleRecording
 }: EmulatorPaneToolbarProps) {
   const t = useTranslate()
   // Show preview/control connection state rather than CoreSimulator boot state.
@@ -40,6 +66,14 @@ export function EmulatorPaneToolbar({
     : loading
       ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
       : t('auto.components.emulator.pane.emulator.pane.toolbar.statusNotConnected', 'Not connected')
+  const isRecording = recordingStartedAt !== null
+  const screenshotLabel = t(
+    'auto.components.emulator.pane.emulator.pane.toolbar.screenshot',
+    'Screenshot'
+  )
+  const recordLabel = isRecording
+    ? t('auto.components.emulator.pane.emulator.pane.toolbar.stopRecording', 'Stop recording')
+    : t('auto.components.emulator.pane.emulator.pane.toolbar.record', 'Record screen')
   const subtleStatus = isLive || loading
   const statusClassName = subtleStatus
     ? 'text-muted-foreground'
@@ -88,6 +122,48 @@ export function EmulatorPaneToolbar({
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
           {t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon-toolbar"
+            onClick={onScreenshot}
+            disabled={!isLive || loading || captureActivity !== null}
+            aria-label={screenshotLabel}
+          >
+            <Camera className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {screenshotLabel}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant={isRecording ? 'destructive' : 'secondary'}
+            size={isRecording ? 'toolbar' : 'icon-toolbar'}
+            onClick={onToggleRecording}
+            disabled={
+              !isLive || loading || (captureActivity !== null && captureActivity !== 'screenshot')
+            }
+            aria-label={recordLabel}
+            aria-pressed={isRecording}
+          >
+            {isRecording ? (
+              <Square className="size-3 fill-current" />
+            ) : (
+              <Circle className="size-3 fill-destructive text-destructive" />
+            )}
+            {isRecording ? <RecordingElapsed startedAt={recordingStartedAt} /> : null}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {recordLabel}
         </TooltipContent>
       </Tooltip>
       <Tooltip>

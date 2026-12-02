@@ -224,6 +224,15 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     await androidRotate(this.runner, this.requireSdk(), serial, orientation)
   }
 
+  /** adb access for screen capture, which runs its own commands on the device. */
+  captureTools(): {
+    runner: AndroidCommandRunner
+    sdk: AndroidSdkPaths
+    sleep: (ms: number) => Promise<void>
+  } {
+    return { runner: this.runner, sdk: this.requireSdk(), sleep: this.sleep }
+  }
+
   async exec(deviceId: string, command: string): Promise<unknown> {
     return androidExec(
       this.runner,

@@ -66,6 +66,20 @@ export const RotateParams = lazyZodSchema(() =>
   })
 )
 
+export const CaptureTargetParams = lazyZodSchema(() => z.object({ worktree: z.string() }))
+
+export const ReadCaptureParams = lazyZodSchema(() =>
+  z.object({
+    captureId: z.string().uuid(),
+    offset: z.number().int().min(0),
+    length: z
+      .number()
+      .int()
+      .min(1)
+      .max(512 * 1024)
+  })
+)
+
 export const ExecParams = lazyZodSchema(() =>
   z.object({
     command: z.string(),

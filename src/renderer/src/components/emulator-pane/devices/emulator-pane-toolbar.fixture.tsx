@@ -12,7 +12,7 @@ const devices: SimulatorDeviceRow[] = [
   }
 ]
 
-function toolbarFixture(width: number, isLive: boolean) {
+function toolbarFixture(width: number, isLive: boolean, recordingStartedAt: number | null = null) {
   return defineFixture({
     store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
     width,
@@ -31,6 +31,10 @@ function toolbarFixture(width: number, isLive: boolean) {
           onShutdown={() => {}}
           onHome={() => {}}
           onRotate={() => {}}
+          captureActivity={null}
+          recordingStartedAt={recordingStartedAt}
+          onScreenshot={() => {}}
+          onToggleRecording={() => {}}
         />
       </div>
     )
@@ -41,3 +45,5 @@ export const tinyDisconnected = toolbarFixture(300, false)
 export const narrowDisconnected = toolbarFixture(420, false)
 export const narrowConnected = toolbarFixture(420, true)
 export const wideConnected = toolbarFixture(720, true)
+export const narrowRecording = toolbarFixture(420, true, Date.now() - 83_000)
+export const wideRecording = toolbarFixture(720, true, Date.now() - 83_000)

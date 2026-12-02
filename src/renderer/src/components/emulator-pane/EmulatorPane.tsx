@@ -6,6 +6,7 @@ import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulator
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
+import { useEmulatorPaneCapture } from './session/use-emulator-pane-capture'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useEffect, useMemo } from 'react'
@@ -53,6 +54,12 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
+  const { activity, recordingStartedAt, onScreenshot, onToggleRecording } = useEmulatorPaneCapture({
+    worktreeId,
+    deviceName: displayName,
+    isLive,
+    streamKey
+  })
   const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
@@ -86,6 +93,10 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
         onHome={() => void sendButton('home')}
         onRotate={() => void sendRotate()}
+        captureActivity={activity}
+        recordingStartedAt={recordingStartedAt}
+        onScreenshot={onScreenshot}
+        onToggleRecording={onToggleRecording}
       />
 
       {selectionRequired && (
