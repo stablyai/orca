@@ -11,20 +11,22 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots-agent-choices'
 import { botShareListedBots } from './bot-share-access'
 import { botShareChatIsTheirs, botShareReachesSession, botShareScopeOf } from './bot-share-chats'
-import type { BotTools } from '../../../shared/bot-tools'
+import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotActivityRead } from '../../../shared/bots/bot-activity-schema'
 import { readBotShareActivity } from './bot-share-activity'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
-import type { ComposioStatus } from '../../../shared/composio/composio-apps'
+import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
 import {
+  botShareComposioConnections,
   botShareComposioStatus,
   botShareSlackState,
   botShareGitHubState,
   botShareGoogleStatus,
   botShareLinearState,
+  botShareToolProblems,
   botShareTools
 } from './bot-share-connector-views'
 
@@ -57,6 +59,10 @@ export type BotShareScopedView = EveryScopedMethod<{
   'bots.composio.status': (status: ComposioStatus) => ComposioStatus
   /** By bot: the shared bot's tools by name, never their URL or command line. */
   'bots.tools.list': (tools: BotTools) => BotTools
+  'bots.tools.problems': (
+    problems: Readonly<Record<string, BotToolProblem>>
+  ) => Record<string, BotToolProblem>
+  'bots.composio.connections': (connections: ComposioConnections) => ComposioConnections
 }>
 
 /** The owner as this host's Orca sign-in names them to a teammate: by name only, never an email;
@@ -98,7 +104,9 @@ export function botShareScopedView(
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
     'bots.composio.status': botShareComposioStatus,
-    'bots.tools.list': botShareTools
+    'bots.tools.list': botShareTools,
+    'bots.tools.problems': botShareToolProblems,
+    'bots.composio.connections': botShareComposioConnections
   }
 }
 

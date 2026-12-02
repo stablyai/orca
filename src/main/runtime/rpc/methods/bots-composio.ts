@@ -29,7 +29,7 @@ import {
 } from '../../../composio/composio-key-store'
 import { ComposioSetup } from '../../../composio/composio-setup'
 import { ComposioEvents } from '../../../composio/composio-events'
-import { createComposioIngress } from './bots-composio-ingress'
+import { createComposioIngress, webhooksOf } from './bots-composio-ingress'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { InvalidArgumentError, notShared, defineMethod, type RpcContext } from '../core'
 import { ownerOnly } from './bots-caller-gates'
@@ -39,14 +39,6 @@ const instances = new WeakMap<
   OrcaRuntimeService,
   { bots: ComposioBots; setup: ComposioSetup; events: ComposioEvents }
 >()
-
-export function webhooksOf(runtime: OrcaRuntimeService) {
-  const service = runtime.getWebhooks()
-  if (!service) {
-    throw new InvalidArgumentError('Webhooks aren’t available on this computer.')
-  }
-  return service
-}
 
 /** This runtime's Composio pieces, made on first use. */
 export function instanceOf(runtime: OrcaRuntimeService) {
@@ -230,9 +222,13 @@ export const BOT_COMPOSIO_METHODS = [
   }),
   defineMethod({
     name: 'bots.composio.connections',
-    ...notShared('workspace'),
+    permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: ComposioBot,
-    handler: ({ botId }, context) => composio(context, botId).connections(botId)
+    handler: async ({ botId }, context) => {
+      const connections = await composio(context, botId).connections(botId)
+      return botShareScopedView(context)?.['bots.composio.connections'](connections) ?? connections
+    }
   }),
   defineMethod({
     name: 'bots.composio.connect',

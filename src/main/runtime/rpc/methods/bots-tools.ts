@@ -172,7 +172,8 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.problems',
-    ...notShared('workspace'),
+    permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: BotToolProblems,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
@@ -185,7 +186,9 @@ export const BOT_TOOLS_METHODS = [
           return botToolProblems(await botToolsHome(context.runtime, bot), { remote, signal })
         }
       )
-      return { problems }
+      return {
+        problems: botShareScopedView(context)?.['bots.tools.problems'](problems) ?? problems
+      }
     }
   }),
   defineMethod({

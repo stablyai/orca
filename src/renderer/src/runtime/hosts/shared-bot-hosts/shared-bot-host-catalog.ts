@@ -148,6 +148,12 @@ export function sharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | nu
     : null
 }
 
+/** The host running a shared agent, by its id; null for an agent not shared with this account. */
+export function sharedBotHostIdOf(botId: string): ExecutionHostId | null {
+  const shared = views.find((view) => view.botId === botId)
+  return shared ? toRuntimeExecutionHostId(shared.environmentId) : null
+}
+
 /** The one gate on every sharing entry: true only once this account's Orca Cloud answered its shares
  *  route, so an older cloud (or none, or a paired web window) never offers sharing that would fail. */
 export function readTeamSharingOffered(): boolean {

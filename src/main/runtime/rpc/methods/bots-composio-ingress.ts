@@ -8,8 +8,17 @@ import type { Bot } from '../../../../shared/bot-types'
 import { hookIdOfRule } from '../../../../shared/connector-webhook-contract'
 import type { ComposioIngress } from '../../../composio/composio-events-ingress'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { InvalidArgumentError } from '../core'
 
 export const COMPOSIO_INGRESS_NAME = 'Composio events'
+
+export function webhooksOf(runtime: OrcaRuntimeService) {
+  const service = runtime.getWebhooks()
+  if (!service) {
+    throw new InvalidArgumentError('Webhooks aren’t available on this computer.')
+  }
+  return service
+}
 
 export async function createComposioIngress(
   runtime: OrcaRuntimeService,

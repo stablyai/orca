@@ -10,10 +10,13 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
-  homeOfPersonWorkspace,
-  isPersonWorkspaceKey
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  isPersonWorkspaceKey,
+  parsePersonWorkspaceKey
 } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import {
   teammateViewHostId,
@@ -24,6 +27,7 @@ import {
   floatingWorkspaceToWorktree,
   isFloatingWorkspaceId
 } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { sharedBotHostIdOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import {
@@ -104,13 +108,18 @@ export function findKnownWorktreeById(
     return floatingWorkspaceWorktreeCache.worktree
   }
   if (isPersonWorkspaceKey(worktreeId)) {
-    // A view's row is its Home's, on the view's host.
-    const homeKey = homeOfPersonWorkspace(worktreeId)
+    // A view's row is its Home's, on the view's host; the Home runs on the shared agent's host on a
+    // teammate's window, on this computer on the owner's.
+    const person = parsePersonWorkspaceKey(worktreeId)
     const hostId = teammateViewHostId(worktreeId)
-    if (!homeKey || (executionHostId && executionHostId !== hostId)) {
+    if (!person || (executionHostId && executionHostId !== hostId)) {
       return undefined
     }
-    const homeWorktree = findKnownWorktreeById(state, homeKey, LOCAL_EXECUTION_HOST_ID)
+    const homeWorktree = findKnownWorktreeById(
+      state,
+      folderWorkspaceKey(person.folderWorkspaceId),
+      sharedBotHostIdOf(person.botId) ?? LOCAL_EXECUTION_HOST_ID
+    )
     if (!homeWorktree) {
       return undefined
     }

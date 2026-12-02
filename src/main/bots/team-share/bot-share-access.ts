@@ -1,6 +1,6 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
 import { botHome } from '../../../shared/bots/bot-home-of'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -86,10 +86,7 @@ export function botShareListedBots(
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
-      members: [],
-      slack: null,
-      linear: null,
-      github: null,
+      ...botShareConnectorFields(bot),
       // Their own Home; on their view of the owner's workspace, his.
       chatSessionId: botHome(bot, scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }),
       shareViewer: {
@@ -99,6 +96,50 @@ export function botShareListedBots(
         teammates: joinedTeammates(bot)
       }
     }))
+}
+
+/** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;
+ *  field by field, without the account each link was made under. */
+function botShareConnectorFields(
+  bot: Bot
+): Pick<
+  Bot,
+  | 'members'
+  | 'slack'
+  | 'slackApps'
+  | 'linear'
+  | 'linearWorkspaces'
+  | 'github'
+  | 'google'
+  | 'googleAccounts'
+> {
+  const slackLink = (link: BotSlackLink) => ({ appId: link.appId, teamId: link.teamId })
+  const linearLink = (link: BotLinearLink) => ({
+    workspaceId: link.workspaceId,
+    workspaceName: link.workspaceName,
+    ...(link.urlKey !== undefined ? { urlKey: link.urlKey } : {})
+  })
+  return {
+    members: bot.members.map((member) => ({
+      id: member.id,
+      name: member.name,
+      ...(member.source !== undefined ? { source: member.source } : {}),
+      ...(member.workspaceId !== undefined ? { workspaceId: member.workspaceId } : {}),
+      ...(member.avatarUrl !== undefined ? { avatarUrl: member.avatarUrl } : {}),
+      ...(member.kind !== undefined ? { kind: member.kind } : {})
+    })),
+    slack: bot.slack ? slackLink(bot.slack) : null,
+    ...(bot.slackApps ? { slackApps: bot.slackApps.map(slackLink) } : {}),
+    linear: bot.linear ? linearLink(bot.linear) : null,
+    ...(bot.linearWorkspaces ? { linearWorkspaces: bot.linearWorkspaces.map(linearLink) } : {}),
+    github: bot.github
+      ? bot.github.removedInstallationIds
+        ? { removedInstallationIds: [...bot.github.removedInstallationIds] }
+        : {}
+      : null,
+    ...(bot.google !== undefined ? { google: bot.google } : {}),
+    ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
+  }
 }
 
 type BotShareViewerTeammate = NonNullable<Bot['shareViewer']>['teammates'][number]
