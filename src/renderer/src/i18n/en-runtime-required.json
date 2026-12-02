@@ -2672,6 +2672,7 @@
         "gmail": "Gmail",
         "happened": "Happened",
         "instructions": "Instructions",
+        "item": "Item",
         "linear": "Linear",
         "memberAccess": "{{name}} was on Who can ask when this ran.",
         "noDeadline": "No deadline",
@@ -2742,6 +2743,11 @@
           },
           "gmail": {
             "new_email": "New email"
+          },
+          "item": {
+            "commented": "Comment",
+            "needs_you": "Needs you",
+            "status_changed": "Status changed"
           },
           "linear": {
             "assigned": "Assigned",

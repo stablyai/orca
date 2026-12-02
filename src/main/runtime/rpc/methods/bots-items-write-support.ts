@@ -20,6 +20,7 @@ import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
+import { startBotItemAutomations } from '../../../bots/bot-item-automation-runs'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
@@ -96,6 +97,7 @@ export async function writeResult(
     )
     const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
     notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
+    startBotItemAutomations(runtime, item!, write, [writer.sessionId, writer.actor.chatId])
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
