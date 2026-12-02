@@ -21,11 +21,14 @@ export function useEditorTabTarget(file: OpenFile & { tabId?: string }, t: Trans
       ? editorTabWorkspace(state.unifiedTabsByWorktree, file.tabId) !== file.worktreeId
       : false
   )
-  const worktree = useWorktreeById(file.worktreeId, getOpenFileExecutionHostId(file))
+  const fileHostId = getOpenFileExecutionHostId(file)
+  const worktree = useWorktreeById(file.worktreeId, fileHostId)
   const repo = useAppStore((state) =>
     worktree ? resolveReviewRepository(state.repos, worktree) : null
   )
-  const isOpenedForEdit = usePerforceEditedTab(file, worktree?.path ?? null, repo, worktree?.hostId)
+  // Why the file's host as fallback: a local row has no hostId, which would let a remote twin route it.
+  const hostId = worktree?.hostId ?? fileHostId
+  const isOpenedForEdit = usePerforceEditedTab(file, worktree?.path ?? null, repo, hostId)
   const repoSuffix = placedElsewhere && repo ? ` · ${repo.displayName}` : ''
   const tabLabel = `${isOpenedForEdit ? 'E ' : ''}${getEditorDisplayLabel(file, undefined, t)}${repoSuffix}`
   return { worktree, repo, tabLabel }
