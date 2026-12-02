@@ -25,7 +25,7 @@ import {
   keepChatsHostCannotRead,
   useSessionSnapshotGate
 } from './session-tab-snapshot-gate'
-import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-health'
+import type { MobileSessionTabsStreamHealthOptions } from './mobile-session-tabs-stream-health-types'
 import { getActiveTabIdForHandle } from './terminal-tab-selection'
 import { rememberClosingTerminalHandles } from './closing-terminal-tab-handles'
 import { resolveActiveSessionTab } from './active-session-tab'
@@ -40,9 +40,8 @@ import {
   trackPhoneOwnedDraftTabs,
   type DraftTabOwnership
 } from '../native-chat/composer/drafts/mobile-native-chat-draft-tab-ownership'
-import { hostBotsKey } from '../../bots/host-bots-read'
-import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
-import { mobileAgentSenderStore } from '../native-chat/transcript/agent-messages/mobile-agent-sender-store'
+import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
+import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
 
 export function useMobileSessionTabApplication(scope: MobileSessionTerminalListModel) {
   const {
@@ -79,16 +78,19 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     setCreating,
     setSplitTerminalHandles
   } = scope
-  const senderHostKey = hostBotsKey(hostId, useWorkspaceExecutionHost())
+  const { applySenderResult, ...senderSync } = useMobileSessionSenderSync(hostId, worktreeId)
+  const { record, ...browserAuthority } = useAuthoritativeBrowserSnapshot(hostId, worktreeId)
   const draftOwnershipRef = useRef<DraftTabOwnership | null>(null)
   const acceptSessionSnapshot = useSessionSnapshotGate()
-  const applySessionTabs = useCallback(
-    (result: SessionTabsResult): SessionTabsApplyOutcome<MobileSessionTab> => {
-      // Sender scopes order by their own (epoch, revision); apply on receipt before tab gates can drop the frame.
-      mobileAgentSenderStore.applySessionTabsResult(senderHostKey, result)
+  const applySessionTabs = useCallback<
+    MobileSessionTabsStreamHealthOptions<SessionTabsResult, MobileSessionTab>['apply']
+  >(
+    (result, source, listFence) => {
       if (!acceptSessionSnapshot(result, appliedSnapshotMarkerRef.current)) {
+        applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
         return { accepted: false }
       }
+      applySenderResult(result, source, listFence)
       const hostTabs = keepChatsHostCannotRead(result, sessionTabsRef.current)
       const applicationRevision = ++appliedSessionTabsRevisionRef.current
       const now = Date.now()
@@ -163,6 +165,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       }
       // Avoid identical snapshot state updates that would tear down and replay subscriptions.
       setSessionTabs((prev) => (mobileSessionTabsEqual(prev, nextTabs) ? prev : nextTabs))
+      record(result, applicationRevision)
       const terminalTabs = getTerminalRecordsFromSessionTabs(nextTabs)
       const mergedTerminalsForActive = mergeTerminalRecordsByCurrentOrder(
         terminalTabs,
@@ -177,11 +180,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         terminalTabs.length
       )
       setTerminalsLoaded(true)
-      const outcome = {
-        accepted: true as const,
-        effectiveTabs: nextTabs,
-        applicationRevision
-      }
+      const outcome = { accepted: true as const, effectiveTabs: nextTabs, applicationRevision }
 
       const followsHost = result.navigationIntent === 'follow'
       const pending = pendingSelectionRef.current
@@ -190,9 +189,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         pending.onTerminalLanded?.(landedTab.id)
       }
       if (followsHost) {
-        pendingSelectionRef.current = withoutPendingHandle(
-          pending?.kind === 'launched' ? null : pending
-        )
+        pendingSelectionRef.current =
+          pending?.kind === 'launched' ? null : withoutPendingHandle(pending)
         pendingBrowserFocusPageIdRef.current = null
       } else {
         pendingSelectionRef.current = selection
@@ -295,14 +293,15 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     },
     [
       hostId,
-      senderHostKey,
+      applySenderResult,
+      record,
       worktreeId,
       subscribeToTerminal,
       unsubscribeTerminal,
       setSplitTerminalHandles
     ]
   )
-  return { applySessionTabs }
+  return { applySessionTabs, ...browserAuthority, ...senderSync }
 }
 
 export type MobileSessionTabApplicationModel = MobileSessionTerminalListModel &

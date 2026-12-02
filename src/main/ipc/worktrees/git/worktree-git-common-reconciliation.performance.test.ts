@@ -433,3 +433,19 @@ it('forces the reveal sweep when reconciliation started while the window was hid
   expect(events.some((event) => event.path.startsWith(join(WORKTREES, 'w11')))).toBe(true)
   await stop()
 })
+
+// #54723: an activity poke stat'd every entry's in-place leaves on a 1,900-worktree repo.
+it('bounds activity pokes to a rotating slice on large fleets while still detecting adds immediately', async () => {
+  const { unsubscribe: stop } = await startReconciliation()
+  await vi.advanceTimersByTimeAsync(30_000)
+  fs.stats = 0
+  const added = addWorktreeEntry('giant-poke-add')
+  notifyWorktreeActivity('repo::/w')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(events).toContainEqual({ type: 'create', path: added })
+  // 1 worktreesDir stat + 7 stats for the newly added entry + bounded rotating-slice stats (256 * 3 = 768).
+  expect(fs.stats).toBeLessThanOrEqual(800)
+  // Prove we cut stats dramatically below a full 1,900-entry in-place sweep (5,700+ stats).
+  expect(fs.stats).toBeLessThan(FLEET)
+  await stop()
+})
