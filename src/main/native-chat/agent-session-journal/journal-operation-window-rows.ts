@@ -101,7 +101,9 @@ export function readOperationWindowItems(
   })
   // Reuse the ordered IDs for subsequent lookups so the sort never has to hold payloads.
   const rows = submissionItemIds ? EVIDENCE_BY_ROWID : candidateRows
-  const params = submissionItemIds ? [JSON.stringify(sizedRows.map((row) => row.evidence_id))] : range
+  const params = submissionItemIds
+    ? [JSON.stringify(sizedRows.map((row) => row.evidence_id))]
+    : range
   let total = sizes.reduce((sum, row) => sum + row.bytes, 0)
   const large = sizes.filter((row) => row.cuttable && row.bytes > CUT_ROW_BYTES)
   if (total > WINDOW_BYTES && large.length > 0) {
@@ -171,7 +173,9 @@ export function readOperationWindowItems(
       ${rows} ${submissionItemIds ? '' : WINDOW_ORDER}`)
     .all(...(cut.length ? [JSON.stringify(cut)] : []), ...params)
   if (!submissionItemIds) {
-    return items.map((row) => scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json))
+    return items.map((row) =>
+      scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
+    )
   }
   const decoded: AgentJournalRenderItem[] = []
   for (const row of items) {
