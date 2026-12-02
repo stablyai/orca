@@ -32,9 +32,11 @@ export function registerOrcaProfileAccountDeletionHandlers(
       if (!submittedEmail) {
         return { status: 'failed', error: 'email_mismatch', errorCode: 'email_mismatch' }
       }
-      // Show and submit only the signed-in account's own address; never let renderer text spoof the consent prompt.
-      const signedInEmail = orcaAccount.getAuthStatus().cloud?.email?.trim()
-      if (!signedInEmail) {
+      // Bind confirmation and start to the signed-in account's own address and userId; never let renderer text spoof the prompt.
+      const cloud = orcaAccount.getAuthStatus().cloud
+      const signedInEmail = cloud?.email?.trim()
+      const expectedUserId = cloud?.userId?.trim()
+      if (!signedInEmail || !expectedUserId) {
         return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
       }
       if (submittedEmail.toLowerCase() !== signedInEmail.toLowerCase()) {
@@ -45,7 +47,7 @@ export function registerOrcaProfileAccountDeletionHandlers(
       if (!confirmed) {
         return { status: 'cancelled' }
       }
-      return orcaAccount.accountDeletionStart(signedInEmail)
+      return orcaAccount.accountDeletionStart(signedInEmail, expectedUserId)
     }
   )
 }

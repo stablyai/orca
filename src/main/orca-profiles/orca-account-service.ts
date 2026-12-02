@@ -168,8 +168,11 @@ export class OrcaAccountService {
     return previewCurrentOrcaAccountDeletion(this.userDataPath())
   }
 
-  accountDeletionStart(email: string): Promise<AccountDeletionStartResult> {
-    return startCurrentOrcaAccountDeletion(this.userDataPath(), email)
+  accountDeletionStart(
+    email: string,
+    expectedUserId?: string
+  ): Promise<AccountDeletionStartResult> {
+    return startCurrentOrcaAccountDeletion(this.userDataPath(), email, expectedUserId)
   }
 
   async refreshAuth(options?: {

@@ -123,10 +123,10 @@ describe('account-deletion-service', () => {
     })
   })
 
-  it('attaches stored refreshToken and maps blocked, already_frozen, rate_limited, deleting, started_with_problem, invalid_grant, and lost responses', async () => {
+  it('attaches stored refreshToken and maps blocked, already_frozen, rate_limited, deleting, started_with_problem, invalid_grant, account switch, and lost responses', async () => {
     const deletingFetch = vi.fn<typeof fetch>(async () => jsonReply(202, { status: 'deleting' }))
     await expect(
-      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', deletingFetch)
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', deletingFetch)
     ).resolves.toEqual({ status: 'deleting' })
     expect(JSON.parse(String(deletingFetch.mock.calls[0][1]?.body))).toEqual({
       email: 'jane@example.com',
@@ -137,19 +137,19 @@ describe('account-deletion-service', () => {
       jsonReply(202, { status: 'started_with_problem' })
     )
     await expect(
-      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', problemFetch)
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', problemFetch)
     ).resolves.toEqual({ status: 'started_with_problem' })
 
     const blockedFetch = vi.fn<typeof fetch>(async () =>
       jsonReply(409, { error: 'blocked', blockerReason: 'team_membership' })
     )
     await expect(
-      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', blockedFetch)
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', blockedFetch)
     ).resolves.toEqual({ status: 'blocked', blockerReason: 'team_membership' })
 
     const frozenFetch = vi.fn<typeof fetch>(async () => jsonReply(409, { error: 'already_frozen' }))
     await expect(
-      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', frozenFetch)
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', frozenFetch)
     ).resolves.toEqual({
       status: 'failed',
       error: 'already_frozen',
@@ -160,7 +160,7 @@ describe('account-deletion-service', () => {
       jsonReply(401, { error: 'invalid_grant' })
     )
     await expect(
-      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', invalidGrantFetch)
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', invalidGrantFetch)
     ).resolves.toEqual({
       status: 'failed',
       error: 'invalid_grant',
@@ -169,11 +169,21 @@ describe('account-deletion-service', () => {
     // invalid_grant must not trigger a second POST via refresh retry.
     expect(invalidGrantFetch).toHaveBeenCalledTimes(1)
 
+    const switchedFetch = vi.fn<typeof fetch>(async () => jsonReply(202, { status: 'deleting' }))
+    await expect(
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_other', switchedFetch)
+    ).resolves.toEqual({
+      status: 'failed',
+      error: 'reconnect_required',
+      errorCode: 'reconnect_required'
+    })
+    expect(switchedFetch).not.toHaveBeenCalled()
+
     const droppedFetch = vi.fn<typeof fetch>(async () => {
       throw new Error('network_timeout')
     })
     await expect(
-      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', droppedFetch)
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', droppedFetch)
     ).resolves.toEqual({
       status: 'failed',
       error: 'network_timeout',
