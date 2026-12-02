@@ -90,6 +90,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       : null
   }
 
+  /** Closing a tab must never initialize mail recovery or wake an agent. */
+  getLoadedOrchestrationDb(): OrchestrationDb | null {
+    return this.orchestrationDbClosedForQuit ? null : this._orchestrationDb
+  }
+
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
   private readonly restoredMailRedrive = createRuntimeRestoredMailRedrive({
     hasDb: () => this._orchestrationDb !== null,

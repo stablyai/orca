@@ -25,6 +25,7 @@ export function mintTokenDevice(
     scope,
     pairedAt,
     lastSeenAt: 0,
+    recordsExposure: true,
     // Every new offer can be exchanged for a client-held credential; legacy clients ignore this.
     ticket: true,
     pairingReach,

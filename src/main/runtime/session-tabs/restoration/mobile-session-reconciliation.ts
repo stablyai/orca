@@ -1,4 +1,4 @@
-import { reconcileChatTabIdentities } from '../chat/agent-session-tab-identity'
+import { reconcileChatTabsRevokingCloses } from '../chat/chat-close-guard-facts'
 import { botHomeSessionId, placeBotHomeInSnapshot } from '../chat/bot-home-snapshot'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { preserveTerminalRetirementProofs } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
@@ -37,7 +37,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsSnapshot {
     const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
-    snapshot = reconcileChatTabIdentities(snapshot, existing)
+    snapshot = reconcileChatTabsRevokingCloses(snapshot, existing)
     // Only a windowless host places Home; an attached window's own placer already did, and main-owned layouts are not yet covered.
     const homeSessionId =
       ORCA_LAYOUT_OWNER_IS_MAIN || this.hasAuthoritativeWindow()

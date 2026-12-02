@@ -5,6 +5,7 @@ import type {
   AgentPaneActivityChange,
   AgentPaneActivityReply
 } from '../../../shared/agent-status/presentation/agent-list-status'
+import { requestChatDraftProbeFromRenderer } from './chat-draft-probe-relay'
 import { requestRendererReply } from './renderer-reply-request'
 
 // Under the client's call timeout, so the client hears a refusal rather than losing the reply.
@@ -27,3 +28,10 @@ export async function requestAgentPaneActivityFromRenderer(
   }
   return reply.publication
 }
+
+export const rendererActivityRequests = (mainWindow: BrowserWindow) => ({
+  applyAgentPaneActivity: (change: AgentPaneActivityChange) =>
+    requestAgentPaneActivityFromRenderer(mainWindow, change),
+  probeChatDraft: (sessionId: string, tabIds: readonly string[]) =>
+    requestChatDraftProbeFromRenderer(mainWindow, sessionId, tabIds)
+})

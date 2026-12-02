@@ -149,6 +149,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  agent launch              Start an agent in a worktree, as a chat or terminal per your settings',
   '  agent installed           List agent CLIs installed on this host, with their --agent IDs',
   '  agent list                List open agents, chats and terminals, with their Orca session IDs',
+  '  agent close               Close old finished bot and worker chat tabs on this host',
   '  agent show                Show where an agent is open, by its Orca session ID',
   '  agent read                Read what an agent said, by its Orca session ID',
   '  agent send                Send a message to a chat agent, by its Orca session ID',

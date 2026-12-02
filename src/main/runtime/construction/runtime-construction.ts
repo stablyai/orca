@@ -238,8 +238,8 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     if (persistedClientTabSelections) {
       this.clientSessionTabSelections.hydrate(persistedClientTabSelections)
     }
-    this.clientSessionTabSelections.setPersistListener((state) => {
-      this.store?.setMobileClientTabSelections?.(state)
+    this.clientSessionTabSelections.setPersistListener((state, options) => {
+      this.store?.setMobileClientTabSelections?.(state, options)
     })
     this.orchestrationEnvironmentTransport = deps?.orchestrationEnvironmentTransport ?? null
     this.workspaceSleepPlatform = deps?.workspaceSleepPlatform ?? null

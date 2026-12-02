@@ -2,7 +2,11 @@ import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   type RuntimeMobileSessionTabsResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
+import { revokeChatCloseFences } from '../../agent-session/agent-session-publication-fence'
+import type {
+  PersistedMobileClientTabSelection,
+  PersistedMobileClientTabSelections
+} from '../../../../shared/orca-profiles/persisted-state-types'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   forgetClosedClientSessionTabsByWorktree,
@@ -15,13 +19,18 @@ import {
   emptyClientSessionTabSelection,
   projectClientSessionTabSelection,
   activateClientSessionTabSelection,
-  topLevelTabId,
-  type ClientSessionTabSelection
+  topLevelTabId
 } from './client-session-tab-selection-projection'
+
+type PersistListener = (
+  state: PersistedMobileClientTabSelections,
+  opts: { durable: boolean }
+) => void
 
 export class ClientSessionTabSelectionStore {
   private statesByClient = new Map<string, Map<string, StoredClientSessionTabSelection>>()
-  private persistListener: ((state: PersistedMobileClientTabSelections) => void) | null = null
+  private persistListener: PersistListener | null = null
+  private writes = 0
 
   // Persist across host restart so phones do not snap back to the first tab.
   hydrate(persisted: PersistedMobileClientTabSelections): void {
@@ -30,28 +39,30 @@ export class ClientSessionTabSelectionStore {
     )) {
       const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
       for (const [worktreeId, selection] of Object.entries(selectionsByWorktree)) {
+        const { exposedOnly, ...picked } = selection
         statesByWorktree.set(worktreeId, {
-          selection,
+          selection: exposedOnly ? emptyClientSessionTabSelection() : picked,
           revision: 0,
-          shouldPersist: true,
+          shouldPersist: !exposedOnly,
           closedTabIds: new Set()
         })
       }
     }
   }
 
-  setPersistListener(listener: (state: PersistedMobileClientTabSelections) => void): void {
+  setPersistListener(listener: PersistListener): void {
     this.persistListener = listener
   }
 
   serialize(): PersistedMobileClientTabSelections {
     const persisted: PersistedMobileClientTabSelections = {}
     for (const [clientNavigationId, statesByWorktree] of this.statesByClient) {
-      const entries: Record<string, ClientSessionTabSelection> = {}
+      const entries: Record<string, PersistedMobileClientTabSelection> = {}
       for (const [worktreeId, state] of statesByWorktree) {
-        if (state.shouldPersist) {
-          entries[worktreeId] = state.selection
-        }
+        // An exposure is kept too: the phone may hold a draft for this workspace across a host restart.
+        entries[worktreeId] = state.shouldPersist
+          ? state.selection
+          : { ...emptyClientSessionTabSelection(), exposedOnly: true }
       }
       if (Object.keys(entries).length > 0) {
         persisted[clientNavigationId] = entries
@@ -60,8 +71,14 @@ export class ClientSessionTabSelectionStore {
     return persisted
   }
 
-  private persistNow(): void {
-    this.persistListener?.(this.serialize())
+  /** `undo` unrecords an exposure whose durable write failed, so a retry writes it again instead of trusting memory. */
+  private persistNow(durable = false, undo?: () => void): void {
+    try {
+      this.persistListener?.(this.serialize(), { durable })
+    } catch (error) {
+      undo?.()
+      throw error
+    }
   }
 
   private getStatesByWorktree(
@@ -91,6 +108,11 @@ export class ClientSessionTabSelectionStore {
       closedTabIds: new Set<string>()
     }
     const closed = projectWithoutClosedClientSessionTabs(snapshot, state.closedTabIds)
+    const exposes = !existingState && closed.snapshot.tabs.length > 0
+    if (exposes) {
+      // A first projection exposes the workspace to this device's composer, so it guards like a pick.
+      this.recordWrite()
+    }
     if (closed.snapshot.tabs.length === 0) {
       if (existingState) {
         statesByWorktree.set(snapshot.worktree, {
@@ -127,6 +149,10 @@ export class ClientSessionTabSelectionStore {
         ? { tabGroups: closed.snapshot.tabGroups, tabGroupLayout: closed.snapshot.tabGroupLayout }
         : state.topologyBeforeClose
     })
+    if (exposes) {
+      // Written now, not after the debounce: after a crash the guard must still know it was shown.
+      this.persistNow(true, () => statesByWorktree.delete(snapshot.worktree))
+    }
     return {
       ...projected.snapshot,
       publicationEpoch: `${snapshot.publicationEpoch}${CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX}`,
@@ -146,19 +172,53 @@ export class ClientSessionTabSelectionStore {
     return tab ? topLevelTabId(tab) : null
   }
 
+  /** A pending chat close loses at its write once a pick lands, not only at its earlier check. */
+  private recordWrite(): void {
+    revokeChatCloseFences()
+    this.writes++
+  }
+
+  /** Moves on every selection write, so a select-then-deselect during a pending close is still seen. */
+  revision(): number {
+    return this.writes
+  }
+
+  /** A client ever shown this workspace, even only its first projection, may hold a draft only its device sees. */
+  hasClientSelection(worktreeId: string): boolean {
+    return this.statesForWorktree(worktreeId).length > 0
+  }
+
+  hasSelectedTab(worktreeId: string, ids: ReadonlySet<string>): boolean {
+    return this.statesForWorktree(worktreeId).some(
+      ({ shouldPersist, selection }) =>
+        shouldPersist &&
+        (ids.has(selection.activeTabId ?? '') ||
+          Object.values(selection.activeTabIdByGroupId).some((id) => ids.has(id)))
+    )
+  }
+
+  // Every spelling of the worktree: a guard that misses an alias would fail open.
+  private statesForWorktree(worktreeId: string) {
+    return [...this.statesByClient.values()].flatMap((worktrees) =>
+      [...worktrees].flatMap(([key, state]) => (worktreeIdsEqual(key, worktreeId) ? [state] : []))
+    )
+  }
+
   activate(
     snapshot: RuntimeMobileSessionTabsResult,
     clientNavigationId: string,
     activeTabId: string
   ): RuntimeMobileSessionTabsResult {
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
-    const state = statesByWorktree.get(snapshot.worktree) ?? {
+    const existing = statesByWorktree.get(snapshot.worktree)
+    const state = existing ?? {
       selection: emptyClientSessionTabSelection(),
       revision: 0,
       shouldPersist: false,
       closedTabIds: new Set<string>()
     }
     const nextSelection = activateClientSessionTabSelection(snapshot, state.selection, activeTabId)
+    this.recordWrite()
     statesByWorktree.set(snapshot.worktree, {
       ...state,
       selection: nextSelection,
@@ -166,7 +226,8 @@ export class ClientSessionTabSelectionStore {
       shouldPersist: true,
       closedTabIds: this.reopenedTabIds(snapshot, state.closedTabIds, activeTabId)
     })
-    this.persistNow()
+    // A first pick exposes the workspace just like a first projection.
+    this.persistNow(!existing, () => !existing && statesByWorktree.delete(snapshot.worktree))
     return this.project(snapshot, clientNavigationId)
   }
 
@@ -194,6 +255,7 @@ export class ClientSessionTabSelectionStore {
     const states = this.getStatesByWorktree(clientNavigationId)
     const state = states.get(snapshot.worktree)
     if (state) {
+      this.recordWrite()
       states.set(snapshot.worktree, {
         ...state,
         revision: state.revision + 1,
@@ -215,6 +277,7 @@ export class ClientSessionTabSelectionStore {
         }
         const closedTabIds = new Set(state.closedTabIds)
         closedTabIds.delete(tabId)
+        this.recordWrite()
         statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
       }
     }
@@ -230,11 +293,8 @@ export class ClientSessionTabSelectionStore {
   }
 
   forgetClient(clientNavigationId: string): void {
-    const statesByWorktree = this.statesByClient.get(clientNavigationId)
-    const hadPersistedState = [...(statesByWorktree?.values() ?? [])].some(
-      (state) => state.shouldPersist
-    )
-    if (this.statesByClient.delete(clientNavigationId) && hadPersistedState) {
+    // Every stored state is persisted, exposures included.
+    if (this.statesByClient.delete(clientNavigationId)) {
       this.persistNow()
     }
   }
@@ -251,7 +311,7 @@ export class ClientSessionTabSelectionStore {
       }
       statesByWorktree.set(newWorktreeId, state)
       statesByWorktree.delete(oldWorktreeId)
-      changed = state.shouldPersist || changed
+      changed = true
     }
     if (changed) {
       this.persistNow()
@@ -262,7 +322,7 @@ export class ClientSessionTabSelectionStore {
     let changed = false
     for (const [clientNavigationId, statesByWorktree] of this.statesByClient) {
       const state = statesByWorktree.get(worktreeId)
-      changed = Boolean(state?.shouldPersist) || changed
+      changed = Boolean(state) || changed
       statesByWorktree.delete(worktreeId)
       if (statesByWorktree.size === 0) {
         this.statesByClient.delete(clientNavigationId)

@@ -24,7 +24,13 @@ function normalizeClientSessionTabSelection(
       }
     }
   }
-  if (!activeTabId && !activeGroupId && Object.keys(activeTabIdByGroupId).length === 0) {
+  const exposedOnly = candidate.exposedOnly === true
+  if (
+    !exposedOnly &&
+    !activeTabId &&
+    !activeGroupId &&
+    Object.keys(activeTabIdByGroupId).length === 0
+  ) {
     return null
   }
   const recentTabIds = Array.isArray(candidate.recentTabIds)
@@ -34,7 +40,8 @@ function normalizeClientSessionTabSelection(
     activeTabId,
     activeGroupId,
     activeTabIdByGroupId,
-    ...(recentTabIds.length > 0 ? { recentTabIds } : {})
+    ...(recentTabIds.length > 0 ? { recentTabIds } : {}),
+    ...(exposedOnly ? { exposedOnly: true as const } : {})
   }
 }
 

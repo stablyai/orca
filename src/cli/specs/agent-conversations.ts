@@ -3,6 +3,22 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 
 export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['agent', 'close'],
+    summary: 'Close old finished bot and worker chat tabs on this host',
+    usage: 'orca agent close --state done --older-than <age> [--exclude-home] [--probe] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'state', 'older-than', 'exclude-home', 'probe'],
+    booleanFlags: ['exclude-home', 'probe'],
+    destructive: true,
+    notes: [
+      'Checks only structured bot and worker chats. Home, pinned, kept-open, and selected tabs are protected.',
+      '--probe counts candidates and skip reasons without closing tabs. --exclude-home is accepted explicitly and is always in effect.',
+      'Chat history stays available for resume.',
+      'Through a paired runtime it acts as the owner of that host and sends no caller chat or bot token. Chats that were ever focused stay open.',
+      'A chat with an unsent desktop draft stays open: the window is asked right before the write and again after it, and no answer keeps the tab. A host with no desktop (orca serve) has no composer to ask. Drafts on paired phones, browsers and remote desktops are invisible to the host, so a workspace any paired client was ever shown stays open (paired_client); while a client paired before this release stays paired, every workspace does.'
+    ],
+    examples: ['orca agent close --state done --older-than 60m --probe --json']
+  },
+  {
     path: ['agent', 'list'],
     summary: 'List agents, chats and terminals, with their Orca session IDs',
     usage: 'orca agent list [--worktree <selector>] [--state <state>] [--json]',

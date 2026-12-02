@@ -41,6 +41,8 @@ export type AppendBeforeLoad = {
 
 export type LoadBookkeeping = {
   hydrated: boolean
+  /** The saved drafts were actually read; `hydrated` also becomes true when the load gave up. */
+  read: boolean
   /** Sequence of the last append made before the load landed. */
   appendSequence: number
   readonly editedBeforeLoad: Set<string>
@@ -126,6 +128,7 @@ function applyLoaded(
     notifyScope(scopeKey)
   }
   load.hydrated = true
+  load.read = true
   load.editedBeforeLoad.clear()
   load.appendsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0

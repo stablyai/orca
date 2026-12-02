@@ -113,11 +113,8 @@ export function createStructuredAgentSessionTabSurface(
       visible: boolean,
       tabId?: string,
       /** Defer hidden notices while a failed close could restore visibility. */
-      options?: {
+      options?: Omit<AgentSessionTabVisibilityOptions, 'background'> & {
         deferHiddenNotice?: boolean
-        check?: () => void
-        writerFence?: Int32Array
-        capture?: (tabId: string | null) => void
         /** Hide the tab but keep the chat open: it works on with no tab. */
         background?: boolean
       }
@@ -125,6 +122,7 @@ export function createStructuredAgentSessionTabSurface(
       let actualId: string | null = null
       await setStructuredAgentSessionTabVisibility(host, sessionId, visible, tabId, {
         check: options?.check,
+        expected: options?.expected,
         writerFence: options?.writerFence,
         capture: (id) => {
           actualId = id

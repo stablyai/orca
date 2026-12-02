@@ -4,6 +4,7 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { runsForBot } from '../../../bots/bot-session-tabs'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
+import type { AgentSessionTabVisibilityOptions } from '../records/agent-session-tab-table'
 import {
   observeStructuredSession,
   structuredSessionCloseSettled
@@ -205,7 +206,12 @@ export async function retireCapturedStructuredSessionSurface(
   sessionId: string,
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
-  background = false
+  background = false,
+  guard?: Required<Pick<AgentSessionTabVisibilityOptions, 'expected' | 'writerFence'>> & {
+    admit: () => boolean
+    /** A selection can land while the journal write is pending; it then wins and the tab returns. */
+    reprotect: () => boolean | Promise<boolean>
+  }
 ): Promise<{ committed: boolean; error?: unknown }> {
   const current = (hidden = false) =>
     structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, hidden)
@@ -219,16 +225,29 @@ export async function retireCapturedStructuredSessionSurface(
     await host.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
       ...(background ? { background } : {}),
+      ...(guard ? { expected: guard.expected, writerFence: guard.writerFence } : {}),
       check: () => {
-        if (!current()) {
+        if (!current() || guard?.admit() === false) {
           throw obsolete
         }
       }
     })
     committed = true
-  } catch (error) {
-    if (error === obsolete || !current()) {
+    if (guard && (await guard.reprotect())) {
+      // The captured id, so a tab hidden under its restored name returns under it.
+      await host.setSessionTabVisibility(sessionId, true, guard.expected.tabId)
       return { committed: false }
+    }
+  } catch (error) {
+    if (
+      error === obsolete ||
+      (guard && error instanceof Error && error.message === 'chat_tab_changed') ||
+      (!committed && !current())
+    ) {
+      return { committed: false }
+    }
+    if (guard) {
+      return { committed: false, error }
     }
     failure = error
     host.deps.logger.warn('recording a closed chat tab failed', {

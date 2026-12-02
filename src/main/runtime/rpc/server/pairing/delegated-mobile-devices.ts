@@ -59,6 +59,7 @@ export function planDelegatedMobileDevices(
       pairedAt: now,
       // QR rotation targets lastSeenAt === 0; delegated children must never be pending offers.
       lastSeenAt: now,
+      recordsExposure: true,
       pairingReach: parent.pairingReach ?? 'network',
       parentDeviceId: parent.deviceId,
       phoneKey: phone.phoneKey,

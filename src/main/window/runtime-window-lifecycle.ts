@@ -12,7 +12,7 @@ import type { RuntimeMobileSessionTabMove } from '../../shared/remote-runtime/se
 import type { TerminalTabCreateReply } from '../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import { runWorktreeChangeInvalidators } from '../ipc/worktrees/listing/worktree-change-invalidators'
 import { requestAgentLaunchTabPublishFromRenderer } from './renderer-relays/agent-launch-tab-publish-relay'
-import { requestAgentPaneActivityFromRenderer } from './renderer-relays/agent-pane-activity-relay'
+import { rendererActivityRequests } from './renderer-relays/agent-pane-activity-relay'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
 import { createRuntimeRendererNotificationSender } from './renderer-relays/runtime-renderer-notification-sender'
@@ -238,7 +238,7 @@ export function registerRuntimeWindowLifecycle(
     workspaceSleepChanged: (notice) => send('ui:workspaceSleep', notice),
     sleepingMailChanged: (change) => send('ui:sleepingMailChanged', change),
     resumeSleepingAgents: (...wake) => resumeSleepingAgentsInWindow(mainWindow, send, ...wake),
-    applyAgentPaneActivity: (change) => requestAgentPaneActivityFromRenderer(mainWindow, change),
+    ...rendererActivityRequests(mainWindow),
     terminalFitOverrideChanged: (ptyId, mode, cols, rows) =>
       send('runtime:terminalFitOverrideChanged', { ptyId, mode, cols, rows }),
     terminalDriverChanged: (ptyId, driver) =>
