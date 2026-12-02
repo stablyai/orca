@@ -69,8 +69,7 @@ async function setup(
     inspectProcess,
     runtime,
     mailbox,
-    interrupts: () =>
-      write.mock.calls.map(([, data]) => data).filter((data) => data === '\x03'),
+    interrupts: () => write.mock.calls.map(([, data]) => data).filter((data) => data === '\x03'),
     send: (signal?: AbortSignal) =>
       harness.call(
         'orchestration.send',
