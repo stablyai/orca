@@ -131,8 +131,9 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
 
   const startup = opts?.startup
   if (!startup && !launchAgent) {
-    // Why: only a user open may swap the empty workspace's shell for the default chat.
-    const userOpened = !!opts?.seedUserDefaultSurface && takeServerWorkspaceUserOpen(worktreeId)
+    // Why: only an empty workspace's user open may swap the shell for the default chat.
+    const userOpened =
+      tabs.length === 0 && !!opts?.seedUserDefaultSurface && takeServerWorkspaceUserOpen(worktreeId)
     void seedEmptyServerWorkspaceSurface(worktreeId, {
       userOpened,
       stillEmpty: () => serverWorkspaceAwaitsFirstSurface(worktreeId),
