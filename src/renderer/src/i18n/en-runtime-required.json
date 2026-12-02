@@ -2441,6 +2441,14 @@
         "importedCount_other": "Imported {{countLabel}} cookies"
       }
     },
+    "grabToast": {
+      "copiedElements_one": "Copied",
+      "copiedElements_other": "Copied {{count}} elements",
+      "cutElements_one": "Cut",
+      "cutElements_other": "Cut {{count}} elements",
+      "selectedElements_one": "1 element selected",
+      "selectedElements_other": "{{count}} elements selected"
+    },
     "loadFailure": {
       "blockedDescription": "An extension blocked this page. To open it, allow this site in the extension, then retry.",
       "blockedTitle": "{{host}} is blocked",
