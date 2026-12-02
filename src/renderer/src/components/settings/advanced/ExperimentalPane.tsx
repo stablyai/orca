@@ -19,6 +19,7 @@ import { PetExperimentalSetting } from './PetExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { SlackQuestionCardsExperimentalSetting } from './SlackQuestionCardsExperimentalSetting'
 import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
+import { OpenShellExperimentalSetting } from '../virtual-machines/openshell/OpenShellExperimentalSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -109,6 +110,8 @@ export function ExperimentalPane({
         ) : null}
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
+
+        <OpenShellExperimentalSetting settings={settings} updateSettings={updateSettings} />
 
         {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
