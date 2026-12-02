@@ -208,7 +208,6 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   const outcome = await ctx.deps.host.send({
     sessionId,
     dispatchId: target.dispatchId,
-    mailboxHandle,
     operationId,
     expectedRuntimeFence: fence,
     ...(runningAgentOnly ? { runningAgentOnly: true } : {}),

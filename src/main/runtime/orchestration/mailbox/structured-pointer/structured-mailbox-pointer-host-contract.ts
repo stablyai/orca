@@ -33,7 +33,6 @@ export type StructuredMailboxPointerHost = {
   send: (input: {
     sessionId: string
     dispatchId: string | null
-    mailboxHandle: string
     operationId: string
     expectedRuntimeFence: number
     /** Names its senders as `from`. */
