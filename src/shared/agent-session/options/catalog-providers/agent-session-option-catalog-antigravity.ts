@@ -1,7 +1,7 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import type { AgentSessionOptionCatalog, CatalogOption } from './agent-session-option-catalog-types'
 
-/** agy lists each level of a model family as "<family>-<level>", e.g. gemini-3.8-flash-low. */
+/** agy lists each level of a model family as "<family>-<level>" or "<family>:<level>". */
 export const ANTIGRAVITY_EFFORT_LEVELS = [
   'none',
   'minimal',
@@ -13,7 +13,7 @@ export const ANTIGRAVITY_EFFORT_LEVELS = [
 ] as const
 
 export const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(
-  `^(.+)-(${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`
+  `^(.+)[-:](${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`
 )
 
 /** agy's TUI runs its default model for a leveled id that conflicts with --effort (#39556). */

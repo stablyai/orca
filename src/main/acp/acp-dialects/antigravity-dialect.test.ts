@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { antigravityListedFamilySelection } from './antigravity-dialect'
+import { acpConcreteModelId } from '../options/acp-model-menu'
 import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
+import { composeAntigravityLaunchModel } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 
 // `agy models` 1.5.14: gemini-3.5-flash is a model itself, so its levels stay their own rows.
 const LISTED = parseAgyModelListing(
@@ -38,4 +40,60 @@ it('keeps a listed level id even when its family row offers that level', () => {
   expect(
     antigravityListedFamilySelection({ model: 'gemini-3.5-flash-medium', effort: 'medium' }, live)
   ).toBeNull()
+})
+
+it('folds colon-suffixed gateway variants into their family even when the base model is listed', () => {
+  const withBase = parseAgyModelListing(
+    [
+      'magpie/copilot/gemini-4-neon\tmagpie/copilot/gemini-4-neon',
+      'magpie/copilot/gemini-4-neon:low\tmagpie/copilot/gemini-4-neon:low',
+      'magpie/copilot/gemini-4-neon:medium\tmagpie/copilot/gemini-4-neon:medium',
+      'magpie/copilot/gemini-4-neon:high\tmagpie/copilot/gemini-4-neon:high',
+      'magpie/copilot/gemini-4-neon:xhigh\tmagpie/copilot/gemini-4-neon:xhigh'
+    ].join('\n')
+  )
+  expect(withBase.map((m) => m.id)).toEqual(['magpie/copilot/gemini-4-neon'])
+  expect(withBase[0]?.efforts.map((e) => e.value)).toEqual(['low', 'medium', 'high', 'xhigh'])
+  expect(
+    antigravityListedFamilySelection(
+      { model: 'magpie/copilot/gemini-4-neon:high', effort: 'high' },
+      withBase
+    )
+  ).toEqual({ model: 'magpie/copilot/gemini-4-neon', effort: 'high' })
+
+  const withoutBase = parseAgyModelListing(
+    [
+      'magpie/copilot/gemini-4-neon:low\tmagpie/copilot/gemini-4-neon (Low)',
+      'magpie/copilot/gemini-4-neon:high\tmagpie/copilot/gemini-4-neon (High)'
+    ].join('\n')
+  )
+  expect(withoutBase.map((m) => m.id)).toEqual(['magpie/copilot/gemini-4-neon'])
+  expect(withoutBase[0]?.efforts).toEqual([
+    { value: 'low', label: 'Low' },
+    { value: 'high', label: 'High' }
+  ])
+})
+
+it('preserves the original colon or hyphen separator when resolving concrete and launch model ids', () => {
+  const state = {
+    currentModelId: 'magpie/copilot/gemini-4-neon',
+    availableModels: [
+      { modelId: 'magpie/copilot/gemini-4-neon', name: 'magpie/copilot/gemini-4-neon' },
+      { modelId: 'magpie/copilot/gemini-4-neon:high', name: 'magpie/copilot/gemini-4-neon:high' },
+      { modelId: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
+      { modelId: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash (High)' },
+      { modelId: 'gemini-3.5-flash-low', name: 'Gemini 3.5 Flash (Low)' }
+    ]
+  }
+  expect(acpConcreteModelId('magpie/copilot/gemini-4-neon', 'high', state)).toBe(
+    'magpie/copilot/gemini-4-neon:high'
+  )
+  expect(acpConcreteModelId('gemini-4-argon', 'high', state)).toBe('gemini-4-argon-high')
+  expect(acpConcreteModelId('gemini-3.5-flash', 'low', state)).toBe('gemini-3.5-flash')
+  expect(composeAntigravityLaunchModel('magpie/copilot/gemini-4-neon:high', 'low')).toBe(
+    'magpie/copilot/gemini-4-neon'
+  )
+  expect(composeAntigravityLaunchModel('magpie/copilot/gemini-4-neon:high', 'high')).toBe(
+    'magpie/copilot/gemini-4-neon:high'
+  )
 })

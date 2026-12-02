@@ -31,11 +31,12 @@ export function acpModelMenuModels(input: {
   return acpListedModels(modelOption, state).map((model) => {
     const info = state?.availableModels.find((entry) => entry.modelId === model.id)
     // The running model's live menu outranks variants advertised for its family.
-    const advertised = info
-      ? dialect.modelEfforts?.(info)
-      : model.id === currentModel
+    const modelEfforts = info ? dialect.modelEfforts?.(info) : undefined
+    const advertised =
+      modelEfforts ??
+      (model.id === currentModel
         ? undefined
-        : dialect.familyEfforts?.(model.id, state?.availableModels ?? [])
+        : dialect.familyEfforts?.(model.id, state?.availableModels ?? []))
     // A current-session menu supplies no negative evidence about an unobserved model.
     const sessionMenu =
       model.id === currentModel
@@ -151,11 +152,23 @@ export function acpConcreteModelId(
     return undefined
   }
   const available = state?.availableModels
-  if (!available || available.length === 0 || available.some((entry) => entry.modelId === model)) {
+  if (!available || available.length === 0) {
     return model
   }
-  const variant = effort ? `${model}-${effort}` : undefined
-  return variant && available.some((entry) => entry.modelId === variant) ? variant : model
+  const hasBase = available.some((entry) => entry.modelId === model)
+  if (effort) {
+    const colonVariant = `${model}:${effort}`
+    if (available.some((entry) => entry.modelId === colonVariant)) {
+      return colonVariant
+    }
+    if (!hasBase) {
+      const hyphenVariant = `${model}-${effort}`
+      if (available.some((entry) => entry.modelId === hyphenVariant)) {
+        return hyphenVariant
+      }
+    }
+  }
+  return model
 }
 
 export function buildAcpOptionsMenu(input: {
