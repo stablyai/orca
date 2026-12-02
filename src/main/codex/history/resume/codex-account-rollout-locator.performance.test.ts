@@ -15,6 +15,7 @@ it.each([50_000, 500_000])(
     const fromSessions = join(fromHome, 'sessions')
     const toSessions = join(toHome, 'sessions')
     const fileName = `rollout-2026-12-02T10-00-00-${threadId}.jsonl`
+    const header = `${JSON.stringify({ type: 'session_meta', payload: { id: threadId } })}\n`
     const rollout = join(fromSessions, '2026', '12', '02', fileName)
     const bucket = dirname(rollout)
     const aliasBucket = join(toSessions, '2026', '12', '02')
@@ -47,10 +48,7 @@ it.each([50_000, 500_000])(
       await mkdir(bucket, { recursive: true })
       await mkdir(toHome)
       await symlink(fromSessions, toSessions, 'junction')
-      await writeFile(
-        rollout,
-        `${JSON.stringify({ type: 'session_meta', payload: { id: threadId } })}\n`
-      )
+      await writeFile(rollout, header)
       await writeFile(join(bucket, unrelated), '')
 
       await moveCodexThreadIntoAccountHome({ threadId, fromHome, toHome })
@@ -58,12 +56,17 @@ it.each([50_000, 500_000])(
       expect(walks).toBe(1)
       expect(filenameChecks).toBe(total - 1)
 
+      await writeFile(rollout, '{"type":"session_meta","payload":{"id":"another-thread"}}\n')
+      await moveCodexThreadIntoAccountHome({ threadId, fromHome, toHome })
+      expect(walks).toBe(2)
+
       const moved = join(fromSessions, '2026', '12', '03', fileName)
       await mkdir(dirname(moved))
       await rename(rollout, moved)
+      await writeFile(moved, header)
       await moveCodexThreadIntoAccountHome({ threadId, fromHome, toHome })
       await moveCodexThreadIntoAccountHome({ threadId, fromHome, toHome })
-      expect(walks).toBe(2)
+      expect(walks).toBe(3)
     } finally {
       spy.mockRestore()
       await rm(root, { recursive: true, force: true })

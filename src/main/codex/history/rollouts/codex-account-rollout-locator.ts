@@ -15,18 +15,21 @@ import {
 // Selection and launch can see the same store through different account-home links.
 const locations = new BoundedMap<string, string>({ maxEntries: 256 })
 
-/** Finds a rollout in one account store. Only verified plain paths skip discovery. */
+/**
+ * Checks for a thread's rollout in one store. A verified hint proves the rollout is present.
+ * Use fresh discovery in each store when comparing separate copies.
+ */
 export async function locateCodexAccountRollout(
   sessionsDir: string,
   threadId: string,
   options: { signal?: AbortSignal; includeCompressed?: boolean } = {}
 ): Promise<string | null> {
-  const { signal, includeCompressed } = options
+  const { signal, includeCompressed = false } = options
   signal?.throwIfAborted()
   const root = isWslUncPath(sessionsDir) ? null : await realpath(sessionsDir).catch(() => null)
   signal?.throwIfAborted()
   const id = threadId.trim()
-  const key = root && !isWslUncPath(root) ? JSON.stringify([root, id]) : null
+  const key = root && !isWslUncPath(root) ? JSON.stringify([root, id, includeCompressed]) : null
   if (key && root) {
     const location = locations.get(key)
     if (location) {
