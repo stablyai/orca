@@ -61,6 +61,11 @@ fn main() -> ExitCode {
 
     if let Some(ref pid_path) = args.pid_path {
         let (linux_start_ticks, boot_id) = read_linux_incarnation_evidence();
+        let cgroup_unit = if args.fresh_daemon_scope {
+            read_linux_cgroup_scope_unit()
+        } else {
+            None
+        };
         let record = DaemonPidRecord {
             pid,
             started_at_ms,
@@ -70,6 +75,7 @@ fn main() -> ExitCode {
             spawner_exec_path: args.spawner_exec_path.clone(),
             linux_start_ticks,
             boot_id,
+            cgroup_unit,
         };
         if let Err(err) = write_pid_record(Path::new(pid_path), &record) {
             eprintln!("[orca-terminal-host] failed to write pid record: {err}");
@@ -86,11 +92,28 @@ fn main() -> ExitCode {
         spawner_exec_path: args.spawner_exec_path,
     };
 
-    if let Err(err) = server::run_server(listener, token, identity) {
+    if let Err(err) = server::run_server(listener, token, identity, args.login_session_watch) {
         eprintln!("[orca-terminal-host] server error: {err}");
         return ExitCode::from(1);
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn read_linux_cgroup_scope_unit() -> Option<String> {
+    let contents = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+    for line in contents.lines() {
+        let last = line.rsplit('/').next()?.trim();
+        if last.starts_with("orca-daemon-") && last.ends_with(".scope") {
+            return Some(last.to_string());
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn read_linux_cgroup_scope_unit() -> Option<String> {
+    None
 }
 
 #[cfg(target_os = "linux")]

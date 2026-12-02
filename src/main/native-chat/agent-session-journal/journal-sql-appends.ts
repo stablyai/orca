@@ -196,7 +196,12 @@ export abstract class SqlJournalAppends {
 
   /** Withdraw held sends and write the Stop atomically; the live turn is the host's answer now. */
   acceptStop(
-    input: { event: Omit<JournalStopEvent, 'at'>; fence: number; liveTurnId: string | null },
+    input: {
+      event: Omit<JournalStopEvent, 'at'>
+      fence: number
+      liveTurnId: string | null
+      coversConnectorFollowUps?: true
+    },
     receipt?: JournalOperationReceipt
   ): Promise<JournalStopAcceptance> {
     return this.answerOf(this.write({ kind: 'stop-accept', ...input }, receipted(receipt)))
