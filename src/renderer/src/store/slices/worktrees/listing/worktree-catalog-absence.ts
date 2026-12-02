@@ -27,14 +27,15 @@ type CatalogAuthorityState = Pick<
   'runtimeEnvironments' | 'worktreeCatalogAuthorityByRepoHost'
 >
 
-export function isLocalWorktreeMetadataFallback(
+export function usesCachedWorktreeIdentity(
   result: DetectedWorktreeListResult,
   hostId: ExecutionHostId
 ): boolean {
   return (
     !result.authoritative &&
     (!!result.wslDistroStopped ||
-      (hostId === LOCAL_EXECUTION_HOST_ID && result.source === 'metadata-fallback'))
+      ((hostId === LOCAL_EXECUTION_HOST_ID || hostId.startsWith('runtime:')) &&
+        result.source === 'metadata-fallback'))
   )
 }
 

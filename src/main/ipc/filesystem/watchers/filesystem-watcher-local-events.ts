@@ -299,6 +299,9 @@ export async function createLocalWatcher(
     root.subscription = await subscribeViaWatcherProcess(
       rootPath,
       (err, events) => {
+        if (root.batch.cancelled) {
+          return
+        }
         if (err) {
           // Errors invalidate path precision; force a conservative renderer refresh.
           console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
@@ -324,9 +327,6 @@ export async function createLocalWatcher(
           return
         }
 
-        if (root.batch.cancelled) {
-          return
-        }
         notifyLocalWatcherEvents(root, events)
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)

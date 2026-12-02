@@ -10,6 +10,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Store } from '../../../persistence/loading-store/store'
+import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -45,6 +46,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
   const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-volume-recovery-')))
   const drive = join(scratch, 'drive')
   const offline = join(scratch, 'offline')
+  const mountDirectory = join(scratch, 'mount-directory')
   const repoPath = join(drive, 'project')
   const linkedPath = join(drive, 'linked')
   const repo: Repo = {
@@ -58,6 +60,8 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
   const store = partialRuntimeStore({
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined),
+    getProjectHostSetups: () => [],
+    setWorktreeMeta: (_target, updates) => mergeWorktreeMetaForWrite(undefined, updates),
     getSettings: () => ({ workspaceDir: join(scratch, 'orca-workspaces') })
   }) as unknown as Store
   const sender = {
@@ -89,6 +93,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
       { cwd: repoPath }
     )
     await git('git', ['worktree', 'add', '-qb', 'task', linkedPath], { cwd: repoPath })
+    await writeFile(join(repoPath, 'README.md'), 'file on the drive')
     await writeFile(join(linkedPath, 'example.txt'), 'file on the drive')
     await rename(drive, offline)
 
@@ -116,24 +121,33 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
       initial
     )
     expect(removeWorkspaceSessionStateForWorktree).not.toHaveBeenCalled()
+
+    // An empty mount point can remain visible while the filesystem is offline.
+    await mkdir(repoPath, { recursive: true })
+    expect(await list()).toMatchObject({ authoritative: false, source: 'metadata-fallback' })
     await syncWorktreeBaseDirectoryWatchers(store, mainWindow)
     registerFilesystemWatcherHandlers()
     const filesWatch = vi
       .mocked(ipcMain.handle)
       .mock.calls.find(([name]) => name === 'fs:watchWorktree')?.[1]
     const request = { sender: sender as unknown as WebContents } as Electron.IpcMainInvokeEvent
+    expect(await filesWatch?.(request, { worktreePath: repoPath })).toBe('watching')
     expect(await filesWatch?.(request, { worktreePath: linkedPath })).toBe('deferred')
+    expect(await readdir(repoPath)).toEqual([])
     await expect(readdir(linkedPath)).rejects.toMatchObject({ code: 'ENOENT' })
 
+    await rename(drive, mountDirectory)
     await rename(offline, drive)
     await vi.waitFor(
       () => {
         expect(sender.send).toHaveBeenCalledWith('worktrees:changed', { repoId: repo.id })
-        expect(sender.send).toHaveBeenCalledWith('fs:changed', {
-          worktreePath: linkedPath,
-          events: [{ kind: 'overflow', absolutePath: linkedPath }],
-          resync: true
-        })
+        for (const worktreePath of [repoPath, linkedPath]) {
+          expect(sender.send).toHaveBeenCalledWith('fs:changed', {
+            worktreePath,
+            events: [{ kind: 'overflow', absolutePath: worktreePath }],
+            resync: true
+          })
+        }
       },
       { timeout: 12_000 }
     )
@@ -145,6 +159,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
         expect.objectContaining({ path: linkedPath, branch: 'refs/heads/task' })
       ])
     })
+    expect(await readdir(repoPath)).toContain('README.md')
     expect(await readdir(linkedPath)).toContain('example.txt')
   } finally {
     await disposeWorktreeBaseDirectoryWatchers()

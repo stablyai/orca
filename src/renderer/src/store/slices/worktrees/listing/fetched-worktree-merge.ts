@@ -3,7 +3,7 @@ import type { StateCreator } from 'zustand'
 import { appliedWorktreeCatalogVersionPatch } from './worktree-catalog-version-state'
 import {
   appliedWorktreeCatalogAuthorityPatch,
-  isLocalWorktreeMetadataFallback
+  usesCachedWorktreeIdentity
 } from './worktree-catalog-absence'
 import type { AppState } from '../../../types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -206,13 +206,13 @@ export function mergeFetchedWorktrees(
         matchesRefreshHost
       )
     }
-    const localFallback = isLocalWorktreeMetadataFallback(refreshResult, args.hostId)
+    const useCachedIdentity = usesCachedWorktreeIdentity(refreshResult, args.hostId)
     const incoming = routeListingBranchSwitchesThroughGitIdentity({
       requestStarted: args.requestStartedWorktrees,
       current: currentWorktrees,
       incoming: toVisibleWorktrees(refreshResult, args.hostId, args.setup),
       refreshHostId: args.hostId,
-      localFallback,
+      useCachedIdentity,
       matchesRefreshHost,
       hasBranchScopedReviewContext: hasBranchScopedHostedReviewContext,
       updateWorktreeGitIdentity: s.updateWorktreeGitIdentity
@@ -233,7 +233,7 @@ export function mergeFetchedWorktrees(
       ? { detectedWorktreesByRepo: { ...s.detectedWorktreesByRepo, [args.repoId]: mergedDetected } }
       : null
     const authorityPatch = appliedWorktreeCatalogAuthorityPatch(s, args.repoId, args.refresh)
-    const keepCurrent = worktrees.length === 0 || localFallback
+    const keepCurrent = worktrees.length === 0 || useCachedIdentity
     if (!refreshResult.authoritative && keepCurrent && currentWorktrees?.some(matchesRefreshHost)) {
       return authorityPatch || detectedPatch ? { ...authorityPatch, ...detectedPatch } : s
     }

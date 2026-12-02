@@ -144,6 +144,9 @@ async function replaceWatch(
         }
         stopGitMarker()
         stopBareHead()
+        void import('../../filesystem/watchers/filesystem-watcher-local-subscription').then(
+          ({ rewatchLocalRootAfterRemount }) => rewatchLocalRootAfterRemount(target.path)
+        )
         for (const repoId of watch.repos.keys()) {
           notifyWatchedWorktreeCatalogChanged(watch.mainWindow, repoId)
           notifyGitStatusChangedForRemoteClients(repoId, null)
