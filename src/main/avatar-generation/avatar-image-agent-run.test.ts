@@ -141,10 +141,12 @@ describe('antigravityConversationIds', () => {
       // Documented step_update.subagent_info.subagents[].conversation_id is read; tool_info and arbitrary payloads are ignored.
       JSON.stringify({
         event: 'step_update',
-        tool_info: { output: { conversation_id: foreignPayloadId } },
         payload: { conversation_id: foreignPayloadId },
-        subagent_info: {
-          subagents: [{ conversation_id: subId }, { conversation_id: '../escape' }]
+        step_update: {
+          tool_info: { output: { conversation_id: foreignPayloadId } },
+          subagent_info: {
+            subagents: [{ conversation_id: subId }, { conversation_id: '../escape' }]
+          }
         },
         conversation_id: mainId
       }),
@@ -395,7 +397,7 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
           JSON.stringify({
             event: 'step_update',
             conversation_id: mainId,
-            subagent_info: { subagents: [{ conversation_id: subId }] }
+            step_update: { subagent_info: { subagents: [{ conversation_id: subId }] } }
           }),
           agyResultLine(mainId)
         ].join('\n')

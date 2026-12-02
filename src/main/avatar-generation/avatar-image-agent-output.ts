@@ -67,10 +67,10 @@ export function antigravityConversationIds(stdout: string): string[] {
     if (isRecord(record.result)) {
       pushAntigravityId(record.result.conversation_id, mainIds, seen)
     }
-    if (record.event === 'step_update' && isRecord(record.subagent_info)) {
-      const { subagents } = record.subagent_info
-      if (Array.isArray(subagents)) {
-        for (const subagent of subagents) {
+    if (record.event === 'step_update' && isRecord(record.step_update)) {
+      const { subagent_info: subagentInfo } = record.step_update
+      if (isRecord(subagentInfo) && Array.isArray(subagentInfo.subagents)) {
+        for (const subagent of subagentInfo.subagents) {
           if (isRecord(subagent)) {
             pushAntigravityId(subagent.conversation_id, subagentIds, seen)
           }
