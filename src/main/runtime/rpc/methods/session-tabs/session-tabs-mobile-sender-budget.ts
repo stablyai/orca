@@ -97,7 +97,23 @@ export function budgetSenderSnapshots<
   }
   const bare = envelope.snapshots.map(stripAgentSenderAssociations)
   const bareBytes = measureJsonWithinByteLimit({ ...envelope, snapshots: bare }, maxBytes)
-  let remaining = bareBytes === null ? -1 : maxBytes - bareBytes
+  if (bareBytes === null) {
+    return { ...envelope, snapshots: bare }
+  }
+  const markerCosts = envelope.snapshots.map((snapshot) => {
+    const revision = snapshot.agentSenderAssociations?.revision
+    if (!revision) {
+      return 0
+    }
+    const revisionBytes = measureJsonWithinByteLimit(revision, maxBytes)
+    return revisionBytes === null
+      ? 0
+      : SENDER_ASSOCIATIONS_OMITTED_FIELD_OVERHEAD_BYTES + revisionBytes
+  })
+  const totalMarkerCost = markerCosts.reduce((sum, cost) => sum + cost, 0)
+  // Reserve omission-marker bytes up front when bare + all markers fit so keeping one scope never starves a dropped scope's marker.
+  const reserveMarkers = bareBytes + totalMarkerCost <= maxBytes
+  let remaining = reserveMarkers ? maxBytes - bareBytes - totalMarkerCost : maxBytes - bareBytes
   return {
     ...envelope,
     snapshots: envelope.snapshots.map((snapshot, index) => {
@@ -105,23 +121,23 @@ export function budgetSenderSnapshots<
       if (!publication) {
         return snapshot
       }
-      const senderBytes = measureJsonWithinByteLimit(
-        publication,
-        remaining - SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES
-      )
+      const markerCost = markerCosts[index] ?? 0
+      const senderAllowance =
+        remaining + (reserveMarkers ? markerCost : 0) - SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES
+      const senderBytes = measureJsonWithinByteLimit(publication, senderAllowance)
       if (senderBytes !== null) {
-        remaining -= senderBytes + SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES
+        remaining -=
+          senderBytes + SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES - (reserveMarkers ? markerCost : 0)
         onKept?.(snapshot)
         return snapshot
       }
       const revision = publication.revision
-      if (revision && remaining > 0) {
-        const omittedBytes = measureJsonWithinByteLimit(
-          revision,
-          remaining - SENDER_ASSOCIATIONS_OMITTED_FIELD_OVERHEAD_BYTES
-        )
-        if (omittedBytes !== null) {
-          remaining -= omittedBytes + SENDER_ASSOCIATIONS_OMITTED_FIELD_OVERHEAD_BYTES
+      if (revision && markerCost > 0) {
+        if (reserveMarkers) {
+          return { ...bare[index], agentSenderAssociationsOmitted: revision }
+        }
+        if (markerCost <= remaining) {
+          remaining -= markerCost
           return { ...bare[index], agentSenderAssociationsOmitted: revision }
         }
       }
@@ -130,12 +146,16 @@ export function budgetSenderSnapshots<
   }
 }
 
-/** Effective mobile reply byte budget: negotiated staging up to the mobile bridge cap, else single-frame 4 MiB. */
+/** Effective mobile reply byte budget: direct negotiated staging up to the mobile bridge cap, else single-frame 4 MiB. */
 export function mobileSessionTabsReplyBudget(
   requestId = '',
-  clientCapabilities?: readonly RuntimeCapability[]
+  clientCapabilities?: readonly RuntimeCapability[],
+  pairedDeviceParentId?: string
 ): number {
-  if (!clientCapabilities?.includes(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)) {
+  if (
+    pairedDeviceParentId !== undefined ||
+    !clientCapabilities?.includes(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
+  ) {
     return remoteRpcContentBudget(requestId)
   }
   const stagedCeiling = Math.min(RUNTIME_RPC_MAX_STAGED_REPLY_BYTES, MOBILE_BRIDGE_MAX_REPLY_BYTES)
@@ -148,12 +168,13 @@ export function budgetMobileSessionTabsReply<T extends SenderCarrier>(
   result: T,
   clientKind: 'mobile' | 'runtime' | undefined,
   requestId?: string,
-  clientCapabilities?: readonly RuntimeCapability[]
+  clientCapabilities?: readonly RuntimeCapability[],
+  pairedDeviceParentId?: string
 ): T {
   if (clientKind !== 'mobile' || result.agentSenderAssociations === undefined) {
     return result
   }
-  const maxBytes = mobileSessionTabsReplyBudget(requestId, clientCapabilities)
+  const maxBytes = mobileSessionTabsReplyBudget(requestId, clientCapabilities, pairedDeviceParentId)
   return measureJsonWithinByteLimit(result, maxBytes) !== null
     ? result
     : omitAgentSenderAssociations(result, result.agentSenderAssociations.revision, maxBytes)
@@ -166,7 +187,8 @@ export function budgetMobileSessionTabsInventoryReply<
   result: TInventory,
   clientKind: 'mobile' | 'runtime' | undefined,
   requestId?: string,
-  clientCapabilities?: readonly RuntimeCapability[]
+  clientCapabilities?: readonly RuntimeCapability[],
+  pairedDeviceParentId?: string
 ): TInventory {
   if (
     clientKind !== 'mobile' ||
@@ -174,6 +196,6 @@ export function budgetMobileSessionTabsInventoryReply<
   ) {
     return result
   }
-  const maxBytes = mobileSessionTabsReplyBudget(requestId, clientCapabilities)
+  const maxBytes = mobileSessionTabsReplyBudget(requestId, clientCapabilities, pairedDeviceParentId)
   return budgetSenderSnapshots(result, maxBytes)
 }

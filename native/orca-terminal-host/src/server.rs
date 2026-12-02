@@ -27,6 +27,10 @@ const MAX_EXITED_TOMBSTONES: usize = 1000;
 const MAX_HISTORY_SEED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_HISTORY_SEED_TRANSFERS: usize = 32;
 const HISTORY_SEED_TRANSFER_TTL: Duration = Duration::from_secs(300);
+#[cfg(target_os = "macos")]
+const LOGIN_SESSION_WATCH_POLL_INTERVAL_SECS: u64 = 30;
+#[cfg(target_os = "macos")]
+const LOGIN_SESSION_WATCH_CONSECUTIVE_FAILURES: u32 = 3;
 
 struct StreamClient {
     stream_id: u64,
@@ -255,6 +259,7 @@ pub fn run_server(
     mut listener: DaemonListener,
     token: String,
     identity: DaemonEndpointIdentity,
+    login_session_watch: bool,
 ) -> io::Result<()> {
     listener.set_nonblocking(true)?;
     let state = Arc::new(DaemonState {
@@ -271,6 +276,8 @@ pub fn run_server(
         pending_listener: Mutex::new(None),
         shutdown: AtomicBool::new(false),
     });
+
+    spawn_login_session_watcher(&state, login_session_watch);
 
     while !state.shutdown.load(Ordering::Acquire) {
         if let Ok(mut pending) = state.pending_listener.lock() {
@@ -737,10 +744,22 @@ fn dispatch_rpc(
 ) -> (Result<Value, String>, bool) {
     match req_type {
         "ping" => (Ok(json!({ "pong": true })), false),
-        "systemResolverHealth" => (Ok(json!({ "health": "healthy" })), false),
-        "ptySpawnHealth" => (Ok(json!({ "healthy": true })), false),
+        "systemResolverHealth" => (
+            Ok(json!({ "health": probe_system_resolver_health() })),
+            false,
+        ),
+        "ptySpawnHealth" => {
+            if probe_pty_spawn_health() {
+                (Ok(json!({ "healthy": true })), false)
+            } else {
+                (Err("PTY spawn health probe failed".into()), false)
+            }
+        }
         "asyncIoHealth" => (Ok(json!({ "state": "healthy", "pendingMs": 0 })), false),
-        "fullDiskAccessStatus" => (Ok(json!({ "status": "unknown" })), false),
+        "fullDiskAccessStatus" => (
+            Ok(json!({ "status": probe_full_disk_access_status() })),
+            false,
+        ),
         "startHistorySeedTransfer" => {
             let transfer_id = Uuid::new_v4().to_string();
             if let Ok(mut map) = state.history_transfers.lock() {
@@ -1381,6 +1400,7 @@ fn dispatch_rpc(
                     spawner_exec_path: state.identity.spawner_exec_path.clone(),
                     linux_start_ticks,
                     boot_id,
+                    cgroup_unit: crate::read_linux_cgroup_scope_unit(),
                 };
                 if let Err(err) = write_pid_record(std::path::Path::new(pid_path), &record) {
                     return (Err(format!("write pid record failed: {err}")), false);
@@ -1478,4 +1498,97 @@ fn get_session(state: &DaemonState, payload: &Value) -> Result<Arc<PtySession>, 
         .ok()
         .and_then(|m| m.get(session_id).cloned())
         .ok_or_else(|| format!("Session {session_id} not found"))
+}
+
+#[cfg(target_os = "macos")]
+fn is_macos_system_resolver_healthy() -> bool {
+    // SAFETY: geteuid and getpwuid are standard POSIX libc calls; we only test the
+    // returned pointer for null without dereferencing or retaining it.
+    unsafe { !libc::getpwuid(libc::geteuid()).is_null() }
+}
+
+fn probe_system_resolver_health() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        if is_macos_system_resolver_healthy() {
+            "healthy"
+        } else {
+            "unhealthy"
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "healthy"
+    }
+}
+
+fn probe_full_disk_access_status() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        use std::io::Read;
+        let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) else {
+            return "unknown";
+        };
+        let tcc_path = std::path::PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("com.apple.TCC")
+            .join("TCC.db");
+        match std::fs::File::open(&tcc_path).and_then(|mut f| {
+            let mut buf = [0u8; 1];
+            f.read(&mut buf)
+        }) {
+            Ok(_) => "granted",
+            Err(err) if err.kind() == io::ErrorKind::PermissionDenied => "denied",
+            Err(_) => "unknown",
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "unsupported"
+    }
+}
+
+fn probe_pty_spawn_health() -> bool {
+    portable_pty::native_pty_system()
+        .openpty(portable_pty::PtySize {
+            rows: 24,
+            cols: 80,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .is_ok()
+}
+
+fn spawn_login_session_watcher(state: &Arc<DaemonState>, enabled: bool) {
+    #[cfg(target_os = "macos")]
+    if enabled {
+        let state = Arc::clone(state);
+        let _ = thread::Builder::new()
+            .name("orca-login-watch".into())
+            .spawn(move || {
+                let mut consecutive_failures: u32 = 0;
+                while !state.shutdown.load(Ordering::Acquire) {
+                    for _ in 0..LOGIN_SESSION_WATCH_POLL_INTERVAL_SECS {
+                        if state.shutdown.load(Ordering::Acquire) {
+                            return;
+                        }
+                        thread::sleep(Duration::from_secs(1));
+                    }
+                    if is_macos_system_resolver_healthy() {
+                        consecutive_failures = 0;
+                    } else {
+                        consecutive_failures = consecutive_failures.saturating_add(1);
+                        if consecutive_failures >= LOGIN_SESSION_WATCH_CONSECUTIVE_FAILURES {
+                            state.shutdown.store(true, Ordering::Release);
+                            return;
+                        }
+                    }
+                }
+            });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (state, enabled);
+    }
 }

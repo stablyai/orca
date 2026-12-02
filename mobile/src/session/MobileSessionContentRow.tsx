@@ -111,6 +111,7 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
           worktreeId={worktreeId}
           name={worktreeName || ''}
           itemsOpen={controller.botPanel}
+          itemsSlot={controller.botItemsPageSlot}
           availableWidth={sessionContentRowWidth}
           onRequestClose={() => setActivePanel(null)}
         />
