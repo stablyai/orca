@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { backup, BackupOptions, DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { hasNodeSqliteReaderApi } from './node-sqlite-reader-api'
+import { classifySqliteReadFailure } from './sqlite-read-failure'
 import { NodeSqliteStatement } from './node-sqlite-statement'
 import type { SqliteStatement } from './sqlite-statement'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
@@ -89,20 +90,40 @@ class SyncDatabase {
     const openDb = (readOnly: boolean | undefined): DatabaseSync =>
       new DatabaseSync(path, { readOnly, timeout: options.timeout })
     this.db = openDb(options.readonly)
-    if ('bun' in process.versions && options.readonly === true) {
-      // Bun's node:sqlite fails the first read-only read of a WAL database whose -shm file is
-      // absent. Only then open read-write under query_only, which also rejects TEMP tables.
+    if ('bun' in process.versions && options.readonly === true && this.isWalIndexMissing()) {
+      // Bun's read-only handle cannot create a WAL database's missing -shm. A brief writable handle
+      // creates it, so the reopened connection stays truly read-only (TEMP tables still work).
+      let bootstrap: DatabaseSync | undefined
       try {
-        this.applyPragma('schema_version')
-      } catch {
+        bootstrap = openDb(false)
+        bootstrap.exec('PRAGMA schema_version')
+        const reopened = openDb(true)
         this.db.close()
-        try {
-          this.db = openDb(false)
-          this.applyPragma('query_only = ON')
-        } catch {
-          this.db = openDb(true)
-        }
+        this.db = reopened
+        // Attach to the -shm before the bootstrap's close, which would otherwise delete it.
+        this.readHeader()
+      } catch {
+        // Keep the read-only handle; its reads surface the failure as they do on Node.
+      } finally {
+        bootstrap?.close()
       }
+    }
+  }
+
+  /** The first read is where a WAL database opens its -shm. */
+  private readHeader(): void {
+    this.applyPragma('schema_version')
+  }
+
+  private isWalIndexMissing(): boolean {
+    try {
+      this.readHeader()
+      return false
+    } catch (error) {
+      // The read-only open itself succeeded, which proves the file exists.
+      return (
+        classifySqliteReadFailure({ error, databaseFileExists: true }) === 'wal-index-unavailable'
+      )
     }
   }
 
