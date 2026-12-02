@@ -80,7 +80,6 @@ export function mergeHostWebUIState(
     activityBarBotOrder: local.activityBarBotOrder,
     activityBarHidden: local.activityBarHidden,
     showAgentModels: local.showAgentModels !== false,
-    showAgentLastResponse: local.showAgentLastResponse !== false,
     agentsVisibleHostIds: local.agentsVisibleHostIds,
     agentsFilterRepoIds: local.agentsFilterRepoIds,
     agentsHideWorkspacesFromOtherDevices: local.agentsHideWorkspacesFromOtherDevices === true,

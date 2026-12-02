@@ -44,6 +44,7 @@ import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboar
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
+import { withoutAgentChildRowMessage } from '../../../../shared/agent-status/presentation/agent-child-row-model'
 import {
   agentChildRowMessageLine,
   agentChildRowNoUpdateLabel
@@ -180,8 +181,13 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     : ''
   // Why: a child row's message line is the model's, so a child that ended without an outcome says so.
   const lastAssistantMessage = agent.childRow
-    ? agentChildRowMessageLine(agent.childRow, t)
-    : (agent.entry.lastAssistantMessage?.trim() ?? '')
+    ? agentChildRowMessageLine(
+        showLastResponse ? agent.childRow : withoutAgentChildRowMessage(agent.childRow),
+        t
+      )
+    : showLastResponse
+      ? (agent.entry.lastAssistantMessage?.trim() ?? '')
+      : ''
   const isInterrupted = agentVerdictDisplayMark(agent.entry) === 'interrupted'
   const lineage = agent.lineage
   const isLineageChild = lineage?.depth === 1
@@ -393,12 +399,13 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             : null)
         }
       />
-      {showLastResponse || isInterrupted ? (
+      {/* Hidden replies drop the reserved message line instead of leaving it blank. */}
+      {showLastResponse || isInterrupted || lastAssistantMessage ? (
         <DashboardAgentRowMessage
           expanded={expanded}
           isInterrupted={isInterrupted}
           stoppedByUser={agentMainAgentVerdict(agent.entry) === 'cancellation'}
-          lastAssistantMessage={showLastResponse ? lastAssistantMessage : ''}
+          lastAssistantMessage={lastAssistantMessage}
         />
       ) : null}
     </div>

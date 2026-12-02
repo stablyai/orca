@@ -180,7 +180,8 @@ export function applyDesktopViewSettings(
     projectOrderBy: settings.projectOrderBy ?? current.projectOrderBy,
     worktreeCardProperties: settings.worktreeCardProperties ?? current.worktreeCardProperties,
     agentActivityDisplayMode: settings.agentActivityDisplayMode ?? current.agentActivityDisplayMode,
-    showAgentLastResponse: settings.showAgentLastResponse ?? current.showAgentLastResponse,
+    // An older desktop omits it and always shows replies, so a refused toggle reverts here.
+    showAgentLastResponse: settings.showAgentLastResponse !== false,
     // Each ui.get is the desktop's whole state, so the field's absence means it keeps the filter.
     sharesOtherClientFilter: settings.hideWorkspacesFromOtherDevices !== undefined,
     compactWorktreeCards: current.compactWorktreeCards,
