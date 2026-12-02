@@ -217,7 +217,7 @@ export type SpoolFileWaitReplay = {
   file: Pick<SpoolFile, 'index' | 'waitForWrites'>
   reader: SpoolReaderSlot
   current: () => boolean
-  setCancel: (cancel: () => void) => void
+  setCancel: (cancel: (() => void) | null) => void
   deliver: (record: ProviderRelayRecord) => unknown
   drained?: () => Promise<void>
   onLost: (fileLast: number) => void
@@ -232,50 +232,55 @@ export async function waitAndReplaySpoolFile(replay: SpoolFileWaitReplay): Promi
       resolve()
     })
   })
-  if (replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())) {
-    const wait = replay.file.waitForWrites()
-    cancelStep = wait.cancel
-    await wait.done
-    while (
-      replay.reader.reading &&
-      replay.current() &&
-      replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())
-    ) {
-      const waiting = replay.reader.waitForReader()
-      cancelStep = waiting.cancel
-      await waiting.done
+  try {
+    if (replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())) {
+      const wait = replay.file.waitForWrites()
+      cancelStep = wait.cancel
+      await wait.done
+      while (
+        replay.reader.reading &&
+        replay.current() &&
+        replay.file.index.lastSeq > Math.max(replay.fromSeq, replay.acked())
+      ) {
+        const waiting = replay.reader.waitForReader()
+        cancelStep = waiting.cancel
+        await waiting.done
+      }
+      if (!replay.current()) {
+        return null
+      }
     }
-    if (!replay.current()) {
+    const after = Math.max(replay.fromSeq, replay.acked())
+    const fileLast = replay.file.index.lastSeq
+    const file: Awaited<ReturnType<typeof replaySpoolFileRecords>> =
+      fileLast > after
+        ? await Promise.race([
+            replay.reader.track(
+              replaySpoolFileRecords({
+                path: replay.path,
+                after,
+                index: replay.file.index,
+                current: replay.current,
+                deliver: replay.deliver,
+                drained: replay.drained,
+                onCancel: (cancel) => {
+                  cancelStep = cancel
+                }
+              })
+            ),
+            superseded.then(() => ({ outcome: 'stale' as const, highest: after }))
+          ])
+        : { outcome: 'done', highest: after }
+    if (file.outcome === 'lost' && replay.current()) {
+      replay.onLost(fileLast)
+    } else if (file.outcome !== 'done' || !replay.current()) {
       return null
     }
+    return file.highest
+  } finally {
+    cancelStep = () => {}
+    replay.setCancel(null)
   }
-  const after = Math.max(replay.fromSeq, replay.acked())
-  const fileLast = replay.file.index.lastSeq
-  const file: Awaited<ReturnType<typeof replaySpoolFileRecords>> =
-    fileLast > after
-      ? await Promise.race([
-          replay.reader.track(
-            replaySpoolFileRecords({
-              path: replay.path,
-              after,
-              index: replay.file.index,
-              current: replay.current,
-              deliver: replay.deliver,
-              drained: replay.drained,
-              onCancel: (cancel) => {
-                cancelStep = cancel
-              }
-            })
-          ),
-          superseded.then(() => ({ outcome: 'stale' as const, highest: after }))
-        ])
-      : { outcome: 'done', highest: after }
-  if (file.outcome === 'lost' && replay.current()) {
-    replay.onLost(fileLast)
-  } else if (file.outcome !== 'done' || !replay.current()) {
-    return null
-  }
-  return file.highest
 }
 
 /** Replays a legacy attach (spool file then memory tail) and returns the last replayed seq. */
@@ -288,7 +293,7 @@ export async function runSpoolLegacyAttach(replay: {
   memory: { readonly records: readonly HeldRecord[]; readonly head: number }
   reader: SpoolReaderSlot
   current: () => boolean
-  setCancel: (cancel: () => void) => void
+  setCancel: (cancel: (() => void) | null) => void
   deliver: (record: ProviderRelayRecord) => void
   drained?: () => Promise<void>
   onLost: (fileLast: number) => void

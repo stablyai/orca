@@ -42,6 +42,8 @@ export async function streamMemoryTail(stream: FlowMemoryStream): Promise<void> 
       if (!stream.current()) {
         return
       }
+      // Drop reference to the memory array while idle so ack compaction can GC acknowledged records.
+      memory = []
       await stream.waitForMore()
       continue
     }
@@ -81,7 +83,7 @@ export type SpoolFlowDriver = {
   memory: { readonly records: readonly HeldRecord[]; readonly head: number }
   reader: SpoolReaderSlot
   current: () => boolean
-  setCancel: (cancel: () => void) => void
+  setCancel: (cancel: (() => void) | null) => void
   setWake: (wake: () => void) => void
   onLost: (fileLast: number) => void
   onLive: () => void

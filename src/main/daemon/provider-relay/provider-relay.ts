@@ -5,8 +5,7 @@ import type {
   ProviderRelayDetachPolicy,
   ProviderRelayExit,
   ProviderRelayFailure,
-  ProviderRelayInfo,
-  ProviderRelayRecord
+  ProviderRelayInfo
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayPendingRequests } from './provider-relay-pending-requests'
 import { ProviderRelayCut, type ProviderRelayAckOptions } from './provider-relay-cut'
@@ -57,7 +56,8 @@ export class ProviderRelay {
     this.pending.toAgent = (line) => this.attachment === null && this.input.writeLine(line)
     this.spool = new ProviderRelaySpool({
       path: options.spoolPath,
-      deliver: (record) => this.deliver(record),
+      deliver: (record) =>
+        this.attachment?.sendLine('relayData', this.pending.answered.replayed(record)),
       onPressureChanged: (paused) => {
         this.spoolPaused = paused
         this.attachment?.whilePaused(paused, this.askedSeq)
@@ -152,11 +152,6 @@ export class ProviderRelay {
     fromSeq: number,
     flow?: RelayFlowAttachOptions
   ): Promise<ProviderRelayAttachResult> {
-    const state = () => ({
-      exitStatus: this.exitStatus,
-      exitAnnounced: this.exitAnnounced,
-      spoolPaused: this.spoolPaused
-    })
     return executeProviderRelayAttach(
       {
         relayId: this.relayId,
@@ -167,7 +162,11 @@ export class ProviderRelay {
         options: this.options,
         getAttachment: () => this.attachment,
         setAttachment: (value) => void (this.attachment = value),
-        state,
+        state: () => ({
+          exitStatus: this.exitStatus,
+          exitAnnounced: this.exitAnnounced,
+          spoolPaused: this.spoolPaused
+        }),
         askedSeq: this.askedSeq,
         release: () => this.release(),
         detach: (id) => this.detach(id),
@@ -220,6 +219,9 @@ export class ProviderRelay {
   ack(seq: number, keepFrom?: number, options: ProviderRelayAckOptions = {}) {
     if (this.attachment?.attachmentId !== options.attachmentId) {
       return { ackedThrough: this.spool.ackedSeq, truncatedThrough: this.spool.truncatedThrough }
+    }
+    if (this.attachment?.flowControlled && options.held) {
+      throw new Error('Held relay ack is unsupported with flow control')
     }
     this.cut.record(seq, keepFrom, options)
     return {
@@ -310,10 +312,6 @@ export class ProviderRelay {
     this.pending.answerHeld()
     // Answered held requests may free the table that paused stdout.
     this.updateReading()
-  }
-
-  private deliver(record: ProviderRelayRecord): void {
-    this.attachment?.sendLine('relayData', this.pending.answered.replayed(record))
   }
 
   private announceExitIfDone(): void {

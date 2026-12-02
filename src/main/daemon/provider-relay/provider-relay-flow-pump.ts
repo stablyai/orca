@@ -110,6 +110,7 @@ export async function executeProviderRelayAttach(
       preamble: { initializeResult, kept, pending },
       spool: host.spool,
       isCurrent: () => host.getAttachment() === attachment && attachment.active,
+      isPending: (seq) => host.pending.records().some((record) => record.seq === seq),
       transformData: (record) => host.pending.answered.replayed(record),
       onCaughtUp: () => {
         if (
@@ -181,13 +182,19 @@ export type FlowPumpContext = {
   preamble: FlowPumpPreamble
   spool: ProviderRelaySpool
   isCurrent: () => boolean
+  isPending: (seq: number) => boolean
   transformData: (record: ProviderRelayRecord) => ProviderRelayRecord
   onCaughtUp: (deliveredSeq: number) => void
 }
 
 async function deliverPreamble(
   preamble: FlowPumpPreamble,
-  deliver: (event: ProviderRelayLineEvent, record: ProviderRelayRecord) => Promise<boolean>
+  deliver: (
+    event: ProviderRelayLineEvent,
+    record: ProviderRelayRecord,
+    skipAfterWait?: (record: ProviderRelayRecord) => boolean
+  ) => Promise<boolean>,
+  isPending: (seq: number) => boolean
 ): Promise<boolean> {
   const { initializeResult, kept, pending } = preamble
   if (
@@ -202,7 +209,7 @@ async function deliverPreamble(
     }
   }
   for (const record of pending) {
-    if (!(await deliver('relayPending', record))) {
+    if (!(await deliver('relayPending', record, (item) => !isPending(item.seq)))) {
       return false
     }
   }
@@ -215,18 +222,34 @@ async function deliverPreamble(
  * without rescanning, then streams the memory tail and live output in seq order.
  */
 export async function runProviderRelayFlowPump(ctx: FlowPumpContext): Promise<void> {
-  const { attachment, window, generation, fromSeq, spool, isCurrent, transformData, onCaughtUp } =
-    ctx
+  const {
+    attachment,
+    window,
+    generation,
+    fromSeq,
+    spool,
+    isCurrent,
+    isPending,
+    transformData,
+    onCaughtUp
+  } = ctx
 
   const deliverCredited = async (
     event: ProviderRelayLineEvent,
-    record: ProviderRelayRecord
+    record: ProviderRelayRecord,
+    skipAfterWait?: (record: ProviderRelayRecord) => boolean
   ): Promise<boolean> => {
     const cost = relayRecordCreditBytes(record.line)
     if (!(await window.waitFor(cost))) {
       return false
     }
-    if (!isCurrent() || !window.consume(cost)) {
+    if (!isCurrent()) {
+      return false
+    }
+    if (skipAfterWait?.(record)) {
+      return true
+    }
+    if (!window.consume(cost)) {
       return false
     }
     const sent = await attachment.sendPieces(event, record.seq, record.line)
@@ -236,7 +259,7 @@ export async function runProviderRelayFlowPump(ctx: FlowPumpContext): Promise<vo
     return sent && isCurrent()
   }
 
-  const preambleOk = await deliverPreamble(ctx.preamble, deliverCredited)
+  const preambleOk = await deliverPreamble(ctx.preamble, deliverCredited, isPending)
   // Clear preamble references so delivered snapshots are GC-eligible while the attachment stays live.
   ctx.preamble.initializeResult = null
   ctx.preamble.kept = []

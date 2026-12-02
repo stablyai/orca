@@ -127,12 +127,20 @@ export class SpoolPressureTracker {
       return false
     }
     if (input.flowControlled) {
-      const before = input.memory.bytes
-      const after = before - input.memory.bytesThrough(clientAcked)
-      return (
-        this.holdsWatermark(this.memoryPaused, before, input.memoryCap) &&
-        !this.holdsWatermark(this.memoryPaused, after, input.memoryCap)
+      const memBefore = input.memory.bytes
+      const memAfter = memBefore - input.memory.bytesThrough(clientAcked)
+      const memCut =
+        this.holdsWatermark(this.memoryPaused, memBefore, input.memoryCap) &&
+        !this.holdsWatermark(this.memoryPaused, memAfter, input.memoryCap)
+      const fileBefore = Math.max(input.file.index.unackedBytes, input.file.pendingBytes)
+      const fileAfter = Math.max(
+        input.file.index.unackedBytes - input.file.index.bytesThrough(clientAcked),
+        input.file.pendingBytes
       )
+      const fileCut =
+        this.holdsWatermark(this.filePaused, fileBefore, input.fileCap) &&
+        !this.holdsWatermark(this.filePaused, fileAfter, input.fileCap)
+      return memCut || fileCut
     }
     return (
       this.holdsPause(this.pressure(input, 0)) &&
