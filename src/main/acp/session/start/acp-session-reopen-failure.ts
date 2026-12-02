@@ -59,6 +59,7 @@ export async function reopenAcpSession<Opened>(input: {
   now: () => number
   warn: Parameters<typeof acpReopenTakeover>[2]['warn']
   reopenIn: (cwd: string) => Promise<Opened>
+  catchUpOnRestoreFailure?: boolean
 }): Promise<{ reopened: Opened } | { takeover: Awaited<ReturnType<typeof acpReopenTakeover>> }> {
   const { resume, dialect, cwd, connection, assertStarting, signal, reopenIn } = input
   const retry = { signal, assertCurrent: assertStarting }
@@ -90,7 +91,8 @@ export async function reopenAcpSession<Opened>(input: {
       takeover: await acpReopenTakeover(error, resume, {
         over: connection.closed || connection.exited || input.abandoned(),
         now: input.now(),
-        warn: input.warn
+        warn: input.warn,
+        ...(input.catchUpOnRestoreFailure ? { catchUp: true } : {})
       })
     }
   }
@@ -99,7 +101,12 @@ export async function reopenAcpSession<Opened>(input: {
 export async function acpReopenTakeover(
   error: unknown,
   resume: NonNullable<AcpStructuredLaunch['resume']>,
-  start: { over: boolean; now: number; warn: (fields: { scope: string; error: unknown }) => void }
+  start: {
+    over: boolean
+    now: number
+    warn: (fields: { scope: string; error: unknown }) => void
+    catchUp?: boolean
+  }
 ): Promise<Pick<AgentSessionProviderHandleLink, 'supersedesKey' | 'replaces'>> {
   if (temporaryAcpProviderAnswer(error)) {
     // Restore already spent its retry budget; an explicit retry gets a fresh flight.
@@ -123,7 +130,11 @@ export async function acpReopenTakeover(
     return { supersedesKey: resume.key }
   }
   start.warn({ scope: 'acp-restore-failed', error })
-  return acpReplacement(resume.key, 'restore-failed', start.now)
+  return acpReplacement(
+    resume.key,
+    start.catchUp ? 'restore-failed-catch-up' : 'restore-failed',
+    start.now
+  )
 }
 
 /** The folder the agent now keeps a session in that it refused to reopen from `cwd`; null when it
@@ -238,11 +249,15 @@ export async function resolveAcpLaunchResume(input: {
       (await nothingExchangedOn(input.savedSession, input.sessionId, head.handle.nativeId)),
     lossKeys: input.providerHandleChain.flatMap(({ replaces }) =>
       replaces &&
-      (replaces.reason === 'restore-failed' || acpIsBackendReplacementReason(replaces.reason))
+      (acpIsRestoreFailedReason(replaces.reason) || acpIsBackendReplacementReason(replaces.reason))
         ? [replaces]
         : []
     )
   }
+}
+
+export function acpIsRestoreFailedReason(reason: string | undefined): boolean {
+  return reason === 'restore-failed' || reason === 'restore-failed-catch-up'
 }
 
 export function acpIsBackendReplacementReason(reason: string | undefined): boolean {
@@ -270,12 +285,11 @@ export function acpSessionNotRestoredRow(
   lostKey: string,
   providerSessionId: string,
   agentName: string,
-  reason: string,
-  carriesHistory = false
+  reason: string
 ): ProviderTimelineEvent[] {
   const kind = acpIsBackendReplacementReason(reason)
     ? 'sessionBackendChanged'
-    : carriesHistory
+    : reason === 'restore-failed-catch-up'
       ? 'sessionRestoredWithHistory'
       : 'sessionNotRestored'
   return [

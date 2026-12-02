@@ -580,7 +580,7 @@ describe('pre-session authenticate failure on reopen', () => {
     expect(opened.link).toMatchObject({
       origin: 'created',
       handle: { nativeId: 'replacement-conv' },
-      replaces: { key: 'k', reason: 'restore-failed', replacedAt: 42 }
+      replaces: { key: 'k', reason: 'restore-failed-catch-up', replacedAt: 42 }
     })
   })
 
@@ -601,7 +601,7 @@ describe('pre-session authenticate failure on reopen', () => {
     expect(tracked.calls).toEqual(['session/resume'])
   })
 
-  it('falls back from session/resume to session/load and replaces with restore-failed if both fail', async () => {
+  it('falls back from session/resume to session/load and replaces with restore-failed-catch-up if both fail', async () => {
     const { result: loadedResult, calls: loadedCalls } = await reopenAntigravityWithApiKey({
       request: async (method) => {
         if (method === 'session/resume') {
@@ -639,7 +639,7 @@ describe('pre-session authenticate failure on reopen', () => {
     expect(replaced.link).toMatchObject({
       origin: 'created',
       handle: { nativeId: 'replacement-conv' },
-      replaces: { key: 'k', reason: 'restore-failed', replacedAt: 42 }
+      replaces: { key: 'k', reason: 'restore-failed-catch-up', replacedAt: 42 }
     })
   })
 })

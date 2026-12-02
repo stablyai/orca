@@ -76,13 +76,7 @@ export function structuredAgentSessionRideAlong(
   let context: string | null = null
   let held: string | null | undefined
   let replacementTarget:
-    | {
-        linkId: string
-        beforeFence: number
-        wslDistro: string | null
-        reason?: string
-        replacedAt?: number
-      }
+    | { linkId: string; beforeFence: number; wslDistro: string | null }
     | undefined
   let replacementPreparedLinkId: string | undefined
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
@@ -99,10 +93,7 @@ export function structuredAgentSessionRideAlong(
         replacementTarget = {
           linkId: link.linkId,
           beforeFence: link.mintedAtFence,
-          wslDistro: record.location.wslDistro,
-          ...(link.replaces
-            ? { reason: link.replaces.reason, replacedAt: link.replaces.replacedAt }
-            : {})
+          wslDistro: record.location.wslDistro
         }
       } else {
         replacementTarget = undefined
@@ -138,8 +129,6 @@ export function structuredAgentSessionRideAlong(
           linkId: target.linkId,
           beforeFence: target.beforeFence,
           submissionId: submission.clientMessageId,
-          ...(target.reason !== undefined ? { reason: target.reason } : {}),
-          ...(target.replacedAt !== undefined ? { replacedAt: target.replacedAt } : {}),
           signal
         },
         ctx.catchUpFailures

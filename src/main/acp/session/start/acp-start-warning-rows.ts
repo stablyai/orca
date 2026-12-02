@@ -20,10 +20,9 @@ export function acpStartWarningRows(
   // Include warning rows missed by earlier failed starts.
   const lost = [...(resume?.lossKeys ?? []), ...(takeover?.replaces ? [takeover.replaces] : [])]
   const agentName = acpAgentName(spec.agent)
-  const carriesHistory = Boolean(spec.conversationBackend)
   return [
     ...lost.flatMap(({ key, reason }) =>
-      acpSessionNotRestoredRow(key, providerSessionId, agentName, reason, carriesHistory)
+      acpSessionNotRestoredRow(key, providerSessionId, agentName, reason)
     ),
     ...outdatedAgentRows(spec.dialect, initialized.agentInfo?.version, providerSessionId)
   ]
