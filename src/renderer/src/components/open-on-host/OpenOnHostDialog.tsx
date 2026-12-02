@@ -25,11 +25,11 @@ import { resolveDeleteTargetGitContext } from '../sidebar/workspace-actions/dele
 import { branchDisplayName } from '../sidebar/workspace-card/identity/worktree-branch-display'
 import { getWorkspaceSyncOffer, planWorkspaceOnHost } from './open-on-host-branch-plan'
 import {
-  getSourceHostLabel,
   resolveOpenOnHostLocation,
   runOpenOnHost,
   type OpenOnHostLocation
 } from './open-on-host-flow'
+import { getSourceHostLabel } from './open-on-host-targets'
 import { useOpenOnHostTargets } from './use-open-on-host-targets'
 
 function readString(value: unknown): string {
@@ -66,9 +66,10 @@ const OpenOnHostDialog = React.memo(function OpenOnHostDialog() {
   const [opening, setOpening] = useState(false)
   const syncCheckboxId = useId()
 
+  const repoMissing = !repo
   useEffect(() => {
-    // Why: a missing workspace must not fall through to the project flow.
-    if (!target || (worktreeId && !opened.worktree)) {
+    // Why: close if the project or workspace is gone; a null render would keep the modal blocking.
+    if (!target || repoMissing || (worktreeId && !opened.worktree)) {
       closeModal()
       return
     }
@@ -101,7 +102,7 @@ const OpenOnHostDialog = React.memo(function OpenOnHostDialog() {
     return () => {
       cancelled = true
     }
-  }, [target, cloneUrl, opened.worktree, worktreeId, closeModal])
+  }, [target, repoMissing, cloneUrl, opened.worktree, worktreeId, closeModal])
 
   if (!target || !repo || (worktreeId && !opened.worktree)) {
     return null

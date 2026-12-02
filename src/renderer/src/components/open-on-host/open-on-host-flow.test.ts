@@ -194,6 +194,53 @@ describe('runOpenOnHost', () => {
     })
   })
 
+  it('warns about a commit made after the dialog opened', async () => {
+    upstream.mockResolvedValue({
+      hasUpstream: true,
+      upstreamName: 'origin/feature/x',
+      ahead: 1,
+      behind: 0
+    })
+    gitStatus.mockResolvedValue({
+      entries: [],
+      conflictOperation: 'unknown',
+      branch: 'refs/heads/feature/x',
+      head: 'ccc'
+    })
+    expect(await runOpenOnHost(workspaceRequest)).toEqual({
+      worktreeId: 'w2',
+      notice: expect.stringContaining('1 local commit')
+    })
+  })
+
+  it.each([
+    ['no push', workspaceRequest],
+    ['push', pushRequest]
+  ])(
+    'does not warn when the source head moved after the dialog opened (%s)',
+    async (_n, request) => {
+      gitStatus.mockResolvedValue({
+        entries: [],
+        conflictOperation: 'unknown',
+        branch: 'refs/heads/feature/x',
+        head: 'ccc'
+      })
+      createWorktree.mockResolvedValue({ worktree: { id: 'w2', head: 'ccc' } })
+      expect(await runOpenOnHost(request)).toEqual({ worktreeId: 'w2', notice: null })
+    }
+  )
+
+  it('refuses a no-push open when the checkout switched branch', async () => {
+    gitStatus.mockResolvedValue({
+      entries: [],
+      conflictOperation: 'unknown',
+      branch: 'refs/heads/feature/y'
+    })
+    expect(await runOpenOnHost(workspaceRequest)).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(createWorktree).not.toHaveBeenCalled()
+  })
+
   it('pushes before fetching when the plan says push', async () => {
     await runOpenOnHost(pushRequest)
     expect(pushBranch.mock.calls[0][2]).toBe(false)

@@ -3,13 +3,8 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getRepoMainWorktreeId } from '../../../../shared/worktree/id'
 import { suggestionPathBasename } from '../../../../shared/worktree/naming/worktree-name-suggestion'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { joinPath } from '@/lib/path'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
   fetchRuntimeGit,
@@ -26,7 +21,7 @@ import { resolveDeleteTargetGitContext } from '../sidebar/workspace-actions/dele
 import { branchDisplayName } from '../sidebar/workspace-card/identity/worktree-branch-display'
 import { getSuggestedCreatureName } from '../sidebar/workspace-creation/naming/worktree-name-suggestions'
 import { resolveHostRemoteBranch, type WorkspaceOnHostPlan } from './open-on-host-branch-plan'
-import type { OpenOnHostTarget } from './open-on-host-targets'
+import { getSourceHostLabel, type OpenOnHostTarget } from './open-on-host-targets'
 
 export type OpenOnHostLocation =
   /** repoId null: the checkout is on the host but the server has no setup for it yet. */
@@ -106,10 +101,11 @@ export async function runOpenOnHost(
     return null
   }
   // Why: a refused push or branch check must not leave a new clone on the host, so the source side runs first.
-  const remoteBranch = workspace ? await prepareSourceBranch(workspace, target) : null
-  if (workspace && !remoteBranch) {
+  const prepared = workspace ? await prepareSourceBranch(workspace, target) : null
+  if (workspace && !prepared) {
     return null
   }
+  const remoteBranch = prepared?.remoteBranch ?? null
   // setupProjectExistingFolder and setupProjectClone toast their own failures.
   const hostRepo: Repo | null | undefined =
     loadedRepo ??
@@ -174,7 +170,10 @@ export async function runOpenOnHost(
           : { executionHostId: target.hostId, nameWasGenerated: true }
       )
     activateAndRevealWorktree(result.worktree.id, { executionHostId: target.hostId })
-    return { worktreeId: result.worktree.id, notice: getNotice(request, result.worktree.head) }
+    return {
+      worktreeId: result.worktree.id,
+      notice: getNotice(request, prepared, result.worktree.head)
+    }
   } catch (error) {
     toast.error(error instanceof Error ? error.message : String(error), {
       duration: ERROR_TOAST_DURATION
@@ -184,12 +183,14 @@ export async function runOpenOnHost(
 }
 
 type RemoteBranch = { remoteName: string; branchName: string }
+/** sourceHead and localOnlyCommits are read live at Open, not from the dialog's snapshot. */
+type PreparedSource = { remoteBranch: RemoteBranch; sourceHead: string; localOnlyCommits: number }
 
 /** Pushes and resolves the source branch; null after a failure it has already toasted. */
 async function prepareSourceBranch(
   { worktree, plan }: NonNullable<OpenOnHostRequest['workspace']>,
   target: OpenOnHostTarget
-): Promise<RemoteBranch | null> {
+): Promise<PreparedSource | null> {
   try {
     const ctx = resolveDeleteTargetGitContext(worktree, useAppStore.getState().repos)
     if (!ctx) {
@@ -197,18 +198,19 @@ async function prepareSourceBranch(
         translate('openOnHost.sourceUnavailable', "Can't reach the host of this workspace")
       )
     }
-    if (plan.sync !== 'none') {
-      // Why: push sends HEAD to the snapshot's branch name, so a checkout switched since the dialog opened would push the wrong commits.
-      const live = await getRuntimeGitStatus(ctx, { includeLineStats: false })
-      if (branchDisplayName(live.branch ?? '') !== branchDisplayName(worktree.branch)) {
-        throw new Error(
-          translate(
-            'openOnHost.branchChanged',
-            'This workspace is no longer on {{branch}}. Reopen this dialog',
-            { branch: branchDisplayName(worktree.branch) }
-          )
+    // Why: the push target and the notices read the live checkout, so a switched branch or new commit counts.
+    const live = await getRuntimeGitStatus(ctx, { includeLineStats: false })
+    if (branchDisplayName(live.branch ?? '') !== branchDisplayName(worktree.branch)) {
+      throw new Error(
+        translate(
+          'openOnHost.branchChanged',
+          'This workspace is no longer on {{branch}}. Reopen this dialog',
+          { branch: branchDisplayName(worktree.branch) }
         )
-      }
+      )
+    }
+    const sourceHead = live.head ?? worktree.head
+    if (plan.sync !== 'none') {
       try {
         await useAppStore
           .getState()
@@ -225,8 +227,9 @@ async function prepareSourceBranch(
         return null
       }
     }
+    const liveUpstream = await getRuntimeGitUpstreamStatus(ctx, worktree.pushTarget)
     const remoteBranch = resolveHostRemoteBranch(
-      await getRuntimeGitUpstreamStatus(ctx, worktree.pushTarget),
+      liveUpstream,
       branchDisplayName(worktree.branch),
       worktree.pushTarget
     )
@@ -241,7 +244,7 @@ async function prepareSourceBranch(
         )
       )
     }
-    return remoteBranch
+    return { remoteBranch, sourceHead, localOnlyCommits: liveUpstream.ahead }
   } catch (error) {
     toast.error(error instanceof Error ? error.message : String(error), {
       duration: ERROR_TOAST_DURATION
@@ -278,12 +281,27 @@ async function fetchHostRemote(
   }
 }
 
-function getNotice({ target, workspace }: OpenOnHostRequest, hostHead: string): string | null {
-  if (!workspace) {
+function getNotice(
+  { target, workspace }: OpenOnHostRequest,
+  prepared: PreparedSource | null,
+  hostHead: string
+): string | null {
+  if (!workspace || !prepared) {
     return null
   }
   const { worktree, plan } = workspace
-  if (plan.expectSameHead && hostHead !== worktree.head) {
+  if (prepared.localOnlyCommits > 0) {
+    return translate(
+      'openOnHost.localCommitsStay',
+      'Your {{count}} local commits stay on {{source}}',
+      {
+        count: prepared.localOnlyCommits,
+        source: getSourceHostLabel(worktree.hostId),
+        defaultValue_one: 'Your {{count}} local commit stays on {{source}}'
+      }
+    )
+  }
+  if (plan.expectSameHead && hostHead !== prepared.sourceHead) {
     return translate(
       'openOnHost.headMismatch',
       "{{host}}'s copy of {{branch}} is at a different commit than {{source}}",
@@ -294,24 +312,5 @@ function getNotice({ target, workspace }: OpenOnHostRequest, hostHead: string): 
       }
     )
   }
-  if (plan.localOnlyCommits > 0) {
-    return translate(
-      'openOnHost.localCommitsStay',
-      'Your {{count}} local commits stay on {{source}}',
-      {
-        count: plan.localOnlyCommits,
-        source: getSourceHostLabel(worktree.hostId),
-        defaultValue_one: 'Your {{count}} local commit stays on {{source}}'
-      }
-    )
-  }
   return null
-}
-
-/** The display label of the host that owns the source workspace. */
-export function getSourceHostLabel(hostId: string | undefined): string {
-  return selectExecutionHostDisplayLabel(
-    useAppStore.getState(),
-    parseExecutionHostId(hostId ?? LOCAL_EXECUTION_HOST_ID)?.id ?? LOCAL_EXECUTION_HOST_ID
-  )
 }
