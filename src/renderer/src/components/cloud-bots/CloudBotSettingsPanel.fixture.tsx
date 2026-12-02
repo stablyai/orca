@@ -36,6 +36,35 @@ export const checksFailed = defineFixture({
   render: () => panel(BOT_DETAIL, CHECKS.loginFailed)
 })
 
+/** Launch: "Ask for approval before opening a PR" is hidden for a bot that has it off. */
+export const approvalHidden = defineFixture({
+  width: 600,
+  render: () =>
+    panel(
+      {
+        ...BOT_DETAIL,
+        policy: { ...BOT_DETAIL.policy, publish: { ...BOT_DETAIL.policy.publish, mode: 'auto' } }
+      },
+      null
+    )
+})
+
+/** A bot that already has approval_required on keeps the toggle, on, so it can be turned off. */
+export const approvalShownWhenOn = defineFixture({
+  width: 600,
+  render: () =>
+    panel(
+      {
+        ...BOT_DETAIL,
+        policy: {
+          ...BOT_DETAIL.policy,
+          publish: { ...BOT_DETAIL.policy.publish, mode: 'approval_required' }
+        }
+      },
+      null
+    )
+})
+
 /** Merge when checks pass can't turn on: the base branch has no required check. */
 export const mergePolicyUnmet = defineFixture({
   width: 600,
