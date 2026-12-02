@@ -2,12 +2,29 @@ import {
   JsonStringifyByteLimitError,
   stringifyJsonWithinByteLimit
 } from '../../../../../shared/json-stream/node-bounded-json-stringify'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
-import type { AgentSenderPublication } from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
-import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+import {
+  MOBILE_BRIDGE_MAX_FRAME_BYTES,
+  MOBILE_BRIDGE_MAX_REPLY_BYTES
+} from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+import type {
+  AgentSenderPublication,
+  AgentSenderRevision
+} from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import {
+  REMOTE_RPC_MAX_CONTENT_BYTES,
+  remoteRpcContentBudget
+} from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+import {
+  RUNTIME_RPC_MAX_STAGED_REPLY_BYTES,
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+} from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 // Reserve headroom above the ~87-byte mobile bridge {v,type,id,seq,payload} event envelope.
 const MOBILE_BRIDGE_EVENT_ENVELOPE_RESERVE_BYTES = 4 * 1024
+const REPLY_ENVELOPE_RESERVE_BYTES =
+  REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - REMOTE_RPC_MAX_CONTENT_BYTES
 
 export const MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES =
   MOBILE_BRIDGE_MAX_FRAME_BYTES - MOBILE_BRIDGE_EVENT_ENVELOPE_RESERVE_BYTES
@@ -17,8 +34,14 @@ export const SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES = Buffer.byteLength(
   'utf8'
 )
 
+export const SENDER_ASSOCIATIONS_OMITTED_FIELD_OVERHEAD_BYTES = Buffer.byteLength(
+  ',"agentSenderAssociationsOmitted":',
+  'utf8'
+)
+
 type SenderCarrier = {
   agentSenderAssociations?: AgentSenderPublication
+  agentSenderAssociationsOmitted?: AgentSenderRevision
 }
 
 export function measureJsonWithinByteLimit(value: unknown, maxBytes: number): number | null {
@@ -44,19 +67,96 @@ export function stripAgentSenderAssociations<T extends SenderCarrier>(frame: T):
   return withoutSenders as T
 }
 
-/** Drop sender metadata on mobile replies only when keeping it would exceed the single-frame RPC budget. */
+/** Strip sender associations and stamp the omitted revision when the marker fits `maxBytes`. */
+export function omitAgentSenderAssociations<T extends SenderCarrier>(
+  frame: T,
+  revision: AgentSenderRevision | undefined,
+  maxBytes?: number
+): T {
+  const stripped = stripAgentSenderAssociations(frame)
+  if (!revision) {
+    return stripped
+  }
+  const marked = { ...stripped, agentSenderAssociationsOmitted: revision }
+  if (maxBytes !== undefined && measureJsonWithinByteLimit(marked, maxBytes) === null) {
+    return stripped
+  }
+  return marked
+}
+
+/** Keep the sender scopes that fit `maxBytes` and mark dropped scopes with their omitted revision when space allows. */
+export function budgetSenderSnapshots<
+  TSnapshot extends SenderCarrier,
+  TEnvelope extends { snapshots: TSnapshot[] }
+>(envelope: TEnvelope, maxBytes: number, onKept?: (snapshot: TSnapshot) => void): TEnvelope {
+  if (measureJsonWithinByteLimit(envelope, maxBytes) !== null) {
+    if (onKept) {
+      envelope.snapshots.forEach(onKept)
+    }
+    return envelope
+  }
+  const bare = envelope.snapshots.map(stripAgentSenderAssociations)
+  const bareBytes = measureJsonWithinByteLimit({ ...envelope, snapshots: bare }, maxBytes)
+  let remaining = bareBytes === null ? -1 : maxBytes - bareBytes
+  return {
+    ...envelope,
+    snapshots: envelope.snapshots.map((snapshot, index) => {
+      const publication = snapshot.agentSenderAssociations
+      if (!publication) {
+        return snapshot
+      }
+      const senderBytes = measureJsonWithinByteLimit(
+        publication,
+        remaining - SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES
+      )
+      if (senderBytes !== null) {
+        remaining -= senderBytes + SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES
+        onKept?.(snapshot)
+        return snapshot
+      }
+      const revision = publication.revision
+      if (revision && remaining > 0) {
+        const omittedBytes = measureJsonWithinByteLimit(
+          revision,
+          remaining - SENDER_ASSOCIATIONS_OMITTED_FIELD_OVERHEAD_BYTES
+        )
+        if (omittedBytes !== null) {
+          remaining -= omittedBytes + SENDER_ASSOCIATIONS_OMITTED_FIELD_OVERHEAD_BYTES
+          return { ...bare[index], agentSenderAssociationsOmitted: revision }
+        }
+      }
+      return bare[index]
+    })
+  }
+}
+
+/** Effective mobile reply byte budget: negotiated staging up to the mobile bridge cap, else single-frame 4 MiB. */
+export function mobileSessionTabsReplyBudget(
+  requestId = '',
+  clientCapabilities?: readonly RuntimeCapability[]
+): number {
+  if (!clientCapabilities?.includes(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)) {
+    return remoteRpcContentBudget(requestId)
+  }
+  const stagedCeiling = Math.min(RUNTIME_RPC_MAX_STAGED_REPLY_BYTES, MOBILE_BRIDGE_MAX_REPLY_BYTES)
+  const requestIdBytes = Buffer.byteLength(JSON.stringify(requestId), 'utf8')
+  return Math.max(0, stagedCeiling - REPLY_ENVELOPE_RESERVE_BYTES - requestIdBytes)
+}
+
+/** Drop sender metadata on mobile replies only when keeping it would exceed the negotiated transport budget. */
 export function budgetMobileSessionTabsReply<T extends SenderCarrier>(
   result: T,
   clientKind: 'mobile' | 'runtime' | undefined,
-  requestId?: string
+  requestId?: string,
+  clientCapabilities?: readonly RuntimeCapability[]
 ): T {
   if (clientKind !== 'mobile' || result.agentSenderAssociations === undefined) {
     return result
   }
-  const maxBytes = remoteRpcContentBudget(requestId ?? '')
+  const maxBytes = mobileSessionTabsReplyBudget(requestId, clientCapabilities)
   return measureJsonWithinByteLimit(result, maxBytes) !== null
     ? result
-    : stripAgentSenderAssociations(result)
+    : omitAgentSenderAssociations(result, result.agentSenderAssociations.revision, maxBytes)
 }
 
 export function budgetMobileSessionTabsInventoryReply<
@@ -65,7 +165,8 @@ export function budgetMobileSessionTabsInventoryReply<
 >(
   result: TInventory,
   clientKind: 'mobile' | 'runtime' | undefined,
-  requestId?: string
+  requestId?: string,
+  clientCapabilities?: readonly RuntimeCapability[]
 ): TInventory {
   if (
     clientKind !== 'mobile' ||
@@ -73,12 +174,6 @@ export function budgetMobileSessionTabsInventoryReply<
   ) {
     return result
   }
-  const maxBytes = remoteRpcContentBudget(requestId ?? '')
-  if (measureJsonWithinByteLimit(result, maxBytes) !== null) {
-    return result
-  }
-  return {
-    ...result,
-    snapshots: result.snapshots.map(stripAgentSenderAssociations)
-  }
+  const maxBytes = mobileSessionTabsReplyBudget(requestId, clientCapabilities)
+  return budgetSenderSnapshots(result, maxBytes)
 }
