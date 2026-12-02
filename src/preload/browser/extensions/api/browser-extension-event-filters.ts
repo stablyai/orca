@@ -7,6 +7,16 @@ type Fields = Record<string, unknown>
 
 const isObject = (value: unknown): value is Fields => value !== null && typeof value === 'object'
 
+// Chromium's URLMatcher compares hosts as `.host.`: one leading dot, trailing dots collapsed to one.
+const withLeadingDot = (value: string): string => (value.startsWith('.') ? value : `.${value}`)
+const withTrailingDot = (value: string): string => {
+  let end = value.length
+  while (end > 0 && value[end - 1] === '.') {
+    end--
+  }
+  return `${value.slice(0, end)}.`
+}
+
 const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
   if (!isObject(filter)) {
     return true
@@ -18,14 +28,15 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
     return false
   }
   const host = url.hostname
+  const canonicalHost = withLeadingDot(withTrailingDot(host))
   const path = url.pathname
   const query = url.search.replace(/^\?/, '')
   const plain = rawUrl.split('#')[0]
   const checks: Record<string, (value: string) => boolean> = {
     hostContains: (value) => `.${host}`.includes(value),
-    hostEquals: (value) => host === value,
-    hostPrefix: (value) => host.startsWith(value),
-    hostSuffix: (value) => host.endsWith(value),
+    hostEquals: (value) => canonicalHost === withLeadingDot(withTrailingDot(value)),
+    hostPrefix: (value) => canonicalHost.startsWith(withLeadingDot(value)),
+    hostSuffix: (value) => canonicalHost.endsWith(withTrailingDot(value)),
     pathContains: (value) => path.includes(value),
     pathEquals: (value) => path === value,
     pathPrefix: (value) => path.startsWith(value),
