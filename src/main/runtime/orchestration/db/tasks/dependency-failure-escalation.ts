@@ -36,6 +36,10 @@ export function escalateDependencyFailure(
         ? `run:${run.id}`
         : (db.getActiveCoordinatorRun?.()?.coordinator_handle ?? null)
     if (!to) {
+      console.warn('[orchestration] no coordinator to tell about Tasks blocked by a failure', {
+        taskId: failedTaskId,
+        blockedTaskIds
+      })
       return
     }
     const blocked = blockedTaskIds.map((id) => `- ${describeTask(db, id)}`).join('\n')
