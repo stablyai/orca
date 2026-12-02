@@ -4,7 +4,6 @@ import type { AvatarGenerationFailure } from '../../shared/avatar-generation/ava
 const SAFE_ID = /^[A-Za-z0-9-]+$/
 const ANTIGRAVITY_CONVERSATION_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const MAX_CONVERSATION_IDS = 32
 
 export function isAntigravityConversationId(value: string): boolean {
   return ANTIGRAVITY_CONVERSATION_ID.test(value)
@@ -45,10 +44,7 @@ export function codexThreadId(stdout: string): string | null {
 }
 
 function pushAntigravityId(value: unknown, into: string[], seen: Set<string>): void {
-  if (typeof value !== 'string' || into.length >= MAX_CONVERSATION_IDS) {
-    return
-  }
-  if (!isAntigravityConversationId(value)) {
+  if (typeof value !== 'string' || !isAntigravityConversationId(value)) {
     return
   }
   const key = value.toLowerCase()
@@ -58,7 +54,7 @@ function pushAntigravityId(value: unknown, into: string[], seen: Set<string>): v
   }
 }
 
-/** agy's stream-json conversation ids, its own first: reads only typed event envelope fields, never arbitrary tool payloads. */
+/** agy's stream-json conversation ids, its own first: reads only documented event envelope fields, never tool_info or arbitrary payloads. */
 export function antigravityConversationIds(stdout: string): string[] {
   const mainIds: string[] = []
   const subagentIds: string[] = []
@@ -71,17 +67,18 @@ export function antigravityConversationIds(stdout: string): string[] {
     if (isRecord(record.result)) {
       pushAntigravityId(record.result.conversation_id, mainIds, seen)
     }
-    if (isRecord(record.subagent)) {
-      pushAntigravityId(record.subagent.conversation_id, subagentIds, seen)
-    }
-    if (isRecord(record.step)) {
-      pushAntigravityId(record.step.conversation_id, subagentIds, seen)
-      if (isRecord(record.step.subagent)) {
-        pushAntigravityId(record.step.subagent.conversation_id, subagentIds, seen)
+    if (record.event === 'step_update' && isRecord(record.subagent_info)) {
+      const { subagents } = record.subagent_info
+      if (Array.isArray(subagents)) {
+        for (const subagent of subagents) {
+          if (isRecord(subagent)) {
+            pushAntigravityId(subagent.conversation_id, subagentIds, seen)
+          }
+        }
       }
     }
   }
-  return [...mainIds, ...subagentIds].slice(0, MAX_CONVERSATION_IDS)
+  return [...mainIds, ...subagentIds]
 }
 
 function grokToolPath(text: string): string | null {

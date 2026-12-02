@@ -16,18 +16,17 @@ import { spawnSourceControlAgent } from '../text-generation/execution/source-con
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
 import {
   cleanupOwnedAntigravityConversations,
+  readOwnedAntigravityAvatarImage
+} from './antigravity-avatar-conversation-cleanup'
+import {
   ownedAntigravityConversationIds,
-  resolveContainedAntigravityConversationDir,
-  resolveVerifiedAntigravityRoots,
   snapshotAntigravityPreRun,
   type AntigravityPreRunSnapshot
 } from './antigravity-avatar-conversation-containment'
 import {
+  containedAvatarImagesInDirectory,
   isStrictDescendant,
-  newestContainedAvatarImageIn,
-  newestContainedAvatarImageInDirectory,
-  readContainedAvatarImage,
-  type ResolvedAvatarImage
+  readContainedAvatarImage
 } from './avatar-image-file-read'
 import {
   agentErrorText,
@@ -137,14 +136,14 @@ async function grokRunSessionDirs(
   )
 }
 
-async function imagePath(
+async function readGeneratedImage(
   agent: AvatarImageAgent,
   stdout: string,
   env: NodeJS.ProcessEnv | undefined,
   grokSessionDirs: string[],
   antigravitySnapshot: AntigravityPreRunSnapshot | null,
   antigravityOwnedIds: readonly string[]
-): Promise<ResolvedAvatarImage | null> {
+): Promise<GeneratedAvatarImage | null> {
   if (agent === 'grok') {
     const path = grokImagePaths(stdout).at(-1)
     if (!path || !isAbsolute(path)) {
@@ -154,34 +153,25 @@ async function imagePath(
     const real = await realpath(path).catch(() => null)
     const matchedDir = real ? grokSessionDirs.find((dir) => isStrictDescendant(dir, real)) : null
     const realRoot = matchedDir ? await realpath(matchedDir).catch(() => null) : null
-    return real && realRoot && isStrictDescendant(realRoot, real)
-      ? { path: real, rootDir: realRoot }
-      : null
+    if (!real || !realRoot || !isStrictDescendant(realRoot, real)) {
+      return null
+    }
+    return readContainedAvatarImage({ path: real, rootDir: realRoot }).catch(() => null)
   }
   if (agent === 'antigravity') {
-    if (!antigravitySnapshot?.ok || antigravityOwnedIds.length === 0) {
-      return null
-    }
-    const roots = await resolveVerifiedAntigravityRoots(antigravitySnapshot)
-    if (!roots?.realBrain) {
-      return null
-    }
-    // The main conversation holds the image; its subagents' folders are a fallback.
-    for (const id of antigravityOwnedIds) {
-      const convDir = await resolveContainedAntigravityConversationDir(
-        roots.realBrain,
-        id,
-        antigravitySnapshot.startedAtMs
-      )
-      const found = convDir ? await newestContainedAvatarImageIn(convDir) : null
-      if (found) {
-        return found
-      }
-    }
-    return null
+    return antigravitySnapshot
+      ? readOwnedAntigravityAvatarImage(antigravitySnapshot, antigravityOwnedIds)
+      : null
   }
   const directory = codexImagesDir(stdout, env)
-  return directory ? newestContainedAvatarImageInDirectory(directory) : null
+  const candidates = directory ? await containedAvatarImagesInDirectory(directory) : []
+  for (const candidate of candidates) {
+    const image = await readContainedAvatarImage(candidate).catch(() => null)
+    if (image) {
+      return image
+    }
+  }
+  return null
 }
 
 /** Runs the agent once in an empty temp folder; `signal` stops it and its process tree. */
@@ -298,7 +288,7 @@ export async function runAvatarImageAgent(input: {
     if (exit.kind === 'timed-out') {
       return { ok: false, error: 'timed-out' }
     }
-    const resolved = await imagePath(
+    const image = await readGeneratedImage(
       agent,
       exit.stdout,
       env,
@@ -306,7 +296,6 @@ export async function runAvatarImageAgent(input: {
       antigravitySnapshot,
       antigravityOwnedIds
     ).catch(() => null)
-    const image = resolved ? await readContainedAvatarImage(resolved).catch(() => null) : null
     if (image) {
       return { ok: true, image }
     }

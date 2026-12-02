@@ -1,24 +1,23 @@
 // Per-run ownership proof and realpath containment for headless Antigravity avatar runs.
-import { lstat, readdir, realpath, rm, stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, open, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
-import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
 import { antigravityUserHome } from '../antigravity/antigravity-chat-user-skills'
-import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
-import { isDirectChildInRoot } from './avatar-image-file-read'
+import { createdAtOrAfterSnapshot, isDirectChildInRoot } from './avatar-image-file-read'
 import {
   antigravityConversationIds,
   isAntigravityConversationId
 } from './avatar-image-agent-output'
 
-const ANTIGRAVITY_CONVERSATION_SUFFIXES = ['.db', '.db-wal', '.db-shm', '.db-journal'] as const
-const FS_TIMESTAMP_SLACK_MS = 2_000
+const MAX_OWNED_CONVERSATION_IDS = 32
 
-type DirIdentity = { realPath: string; dev: number; ino: number }
-type SubdirInspect =
+export type DirIdentity = { realPath: string; dev: number; ino: number }
+type DirObservation = { identity: DirIdentity; birthtimeMs: number; mtimeMs: number }
+export type SubdirInspect =
   | { status: 'missing' }
   | { status: 'invalid' }
-  | { status: 'ok'; identity: DirIdentity; birthtimeMs: number; mtimeMs: number }
+  | ({ status: 'ok' } & DirObservation)
 
 export type AntigravityPreRunSnapshot =
   | { ok: false; reason: string }
@@ -35,12 +34,16 @@ export type AntigravityPreRunSnapshot =
     }
 
 export type VerifiedAntigravityRoots = {
-  realHome: string
-  realBrain: string | null
-  realConversations: string | null
+  home: DirIdentity
+  brain: DirIdentity | null
+  conversations: DirIdentity | null
 }
 
-function sameDirIdentity(expected: DirIdentity, actual: DirIdentity): boolean {
+export function isNodeEnoent(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
+
+export function sameDirIdentity(expected: DirIdentity, actual: DirIdentity): boolean {
   const samePath =
     normalizeRuntimePathForComparison(actual.realPath) ===
     normalizeRuntimePathForComparison(expected.realPath)
@@ -49,46 +52,80 @@ function sameDirIdentity(expected: DirIdentity, actual: DirIdentity): boolean {
   )
 }
 
-function createdAtOrAfterSnapshot(
-  stats: { birthtimeMs: number; mtimeMs: number },
-  startedAtMs: number
-): boolean {
-  const stamp = stats.birthtimeMs > 0 ? stats.birthtimeMs : stats.mtimeMs
-  return stamp >= startedAtMs - FS_TIMESTAMP_SLACK_MS
+/** Observes a directory's canonical path and inode consistently from the same filesystem object. */
+async function observeDirectory(
+  path: string,
+  followSymlink: boolean
+): Promise<{ status: 'missing' } | { status: 'invalid' } | ({ status: 'ok' } & DirObservation)> {
+  const verifyRealMatches = async (stats: {
+    isDirectory(): boolean
+    dev: number
+    ino: number
+    birthtimeMs: number
+    mtimeMs: number
+  }): Promise<{ status: 'invalid' } | ({ status: 'ok' } & DirObservation)> => {
+    const realPath = stats.isDirectory() ? await realpath(path).catch(() => null) : null
+    const after = realPath ? await lstat(realPath).catch(() => null) : null
+    if (
+      !realPath ||
+      !after?.isDirectory() ||
+      (stats.ino !== 0 && (after.dev !== stats.dev || after.ino !== stats.ino))
+    ) {
+      return { status: 'invalid' }
+    }
+    return {
+      status: 'ok',
+      identity: { realPath, dev: after.dev, ino: after.ino },
+      birthtimeMs: stats.birthtimeMs,
+      mtimeMs: stats.mtimeMs
+    }
+  }
+
+  if (!followSymlink && process.platform !== 'win32' && constants.O_DIRECTORY) {
+    let handle
+    try {
+      handle = await open(
+        path,
+        constants.O_RDONLY | constants.O_DIRECTORY | (constants.O_NOFOLLOW ?? 0)
+      )
+    } catch (error) {
+      return isNodeEnoent(error) ? { status: 'missing' } : { status: 'invalid' }
+    }
+    try {
+      return await verifyRealMatches(await handle.stat())
+    } finally {
+      await handle.close()
+    }
+  }
+  let before
+  try {
+    before = await (followSymlink ? stat(path) : lstat(path))
+  } catch (error) {
+    return isNodeEnoent(error) ? { status: 'missing' } : { status: 'invalid' }
+  }
+  return verifyRealMatches(before)
 }
 
-async function resolveDirIdentity(
+export async function resolveDirIdentity(
   path: string,
   followSymlink: boolean
 ): Promise<DirIdentity | null> {
-  const [stats, realPath] = await Promise.all([
-    (followSymlink ? stat(path) : lstat(path)).catch(() => null),
-    realpath(path).catch(() => null)
-  ])
-  return stats?.isDirectory() && realPath ? { realPath, dev: stats.dev, ino: stats.ino } : null
+  const observed = await observeDirectory(path, followSymlink)
+  return observed.status === 'ok' ? observed.identity : null
 }
 
-async function inspectRealSubdir(
+/** Verifies `childName` is a real non-symlink directory directly inside `parentRealPath`. */
+export async function inspectRealSubdir(
   parentRealPath: string,
   childName: string
 ): Promise<SubdirInspect> {
-  const candidate = join(parentRealPath, childName)
-  let stats
-  try {
-    stats = await lstat(candidate)
-  } catch (error) {
-    return isENOENT(error) ? { status: 'missing' } : { status: 'invalid' }
+  const observed = await observeDirectory(join(parentRealPath, childName), false)
+  if (observed.status !== 'ok') {
+    return observed
   }
-  const realPath = stats.isDirectory() ? await realpath(candidate).catch(() => null) : null
-  if (!realPath || !isDirectChildInRoot(parentRealPath, realPath)) {
-    return { status: 'invalid' }
-  }
-  return {
-    status: 'ok',
-    identity: { realPath, dev: stats.dev, ino: stats.ino },
-    birthtimeMs: stats.birthtimeMs,
-    mtimeMs: stats.mtimeMs
-  }
+  return isDirectChildInRoot(parentRealPath, observed.identity.realPath)
+    ? observed
+    : { status: 'invalid' }
 }
 
 async function collectDirEntryIds(
@@ -100,7 +137,7 @@ async function collectDirEntryIds(
   try {
     entries = await readdir(dirPath)
   } catch (error) {
-    return isENOENT(error)
+    return isNodeEnoent(error)
   }
   for (const entry of entries) {
     const lower = entry.toLowerCase()
@@ -146,7 +183,7 @@ export async function snapshotAntigravityPreRun(
   try {
     await lstat(geminiDir)
   } catch (error) {
-    return isENOENT(error) ? makeSnapshot(base) : failSnapshot('unable to inspect ~/.gemini')
+    return isNodeEnoent(error) ? makeSnapshot(base) : failSnapshot('unable to inspect ~/.gemini')
   }
 
   // A pre-existing symlinked `~/.gemini` is allowed only if its resolved target stays fixed across the run.
@@ -195,7 +232,7 @@ export async function snapshotAntigravityPreRun(
   )
 }
 
-/** Conversation IDs emitted by `agy` that did not exist before this run started. */
+/** Conversation IDs emitted by `agy` that did not exist before this run started, capped after excluding pre-existing IDs. */
 export function ownedAntigravityConversationIds(
   stdout: string,
   snapshot: AntigravityPreRunSnapshot
@@ -203,19 +240,21 @@ export function ownedAntigravityConversationIds(
   if (!snapshot.ok) {
     return []
   }
-  return antigravityConversationIds(stdout).filter(
-    (id) => isAntigravityConversationId(id) && !snapshot.preExistingIds.has(id.toLowerCase())
-  )
+  return antigravityConversationIds(stdout)
+    .filter(
+      (id) => isAntigravityConversationId(id) && !snapshot.preExistingIds.has(id.toLowerCase())
+    )
+    .slice(0, MAX_OWNED_CONVERSATION_IDS)
 }
 
 async function verifySubdirAfterRun(
   realHome: string,
   name: 'brain' | 'conversations',
   atStart: DirIdentity | null
-): Promise<string | null> {
+): Promise<DirIdentity | null> {
   const inspected = await inspectRealSubdir(realHome, name)
   return inspected.status === 'ok' && (!atStart || sameDirIdentity(atStart, inspected.identity))
-    ? inspected.identity.realPath
+    ? inspected.identity
     : null
 }
 
@@ -248,12 +287,11 @@ export async function resolveVerifiedAntigravityRoots(
   ) {
     return null
   }
-  const realHome = home.identity.realPath
-  const [realBrain, realConversations] = await Promise.all([
-    verifySubdirAfterRun(realHome, 'brain', snapshot.brainAtStart),
-    verifySubdirAfterRun(realHome, 'conversations', snapshot.conversationsAtStart)
+  const [brain, conversations] = await Promise.all([
+    verifySubdirAfterRun(home.identity.realPath, 'brain', snapshot.brainAtStart),
+    verifySubdirAfterRun(home.identity.realPath, 'conversations', snapshot.conversationsAtStart)
   ])
-  return { realHome, realBrain, realConversations }
+  return { home: home.identity, brain, conversations }
 }
 
 /** Resolves `brain/<id>` only when it is a newly created real directory directly inside `realBrain`. */
@@ -261,70 +299,12 @@ export async function resolveContainedAntigravityConversationDir(
   realBrain: string,
   conversationId: string,
   startedAtMs: number
-): Promise<string | null> {
+): Promise<DirIdentity | null> {
   if (!isAntigravityConversationId(conversationId)) {
     return null
   }
   const inspected = await inspectRealSubdir(realBrain, conversationId)
   return inspected.status === 'ok' && createdAtOrAfterSnapshot(inspected, startedAtMs)
-    ? inspected.identity.realPath
+    ? inspected.identity
     : null
-}
-
-async function removeContainedConversationFile(
-  realConversations: string,
-  fileName: string,
-  startedAtMs: number
-): Promise<void> {
-  const candidate = join(realConversations, fileName)
-  const stats = await lstat(candidate).catch(() => null)
-  if (!stats?.isFile() || !createdAtOrAfterSnapshot(stats, startedAtMs)) {
-    return
-  }
-  const realFile = await realpath(candidate).catch(() => null)
-  if (!realFile || !isDirectChildInRoot(realConversations, realFile)) {
-    return
-  }
-  const retry = process.platform === 'win32' ? { maxRetries: 4, retryDelay: 100 } : {}
-  await rm(realFile, { force: true, ...retry }).catch(() => {})
-}
-
-/** Removes only owned, verified, non-symlink conversation files and brain dirs inside `~/.gemini/antigravity-cli`. */
-export async function cleanupOwnedAntigravityConversations(
-  snapshot: AntigravityPreRunSnapshot,
-  ownedIds: readonly string[]
-): Promise<void> {
-  if (!snapshot.ok || ownedIds.length === 0) {
-    return
-  }
-  const roots = await resolveVerifiedAntigravityRoots(snapshot)
-  if (!roots) {
-    return
-  }
-  for (const id of ownedIds) {
-    if (!isAntigravityConversationId(id) || snapshot.preExistingIds.has(id.toLowerCase())) {
-      continue
-    }
-    if (roots.realConversations) {
-      await Promise.all(
-        ANTIGRAVITY_CONVERSATION_SUFFIXES.map((suffix) =>
-          removeContainedConversationFile(
-            roots.realConversations!,
-            `${id}${suffix}`,
-            snapshot.startedAtMs
-          )
-        )
-      )
-    }
-    if (roots.realBrain) {
-      const dir = await resolveContainedAntigravityConversationDir(
-        roots.realBrain,
-        id,
-        snapshot.startedAtMs
-      )
-      if (dir) {
-        await removeTree(dir).catch(() => {})
-      }
-    }
-  }
 }

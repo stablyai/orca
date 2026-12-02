@@ -4,6 +4,7 @@ import { lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MAX_BOT_AVATAR_SOURCE_BYTES } from '../../shared/bot-avatar'
 import { antigravityConversationIds } from './avatar-image-agent-output'
 import { runAvatarImageAgent } from './avatar-image-agent-run'
 
@@ -123,7 +124,7 @@ async function tryFileSymlink(target: string, linkPath: string): Promise<boolean
 }
 
 describe('antigravityConversationIds', () => {
-  it('extracts only valid UUID conversation_ids from stream-json event envelopes, main first', () => {
+  it('extracts only valid UUID conversation_ids from documented stream-json event envelopes, main first', () => {
     const mainId = '11111111-1111-4111-8111-111111111111'
     const subId = '22222222-2222-4222-8222-222222222222'
     const foreignPayloadId = '44444444-4444-4444-8444-444444444444'
@@ -137,13 +138,13 @@ describe('antigravityConversationIds', () => {
       JSON.stringify({ event: 'step_update', conversation_id: 'CON' }),
       JSON.stringify({ event: 'step_update', conversation_id: 'not-a-uuid' }),
       JSON.stringify({ event: 'step_update', conversation_id: `${mainId}\0` }),
-      // Arbitrary nested tool payloads must be ignored.
+      // Documented step_update.subagent_info.subagents[].conversation_id is read; tool_info and arbitrary payloads are ignored.
       JSON.stringify({
         event: 'step_update',
+        tool_info: { output: { conversation_id: foreignPayloadId } },
         payload: { conversation_id: foreignPayloadId },
-        step: {
-          output: { conversation_id: foreignPayloadId },
-          subagent: { conversation_id: subId }
+        subagent_info: {
+          subagents: [{ conversation_id: subId }, { conversation_id: '../escape' }]
         },
         conversation_id: mainId
       }),
@@ -219,29 +220,61 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     expect(linkStats.isSymbolicLink()).toBe(true)
   })
 
-  it('rejects symlinked image files and symlinked db files escaping antigravity-cli without deleting outside targets', async () => {
-    const userHome = await makeTempDir('orca-avatar-symlink-file-')
-    const outside = await makeTempDir('orca-avatar-outside-file-')
+  it('cleans up an owned brain/<id> containing a nested directory symlink without deleting the outside target', async () => {
+    const userHome = await makeTempDir('orca-avatar-nested-link-')
+    const outside = await makeTempDir('orca-avatar-outside-dir-')
     const agyHome = join(userHome, '.gemini', 'antigravity-cli')
     const newId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 
-    const outsidePng = join(outside, 'secret.png')
-    const outsideDb = join(outside, 'victim.db')
     const outsideDir = join(outside, 'victim-dir')
-    await writeFile(outsidePng, PNG_BYTES)
-    await writeFile(outsideDb, 'keep-db')
     await mkdir(outsideDir, { recursive: true })
     await writeFile(join(outsideDir, 'keep.txt'), 'keep-nested')
 
-    let linkedPng = false
-    let linkedDb = false
+    nextRunAction = async () => {
+      const brainDir = join(agyHome, 'brain', newId)
+      await mkdir(join(brainDir, 'nested-real'), { recursive: true })
+      await writeFile(join(brainDir, 'nested-real', 'artifact.txt'), 'owned')
+      await symlink(outsideDir, join(brainDir, 'nested-link'), DIR_LINK_TYPE)
+      return { stdout: agyResultLine(newId) }
+    }
+
+    const outcome = await runAvatarImageAgent({
+      agent: 'antigravity',
+      prompt: 'Draw a dog',
+      env: envForHome(userHome),
+      signal: new AbortController().signal
+    })
+
+    expect(outcome).toEqual({ ok: false, error: 'no-image' })
+    expect(existsSync(join(outsideDir, 'keep.txt'))).toBe(true)
+    expect(existsSync(join(agyHome, 'brain', newId))).toBe(false)
+  })
+
+  it('rejects symlinked image files and symlinked db files escaping antigravity-cli without deleting outside targets', async (ctx) => {
+    const userHome = await makeTempDir('orca-avatar-symlink-file-')
+    const outside = await makeTempDir('orca-avatar-outside-file-')
+    const agyHome = join(userHome, '.gemini', 'antigravity-cli')
+    const newId = 'd1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1'
+
+    const outsidePng = join(outside, 'secret.png')
+    const outsideDb = join(outside, 'victim.db')
+    await writeFile(outsidePng, PNG_BYTES)
+    await writeFile(outsideDb, 'keep-db')
+
+    // Probe file-symlink permission before running so Windows without Developer Mode skips explicitly.
+    const probeLink = join(outside, 'probe-link.png')
+    if (!(await tryFileSymlink(outsidePng, probeLink))) {
+      ctx.skip()
+      return
+    }
+    await rm(probeLink, { force: true })
+
     nextRunAction = async () => {
       const brainDir = join(agyHome, 'brain', newId)
       await mkdir(brainDir, { recursive: true })
       await mkdir(join(agyHome, 'conversations'), { recursive: true })
-      linkedPng = await tryFileSymlink(outsidePng, join(brainDir, 'escape.png'))
-      await symlink(outsideDir, join(brainDir, 'nested-link'), DIR_LINK_TYPE)
-      linkedDb = await tryFileSymlink(outsideDb, join(agyHome, 'conversations', `${newId}.db`))
+      await symlink(outsidePng, join(brainDir, 'escape.png'))
+      await symlink(outsideDb, join(agyHome, 'conversations', `${newId}.db`))
       return { stdout: agyResultLine(newId) }
     }
 
@@ -255,15 +288,9 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     expect(outcome).toEqual({ ok: false, error: 'no-image' })
     expect(existsSync(outsidePng)).toBe(true)
     expect(existsSync(outsideDb)).toBe(true)
-    expect(existsSync(join(outsideDir, 'keep.txt'))).toBe(true)
     // Symlinked db entry itself was refused (not unlinked), while the owned real brain dir was cleaned safely.
-    if (linkedDb) {
-      const dbLinkStats = await lstat(join(agyHome, 'conversations', `${newId}.db`))
-      expect(dbLinkStats.isSymbolicLink()).toBe(true)
-    }
-    if (linkedPng) {
-      expect(existsSync(outsidePng)).toBe(true)
-    }
+    const dbLinkStats = await lstat(join(agyHome, 'conversations', `${newId}.db`))
+    expect(dbLinkStats.isSymbolicLink()).toBe(true)
     expect(existsSync(join(agyHome, 'brain', newId))).toBe(false)
   })
 
@@ -336,21 +363,39 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     const subId = '30303030-3030-4030-8030-303030303030'
 
     const existing = await seedConversation(agyHome, existingId, { withImage: PNG_BYTES })
+    // Seed 35 pre-existing IDs so they cannot crowd out newly owned IDs under the 32-ID cap.
+    const extraPreExistingIds = Array.from(
+      { length: 35 },
+      (_, i) => `50505050-5050-4050-8050-${String(i).padStart(12, '0')}`
+    )
+    await Promise.all(
+      extraPreExistingIds.map((id) =>
+        seedConversation(agyHome, id, { withBrain: false, withDb: true })
+      )
+    )
     // A symlinked annotations folder must not break avatar generation since annotations is never touched.
     const externalAnnotations = await makeTempDir('orca-avatar-annotations-')
     await symlink(externalAnnotations, join(agyHome, 'annotations'), DIR_LINK_TYPE)
 
     nextRunAction = async () => {
-      await seedConversation(agyHome, mainId, { withBrain: true, withDb: true })
+      // Main conversation has an oversized PNG; reader must fall back to the subagent's valid PNG.
+      await seedConversation(agyHome, mainId, {
+        withBrain: true,
+        withImage: Buffer.alloc(MAX_BOT_AVATAR_SOURCE_BYTES + 1, 1),
+        withDb: true
+      })
       await seedConversation(agyHome, subId, { withImage: PNG_BYTES, withDb: true })
       return {
         stdout: [
+          ...extraPreExistingIds.map((id) =>
+            JSON.stringify({ event: 'init', conversation_id: id })
+          ),
           // Also mentions pre-existing ID; it must stay untouched.
           JSON.stringify({ event: 'init', conversation_id: existingId }),
           JSON.stringify({
             event: 'step_update',
             conversation_id: mainId,
-            subagent: { conversation_id: subId }
+            subagent_info: { subagents: [{ conversation_id: subId }] }
           }),
           agyResultLine(mainId)
         ].join('\n')
