@@ -35,7 +35,7 @@ const POSIX_WRAPPER_LEADING_PREFIXES = [
   /^\[ -n "\$\{ORCA_PANE_KEY-[^"\r\n]*" \]\s*\|\|\s*exit 0;\s*/
 ]
 
-export const NATIVE_EXE_SUFFIX = new RegExp(
+const NATIVE_EXE_SUFFIX = new RegExp(
   `(?:^|/)agent-hooks/${escapeRegExp(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME)}$`
 )
 
@@ -57,6 +57,11 @@ function hasOrcaScriptRoot(normalized: string): boolean {
   }
   const resources = process.resourcesPath?.replaceAll('\\', '/')
   return Boolean(resources && normalized.startsWith(`${resources}/agent-hooks/`))
+}
+
+export function isOwnedNativeHookExecutable(path: string): boolean {
+  const normalized = path.replaceAll('\\', '/')
+  return NATIVE_EXE_SUFFIX.test(normalized) && hasOrcaScriptRoot(normalized)
 }
 
 function escapeRegExp(value: string): string {
@@ -115,8 +120,7 @@ function isManagedNativeExecutableCommand(command: string, agentName: string): b
     exeToken = trimmed.slice(0, splitIdx)
     rest = trimmed.slice(splitIdx)
   }
-  const normalizedExe = exeToken.replaceAll('\\', '/')
-  if (!NATIVE_EXE_SUFFIX.test(normalizedExe) || !hasOrcaScriptRoot(normalizedExe)) {
+  if (!isOwnedNativeHookExecutable(exeToken)) {
     return false
   }
   const args = rest.trim().split(/\s+/).filter(Boolean)

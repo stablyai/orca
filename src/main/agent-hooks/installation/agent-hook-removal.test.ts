@@ -1,4 +1,12 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +25,7 @@ import {
   readHookTrustEntries,
   upsertHookTrustEntries
 } from '../../codex/trust/toml/config-toml-trust'
+import { HERMES_PLUGIN_MARKER } from '../../hermes/hermes-managed-plugin-source'
 
 let home: string
 let userData: string
@@ -54,7 +63,16 @@ describe('removing Orca hooks', () => {
     const savedConfigPath = join(savedHome, 'config.toml')
     const unownedHooksPath = join(unownedHome, 'hooks.json')
     const userCommand = `sh "${home}/tools/agent-hooks/codex-hook.sh"`
-    const userHook = { hooks: [{ type: 'command', command: userCommand }] }
+    const userHook = {
+      hooks: [
+        { type: 'command', command: userCommand },
+        {
+          type: 'command',
+          command: 'C:/Users/user/tools/agent-hooks/orca-agent-hook.exe',
+          args: ['codex']
+        }
+      ]
+    }
     const managedCommand = buildCodexHookCommand(getManagedScriptPath())
     const managed = buildCodexManagedHook(managedCommand, 'Stop')
     const managedHook = { hooks: [managed] }
@@ -132,6 +150,21 @@ describe('removing Orca hooks', () => {
       version: 1,
       hooks: { stop: [userHook] }
     })
+  })
+
+  it('cleans the remaining owned Hermes plugin file after an interrupted guest removal', async () => {
+    const hermesHome = join(home, '.hermes')
+    vi.stubEnv('HERMES_HOME', hermesHome)
+    const plugin = join(hermesHome, 'profiles', 'work', 'plugins', 'orca-status')
+    const ownedFile = join(plugin, '__init__.py')
+    const userFile = join(plugin, 'notes.txt')
+    putFile(ownedFile, `# ${HERMES_PLUGIN_MARKER}\n`)
+    putFile(userFile, 'keep')
+
+    expect(await removeWslGuestAgentHooks(['hermes'])).toEqual([])
+
+    expect(existsSync(ownedFile)).toBe(false)
+    expect(readFileSync(userFile, 'utf8')).toBe('keep')
   })
 
   it.skipIf(process.platform === 'win32')(

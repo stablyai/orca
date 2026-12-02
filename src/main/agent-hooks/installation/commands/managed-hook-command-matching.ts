@@ -3,7 +3,7 @@ import { parseWindowsNativeHookGuard } from './windows-native-hook-guard-command
 import {
   isManagedScriptPathValue,
   isOwnedManagedHookCommand,
-  NATIVE_EXE_SUFFIX
+  isOwnedNativeHookExecutable
 } from './managed-hook-command-ownership'
 
 import type { HookCommandConfig, HookDefinition } from '../configuration/hook-config-schema'
@@ -103,10 +103,7 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandP
   }
   const guard = parseWindowsNativeHookGuard(hook.command, args)
   if (guard) {
-    return (
-      NATIVE_EXE_SUFFIX.test(guard.exePath.replaceAll('\\', '/')) &&
-      matches.execForm?.([guard.agent]) === true
-    )
+    return isOwnedNativeHookExecutable(guard.exePath) && matches.execForm?.([guard.agent]) === true
   }
   const normalizedCommand = hook.command.trim().replaceAll('\\', '/')
   if (POSIX_SIMPLE_SHELL_EXECUTABLE.test(normalizedCommand)) {
@@ -122,7 +119,7 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandP
     }
     return false
   }
-  const isNativeExecutable = NATIVE_EXE_SUFFIX.test(normalizedCommand)
+  const isNativeExecutable = isOwnedNativeHookExecutable(normalizedCommand)
   if (isNativeExecutable && matches.execForm) {
     // A spaced exe or script path cannot survive joining and re-splitting.
     return matches.execForm(args)

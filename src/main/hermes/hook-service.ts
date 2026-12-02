@@ -25,9 +25,10 @@ import {
   getConfigPath,
   getPluginDir,
   getPluginFilesState,
+  listHermesProfileHomes,
   listManagedProfileHomes,
+  listOwnedHermesPluginFiles,
   readConfigFile,
-  removeOwnedHermesPluginFiles,
   writeConfigFile,
   writePluginFiles
 } from './hermes-home-filesystem'
@@ -224,11 +225,12 @@ export class HermesHookService {
 
   removeGuestHooks(canModify: (path: string) => boolean): AgentHookInstallStatus {
     const failures: string[] = []
-    for (const home of [getHermesHome(), ...listManagedProfileHomes(null)]) {
+    for (const home of [getHermesHome(), ...listHermesProfileHomes()]) {
       const configPath = getConfigPath(home)
       const pluginDir = getPluginDir(home)
       try {
-        if (!getPluginFilesState(pluginDir).managed) {
+        const owned = listOwnedHermesPluginFiles(pluginDir)
+        if (!owned.length) {
           continue
         }
         if (!canModify(configPath) || !canModify(pluginDir)) {
@@ -242,7 +244,9 @@ export class HermesHookService {
         if (parsed.ok && next !== parsed.content) {
           writeConfigFile(configPath, next)
         }
-        removeOwnedHermesPluginFiles(pluginDir)
+        for (const filePath of owned) {
+          rmSync(filePath, { force: true })
+        }
       } catch {
         failures.push(configPath)
       }
