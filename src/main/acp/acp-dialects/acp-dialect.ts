@@ -23,6 +23,7 @@ import type {
   CompactionUpdate,
   InitializeResponse,
   ModelInfo,
+  SessionConfigSelectOption,
   SessionNotification,
   SessionUpdate,
   ToolCallUpdate
@@ -235,6 +236,8 @@ export type AcpDialect = {
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
+  /** Efforts a model select's own choice advertises, for models the session isn't running. */
+  modelChoiceEfforts?(choice: SessionConfigSelectOption): AcpAdvertisedEfforts | undefined
   /** Efforts of a listed model family that `models` advertises only as per-effort variants. */
   familyEfforts?(family: string, models: readonly ModelInfo[]): AcpAdvertisedEfforts | undefined
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
@@ -328,6 +331,8 @@ export type AcpDialect = {
   ): (command: AvailableCommand, reported: readonly AvailableCommand[]) => boolean
   /** This agent's fast parameter, mapped to Orca's fast mode toggle. */
   fastConfigId?: string
+  /** This agent's effort parameter, for releases that don't give it the `thought_level` category. */
+  effortConfigId?: string
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */

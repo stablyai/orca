@@ -1,6 +1,14 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { SessionConfigSelectOption } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { approvalNameFromToolCall, approvalRequestPresentation } from './acp-approval-presentation'
-import type { AcpDialect, AcpRequestPresentation, AcpTurnEnding } from './acp-dialect'
+import type {
+  AcpAdvertisedEfforts,
+  AcpDialect,
+  AcpRequestPresentation,
+  AcpTurnEnding
+} from './acp-dialect'
 
 const APPROVAL_NAME = /^Requesting (?:approval|permission) to (.+)$/iu
 
@@ -30,8 +38,28 @@ function promptFailure(
   return undefined
 }
 
+const modelChoiceMetaSchema = lazyZodSchema(() =>
+  z.looseObject({ thinking_levels: z.array(z.string()) })
+)
+
+// vibe-acp 3.2+ lists each model's thinking levels on its model choice; labels match its own menu.
+function modelChoiceEfforts(choice: SessionConfigSelectOption): AcpAdvertisedEfforts | undefined {
+  const meta = modelChoiceMetaSchema.safeParse(choice._meta)
+  return meta.success
+    ? {
+        efforts: meta.data.thinking_levels.map((value) => ({
+          value,
+          label: value.charAt(0).toUpperCase() + value.slice(1)
+        }))
+      }
+    : undefined
+}
+
 export const VIBE_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { elicitation: { form: {} } },
   request: approvalRequest,
-  promptFailure
+  promptFailure,
+  // vibe-acp 3.1.x gives its thinking select the category `thinking`.
+  effortConfigId: 'thinking',
+  modelChoiceEfforts
 }

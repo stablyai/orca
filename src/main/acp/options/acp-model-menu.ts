@@ -14,7 +14,10 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
 /** Native choices never establish an unobserved model's capability or configured default. */
 export function acpModelMenuModels(input: {
-  dialect: Pick<AcpDialect, 'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies'>
+  dialect: Pick<
+    AcpDialect,
+    'modelEfforts' | 'modelChoiceEfforts' | 'familyEfforts' | 'modelVariantFamilies'
+  >
   modelOption: SelectOption | null
   effortOption: SelectOption | null
   state: SessionModelState | null
@@ -32,7 +35,9 @@ export function acpModelMenuModels(input: {
   const listed = dialect.modelVariantFamilies
     ? dialect.modelVariantFamilies.collapseChoices(rawModels)
     : rawModels
+  const choices = modelOption ? acpSelectChoices(modelOption) : []
   return listed.map((model) => {
+    const choice = choices.find((entry) => entry.value === model.id)
     const info = state?.availableModels.find((entry) => entry.modelId === model.id)
     const variantEfforts = dialect.modelVariantFamilies?.efforts(model.id, rawModels)
     // The running model's live menu outranks variants advertised for its family.
@@ -41,6 +46,7 @@ export function acpModelMenuModels(input: {
       (model.id === currentModel && sessionEfforts.length > 0
         ? undefined
         : (variantEfforts ??
+          (choice && dialect.modelChoiceEfforts?.(choice)) ??
           (model.id === currentModel
             ? undefined
             : dialect.familyEfforts?.(model.id, state?.availableModels ?? []))))
@@ -142,7 +148,7 @@ export function resolveAcpOptionWrite(
         : null
   }
   if (key === 'effort') {
-    const option = acpEffortOption(configOptions)
+    const option = acpEffortOption(configOptions, dialect.effortConfigId)
     if (option) {
       return { method: 'config', configId: option.id, value }
     }
@@ -211,12 +217,12 @@ function idSelect(
 }
 
 export function acpCurrentModelAndEffort(
-  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies'>,
+  dialect: Pick<AcpDialect, 'effortConfigId' | 'invalidOptionValue' | 'modelVariantFamilies'>,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null
 ): { model: string | undefined; effort: string | undefined } {
   const modelOption = selectByCategory(configOptions, 'model')
-  const effortOption = acpEffortOption(configOptions)
+  const effortOption = acpEffortOption(configOptions, dialect.effortConfigId)
   const raw = (modelOption?.currentValue ?? state?.currentModelId) || undefined
   const valid = raw && !dialect.invalidOptionValue?.('model', raw) ? raw : undefined
   const split =
@@ -230,7 +236,7 @@ export function acpCurrentModelAndEffort(
 }
 
 export function acpVariantModelEfforts(
-  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies'>,
+  dialect: Pick<AcpDialect, 'effortConfigId' | 'invalidOptionValue' | 'modelVariantFamilies'>,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null
 ) {
@@ -245,12 +251,15 @@ export function acpVariantModelEfforts(
 }
 
 export function acpEffortAvailability(
-  dialect: Pick<AcpDialect, 'clampsUnlistedEffort' | 'invalidOptionValue' | 'modelVariantFamilies'>,
+  dialect: Pick<
+    AcpDialect,
+    'clampsUnlistedEffort' | 'effortConfigId' | 'invalidOptionValue' | 'modelVariantFamilies'
+  >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
   value: string
 ): { offers: boolean; refuses: boolean } {
-  const effortOption = acpEffortOption(configOptions)
+  const effortOption = acpEffortOption(configOptions, dialect.effortConfigId)
   if (effortOption) {
     const offers = Boolean(
       dialect.clampsUnlistedEffort ||
@@ -270,6 +279,8 @@ export function buildAcpOptionsMenu(
   dialect: Pick<
     AcpDialect,
     | 'modelEfforts'
+    | 'modelChoiceEfforts'
+    | 'effortConfigId'
     | 'familyEfforts'
     | 'modelVariantFamilies'
     | 'invalidOptionValue'
@@ -280,7 +291,7 @@ export function buildAcpOptionsMenu(
   forkSupport: AgentSessionOptionsResult['forkSupport']
 ): Pick<AgentSessionOptionsResult, 'models' | 'current' | 'forkSupport' | 'fastModeSupport'> {
   const modelOption = selectByCategory(configOptions, 'model')
-  const effortOption = acpEffortOption(configOptions)
+  const effortOption = acpEffortOption(configOptions, dialect.effortConfigId)
   const current = acpCurrentModelAndEffort(dialect, configOptions, state)
   const models = acpModelMenuModels({
     dialect,
