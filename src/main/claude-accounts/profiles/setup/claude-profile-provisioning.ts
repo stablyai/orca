@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { lstat, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 import {
   resolveClaudeGlobalConfigFile,
   updateClaudeGlobalConfig
@@ -23,6 +25,8 @@ import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claud
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
 const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
+
+export type ClaudeProfileConfigSync = { unchanged?: string }
 
 // Match runtime exclusions in Claude's self-hosted host-config snapshot.
 const CLAUDE_RUNTIME_STATE_ENTRIES = [
@@ -109,9 +113,37 @@ function isSharedEntry(name: string): boolean {
   )
 }
 
-async function copyState(source: string, target: string): Promise<ClaudeProfileSurfaceOutcome> {
+async function configSignature(source: string, target: string): Promise<string | undefined> {
+  try {
+    const [input, output] = await Promise.all([
+      stat(source, { bigint: true }),
+      lstat(target, { bigint: true })
+    ])
+    return input.isFile() && output.isFile()
+      ? JSON.stringify([source, fileStatSignature(input), target, fileStatSignature(output)])
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function copyState(
+  source: string,
+  target: string,
+  sync?: ClaudeProfileConfigSync
+): Promise<ClaudeProfileSurfaceOutcome> {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
+    if (sync) {
+      sync.unchanged = undefined
+    }
     return 'user-owned'
+  }
+  const before = sync && (await configSignature(source, target))
+  if (before && before === sync?.unchanged) {
+    return 'unchanged'
+  }
+  if (sync) {
+    sync.unchanged = undefined
   }
   const input = readClaudeProfileObject(source)
   if (input.kind === 'unavailable') {
@@ -149,6 +181,15 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
       `Profile Claude state is ${outcome}`
     )
   }
+  // Remember only a pair that stayed unchanged throughout a successful comparison.
+  if (
+    sync &&
+    outcome === 'unchanged' &&
+    before &&
+    before === (await configSignature(source, target))
+  ) {
+    sync.unchanged = before
+  }
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
@@ -161,6 +202,7 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  configSync?: ClaudeProfileConfigSync
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -212,7 +254,7 @@ export async function provisionClaudeProfile(args: {
       exists: existsSync
     })
   await runClaudeProfileSurface(report, '.claude.json', () =>
-    copyState(statePath(args.userConfigDir), statePath(args.profileHome))
+    copyState(statePath(args.userConfigDir), statePath(args.profileHome), args.configSync)
   )
   return report
 }

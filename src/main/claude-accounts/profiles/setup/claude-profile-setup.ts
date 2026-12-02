@@ -6,7 +6,7 @@ import {
   prepareClaudeProfileDirectory,
   type ClaudeProfileDescriptor
 } from '../claude-profile-paths'
-import { provisionClaudeProfile } from './claude-profile-provisioning'
+import { provisionClaudeProfile, type ClaudeProfileConfigSync } from './claude-profile-provisioning'
 import {
   ClaudeProfileSurfaceError,
   createClaudeProfileReport,
@@ -28,6 +28,7 @@ export async function provisionClaudeAccountProfile(args: {
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
   platform?: NodeJS.Platform
+  configSync?: ClaudeProfileConfigSync
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
   const report = createClaudeProfileReport()
@@ -52,7 +53,7 @@ export async function provisionClaudeAccountProfile(args: {
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
   for (const step of [
     () => shareClaudeProfileHistory({ ...shared, platform }),
-    () => provisionClaudeProfile({ ...shared, platform, firstSetup })
+    () => provisionClaudeProfile({ ...shared, platform, firstSetup, configSync: args.configSync })
   ]) {
     try {
       const part = await step()
