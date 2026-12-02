@@ -253,7 +253,7 @@ export async function removeRegisteredLocalWorktree(
         runWorktreeChangeInvalidators(repoId)
         removalCompleted = true
       } finally {
-        await removalGate.finish(removalCompleted)
+        await removalGate.finish(removalCompleted && !skipPurge)
       }
       if (!skipPurge) {
         rememberPreservedBranchCleanupTarget(

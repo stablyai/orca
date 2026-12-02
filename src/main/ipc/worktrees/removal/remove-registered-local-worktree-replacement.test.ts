@@ -84,6 +84,7 @@ it('returns replacementCheckoutAtPath from IPC removal and reports removed: fals
 
   let lifecycleEmitted = false
   let metadataRemoved = false
+  const gateFinishArgs: boolean[] = []
   removeWorktreeFailure = async () => {
     await removeTree(join(repoPath, '.git', 'worktrees', 'checkout'))
     throw new Error('Directory not empty')
@@ -105,7 +106,11 @@ it('returns replacementCheckoutAtPath from IPC removal and reports removed: fals
         getRepo: () => repo
       },
       runtime: {
-        acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
+        acquireFileWatcherRemoval: async () => ({
+          finish: async (removed: boolean) => {
+            gateFinishArgs.push(removed)
+          }
+        }),
         closeFileWatchersForRemoval: async () => {},
         stopTerminalsForWorktree: async () => ({ stopped: 0 }),
         clearOptimisticReconcileToken: () => {},
@@ -142,6 +147,7 @@ it('returns replacementCheckoutAtPath from IPC removal and reports removed: fals
     const ipcResult = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
     expect(ipcResult).toEqual({ replacementCheckoutAtPath: true })
+    expect(gateFinishArgs).toEqual([false])
     expect(metadataRemoved).toBe(false)
     expect(lifecycleEmitted).toBe(false)
     expect(existsSync(join(worktreePath, 'replacement.txt'))).toBe(true)

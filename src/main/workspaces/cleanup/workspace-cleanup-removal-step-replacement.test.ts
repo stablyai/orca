@@ -67,13 +67,14 @@ it('reports replacementCheckoutAtPath as failed instead of removed in automatic 
   collectWorkspacesMock.mockResolvedValue([workspace])
 
   const runtime = {
+    getExistingOrchestrationDb: () => null,
     removeManagedWorktree: vi.fn(async () => ({ replacementCheckoutAtPath: true }))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeWorkspacesForCleanup only calls removeManagedWorktree when terminal activity is mocked.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeWorkspacesForCleanup only calls removeManagedWorktree and getExistingOrchestrationDb here.
   } as unknown as OrcaRuntimeService
 
   const results = await removeWorkspacesForCleanup({
     runtime,
-    store: partialRuntimeStore({}),
+    store: partialRuntimeStore({ getGitHubCache: () => ({ pr: {} }) }),
     globalRules: () => ({
       ...getDefaultWorkspaceCleanupRules(),
       merged: { enabled: true, afterMinutes: 0 }
