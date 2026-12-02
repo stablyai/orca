@@ -18,7 +18,7 @@ import { CodexSharedServerKeep } from './codex-shared-server-keep'
 import { codexSharedRelayAs } from './codex-shared-server-relay'
 import { startCodexSharedServer, type CodexSharedServerRelayed } from './codex-shared-server-start'
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
-import { stopCodexLeaseWriter } from './codex-shared-server-writer-stop'
+import { stopSharedServerLeaseWriter } from './codex-shared-server-writer-stop'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
 import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
 
@@ -200,15 +200,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     if (this.hasExited) {
       return this.reapedVerdict()
     }
-    const writerStopped =
-      !this.physicalConnection ||
-      (await stopCodexLeaseWriter(
-        this.physicalConnection,
-        lease,
-        this.turns,
-        RELEASE_REQUEST_TIMEOUT_MS,
-        this.keep.limited(this.physicalConnection, { priority: -1 })
-      ))
+    const writerStopped = await stopSharedServerLeaseWriter(this, lease, RELEASE_REQUEST_TIMEOUT_MS)
     if (!writerStopped && !this.hasExited) {
       await this.stopIfAlone(lease)
     }

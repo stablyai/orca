@@ -13,10 +13,13 @@ import type {
 } from './browser-screencast-stream-types'
 import { positiveInteger, scaleSnapshotToFit } from './browser-screencast-viewport-fit'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithAbortGrace } from '../../../../shared/concurrency/abort-signal-reason'
 
 // Bound capture time so queued viewport updates and stop can proceed.
 const SNAPSHOT_CAPTURE_TIMEOUT_MS = 10_000
+// Gives slow-but-drawing offscreen capturePage calls time to settle before the 1s gate (Linux/Windows compositor abort),
+// while bounding truly hung captures well under the client's 10s viewport confirm timeout.
+const OFFSCREEN_CAPTURE_ABORT_GRACE_MS = 4_000
 
 type BrowserScreencastSnapshotCaptureDeps = {
   webContents: WebContents
@@ -131,33 +134,39 @@ export function createBrowserScreencastSnapshotCapture(
       return
     }
     try {
-      const viewportWidth = positiveInteger(options.viewportWidth)
-      const viewportHeight = positiveInteger(options.viewportHeight)
       let image: Uint8Array | null = null
       await applyDeviceMetricsOverride()
       if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
         deferCleanMarkIfResized()
         return
       }
+      const viewportWidth = positiveInteger(options.viewportWidth)
+      const viewportHeight = positiveInteger(options.viewportHeight)
       if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
         try {
           const captureSignal = resizeSignal
             ? AbortSignal.any([stopSignal, resizeSignal])
             : stopSignal
+          const abortGraceMs =
+            webContents.isOffscreen?.() === true ? OFFSCREEN_CAPTURE_ABORT_GRACE_MS : 0
           // Prefer capturePage to avoid CDP tiling; stopped compositing can leave it pending.
           const nativeImage = await withTimeout(
-            waitForPromiseWithSignal(
+            waitForPromiseWithAbortGrace(
               holdPaintUntilSettled(holdPaint, () =>
-                captureOffscreenPage(webContents, () =>
-                  webContents.capturePage({
+                captureOffscreenPage(webContents, () => {
+                  if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
+                    return Promise.resolve(null)
+                  }
+                  return webContents.capturePage({
                     x: 0,
                     y: 0,
                     width: viewportWidth,
                     height: viewportHeight
                   })
-                )
+                })
               ),
-              captureSignal
+              captureSignal,
+              abortGraceMs
             ),
             SNAPSHOT_CAPTURE_TIMEOUT_MS,
             null
