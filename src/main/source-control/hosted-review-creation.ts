@@ -85,6 +85,12 @@ async function validateCurrentBranchCanCreateReview(
       enforceBaseOnRemote: true,
       ...options
     })
+    // Recheck stale renderer eligibility in main before submission.
+    const blocked = blockedEligibilityToCreateResult(eligibility, submittedBase)
+    // Missing auth is the actionable root cause; retrying an unauthenticated lookup never succeeds.
+    if (blocked && !blocked.ok && blocked.code === 'auth_required') {
+      return blocked
+    }
     // Unavailable lookup can hide a real review; refuse duplicate creation (invariant 8).
     if (eligibility.reviewLookupOutcome === 'unavailable') {
       return {
@@ -94,8 +100,7 @@ async function validateCurrentBranchCanCreateReview(
         reason: 'review_lookup_unavailable'
       }
     }
-    // Recheck stale renderer eligibility in main before submission.
-    return blockedEligibilityToCreateResult(eligibility, submittedBase)
+    return blocked
   } catch (error) {
     console.warn('Hosted review creation preflight failed:', error)
     return {

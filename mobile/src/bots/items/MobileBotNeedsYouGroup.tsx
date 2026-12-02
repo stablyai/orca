@@ -23,21 +23,19 @@ import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-yo
 import type { ToastContent } from '../../components/feedback/toast-content'
 import { useNeedsYouUnanswered } from './needs-you-held-answers'
 import { AccessAnswers, ItemAskAnswers, useNeedsYouAnswer } from './MobileBotNeedsYouAnswers'
-import { AskRow } from './MobileBotNeedsYouAskRow'
-import { MobileBotRowAge } from './MobileBotItemRow'
+import { MobileBotNeedsYouAskRow, type PhoneAskOwner } from './MobileBotNeedsYouAskRow'
 import { WorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
 import type { PhoneConnectorNeed } from '../connectors/phone-connector-needs'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { MobileBotAvatarSource } from '../host-bot-row-facts'
+import { MobileBotRowAge } from './MobileBotItemRow'
 
-/** In a group's list: the member an ask is from. */
-export type PhoneAskOwner = { name: string; avatar: MobileBotAvatarSource }
-
-const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
+export type { PhoneAskOwner }
 
 type Row = { key: string; approval: boolean; ask?: PhoneAsk; item?: BotItem }
+
+const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
 
 /** Someone asked for access: a tap opens the decision, as the desktop's Review does. */
 function AccessAskRow({
@@ -283,7 +281,7 @@ export function MobileBotNeedsYouGroup({
                   <Fragment key={row.key}>
                     {(wrapAskRow ?? ((_ask, rowNode) => rowNode))(
                       row.ask,
-                      <AskRow
+                      <MobileBotNeedsYouAskRow
                         ask={row.ask}
                         owner={ownerOf?.(row.ask)}
                         now={now}

@@ -30,6 +30,7 @@ import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlQueue } from './journal-sql-queue-read'
 import { readJournalDomainItems } from './journal-sql-item-reads'
+import { readJournalFindRows, readJournalFindTexts } from './journal-domain-find'
 import {
   readJournalDomainAcpHistory,
   readJournalDomainAcpHistoryItems,
@@ -52,6 +53,10 @@ function read(
   operation: JournalSqlPointRead['operation']
 ): JournalSqlPointReadResult {
   switch (operation.kind) {
+    case 'find-rows':
+      return readJournalFindRows(scope, operation)
+    case 'find-texts':
+      return readJournalFindTexts(scope, operation)
     case 'mail-observation':
       return {
         kind: operation.kind,

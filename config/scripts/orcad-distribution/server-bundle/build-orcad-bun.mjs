@@ -32,12 +32,17 @@ import {
 import {
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
+  ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
   ORCAD_EMOJI_SHORTCODE_DATASET,
+  ORCAD_MOBILE_WEB_MANIFEST,
+  ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION,
   ORCAD_VERSION_FILENAME,
   ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
   orcadRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
+import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
 
@@ -49,13 +54,28 @@ function argValue(flag) {
   return index !== -1 && index + 1 < argv.length ? argv[index + 1] : null
 }
 
-const bunTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
+const SERVER_TARGET_TO_BUN_TARGET = {
+  'darwin-arm64': 'bun-darwin-arm64',
+  'darwin-x64': 'bun-darwin-x64',
+  'linux-arm64-glibc': 'bun-linux-arm64',
+  'linux-x64-glibc': 'bun-linux-x64',
+  'linux-arm64-musl': 'bun-linux-arm64-musl',
+  'linux-x64-musl': 'bun-linux-x64-musl',
+  'win32-arm64': 'bun-windows-arm64',
+  'win32-x64': 'bun-windows-x64'
+}
+
+const rawTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
+const bunTarget = rawTarget ? (SERVER_TARGET_TO_BUN_TARGET[rawTarget] ?? rawTarget) : null
 const enableAot = argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1'
 const allowAotCodeFromDisk =
   argv.includes('--aot-allow-code-from-disk') ||
   process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1'
 const outDir = resolve(
-  argValue('--out') ?? process.env.ORCAD_BUN_OUT_DIR ?? join(ROOT, 'out', 'orcad-bun')
+  argValue('--out-dir') ??
+    argValue('--out') ??
+    process.env.ORCAD_BUN_OUT_DIR ??
+    join(ROOT, 'out', 'orcad-bun')
 )
 const shouldSmoke = argv.includes('--smoke')
 const isWindowsTarget = bunTarget ? bunTarget.includes('windows') : process.platform === 'win32'
@@ -164,21 +184,11 @@ writeFileSync(
   cliPackagePath,
   `${JSON.stringify({ type: 'commonjs', private: true, version: cliVersion })}\n`
 )
-const artifactHash = createHash('sha256')
-for (const filename of [
-  `orcad${exeSuffix}`,
-  `bin/orca-terminal-host${exeSuffix}`,
-  `bin/orca-sidecar${exeSuffix}`
-]) {
-  const fullPath = join(outDir, filename)
-  if (existsSync(fullPath)) {
-    artifactHash.update(readFileSync(fullPath))
-  }
-}
-writeFileSync(
-  join(outDir, ORCAD_VERSION_FILENAME),
-  `${ORCAD_VERSION}+${artifactHash.digest('hex').slice(0, 12)}\n`
-)
+const serverTarget =
+  targetPlatform === 'linux'
+    ? `${buildTargetKey}-${bunTarget?.includes('musl') ? 'musl' : 'glibc'}`
+    : buildTargetKey
+writeFileSync(join(outDir, ORCAD_SERVER_TARGET_FILENAME), `${serverTarget}\n`)
 
 // 3b. On Windows targets, stage N-API addons (`windows-process-tree.node`, `windows-security.node`) and `bin/orca.exe`.
 if (isWindowsTarget) {
@@ -197,15 +207,19 @@ if (isWindowsTarget) {
       )
     }
   }
-  const winCliSrc = join(ROOT, 'native', 'windows-cli-launcher', '.build', targetArch, 'orca.exe')
-  if (existsSync(winCliSrc)) {
+  const winCliSrc = [
+    join(ROOT, '.build', 'windows-cli-launcher', targetArch, 'orca.exe'),
+    join(ROOT, '.build', 'windows-cli-launcher', 'orca.exe'),
+    join(ROOT, 'native', 'windows-cli-launcher', '.build', targetArch, 'orca.exe')
+  ].find((candidate) => existsSync(candidate))
+  if (winCliSrc) {
     const winCliDest = join(outDir, ...ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME.split('/'))
     mkdirSync(dirname(winCliDest), { recursive: true })
     copyFileSync(winCliSrc, winCliDest)
   }
 }
 
-// 4. Stage static runtime assets (emoji shortcodes, ripgrep, native-chat visuals).
+// 4. Stage static runtime assets (emoji shortcodes, ripgrep + licenses, computer-use runtimes, mobile-web, native-chat visuals).
 const emojiDest = join(outDir, ORCAD_EMOJI_SHORTCODE_DATASET)
 mkdirSync(dirname(emojiDest), { recursive: true })
 copyFileSync(
@@ -231,9 +245,43 @@ if (existsSync(ripgrepSrc)) {
     chmodSync(ripgrepDest, 0o755)
   }
 }
+cpSync(join(ROOT, 'resources', 'licenses', 'ripgrep'), join(outDir, 'ripgrep', 'licenses'), {
+  recursive: true
+})
 cpSync(join(ROOT, 'resources', 'native-chat-visuals'), join(outDir, 'native-chat-visuals'), {
   recursive: true
 })
+for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
+  mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
+  copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(outDir, ...artifact.split('/')))
+}
+if (existsSync(join(ROOT, 'out', 'mobile-web', 'manifest.json'))) {
+  stageOrcadMobileWebBundle(outDir)
+}
+
+// Compute `.version` after all staged assets are in place.
+let fullVersion
+if (existsSync(join(outDir, ORCAD_MOBILE_WEB_MANIFEST))) {
+  fullVersion = computeOrcadFullVersion(outDir, {
+    target: serverTarget,
+    agentBrowserFilename: null,
+    standalone: true
+  })
+} else {
+  const artifactHash = createHash('sha256')
+  for (const filename of [
+    `orcad${exeSuffix}`,
+    `bin/orca-terminal-host${exeSuffix}`,
+    `bin/orca-sidecar${exeSuffix}`
+  ]) {
+    const fullPath = join(outDir, filename)
+    if (existsSync(fullPath)) {
+      artifactHash.update(readFileSync(fullPath))
+    }
+  }
+  fullVersion = `${ORCAD_VERSION}+${artifactHash.digest('hex').slice(0, 12)}`
+}
+writeFileSync(join(outDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`)
 
 console.log(
   `[build-orcad-bun] Built Bun standalone orcad in ${outDir} (target=${bunTarget ?? buildTargetKey})`
