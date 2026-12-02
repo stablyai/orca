@@ -101,17 +101,6 @@ export type ProviderRelayRequest =
         initialCreditBytes?: number
       }
     }
-  /** Idempotent bounded credit grant for an active flow-controlled attachment (v68+). */
-  | {
-      id: string
-      type: 'relayCredit'
-      payload: {
-        relayId: string
-        attachmentId: string
-        grantId: number
-        creditBytes: number
-      }
-    }
   /**
    * Must be a request, never a notification: a full agent input refuses it, and only a reply can say
    * so. Data over `RELAY_WRITE_CHUNK_CHARS` (a large image prompt) is sent as consecutive writes of
@@ -153,7 +142,6 @@ export const PROVIDER_RELAY_REQUEST_TYPES: ReadonlySet<string> = new Set<
 >([
   'relaySpawn',
   'relayAttach',
-  'relayCredit',
   'relayWrite',
   'relayAck',
   'relayAcks',
