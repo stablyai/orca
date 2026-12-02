@@ -70,7 +70,8 @@ export async function sendWebSocketRequest<TResult>(
   method: string,
   params: unknown,
   timeoutMs: number,
-  envelope?: RuntimeOrchestrationEnvelope
+  envelope?: RuntimeOrchestrationEnvelope,
+  signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -80,12 +81,12 @@ export async function sendWebSocketRequest<TResult>(
       timeoutMs,
       envelope,
       undefined,
-      undefined,
+      signal,
       clientCapabilitiesFor(method),
       undefined,
       undefined
     )
-    return await readStagedReply(connection, response, timeoutMs)
+    return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
@@ -101,7 +102,8 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   timeoutMs: number,
   validateStatus: (response: RuntimeRpcResponse<RuntimeStatus>) => void,
   envelope?: RuntimeOrchestrationEnvelope,
-  requestSelection?: RuntimeRequestSelection
+  requestSelection?: RuntimeRequestSelection,
+  signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -111,12 +113,12 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       timeoutMs,
       envelope,
       validateStatus,
-      undefined,
+      signal,
       clientCapabilitiesFor(method),
       requestSelection,
       undefined
     )
-    return await readStagedReply(connection, response, timeoutMs)
+    return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
@@ -129,7 +131,8 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
 async function readStagedReply<TResult>(
   connection: PairedRuntimeConnection,
   response: RuntimeRpcResponse<TResult>,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
   return await readRuntimeRpcStagedReply(response, (params) =>
     sendRemoteRuntimeRequestOnSocket<RuntimeRpcStagedReplyPart>(
@@ -139,7 +142,7 @@ async function readStagedReply<TResult>(
       timeoutMs,
       undefined,
       undefined,
-      undefined,
+      signal,
       CLI_CLIENT_CAPABILITIES
     )
   )

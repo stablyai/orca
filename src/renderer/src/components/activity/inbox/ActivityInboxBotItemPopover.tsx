@@ -21,7 +21,9 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 
 // Toasts render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
-const KEEP_OPEN_OUTSIDE_SELECTOR = '[data-sonner-toaster], [data-activity-inbox-item-row]'
+// The whole row, so its read/clear actions and checkbox don't dismiss the popover either.
+const KEEP_OPEN_OUTSIDE_SELECTOR =
+  '[data-sonner-toaster], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
 
 function shouldIgnoreOutsideInteraction(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(KEEP_OPEN_OUTSIDE_SELECTOR) !== null
