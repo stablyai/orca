@@ -71,7 +71,8 @@ export function readSteerableTerminalMail<Row extends SteeringRow>(
   db: Database.Database,
   mailbox: string,
   query: () => string,
-  read: (afterSequence: number) => Row[]
+  read: (afterSequence: number) => Row[],
+  after = 0
 ): Row[] {
   let state = readsByDb.get(db)
   let prefixes = state?.prefixes.get(mailbox)
@@ -84,7 +85,7 @@ export function readSteerableTerminalMail<Row extends SteeringRow>(
     }
   }
   const key = prefixes ? query() : undefined
-  let afterSequence = (key && prefixes?.get(key)) || 0
+  let afterSequence = Math.max(after, (key && prefixes?.get(key)) || 0)
   for (;;) {
     const rows = read(afterSequence)
     const firstHeld = rows.findIndex((row) => terminalMailNeedsIdle(row, mailbox))
@@ -123,22 +124,31 @@ export function readSteerableTerminalMail<Row extends SteeringRow>(
   }
 }
 
+export function terminalMailWaitingForIdle(
+  db: Database.Database,
+  mailbox: string,
+  limit: number
+): number[] {
+  return db
+    .prepare(`
+      SELECT sequence, terminal_idle_mailbox FROM messages INDEXED BY idx_messages_undelivered_inbox
+      WHERE to_handle = ? AND read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
+        AND delivery_contract = 'current_delivery'
+      ORDER BY sequence LIMIT ?
+    `)
+    .all(mailbox, limit)
+    .flatMap((row) =>
+      terminalMailNeedsIdle(row, mailbox) && typeof row.sequence === 'number' ? [row.sequence] : []
+    )
+}
+
 /** An idle delivery arms only the rows in the ordinary next batch. */
 export function allowTerminalMailAfterIdle(
   db: Database.Database,
   mailbox: string,
   limit: number
 ): boolean {
-  const held = db
-    .prepare(`
-    SELECT sequence, terminal_idle_mailbox FROM messages INDEXED BY idx_messages_unread_current_inbox
-    WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
-    ORDER BY sequence LIMIT ?
-  `)
-    .all(mailbox, limit)
-    .flatMap((row) =>
-      terminalMailNeedsIdle(row, mailbox) && typeof row.sequence === 'number' ? [row.sequence] : []
-    )
+  const held = terminalMailWaitingForIdle(db, mailbox, limit)
   if (held.length === 0) {
     return false
   }

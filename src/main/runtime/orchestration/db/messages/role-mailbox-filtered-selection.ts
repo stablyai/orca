@@ -3,6 +3,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { AudienceBucket, CachedAudienceEntry } from './run-mailbox-audience-cache'
 import { readSteerableTerminalMail } from './terminal-mail-steering'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
 
 export type AudienceDeliverySelection = {
   messageIds: string[]
@@ -74,6 +75,41 @@ export function selectUnfilteredMailboxMessageIds(
     return []
   }
   return select(limit).flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))
+}
+
+export function peekSteerableMailboxMessages(
+  db: OrchestrationDb,
+  mailbox: string,
+  where: string,
+  types: readonly MessageType[]
+): MessageRow[] {
+  const statement = db.db.prepare(`
+    SELECT id, sequence, terminal_idle_mailbox FROM messages INDEXED BY idx_messages_unread_current_inbox
+    WHERE to_handle = ? AND sequence > ? AND read = 0 AND delivery_contract = 'current_delivery'${where}
+    ORDER BY sequence LIMIT ?
+  `)
+  const messages: MessageRow[] = []
+  let after = 0
+  for (;;) {
+    const page = readSteerableTerminalMail(
+      db.db,
+      mailbox,
+      () => JSON.stringify(['worker-peek', where, types, after]),
+      (sequence) => statement.all(mailbox, sequence, ...types, ORCHESTRATION_DELIVERY_BATCH_LIMIT),
+      after
+    )
+    const last = page.at(-1)?.sequence
+    if (typeof last !== 'number') {
+      return messages
+    }
+    messages.push(
+      ...loadMailboxMessagesByIds(
+        db,
+        page.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
+      )
+    )
+    after = last
+  }
 }
 
 export function* iterateTypedAudienceBucket(

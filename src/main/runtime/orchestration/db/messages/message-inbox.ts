@@ -9,7 +9,8 @@ import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { MESSAGE_ID_UPDATE_BATCH_SIZE, unreadMailboxesOf } from './message-read-mailboxes'
-import { readSteerableTerminalMail, terminalMailNeedsIdle } from './terminal-mail-steering'
+import { readSteerableTerminalMail } from './terminal-mail-steering'
+import { peekSteerableMailboxMessages } from './role-mailbox-filtered-selection'
 
 const MESSAGE_MUTATION_SAVEPOINT = 'message_id_mutation'
 
@@ -71,7 +72,10 @@ export function getUnreadMessages(
   const runOwnedSql = options?.excludeRunOwnedDirect
     ? ` AND NOT ${runOwnsDirectMessageSql('messages')}`
     : ''
-  const rows = exposeMessageListTimestamps(
+  if (options?.eligibleOnly) {
+    return peekSteerableMailboxMessages(this, toHandle, typeSql + runOwnedSql, types ?? [])
+  }
+  return exposeMessageListTimestamps(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
     this.db
       .prepare(
@@ -81,7 +85,6 @@ export function getUnreadMessages(
       )
       .all(toHandle, ...(types ?? [])) as MessageRow[]
   )
-  return options?.eligibleOnly ? rows.filter((row) => !terminalMailNeedsIdle(row, toHandle)) : rows
 }
 
 export function convertLifecycleMessageToRejection(

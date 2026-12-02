@@ -1,4 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
+import { terminalMailWaitingForIdle } from '../../db/messages/terminal-mail-steering'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
 import type {
@@ -82,6 +84,13 @@ export class OrchestrationMailboxNotificationCoordinator<
       !!db &&
       this.deps.mailboxOwner.resolveAll(terminal).some((mailboxHandle) => {
         const waiters = this.deps.getMessageWaiters(mailboxHandle)
+        if (
+          terminal.lastAgentStatus === 'idle' &&
+          terminalMailWaitingForIdle(db.db, mailboxHandle, ORCHESTRATION_DELIVERY_BATCH_LIMIT)
+            .length > 0
+        ) {
+          return true
+        }
         return (
           // Mirrors deliver(): an unfiltered waiter preempts recovery too.
           !hasUnfilteredOrchestrationWaiter(waiters) &&

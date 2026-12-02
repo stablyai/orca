@@ -6,6 +6,12 @@ it('seeks past idle-only mail once and sees earlier mail released at rest', () =
   const db = new OrchestrationDb(':memory:')
   try {
     const mailbox = 'dispatch:terminal'
+    db.insertMessages(
+      Array.from({ length: 25 }, () => ({ from: 'sender', to: mailbox, subject: 'already pushed' }))
+    )
+    db.db
+      .prepare("UPDATE messages SET delivered_at = datetime('now') WHERE to_handle = ?")
+      .run(mailbox)
     const first = db.insertMessage({
       from: 'sender',
       to: mailbox,
@@ -23,6 +29,7 @@ it('seeks past idle-only mail once and sees earlier mail released at rest', () =
     const page = db.db.prepare(`
       SELECT id, sequence, terminal_idle_mailbox FROM messages INDEXED BY idx_messages_unread_current_inbox
       WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery' AND sequence > ?
+        AND subject <> 'already pushed'
       ORDER BY sequence LIMIT 25
     `)
     let rowsRead = 0
@@ -55,8 +62,13 @@ it('seeks past idle-only mail once and sees earlier mail released at rest', () =
     expect(read().map((row) => row.id)).toEqual([ordinary.id])
     expect(rowsRead).toBe(1002)
 
+    expect(db.getUnreadMessages(mailbox, undefined, { eligibleOnly: true }).at(-1)?.id).toBe(
+      ordinary.id
+    )
+    expect(db.getUnreadMessages(mailbox, undefined, { eligibleOnly: true })).toHaveLength(26)
     expect(allowTerminalMailAfterIdle(db.db, mailbox, 25)).toBe(true)
     expect(read()[0]?.id).toBe(first.id)
+    expect(db.getUnreadMessages(mailbox, undefined, { eligibleOnly: true })[25]?.id).toBe(first.id)
   } finally {
     db.close()
   }
