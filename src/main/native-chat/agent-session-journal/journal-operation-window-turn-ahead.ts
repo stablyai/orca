@@ -1,6 +1,5 @@
 // The turn ahead a window takes on: the root turn before its earliest anchor and that turn's prompt.
 import type { JournalSqlScope } from './journal-sql-scope'
-import { SEND_PLACE_ROW_SQL } from './database/journal-submission-window-indexes'
 import { INDEXED_ONLY_ROW_CAP } from './journal-operation-window-rows'
 import { JournalWindowNotIndexed } from './journal-operation-window-sends'
 
@@ -23,8 +22,8 @@ export function marginBefore(
   }
   const user = newestBefore(
     scope,
-    indexedOnly ? 'journal_items_root_position' : 'journal_items_send_place',
-    indexedOnly ? 'root=1' : `root=1 AND ${SEND_PLACE_ROW_SQL}`,
+    'journal_items_root_position',
+    'root=1',
     "kind='message' AND message_role='user'",
     turn,
     indexedOnly

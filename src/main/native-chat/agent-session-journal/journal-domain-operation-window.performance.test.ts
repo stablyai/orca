@@ -279,13 +279,21 @@ it('attributes a send without testing the tool rows in its turn', () => {
         return kind
       })
       const prepare = db.prepare.bind(db)
-      db.prepare = (sql: string) =>
-        prepare(
+      db.prepare = (sql: string) => {
+        if (sql.includes('evidence.key AS position')) {
+          const plan = prepare(`EXPLAIN QUERY PLAN ${sql}`).all()
+          expect(plan.some((step) => String(step.detail).includes('USING INTEGER PRIMARY KEY'))).toBe(
+            true
+          )
+          expect(plan.some((step) => String(step.detail).includes('TEMP B-TREE'))).toBe(false)
+        }
+        return prepare(
           sql.replace(
             "kind IN ('message','turn','status')",
             "count_shape_candidate(kind) IN ('message','turn','status')"
           )
         )
+      }
       const clientMessageId = 'm4'
       const { snapshot } = readJournalDomainOperationWindow(
         new JournalSqlScope(db, 'chat', 'epoch'),
@@ -309,8 +317,8 @@ it('attributes a send without testing the tool rows in its turn', () => {
     }
   }
   expect([read(100), read(1000)]).toEqual([
-    { verdict: 'turn', tested: 4 },
-    { verdict: 'turn', tested: 4 }
+    { verdict: 'turn', tested: 2 },
+    { verdict: 'turn', tested: 2 }
   ])
 })
 
