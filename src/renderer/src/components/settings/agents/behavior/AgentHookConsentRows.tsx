@@ -105,7 +105,7 @@ function AgentHookRowList({
   description?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { agents, onDisk, wslAgents, consent, statuses, refresh } = source
+  const { agents, onDisk, isWslRemovalUnavailable, consent, statuses, refresh } = source
   const [busy, setBusy] = useState<{ agent: AgentHookTarget; decision: AgentHookDecision } | null>(
     null
   )
@@ -145,7 +145,7 @@ function AgentHookRowList({
         const installed = present || approved
         // An unreadable config is unknown, not absent: offer a re-read instead of Install.
         const unreadable = !present && status?.state === 'error'
-        const wslRemovalUnavailable = !unreadable && wslAgents?.has(agent) === true
+        const wslRemovalUnavailable = !unreadable && isWslRemovalUnavailable?.(agent) === true
         const wslRemovalMessage = wslRemovalUnavailable
           ? t(
               'agentHookConsent.settings.removeWslUnavailable',

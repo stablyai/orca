@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import { isCompleteAgentInventoryKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalWindowsRuntimeDefault } from '../../../../shared/execution-host/project-runtime-preference'
 
 /**
  * Every agent CLI found on this computer: Windows/macOS/Linux itself plus each local WSL distro,
@@ -37,6 +38,16 @@ export function readWslDetectedAgents(
 ): ReadonlySet<TuiAgent> {
   readThisComputerDetectedAgents(state)
   return cachedWslAgents
+}
+
+export function isWslHookRemovalUnavailable(
+  state: Pick<AppState, 'localDetectedAgentIdsByContext'>,
+  agent: TuiAgent,
+  runtime: GlobalWindowsRuntimeDefault | undefined
+): boolean {
+  return (
+    (runtime?.kind === 'wsl' && Boolean(runtime.distro)) || readWslDetectedAgents(state).has(agent)
+  )
 }
 
 /** Agents found on the computer itself, not inside WSL; null until that list loads. */
