@@ -5,6 +5,7 @@ import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
 import type { DetectedWorktree, WorkspaceStatus, Worktree } from '../worktree/types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { HostScopedWorktreeKey } from '../worktree/host-qualified-identity'
 import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
 
 export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status'
@@ -50,6 +51,8 @@ export type GroupHeaderRow = {
   hostWorktreeCounts?: ReadonlyMap<ExecutionHostId, number>
   hostWorktreeIds?: ReadonlyMap<ExecutionHostId, readonly string[]>
   worktreeIds?: readonly string[]
+  /** A collapsed project's hidden workspaces, by host, so its header can show their agents' state. */
+  collapsedWorktreeIdentities?: ReadonlyMap<ExecutionHostId, readonly HostScopedWorktreeKey[]>
 }
 
 export type WorktreeRow = {

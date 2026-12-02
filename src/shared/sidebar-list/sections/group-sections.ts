@@ -1,7 +1,14 @@
 import type { Repo } from '../../repository/repo-types'
 import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
+import {
+  getWorktreeHostIdentity,
+  type HostScopedWorktreeKey
+} from '../../worktree/host-qualified-identity'
 import { getWorkspaceStatusFromGroupKey } from '../../workspace/status/workspace-statuses'
 import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { NoticeHostContext } from '../hosts/host-labels'
@@ -97,6 +104,22 @@ function getProjectHeaderHostScope(
   }
 }
 
+/** Keyed like hostWorktreeIds, so a header's per-host copy reads its own host's entry. */
+export function getWorktreeIdentitiesByHost(
+  worktrees: readonly Worktree[],
+  repoOf: RepoOfWorktree,
+  defaultHostId: ExecutionHostId
+): Map<ExecutionHostId, HostScopedWorktreeKey[]> {
+  const identitiesByHost = new Map<ExecutionHostId, HostScopedWorktreeKey[]>()
+  for (const worktree of worktrees) {
+    const hostId = getWorktreeExecutionHostId(worktree, repoOf(worktree), defaultHostId)
+    const identities = identitiesByHost.get(hostId) ?? []
+    identities.push(getWorktreeHostIdentity(worktree))
+    identitiesByHost.set(hostId, identities)
+  }
+  return identitiesByHost
+}
+
 export function appendOrderedGroups(
   ctx: SectionAppendContext,
   groupsToAppend: OrderedGroupEntry[],
@@ -142,6 +165,13 @@ export function appendOrderedGroups(
         header.hostRepos = hostScope.hostRepos
         header.hostWorktreeCounts = hostScope.hostWorktreeCounts
         header.hostWorktreeIds = hostScope.hostWorktreeIds
+      }
+      if (isCollapsed && group.items.length > 0) {
+        header.collapsedWorktreeIdentities = getWorktreeIdentitiesByHost(
+          group.items,
+          repoOf,
+          defaultHostId
+        )
       }
     } else if (groupBy === 'workspace-status') {
       const workspaceStatus =
