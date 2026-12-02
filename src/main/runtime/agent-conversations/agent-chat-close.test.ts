@@ -197,11 +197,12 @@ it('hides the tab at the journal write, then restores it under its own id when a
   }))
 
 it('reports a failed restore after the hide instead of a changed chat', () =>
-  withSettledBotChat(async ({ rig, ctx, runtime }) => {
+  withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
     let probes = 0
     vi.spyOn(runtime, 'probeChatCloseDraft').mockImplementation(async () =>
       ++probes >= 2 ? 'draft' : 'clean'
     )
+    const warn = vi.spyOn(rig.host.deps.logger, 'warn')
     const hide = rig.host.setSessionTabVisibility.bind(rig.host)
     vi.spyOn(rig.host, 'setSessionTabVisibility').mockImplementation((id, visible, tab, opts) =>
       visible ? Promise.reject(new Error('restore failed')) : hide(id, visible, tab, opts)
@@ -210,6 +211,10 @@ it('reports a failed restore after the hide instead of a changed chat', () =>
       closed: 0,
       skippedByReason: { close_failed: 1 }
     })
+    expect(warn).toHaveBeenCalledWith(
+      'closing a chat tab failed',
+      expect.objectContaining({ sessionId })
+    )
   }))
 
 it('accepts a chat whose tab and status carry another spelling of its worktree', () =>

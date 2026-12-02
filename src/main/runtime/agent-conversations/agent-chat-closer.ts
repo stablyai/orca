@@ -268,9 +268,16 @@ export function chatCloser(
     if (result.committed) {
       return 'closed'
     }
-    return result.error === undefined || chatCloseFenceRevoked(fence.fence)
-      ? 'changed'
-      : 'close_failed'
+    if (result.error === undefined || chatCloseFenceRevoked(fence.fence)) {
+      return 'changed'
+    }
+    // The tab may stay hidden after a failed restore; its session and transcript are intact.
+    host.deps.logger.warn('closing a chat tab failed', {
+      scope: 'tab-close',
+      sessionId: id,
+      error: result.error
+    })
+    return 'close_failed'
   }
 
   return {
