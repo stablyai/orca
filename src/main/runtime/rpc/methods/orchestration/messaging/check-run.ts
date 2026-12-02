@@ -211,7 +211,7 @@ export async function checkRunMailbox(
               run.id,
               audienceReader
                 ? () =>
-                    batch?.hasMoreAudienceUnread ??
+                    Boolean(batch?.hasMoreAudienceUnread) ||
                     audienceReader.selectDeliveryIds(1).messageIds.length > 0
                 : undefined
             ),

@@ -10,14 +10,19 @@ export type AudienceDeliverySelection = {
 
 export function filterUnreadMailboxMessageIds(
   db: OrchestrationDb,
-  ids: readonly string[]
+  ids: readonly string[],
+  mailboxHandle?: string
 ): Set<string> {
   if (ids.length === 0) {
     return new Set()
   }
+  const handleClause = mailboxHandle === undefined ? '' : ' AND to_handle = ?'
+  const bindings = mailboxHandle === undefined ? ids : [...ids, mailboxHandle]
   const rows = db.db
-    .prepare(`SELECT id FROM messages WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0`)
-    .all(...ids)
+    .prepare(
+      `SELECT id FROM messages WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0${handleClause}`
+    )
+    .all(...bindings)
   return new Set(rows.flatMap((row) => (typeof row?.id === 'string' ? [row.id] : [])))
 }
 

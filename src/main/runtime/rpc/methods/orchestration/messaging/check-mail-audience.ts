@@ -194,7 +194,8 @@ export function resolveRunMailboxAudienceReader(args: {
       const batch = pending.splice(0)
       const unread = filterUnreadMailboxMessageIds(
         args.db,
-        batch.map((entry) => entry.id)
+        batch.map((entry) => entry.id),
+        mailboxHandle
       )
       for (const entry of batch) {
         if (!unread.has(entry.id)) {

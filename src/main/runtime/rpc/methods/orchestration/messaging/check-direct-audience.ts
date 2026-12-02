@@ -41,7 +41,7 @@ export function readAudienceFilteredDirectMessages(args: {
   const provenanceCache: StructuredMailProvenanceCache = new Map()
   const senderSnapshot = args.runtime.orchestrationSenderNames.snapshotReader()
 
-  const extraClauses: string[] = [`NOT ${runOwnsDirectMessageSql('messages')}`]
+  const extraClauses: string[] = []
   const extraParams: (string | number)[] = []
   if (args.runId !== undefined) {
     extraClauses.push('run_id = ?')
@@ -51,6 +51,7 @@ export function readAudienceFilteredDirectMessages(args: {
     extraClauses.push(`run_id NOT IN (${args.excludeRunIds.map(() => '?').join(',')})`)
     extraParams.push(...args.excludeRunIds)
   }
+  const extraSql = extraClauses.length ? ` AND ${extraClauses.join(' AND ')}` : ''
 
   const recordPage = (page: readonly AudienceMetaRow[]): void => {
     const unseen = page.filter(
@@ -82,8 +83,7 @@ export function readAudienceFilteredDirectMessages(args: {
       `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
        WHERE to_handle = ? AND read = 0
          AND delivery_contract = 'current_delivery'
-         AND type = ?
-         AND ${extraClauses.join(' AND ')}
+         AND type = ?${extraSql}
          AND sequence > ?
        ORDER BY sequence ASC LIMIT ?`
     )
@@ -113,8 +113,7 @@ export function readAudienceFilteredDirectMessages(args: {
     const stmt = args.db.db.prepare(
       `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
        WHERE to_handle = ? AND read = 0
-         AND delivery_contract = 'current_delivery'
-         AND ${extraClauses.join(' AND ')}
+         AND delivery_contract = 'current_delivery'${extraSql}
          AND sequence > ?
        ORDER BY sequence ASC LIMIT ?`
     )
@@ -146,15 +145,31 @@ export function readAudienceFilteredDirectMessages(args: {
       return
     }
     const batch = pending.splice(0)
-    const unread = filterUnreadMailboxMessageIds(
-      args.db,
-      batch.map((entry) => entry.id)
-    )
+    const batchIds = batch.map((entry) => entry.id)
+    const unread = filterUnreadMailboxMessageIds(args.db, batchIds, args.handle)
+    const liveIds: string[] = []
     for (const entry of batch) {
       if (!unread.has(entry.id)) {
         deleteAudienceCacheEntry(args.db, cache, bucket, entry.id)
       } else {
-        matchingIds.push(entry.id)
+        liveIds.push(entry.id)
+      }
+    }
+    if (liveIds.length === 0) {
+      return
+    }
+    const eligibleRows = args.db.db
+      .prepare(
+        `SELECT id FROM messages WHERE id IN (${liveIds.map(() => '?').join(',')})
+           AND NOT ${runOwnsDirectMessageSql('messages')}`
+      )
+      .all(...liveIds)
+    const eligible = new Set(
+      eligibleRows.flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))
+    )
+    for (const id of liveIds) {
+      if (eligible.has(id)) {
+        matchingIds.push(id)
       }
     }
   }
