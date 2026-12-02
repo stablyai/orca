@@ -46,8 +46,7 @@ function findRegistrationCandidateAt(
 }
 
 export class RuntimeRepositoryCloneController {
-  private readonly inFlightByPath = new Map<string, Promise<void>>()
-  private readonly cancellable = new RepositoryCloneOperations()
+  private readonly cloneOperations = new RepositoryCloneOperations()
 
   cloneForDevice(
     deviceId: string,
@@ -56,13 +55,13 @@ export class RuntimeRepositoryCloneController {
     destination: string,
     folderName?: string
   ): Promise<Repo> {
-    return this.cancellable.run(deviceId, operationId, (cancellation) =>
+    return this.cloneOperations.run(deviceId, operationId, (cancellation) =>
       this.clone(url, destination, undefined, folderName, cancellation)
     )
   }
 
   cancelForDevice(deviceId: string, operationId: string): Promise<boolean> {
-    return this.cancellable.cancel(deviceId, operationId)
+    return this.cloneOperations.cancel(deviceId, operationId)
   }
 
   constructor(private readonly deps: RuntimeRepositoryCloneDependencies) {}
@@ -110,55 +109,20 @@ export class RuntimeRepositoryCloneController {
       folderName
     })
     await refuseWslHostWindowsDrivePath(trimmedDestination)
-    const clonePathKey = getClonePathComparisonKey(clonePath)
-    const previous = this.inFlightByPath.get(clonePathKey) ?? Promise.resolve()
-    let release!: () => void
-    const current = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const tail = previous.then(
-      () => current,
-      () => current
+    return this.cloneOperations.runAtPath(
+      getClonePathComparisonKey(clonePath),
+      () =>
+        runWithGitReadCacheInvalidation(() =>
+          this.cloneAfterPathLock(
+            trimmedUrl,
+            trimmedDestination,
+            clonePath,
+            executionHostId,
+            cancellation
+          )
+        ),
+      cancellation?.signal
     )
-    this.inFlightByPath.set(clonePathKey, tail)
-    try {
-      if (cancellation) {
-        const { signal } = cancellation
-        signal.throwIfAborted()
-        let onAbort!: () => void
-        try {
-          await Promise.race([
-            previous,
-            new Promise<never>((_resolve, reject) => {
-              onAbort = () => reject(signal.reason)
-              signal.addEventListener('abort', onAbort, { once: true })
-            })
-          ])
-          signal.throwIfAborted()
-        } finally {
-          signal.removeEventListener('abort', onAbort)
-        }
-      } else {
-        await previous
-      }
-      return await runWithGitReadCacheInvalidation(() =>
-        this.cloneAfterPathLock(
-          trimmedUrl,
-          trimmedDestination,
-          clonePath,
-          executionHostId,
-          cancellation
-        )
-      )
-    } finally {
-      release()
-      // A cancelled waiter can finish before the preceding clone releases the path.
-      void tail.then(() => {
-        if (this.inFlightByPath.get(clonePathKey) === tail) {
-          this.inFlightByPath.delete(clonePathKey)
-        }
-      })
-    }
   }
 
   private async cloneAfterPathLock(
@@ -224,7 +188,12 @@ export class RuntimeRepositoryCloneController {
       })
       cancellation?.signal.throwIfAborted()
     } catch (error) {
-      await cleanupClaimedCloneTarget(clonePath, claimedTarget, cancellation?.signal.aborted)
+      const cancelRequested = cancellation?.signal.aborted ?? false
+      if (!cancelRequested) {
+        // Late cancellation must not turn failed best-effort cleanup into a success.
+        cancellation?.seal()
+      }
+      await cleanupClaimedCloneTarget(clonePath, claimedTarget, cancelRequested)
       cancellation?.signal.throwIfAborted()
       const stderr = error instanceof Error ? error.message : String(error)
       throw new Error(`Clone failed: ${getGitCloneFailureMessage(stderr, { clonePath })}`)

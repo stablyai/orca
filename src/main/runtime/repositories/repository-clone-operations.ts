@@ -1,3 +1,8 @@
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
+
 export class RepositoryCloneCancelled extends Error {}
 
 export type CloneCancellation = {
@@ -6,10 +11,31 @@ export type CloneCancellation = {
 }
 
 export class RepositoryCloneOperations {
+  private readonly inFlightByPath = new Map<string, Promise<void>>()
   private readonly cancellable = new Map<
     string,
     { controller: AbortController; sealed: boolean; finished: Promise<boolean> }
   >()
+
+  async runAtPath<T>(pathKey: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const previous = this.inFlightByPath.get(pathKey) ?? Promise.resolve()
+    const { promise: current, resolve: release } = Promise.withResolvers<void>()
+    const tail = previous.then(() => current)
+    this.inFlightByPath.set(pathKey, tail)
+    try {
+      await waitForPromiseWithSignal(previous, signal)
+      throwIfSignalAborted(signal)
+      return await work()
+    } finally {
+      release()
+      // A cancelled waiter can finish before the preceding clone releases the path.
+      void tail.then(() => {
+        if (this.inFlightByPath.get(pathKey) === tail) {
+          this.inFlightByPath.delete(pathKey)
+        }
+      })
+    }
+  }
 
   async run<T>(
     deviceId: string,

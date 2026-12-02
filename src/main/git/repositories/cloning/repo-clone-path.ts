@@ -157,7 +157,10 @@ export async function cleanupClaimedCloneTarget(
     ) {
       return
     }
-  } catch {
+  } catch (error) {
+    if (strict && !isErrnoCode(error, 'ENOENT')) {
+      throw error
+    }
     return
   }
 
