@@ -26140,6 +26140,8 @@
         "settingTitle": "When you switch accounts while Claude is running in terminals",
         "settingDescription": "Restarting continues each terminal conversation on the new account. Busy sessions stop their current work.",
         "keyword": {
+          "busy": "busy",
+          "continue": "continue",
           "restart": "restart",
           "running": "running"
         },
@@ -26177,7 +26179,7 @@
         "body_other": "{{count}} Claude sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
         "restartCount_one": "Restart {{count}} session",
         "continueBusyTitle": "Ask busy sessions to carry on after a restart",
-        "continueBusyDescription": "When an account switch restarts a terminal where Claude was working, Orca asks it to check its last step and carry on."
+        "continueBusyDescription": "When an account switch restarts a terminal in this window while Claude is partway through a reply, Orca asks it to check its last step and carry on."
       },
       "oauthUsage": {
         "title": "Claude usage polling",

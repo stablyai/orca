@@ -27,7 +27,9 @@ import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { AGENT_SESSION_ACCOUNT_SWITCH_CONTINUATION_MESSAGE } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { isAgentStatusFresh } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -118,14 +120,16 @@ export function resolveAgentAccountRestartResumeStartup(
 
 function continueBusySessionPrompt(
   agent: AccountRestartAgent,
-  entry: Pick<AgentStatusEntry, 'state' | 'restoredUnconfirmed'> | undefined,
+  entry: AgentStatusEntry | undefined,
   settings: AppState['settings']
 ): string | undefined {
   return agent === 'claude' &&
     entry?.state === 'working' &&
-    entry.restoredUnconfirmed !== true &&
+    entry.workingMode !== 'monitoring' &&
+    !isAgentStatusHeldOpenByChildWork(entry) &&
+    isAgentStatusFresh(entry) &&
     settings?.claudeAccountSwitchContinueBusySessions === true
-    ? AGENT_SESSION_RESTART_CONTINUATION_MESSAGE
+    ? AGENT_SESSION_ACCOUNT_SWITCH_CONTINUATION_MESSAGE
     : undefined
 }
 
