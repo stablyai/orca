@@ -13,6 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAltWheelNavigation } from '@/lib/list-interaction/use-alt-wheel-navigation'
 import { cn } from '@/lib/class-names'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import {
@@ -30,6 +31,7 @@ import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
+import { openBotFromSidebar } from './BotRow'
 import { botErrorMessage } from './bot-presentation'
 
 import {
@@ -38,7 +40,10 @@ import {
   LazyNewBotDialog
 } from './lazy-bot-dialogs'
 import { BotCollapsedPreview, useBotPreviewFacts } from './BotCollapsedPreview'
-import { summarizeBotPreview } from '../../../../shared/bots/bot-collapsed-preview'
+import {
+  rankBotsForPreview,
+  summarizeBotPreview
+} from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchButton, BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
@@ -124,6 +129,25 @@ export function SidebarBotsSection({
   const collapseAll = useBotCollapseAll(entries, savedEntries)
   const facts = useBotPreviewFacts(rows, homeWorkersByHostIdentity)
   const preview = summarizeBotPreview(facts)
+  const sectionRef = useRef<HTMLDivElement>(null)
+  useAltWheelNavigation(sectionRef, (step) => {
+    if (searchOpen) {
+      return
+    }
+    const ordered = collapsed ? rankBotsForPreview(facts) : rows
+    const activeHost = useAppStore.getState().activeWorkspaceExecutionHostId
+    const currentIndex = ordered.findIndex(
+      ({ bot, home }) =>
+        activeWorkspaceId === folderWorkspaceKey(home.id) &&
+        (activeHost === null || bot.hostId === activeHost)
+    )
+    const start = currentIndex === -1 && step < 0 ? ordered.length : currentIndex
+    const next = ordered[start + step]?.bot
+    if (next && readBotHostState(next.hostId) === 'live') {
+      openBotFromSidebar(next, onOpenBot)
+    }
+  })
+
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
@@ -202,7 +226,7 @@ export function SidebarBotsSection({
   return (
     // The sidebar's SidebarBotsSplit owns this section's height cap.
     // While searching it fills the held split, so the search area can center an empty result.
-    <div className={cn('flex min-h-0 flex-col', searchOpen && 'grow')}>
+    <div ref={sectionRef} className={cn('flex min-h-0 flex-col', searchOpen && 'grow')}>
       {/* Each folded face is a button of its own above the shared fold button. */}
       <SidebarSectionHeader
         title={t('bots.section.title', 'Bots')}
