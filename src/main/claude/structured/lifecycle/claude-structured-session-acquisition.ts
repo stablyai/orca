@@ -53,7 +53,6 @@ export async function acquireClaudeSession({
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
   let childEnded: Error | null = null
   const initProof = proof.createClaudeInitProof()
-  // Owned by this acquisition alone, so a late frame cannot fail a replacement's open.
   const startup = outcome.createClaudeStartupOutcome()
   const childFailed = (error: Error, ended?: Promise<unknown>): void => {
     liveSession?.historyCatchUp?.abort()
@@ -235,7 +234,6 @@ export async function acquireClaudeSession({
     acquisitions.assertCurrent(sessionId, attempt)
     await connection.spawned
     if (connection.pid === undefined) {
-      // Await the spawn diagnostic instead of reporting only a missing PID.
       await initProof.promise
     }
     const process = await claudeProcessIdentity(
