@@ -8,7 +8,12 @@ import {
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
-import { evaluateTuiIdle, hasQuietReadyScreen } from './tui-idle-evidence'
+import { evaluateTuiIdle } from './tui-idle-evidence'
+import {
+  hasQuietAntigravityComposer,
+  isStatuslessPty,
+  prepareUnverifiedAntigravityMail
+} from './antigravity-mail-readiness'
 import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-delivery-refusal'
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
@@ -19,12 +24,15 @@ import {
 } from '../../../../shared/terminal/input/terminal-composer-draft'
 import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-composer'
+import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
+// Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
+const ACTIVE_TYPING_HOLD_MS = 1500
 const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
   'prompt',
   'draft',
@@ -88,7 +96,9 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     try {
       const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(handle)
       if (terminal) {
-        this.prepareUnverifiedAntigravityMail(terminal.ptyId)
+        this.prepareUnverifiedAntigravityMail(terminal.ptyId, () =>
+          this.deliverPendingMessagesForHandle(handle, reservedTypes)
+        )
       }
     } catch {
       // Delivery below retains its existing recovery for an unreadable target.
@@ -97,7 +107,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   }
 
   protected deliverPendingMessagesForPty(ptyId: string): void {
-    this.prepareUnverifiedAntigravityMail(ptyId)
+    this.prepareUnverifiedAntigravityMail(ptyId, () => this.deliverPendingMessagesForPty(ptyId))
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
     if (
       terminal &&
@@ -108,48 +118,30 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
   }
 
-  private prepareUnverifiedAntigravityMail(ptyId: string): void {
-    const pty = this.ptysById.get(ptyId)
-    if (
-      !pty?.connected ||
-      this.getPaneTerminalAgent(ptyId) !== 'antigravity' ||
-      (pty.lastAgentStatusObservedLive && pty.lastAgentStatus !== null)
-    ) {
-      return
-    }
-    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
-    if (!terminal || !this.orchestrationMailboxNotifications.hasDeliverableMail(terminal)) {
-      return
-    }
-    if (this.hasQuietAntigravityComposer(pty) && this.isAgentSettledForDelivery(ptyId)) {
-      // agy can omit status titles; its own ready paint must also authorize the notice's Enter.
-      const title = pty.lastOscTitle ?? ''
-      this.applyTrackedPtyTitle(ptyId, title, title, undefined, {
-        statusOnly: true,
-        status: 'idle',
-        deliverPendingMail: false
-      })
-    } else {
-      this.armDeliveryRecheck(ptyId)
+  private antigravityMailAdmissionDeps() {
+    return {
+      getPty: (ptyId: string) => this.ptysById.get(ptyId),
+      getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
+      readCaughtUpRuledScreen: (ptyId: string) => this.readCaughtUpRuledScreen(ptyId),
+      tuiIdleEvidenceSource: this.tuiIdleEvidenceSource,
+      hasDeliverableMail: (ptyId: string) => {
+        const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+        return !!terminal && this.orchestrationMailboxNotifications.hasDeliverableMail(terminal)
+      },
+      refreshForegroundAgent: (ptyId: string) => this.ptyForegroundAgent.refresh(ptyId),
+      isAgentSettledForDelivery: (ptyId: string) => this.isAgentSettledForDelivery(ptyId),
+      markLiveIdleWithoutDelivering: (ptyId: string, title: string) =>
+        void this.applyTrackedPtyTitle(ptyId, title, title, undefined, {
+          statusOnly: true,
+          status: 'idle',
+          deliverPendingMail: false
+        }),
+      armDeliveryRecheck: (ptyId: string) => this.armDeliveryRecheck(ptyId)
     }
   }
 
-  private hasQuietAntigravityComposer(pty: RuntimePtyWorktreeRecord): boolean {
-    if (
-      this.getPaneTerminalAgent(pty.ptyId) !== 'antigravity' ||
-      !this.readCaughtUpRuledScreen(pty.ptyId)
-    ) {
-      return false
-    }
-    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
-      readTerminalWaitText(pty)
-    )
-    return hasQuietReadyScreen(
-      evidence.record,
-      'antigravity',
-      evidence.readQuietReadyBodyEvidence,
-      evidence.quiescenceMs
-    )
+  private prepareUnverifiedAntigravityMail(ptyId: string, onIdentified: () => void): void {
+    prepareUnverifiedAntigravityMail(ptyId, this.antigravityMailAdmissionDeps(), onIdentified)
   }
 
   /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
@@ -227,8 +219,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     if (
       isMailboxTerminalTakingInput(terminal) ||
       (pty &&
-        (!pty.lastAgentStatusObservedLive || pty.lastAgentStatus === null) &&
-        this.hasQuietAntigravityComposer(pty))
+        isStatuslessPty(pty) &&
+        hasQuietAntigravityComposer(pty, this.antigravityMailAdmissionDeps()))
     ) {
       return refusal
     }
@@ -288,6 +280,10 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       return 'prompt'
     }
     const facts = this.terminalRunFacts
+    const lastTypedAt = facts.readLastTypedInputAt(ptyId)
+    if (lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS) {
+      return 'draft'
+    }
     const state = this.readWholeScreenModel(ptyId)
     const draft = !!state && this.hasComposerDraft(ptyId, state.emulator.getCursorLineContext())
     const typedAt = facts.readLastDrivingInputAt(ptyId)
@@ -314,8 +310,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     return holding ? (draft ? 'draft' : 'restoring') : null
   }
 
-  // Why: OpenCode's and Pi's composers have no prompt glyph, so only their own panes are read with
-  // their layouts.
+  // Why: OpenCode, Pi, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
   private hasComposerDraft(ptyId: string, context: TerminalCursorContext | null): boolean {
     const agent = this.getPaneTerminalAgent(ptyId)
     if (context && (agent === 'opencode' || agent === 'opencode2')) {
@@ -323,6 +318,9 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
     if (context && agent === 'pi') {
       return piComposerHoldsDraft(context)
+    }
+    if (context && agent === 'antigravity') {
+      return antigravityComposerHoldsDraft(context)
     }
     return !!readTerminalComposerTypedText(context)
   }
