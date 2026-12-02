@@ -28,7 +28,6 @@ import {
   WorktreeProjectGroupSubMenu
 } from './WorktreeContextMenuSubMenus'
 import { shouldRevealWorktreeDeveloperMenu } from './worktree-context-menu-policy'
-import { HideDefaultBranchMenuItem } from '../../workspace-visibility/HideDefaultBranchMenuItem'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
 import {
   shouldShowWorktreeContextMenuDeleteShortcut,
@@ -210,7 +209,6 @@ export function WorktreeContextMenuPopup({
                       )}
                 </DropdownMenuItem>
               )}
-              <HideDefaultBranchMenuItem worktree={worktree} repo={repo} disabled={isDeleting} />
             </>
           )}
           <WorktreeStatusMenuItems

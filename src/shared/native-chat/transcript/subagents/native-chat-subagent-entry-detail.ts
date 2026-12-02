@@ -36,7 +36,9 @@ export function subagentMessageText(markdown: string): string {
   return restore(
     masked
       .replace(/^\s*```.*$/gm, '')
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      // An address with no spaces may hold escaped parentheses or one balanced level, as in
+      // app/(marketing)/page.tsx; any other ends at its first `)`.
+      .replace(/!?\[([^[\]]*)\]\((?:(?:[^()\\\s]|\\.|\((?:[^()\\\s]|\\.)*\))*|[^)]*)\)/g, '$1')
       .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
       .replace(/[`*~]|__/g, '')
   ).trim()

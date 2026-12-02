@@ -75,12 +75,19 @@ export async function discoverModelsLocal(
   // Chats and text tasks run Orca's copy of an agent the user hasn't installed (#53831); listing its models must too.
   const managed = input.agentCommandOverride?.trim()
     ? null
-    : await managedGenerationBinary(input.agentId, planned.plan, {
-        kind: 'local',
-        cwd: input.options.cwd ?? '',
-        env: input.env,
-        wslDistro: input.options.wslDistro
-      })
+    : await managedGenerationBinary(
+        input.agentId,
+        planned.plan,
+        {
+          kind: 'local',
+          cwd: input.options.cwd ?? '',
+          env: input.env,
+          wslDistro: input.options.wslDistro
+        },
+        // Discovery spawns with useCwdForNative: false and its host cache shares native results
+        // across workspaces; resolution must not depend on the workspace either.
+        false
+      )
   const probe = managed === null ? input : { ...input, binary: managed }
   const env = mergeCommandEnvironment(
     input.env,

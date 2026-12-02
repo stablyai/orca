@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runGenerationRequest } from '../agent-generation-request'
 import { discoverCommitMessageModelsLocal } from '../commit-message-text-generation'
@@ -6,7 +6,9 @@ import { rememberManagedAgentRelease } from '../../managed-agent-cli/managed-age
 import { cancelLocalGeneration } from './source-control-generation-lanes'
 
 // Host install dirs are searched whatever PATH says, so the user's own install is a stub here.
-const lookup = vi.hoisted(() => vi.fn<(name: string) => Promise<string>>())
+const lookup = vi.hoisted(() =>
+  vi.fn<(name: string, options?: { pathEnv?: string | null }) => Promise<string>>()
+)
 vi.mock('../../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
   resolveCliCommandAsync: lookup
 }))
@@ -99,5 +101,27 @@ describe('managed agent copies in text tasks', () => {
     )
     await discoverCommitMessageModelsLocal('opencode2', undefined, 'my-opencode')
     expect(discoverySpawn.mock.calls[1]?.[0].binary).toBe('my-opencode')
+  })
+
+  // Discovery spawns with useCwdForNative: false and shares native results across workspaces;
+  // a relative PATH entry must never resolve an executable out of the checkout.
+  it('never resolves the discovery binary inside the workspace checkout', async () => {
+    rememberManagedAgentRelease('opencode2', release)
+    const checkout = join('/checkout', 'repo')
+    const pathEnvs: (string | null | undefined)[] = []
+    lookup.mockImplementation(async (name, options) => {
+      pathEnvs.push(options?.pathEnv)
+      return name
+    })
+    await discoverCommitMessageModelsLocal(
+      'opencode2',
+      { PATH: ['.', '/empty'].join(delimiter), HOME: '/home' },
+      undefined,
+      { cwd: checkout }
+    )
+    expect(pathEnvs.length).toBeGreaterThan(0)
+    for (const pathEnv of pathEnvs) {
+      expect(pathEnv).not.toContain(checkout)
+    }
   })
 })

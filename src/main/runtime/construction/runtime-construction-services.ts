@@ -92,6 +92,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
     ...args: Calls.WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateArgs
   ): Calls.WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateResult
+  protected abstract collectRecentExpiredSshLeaseTabIdsByWorktree(): Calls.CollectRecentExpiredSshLeaseTabIdsByWorktreeResult
   abstract resolveTerminalWorkspaceLaunchScope(
     ...args: Calls.ResolveTerminalWorkspaceLaunchScopeArgs
   ): Calls.ResolveTerminalWorkspaceLaunchScopeResult
@@ -285,7 +286,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   ): WorkspaceSessionState | null
   protected abstract getTrackedDisplayTitleForPty(ptyId: string): string | null
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
-  abstract notifyMessageArrived(handle: string, messageType?: string): void
+  abstract notifyMessageArrived(handle: string, type?: string, escalationId?: string): void
   protected abstract resolveGitWorktreeSelector(
     selector: string,
     requiredHostId?: ExecutionHostId,
