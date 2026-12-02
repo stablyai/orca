@@ -10,14 +10,10 @@ import {
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { runProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildAgentStartupPlan } from '../../shared/agent-launch/startup/tui-agent-startup'
-import { quoteStartupArg } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { buildWindowsHookPowerShellCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { resolveGitBashPath } from '../pty/shell-startup/git-bash'
 import { CURSOR_EVENTS } from './hook-events'
 import { CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME, getWindowsManagedCommand } from './hook-script'
 import { CursorHookService } from './hook-service'
@@ -44,52 +40,6 @@ function buildLegacyPowerShellHook(scriptPath: string, response: string): string
     )}`
   )
 }
-
-const bash = process.platform === 'win32' ? resolveGitBashPath() : '/bin/bash'
-
-it.runIf(Boolean(bash))(
-  'clears Git Bash markers only within a Windows Cursor command',
-  async () => {
-    const plan = buildAgentStartupPlan({
-      agent: 'cursor',
-      platform: 'win32',
-      shell: 'posix',
-      cmdOverrides: {},
-      prompt: "Read 'fixture.txt'"
-    })
-    expect(plan).not.toBeNull()
-    const node = quoteStartupArg(process.execPath.replaceAll('\\', '/'), 'posix')
-    const printEnvironment = quoteStartupArg(
-      'console.log(JSON.stringify([process.env.MSYSTEM || "", process.env.EXEPATH || "", process.env.SHELL || "", process.argv[1]]))',
-      'posix'
-    )
-    const child = await runProcess({
-      program: bash!,
-      args: [
-        '--noprofile',
-        '--norc',
-        '-c',
-        [
-          `cursor-agent() { ${node} -e ${printEnvironment} "$@"; }`,
-          plan!.launchCommand,
-          'printf "parent:%s\\n" "$MSYSTEM"'
-        ].join('; ')
-      ],
-      env: {
-        ...process.env,
-        MSYSTEM: 'MINGW64',
-        EXEPATH: 'C:/example/git/bin',
-        SHELL: 'C:/example/git/bin/bash.exe'
-      },
-      timeoutMs: 5000
-    })
-    expect(child).toMatchObject({
-      code: 0,
-      stderr: '',
-      stdout: `["","","","Read 'fixture.txt'"]\nparent:MINGW64\n`
-    })
-  }
-)
 
 describe('Cursor Windows hook command routing', () => {
   it('registers direct forward-slash .cmd paths for cmd-safe profiles without PowerShell', () => {

@@ -19,7 +19,6 @@ import type { SessionOptionValue } from '../../native-chat/input/native-chat-ses
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import { argvPromptSeparator } from './argv-prompt-separator'
 import { appliedSessionOptionProps, buildFlagPromptStartupPlan } from './flag-prompt-startup'
-import { scopeCursorWindowsHookEnvironment } from './cursor-windows-hook-environment'
 
 export type AgentStartupPlan = {
   agent: TuiAgent
@@ -98,7 +97,7 @@ export function buildAgentStartupPlan(args: {
     }
     return {
       agent,
-      launchCommand: scopeCursorWindowsHookEnvironment(launchCommand, agent, platform, shell),
+      launchCommand,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,
@@ -116,12 +115,7 @@ export function buildAgentStartupPlan(args: {
       launchCommand:
         agent === 'omp'
           ? withFreshOmpLaunch(baseCommand.command, shell, `${promptSeparator} ${quotedPrompt}`)
-          : scopeCursorWindowsHookEnvironment(
-              `${launchCommand}${promptSeparator} ${quotedPrompt}`,
-              agent,
-              platform,
-              shell
-            ),
+          : `${launchCommand}${promptSeparator} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,
