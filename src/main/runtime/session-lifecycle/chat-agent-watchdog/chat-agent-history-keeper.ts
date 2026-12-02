@@ -12,6 +12,8 @@ export class ChatAgentHistoryKeeper {
   private readonly store: ChatAgentHistoryStore
   /** `${paneKey}\0${sessionId}` already saved in this run. */
   private readonly saved = new Set<string>()
+  /** Until the watchdog's records are restored, every chat Orca lost with them would look closed. */
+  private recordsRestored = false
 
   constructor(userDataPath: string) {
     this.store = new ChatAgentHistoryStore(userDataPath)
@@ -57,8 +59,15 @@ export class ChatAgentHistoryKeeper {
     return described.savedHistory ? this.text(paneKey, state.sessionId) : null
   }
 
+  markRecordsRestored(): void {
+    this.recordsRestored = true
+  }
+
   /** Drops the history of chats that are closed (no watchdog record) or saved too long ago. */
   retain(open: Iterable<string>): void {
+    if (!this.recordsRestored) {
+      return
+    }
     void this.store.retain(new Set(open), Date.now() - HISTORY_MAX_AGE_MS)
   }
 }
