@@ -24,28 +24,22 @@ export type RemovalOutcome = Pick<
   'outcome' | 'reason' | 'keepCause' | 'waiting' | 'keptOnRecheck' | 'branchKept' | 'error'
 >
 
-export async function deleteCheckedWorkspace(
-  runtime: OrcaRuntimeService,
-  store: RuntimeStore,
-  workspace: WorkspaceCleanupWorkspace,
-  recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>,
-  readAutomationIndex: () => BotAutomationIndex,
+export async function deleteCheckedWorkspace(args: {
+  runtime: OrcaRuntimeService
+  store: RuntimeStore
+  workspace: WorkspaceCleanupWorkspace
+  recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
+  checkBotHolds: boolean
+  readAutomationIndex: () => BotAutomationIndex
   signal?: AbortSignal
-): Promise<RemovalOutcome> {
+}): Promise<RemovalOutcome> {
+  const { runtime, store, workspace, recheck, checkBotHolds, readAutomationIndex, signal } = args
   if (signal?.aborted) {
     return { outcome: 'failed', error: 'Cleanup stopped before removing this workspace.' }
   }
   const selector = `id:${workspace.ref.worktreeId}`
   try {
-    // Only reachable once WORKSPACE_ARCHIVE_SUPPORTED is on; archive keeps the branch and the row.
-    if (recheck.action === 'archive') {
-      const hostId = workspace.ref.executionHostId
-      const archived = await queueWorkspaceArchive(runtime, selector, hostId, () =>
-        runtime.archiveManagedWorktree(selector, hostId ? { hostId } : {})
-      )
-      return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
-    }
-    if (recheck.reason === 'bot-workspace') {
+    if (checkBotHolds) {
       const { worktreeId, repoId, path } = workspace.ref
       const readOrchestration = () =>
         readBotOrchestrationSnapshot({
@@ -106,6 +100,14 @@ export async function deleteCheckedWorkspace(
       if (readAutomationIndex().recurringTargetWorktreeIds.has(worktreeId)) {
         return kept('bot-workspace-shared')
       }
+    }
+    // Only reachable once WORKSPACE_ARCHIVE_SUPPORTED is on; archive keeps the branch and the row.
+    if (recheck.action === 'archive') {
+      const hostId = workspace.ref.executionHostId
+      const archived = await queueWorkspaceArchive(runtime, selector, hostId, () =>
+        runtime.archiveManagedWorktree(selector, hostId ? { hostId } : {})
+      )
+      return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
     const result = await queueWorkspaceDelete(

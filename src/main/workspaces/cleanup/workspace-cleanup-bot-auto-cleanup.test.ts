@@ -355,6 +355,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     { change: 'active dispatch', outcome: 'kept' },
     { change: 'item on a newly bound dispatch', outcome: 'kept' },
     { change: 'pending question', outcome: 'kept' },
+    { change: 'pending question after switching rules', outcome: 'kept' },
     { change: 'no change', outcome: 'removed' }
   ])(
     'rechecks bot work before removal when the Git scan sees $change',
@@ -372,8 +373,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         branch: 'refs/heads/bot/task-1'
       })
       const store = partialRuntimeStore({ getRepos: () => [repo] })
-      const globalRules = getDefaultWorkspaceCleanupRules
-      const now = () => NOW
+      const switchRules = change === 'pending question after switching rules'
+      const now = () => NOW + (switchRules ? 2 * 24 * 60 * 60 * 1000 : 0)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
       const runtime = {
         getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
@@ -396,7 +397,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       const [workspace] = await collectWorkspaceCleanupWorkspaces({
         runtime,
         store,
-        globalRules: globalRules(),
+        globalRules: getDefaultWorkspaceCleanupRules(),
         now: now()
       })
       expect(evaluateWorkspaceCleanup(workspace.input, workspace.policy, now())).toEqual({
@@ -427,7 +428,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
               },
               { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
             )
-          } else if (change === 'pending question') {
+          } else if (change === 'pending question' || switchRules) {
             db.db
               .prepare(`INSERT INTO question_threads (message_id, run_id, dispatch_id, asker_handle)
                        VALUES ('new-question', 'run-1', 'finished', 'worker:finished')`)
@@ -439,7 +440,14 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         const [result] = await removeWorkspacesForCleanup({
           runtime,
           store,
-          globalRules,
+          globalRules: () =>
+            switchRules
+              ? {
+                  ...getDefaultWorkspaceCleanupRules(),
+                  botWorkspaces: { enabled: false },
+                  unchanged: { enabled: true, afterDays: 1 }
+                }
+              : getDefaultWorkspaceCleanupRules(),
           now,
           removals: [{ workspace, ref: workspace.ref, reason: 'bot-workspace' }]
         })
