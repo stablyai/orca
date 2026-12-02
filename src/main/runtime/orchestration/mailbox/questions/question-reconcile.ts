@@ -138,9 +138,12 @@ export function takersLinkedTo(db: OrchestrationDb, dispatchId: string): string[
        WHERE q.awaiting = 1
        UNION SELECT r.taken_by FROM up JOIN remote_owned_questions r ON r.message_id = up.for_id
        WHERE r.awaiting = 1
-       UNION SELECT b.taken_by FROM dispatch_contexts d JOIN bot_requests b
-         ON b.taken_by = 'session:' || d.creator_orca_session_id
-       WHERE d.id = ?1 AND b.purpose = 'handoff' AND b.awaiting = 1`
+       UNION SELECT 'session:' || d.creator_orca_session_id FROM dispatch_contexts d
+       WHERE d.id = ?1 AND EXISTS (
+         SELECT 1 FROM bot_requests b
+         WHERE b.taken_by = 'session:' || d.creator_orca_session_id
+           AND b.purpose = 'handoff' AND b.awaiting = 1
+       )`
     )
     .all(dispatchId)
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))

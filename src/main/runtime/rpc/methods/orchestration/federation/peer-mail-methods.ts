@@ -132,9 +132,10 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             NOTHING_DELIVERED
           )
         }
-        const botRequest = db.getBotRequest(params.messageId) !== undefined
-        const receipt = { message: { id: params.messageId, to: params.to }, botRequest }
         const stored = db.getMessageById(params.messageId)
+        // A retained receipt for reset mail acknowledges the replay without keeping its asker waiting.
+        const botRequest = stored !== undefined && db.getBotRequest(params.messageId) !== undefined
+        const receipt = { message: { id: params.messageId, to: params.to }, botRequest }
         // A retry reads the hold again; bot mail reports none, as its first answer did, and read mail is held no longer.
         return !stored || botRequest
           ? receipt
