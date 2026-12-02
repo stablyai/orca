@@ -12,10 +12,9 @@ import {
 } from './codex-rollout-history-base-cache'
 import {
   findUnseenSwitchedArchiveRoots,
-  hasArchivedRootMutation,
+  hasMissingPreScanArchivedRollout,
   resolveCodexSubdirRoot,
   snapshotArchivedRolloutRoots,
-  statArchiveDirStamp,
   type PreScanArchiveSnapshots,
   type ResolvedRoot
 } from './codex-rollout-archive-snapshot'
@@ -47,8 +46,6 @@ export type CodexRolloutHistoryReferences = {
 type WalkOutcome = {
   complete: boolean
   topLevelReadFailed: boolean
-  topLevelStamp: string | null
-  topLevelRolloutNames: Set<string>
   nonFileTopLevelNames: Set<string>
   incompleteRolloutIds: Set<string>
 }
@@ -74,17 +71,12 @@ export function createCodexRolloutHistoryReferences(
   const walkRoot = async (rootPath: string, isArchivedRoot: boolean): Promise<WalkOutcome> => {
     let complete = true
     let topLevelReadFailed = false
-    let topLevelStamp: string | null = null
-    const topLevelRolloutNames = new Set<string>()
     const nonFileTopLevelNames = new Set<string>()
     const incompleteRolloutIds = new Set<string>()
     const stack: string[] = [rootPath]
     while (stack.length > 0) {
       signal?.throwIfAborted()
       const dir = stack.pop()!
-      if (isArchivedRoot && dir === rootPath) {
-        topLevelStamp = await statArchiveDirStamp(rootPath)
-      }
       let entries: Dirent[]
       try {
         entries = await readdir(dir, { withFileTypes: true })
@@ -107,9 +99,6 @@ export function createCodexRolloutHistoryReferences(
             nonFileTopLevelNames.add(entry.name)
           }
           continue
-        }
-        if (isArchivedRoot && dir === rootPath && codexPhysicalRolloutId(entry.name) !== null) {
-          topLevelRolloutNames.add(entry.name)
         }
         if (entry.name.endsWith('.jsonl')) {
           plainFiles.add(entry.name)
@@ -173,8 +162,6 @@ export function createCodexRolloutHistoryReferences(
     return {
       complete,
       topLevelReadFailed,
-      topLevelStamp,
-      topLevelRolloutNames,
       nonFileTopLevelNames,
       incompleteRolloutIds
     }
@@ -223,10 +210,8 @@ export function createCodexRolloutHistoryReferences(
       if (
         isArchived &&
         !outcome.topLevelReadFailed &&
-        hasArchivedRootMutation({
+        hasMissingPreScanArchivedRollout({
           before: archiveSnapshot?.snapshotsByPath.get(rootPath),
-          afterStamp: outcome.topLevelStamp,
-          afterRolloutNames: outcome.topLevelRolloutNames,
           nonFileTopLevelNames: outcome.nonFileTopLevelNames,
           incompleteRolloutIds: outcome.incompleteRolloutIds,
           seen

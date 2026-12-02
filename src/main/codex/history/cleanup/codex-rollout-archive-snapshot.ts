@@ -1,4 +1,4 @@
-import { readdir, realpath, stat } from 'node:fs/promises'
+import { readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
@@ -7,7 +7,6 @@ export type ResolvedRoot = { kind: 'path'; path: string } | { kind: 'failed' }
 
 export type ArchivedRootSnapshot = {
   path: string
-  stamp: string | null
   rolloutNames: ReadonlySet<string>
 }
 
@@ -47,22 +46,13 @@ function isNotDirectoryError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOTDIR'
 }
 
-export async function statArchiveDirStamp(path: string): Promise<string | null> {
-  try {
-    const info = await stat(path, { bigint: true })
-    return `${info.dev}:${info.ino}:${info.mtimeNs}:${info.ctimeNs}`
-  } catch {
-    return null
-  }
-}
-
 /**
  * Names-only pre-scan snapshot of existing `archived_sessions/` directories taken before walking
  * `sessions/`. Does not cache symlink resolutions so Phase 2 still follows root symlink changes.
  */
 export async function snapshotArchivedRolloutRoots(args: {
   homes: readonly string[]
-  resolvedRoots: ReadonlyMap<string, { kind: 'path'; path: string } | { kind: 'failed' }>
+  resolvedRoots: ReadonlyMap<string, ResolvedRoot>
   scannedRoots: Map<string, boolean>
   onIncomplete: (reason: 'readError' | 'archiveRestoredDuringScan') => void
   signal?: AbortSignal
@@ -97,7 +87,6 @@ export async function snapshotArchivedRolloutRoots(args: {
     if (args.scannedRoots.has(realPath) || snapshotsByPath.has(realPath)) {
       continue
     }
-    const stamp = await statArchiveDirStamp(realPath)
     let names: string[]
     try {
       names = await readdir(realPath)
@@ -117,33 +106,22 @@ export async function snapshotArchivedRolloutRoots(args: {
         rolloutNames.add(name)
       }
     }
-    snapshotsByPath.set(realPath, { path: realPath, stamp, rolloutNames })
+    snapshotsByPath.set(realPath, { path: realPath, rolloutNames })
   }
 
   return { complete, snapshotsByPath, rawToPrePath }
 }
 
-/** Detects restores or archive/restore round trips between the pre-scan snapshot and Phase 2. */
-export function hasArchivedRootMutation(args: {
+/** Detects pre-scan archived rollouts that were not settled into `seen` during the sweep. */
+export function hasMissingPreScanArchivedRollout(args: {
   before: ArchivedRootSnapshot | undefined
-  afterStamp: string | null
-  afterRolloutNames: ReadonlySet<string>
   nonFileTopLevelNames: ReadonlySet<string>
   incompleteRolloutIds: ReadonlySet<string>
   seen: ReadonlySet<string>
 }): boolean {
-  const {
-    before,
-    afterStamp,
-    afterRolloutNames,
-    nonFileTopLevelNames,
-    incompleteRolloutIds,
-    seen
-  } = args
+  const { before, nonFileTopLevelNames, incompleteRolloutIds, seen } = args
   if (!before) {
-    // A brand-new `archived_sessions/` dir that is already empty in Phase 2 may have hosted a
-    // mid-scan archive/restore round trip.
-    return afterRolloutNames.size === 0
+    return false
   }
   for (const name of before.rolloutNames) {
     const id = codexPhysicalRolloutId(name)
@@ -156,16 +134,7 @@ export function hasArchivedRootMutation(args: {
       return true
     }
   }
-  const dirChanged = before.stamp !== null && afterStamp !== null && before.stamp !== afterStamp
-  if (!dirChanged) {
-    return false
-  }
-  for (const name of afterRolloutNames) {
-    if (!before.rolloutNames.has(name)) {
-      return false
-    }
-  }
-  return true
+  return false
 }
 
 /** Checks pre-scan archived roots whose raw path vanished or switched symlink target mid-scan. */
@@ -174,11 +143,13 @@ export function findUnseenSwitchedArchiveRoots(args: {
   finalPathByRawRoot: ReadonlyMap<string, string | null>
   seen: ReadonlySet<string>
 }): string[] {
+  const checkedPrePaths = new Set<string>()
   const unseenPaths: string[] = []
   for (const [rawRoot, prePath] of args.archiveSnapshot.rawToPrePath) {
-    if (args.finalPathByRawRoot.get(rawRoot) === prePath) {
+    if (args.finalPathByRawRoot.get(rawRoot) === prePath || checkedPrePaths.has(prePath)) {
       continue
     }
+    checkedPrePaths.add(prePath)
     const before = args.archiveSnapshot.snapshotsByPath.get(prePath)
     if (!before) {
       continue

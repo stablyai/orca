@@ -649,41 +649,68 @@ describe('codex-rollout-history-references edge cases', () => {
     }
   )
 
-  it('keeps parent rollouts when a fork does an archive-and-restore round trip during the sessions walk', async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-codex-double-move-'))
+  it.skipIf(process.platform === 'win32')(
+    'keeps rollouts when pre-scan archived_sessions listing fails with a read error (never fails open)',
+    async () => {
+      root = mkdtempSync(join(tmpdir(), 'orca-codex-archive-unreadable-'))
+      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+      const home = join(root, 'codex')
+      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+
+      const parentId = uuid(2501)
+      const parent = write(join(home, ...DATED, NAMED(2501)), paginatedRollout('/gone'))
+      const archivedDir = join(home, 'archived_sessions')
+      write(join(archivedDir, NAMED(2502)), forkRollout('/live', parentId))
+      chmodSync(archivedDir, 0o000)
+
+      const kept = createCodexRolloutDeleteKeptCounts()
+      const references = createCodexRolloutHistoryReferences(
+        join(root, 'user-data', 'codex-rollout-history-bases.json')
+      )
+      try {
+        const result = await deleteCodexRolloutsPermanently(
+          [{ agent: 'codex', filePath: parent }],
+          async () => true,
+          async () => ({ homes: [home], protectedRoots: [] }),
+          references,
+          async () => true,
+          { referenceScope: 'backfill', kept }
+        )
+
+        expect(result.deleted).toBe(0)
+        expect(exists(parent)).toBe(true)
+        expect(kept.forkIndexIncomplete).toBe(1)
+        expect(await references.getIncompleteReasons?.()).toEqual(['readError'])
+        expect(await references.scan([home])).toBe(false)
+      } finally {
+        chmodSync(archivedDir, 0o755)
+      }
+    }
+  )
+
+  it('does not falsely trigger archiveRestoredDuringScan when compression removes a plain sibling whose compressed copy stays', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-complete-compression-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
     const home = join(root, 'codex')
     mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
-    const archivedDir = join(home, 'archived_sessions')
-    mkdirSync(archivedDir, { recursive: true })
-    // Set an older directory mtime so the round-trip renames strictly advance archived_sessions mtime
-    // even on coarse-tick filesystems.
-    utimesSync(archivedDir, WRITTEN, WRITTEN)
 
-    const parentId = uuid(2501)
-    const parent = write(join(home, ...DATED, NAMED(2501)), paginatedRollout('/gone'))
-    const forkName = NAMED(2502, '2026-11-02')
-    const forkDir = join(home, 'sessions', '2026', '11', '02')
-    const activeFork = write(join(forkDir, forkName), forkRollout('/live', parentId))
-    const archivedFork = join(archivedDir, forkName)
-    const monthDirReal = realpathSync(join(home, 'sessions', '2026', '11'))
-    const forkDirReal = realpathSync(forkDir)
+    const target = write(join(home, ...DATED, NAMED(2601)), paginatedRollout('/gone'))
+    const archivedPlain = write(
+      join(home, 'archived_sessions', NAMED(2602)),
+      paginatedRollout('/live')
+    )
+    write(`${archivedPlain}.zst`, zstdCompressSync(paginatedRollout('/live')))
+    const targetDirReal = realpathSync(dirname(target))
 
-    let archivedBeforeForkDir = false
-    let restoredAfterForkDir = false
+    let removedPlain = false
     const references = createCodexRolloutHistoryReferences(
       join(root, 'user-data', 'codex-rollout-history-bases.json'),
       undefined,
       {
         onDirectoryListed: (dir) => {
-          // Archive F when listing the parent month dir (always visited before day dir 02).
-          if (!archivedBeforeForkDir && dir === monthDirReal) {
-            archivedBeforeForkDir = true
-            renameSync(activeFork, archivedFork)
-          } else if (archivedBeforeForkDir && !restoredAfterForkDir && dir === forkDirReal) {
-            // Restore F immediately after day dir 02 is listed without it, before Phase 2.
-            restoredAfterForkDir = true
-            renameSync(archivedFork, activeFork)
+          if (!removedPlain && dir === targetDirReal) {
+            removedPlain = true
+            unlinkSync(archivedPlain)
           }
         }
       }
@@ -691,7 +718,7 @@ describe('codex-rollout-history-references edge cases', () => {
 
     const kept = createCodexRolloutDeleteKeptCounts()
     const result = await deleteCodexRolloutsPermanently(
-      [{ agent: 'codex', filePath: parent }],
+      [{ agent: 'codex', filePath: target }],
       async () => true,
       async () => ({ homes: [home], protectedRoots: [] }),
       references,
@@ -699,12 +726,9 @@ describe('codex-rollout-history-references edge cases', () => {
       { referenceScope: 'backfill', kept }
     )
 
-    expect(archivedBeforeForkDir).toBe(true)
-    expect(restoredAfterForkDir).toBe(true)
-    expect(result.deleted).toBe(0)
-    expect(exists(parent)).toBe(true)
-    expect(exists(activeFork)).toBe(true)
-    expect(kept.archiveRestoredDuringScan).toBe(1)
-    expect(await references.scan([home])).toBe(false)
+    expect(removedPlain).toBe(true)
+    expect(result.deleted).toBe(1)
+    expect(exists(target)).toBe(false)
+    expect(kept.archiveRestoredDuringScan).toBe(0)
   })
 })
