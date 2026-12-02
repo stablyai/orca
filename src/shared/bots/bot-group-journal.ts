@@ -15,8 +15,7 @@ const submissionIndexes = new WeakMap<
   ReadonlyMap<string, AgentJournalSubmission>
 >()
 
-/** The submission a group operation (its queued or client message id) handed to the session. */
-function submissionOf(snapshot: GroupJournal, operationId: string) {
+function indexedSubmissionOf(snapshot: GroupJournal, operationId: string) {
   // A queued card sent again keeps its id; its latest attempt is the one that counts.
   let index = submissionIndexes.get(snapshot.submissions)
   if (!index) {
@@ -33,12 +32,20 @@ function submissionOf(snapshot: GroupJournal, operationId: string) {
   return index.get(operationId)
 }
 
+function latestSubmissionOf(snapshot: GroupJournal, operationId: string) {
+  return snapshot.submissions.findLast(
+    (submission) =>
+      submission.clientMessageId === operationId || submission.queuedMessageId === operationId
+  )
+}
+
 function buildBotGroupJournalIndex(
   snapshot: GroupJournal,
   turnAnchors: ReadonlyMap<string, string> = structuredAgentTurnAnchors(
     snapshot.items,
     snapshot.submissions
-  )
+  ),
+  readSubmission = indexedSubmissionOf
 ) {
   const openedBy = new Map([...turnAnchors].map(([turn, anchor]) => [anchor, turn]))
   const items = new Map<string, AgentJournalRenderItem>()
@@ -67,7 +74,7 @@ function buildBotGroupJournalIndex(
     }
   }
   const readOperation = (operationId: string) => {
-    const submission = submissionOf(snapshot, operationId)
+    const submission = readSubmission(snapshot, operationId)
     const promptKey = agentJournalSubmissionKey(submission?.clientMessageId ?? operationId)
     const providerId = submission?.providerItemId
     const prompt = items.get(promptKey) ?? (providerId ? items.get(providerId) : undefined)
@@ -132,7 +139,7 @@ export function botGroupTurnOperation(snapshot: GroupJournal, turnItemId: string
 /** The session took this operation in, so a turn with no loaded rows is older than the window,
  *  not still queued or refused. */
 export function botGroupOperationAdmitted(snapshot: GroupJournal, operationId: string): boolean {
-  return submissionOf(snapshot, operationId)?.dispatchState === 'accepted'
+  return indexedSubmissionOf(snapshot, operationId)?.dispatchState === 'accepted'
 }
 
 export function createBotGroupJournalIndexer() {
@@ -165,10 +172,14 @@ export function createBotGroupJournalIndexer() {
   }
 }
 
+/** A completed reply reads one operation from a fresh window. */
 export function botGroupTurnItems(
   snapshot: GroupJournal,
   operationId: string,
   workerDispatchIds: readonly string[] = []
 ): AgentJournalRenderItem[] {
-  return indexBotGroupJournal(snapshot)(operationId, workerDispatchIds)
+  return buildBotGroupJournalIndex(snapshot, undefined, latestSubmissionOf).itemsForOperation(
+    operationId,
+    workerDispatchIds
+  )
 }
