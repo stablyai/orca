@@ -13,7 +13,7 @@ describe('Explorer name matching', () => {
     const candidates = prepareFileNameFilterPaths(paths)
 
     for (const query of ['회의 café', '회의 café'.normalize('NFD')]) {
-      const matches = createFileNameFilterMatcher(splitFileNameFilterTokens(query))
+      const { matches } = createFileNameFilterMatcher(splitFileNameFilterTokens(query))
       expect(paths.filter((path) => matches(path.toLowerCase()))).toEqual([nfd, nfc])
       expect(
         candidates
@@ -22,7 +22,7 @@ describe('Explorer name matching', () => {
       ).toEqual([nfd, nfc])
     }
 
-    const matchesAscii = createFileNameFilterMatcher(splitFileNameFilterTokens('cafe'))
+    const { matches: matchesAscii } = createFileNameFilterMatcher(splitFileNameFilterTokens('cafe'))
     expect(paths.filter((path) => matchesAscii(path.toLowerCase()))).toEqual([nfd, '회의/cafe.md'])
   })
 })

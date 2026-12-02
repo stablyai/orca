@@ -62,7 +62,7 @@ export function prepareFileNameFilterPaths(paths: readonly string[]): {
 export function createFileNameFilterMatcher(tokens: readonly string[]) {
   const composedTokens = tokens.map(composeQuickOpenText)
   const unicodeTokens = tokens.map((token) => /[^\x00-\x7f]/.test(token))
-  return (lowerPath: string, composedPath?: string): boolean => {
+  const matches = (lowerPath: string, composedPath?: string): boolean => {
     for (let index = 0; index < tokens.length; index++) {
       if (lowerPath.includes(tokens[index])) {
         continue
@@ -77,4 +77,5 @@ export function createFileNameFilterMatcher(tokens: readonly string[]) {
     }
     return true
   }
+  return { matches, usesUnicode: unicodeTokens.some(Boolean) }
 }

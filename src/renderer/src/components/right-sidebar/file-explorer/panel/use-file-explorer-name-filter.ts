@@ -72,9 +72,9 @@ export function useFileExplorerNameFilter({
     if (tokens.length === 0) {
       return []
     }
-    const matchesName = createFileNameFilterMatcher(tokens)
+    const { matches } = createFileNameFilterMatcher(tokens)
     return searchablePaths
-      .filter(({ lowerPath, composedPath }) => matchesName(lowerPath, composedPath))
+      .filter(({ lowerPath, composedPath }) => matches(lowerPath, composedPath))
       .map(({ path }) => path)
   }, [nameFilterQuery, searchablePaths])
   const nameFilterSource = useMemo(

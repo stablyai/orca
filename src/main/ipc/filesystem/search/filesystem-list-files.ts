@@ -2,6 +2,7 @@ import {
   FileInventoryBudget,
   FileInventoryCapacityError
 } from '../../../../shared/file-listing/file-inventory-budget'
+import { createFileNameFilterMatcher } from '../../../../shared/file-listing/file-name-filter-tokens'
 import { quickOpenListingPathFilter } from '../../../../shared/quick-open/quick-open-listing-path-filter'
 import { getQuickOpenRgOutputMode } from '../../../../shared/quick-open/quick-open-ripgrep-output-mode'
 import {
@@ -50,7 +51,7 @@ export async function listQuickOpenFiles(
   maxResults?: number,
   maxSerializedBytes?: number,
   /** Applied before `maxResults`, so the cap counts matches rather than scanned files. */
-  pathFilter?: (relativePath: string) => boolean,
+  nameFilterTokens?: readonly string[],
   options: { includeIgnored?: boolean; followSymlinks?: boolean; candidatePaths?: string[] } = {}
 ): Promise<string[]> {
   listingCancellation.throwIfFileListingCancelled(signal)
@@ -69,6 +70,9 @@ export async function listQuickOpenFiles(
     ])
   ]
   const includePath = quickOpenListingPathFilter(excludePathPrefixes, options.candidatePaths)
+  const nameMatcher = nameFilterTokens?.length
+    ? createFileNameFilterMatcher(nameFilterTokens)
+    : undefined
 
   const inventoryBudget =
     maxResults === undefined && maxSerializedBytes === undefined ? new FileInventoryBudget() : null
@@ -98,7 +102,7 @@ export async function listQuickOpenFiles(
       let processErrorObserved = false
       let unavailableExitObserved = false
 
-      const processLine = (rawLine: string): boolean => {
+      const processLine = (rawLine: string, chunkIsComposed = false): boolean => {
         const translated =
           wslDistroForOutput && rawLine.startsWith('/')
             ? toWindowsWslPath(rawLine, wslDistroForOutput)
@@ -111,8 +115,14 @@ export async function listQuickOpenFiles(
           return false
         }
         parseablePathCount++
-        if (!includePath(relPath) || (pathFilter && !pathFilter(relPath))) {
+        if (!includePath(relPath)) {
           return false
+        }
+        if (nameMatcher) {
+          const lowerPath = relPath.toLowerCase()
+          if (!nameMatcher.matches(lowerPath, chunkIsComposed ? lowerPath : undefined)) {
+            return false
+          }
         }
         if (files.has(relPath)) {
           return false
@@ -164,8 +174,13 @@ export async function listQuickOpenFiles(
         buf += decoded
         let start = 0
         let delimiterIdx = buf.indexOf('\0', start)
+        // A composed chunk proves every NUL-delimited name in it is composed, without normalizing per file.
+        const loweredChunk =
+          nameMatcher?.usesUnicode && delimiterIdx !== -1 ? buf.toLowerCase() : ''
+        const chunkIsComposed =
+          loweredChunk !== '' && loweredChunk.normalize('NFC') === loweredChunk
         while (delimiterIdx !== -1) {
-          if (processLine(buf.substring(start, delimiterIdx))) {
+          if (processLine(buf.substring(start, delimiterIdx), chunkIsComposed)) {
             buf = ''
             finishFilesystemListingProcesses(children)
             return
