@@ -27,6 +27,7 @@ const GIT_DERIVED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
 ])
 
 const GIT_DERIVED_REASONS: ReadonlySet<WorkspaceCleanupReason> = new Set([
+  'bot-workspace',
   'merged',
   'unchanged',
   'orchestration-worker'

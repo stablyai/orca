@@ -15,6 +15,8 @@ export const OPENER_TURN_ROW_SQL = `hidden=0 AND root=1 AND turn_id IS NOT NULL`
 export const QUEUE_CARD_CONSUMED_AS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.consumedAs') END)`
 /** The turn row a send was answered in, as the operation window reads it. */
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
+/** Matches a status row's usage-limit failure kind without indexing non-usage-limit statuses. */
+export const JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.failure.kind') END)='usageLimitReached'`
 
 // No user_version change: older builds never name these indexes, and SQLite keeps them current on
 // every write. They let a window through one turn find its sends without visiting every send.
@@ -31,6 +33,11 @@ CREATE INDEX IF NOT EXISTS journal_submission_provider_item
   ON journal_submission_attempts(session_id, epoch, provider_item_id) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_items_send_place
   ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};
+CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
+  ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${OPENER_TURN_ROW_SQL};
+CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
+  ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)
+  WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL};
 CREATE INDEX IF NOT EXISTS journal_items_outline_source
   ON journal_items(session_id, epoch, sequence, sequence_index, ordinal) WHERE ${OUTLINE_SOURCE_ROW_SQL};
 CREATE INDEX IF NOT EXISTS journal_items_opener_sequence

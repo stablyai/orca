@@ -31,6 +31,15 @@ import {
   ANTIGRAVITY_VERSION_TIMEOUT_MS,
   antigravityCommandName
 } from './antigravity-usage-command'
+import {
+  ANTIGRAVITY_SIGNED_OUT_REASON,
+  antigravityUsageFailed as failed,
+  antigravityUsageUnavailable as unavailable,
+  checkHostAntigravityUsageCredentials,
+  checkWslAntigravityUsageCredentials,
+  type AntigravityCredentialPresenceCheck,
+  type WslAntigravityRunner
+} from './antigravity-usage-credential-gate'
 import { prepareHostAntigravityRunner } from './antigravity-usage-host-program'
 import {
   parseAntigravityUsageStdout,
@@ -63,6 +72,9 @@ export type AntigravityUsageDependencies = {
   runCommand?: typeof runProcess
   resolveCommand?: typeof resolveCommandOnLocalPath
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
+  checkCredentialPresence?: AntigravityCredentialPresenceCheck
+  runWslCommand?: WslAntigravityRunner
+  isWslDistroRunning?: typeof isWslDistroRunningForBackgroundWork
   platform?: NodeJS.Platform
   now?: () => number
 }
@@ -80,41 +92,8 @@ type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'timedOut'> 
 }
 type AgyRun = (args: readonly string[], timeoutMs: number) => Promise<AgyResult>
 
-function unavailable(
-  message: string,
-  failureKind: UsageRateLimitFailureKind,
-  now: number
-): ProviderRateLimits {
-  return {
-    provider: 'antigravity',
-    session: null,
-    weekly: null,
-    updatedAt: now,
-    error: message,
-    // Report absent CLI/signed-out account as actionable unavailable guidance, not recurring refresh error (#7809,#14227).
-    status: 'unavailable',
-    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind }
-  }
-}
-
 function spawnFailureMessage(error: unknown): string {
   return `Antigravity usage is not available. The Antigravity CLI could not be started: ${error instanceof Error ? error.message : 'unknown error'}.`
-}
-
-function failed(
-  message: string,
-  failureKind: UsageRateLimitFailureKind,
-  now: number
-): ProviderRateLimits {
-  return {
-    provider: 'antigravity',
-    session: null,
-    weekly: null,
-    updatedAt: now,
-    error: message,
-    status: 'error',
-    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind }
-  }
 }
 
 // Read agy’s weekly Antigravity pools, not Gemini’s 60-minute per-model quota mislabeled as Antigravity (#9122,#22511); no Gemini CLI dependency.
@@ -171,16 +150,28 @@ async function readAntigravityUsage(
     | null = null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
+    const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
+    const runWsl: WslAntigravityRunner = (spec) => (options.runWslCommand ?? runWslProcess)(spec)
     // Background quota polling must not start stopped distros; run only in the distro gated here.
-    if (!wslDistro || !(await isWslDistroRunningForBackgroundWork(wslDistro))) {
+    if (!wslDistro || !(await checkWslDistroRunning(wslDistro))) {
       return unavailable(
         `Antigravity usage is not available while ${wslLabel} is not running.`,
         'cli-unavailable',
         now()
       )
     }
+    const wslBlocked = await checkWslAntigravityUsageCredentials({
+      distro: wslDistro,
+      wslLabel,
+      runWsl,
+      signal: options.signal,
+      now
+    })
+    if (wslBlocked) {
+      return wslBlocked
+    }
     run = (args, timeoutMs) =>
-      runWslProcess({
+      runWsl({
         distro: wslDistro,
         loginPath: 'preferred',
         program: command,
@@ -195,8 +186,21 @@ async function readAntigravityUsage(
     if (!hostRunner) {
       return notFound()
     }
+    const hostBlocked = await checkHostAntigravityUsageCredentials({
+      homePath: hostRunner.homePath,
+      env: hostRunner.env,
+      platform: hostRunner.platform,
+      checkCredentialPresence: options.checkCredentialPresence,
+      now
+    })
+    if (hostBlocked) {
+      return hostBlocked
+    }
     run = hostRunner.run
     verifyVersion = hostRunner.verifyVersion
+  }
+  if (options.signal?.aborted) {
+    return unavailable('Antigravity usage refresh was cancelled.', 'usage-unavailable', now())
   }
 
   let supportedVersion = false
@@ -274,11 +278,7 @@ async function readAntigravityUsage(
   if (!reading) {
     const failure = classifyAntigravityUsageFailure(`${result.stdout}\n${result.stderr}`)
     if (failure?.signedOut) {
-      return unavailable(
-        'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.',
-        failure.failureKind,
-        now()
-      )
+      return unavailable(ANTIGRAVITY_SIGNED_OUT_REASON, failure.failureKind, now())
     }
     if (failure) {
       return failed(

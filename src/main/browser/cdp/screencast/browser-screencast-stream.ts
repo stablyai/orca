@@ -110,6 +110,7 @@ export async function startBrowserScreencast(
       isStreamClosed: isClosed,
       isStreamStopping: isStopping,
       streamStopSignal: stopRequested.signal,
+      getResizeAbortSignal: () => reemulateScheduler.getResizeAbortSignal(),
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
@@ -172,13 +173,14 @@ export async function startBrowserScreencast(
     return lane!.handle
   }
 
-  const reemulate = createBrowserScreencastReemulateScheduler({
+  const reemulateScheduler = createBrowserScreencastReemulateScheduler({
     enqueue,
     isInactive: () => closed || stopping,
     invalidateDeviceMetrics: deviceMetrics.invalidate,
     applyDeviceMetrics: () => runExclusiveCapture(viewport.applyDeviceMetricsOverride),
     getActiveLanes: () => Array.from(lanes).filter((lane) => !lane.isStopped())
   })
+  const reemulate = reemulateScheduler.reemulate
 
   const firstLane = createLane(undefined, options, {
     onFrame: options.onFrame,
@@ -279,6 +281,7 @@ export async function startBrowserScreencast(
       viewport.request(requested)
       return reemulate()
     },
+    isViewportApplied: viewport.isApplied,
     emitCleanFrame: (cleanMark) => {
       if (!closed && !stopping) {
         for (const lane of lanes) {
