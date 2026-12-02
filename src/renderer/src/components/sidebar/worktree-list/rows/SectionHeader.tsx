@@ -44,7 +44,6 @@ import {
   RepoHeaderProjectActionsMenu
 } from './repo-header-project-actions'
 import {
-  canToggleSectionHeader,
   handleRepoHeaderCollapseAffordancePointerDown,
   shouldIgnoreRepoHeaderToggle,
   toggleSectionHeaderCollapse
@@ -61,6 +60,7 @@ export function renderWorktreeSectionHeaderRow(
     isActiveStickyHeader: boolean
     hasStickyHost: boolean
     hasHeaderTopSpacing: boolean
+    hasChildRows: boolean
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
   },
   t?: Translate
@@ -164,7 +164,7 @@ export function renderWorktreeSectionHeaderRow(
     : null
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
-  const headerSection = { collapseKey, count: row.count, isCollapsed: isHeaderCollapsed }
+  const headerSection = { collapseKey, canToggle: args.hasChildRows || isHeaderCollapsed }
   const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
     toggleSectionHeaderCollapse(event, headerSection, ctx)
   // Why: repo/project/status/pinned share compact section chrome; flat "All" stays a simple label.
@@ -236,7 +236,7 @@ export function renderWorktreeSectionHeaderRow(
           data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
           className={cn(
             'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
-            canToggleSectionHeader(headerSection) &&
+            headerSection.canToggle &&
               !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
               'cursor-pointer',
             ctx.highlightedRevealRowKey === row.key &&
