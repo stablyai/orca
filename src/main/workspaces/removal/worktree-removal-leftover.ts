@@ -3,7 +3,6 @@ import {
   differentCheckoutAtPathError,
   unregisteredFolderRefusal
 } from '../../../shared/worktree/removal/removal'
-import { usesNativeWindowsRemoval } from '../../git/worktrees/removal/windows-worktree-removal'
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -30,7 +29,8 @@ import { waitForWorktreeRemovalAcceptance } from './worktree-removal-settlement'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canSafelyRemoveOrphanedWorktreeDirectory,
-  isDangerousWorktreeRemovalPath
+  isDangerousWorktreeRemovalPath,
+  ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from './worktree-removal-safety'
 
 export { CheckoutIdentityRefusal, differentCheckoutAtPathError }
@@ -104,6 +104,21 @@ export async function isCheckoutRegistered(
   options: GitWorktreeExecOptions = {}
 ): Promise<boolean> {
   return !!(await registeredRemovalCheckout(record, options))
+}
+
+/** Fail-closed registration check: a Git inspection error is treated as unknown (occupied), never absent. */
+export async function isCheckoutRegisteredOrUnknown(
+  record: {
+    repoPath: string
+    worktreePath: string
+  },
+  options: GitWorktreeExecOptions = {}
+): Promise<boolean> {
+  try {
+    return await isCheckoutRegistered(record, options)
+  } catch {
+    return true
+  }
 }
 
 export function isRecordedCheckout(
@@ -201,37 +216,38 @@ export async function isLeftoverStillRemovable(
   return removable
 }
 
-/** Registered paths use normal deletion; otherwise the folder must be gone or provably this repo's leftover. */
+/** Registered paths use normal deletion; otherwise retry saved trash or verify any proven leftover before admission. */
 export async function retryFailedRemovalUnlessRegistered(
   worktreeId: string,
   worktreePath: string,
   registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
   localOptions: LocalProjectWorktreeGitOptions,
-  retry: () => Promise<RemoveWorktreeResult> | undefined
+  retry: () => Promise<RemoveWorktreeResult> | undefined,
+  force?: boolean
 ): Promise<boolean> {
   if (registeredWorktrees.some((worktree) => areWorktreePathsEqual(worktree.path, worktreePath))) {
     return false
   }
   const failed = failedWorktreeRemovals.get(worktreeId)
-  if (failed) {
-    const native = usesNativeWindowsRemoval(worktreePath, localOptions)
-    const leftover =
-      !native &&
-      (await assertUnregisteredLeftoverRemovable(
-        failed.repoPath,
-        failed.worktreePath,
-        registeredWorktrees
-      ))
+  if (failed && !failed.trashPath) {
+    const leftover = await assertUnregisteredLeftoverRemovable(
+      failed.repoPath,
+      failed.worktreePath,
+      registeredWorktrees
+    )
     try {
-      await (native
-        ? assertCheckoutNotReplaced(failed, localOptions)
-        : leftover && assertLeftoverIsRecordedCheckout(failed, localOptions))
+      if (leftover) {
+        await assertLeftoverIsRecordedCheckout(failed, localOptions)
+      }
     } catch (error) {
       // The recorded intent no longer describes this folder; the next delete starts fresh instead of looping on the refusal.
       if (failed.gitdir && failedWorktreeRemovals.delete(worktreeId)) {
         void persistWorktreeRemovalRecords()
       }
       throw error
+    }
+    if (leftover && !(force ?? failed.force)) {
+      throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
     }
   }
   if (retry() === undefined) {

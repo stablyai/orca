@@ -29,6 +29,7 @@ import {
   WorkspaceCleanupWorkspaceLine,
   workspaceCleanupRowKey
 } from './workspace-cleanup-workspace-line'
+import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 const KEPT_PREVIEW_COUNT = 4
 
@@ -72,8 +73,9 @@ export function ActivityKeptRows({
   const [showAll, setShowAll] = useState(false)
   const rowsId = useId()
   const toggleRef = useRef<HTMLButtonElement>(null)
-  const visible = showAll ? rows : rows.slice(0, KEPT_PREVIEW_COUNT)
-  const hidden = rows.length - KEPT_PREVIEW_COUNT
+  const collapsed = visibleWithOverflow(rows, KEPT_PREVIEW_COUNT)
+  const visible = showAll ? rows : collapsed.visible
+  const hidden = collapsed.hiddenCount
   const notListed = total - rows.length
   return (
     <>

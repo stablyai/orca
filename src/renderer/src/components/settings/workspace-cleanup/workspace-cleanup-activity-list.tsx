@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
@@ -65,7 +65,6 @@ function ActivityRun({
   onToggle: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const removed = run.rows.filter((row) => row.outcome === 'removed' || row.outcome === 'archived')
   const kept = run.rows.filter((row) => row.outcome === 'kept')
   const failed = run.rows.filter((row) => row.outcome === 'failed')
@@ -73,21 +72,26 @@ function ActivityRun({
   const chats = run.chatHistory?.deleted ?? 0
   const summary = [
     removedCount > 0
-      ? t('components.settings.workspaceCleanup.activity.removedCount', '{{count}} removed', {
-          count: removedCount
-        })
+      ? {
+          id: 'removed',
+          text: t(
+            'components.settings.workspaceCleanup.activity.removedCount',
+            '{{count}} removed',
+            { count: removedCount }
+          )
+        }
       : null,
     chats > 0
-      ? t(
-          'components.settings.workspaceCleanup.activity.chatsDeletedCount',
-          '{{count}} chats deleted',
-          {
-            count: chats,
-            defaultValue_one: '1 chat deleted'
-          }
-        )
+      ? {
+          id: 'chats',
+          text: t(
+            'components.settings.workspaceCleanup.activity.chatsDeletedCount',
+            '{{count}} chats deleted',
+            { count: chats, defaultValue_one: '1 chat deleted' }
+          )
+        }
       : null
-  ].filter((part): part is string => part !== null)
+  ].filter((part) => part !== null)
   const separator = t('components.settings.workspaceCleanup.listSeparator', ', ')
   const when = uiDateTimeFormat({
     month: 'short',
@@ -124,32 +128,22 @@ function ActivityRun({
               </span>
             ) : (
               <>
-                {/* Each count stays whole, so a narrow header breaks only between counts.
-                  Why: narrow conjunctions keep English "a, b" and give CJK its own comma. */}
-                {new Intl.ListFormat(intlLocale, { type: 'conjunction', style: 'narrow' })
-                  .formatToParts(
-                    summary.length === 0
-                      ? [
-                          t(
-                            'components.settings.workspaceCleanup.activity.nothingRemoved',
-                            'Nothing to clean'
-                          )
-                        ]
-                      : summary
-                  )
-                  .map((part, index) =>
-                    part.type === 'element' ? (
-                      // A count stays whole; "Nothing to clean" is a phrase and may wrap in a narrow pane.
-                      <span
-                        key={index}
-                        className={summary.length > 0 ? 'whitespace-nowrap' : undefined}
-                      >
-                        {part.value}
-                      </span>
-                    ) : (
-                      <Fragment key={index}>{part.value}</Fragment>
-                    )
-                  )}
+                {/* Keep counts whole and let the empty-state phrase wrap. */}
+                {summary.length === 0 ? (
+                  <span>
+                    {t(
+                      'components.settings.workspaceCleanup.activity.nothingRemoved',
+                      'Nothing to clean'
+                    )}
+                  </span>
+                ) : (
+                  summary.map((part, index) => (
+                    <Fragment key={part.id}>
+                      {index > 0 ? separator : null}
+                      <span className="whitespace-nowrap">{part.text}</span>
+                    </Fragment>
+                  ))
+                )}
                 {separator}
                 <span className="whitespace-nowrap">
                   {t('components.settings.workspaceCleanup.activity.keptCount', '{{count}} kept', {

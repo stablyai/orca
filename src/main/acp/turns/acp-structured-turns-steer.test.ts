@@ -517,7 +517,7 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
       'm2',
       { stopReason: 'end_turn' },
       expect.any(Number),
-      true
+      'stop'
     )
   })
 

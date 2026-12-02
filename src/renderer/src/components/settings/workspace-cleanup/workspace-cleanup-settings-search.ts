@@ -162,6 +162,11 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         keywords: [
           ...translateSearchKeyword(
+            'components.settings.workspaceCleanup.activity.title',
+            'Activity',
+            { englishOnly: true }
+          ),
+          ...translateSearchKeyword(
             'components.settings.workspaceCleanup.search.history',
             'history'
           ),

@@ -1,0 +1,113 @@
+// What the launch withdrawal and acceptance tests share: an automation store, holds, and an agent identity's dispatcher.
+import { createStore } from '../persistence/persistence-test-harness'
+import { expect, vi, type Mock } from 'vitest'
+import type { AutomationService } from './automation-service'
+import { createBotAutomationDispatcher, type BotRunResults } from './bot-automation-launch'
+import { botAutomationSessions } from '../bots/bot-automation-sessions'
+import type { botChatSessions } from '../bots/bot-chat-session'
+import { sendBotGroupAutomationRun } from '../bots/bot-group-automation-run'
+import type { BotGroupRuntime } from '../bots/bot-group-runtime'
+import type { BotTurnEnd, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import type { AutomationBotLauncher } from './launch/automation-launch'
+import { makeTestBot } from '../bots/bot.test-fixture'
+import type { AutomationCreateInput } from '../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { Store } from '../persistence/loading-store/store'
+
+export const bot = makeTestBot({ folderWorkspaceId: 'f1', chatSessionId: 'home-chat' })
+export const AGENT_HOME: FolderWorkspace = {
+  id: 'f1',
+  projectGroupId: 'g1',
+  name: 'Reviewer',
+  folderPath: '/agent-home',
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 1,
+  createdAt: 1,
+  updatedAt: 1
+}
+export const TURN_ENDED: BotTurnEnd = { outcome: 'success', message: 'Done' }
+
+export async function storeWith(input: Partial<AutomationCreateInput> = {}) {
+  const store = createStore()
+  store.addRepo({ id: 'r1', path: '/repo', displayName: 'test', badgeColor: '#fff', addedAt: 1 })
+  const automation = store.createAutomation({
+    name: 'Every half hour',
+    prompt: 'Check',
+    agentId: 'claude',
+    projectId: 'r1',
+    workspaceMode: 'existing',
+    workspaceId: 'r1::wt1',
+    timezone: 'UTC',
+    rrule: '*/30 * * * *',
+    dtstart: new Date('2026-11-01T00:00:00Z').getTime(),
+    ...input
+  })
+  vi.spyOn(store, 'getBots').mockReturnValue([bot])
+  vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([AGENT_HOME])
+  return { store, automation }
+}
+
+/** Something a launch path awaits, released by the test after the run already failed. */
+export function hold<T>(value: T) {
+  let release!: () => void
+  const held = new Promise<T>((resolve) => (release = () => resolve(value)))
+  return { held, release: () => release() }
+}
+
+/** Runs one manual run past `limitMs`, then lets the stuck wait finish. */
+export async function failThenWake(
+  service: AutomationService,
+  store: Store,
+  automationId: string,
+  limitMs: number,
+  wake: () => void
+): Promise<AutomationRun | undefined> {
+  const run = await service.runNow(automationId)
+  const current = () => store.listAutomationRuns(automationId).find((entry) => entry.id === run.id)
+  // The dispatch module loads lazily, outside fake time.
+  await vi.waitFor(() => expect(current()?.status).toBe('dispatching'))
+  await vi.advanceTimersByTimeAsync(limitMs + 1_000)
+  const failed = current()
+  wake()
+  await vi.advanceTimersByTimeAsync(5_000)
+  return failed
+}
+
+export function agentIdentityDispatcher(
+  chats: ReturnType<typeof botChatSessions>,
+  groups?: BotGroupRuntime
+): {
+  dispatcher: AutomationBotLauncher
+  results: {
+    watch: () => Promise<BotTurnWatch>
+    deliver: Mock<BotRunResults['deliver']>
+    couldNotStart: Mock<() => void>
+  }
+} {
+  const sessions = {
+    ...botAutomationSessions({
+      chats,
+      chatTakingMail: async () => null,
+      startSession: async () => 'unused',
+      sendToGroupRoom: (owner, sessionId, text, run) => {
+        if (!groups) {
+          throw new Error('no group rooms here')
+        }
+        return sendBotGroupAutomationRun(groups, owner, sessionId, text, run)
+      }
+    }),
+    release: async () => {}
+  }
+  const results = {
+    watch: async (): Promise<BotTurnWatch> => ({ next: async () => TURN_ENDED, dispose: () => {} }),
+    deliver: vi.fn<BotRunResults['deliver']>(async () => ({ status: 'completed' })),
+    couldNotStart: vi.fn()
+  }
+  return { dispatcher: createBotAutomationDispatcher(sessions, results), results }
+}

@@ -129,7 +129,7 @@ function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): 
   }
 }
 
-function splitTextSegment(value: string, exists: FileLinkExists): MarkdownNode[] {
+function appendTextSegment(value: string, exists: FileLinkExists, out: MarkdownNode[]): void {
   const { links: textLinks, guesses } = extractTerminalFileLinkReadings(value)
   const links = selectExistingLinks(
     [...textLinks, ...guesses]
@@ -138,41 +138,39 @@ function splitTextSegment(value: string, exists: FileLinkExists): MarkdownNode[]
     exists
   )
   if (links.length === 0) {
-    return [{ type: 'text', value }]
+    out.push({ type: 'text', value })
+    return
   }
 
-  const children: MarkdownNode[] = []
   let cursor = 0
   for (const link of links) {
     if (link.startIndex > cursor) {
-      children.push({ type: 'text', value: value.slice(cursor, link.startIndex) })
+      out.push({ type: 'text', value: value.slice(cursor, link.startIndex) })
     }
-    children.push(createFileLinkNode(link, { type: 'text', value: link.displayText }))
+    out.push(createFileLinkNode(link, { type: 'text', value: link.displayText }))
     cursor = link.endIndex
   }
   if (cursor < value.length) {
-    children.push({ type: 'text', value: value.slice(cursor) })
+    out.push({ type: 'text', value: value.slice(cursor) })
   }
-  return children
 }
 
-function splitUnquotedText(value: string, exists: FileLinkExists): MarkdownNode[] {
-  const children: MarkdownNode[] = []
+function appendUnquotedText(value: string, exists: FileLinkExists, out: MarkdownNode[]): void {
   let cursor = 0
   for (const match of value.matchAll(SENTENCE_PATH_PUNCTUATION_PATTERN)) {
     const punctuationIndex = (match.index ?? 0) + match[0].length - 1
     if (!isSafeTrailingBoundary(value, punctuationIndex)) {
       continue
     }
-    children.push(...splitTextSegment(value.slice(cursor, punctuationIndex), exists))
-    children.push({ type: 'text', value: value[punctuationIndex] })
+    appendTextSegment(value.slice(cursor, punctuationIndex), exists, out)
+    out.push({ type: 'text', value: value[punctuationIndex] })
     cursor = punctuationIndex + 1
   }
   if (cursor === 0) {
-    return splitTextSegment(value, exists)
+    appendTextSegment(value, exists, out)
+    return
   }
-  children.push(...splitTextSegment(value.slice(cursor), exists))
-  return children
+  appendTextSegment(value.slice(cursor), exists, out)
 }
 
 function exactFileLink(value: string, exists: FileLinkExists): ParsedTerminalFileLink | null {
@@ -207,12 +205,12 @@ function exactFileLink(value: string, exists: FileLinkExists): ParsedTerminalFil
   return isLinkifiableFile(explicitLink, false) && exists(explicitLink) ? explicitLink : null
 }
 
-function splitTextNode(value: string, exists: FileLinkExists): MarkdownNode[] {
+function appendTextNode(value: string, exists: FileLinkExists, out: MarkdownNode[]): void {
   // Prose paths need a separator (isLinkifiableFile); skip the scans for text that has none.
   if (!/[\\/]/.test(value)) {
-    return [{ type: 'text', value }]
+    out.push({ type: 'text', value })
+    return
   }
-  const children: MarkdownNode[] = []
   let cursor = 0
   for (const match of value.matchAll(QUOTED_TEXT_PATTERN)) {
     const content = match[1] ?? match[2]
@@ -222,17 +220,17 @@ function splitTextNode(value: string, exists: FileLinkExists): MarkdownNode[] {
     }
     const matchIndex = match.index ?? 0
     const quote = match[0][0]
-    children.push(...splitUnquotedText(value.slice(cursor, matchIndex), exists))
-    children.push({ type: 'text', value: quote })
-    children.push(createFileLinkNode(link, { type: 'text', value: content }))
-    children.push({ type: 'text', value: quote })
+    appendUnquotedText(value.slice(cursor, matchIndex), exists, out)
+    out.push({ type: 'text', value: quote })
+    out.push(createFileLinkNode(link, { type: 'text', value: content }))
+    out.push({ type: 'text', value: quote })
     cursor = matchIndex + match[0].length
   }
   if (cursor === 0) {
-    return splitUnquotedText(value, exists)
+    appendUnquotedText(value, exists, out)
+    return
   }
-  children.push(...splitUnquotedText(value.slice(cursor), exists))
-  return children
+  appendUnquotedText(value.slice(cursor), exists, out)
 }
 
 function inlineCodeFileLink(node: MarkdownNode, exists: FileLinkExists): MarkdownNode | null {
@@ -273,7 +271,7 @@ function transformFileLinks(node: MarkdownNode, exists: FileLinkExists): void {
   const children: MarkdownNode[] = []
   for (const child of node.children) {
     if (child.type === 'text' && child.value !== undefined) {
-      children.push(...splitTextNode(child.value, exists))
+      appendTextNode(child.value, exists, children)
       continue
     }
     if (child.type === 'inlineCode') {

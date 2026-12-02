@@ -4,6 +4,7 @@ import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { AcpAuthRequiredError, type AcpAgentError } from '../transport/acp-errors'
 import { acpCompactPrompt } from './acp-compaction-turn'
+import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { acpPromptErrorDetail, acpPromptRejection } from './acp-prompt-failure'
 import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-contract'
 
@@ -134,14 +135,11 @@ export function settleAcpActiveAgentFailure(
   error: AcpAgentError
 ): Error | undefined {
   const { lane } = deps
-  const refusal = lane.translator.promptRefused(send.clientMessageId, error)
-  // Also retires the proof of a model the agent turned out not to have.
-  const noModel = deps.modelRefusal?.(error)
-  if (refusal !== null) {
-    const signedOut = lane.translator.authenticationRequired(error)
-    sink.reject(send.clientMessageId, acpPromptRejection(refusal, signedOut, noModel))
+  const settled = settleAcpAgentPromptError(deps, send.clientMessageId, error)
+  if ('rejection' in settled) {
+    sink.reject(send.clientMessageId, settled.rejection)
   } else {
-    lane.apply(lane.translator.promptFailed(send.clientMessageId, error, deps.now()))
+    lane.apply(settled.events)
     if (send.adopted) {
       sink.accept(send.clientMessageId)
     }

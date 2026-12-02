@@ -20,7 +20,6 @@ import type {
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { ANTIGRAVITY_LEVEL_SUFFIX } from '../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -88,14 +87,6 @@ export function rebindReusedStructuredWorker(handle: string, db: OrchestrationDb
   }
 }
 
-/** A leveled Antigravity id names its effort, so a saved effort for the seeded model must not override it (#45701). */
-function structuredWorkerModelReplacesSavedSelection(
-  agent: TuiAgent,
-  model: string | undefined
-): boolean {
-  return agent === 'antigravity' && model !== undefined && ANTIGRAVITY_LEVEL_SUFFIX.test(model)
-}
-
 /** A chat lists a leveled id's family with a level picker, so seed that row while the chat is at
  *  rest (#46913); without a saved listing to prove the family, the id stays. */
 async function seedListedAntigravityFamily(
@@ -137,7 +128,7 @@ export async function createStructuredWorkerSession(args: {
   host: StructuredAgentSessionHost
   /** The lease the create was admitted at. */
   fence: number
-  /** The provider options the session launches with: the dispatch's own over the seeded saved selection, or in its place for a leveled Antigravity model, which a saved listing turns into its family and effort. */
+  /** The provider options the session launches with: the dispatch's model seed and explicit overrides replacing any other model's saved selection, or the host's new-chat seed when no model is named. */
   options?: Readonly<Record<string, string>>
 }> {
   const sessionId = randomUUID()
@@ -172,9 +163,8 @@ export async function createStructuredWorkerSession(args: {
       agent: args.agent,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
-      ...(structuredWorkerModelReplacesSavedSelection(args.agent, args.options?.model)
-        ? { optionsMode: 'replace-model-selection' as const }
-        : {}),
+      // A named model replaces the saved selection so another model's options cannot ride along.
+      ...(args.options?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
       // Dispatching a worker is background work; it must not pull the surface away from the user.
       atRest: true,
       activate: false

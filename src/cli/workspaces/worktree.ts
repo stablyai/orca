@@ -38,6 +38,7 @@ import { runWorktreePs } from './worktree-ps'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
+import { refuseRemovalFromOwnTerminal } from './worktree-removal-caller-terminal-refusal'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -278,6 +279,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
+    await refuseRemovalFromOwnTerminal(client, resolved.result.worktree)
     const result = await requestWorktreeRemoval(client, {
       worktree,
       hostId,

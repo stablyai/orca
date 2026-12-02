@@ -31,6 +31,8 @@ const BACKPRESSURE_RETRY_MS = 250
 // Publish child-work evidence only after preceding journal events commit.
 type OwnershipPublication = { type: 'ownership.publish'; publish: () => void }
 type SubagentWork = { type: 'subagent.work'; evidence: AgentChildWorkEvidence[] }
+type TurnAdoption = { type: 'turn.adopt'; turn: string; userItemId: string; at: number }
+type LaneEntry = ProviderTimelineEvent | SubagentWork | OwnershipPublication | TurnAdoption
 
 export type AcpStructuredLaneDeps = {
   sink: ProviderTimelineSink
@@ -58,7 +60,7 @@ export type AcpStructuredLaneDeps = {
 export class AcpStructuredLane {
   readonly translator: AcpTimelineTranslator
   private readonly assembler: ProviderTimelineAssembler
-  private readonly backlog: (ProviderTimelineEvent | SubagentWork | OwnershipPublication)[] = []
+  private readonly backlog: LaneEntry[] = []
   private readonly turnWatchers = new AcpLaneTurnWatchers(() => this.openTurnId)
   private readonly requestIdentity: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
   private retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -115,6 +117,14 @@ export class AcpStructuredLane {
 
   get openTurnId(): string | null {
     return this.assembler.openTurnId
+  }
+
+  /** See `ProviderTimelineAssembler.adoptTurn`; queued so adoption runs once earlier events drain. */
+  adoptTurn(turn: string, userItemId: string, at: number): void {
+    if (!this.failed && !this.disposed) {
+      this.backlog.push({ type: 'turn.adopt', turn, userItemId, at })
+      this.drain()
+    }
   }
 
   promptTurnIdentity(clientMessageId: string) {
@@ -196,25 +206,28 @@ export class AcpStructuredLane {
     this.assembler.dispose()
     this.turnWatchers.close()
     // Observation has ended even if its journal edge was refused; drain admitted snapshots first.
-    void Promise.resolve(this.deps.sink.written?.()).then(
-      () => this.publishSessionEnd(),
-      () => this.publishSessionEnd()
-    )
+    const end = (): void => this.publishSessionEnd()
+    void Promise.resolve(this.deps.sink.written?.()).then(end, end)
   }
 
   private drain(): void {
     this.clearRetry()
     while (this.backlog.length > 0 && !this.failed && !this.disposed) {
       const event = this.backlog[0]
-      if (event.type === 'ownership.publish') {
-        if (!this.queuePublication(event.publish)) {
-          break
-        }
+      if (event.type === 'turn.adopt') {
+        this.assembler.adoptTurn(event.turn, event.userItemId, event.at)
         this.backlog.shift()
         continue
       }
-      if (event.type === 'subagent.work') {
-        if (!this.queueSubagentWork(event.evidence)) {
+      if (event.type === 'ownership.publish' || event.type === 'subagent.work') {
+        const publish =
+          event.type === 'ownership.publish'
+            ? event.publish
+            : () => this.publishEvidence(this.children.subagents(event.evidence))
+        if (
+          (event.type === 'ownership.publish' || !this.ended) &&
+          !this.queuePublication(publish)
+        ) {
           break
         }
         this.backlog.shift()
@@ -280,10 +293,6 @@ export class AcpStructuredLane {
     this.deps.onFailed(reason)
   }
 
-  private queueSubagentWork(evidence: AgentChildWorkEvidence[]): boolean {
-    return this.ended || this.queuePublication(() => this.publishSubagentWork(evidence))
-  }
-
   private queuePublication(onPublished: () => void): boolean {
     const admission = this.deps.sink.tryAppendTransition({
       steps: [],
@@ -295,10 +304,6 @@ export class AcpStructuredLane {
       this.refused(admission.reason)
     }
     return admission.accepted
-  }
-
-  private publishSubagentWork(evidence: AgentChildWorkEvidence[]): void {
-    this.publishEvidence(this.children.subagents(evidence))
   }
 
   private publishEvidence(evidence: AgentChildWorkEvidence[]): void {

@@ -35,7 +35,7 @@ export class AcpStructuredTurns {
 
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
     this.steersMail = deps.steeringSessionId !== undefined || deps.dialect?.promptSteers === true
-    this.steerCancel = new AcpSteerCancel(deps)
+    this.steerCancel = new AcpSteerCancel(deps, () => this.holdsSteers)
     const joinableTurn = () =>
       this.flight.active && this.acceptsRequests
         ? deps.lane.promptTurnIdentity(this.flight.active.send.clientMessageId)
@@ -146,7 +146,7 @@ export class AcpStructuredTurns {
       interruptAcpUnpromptedTurn(this.deps)
       return
     }
-    this.flight.interruptActive(false)
+    this.flight.interruptActive('stop')
   }
 
   whenIdle(signal?: AbortSignal, scope: 'all' | 'prompt' = 'all'): Promise<void> {
@@ -160,7 +160,7 @@ export class AcpStructuredTurns {
   /** A steer whose controls must run as a prompt first holds its place until released. */
   holdSteer(): () => void {
     this.preparingSteers += 1
-    this.flight.interruptActive(true)
+    this.flight.interruptActive('steer')
     return () => {
       this.preparingSteers -= 1
       if (!this.ended && !this.steerCancel.is('recycling')) {
@@ -228,7 +228,5 @@ export class AcpStructuredTurns {
     }
   }
 
-  private notifyIdle(): void {
-    this.idleWaiters.wake()
-  }
+  private notifyIdle = (): void => this.idleWaiters.wake()
 }
