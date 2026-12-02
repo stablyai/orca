@@ -15,20 +15,29 @@ import { antigravityHostCatalogFingerprints } from './antigravity-host-acp'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { AgentModelCatalogUnavailableError } from '../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 
-const state = vi.hoisted(() => ({
-  home: '',
-  forceFileStore: true,
-  keychainRevision: undefined as AntigravityKeychainRevision | null | undefined | 'throw'
-}))
+const FIXED_NOW = 1_750_000_000_000
+
+const state = vi.hoisted(
+  (): {
+    home: string
+    forceFileStore: boolean
+    keychainRevision: AntigravityKeychainRevision | null | undefined | 'throw'
+  } => ({
+    home: '',
+    forceFileStore: true,
+    keychainRevision: undefined
+  })
+)
 
 vi.mock('../../shared/app-lifecycle/app-environment', async (original) => {
   const actual = await original<typeof AppEnvironment>()
+  type AppPathName = Parameters<ReturnType<typeof AppEnvironment.getAppEnvironment>['getPath']>[0]
   return {
     ...actual,
     getAppEnvironment: () => ({
       ...actual.getAppEnvironment(),
-      getPath: (name: string) =>
-        name === 'home' ? state.home : actual.getAppEnvironment().getPath(name as never)
+      getPath: (name: AppPathName) =>
+        name === 'home' ? state.home : actual.getAppEnvironment().getPath(name)
     })
   }
 })
@@ -222,7 +231,7 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   state.keychainRevision = {
     fingerprint: 'fp-a1',
     createdAt: '20261202100000Z',
-    stableFrom: Date.now() - 5_000,
+    stableFrom: FIXED_NOW - 5_000,
     settled: true
   }
   await publishAgyLoginStoreChange(await readBoth(), () => true)
@@ -232,7 +241,7 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   // preserving baseline A so the next good read with cdat A does not falsely bump.
   state.keychainRevision = {
     fingerprint: 'fp-no-cdat',
-    stableFrom: Date.now() - 5_000,
+    stableFrom: FIXED_NOW - 5_000,
     settled: true
   }
   const missingCdat = await readAgyLoginStoreSnapshot(keychainStore)
@@ -244,7 +253,7 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   state.keychainRevision = {
     fingerprint: 'fp-a2',
     createdAt: '20261202100000Z',
-    stableFrom: Date.now() + 500,
+    stableFrom: FIXED_NOW + 500,
     settled: false
   }
   await publishAgyLoginStoreChange(await readBoth(), () => true)
@@ -271,7 +280,7 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   state.keychainRevision = {
     fingerprint: 'fp-b1',
     createdAt: '20261202184142Z',
-    stableFrom: Date.now() - 5_000,
+    stableFrom: FIXED_NOW - 5_000,
     settled: true
   }
   await publishAgyLoginStoreChange(await readBoth(), () => true)
@@ -281,7 +290,7 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   state.keychainRevision = {
     fingerprint: 'fp-b2',
     createdAt: '20261202184142Z',
-    stableFrom: Date.now() - 5_000,
+    stableFrom: FIXED_NOW - 5_000,
     settled: true
   }
   await publishAgyLoginStoreChange(await readBoth(), () => true)
@@ -349,7 +358,7 @@ it('forces one bump on in-app macOS keychain sign-in even when cdat is unchanged
   state.keychainRevision = {
     fingerprint: 'fp-a1',
     createdAt: '20261202100000Z',
-    stableFrom: Date.now() - 5_000,
+    stableFrom: FIXED_NOW - 5_000,
     settled: true
   }
   const events: { skipIdleRestart?: boolean }[] = []
@@ -363,7 +372,7 @@ it('forces one bump on in-app macOS keychain sign-in even when cdat is unchanged
     state.keychainRevision = {
       fingerprint: 'fp-b1',
       createdAt: '20261202100000Z',
-      stableFrom: Date.now() - 5_000,
+      stableFrom: FIXED_NOW - 5_000,
       settled: true
     }
     await reconcileAgyLoginWatchAfterInAppSignIn()
@@ -396,8 +405,9 @@ it('deduplicates in-app sign-in reconciliation with the watcher and skips when a
     tokenPayload({ accessToken: 'tok-a', refreshToken: 'ref-a', subject: 'acct-a' })
   )
   const events: { skipIdleRestart?: boolean }[] = []
+  const revisions: number[] = []
   const stop = onAgyDirectLoginChanged((opts) => events.push(opts))
-  const follow = followAgyLoginChanges(() => {})
+  const follow = followAgyLoginChanges((rev) => revisions.push(rev))
   try {
     await follow.ready
     expect(agyDirectLoginRevision()).toBe(0)
@@ -411,8 +421,13 @@ it('deduplicates in-app sign-in reconciliation with the watcher and skips when a
     expect(agyDirectLoginRevision()).toBe(1)
     expect(events).toEqual([{ skipIdleRestart: true }])
 
-    // Even if the watcher subsequently observes the same file, it does not double-bump.
-    await new Promise((resolve) => setTimeout(resolve, 650))
+    // Even when the watcher subsequently processes a follow-up write for the same grant, it
+    // does not double-bump directLoginRevision.
+    await writePrivateToken(
+      tokenPath,
+      tokenPayload({ accessToken: 'tok-b-refreshed', refreshToken: 'ref-b', subject: 'acct-b' })
+    )
+    await vi.waitFor(() => expect(revisions.length).toBeGreaterThanOrEqual(1), { timeout: 3_000 })
     expect(agyDirectLoginRevision()).toBe(1)
     expect(events).toHaveLength(1)
 
