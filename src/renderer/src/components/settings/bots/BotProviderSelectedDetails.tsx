@@ -80,9 +80,17 @@ export function BotProviderSelectedDetails({
           <span className="font-medium text-foreground">
             {t('settings.bots.provider.credentialStatus', 'API Key')}
           </span>
-          {provider.hasCredential ? (
+          {provider.credentialProtection === 'os-keychain' ? (
             <Badge variant="secondary">
               {t('settings.bots.provider.keyStored', 'Stored securely')}
+            </Badge>
+          ) : provider.credentialProtection === 'host-key' ? (
+            <Badge variant="secondary">
+              {t('settings.bots.provider.keyStoredHostKey', 'Encrypted on host')}
+            </Badge>
+          ) : provider.credentialProtection === 'none' ? (
+            <Badge variant="destructive">
+              {t('settings.bots.provider.keychainUnavailable', 'Keychain unavailable')}
             </Badge>
           ) : (
             <Badge variant="destructive">

@@ -109,7 +109,8 @@ export class BotProviderStore {
       executionHostId
     }
     const credentialProtection = await this.credentials.describeProtection(lookup)
-    const hasCredential = credentialProtection !== 'missing'
+    const hasCredential =
+      credentialProtection === 'os-keychain' || credentialProtection === 'host-key'
     const effectiveBaseUrl = providerEffectiveBaseUrl(provider)
     return {
       ...provider,

@@ -40,8 +40,26 @@ function slotKey(executionHostId: string, credentialRef: string): string {
   return `${executionHostId}::${credentialRef}`
 }
 
+function sealingRefusalReason(): string | null {
+  if (!hasSecretStore()) {
+    return 'System keychain encryption is unavailable; Orca refuses to store provider API keys in plaintext.'
+  }
+  const store = getSecretStore()
+  const sealing = store.describeSealing?.()
+  if (sealing?.kind === 'none') {
+    return sealing.reason
+  }
+  if (!store.isEncryptionAvailable()) {
+    return (
+      store.describeProtectionGap?.() ??
+      'System keychain encryption is unavailable; Orca refuses to store provider API keys in plaintext.'
+    )
+  }
+  return null
+}
+
 function canSeal(): boolean {
-  return hasSecretStore() && getSecretStore().isEncryptionAvailable()
+  return sealingRefusalReason() === null
 }
 
 export type CredentialLookup = {
@@ -69,21 +87,35 @@ export class BotProviderCredentialStore {
       }
       throw error
     }
+    let json: unknown
     try {
-      const parsed = CredentialFileSchema.safeParse(JSON.parse(raw))
-      if (!parsed.success) {
-        return {}
-      }
-      const valid: Record<string, string> = {}
-      for (const [key, value] of Object.entries(parsed.data.envelopes)) {
-        if (SEALED_ENVELOPE_PATTERN.test(value)) {
-          valid[key] = value
-        }
-      }
-      return valid
-    } catch {
-      return {}
+      json = JSON.parse(raw)
+    } catch (cause) {
+      throw new BotProviderError(
+        'credential_storage_unavailable',
+        `Provider credential file "${this.filePath()}" is corrupted (invalid JSON) and was left untouched. Repair or remove it before modifying credentials.`,
+        { cause }
+      )
     }
+    const parsed = CredentialFileSchema.safeParse(json)
+    if (!parsed.success) {
+      throw new BotProviderError(
+        'credential_storage_unavailable',
+        `Provider credential file "${this.filePath()}" has an invalid schema and was left untouched. Repair or remove it before modifying credentials.`,
+        { cause: parsed.error }
+      )
+    }
+    const valid: Record<string, string> = {}
+    for (const [key, value] of Object.entries(parsed.data.envelopes)) {
+      if (!SEALED_ENVELOPE_PATTERN.test(value)) {
+        throw new BotProviderError(
+          'credential_storage_unavailable',
+          `Provider credential file "${this.filePath()}" contains an invalid or unsealed entry and was left untouched. Repair or remove it before modifying credentials.`
+        )
+      }
+      valid[key] = value
+    }
+    return valid
   }
 
   private async writeEnvelopes(envelopes: Record<string, string>): Promise<void> {
@@ -102,11 +134,17 @@ export class BotProviderCredentialStore {
   }
 
   async describeProtection(lookup: CredentialLookup): Promise<CredentialProtectionState> {
-    if (!(await this.has(lookup))) {
+    const executionHostId = lookup.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+    const envelopes = await this.readEnvelopes()
+    const envelope = envelopes[slotKey(executionHostId, lookup.credentialRef)]
+    if (!envelope) {
       return 'missing'
     }
-    if (!hasSecretStore()) {
+    if (!canSeal()) {
       return 'none'
+    }
+    if ((await this.read(lookup)) === null) {
+      return 'missing'
     }
     const sealing = getSecretStore().describeSealing?.()
     if (sealing) {
@@ -123,12 +161,12 @@ export class BotProviderCredentialStore {
         providerId: input.providerId
       })
     }
-    if (!canSeal()) {
-      throw new BotProviderError(
-        'credential_storage_unavailable',
-        'System keychain encryption is unavailable; Orca refuses to store provider API keys in plaintext.',
-        { providerId: input.providerId, secrets: [apiKey] }
-      )
+    const refusalReason = sealingRefusalReason()
+    if (refusalReason !== null) {
+      throw new BotProviderError('credential_storage_unavailable', refusalReason, {
+        providerId: input.providerId,
+        secrets: [apiKey]
+      })
     }
     const executionHostId = input.executionHostId ?? LOCAL_EXECUTION_HOST_ID
     const payload = JSON.stringify({

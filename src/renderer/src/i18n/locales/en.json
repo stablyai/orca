@@ -1944,6 +1944,8 @@
         "apiKey": "API key",
         "credentialStatus": "API Key",
         "keyStored": "Stored securely",
+        "keyStoredHostKey": "Encrypted on host",
+        "keychainUnavailable": "Keychain unavailable",
         "keyMissing": "Missing on this device",
         "clearKey": "Remove key",
         "replaceKeyPlaceholder": "Enter new API key to replace",
