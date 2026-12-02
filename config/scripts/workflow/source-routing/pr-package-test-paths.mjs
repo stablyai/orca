@@ -196,12 +196,12 @@ export function isCloudTestRunnerInput(file) {
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/git/command-runner/git-worker-isolation.win32.test.ts',
   'src/shared/__tests__/process-host/windows-command-line.win32.test.ts',
   'src/shared/__tests__/process-host/windows-cmd-shim-resolution.test.ts',
   'src/shared/__tests__/process-host/windows-tree-kill-late-taskkill.win32.test.ts',
   'src/main/codex/hooks/installation/windows-hook-command.test.ts',
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
-  'src/main/git/command-runner/git-worker-isolation.win32.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
@@ -246,6 +246,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/cli/wsl/',
   'src/main/codex/hooks/',
   'src/main/external-editors/external-editor-launch',
+  'src/main/host/electron-windows-git-worker-host.ts',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',
   'src/main/runtime/files/watch/windows-file-watch',
