@@ -68,12 +68,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   fullAccess: boolean
   /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
   toolFree?: { cwd: string }
-  /** See `AcpInstructionsLaunch`. */
-  sessionMeta?: Record<string, unknown>
-  takesSessionMeta?: AcpInstructionsLaunch['takesSessionMeta']
-  sessionMetaOptional?: true
-  aroundSessionOpen?: AcpInstructionsLaunch['aroundSessionOpen']
-  release?: AcpInstructionsLaunch['release']
+  /** Adapter preparation may append filtered `resolveLaunchArgs` before spawning. */
+  acceptsUserLaunchArgs?: true
   /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
   mcpServers?: McpServer[]
   /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
@@ -101,11 +97,12 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
     /** The writer decides which lost conversations still need warning rows. */
     lossKeys: readonly { key: string; reason: string }[]
   } | null
-}
+} & Omit<AcpInstructionsLaunch, 'args' | 'env'>
 
 export type AcpStructuredLaunchPartDeps = {
   savedSession: SavedProviderTurnReads
   resolveCommand?: typeof resolveCliCommand
+  resolveLaunchArgs?: () => Promise<string[]> | string[]
   homePath?: string
   inheritedEnv?: NodeJS.ProcessEnv
   probeVersion?: AgentCliVersionReader
@@ -182,6 +179,7 @@ export function acpStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
   return withAcpToolFreeFolder(deps, async (basis, identity) => {
     const { record } = basis
+    const { sessionId } = identity
     const movedHome = await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)
     const accountHome = movedHome ?? record.accountHome
     const invocation = await resolveAcpLaunchInvocation(agentSpec, accountHome, {
@@ -210,7 +208,7 @@ export function acpStructuredLaunchPart(
         ? { status: 'unknown' as const, version: null }
         : await checkAcpLaunchVersion(
             spec,
-            { command, prefixArgs, cwd, env, chat: identity.sessionId },
+            { command, prefixArgs, cwd, env, chat: sessionId },
             roots.length > 0,
             deps.probeVersion
           )
@@ -219,7 +217,7 @@ export function acpStructuredLaunchPart(
     }
     const inherited = deps.inheritedEnv ?? process.env
     const skill = await loadAcpSkillRoots(spec, deps, {
-      sessionId: identity.sessionId,
+      sessionId,
       roots,
       visualsRoot: visuals?.skill ?? null,
       version: launchVersion.version,
@@ -233,13 +231,11 @@ export function acpStructuredLaunchPart(
     const launchedVersion = version ?? launchVersion.version
     // The agent's own servers, which a same-named server from the host's list leaves running. Like
     // its other tools, a read-only session gets none.
-    const ownServers = basis.readOnly
-      ? []
-      : ((await spec.ownMcpServers?.({
-          cwd,
-          env: childEnvironmentView(env, inherited, envToDelete),
-          version: launchedVersion
-        })) ?? [])
+    const allowUserOverrides = !basis.readOnly && !basis.toolFree
+    const ownEnv = childEnvironmentView(env, inherited, envToDelete)
+    const ownServers = allowUserOverrides
+      ? ((await spec.ownMcpServers?.({ cwd, env: ownEnv, version: launchedVersion })) ?? [])
+      : []
     // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
     const also = ownServers.map((one) => one.name)
     const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecRelays(spec) }
@@ -262,7 +258,11 @@ export function acpStructuredLaunchPart(
     )
     const instructions = delivered.launch
     const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
-    const fullAccess = basis.permissionMode === 'full-access'
+    const fullAccess =
+      allowUserOverrides &&
+      (basis.permissionMode === 'full-access' ||
+        (basis.permissionMode === 'own' &&
+          (await spec.ownPermissionGrantsFullAccess?.({ accountHome, env })) === true))
     // The host list's never shares a name with the agent's own (above).
     // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
     const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
@@ -271,11 +271,21 @@ export function acpStructuredLaunchPart(
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
+    const rawArgs =
+      allowUserOverrides && invocation.kept !== 'only' && spec.userLaunchArgs
+        ? ((await deps.resolveLaunchArgs?.()) ?? record.launchArgs)
+        : undefined
+    const userArgs = rawArgs && spec.userLaunchArgs ? spec.userLaunchArgs(rawArgs) : []
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model }),
+      ...userArgs,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])
     ]
+    const { aroundSessionOpen, release, sessionMeta, takesSessionMeta, sessionMetaOptional } =
+      instructions ?? {}
+    const acceptsUserLaunchArgs =
+      allowUserOverrides && invocation.kept !== 'only' && !!spec.userLaunchArgs && !rawArgs
     return {
       launch: {
         spec,
@@ -284,17 +294,16 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
-        ...(instructions?.sessionMeta
+        ...(acceptsUserLaunchArgs ? { acceptsUserLaunchArgs } : {}),
+        ...(sessionMeta
           ? {
-              sessionMeta: instructions.sessionMeta,
-              takesSessionMeta: instructions.takesSessionMeta,
-              ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
+              sessionMeta,
+              takesSessionMeta,
+              ...(sessionMetaOptional ? { sessionMetaOptional } : {})
             }
           : {}),
-        ...(instructions?.aroundSessionOpen
-          ? { aroundSessionOpen: instructions.aroundSessionOpen }
-          : {}),
-        ...(instructions?.release ? { release: instructions.release } : {}),
+        ...(aroundSessionOpen ? { aroundSessionOpen } : {}),
+        ...(release ? { release } : {}),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
@@ -305,7 +314,7 @@ export function acpStructuredLaunchPart(
         ...(invocation.kept ? { kept: invocation.kept } : {}),
         resume: await resolveAcpLaunchResume({
           agent: spec.agent,
-          sessionId: identity.sessionId,
+          sessionId,
           dialect: spec.dialect,
           providerHandleChain: record.providerHandleChain,
           savedSession: deps.savedSession

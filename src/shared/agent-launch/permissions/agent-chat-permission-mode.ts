@@ -73,7 +73,10 @@ export function newChatPermissionModeForSettings(
 ): AgentChatPermissionChoice | null {
   const support = agentChatPermissionModes(agent)
   if (support && isTuiAgent(agent) && hasTypedAgentPermission(settings)) {
-    return savedChatPermissionMode(support, resolveAgentPermission(agent, settings).choice)
+    const { choice } = resolveAgentPermission(agent, settings)
+    return agent === 'antigravity' && choice === 'auto'
+      ? 'own'
+      : savedChatPermissionMode(support, choice)
   }
   return newChatPermissionMode(agent, settings?.nativeChatPermissionMode)
 }

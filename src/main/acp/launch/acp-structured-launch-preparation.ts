@@ -15,16 +15,30 @@ import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-lau
 import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-structured-connection'
 
 export function prepareAcpStructuredLaunch(
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'resolveLaunch'>,
+  deps: Pick<AcpStructuredSessionAdapterDeps, 'resolveLaunch' | 'resolveLaunchArgs'>,
   acquire: Pick<StructuredAgentSessionAcquireInput, 'identity' | 'spawnToken' | 'permissionMode'>,
   closedBeforeSpawn: () => void
 ): Promise<AcpStructuredLaunch> {
-  const resolveLaunch = () =>
-    deps.resolveLaunch({
+  const resolveLaunch = async () => {
+    const launch = await deps.resolveLaunch({
       identity: acquire.identity,
       spawnToken: acquire.spawnToken,
       ...(acquire.permissionMode ? { permissionMode: acquire.permissionMode } : {})
     })
+    if (!launch.acceptsUserLaunchArgs || !launch.spec.userLaunchArgs || !deps.resolveLaunchArgs) {
+      return launch
+    }
+    try {
+      const extra = launch.spec.userLaunchArgs(await deps.resolveLaunchArgs())
+      return extra.length > 0 ? { ...launch, args: [...launch.args, ...extra] } : launch
+    } catch (error) {
+      if (launch.kept) {
+        return { ...launch, kept: 'only' as const }
+      }
+      await launch.release?.().catch(() => undefined)
+      throw error
+    }
+  }
   return prepareAcpLaunch(resolveLaunch, closedBeforeSpawn)
 }
 

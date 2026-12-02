@@ -88,10 +88,10 @@ describe('Antigravity Approve-for-Me permission boundary', () => {
     }
   })
 
-  it('keeps new Antigravity chats on ask when saved terminal permission is auto', () => {
+  it('delegates new Antigravity chats to own permission when saved terminal permission is auto', () => {
     expect(
       newChatPermissionModeForSettings('antigravity', { agentPermissionDefault: 'auto' })
-    ).toBe('ask')
+    ).toBe('own')
   })
 
   it.each([

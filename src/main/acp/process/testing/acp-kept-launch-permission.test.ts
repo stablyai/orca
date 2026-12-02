@@ -42,5 +42,18 @@ describe('kept ACP launch permission', () => {
     expect(granted).toMatchObject({ permission: 'full-access', launchArgsGrantFullAccess: true })
     const asked = await keptAcpLaunchPermission(spec, noted('ask'), chat, ask, read)
     expect(asked).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+
+    const own = { permissionMode: 'own' as const }
+    const staleAsk = await keptAcpLaunchPermission(spec, noted('ask'), { fullAccess: true }, own)
+    expect(staleAsk).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    const staleFull = await keptAcpLaunchPermission(spec, noted('full-access'), chat, own)
+    expect(staleFull).toMatchObject({ permission: 'full-access', launchArgsGrantFullAccess: true })
+    const matchOwn = await keptAcpLaunchPermission(
+      spec,
+      noted('full-access'),
+      { fullAccess: true },
+      own
+    )
+    expect(matchOwn).toMatchObject({ permission: 'own', launchArgsGrantFullAccess: true })
   })
 })
