@@ -139,12 +139,11 @@ function treeHasLink(target) {
   return fs.readdirSync(target).some((name) => treeHasLink(path.join(target, name)))
 }
 
-function treeEntryNames(directory, profileDepth) {
-  if (profileDepth !== 1) return fs.readdirSync(directory).sort()
+function liveProfileEntryNames(directory, snapshotNames) {
   const prefix = ${text(ORCAD_PROFILE_BACKUP_PREFIX)}
   const pattern = ${PROFILE_STATE_BACKUP_ID_PATTERN}
   return fs.readdirSync(directory, { withFileTypes: true }).filter((entry) => {
-    if (!entry.isFile() || !entry.name.startsWith(prefix) || !entry.name.endsWith('.db')) return true
+    if (snapshotNames.has(entry.name) || !entry.isFile() || !entry.name.startsWith(prefix) || !entry.name.endsWith('.db')) return true
     const id = entry.name.slice(prefix.length, -3)
     const match = pattern.exec(id)
     return !match || match[0] !== id || !Number.isSafeInteger(Number(match[1]))
@@ -158,8 +157,8 @@ function treesEqual(left, right, profileDepth) {
   if (a.isSymbolicLink() || b.isSymbolicLink()) throw new Error('link in state')
   if (a.isDirectory() !== b.isDirectory()) return false
   if (!a.isDirectory()) return a.size === b.size && fs.readFileSync(left).equals(fs.readFileSync(right))
-  const names = treeEntryNames(left, profileDepth)
-  const other = treeEntryNames(right, profileDepth)
+  const other = fs.readdirSync(right).sort()
+  const names = profileDepth === 1 ? liveProfileEntryNames(left, new Set(other)) : fs.readdirSync(left).sort()
   const childDepth = profileDepth === 0 ? 1 : undefined
   return names.length === other.length && names.every((name, index) => name === other[index] && treesEqual(path.join(left, name), path.join(right, name), childDepth))
 }

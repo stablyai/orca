@@ -4,32 +4,39 @@ import { PROFILE_STATE_BACKUP_ID_PATTERN } from '../../persistence/profile-state
 
 export const ORCAD_PROFILE_BACKUP_PREFIX = `${PROFILE_STATE_DATABASE_FILE_NAME}.backup.`
 
-// Compare the profile directory itself and its direct entries. Nested paths still use plain diff.
 export const ORCAD_POSIX_PROFILE_STATE_COMPARE = `
-backup_prefix=${quotePosixShell(ORCAD_PROFILE_BACKUP_PREFIX)}
-is_profile_backup() {
-  case "$1" in "$backup_prefix"*.db) ;; *) return 1;; esac
-  backup_id=\${1#"$backup_prefix"}; backup_id=\${backup_id%.db}
-  case "$backup_id" in *[!0-9a-f-]*) return 1;; esac
-  printf '%s\\n' "$backup_id" | LC_ALL=C grep -Eq ${quotePosixShell(PROFILE_STATE_BACKUP_ID_PATTERN.source)} &&
-    [ "\${backup_id%%-*}" -le ${Number.MAX_SAFE_INTEGER} ]
-}
 compare_profile_state() (
-  [ -r "$1" ] && [ -x "$1" ] && [ -r "$2" ] && [ -x "$2" ] || exit 1
-  for side in "$1" "$2"; do
-    for entry in "$side"/* "$side"/.[!.]* "$side"/..?*; do
-      [ -e "$entry" ] || continue
-      name=\${entry##*/}; left="$1/$name"; right="$2/$name"
-      if [ "$side" = "$2" ] && [ -e "$left" ]; then continue; fi
-      if [ "$3" = profiles ] && [ -d "$left" ] && [ -d "$right" ]; then
-        compare_profile_state "$left" "$right" profile || exit 1
-      elif [ "$3" = profile ] && is_profile_backup "$name" &&
-        { [ ! -e "$left" ] || [ -f "$left" ]; } && { [ ! -e "$right" ] || [ -f "$right" ]; }; then
-        continue
-      else
-        { { [ -f "$left" ] && [ -f "$right" ]; } || { [ -d "$left" ] && [ -d "$right" ]; }; } &&
-          diff -r "$left" "$right" >/dev/null 2>&1 || exit 1
-      fi
-    done
+  status=0
+  changes=$(LC_ALL=C diff -rq "$1" "$2" 2>&1) || status=$?
+  if [ "$status" -eq 0 ]; then [ -z "$changes" ]; exit; fi
+  [ "$status" -eq 1 ] && [ -n "$changes" ] || exit 1
+  backups=$(printf '%s\\n' "$changes" |
+    live_profiles="$1" backup_prefix=${quotePosixShell(ORCAD_PROFILE_BACKUP_PREFIX)} \\
+    id_pattern=${quotePosixShell(PROFILE_STATE_BACKUP_ID_PATTERN.source)} LC_ALL=C awk '
+      BEGIN {
+        origin = "Only in " ENVIRON["live_profiles"] "/"
+        prefix = ENVIRON["backup_prefix"]
+      }
+      index($0, origin) != 1 { exit 1 }
+      {
+        entry = substr($0, length(origin) + 1)
+        separator = index(entry, ": ")
+        if (!separator) exit 1
+        profile = substr(entry, 1, separator - 1)
+        name = substr(entry, separator + 2)
+        if (profile == "" || profile == "." || profile == ".." || index(profile, "/")) exit 1
+        if (index(name, prefix) != 1 || name !~ /\\.db$/) exit 1
+        id = substr(name, length(prefix) + 1, length(name) - length(prefix) - 3)
+        if (id !~ ENVIRON["id_pattern"] || id + 0 > ${Number.MAX_SAFE_INTEGER}) exit 1
+        print profile "/" name
+      }
+    ') || exit 1
+  # diff does not escape newlines in paths.
+  newline='
+'
+  ambiguous=$(find "$1" "$2" -name "*$newline*" -print -quit) &&
+    [ -z "$ambiguous" ] || exit 1
+  printf '%s\\n' "$backups" | while IFS= read -r relative; do
+    [ -f "$1/$relative" ] && [ ! -e "$2/$relative" ] || exit 1
   done
 );`

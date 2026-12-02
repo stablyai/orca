@@ -69,7 +69,7 @@ afterEach(() => {
 })
 
 it.each(process.platform === 'win32' ? ['Windows'] : ['POSIX', 'Windows'])(
-  '%s recovery ignores rotated backups while guarding live profile state',
+  '%s recovery ignores new backups while guarding live profile state',
   (platform) => {
     const windows = platform === 'Windows'
     const script = join(baseDir(), 'host-state.cjs')
@@ -101,9 +101,21 @@ it.each(process.platform === 'win32' ? ['Windows'] : ['POSIX', 'Windows'])(
       : sh(captureOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
     expect(parseOrcadSnapshotCapture(captured)).toBe('captured')
 
-    rmSync(previousBackup)
     writeFileSync(join(profileDir, newBackup), 'new backup')
     expect(compare()).toBe(true)
+    rmSync(previousBackup)
+    expect(compare()).toBe(false)
+    writeFileSync(previousBackup, 'altered backup')
+    expect(compare()).toBe(false)
+    writeFileSync(previousBackup, 'old backup')
+    const malformedBackup = join(profileDir, 'profile-state.db.backup.invalid.db')
+    writeFileSync(malformedBackup, 'invalid backup')
+    expect(compare()).toBe(false)
+    rmSync(malformedBackup)
+    rmSync(join(profileDir, newBackup))
+    mkdirSync(join(profileDir, newBackup))
+    expect(compare()).toBe(false)
+    rmSync(join(profileDir, newBackup), { recursive: true })
     writeFileSync(primary, 'after')
     expect(compare()).toBe(false)
     writeFileSync(primary, 'before')
@@ -116,6 +128,70 @@ it.each(process.platform === 'win32' ? ['Windows'] : ['POSIX', 'Windows'])(
 )
 
 describeOnPosix('state snapshot commands, run for real', () => {
+  it('does not accept ambiguous diff paths as generated backups', () => {
+    const profiles = join(dataDir, 'profiles')
+    const alias = join(profiles, 'p1: extra')
+    mkdirSync(alias)
+    const backup = 'profile-state.db.backup.1-12345678-abcd-4123-8123-123456789abc.db'
+    expect(
+      parseOrcadSnapshotCapture(
+        sh(captureOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+      )
+    ).toBe('captured')
+    writeFileSync(join(alias, backup), 'backup')
+    writeFileSync(join(profiles, 'p1', `extra: ${backup}`), 'real state')
+    const compare = compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir())
+    expect(sh(compare).trim()).toBe('CHANGED')
+    rmSync(join(alias, backup))
+    rmSync(join(profiles, 'p1', `extra: ${backup}`))
+    writeFileSync(join(profiles, 'p1', backup), 'backup')
+    writeFileSync(join(profiles, 'p1', `${backup}\n`), 'real state')
+    expect(sh(compare).trim()).toBe('CHANGED')
+  })
+
+  it.each([
+    { profiles: 1, files: 300, addBackup: true, commands: ['find', 'diff', 'awk'] },
+    { profiles: 100, files: 1, addBackup: false, commands: ['find', 'diff'] }
+  ])(
+    'uses one profiles diff for $profiles profile(s) with $files unchanged file(s) each',
+    ({ profiles, files, addBackup, commands }) => {
+      rmSync(join(dataDir, 'orca-profile-index.json'))
+      const backup = 'profile-state.db.backup.1-12345678-abcd-4123-8123-123456789abc.db'
+      for (let profileIndex = 0; profileIndex < profiles; profileIndex++) {
+        const profile = join(dataDir, 'profiles', `test-${profileIndex}`)
+        mkdirSync(profile)
+        writeFileSync(join(profile, backup), 'existing backup')
+        for (let index = 0; index < files; index++) {
+          writeFileSync(join(profile, `witness-${index}.txt`), 'retained content\n')
+        }
+      }
+      expect(
+        parseOrcadSnapshotCapture(
+          sh(captureOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+        )
+      ).toBe('captured')
+      if (addBackup) {
+        writeFileSync(join(dataDir, 'profiles', 'p1', backup), 'new backup')
+      }
+      const log = join(root, 'comparison-commands')
+      const compare = compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir())
+      const instrument = `log=$1;
+      diff() { printf 'diff\\n' >> "$log"; command diff "$@"; }
+      awk() { printf 'awk\\n' >> "$log"; command awk "$@"; }
+      grep() { printf 'grep\\n' >> "$log"; command grep "$@"; }
+      find() { printf 'find\\n' >> "$log"; command find "$@"; }
+      ${compare}`
+      expect(
+        execFileSync('/bin/sh', ['-c', instrument, 'compare', log], { encoding: 'utf8' }).trim()
+      ).toBe('UNCHANGED')
+      expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
+        'find',
+        ...commands,
+        ...(addBackup ? ['find'] : [])
+      ])
+    }
+  )
+
   it('requires an intact comparison snapshot before an older build can restart', () => {
     expect(
       orcadSnapshotIsUnchanged(

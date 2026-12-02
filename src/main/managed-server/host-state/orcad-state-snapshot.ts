@@ -296,9 +296,9 @@ export function compareOrcadStateSnapshotCommand(
     `verdict=UNCHANGED; for m in ${plainMemberWords()}; do`,
     'if [ -e "$root/$m" ] || [ -L "$root/$m" ]; then',
     `links=$(find "$root/$m" -type l -print) && [ -z "$links" ] || ${unknown}`,
-    'if diff -r "$root/$m" "$comparison/$m" >/dev/null 2>&1; then continue; fi;',
-    'if [ "$m" != profiles ] || [ ! -d "$root/$m" ] || [ ! -d "$comparison/$m" ] ||',
-    '  ! compare_profile_state "$root/$m" "$comparison/$m" profiles; then verdict=CHANGED; fi;',
+    'if [ "$m" = profiles ] && [ -d "$root/$m" ] && [ -d "$comparison/$m" ]; then',
+    '  compare_profile_state "$root/$m" "$comparison/$m" || verdict=CHANGED;',
+    'else diff -rq "$root/$m" "$comparison/$m" >/dev/null 2>&1 || verdict=CHANGED; fi;',
     'elif [ -e "$comparison/$m" ] || [ -L "$comparison/$m" ]; then verdict=CHANGED; fi; done;',
     'echo "$verdict"'
   ].join(' ')
