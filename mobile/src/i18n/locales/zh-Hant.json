@@ -6659,7 +6659,8 @@
         "showMore": "顯示更多",
         "placeOf": "第 {{index}} 個，共 {{total}} 個",
         "previous": "上一個項目",
-        "next": "下一個項目"
+        "next": "下一個項目",
+        "numberLabel": "項目 {{number}}"
       },
       "readFailedShort": "無法載入項目。",
       "lastRead": "目前顯示上次讀取的項目。",

@@ -11,7 +11,6 @@ import {
 } from '../../../../src/shared/bot-runtime-capabilities'
 import { botItemAttachmentTarget } from '../../../../src/shared/agent-session/agent-session-attachments'
 import {
-  formatBotItemNumber,
   isBotItemLive,
   isBotItemSnoozed,
   type BotItem
@@ -219,10 +218,7 @@ export function MobileBotItemPage({
               scrollEventThrottle={32}
             >
               <View style={styles.head}>
-                <Text style={styles.title}>
-                  <Text style={styles.number}>{formatBotItemNumber(item.number)} </Text>
-                  {item.title}
-                </Text>
+                <Text style={styles.title}>{item.title}</Text>
                 {item.description ? <MobileBotItemDescription text={item.description} /> : null}
               </View>
               {view.failed ? (
@@ -389,7 +385,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xs
   },
   title: { ...type.detailTitle, color: colors.textPrimary },
-  number: { fontWeight: '400', color: colors.textMuted, fontVariant: ['tabular-nums'] },
   note: {
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.md,
