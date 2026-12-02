@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
 import type { P4Record } from './p4-tagged-output'
+import { isNullClientRoot } from './perforce-client-view'
 
 function normalizeForCompare(path: string): string {
   const posix = resolve(path).replaceAll('\\', '/').replace(/\/+$/, '')
@@ -34,7 +35,7 @@ export function pickClientForFolder(
     return (
       record.client &&
       root &&
-      root !== 'null' &&
+      !isNullClientRoot(root) &&
       (clientHost === '' || clientHost === hostKey) &&
       isInsideRoot(cwd, root)
     )

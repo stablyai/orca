@@ -5,6 +5,7 @@ import { WorkspaceCopyError } from './workspace-copy-errors'
 import type { WorkspaceCopyHost } from './workspace-copy-host'
 import { ownMarkerPathCandidate } from './workspace-copy-names'
 import { p4Tagged } from './workspace-copy-p4'
+import { isNullClientRoot } from '../perforce-client-view'
 
 export type CopySource = {
   client: string
@@ -89,6 +90,12 @@ export async function resolveCopySource(host: WorkspaceCopyHost, dir: string): P
   const info = (await p4Tagged(host, ['-c', client, 'info'], dir))[0]
   if (!info?.clientRoot || !info.clientName || info.clientName === '*unknown*') {
     throw new WorkspaceCopyError('refused', `Client ${client} does not exist on the server.`)
+  }
+  if (isNullClientRoot(info.clientRoot)) {
+    throw new WorkspaceCopyError(
+      'refused',
+      `Client ${client} maps files across drives (Root: null). Copies need a workspace under one root folder.`
+    )
   }
   const root = normalizePath(info.clientRoot)
   const configPath = normalizePath(match[2])

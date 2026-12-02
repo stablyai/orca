@@ -1,7 +1,9 @@
 import { currentPerforceSettings } from './p4-settings-context'
 import type { PerforceDetectResult, PerforceWorkspaceInfo } from './perforce-types'
-import { P4NotFoundError, runP4 } from './p4-command'
+import { join } from 'node:path'
+import { escapeP4FileArg, P4NotFoundError, runP4 } from './p4-command'
 import { parseTaggedOutput, type P4Record } from './p4-tagged-output'
+import { isNullClientRoot, whereMapsFolder } from './perforce-client-view'
 import {
   forgetDiscoveredClientsCovering,
   isInsideRoot,
@@ -58,6 +60,15 @@ async function listUserClients(cwd: string, record: P4Record): Promise<P4Record[
   return clients
 }
 
+/** Whether the client p4 picks in `cwd` maps that folder; for clients whose root names no folder. */
+async function clientViewMapsFolder(cwd: string): Promise<boolean> {
+  const result = await runP4(['-ztag', 'where', join(escapeP4FileArg(cwd), '...')], {
+    cwd,
+    timeoutMs: 15_000
+  })
+  return result.code === 0 && whereMapsFolder(result.stdout)
+}
+
 /** Finds the client for a folder no P4CONFIG file or P4CLIENT names, by matching client roots on this host. */
 async function discoverClient(cwd: string, record: P4Record): Promise<PerforceDetectResult> {
   if (!record.userName || !record.clientHost || currentPerforceSettings().p4Client) {
@@ -87,8 +98,14 @@ async function detectUncached(cwd: string): Promise<PerforceDetectResult> {
   try {
     const record = await readInfo(cwd)
     const info = record ? toInfo(record) : null
-    if (info?.client && info.client !== '*unknown*' && info.root && isInsideRoot(cwd, info.root)) {
-      return { isWorkspace: true, info }
+    if (info?.client && info.client !== '*unknown*' && info.root) {
+      // Why: a multi-drive client (`Root: null`) names no folder, so only its view says what it holds.
+      const holdsFolder = isNullClientRoot(info.root)
+        ? await clientViewMapsFolder(cwd)
+        : isInsideRoot(cwd, info.root)
+      if (holdsFolder) {
+        return { isWorkspace: true, info }
+      }
     }
     // Why: a remembered client that no longer covers the folder (deleted, root moved) must not stick.
     forgetDiscoveredClientsCovering(cwd)
