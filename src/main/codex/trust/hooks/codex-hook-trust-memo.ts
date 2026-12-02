@@ -167,7 +167,7 @@ export function memoizeCodexHookAnswer(
       await writeTextAtomicallyAsync(
         memoPath,
         `${JSON.stringify({ binaries: newest(binaries), versions: newest(versions) }, null, 2)}\n`,
-        { backup: false }
+        { backup: false, followSymlinks: false }
       )
     } catch (error) {
       console.warn('[codex-hook-trust] could not record Codex hook hashes:', error)

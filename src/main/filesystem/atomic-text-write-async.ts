@@ -45,12 +45,17 @@ export async function writeTextAtomicallyAsync(
   options?: {
     expectedRaw?: string | null
     expectedWritePath?: string
+    followSymlinks?: boolean
     backup?: boolean
     mode?: number
     beforePublish?: (writePath: string) => Promise<void>
   }
 ): Promise<void> {
-  const writePath = await resolveTextWritePath(configPath)
+  const resolvePath = (): Promise<string> =>
+    options?.followSymlinks === false
+      ? Promise.resolve(configPath)
+      : resolveTextWritePath(configPath)
+  const writePath = await resolvePath()
   const original = await readRawTextFile(writePath)
   if (options?.expectedWritePath !== undefined && options.expectedWritePath !== writePath) {
     throw new ConcurrentFileEditError(configPath)
@@ -67,7 +72,7 @@ export async function writeTextAtomicallyAsync(
     if (options?.expectedRaw === undefined) {
       return
     }
-    const currentPath = await resolveTextWritePath(configPath).catch(() => null)
+    const currentPath = await resolvePath().catch(() => null)
     const currentRaw = currentPath === writePath ? await readRawTextFile(writePath) : null
     if (currentPath !== writePath || currentRaw !== options.expectedRaw) {
       throw new ConcurrentFileEditError(configPath)

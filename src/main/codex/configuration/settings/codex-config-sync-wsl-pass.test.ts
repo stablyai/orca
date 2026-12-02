@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   mkdirSync,
   mkdtempSync,
+  lstatSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -11,12 +12,18 @@ import {
 } from 'node:fs'
 import type * as Os from 'node:os'
 import type * as FsPromises from 'node:fs/promises'
+import type * as PromotionTarget from './config-settings-promotion-write-target'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 
 const { home, fault } = vi.hoisted(() => {
-  const fault: { beforeRename?: (from: string, to: string) => void } = {}
+  const fault: {
+    beforeRename?: (from: string, to: string) => void
+    beforeLink?: (from: string, to: string) => void
+    beforeResolve?: (path: string) => Promise<void>
+    afterResolve?: (path: string, target: string) => void
+  } = {}
   return { home: { path: '' }, fault }
 })
 
@@ -29,6 +36,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
+    link: async (...args: Parameters<typeof actual.link>) => {
+      fault.beforeLink?.(String(args[0]), String(args[1]))
+      return actual.link(...args)
+    },
     rename: async (...args: Parameters<typeof actual.rename>) => {
       fault.beforeRename?.(String(args[0]), String(args[1]))
       return actual.rename(...args)
@@ -36,7 +47,24 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
+vi.mock('./config-settings-promotion-write-target', async (importOriginal) => {
+  const actual = await importOriginal<typeof PromotionTarget>()
+  return {
+    ...actual,
+    resolvePromotionWriteTargetAsync: async (path: string) => {
+      await fault.beforeResolve?.(path)
+      const target = await actual.resolvePromotionWriteTargetAsync(path)
+      fault.afterResolve?.(path, target.path)
+      return target
+    }
+  }
+})
+
 import { runCodexConfigSyncWslPass } from './codex-config-sync-wsl-pass'
+import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
+import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
+import { editCodexConfigToml } from '../../trust/toml/config-toml-hook-trust-async'
 
 const MARKER = '# orca: tab edit kept from before the update'
 
@@ -54,6 +82,9 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
 
   afterEach(() => {
     fault.beforeRename = undefined
+    fault.beforeLink = undefined
+    fault.beforeResolve = undefined
+    fault.afterResolve = undefined
     rmSync(home.path, { recursive: true, force: true })
   })
 
@@ -133,6 +164,103 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
     await sync()
     expect(runtimeToml()).toContain('[projects."/project"]\ntrust_level = "untrusted"')
     expect(systemToml()).toBe('model = "gpt-b"\n')
+  })
+
+  it('mirrors through a runtime config symlink while retaining the link', async () => {
+    const runtimePath = join(runtimeHome, 'config.toml')
+    const target = join(runtimeHome, 'dotfile.toml')
+    writeFileSync(join(systemHome, 'config.toml'), 'model = "system-choice"\n')
+    writeFileSync(target, 'model = "gpt-a"\n')
+    symlinkSync(target, runtimePath)
+    writeBaseline({})
+
+    expect((await sync()).homes[0]).toMatchObject({ complete: true, error: null })
+    expect(lstatSync(runtimePath).isSymbolicLink()).toBe(true)
+    expect(readFileSync(target, 'utf8')).toContain('model = "system-choice"')
+  })
+
+  it('retains edits saved between promotion and mirroring for the next pass', async () => {
+    const systemPath = join(systemHome, 'config.toml')
+    const runtimePath = join(runtimeHome, 'config.toml')
+    writeFileSync(systemPath, 'model = "gpt-a"\n')
+    writeFileSync(runtimePath, 'model = "gpt-b"\n')
+    writeBaseline({})
+    fault.beforeRename = (_from, to) => {
+      if (to !== systemPath) {
+        return
+      }
+      fault.beforeRename = undefined
+      writeFileSync(runtimePath, 'model = "new-user-save"\n')
+    }
+
+    await expect(
+      syncSystemConfigIntoManagedCodexHome({
+        runtimeHomePath: runtimeHome,
+        systemHomePath: systemHome
+      })
+    ).resolves.toBe(false)
+    expect(parseToml(runtimeToml()).model).toBe('new-user-save')
+    expect(baselineFile()).toMatchObject({ settings: { model: '"gpt-a"' } })
+  })
+
+  it('leaves the active settings at their original name when hard-link publication is denied', async () => {
+    const runtimePath = join(runtimeHome, 'config.toml')
+    writeFileSync(join(systemHome, 'config.toml'), 'model = "system-choice"\n')
+    writeFileSync(runtimePath, 'model = "gpt-a"\n')
+    writeBaseline({})
+    fault.beforeLink = () => {
+      throw Object.assign(new Error('fixture denied hard links'), { code: 'EACCES' })
+    }
+
+    expect((await sync()).homes[0]).toMatchObject({ complete: false })
+    expect(runtimeToml()).toBe('model = "gpt-a"\n')
+  })
+
+  it('finishes a retargeted pair transaction and keeps the queued writer on its original target', async () => {
+    const runtime = join(runtimeHome, 'config.toml')
+    const system = join(systemHome, 'config.toml')
+    const second = join(systemHome, 'second.toml')
+    writeFileSync(runtime, '# first\n')
+    writeFileSync(second, '# second\n')
+    symlinkSync(runtime, system)
+
+    const entering = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const queued = Promise.withResolvers<string>()
+    fault.beforeResolve = async (path) => {
+      if (path !== system) {
+        return
+      }
+      fault.beforeResolve = undefined
+      entering.resolve()
+      await resume.promise
+    }
+    const pair = runExclusivelyForRuntimeAndSystemTrustConfig(
+      runtimeHome,
+      () => editCodexConfigToml(system, (raw) => `${raw}# pair\n`),
+      system
+    )
+    await entering.promise
+    fault.afterResolve = (path, target) => {
+      if (path === system) {
+        queued.resolve(target)
+      }
+    }
+    const other = runExclusivelyForCodexTrustConfig(system, (target) =>
+      editCodexConfigToml(target, (raw) => `${raw}# queued\n`)
+    )
+    try {
+      expect(await queued.promise).toBe(runtime)
+      rmSync(system)
+      symlinkSync(second, system)
+    } finally {
+      resume.resolve()
+    }
+    await Promise.all([pair, other])
+
+    expect(readFileSync(runtime, 'utf8')).toBe('# first\n# queued\n')
+    expect(readFileSync(second, 'utf8')).toBe('# second\n# pair\n')
+    expect(lstatSync(system).isSymbolicLink()).toBe(true)
   })
 
   it('turns kept values into pending edits: a newer tab edit and a distro edit both still win', async () => {

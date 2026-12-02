@@ -18,6 +18,10 @@ import {
 } from './codex-hook-install-effects'
 import { writeCodexRuntimeUserHookRefreshEffects } from './codex-hook-refresh-effects'
 import { writeCodexOffStripEffects } from './codex-hook-off-strip'
+import {
+  getLockedCodexTrustConfigPath,
+  runWithLockedCodexTrustConfigPaths
+} from '../../trust/toml/codex-trust-config-mutation-queue'
 
 export type CodexHookPassRequest =
   | { mode: 'install'; runtimeHomePath: string; hashes: CodexHookHashes }
@@ -31,6 +35,7 @@ export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
   configMirror: CodexSettingsPromotionHomes | null
   /** The caller's open observation scope, continued here; null when it has none. */
   observation: CapturedFileObservation | null
+  configPaths?: [spelling: string, target: string][]
 }
 
 export type TransportedError = { name: string; message: string; code?: string }
@@ -59,7 +64,7 @@ function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
   }
   const paths: string[] = []
   for (const home of homes) {
-    paths.push(join(home, 'config.toml'), getConfigPath(home))
+    paths.push(getLockedCodexTrustConfigPath(join(home, 'config.toml')), getConfigPath(home))
   }
   return [
     ...paths,
@@ -129,6 +134,12 @@ async function runGuarded(request: CodexHookPassWorkerRequest): Promise<CodexHoo
 }
 
 export async function runCodexHookPassRequest(
+  request: CodexHookPassWorkerRequest
+): Promise<CodexHookPassWorkerResult> {
+  return runWithLockedCodexTrustConfigPaths(request.configPaths ?? [], () => runObserved(request))
+}
+
+async function runObserved(
   request: CodexHookPassWorkerRequest
 ): Promise<CodexHookPassWorkerResult> {
   if (!request.observation) {

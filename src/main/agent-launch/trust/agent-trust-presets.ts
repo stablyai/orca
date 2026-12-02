@@ -3,7 +3,10 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { grantCodexProjectTrustOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
-import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
+import {
+  getLockedCodexTrustConfigPath,
+  runExclusivelyForCodexTrustConfigs
+} from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { canonicalizeAgentTrustPath as canonicalize } from './agent-trust-path-canonicalization'
 import { recordOrcaCreatedAntigravityTrust } from './antigravity-workspace-trust-ownership'
 import type { TuiAgentConfig } from '../../../shared/agent-launch/catalog/tui-agent-config-types'
@@ -134,17 +137,17 @@ function kimiWorkspaceTrustKey(root: string): string {
   return `wd_${name}_${hash}`
 }
 
-/** Lock configs in hook-installer order: managed runtime home before system home. */
 export function markCodexProjectTrusted(
   workspacePath: string,
   configFiles: readonly string[]
 ): Promise<void> {
   // Serialize with hook installs so their capture/restore cannot overwrite the trust grant (#16441).
-  const write = configFiles.reduceRight<() => Promise<void>>(
-    (inner, configFile) => () => runExclusivelyForCodexTrustConfig(configFile, inner),
-    () => grantCodexProjectTrustOffMain(configFiles, workspacePath)
+  return runExclusivelyForCodexTrustConfigs(configFiles, () =>
+    grantCodexProjectTrustOffMain(
+      [...new Set(configFiles.map(getLockedCodexTrustConfigPath))],
+      workspacePath
+    )
   )
-  return write()
 }
 
 function cursorWorkspaceSlug(absPath: string): string {

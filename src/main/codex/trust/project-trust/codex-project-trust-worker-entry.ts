@@ -37,7 +37,12 @@ export function handleCodexProjectTrustRequest(
           configFiles: listCodexProjectTrustOwnedConfigs(request.projectPath, request.ledgerPath)
         }
       case 'removeOwned':
-        removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
+        removeOrcaCreatedProjectTrust(
+          request.configPath,
+          request.projectPath,
+          request.ledgerPath,
+          request.target
+        )
         return { id: request.id, ok: true }
       case 'hookStatus':
         return readCodexHookStatusAt(request.target).then(

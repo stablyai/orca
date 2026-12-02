@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { link, lstat, mkdir, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, rm, writeFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { writeHooksJsonAsync } from '../../../agent-hooks/installation/configuration/hooks-json-write-async'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
+import { publishFileWithoutReplacingAsync } from '../../../filesystem/guarded-file-publication-async'
 import { join } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
@@ -106,11 +107,7 @@ export async function backupRealHomeHooksJsonOnce(
   try {
     await writeFile(staged, previousRaw, { flag: 'wx', mode: 0o600 })
     // Publish whole bytes without replacing another process's pristine copy.
-    await link(staged, backup)
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
-      throw error
-    }
+    await publishFileWithoutReplacingAsync(staged, backup)
   } finally {
     await rm(staged, { force: true }).catch(() => undefined)
   }

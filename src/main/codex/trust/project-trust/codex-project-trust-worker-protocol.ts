@@ -17,7 +17,14 @@ export type CodexProjectTrustWorkerRequest =
       ledgerPath: string
     }
   | { id: number; kind: 'listOwnedConfigs'; projectPath: string; ledgerPath: string }
-  | { id: number; kind: 'removeOwned'; configPath: string; projectPath: string; ledgerPath: string }
+  | {
+      id: number
+      kind: 'removeOwned'
+      configPath: string
+      target: string
+      projectPath: string
+      ledgerPath: string
+    }
   | { id: number; kind: 'removeAntigravityOwned'; workspacePath: string; ledgerPath: string }
   | ({ id: number; kind: 'hookPass' } & CodexHookPassWorkerRequest)
   | { id: number; kind: 'hookStatus'; target: CodexHookStatusTarget }

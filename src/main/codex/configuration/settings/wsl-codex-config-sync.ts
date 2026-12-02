@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
-import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
+import { runExclusivelyForCodexTrustConfigs } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { WSL_CODEX_CONFIG_SYNC_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import {
@@ -101,15 +101,10 @@ async function runPass({
 }: Parameters<typeof syncWslCodexConfigInDistro>[0]): Promise<void> {
   let stdout: string
   try {
-    const paths = [
-      ...new Set(homes.map((home) => join(home.runtimeHomePath, 'config.toml')))
-    ].sort()
+    const paths = homes.map((home) => join(home.runtimeHomePath, 'config.toml'))
     const systemConfigPath = join(toWindowsWslPath(linuxSystemHome, distro), 'config.toml')
     const runPrepared = (execute: () => Promise<string>): Promise<string> =>
-      paths.reduceRight(
-        (next, path) => () => runExclusivelyForCodexTrustConfig(path, next),
-        () => runExclusivelyForCodexTrustConfig(systemConfigPath, execute)
-      )()
+      runExclusivelyForCodexTrustConfigs([...paths, systemConfigPath], execute)
     stdout = await runWslGuestNodeHelper({
       distro,
       helperFilename: WSL_CODEX_CONFIG_SYNC_HELPER_FILENAME,

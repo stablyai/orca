@@ -10,12 +10,12 @@ import { applyMeasuredRuntimeOwnedConfig } from './codex-config-runtime-owned-va
 
 export function ensureCodexDaemonSocketGuard(runtimeHomePath: string): Promise<void> {
   const path = join(runtimeHomePath, 'config.toml')
-  return runExclusivelyForCodexTrustConfig(path, async () => {
+  return runExclusivelyForCodexTrustConfig(path, async (target) => {
     try {
-      let observation = await observeAgentStateFileAsync(path)
+      let observation = await observeAgentStateFileAsync(target)
       if (observation.kind === 'absent') {
-        await recoverGuardedFileAsync(path)
-        observation = await observeAgentStateFileAsync(path)
+        await recoverGuardedFileAsync(target)
+        observation = await observeAgentStateFileAsync(target)
       }
       if (observation.kind !== 'indeterminate') {
         await writeCodexDaemonSocketGuard(
@@ -32,7 +32,7 @@ export function ensureCodexDaemonSocketGuard(runtimeHomePath: string): Promise<v
 export async function writeCodexDaemonSocketGuard(
   runtimeHomePath: string,
   runtimeConfig: string | null
-): Promise<void> {
+): Promise<string | null> {
   const measured = await codexDaemonSocketPathExceedsLimitAsync(runtimeHomePath)
   const guarded = applyMeasuredRuntimeOwnedConfig(
     runtimeConfig ?? '',
@@ -41,8 +41,11 @@ export async function writeCodexDaemonSocketGuard(
     measured
   )
   if (guarded !== (runtimeConfig ?? '')) {
-    await publishRuntimeConfig(join(runtimeHomePath, 'config.toml'), runtimeConfig, guarded)
+    if (await publishRuntimeConfig(join(runtimeHomePath, 'config.toml'), runtimeConfig, guarded)) {
+      return guarded
+    }
   }
+  return runtimeConfig
 }
 
 export async function publishRuntimeConfig(
@@ -51,5 +54,7 @@ export async function publishRuntimeConfig(
   text: string
 ): Promise<boolean> {
   // Mirrored MCP environment tokens require owner-only writes.
-  return writeGuardedFileAsync(path, expectedRaw, text, 0o600)
+  return runExclusivelyForCodexTrustConfig(path, (target) =>
+    writeGuardedFileAsync(target, expectedRaw, text, 0o600)
+  )
 }

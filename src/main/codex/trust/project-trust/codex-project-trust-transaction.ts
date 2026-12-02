@@ -70,7 +70,12 @@ function publishEdit(
       return current.record
     }
     recordAhead(current.record)
-    if (writeTomlConfigAtomically(configPath, current.updated, current.raw)) {
+    if (
+      writeTomlConfigAtomically(configPath, current.updated, current.raw, {
+        backup: true,
+        expectedWritePath: configPath
+      })
+    ) {
       return current.record
     }
     current = replan()
@@ -179,11 +184,12 @@ function withoutTrailingSeparator(bytes: string): string {
 export function removeOrcaCreatedProjectTrust(
   configPath: string,
   projectPath: string,
-  ledgerPath: string
+  ledgerPath: string,
+  target = configPath
 ): void {
   const ledger = openLedger(ledgerPath)
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
-    const raw = readRawConfig(configPath)
+    const raw = readRawConfig(target)
     if (raw === null) {
       ledger.forget(configPath, projectPath)
       return
@@ -202,7 +208,13 @@ export function removeOrcaCreatedProjectTrust(
       return
     }
     const updated = removeProjectTrustContent(content, projectPath)
-    if (updated === content || writeTomlConfigAtomically(configPath, updated, raw)) {
+    if (
+      updated === content ||
+      writeTomlConfigAtomically(target, updated, raw, {
+        backup: true,
+        expectedWritePath: target
+      })
+    ) {
       ledger.forget(configPath, projectPath)
       return
     }

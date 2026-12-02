@@ -32,6 +32,8 @@ import {
   startCodexNativeSourceCheck
 } from './codex-native-source-check'
 import { migrateGuestCarryForward } from './codex-config-guest-carry-forward'
+import { getLockedCodexTrustConfigPath } from '../../trust/toml/codex-trust-config-mutation-queue'
+import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 
 export type CodexSettingsBaselineSnapshotOptions = {
   conflicts?: ReadonlyMap<string, CodexSettingsConflict>
@@ -43,6 +45,7 @@ export type CodexSettingsBaselineSnapshotOptions = {
   nativeSource?: boolean
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
+  expectedRuntimeRaw?: string | null
 }
 
 /** Snapshot only after a successful mirror so pending runtime changes remain promotable. */
@@ -51,13 +54,19 @@ export async function snapshotCodexRuntimeSettingsBaseline(
   options: CodexSettingsBaselineSnapshotOptions = {}
 ): Promise<boolean> {
   try {
-    const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
+    const runtimeTomlPath = getLockedCodexTrustConfigPath(join(runtimeHomePath, 'config.toml'))
     // An empty baseline lets the first Codex write be detected and promoted.
     const observation = await observeAgentStateFileAsync(runtimeTomlPath)
     if (observation.kind === 'indeterminate') {
       throw observation.error
     }
     const runtimeConfig = observation.kind === 'present' ? observation.value : ''
+    if (
+      options.expectedRuntimeRaw !== undefined &&
+      options.expectedRuntimeRaw !== (observation.kind === 'present' ? runtimeConfig : null)
+    ) {
+      return false
+    }
     const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
     const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
     const settings = new Map<string, string | null>()
@@ -104,6 +113,8 @@ export type CodexSettingsPromotionPlan = {
   /** A pass found ~/.codex outside any WSL distro; the baseline records it to skip that check later. */
   nativeSource?: boolean
   confirmNativeSource?: string
+  /** The runtime snapshot the promotion plan used, including the absence of a new home. */
+  runtimeRaw?: string | null
 }
 
 function getHostPromotionHomes(): CodexSettingsPromotionHomes {
@@ -119,13 +130,20 @@ export async function promoteCodexRuntimeSettingsToSystem(
 ): Promise<CodexSettingsPromotionPlan | null> {
   const promotionHomes = homes ?? getHostPromotionHomes()
   try {
-    for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
-      const plan = await promoteCodexRuntimeSettingsToSystemUnsafe(promotionHomes)
-      if (plan) {
-        return plan
-      }
-    }
-    throw new ConcurrentFileEditError(join(promotionHomes.systemHomePath, 'config.toml'))
+    const systemPath = join(promotionHomes.systemHomePath, 'config.toml')
+    return await runExclusivelyForRuntimeAndSystemTrustConfig(
+      promotionHomes.runtimeHomePath,
+      async () => {
+        for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
+          const plan = await promoteCodexRuntimeSettingsToSystemUnsafe(promotionHomes)
+          if (plan) {
+            return plan
+          }
+        }
+        throw new ConcurrentFileEditError(systemPath)
+      },
+      systemPath
+    )
   } catch (error) {
     // Failed promotion must not block Codex launch.
     console.warn('[codex-settings-promotion] failed to promote runtime settings', error)
@@ -140,8 +158,9 @@ async function promoteCodexRuntimeSettingsToSystemUnsafe(
   homes: CodexSettingsPromotionHomes
 ): Promise<CodexSettingsPromotionPlan | null> {
   const { runtimeHomePath, systemHomePath } = homes
-  const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
-  const systemTomlPath = join(systemHomePath, 'config.toml')
+  const runtimeTomlPath = getLockedCodexTrustConfigPath(join(runtimeHomePath, 'config.toml'))
+  const systemSpelling = join(systemHomePath, 'config.toml')
+  const systemTomlPath = getLockedCodexTrustConfigPath(systemSpelling)
   if (resolve(runtimeTomlPath) === resolve(systemTomlPath)) {
     return emptyPromotionPlan()
   }
@@ -154,6 +173,7 @@ async function promoteCodexRuntimeSettingsToSystemUnsafe(
     // Throw to stall the mirror rather than overwrite unreadable runtime changes.
     throw runtimeTomlObservation.error
   }
+  const runtimeRaw = runtimeTomlObservation.kind === 'present' ? runtimeTomlObservation.value : null
   // Scalars need a baseline to distinguish stale copies from new Codex edits.
   let baselineObservation = await observeCodexSettingsBaselineAsync(runtimeHomePath)
   if (baselineObservation.kind === 'absent') {
@@ -165,24 +185,17 @@ async function promoteCodexRuntimeSettingsToSystemUnsafe(
     baselineObservation.kind === 'present' &&
     baselineObservation.baseline.nativeSource === true &&
     !isCodexNativeSourceCheckPending(runtimeHomePath)
-  // A host ~/.codex linked into a distro is that distro's file; resolved only when this pass can need it.
-  const resolveHostSource = async (): Promise<HostSource> => {
-    try {
-      const target = await resolvePromotionWriteTargetAsync(systemTomlPath)
-      return { writeTarget: target, guest: await resolvesIntoWslShareAsync(target.path) }
-    } catch (error) {
-      return { writeTarget: { error }, guest: false }
-    }
-  }
-  // Without a trusted mark, resolve first so a guest source skips the native promotion reads.
-  const hostSource = knownNative ? null : await resolveHostSource()
-  if (hostSource?.guest) {
+  // Without a trusted mark, check the pinned path before reading the source config.
+  if (!knownNative && (await resolvesIntoWslShareAsync(systemTomlPath))) {
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
-    return hostSource
-      ? { ...emptyPromotionPlan(), nativeSource: 'path' in hostSource.writeTarget }
-      : { ...emptyPromotionPlan(), nativeSource: true, confirmNativeSource: systemTomlPath }
+    return {
+      ...emptyPromotionPlan(),
+      runtimeRaw,
+      nativeSource: true,
+      confirmNativeSource: knownNative ? systemSpelling : undefined
+    }
   }
   if (baselineObservation.kind === 'indeterminate') {
     // An unreadable baseline cannot authorize mirroring over possible runtime edits.
@@ -233,21 +246,18 @@ async function promoteCodexRuntimeSettingsToSystemUnsafe(
           baseline?.registrations ?? new Map()
         ).length === 0))
   const clean = nothingToWrite && conflicts.size === 0 && runtimeValuesToPreserve.size === 0
-  const pending = { conflicts, runtimeValuesToPreserve, mirroredMcpServers, mirroredMcpServerRoot }
+  const pending = {
+    conflicts,
+    runtimeValuesToPreserve,
+    mirroredMcpServers,
+    mirroredMcpServerRoot,
+    runtimeRaw
+  }
   if (clean && knownNative) {
-    return { ...pending, nativeSource: true, confirmNativeSource: systemTomlPath }
+    return { ...pending, nativeSource: true, confirmNativeSource: systemSpelling }
   }
-  const { writeTarget, guest } = hostSource ?? (await resolveHostSource())
-  if (guest) {
+  if (knownNative && (await resolvesIntoWslShareAsync(systemTomlPath))) {
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
-  }
-  const resolved = 'path' in writeTarget
-  if (clean) {
-    return { ...pending, nativeSource: resolved }
-  }
-  // An unresolvable ~/.codex link could lead into a distro; stall rather than write through it.
-  if (!resolved) {
-    throw writeTarget.error
   }
   const plan = { ...pending, nativeSource: true }
   if (nothingToWrite) {
@@ -256,9 +266,9 @@ async function promoteCodexRuntimeSettingsToSystemUnsafe(
   // A new home may later hold auth.json, so create it owner-only.
   await mkdir(systemHomePath, { recursive: true, mode: 0o700 })
   // Dangling dotfile links may target a parent directory that does not exist yet.
-  await mkdir(dirname(writeTarget.path), { recursive: true, mode: 0o700 })
+  await mkdir(dirname(systemTomlPath), { recursive: true, mode: 0o700 })
   // Read the target before reconstructing it; registration promotion can run without a baseline.
-  const writeTargetObservation = await observeAgentStateFileAsync(writeTarget.path)
+  const writeTargetObservation = await observeAgentStateFileAsync(systemTomlPath)
   if (writeTargetObservation.kind === 'indeterminate') {
     throw writeTargetObservation.error
   }
@@ -286,12 +296,12 @@ async function promoteCodexRuntimeSettingsToSystemUnsafe(
   // Defense in depth: never publish over \\wsl$, even if ~/.codex became a link into a distro
   // after the check above; the retry then finds the link and pauses the sync.
   try {
-    await writeTextAtomicallyAsync(writeTarget.path, nextContent, {
+    await writeTextAtomicallyAsync(systemTomlPath, nextContent, {
       backup: false,
       expectedRaw: computedFrom,
       beforePublish: async (path) => {
-        const current = await resolvePromotionWriteTargetAsync(systemTomlPath)
-        if (current.path !== writeTarget.path || (await resolvesIntoWslShareAsync(path))) {
+        const current = await resolvePromotionWriteTargetAsync(systemSpelling)
+        if (current.path !== systemTomlPath || (await resolvesIntoWslShareAsync(path))) {
           throw new ConcurrentFileEditError(systemTomlPath)
         }
       }
@@ -304,8 +314,6 @@ async function promoteCodexRuntimeSettingsToSystemUnsafe(
   }
   return plan
 }
-
-type HostSource = { writeTarget: { path: string } | { error: unknown }; guest: boolean }
 
 /** Stalls the pass: only a pass inside the distro may write a distro's file (never over \\wsl$). */
 class CodexConfigLinkedIntoWslError extends Error {

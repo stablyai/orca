@@ -3,7 +3,10 @@ import { join } from 'node:path'
 import { observeAgentStateFileAsync } from '../codex-path-observation'
 import { recoverGuardedFileAsync } from '../../../filesystem/guarded-file-publication-async'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
-import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
+import {
+  getLockedCodexTrustConfigPath,
+  runExclusivelyForCodexTrustConfig
+} from '../../trust/toml/codex-trust-config-mutation-queue'
 import { resolveOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
 import {
   promoteCodexRuntimeSettingsToSystem,
@@ -101,12 +104,17 @@ async function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromot
     const seeded =
       (await observeCodexSettingsBaselineAsync(homes.runtimeHomePath)).kind !== 'present'
     const complete =
-      !seeded || (await snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, promotionPlan))
+      !seeded ||
+      (await snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, {
+        ...promotionPlan,
+        expectedRuntimeRaw: mirrorResult.runtimeRaw
+      }))
     return { ran: true, complete }
   }
   // Advance the baseline only after mirroring so unpromoted changes remain eligible for retry.
   const complete = await snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, {
     ...promotionPlan,
+    expectedRuntimeRaw: mirrorResult.runtimeRaw,
     conflicts: new Map(
       [...promotionPlan.conflicts].filter(([key]) => mirrorResult.preservedConflictKeys.has(key))
     ),
@@ -126,8 +134,8 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
   }
 ): Promise<void> {
   const runtimeConfigPath = join(homes.runtimeHomePath, 'config.toml')
-  return runExclusivelyForCodexTrustConfig(runtimeConfigPath, () =>
-    syncLegacySharedConfig(homes, runtimeConfigPath)
+  return runExclusivelyForCodexTrustConfig(runtimeConfigPath, (target) =>
+    syncLegacySharedConfig(homes, target)
   )
 }
 
@@ -204,11 +212,12 @@ async function readLegacySharedHomeMcpOwnership(
 }
 
 type CodexConfigMirrorResult =
-  | { status: 'skipped-missing-source' }
+  | { status: 'skipped-missing-source'; runtimeRaw: string | null }
   | { status: 'superseded' }
   | { status: 'refused-indeterminate'; error: unknown }
   | {
       status: 'mirrored'
+      runtimeRaw: string | null
       preservedConflictKeys: ReadonlySet<string>
       mirroredMcpServerNames: ReadonlySet<string>
       mirroredMcpServerRoot: boolean
@@ -219,8 +228,8 @@ async function syncSystemConfigIntoManagedCodexHomeUnsafe(
   promotionPlan: CodexSettingsPromotionPlan
 ): Promise<CodexConfigMirrorResult> {
   const { runtimeHomePath, systemHomePath, guestHome } = homes
-  const systemConfigPath = join(systemHomePath, 'config.toml')
-  const runtimeConfigPath = join(runtimeHomePath, 'config.toml')
+  const systemConfigPath = getLockedCodexTrustConfigPath(join(systemHomePath, 'config.toml'))
+  const runtimeConfigPath = getLockedCodexTrustConfigPath(join(runtimeHomePath, 'config.toml'))
   // Distinguish unavailable paths from absent ones to avoid replacing an unreadable runtime as fresh.
   const systemConfigObservation = await observeAgentStateFileAsync(systemConfigPath)
   if (systemConfigObservation.kind === 'indeterminate') {
@@ -231,18 +240,20 @@ async function syncSystemConfigIntoManagedCodexHomeUnsafe(
     return { status: 'refused-indeterminate', error: runtimeConfigObservation.error }
   }
   const runtimeConfigExists = runtimeConfigObservation.kind === 'present'
+  const runtimeRaw = runtimeConfigExists ? runtimeConfigObservation.value : null
+  if (promotionPlan.runtimeRaw !== undefined && promotionPlan.runtimeRaw !== runtimeRaw) {
+    return { status: 'superseded' }
+  }
   const rawSystemConfig =
     systemConfigObservation.kind === 'present' ? systemConfigObservation.value : ''
   // Missing/blank cloud-synced configs may be unhydrated; preserve existing runtime settings.
   if (rawSystemConfig.trim() === '') {
-    await writeCodexDaemonSocketGuard(
-      runtimeHomePath,
-      runtimeConfigExists ? runtimeConfigObservation.value : null
-    )
+    const guarded = await writeCodexDaemonSocketGuard(runtimeHomePath, runtimeRaw)
     return runtimeConfigExists
-      ? { status: 'skipped-missing-source' }
+      ? { status: 'skipped-missing-source', runtimeRaw: guarded }
       : {
           status: 'mirrored',
+          runtimeRaw: guarded,
           preservedConflictKeys: new Set(),
           mirroredMcpServerNames: new Set(),
           mirroredMcpServerRoot: false
@@ -264,6 +275,7 @@ async function syncSystemConfigIntoManagedCodexHomeUnsafe(
     }
     return {
       status: 'mirrored',
+      runtimeRaw: freshRuntimeConfig,
       preservedConflictKeys: new Set(),
       mirroredMcpServerNames: ownership.names,
       mirroredMcpServerRoot: ownership.ownsRoot
@@ -306,6 +318,7 @@ async function syncSystemConfigIntoManagedCodexHomeUnsafe(
   }
   return {
     status: 'mirrored',
+    runtimeRaw: nextRuntimeConfig,
     preservedConflictKeys: preserved.keys,
     mirroredMcpServerNames,
     mirroredMcpServerRoot

@@ -1,6 +1,5 @@
 import {
   readRawTextFile,
-  resolveTextWritePath,
   writeTextAtomicallyAsync
 } from '../../../filesystem/atomic-text-write-async'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -10,10 +9,14 @@ import {
   parseHookTrustSnapshot,
   stripLeadingBom
 } from './config-toml-trust'
-import { runExclusivelyForCodexTrustConfig } from './codex-trust-config-mutation-queue'
+import {
+  getLockedCodexTrustConfigPath,
+  runExclusivelyForCodexTrustConfig
+} from './codex-trust-config-mutation-queue'
 
 export async function readCodexHookTrustSnapshot(configPath: string) {
-  return parseHookTrustSnapshot(stripLeadingBom((await readRawTextFile(configPath)) ?? ''))
+  const target = getLockedCodexTrustConfigPath(configPath)
+  return parseHookTrustSnapshot(stripLeadingBom((await readRawTextFile(target)) ?? ''))
 }
 
 /** Retry an edit against fresh bytes after a concurrent save. */
@@ -41,21 +44,20 @@ export function editCodexConfigToml(
   update: (raw: string | null) => string | null,
   options?: { backup?: boolean; mode?: number }
 ): Promise<void> {
-  return runExclusivelyForCodexTrustConfig(configPath, async () => {
+  return runExclusivelyForCodexTrustConfig(configPath, async (writePath) => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      await assertWslUncPathRunning(configPath)
-      const writePath = await resolveTextWritePath(configPath)
+      await assertWslUncPathRunning(writePath)
       const raw = await readRawTextFile(writePath)
       const next = update(raw)
       if (next === null || next === raw) {
         return
       }
       try {
-        await writeTextAtomicallyAsync(configPath, next, {
+        await writeTextAtomicallyAsync(writePath, next, {
           ...options,
           expectedRaw: raw,
           expectedWritePath: writePath,
-          beforePublish: () => assertWslUncPathRunning(configPath)
+          beforePublish: () => assertWslUncPathRunning(writePath)
         })
         return
       } catch (error) {

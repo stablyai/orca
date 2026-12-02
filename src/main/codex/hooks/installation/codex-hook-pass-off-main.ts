@@ -11,10 +11,11 @@ import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparati
 import type { CodexHookPassRequest } from './codex-hook-pass-worker'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
+import { captureLockedCodexTrustConfigPaths } from '../../trust/toml/codex-trust-config-mutation-queue'
 
 /**
  * Runs a hook pass's file effects on the Codex project trust worker. The caller holds the
- * runtime-before-system lanes until this resolves, which is after the worker has exited when it fails.
+ * config locks until this resolves, which is after the worker has exited when it fails.
  */
 export async function runCodexHookPassEffectsOffMain(
   request: CodexHookPassRequest,
@@ -24,7 +25,12 @@ export async function runCodexHookPassEffectsOffMain(
   const observation = captureFileObservation()
   let result: Awaited<ReturnType<typeof runCodexHookPassOnTrustWorker>>
   try {
-    result = await runCodexHookPassOnTrustWorker({ ...request, configMirror, observation })
+    result = await runCodexHookPassOnTrustWorker({
+      ...request,
+      configMirror,
+      observation,
+      configPaths: captureLockedCodexTrustConfigPaths()
+    })
   } catch (error) {
     adoptFileObservation({ matches: false, files: [] })
     return recoverAfterWorkerFailure(request, configMirror, error, configPreparation)
@@ -77,7 +83,8 @@ async function recoverAfterWorkerFailure(
     recovered = await runCodexHookPassOnTrustWorker({
       ...recovery,
       configMirror,
-      observation: null
+      observation: null,
+      configPaths: captureLockedCodexTrustConfigPaths()
     })
   } catch (error) {
     console.warn('[codex-hook-service] hook pass recovery worker failed; finishing on main', error)

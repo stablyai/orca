@@ -1,6 +1,7 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { markCodexProjectTrusted } from '../../../agent-launch/trust/agent-trust-presets'
@@ -11,6 +12,25 @@ import {
 } from './codex-real-home-hook-install'
 import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import { computeCodexTrustKey } from '../../trust/identity/codex-trust-identity'
+import {
+  getCodexHookTrustMemoPath,
+  memoizeCodexHookAnswer
+} from '../../trust/hooks/codex-hook-trust-memo'
+
+const unsupportedLink = vi.hoisted(() => ({ target: '' }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    link: async (...args: Parameters<typeof actual.link>) => {
+      if (args[1] === unsupportedLink.target) {
+        throw Object.assign(new Error('fixture filesystem lacks hard links'), { code: 'ENOTSUP' })
+      }
+      return actual.link(...args)
+    }
+  }
+})
 
 vi.mock('../../trust/project-trust/codex-project-trust-worker-spawn', async () => ({
   spawnCodexProjectTrustWorker: (
@@ -35,6 +55,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  unsupportedLink.target = ''
   vi.unstubAllEnvs()
   await rm(home, { recursive: true, force: true })
 })
@@ -42,6 +63,7 @@ afterEach(async () => {
 it('approves and removes Orca’s real-home hook without losing a user hook or a concurrent project grant', async () => {
   const userHook = { hooks: [{ type: 'command', command: 'user-hook' }] }
   const original = JSON.stringify({ hooks: { Stop: [userHook] } })
+  unsupportedLink.target = join(home, 'codex-real-home-hooks', 'hooks.json.pre-orca')
   await writeFile(hooks, original)
   const userKey = computeCodexTrustKey({
     sourcePath: hooks,
@@ -96,3 +118,24 @@ it('approves and removes Orca’s real-home hook without losing a user hook or a
   expect(remaining).toContain('model = "user-model"')
   expect(remaining).toContain('trust_level = "trusted"')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'replaces an Orca memo symlink without writing its target',
+  async () => {
+    const memo = getCodexHookTrustMemoPath()
+    const unrelatedFile = join(home, 'user-settings.json')
+    await mkdir(dirname(memo), { recursive: true })
+    await writeFile(unrelatedFile, '{"untouched":true}\n')
+    await symlink(unrelatedFile, memo)
+
+    await memoizeCodexHookAnswer('/fixture/codex', 'fingerprint', 'hook-command', {
+      kind: 'hashes',
+      codexVersion: '1.2.3',
+      hashes: { stop: 'fixture-hash' }
+    })
+
+    expect(await readFile(unrelatedFile, 'utf8')).toBe('{"untouched":true}\n')
+    expect((await lstat(memo)).isSymbolicLink()).toBe(false)
+    expect(await readFile(memo, 'utf8')).toContain('fixture-hash')
+  }
+)

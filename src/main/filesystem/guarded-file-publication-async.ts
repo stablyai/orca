@@ -39,7 +39,7 @@ export async function recoverGuardedFileAsync(target: string, restore = true): P
       continue
     }
     try {
-      if (!(await publishWithoutReplacing(held, destination))) {
+      if (!(await publishFileWithoutReplacingAsync(held, destination))) {
         continue
       }
     } catch (error) {
@@ -57,7 +57,10 @@ export async function recoverGuardedFileAsync(target: string, restore = true): P
   throw new Error(`Could not keep an earlier version of ${target}`)
 }
 
-async function publishWithoutReplacing(source: string, target: string): Promise<boolean> {
+export async function publishFileWithoutReplacingAsync(
+  source: string,
+  target: string
+): Promise<boolean> {
   try {
     await link(source, target)
     return true
@@ -83,6 +86,19 @@ async function publishWithoutReplacing(source: string, target: string): Promise<
   })
 }
 
+async function verifyGuardedLinkSupport(source: string, target: string): Promise<void> {
+  const probe = `${target}.${randomUUID()}.link-probe`
+  try {
+    await link(source, probe)
+  } catch (error) {
+    if (!isHardLinkUnsupported(error)) {
+      throw error
+    }
+    return
+  }
+  await rm(probe)
+}
+
 /** Compare the file that was actually moved aside and publish only into a vacant name. */
 export async function writeGuardedFileAsync(
   target: string,
@@ -101,10 +117,11 @@ export async function writeGuardedFileAsync(
   try {
     await writeFile(staged, text, { mode, flag: 'wx' })
     if (expectedRaw !== null) {
+      await verifyGuardedLinkSupport(staged, target)
       try {
-        moved = await renameFileWithWindowsRetryAsync(target, held, () => {
+        moved = await renameFileWithWindowsRetryAsync(target, held, async () => {
           assertGuardedFileCurrent(target)
-          return true
+          return !(await lstat(target)).isSymbolicLink()
         })
       } catch (error) {
         if (isDefinitiveAbsence(error)) {
@@ -112,11 +129,15 @@ export async function writeGuardedFileAsync(
         }
         throw error
       }
-      if (!moved || !(await readIfPresent(held))?.equals(Buffer.from(expectedRaw))) {
+      if (
+        !moved ||
+        (await lstat(held)).isSymbolicLink() ||
+        !(await readIfPresent(held))?.equals(Buffer.from(expectedRaw))
+      ) {
         return false
       }
     }
-    const published = await publishWithoutReplacing(staged, target)
+    const published = await publishFileWithoutReplacingAsync(staged, target)
     if (published) {
       if (moved) {
         await rm(held, { force: true })
@@ -144,6 +165,14 @@ export async function removeGuardedFileAsync(
 ): Promise<boolean> {
   await recoverGuardedFileAsync(target)
   const held = getGuardedOperationHeldPath(target)
+  try {
+    await verifyGuardedLinkSupport(target, target)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
   const moved = await renameFileWithWindowsRetryAsync(
     target,
     held,

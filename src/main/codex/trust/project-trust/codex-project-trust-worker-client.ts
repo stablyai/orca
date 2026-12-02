@@ -141,7 +141,7 @@ export async function readAgentHookStatusesOffMain(
   return response.hookStatuses
 }
 
-/** Call with every config's mutation lock held, in hook-installer order. */
+/** Call with every config's mutation lock held. */
 export async function grantCodexProjectTrustOffMain(
   configFiles: readonly string[],
   workspacePath: string
@@ -177,19 +177,20 @@ export async function removeOrcaCreatedProjectTrustEntries(projectPath: string):
   }
   // Why: one lock at a time; nesting in ledger order could deadlock against installer order.
   for (const configPath of configFiles) {
-    await runExclusivelyForCodexTrustConfig(configPath, async () => {
-      try {
+    try {
+      await runExclusivelyForCodexTrustConfig(configPath, async (target) => {
         await request((id, ledgerPath) => ({
           id,
           kind: 'removeOwned',
           configPath,
+          target,
           projectPath,
           ledgerPath
         }))
-      } catch (error) {
-        console.warn('[codex-config] Failed to remove an Orca-created project trust entry:', error)
-      }
-    })
+      })
+    } catch (error) {
+      console.warn('[codex-config] Failed to remove an Orca-created project trust entry:', error)
+    }
   }
 }
 
