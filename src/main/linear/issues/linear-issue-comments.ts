@@ -102,11 +102,11 @@ export async function addIssueCommentForAgent(
         { input },
         'commentCreate'
       )
-      if (!result?.success) {
+      if (!result.success) {
         throw new LinearWriteFailure('failed', 'Failed to create comment')
       }
-      const inline =
-        result.comment?.id === options.id ? mapRawCommentWriteRecord(result.comment) : null
+      const comment = result.fields?.comment
+      const inline = comment?.id === options.id ? mapRawCommentWriteRecord(comment) : null
       if (inline) {
         return inline
       }

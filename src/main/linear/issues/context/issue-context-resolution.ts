@@ -121,7 +121,8 @@ export async function resolveIssue(
     entries,
     (entry) => readIssueWorkspace(entry, identifier, signal, selectors.write),
     selection,
-    entryFailures
+    entryFailures,
+    selectors.write !== undefined
   )
 
   if (results.length === 0) {
@@ -206,7 +207,8 @@ async function readIssueWorkspaces(
   entries: LinearClientForWorkspace[],
   read: (entry: LinearClientForWorkspace) => Promise<ResolvedIssue | null>,
   selection: (string & {}) | 'all',
-  initialFailures: WorkspaceReadFailure[]
+  initialFailures: WorkspaceReadFailure[],
+  requireCompleteMatch: boolean
 ): Promise<ResolvedIssue[]> {
   if (selection !== 'all') {
     const selected = await read(entries[0])
@@ -230,7 +232,7 @@ async function readIssueWorkspaces(
     console.warn('[linear] agent issue read failed:', result.reason)
   }
 
-  if (results.length === 0 && failures[0]) {
+  if (failures[0] && (results.length === 0 || (requireCompleteMatch && results.length === 1))) {
     throw failures.find(({ code }) => code === 'linear_rate_limited') ?? failures[0]
   }
   return results

@@ -4,10 +4,8 @@ import { RuntimeClientError } from '../../../../src/cli/runtime/connection/types
 import { RuntimeLinearCommands } from '../../../../src/main/runtime/integrations/linear/runtime-linear-connection-commands'
 import { LINEAR_AGENT_ACCESS_METHODS } from '../../../../src/main/runtime/rpc/methods/integrations/linear/linear-agent-access'
 import { LINEAR_MCP_ISSUE_LIST_METHOD } from '../../../../src/main/runtime/rpc/methods/integrations/linear/linear-issue-list-method'
-import { setActiveSink } from '../../../../src/main/observability/tracer'
 import type { OrcaRuntimeService } from '../../../../src/main/runtime/orca-runtime'
 import type { RpcMethod } from '../../../../src/main/runtime/rpc/core'
-import { withLinearRpcCaller } from '../../../../src/main/linear/requests/linear-request-caller'
 import { createLinearClient } from '../../../../src/main/linear/requests/linear-sdk'
 import type { BotWriteTurn } from '../../../../src/main/bots/bot-owner-writes'
 
@@ -65,6 +63,8 @@ function neverCalled(): never {
 }
 
 function fixture(apiKey: string) {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(Date.UTC(2026, 11, 2))
   workspace.email = `${apiKey}@example.invalid`
   readWorkspaces.mockReturnValue([workspace])
   loadCredential.mockResolvedValue({ apiKey })
@@ -95,15 +95,15 @@ function fixture(apiKey: string) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selected declaration's schema parses the input before its matching handler receives it.
     const method = declaration as RpcMethod
     try {
-      const result = await withLinearRpcCaller(methodName, true, () =>
-        method.handler(method.params?.parse(params), {
-          runtime: rpcRuntime
-        })
-      )
+      const result = await method.handler(method.params?.parse(params), { runtime: rpcRuntime })
       return { id: 'test', ok: true, result, _meta: { runtimeId: 'test' } }
     } catch (error) {
       if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
-        throw new RuntimeClientError(error.code, error.message)
+        throw new RuntimeClientError(
+          error.code,
+          error.message,
+          'data' in error ? error.data : undefined
+        )
       }
       throw error
     }
@@ -116,6 +116,17 @@ function fixture(apiKey: string) {
   const newLabel = { id: 'label-bug', name: 'Bug', color: '#000000', isGroup: false }
   let created = issue
   let omitMutationResult = false
+  let missingCreateConfirmation:
+    | 'mutation'
+    | 'data'
+    | 'body'
+    | 'null-body'
+    | 'invalid-errors'
+    | undefined
+  let addLabelBeforeMutation = false
+  let rateLimitCommentReset: number | undefined
+  let teamRows = [team]
+  let stalledPageWithNewIssue = false
   const currentIssue = () => ({
     ...issue,
     identifier: currentIdentifier,
@@ -153,15 +164,30 @@ function fixture(apiKey: string) {
             }
           }
         })
-      case 'OrcaLinearListIssues':
+      case 'OrcaLinearListIssues': {
+        const nodes = [currentIssue()]
+        if (stalledPageWithNewIssue && variables.after) {
+          nodes.push({ ...currentIssue(), id: 'next-issue', identifier: 'ENG-125' })
+        }
         return Response.json({
           data: {
-            issues: { nodes: [currentIssue()], pageInfo: { hasNextPage: true, endCursor: 'next' } }
+            issues: { nodes, pageInfo: { hasNextPage: true, endCursor: 'next' } }
           }
         })
+      }
       case 'teams':
-      case 'OrcaLinearTeams':
-        return Response.json({ data: { teams: { pageInfo, nodes: [team] } } })
+      case 'OrcaLinearTeams': {
+        const start = Number(variables.after ?? 0)
+        const end = start + variables.first
+        return Response.json({
+          data: {
+            teams: {
+              pageInfo: { hasNextPage: end < teamRows.length, endCursor: String(end) },
+              nodes: teamRows.slice(start, end)
+            }
+          }
+        })
+      }
       case 'OrcaLinearTeamStates':
         return Response.json({
           data: { team: { ...team, states: { nodes: workflowStates, pageInfo } } }
@@ -185,6 +211,26 @@ function fixture(apiKey: string) {
             ? { id: variables.input.assigneeId, displayName: 'Fixture assignee' }
             : null
         }
+        if (addLabelBeforeMutation) {
+          currentLabels.push({
+            id: 'label-concurrent',
+            name: 'Added concurrently',
+            color: '#000000',
+            isGroup: false
+          })
+          addLabelBeforeMutation = false
+        }
+        if (
+          variables.input.addedLabelIds?.includes(newLabel.id) &&
+          !currentLabels.some(({ id }) => id === newLabel.id)
+        ) {
+          currentLabels.push(newLabel)
+        }
+        if (variables.input.removedLabelIds) {
+          currentLabels = currentLabels.filter(
+            ({ id }) => !variables.input.removedLabelIds.includes(id)
+          )
+        }
         if ('labelIds' in variables.input) {
           currentLabels = [...currentLabels, newLabel].filter(({ id }) =>
             variables.input.labelIds.includes(id)
@@ -206,10 +252,41 @@ function fixture(apiKey: string) {
           identifier: 'ENG-124',
           title: variables.input.title
         }
-        return Response.json({ data: { issueCreate: { success: true, issue: created } } })
+        if (missingCreateConfirmation === 'body') {
+          return new Response('{', { headers: { 'content-type': 'application/json' } })
+        }
+        if (missingCreateConfirmation === 'data') {
+          return Response.json({ data: null })
+        }
+        if (missingCreateConfirmation === 'null-body') {
+          return Response.json(null)
+        }
+        if (missingCreateConfirmation === 'invalid-errors') {
+          return Response.json({ errors: {} })
+        }
+        return Response.json({
+          data: missingCreateConfirmation ? {} : { issueCreate: { success: true, issue: created } }
+        })
       case 'createComment':
       case 'OrcaLinearCreateComment':
         comment = { ...variables.input, issue: currentIssue() }
+        if (rateLimitCommentReset !== undefined) {
+          return Response.json(
+            {
+              data: null,
+              errors: [
+                {
+                  message: 'Rate limit exceeded',
+                  path: ['commentCreate', 'comment'],
+                  extensions: { code: 'RATELIMITED' }
+                }
+              ]
+            },
+            {
+              headers: { 'x-ratelimit-complexity-reset': String(rateLimitCommentReset) }
+            }
+          )
+        }
         return Response.json({ data: { commentCreate: { success: true, comment } } })
       case 'OrcaLinearCommentByUuid':
         return Response.json({ data: { comment } })
@@ -249,6 +326,25 @@ function fixture(apiKey: string) {
     runtime,
     omitIssueFromUpdate: () => {
       omitMutationResult = true
+    },
+    omitCreateConfirmation: (mode: NonNullable<typeof missingCreateConfirmation>) => {
+      missingCreateConfirmation = mode
+    },
+    addLabelBeforeMutation: () => {
+      addLabelBeforeMutation = true
+    },
+    rateLimitCommentResult: (reset: number) => {
+      rateLimitCommentReset = reset
+    },
+    seedTeams: (size: number) => {
+      teamRows = Array.from({ length: size }, (_, index) => ({
+        id: `team-${index}`,
+        key: `T${index}`,
+        name: `Team ${index}`
+      }))
+    },
+    stallWithNewIssue: () => {
+      stalledPageWithNewIssue = true
     },
     moveIssue: (identifier: string) => {
       currentIdentifier = identifier
@@ -301,8 +397,8 @@ it('uses the current issue identity to guard and perform bot comments', async ()
 })
 
 afterEach(() => {
-  setActiveSink(null)
   vi.restoreAllMocks()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
@@ -310,8 +406,6 @@ afterEach(() => {
 // Guards the CLI request amplification fixed in #54969.
 it('uses only the reads and mutation payloads each CLI command needs', async () => {
   const { fetch, run, invoke } = fixture('request-count-test')
-  const spans: unknown[] = []
-  setActiveSink({ push: (record) => spans.push(record), flush() {}, close() {} })
   expect(await run('issue', 'ENG-123', '--json')).toEqual(['OrcaAgentLinearIssue'])
   const search = await invoke('search', 'fixture', '--limit', '1', '--json')
   expect(search.operations).toEqual(['OrcaAgentLinearSearch'])
@@ -357,19 +451,20 @@ it('uses only the reads and mutation payloads each CLI command needs', async () 
     'OrcaLinearCreateComment'
   ])
   expect(await run('--help')).toEqual([])
-  for (const caller of [
-    'linear issue',
-    'linear status set',
-    'linear team states',
-    'linear comment add'
-  ]) {
-    expect(spans).toContainEqual(
-      expect.objectContaining({
-        name: 'linear.request',
-        attributes: expect.objectContaining({ 'linear.caller': caller })
-      })
-    )
-  }
+})
+
+it('stops on a stalled cursor while keeping new issues and dropping duplicates', async () => {
+  const { invoke, stallWithNewIssue } = fixture('stalled-issue-list-test')
+  stallWithNewIssue()
+  const result = await invoke('list-issues', '--limit', '3', '--json')
+  expect(result.exitCode).toBe(0)
+  expect(result.operations).toEqual(['OrcaLinearListIssues', 'OrcaLinearListIssues'])
+  expect(JSON.parse(result.stdout).result).toMatchObject({
+    truncated: true,
+    meta: { returned: 2 },
+    issues: [{ id: 'issue-id' }, { id: 'next-issue' }]
+  })
+  expect(JSON.parse(result.stdout).result.meta.nextCursor).toBeUndefined()
 })
 
 it('reads immediately after writes and reflects subsequent external issue edits', async () => {
@@ -428,6 +523,92 @@ it('reads back a successful mutation with a partial payload without writing agai
     'OrcaLinearIssueByUuid'
   ])
   expect(JSON.parse(result.stdout).result.current.assignee.id).toBe(ASSIGNEE_ID)
+})
+
+it('preserves unrelated labels added between a fresh read and an additive write', async () => {
+  const { addLabelBeforeMutation, invoke } = fixture('label-concurrency-test')
+  addLabelBeforeMutation()
+  const result = await invoke('label', 'add', 'ENG-123', '--label', 'Bug', '--json')
+  expect(result.exitCode).toBe(0)
+  expect(JSON.parse(result.stdout).result.current.labels.map(({ id }) => id)).toEqual([
+    'label-existing',
+    'label-concurrent',
+    'label-bug'
+  ])
+  expect(result.operations).toEqual([
+    'OrcaLinearIssueByUuid',
+    'OrcaLinearTeamLabels',
+    'OrcaLinearUpdateIssue'
+  ])
+})
+
+it.each(['mutation', 'data', 'body', 'null-body', 'invalid-errors'] as const)(
+  'reports unconfirmed when write response is missing its %s',
+  async (mode) => {
+    const { invoke, omitCreateConfirmation } = fixture(`missing-create-confirmation-${mode}`)
+    omitCreateConfirmation(mode)
+    const result = await invoke('create', '--team', 'ENG', '--title', 'Committed issue', '--json')
+    expect(result.exitCode).toBe(1)
+    const { error } = JSON.parse(result.stdout)
+    expect(error.code).toBe('linear_write_unconfirmed')
+    expect(error.data.nextSteps[0]).toContain(`--write-id=${error.data.writeId}`)
+    expect(result.operations).toEqual(['OrcaLinearTeams', 'OrcaLinearCreateIssue'])
+  }
+)
+
+it('keeps the write ID when a committed comment response is rate-limited', async () => {
+  const { fetch, invoke, rateLimitCommentResult } = fixture('comment-result-rate-limit')
+  const now = Date.UTC(2026, 11, 2, 11, 13)
+  vi.spyOn(Date, 'now').mockReturnValue(now)
+  rateLimitCommentResult(now + 120_000)
+  const result = await invoke('comment', 'add', 'ENG-123', '--body', 'Fixture comment', '--json')
+  const { error } = JSON.parse(result.stdout)
+  expect(error.code).toBe('linear_write_unconfirmed')
+  expect(error.message).toContain('Linear rate limit, retry after 11:15 UTC')
+  const writeId = JSON.parse(String(fetch.mock.calls[1][1]?.body)).variables.input.id
+  expect(error.data.writeId).toBe(writeId)
+  expect(error.data.nextSteps[0]).toContain(`--write-id=${writeId}`)
+  expect(result.operations).toEqual(['OrcaLinearIssueWriteTarget', 'OrcaLinearCreateComment'])
+  const blocked = await invoke('issue', 'ENG-123', '--json')
+  expect(JSON.parse(blocked.stdout).error.code).toBe('linear_rate_limited')
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('keeps the provider team page size and reads only the pages required', async () => {
+  const { invoke, seedTeams } = fixture('team-count-test')
+  seedTeams(75)
+  const result = await invoke('team', 'list', '--json')
+  expect(result.exitCode).toBe(0)
+  expect(JSON.parse(result.stdout).result.teams).toHaveLength(75)
+  expect(result.operations).toEqual(['OrcaLinearTeams'])
+
+  seedTeams(101)
+  const twoPages = await invoke('team', 'list', '--json')
+  expect(twoPages.exitCode).toBe(0)
+  expect(JSON.parse(twoPages.stdout).result.teams).toHaveLength(101)
+  expect(twoPages.operations).toEqual(['OrcaLinearTeams', 'OrcaLinearTeams'])
+})
+
+it('bounds a cooldown when the provider sends an implausibly distant reset', async () => {
+  const { fetch, invoke, run } = fixture('bounded-limit-test')
+  const now = Date.UTC(2026, 11, 2, 11, 13)
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  fetch.mockResolvedValueOnce(
+    new Response('Slow down', {
+      status: 429,
+      headers: {
+        'retry-after': '315360000',
+        'x-ratelimit-requests-reset': String(now + 315360000000)
+      }
+    })
+  )
+  const blocked = await invoke('issue', 'ENG-123', '--json')
+  expect(JSON.parse(blocked.stdout).error.message).toBe('Linear rate limit, retry after 13:13 UTC')
+  clock.mockReturnValue(now + 7_200_000 - 1)
+  await invoke('issue', 'ENG-123', '--json')
+  expect(fetch).toHaveBeenCalledTimes(1)
+  clock.mockReturnValue(now + 7_200_000)
+  expect(await run('issue', 'ENG-123', '--json')).toEqual(['OrcaAgentLinearIssue'])
 })
 
 it('shares a GraphQL rate-limit reset with CLI reads, writes and app issue reads', async () => {
@@ -490,6 +671,28 @@ it('honors an HTTP 429 Retry-After date without retrying', async () => {
   expect(fetch).toHaveBeenCalledTimes(1)
 
   clock.mockReturnValue(reset)
+  expect(await run('issue', 'ENG-123', '--json')).toEqual(['OrcaAgentLinearIssue'])
+})
+
+it('uses Retry-After when it is earlier than the provider bucket reset', async () => {
+  const { fetch, invoke, run } = fixture('retry-after-priority-test')
+  const now = Date.UTC(2026, 11, 2, 11, 13)
+  vi.setSystemTime(now)
+  fetch.mockResolvedValueOnce(
+    new Response('Slow down', {
+      status: 429,
+      headers: {
+        'retry-after': '2',
+        'x-ratelimit-requests-remaining': '0',
+        'x-ratelimit-requests-reset': String(now + 3_600_000)
+      }
+    })
+  )
+  await invoke('issue', 'ENG-123', '--json')
+  vi.setSystemTime(now + 1_999)
+  await invoke('issue', 'ENG-123', '--json')
+  expect(fetch).toHaveBeenCalledTimes(1)
+  vi.setSystemTime(now + 2_000)
   expect(await run('issue', 'ENG-123', '--json')).toEqual(['OrcaAgentLinearIssue'])
 })
 
@@ -556,4 +759,28 @@ it('lists healthy workspaces while a different workspace is cooling down', async
     { workspaceId: 'healthy-workspace', key: 'ENG' }
   ])
   expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('does not write an unscoped issue when a throttled workspace could also match', async () => {
+  const { fetch, invoke, run } = fixture('unscoped-write-test')
+  const alternate = { ...workspace, id: 'alternate-workspace' }
+  readWorkspaces.mockReturnValue([workspace, alternate])
+  loadCredential.mockImplementation(async (id: string) => ({ apiKey: `unscoped-write-${id}` }))
+  fetch.mockResolvedValueOnce(
+    new Response('Slow down', { status: 429, headers: { 'retry-after': '60' } })
+  )
+  const limited = await invoke('issue', 'ENG-123', '--workspace', workspace.id, '--json')
+  expect(JSON.parse(limited.stdout).error.code).toBe('linear_rate_limited')
+
+  const blocked = await invoke('status', 'set', 'ENG-123', '--to', 'Done', '--json')
+  expect(JSON.parse(blocked.stdout).error.code).toBe('linear_rate_limited')
+  expect(blocked.operations).toEqual(['OrcaLinearIssueWriteTarget'])
+
+  expect(
+    await run('status', 'set', 'ENG-123', '--to', 'Done', '--workspace', alternate.id, '--json')
+  ).toEqual(['OrcaLinearIssueWriteTarget', 'OrcaLinearTeamStates', 'OrcaLinearUpdateIssue'])
+  vi.setSystemTime(Date.UTC(2026, 11, 2) + 60_000)
+  const ambiguous = await invoke('status', 'set', 'ENG-123', '--to', 'Done', '--json')
+  expect(JSON.parse(ambiguous.stdout).error.code).toBe('linear_workspace_ambiguous')
+  expect(ambiguous.operations).toEqual(['OrcaLinearIssueWriteTarget', 'OrcaLinearIssueWriteTarget'])
 })

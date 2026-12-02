@@ -19,6 +19,9 @@ import {
   type LinearIssueWriteRecord
 } from './linear-issue-write-support'
 
+export type LinearAgentIssueUpdate = LinearIssueUpdate &
+  Pick<Parameters<LinearClient['updateIssue']>[1], 'addedLabelIds' | 'removedLabelIds'>
+
 const ISSUE_CREATE_WITH_RECORD = `
   mutation OrcaLinearCreateIssue($input: IssueCreateInput!) {
     issueCreate(input: $input) { success issue { ${AGENT_ISSUE_WRITE_FIELDS} } }
@@ -149,11 +152,12 @@ export async function createIssueForAgent(
         { input },
         'issueCreate'
       )
-      if (!result?.success) {
+      if (!result.success) {
         throw new LinearWriteFailure('failed', 'Linear create failed')
       }
-      if (result.issue?.id) {
-        return mapRawIssueWriteRecord(result.issue)
+      const issue = result.fields?.issue
+      if (issue?.id) {
+        return mapRawIssueWriteRecord(issue)
       }
       return confirmLinearWrite('Issue was created but could not be retrieved', () =>
         getCreatedIssueRecord(options.id, client, options.signal)
@@ -246,7 +250,7 @@ export async function updateIssue(
 
 export async function updateIssueForAgent(
   id: string,
-  updates: LinearIssueUpdate,
+  updates: LinearAgentIssueUpdate,
   workspaceId: string,
   options: { signal?: AbortSignal; beforeInvoke?: () => void } = {}
 ): Promise<LinearIssueWriteRecord> {
@@ -259,48 +263,32 @@ export async function updateIssueForAgent(
     entry,
     options.signal,
     async (client) => {
-      const payload: Record<string, unknown> = {}
-      if (updates.stateId !== undefined) {
-        payload.stateId = updates.stateId
-      }
-      if (updates.title !== undefined) {
-        payload.title = updates.title
-      }
-      if (updates.description !== undefined) {
-        payload.description = updates.description
-      }
-      if (updates.assigneeId !== undefined) {
-        payload.assigneeId = updates.assigneeId
-      }
-      if (updates.priority !== undefined) {
-        payload.priority = updates.priority
-      }
-      if (updates.estimate !== undefined) {
-        payload.estimate = updates.estimate
-      }
-      if (updates.dueDate !== undefined) {
-        payload.dueDate = updates.dueDate
-      }
-      if (updates.labelIds !== undefined) {
-        payload.labelIds = updates.labelIds
-      }
-      if (updates.projectId !== undefined) {
-        payload.projectId = updates.projectId
-      }
-      if (updates.parentId !== undefined) {
-        payload.parentId = updates.parentId
+      const input = {
+        stateId: updates.stateId,
+        title: updates.title,
+        description: updates.description,
+        assigneeId: updates.assigneeId,
+        priority: updates.priority,
+        estimate: updates.estimate,
+        dueDate: updates.dueDate,
+        projectId: updates.projectId,
+        parentId: updates.parentId,
+        labelIds: updates.labelIds,
+        addedLabelIds: updates.addedLabelIds,
+        removedLabelIds: updates.removedLabelIds
       }
       const result = await readLinearMutationPayload<LinearIssueByUuidResponse>(
         client,
         ISSUE_UPDATE_WITH_RECORD,
-        { id, input: payload },
+        { id, input },
         'issueUpdate'
       )
-      if (!result?.success) {
+      if (!result.success) {
         throw new LinearWriteFailure('failed', 'Linear update failed')
       }
-      if (result.issue?.id === id) {
-        return mapRawIssueWriteRecord(result.issue)
+      const issue = result.fields?.issue
+      if (issue?.id === id) {
+        return mapRawIssueWriteRecord(issue)
       }
       return confirmLinearWrite('Issue was updated but could not be retrieved', () =>
         getCreatedIssueRecord(id, client, options.signal)

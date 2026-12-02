@@ -130,6 +130,9 @@ export async function runLinearWrite<T>(
   } catch (error) {
     const rateLimit = findLinearRateLimitError(error)
     if (rateLimit) {
+      if (rateLimit.mutationMayHaveCommitted) {
+        throw new LinearWriteFailure('unconfirmed', rateLimit.message, rateLimit)
+      }
       throw rateLimit
     }
     if (error instanceof LinearWriteFailure) {
@@ -185,24 +188,47 @@ export async function confirmLinearWrite<T>(
   }
 }
 
+function isLinearMutationData(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
 export async function readLinearMutationPayload<Fields>(
   client: LinearClient,
   query: string,
   variables: Record<string, unknown>,
   mutation: string
-): Promise<({ success: boolean } & Partial<Fields>) | undefined> {
+): Promise<{ success: boolean; fields?: Fields }> {
   try {
     const result = await client.client.rawRequest<
-      Record<string, ({ success: boolean } & Partial<Fields>) | undefined>,
+      Record<string, ({ success: boolean } & Fields) | null | undefined>,
       Record<string, unknown>
     >(query, variables)
-    return result.data?.[mutation]
+    const payload = result.data?.[mutation]
+    if (typeof payload?.success !== 'boolean') {
+      throw new LinearWriteFailure('unconfirmed', 'Linear omitted the write confirmation.')
+    }
+    return { success: payload.success, fields: payload }
   } catch (error) {
+    if (
+      error instanceof SyntaxError ||
+      (error instanceof TypeError && classifyLinearWriteFailure(error).kind === 'failed')
+    ) {
+      throw new LinearWriteFailure('unconfirmed', 'Linear returned an unreadable write response.')
+    }
     if (error instanceof loadLinearSdk().LinearError) {
       const data = error.data
-      const payload = data && typeof data === 'object' ? Reflect.get(data, mutation) : undefined
-      if (payload?.success === true) {
+      const payload = isLinearMutationData(data) ? data[mutation] : undefined
+      if (
+        payload &&
+        typeof payload === 'object' &&
+        'success' in payload &&
+        payload.success === true
+      ) {
         return { success: true }
+      }
+      const status = error.status ?? 0
+      if (status >= 200 && status < 300 && !error.errors?.length) {
+        throw new LinearWriteFailure('unconfirmed', 'Linear omitted the write confirmation.')
       }
       if (error.errors?.some(({ path }) => path?.[0] === mutation && path.length > 1)) {
         throw new LinearWriteFailure(

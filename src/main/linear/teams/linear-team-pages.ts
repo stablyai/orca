@@ -71,18 +71,14 @@ export async function fetchAllTeamsForWorkspace(
   entry: LinearClientForWorkspace,
   signal?: AbortSignal
 ): Promise<LinearTeam[]> {
-  const { nodes, hasMore } = await readConnectionPages(
-    Infinity,
-    async (page) => {
-      signal?.throwIfAborted()
-      const result = await entry.client.client.rawRequest<
-        { teams?: LinearConnection<Pick<LinearTeam, 'id' | 'name' | 'key'>> },
-        Record<string, unknown>
-      >(TEAMS_QUERY, page)
-      return result.data?.teams
-    },
-    { pageSize: TEAM_PAGE_SIZE }
-  )
+  const { nodes, hasMore } = await readConnectionPages(Infinity, async ({ after }) => {
+    signal?.throwIfAborted()
+    const result = await entry.client.client.rawRequest<
+      { teams?: LinearConnection<Pick<LinearTeam, 'id' | 'name' | 'key'>> },
+      Record<string, unknown>
+    >(TEAMS_QUERY, { first: TEAM_PAGE_SIZE, after })
+    return result.data?.teams
+  })
   if (hasMore) {
     throw new Error('Linear did not return a complete list of teams.')
   }
@@ -122,21 +118,17 @@ async function readTeamConnection<T>(
   field: 'states' | 'labels',
   signal?: AbortSignal
 ): Promise<T[]> {
-  const { nodes, hasMore } = await readConnectionPages(
-    Infinity,
-    async (page) => {
-      signal?.throwIfAborted()
-      const result = await client.client.rawRequest<
-        { team?: Partial<Record<'states' | 'labels', LinearConnection<T>>> | null },
-        Record<string, unknown>
-      >(query, { id: teamId, ...page })
-      if (!result.data?.team) {
-        throw new Error('Linear team was not found.')
-      }
-      return result.data.team[field]
-    },
-    { pageSize: TEAM_PAGE_SIZE }
-  )
+  const { nodes, hasMore } = await readConnectionPages(Infinity, async ({ after }) => {
+    signal?.throwIfAborted()
+    const result = await client.client.rawRequest<
+      { team?: Partial<Record<'states' | 'labels', LinearConnection<T>>> | null },
+      Record<string, unknown>
+    >(query, { id: teamId, first: TEAM_PAGE_SIZE, after })
+    if (!result.data?.team) {
+      throw new Error('Linear team was not found.')
+    }
+    return result.data.team[field]
+  })
   if (hasMore) {
     throw new Error(`Linear did not return a complete list of team ${field}.`)
   }
