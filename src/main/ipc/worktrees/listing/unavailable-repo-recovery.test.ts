@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, realpath, rename, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import type { BrowserWindow, WebContents } from 'electron'
+import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -17,6 +17,7 @@ import { partialRuntimeStore } from '../../../runtime/construction/test-context/
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import {
   disposeWorktreeBaseDirectoryWatchers,
+  setWorktreeBaseDirectoryWatcherSyncContext,
   syncWorktreeBaseDirectoryWatchers
 } from '../creation/worktree-base-directory-watcher'
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
@@ -24,6 +25,7 @@ import { registerWorktreeChangeInvalidator } from './worktree-change-invalidator
 import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-cache'
 import { closeAllWatchers } from '../../filesystem/watchers/filesystem-watcher-shutdown'
 import { registerFilesystemWatcherHandlers } from '../../filesystem/watchers/filesystem-watcher-handlers'
+import { rewatchLocalRootAfterRemount } from '../../filesystem/watchers/filesystem-watcher-local-subscription'
 
 vi.mock('electron', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -62,7 +64,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
   const metadata = {
     [linkedId]: mergeWorktreeMetaForWrite(undefined, { displayName: 'Task' })
   }
-  const store = partialRuntimeStore({
+  const fixtureStore = partialRuntimeStore({
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined),
     getProjectHostSetups: () => [],
@@ -73,7 +75,9 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
       return next
     },
     getSettings: () => ({ workspaceDir: join(scratch, 'orca-workspaces') })
-  }) as unknown as Store
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture provides the store reads and metadata writes used by this listing.
+  const store = fixtureStore as unknown as Store
   const sender = {
     id: 1,
     isDestroyed: () => false,
@@ -81,6 +85,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     removeListener: vi.fn(),
     send: vi.fn()
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The catalog watcher uses only the window lifetime and its WebContents sender in this fixture.
   const mainWindow = { isDestroyed: () => false, webContents: sender } as unknown as BrowserWindow
   const list = () => listDetectedWorktreesForCapturedRepo(store, repo, () => true)
   const stopInvalidation = registerWorktreeChangeInvalidator(invalidateDetectedWorktreeScanCache)
@@ -141,12 +146,16 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     await mkdir(linkedPath)
     invalidateDetectedWorktreeScanCache(repo.id)
     expect(await list()).toMatchObject({ authoritative: false, source: 'metadata-fallback' })
+    setWorktreeBaseDirectoryWatcherSyncContext(store, mainWindow, (paths) => {
+      void Promise.all([...paths].map(rewatchLocalRootAfterRemount))
+    })
     await syncWorktreeBaseDirectoryWatchers(store, mainWindow)
     registerFilesystemWatcherHandlers()
     const filesWatch = vi
       .mocked(ipcMain.handle)
       .mock.calls.find(([name]) => name === 'fs:watchWorktree')?.[1]
-    const request = { sender: sender as unknown as WebContents } as Electron.IpcMainInvokeEvent
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The captured watch handler only reads sender from the IPC event.
+    const request = { sender } as unknown as IpcMainInvokeEvent
     expect(await filesWatch?.(request, { worktreePath: repoPath })).toBe('watching')
     expect(await filesWatch?.(request, { worktreePath: linkedPath })).toBe('watching')
     expect(await filesWatch?.(request, { worktreePath: folderPath })).toBe('deferred')
@@ -184,4 +193,4 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     stopInvalidation()
     await removeTree(scratch)
   }
-}, 20_000)
+})

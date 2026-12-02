@@ -8,7 +8,7 @@ import {
 } from '../lib/worktree-background-fs-semaphore'
 
 export function isUnavailablePathError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
   return isDefinitiveAbsence(error) || code === 'ENODEV' || code === 'ENXIO' || code === 'ESTALE'
 }
 

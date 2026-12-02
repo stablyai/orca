@@ -44,7 +44,11 @@ import {
 const activeWatches = new Map<string, ActiveWatch>()
 let syncGeneration = 0
 let scheduledSync: ReturnType<typeof setTimeout> | null = null
-let latestSyncContext: { mainWindow: BrowserWindow; store: Store } | null = null
+let latestSyncContext: {
+  mainWindow: BrowserWindow
+  store: Store
+  rewatchMountedPaths?: (paths: ReadonlySet<string>) => void
+} | null = null
 export function setWorktreeGitStatusRefWatch(
   args: GitStatusRefBindingRequest,
   resolveUpstreamRef: (signal: AbortSignal) => Promise<string | undefined>
@@ -160,10 +164,7 @@ async function replaceWatch(
           notifyWatchedWorktreeCatalogChanged(watch.mainWindow, repoId)
           notifyGitStatusChangedForRemoteClients(repoId, null)
         }
-        void import('../../filesystem/watchers/filesystem-watcher-local-subscription').then(
-          ({ rewatchLocalRootAfterRemount }) =>
-            Promise.all([...paths].map(rewatchLocalRootAfterRemount))
-        )
+        latestSyncContext?.rewatchMountedPaths?.(paths)
         if (!watch.mainWindow.isDestroyed()) {
           scheduleWorktreeBaseDirectoryWatcherSync(store, watch.mainWindow)
         }
@@ -246,9 +247,10 @@ export async function syncWorktreeBaseDirectoryWatchers(
 
 export function setWorktreeBaseDirectoryWatcherSyncContext(
   store: Store,
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  rewatchMountedPaths?: (paths: ReadonlySet<string>) => void
 ): void {
-  latestSyncContext = { store, mainWindow }
+  latestSyncContext = { store, mainWindow, rewatchMountedPaths }
   // Real windows release retained sync context on close; lean test windows may lack event methods.
   if (typeof mainWindow.once === 'function') {
     mainWindow.once('closed', () => {
