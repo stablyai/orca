@@ -324,9 +324,10 @@ export function removeManagedHooks(
       continue
     }
     const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (JSON.stringify(cleaned) !== JSON.stringify(definitions)) {
-      changed = true
+    if (JSON.stringify(cleaned) === JSON.stringify(definitions)) {
+      continue
     }
+    changed = true
     if (cleaned.length === 0) {
       delete nextHooks[eventName]
     } else {

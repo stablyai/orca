@@ -38,8 +38,18 @@ export type RemoteManagedHookInstallOptions = {
   signal?: AbortSignal
   /** Live per-agent check before each installer, so a decline mid-batch skips the rest. */
   shouldContinue?: (agent: AgentHookTarget) => boolean
+  onClaudeCompatibleInstallAttempt?: (agent: AgentHookTarget) => void
   /** Only positively detected, enabled agents may mutate configs; omitted/empty installs nothing. */
   agents?: readonly AgentHookTarget[]
+}
+
+export const REMOTE_CLAUDE_COMPATIBLE_HOOK_SERVICES = {
+  claude: claudeHookService,
+  openclaude: openClaudeHookService,
+  qoder: qoderHookService,
+  'qoder-cn': qoderCnHookService,
+  'qwen-code': qwenCodeHookService,
+  codebuddy: codebuddyHookService
 }
 
 type RemoteManagedHookInstaller = readonly [
@@ -118,6 +128,9 @@ export async function installRemoteManagedAgentHooks(
     // Stop further config mutations when the owning relay request disappears.
     options?.signal?.throwIfAborted()
     try {
+      if (Object.hasOwn(REMOTE_CLAUDE_COMPATIBLE_HOOK_SERVICES, agent)) {
+        options?.onClaudeCompatibleInstallAttempt?.(agent)
+      }
       const result = await install(sftp, remoteHome, options)
       results.push(result)
       if (result.state === 'error') {

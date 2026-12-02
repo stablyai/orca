@@ -25,6 +25,8 @@ import { adoptPresentAgentHooks } from './agent-hook-consent-adoption'
 import { readManagedAgentHookStatusesOffMain } from './managed-agent-hook-status-reads'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
+import { getLoadedWslHookRelayManager } from '../wsl-relay/lazy-wsl-hook-relay'
+import { withWslHookStatuses } from '../wsl-relay/wsl-claude-hook-targets'
 
 export type ConsentServiceStore = {
   getSettings: () => Partial<
@@ -58,6 +60,8 @@ export function createAgentHookConsentService(
   const writeConsent = (agentHookConsent: AgentHookConsent): void => {
     store.updateSettings({ agentHookConsent }, { notifyListeners: true })
   }
+  const isDeclined = (agent: AgentHookTarget): boolean =>
+    readAgentHookConsent(store.getSettings(), agent) === 'declined'
 
   /** Whether to ask about `agent`, plus the other undecided agents; the renderer keeps those it detected. */
   async function resolveOffer(agent: string): Promise<AgentHookConsentOffer> {
@@ -92,7 +96,11 @@ export function createAgentHookConsentService(
     writeConsent(withAgentHookConsent(store.getSettings().agentHookConsent, agents, decision))
     if (decision === 'declined') {
       // Always attempt removal so a retry after a failed removal still cleans up.
-      return await removeManagedAgentHooks({ agents: [...agents] })
+      const [local, guest] = await Promise.all([
+        removeManagedAgentHooks({ agents: [...agents] }),
+        getLoadedWslHookRelayManager()?.accessClaudeHooks(agents, true)
+      ])
+      return withWslHookStatuses(local, guest ?? [], isDeclined)
     }
     const statuses = await installManagedAgentHooks(store.getSettings(), {
       agents,
@@ -141,7 +149,15 @@ export function createAgentHookConsentService(
   }
 
   // Only the agents asked about.
-  const statuses = (agents: readonly AgentHookTarget[]): Promise<AgentHookInstallStatus[]> =>
-    agents.length === 0 ? Promise.resolve([]) : readManagedAgentHookStatusesOffMain(agents)
+  async function statuses(agents: readonly AgentHookTarget[]): Promise<AgentHookInstallStatus[]> {
+    if (agents.length === 0) {
+      return []
+    }
+    const [local, guest] = await Promise.all([
+      readManagedAgentHookStatusesOffMain(agents),
+      getLoadedWslHookRelayManager()?.accessClaudeHooks(agents)
+    ])
+    return withWslHookStatuses(local, guest ?? [], isDeclined)
+  }
   return { resolveOffer, decide, statuses }
 }

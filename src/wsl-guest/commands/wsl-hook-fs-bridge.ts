@@ -44,6 +44,13 @@ export function registerWslHookFsHandlers(
     }
     return scoped(rawPath)
   }
+  const resolveScoped = async (rawPath: unknown): Promise<string> => {
+    const [realHome, realFile] = await Promise.all([
+      fs.realpath(homeRoot),
+      fs.realpath(scoped(rawPath))
+    ])
+    return scoped(posix.join(homeRoot, posix.relative(realHome, realFile)))
+  }
 
   dispatcher.onRequest(
     WSL_HOOK_FS_METHODS.home,
@@ -58,6 +65,17 @@ export function registerWslHookFsHandlers(
       try {
         const content = await fs.readFile(scoped(params.path), 'utf8')
         return { ok: true, content }
+      } catch (err) {
+        return failure(err)
+      }
+    }
+  )
+
+  dispatcher.onRequest(
+    WSL_HOOK_FS_METHODS.resolve,
+    async (params): Promise<WslFsResult<{ path: string }>> => {
+      try {
+        return { ok: true, path: await resolveScoped(params.path) }
       } catch (err) {
         return failure(err)
       }
@@ -91,9 +109,26 @@ export function registerWslHookFsHandlers(
 
   dispatcher.onRequest(WSL_HOOK_FS_METHODS.rename, async (params): Promise<WslFsResult> => {
     try {
+      const target = scoped(params.dst)
+      const expected = params.expected
+      if (expected !== undefined) {
+        if (
+          typeof expected !== 'object' ||
+          expected === null ||
+          !('path' in expected) ||
+          !('target' in expected) ||
+          !('contents' in expected) ||
+          expected.target !== target ||
+          (await resolveScoped(expected.path)) !== target ||
+          (await fs.readFile(target, 'utf8')) !== expected.contents ||
+          (await resolveScoped(expected.path)) !== target
+        ) {
+          return { ok: false, errno: 'EAGAIN', message: 'Hook settings changed. Retry removal.' }
+        }
+      }
       // Why: POSIX rename overwrites atomically — exactly the OpenSSH
       // overwrite-rename semantics the installers prefer.
-      await fs.rename(scoped(params.src), scoped(params.dst))
+      await fs.rename(scoped(params.src), target)
       return { ok: true }
     } catch (err) {
       return failure(err)

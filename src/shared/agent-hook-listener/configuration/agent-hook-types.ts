@@ -47,6 +47,8 @@ export type AgentHookInstallStatus = {
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
   failureKind?: AgentHookInstallFailureKind
+  /** A declined WSL hook still needs an explicit removal retry. */
+  wslRemovalPending?: true
 }
 
 export function getAgentHookConfigPaths(status: AgentHookInstallStatus): string[] {

@@ -38,6 +38,7 @@ type GuestInstallState = {
   lastInstallMux?: SshChannelMultiplexer
   launchKinds?: Set<'pi' | 'omp'>
   installation?: Promise<void>
+  noteClaudeHookInstall?: WslRelayDistroState['noteClaudeHookInstall']
 }
 
 function* requestedKinds(state: GuestInstallState): Generator<'pi' | 'omp' | undefined> {
@@ -94,6 +95,7 @@ async function installGuestHooksAndPlugins(
     distro: state.distro,
     installHooks: deps.installHooks,
     installCodex: deps.installCodex,
+    onClaudeCompatibleInstallAttempt: (agent) => state.noteClaudeHookInstall?.(guestHome, agent),
     settings: deps.managedHookSettings,
     warn: deps.warn
   })

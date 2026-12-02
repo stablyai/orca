@@ -24,6 +24,7 @@ export async function installWslGuestHooks(options: {
   /** Read live: a decline can land while guest detection runs. */
   settings: () => ManagedHookDetectionSettings
   warn: (message: string) => void
+  onClaudeCompatibleInstallAttempt?: (agent: AgentHookInstallStatus['agent']) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
 }): Promise<void> {
@@ -74,6 +75,7 @@ export async function installWslGuestHooks(options: {
   )
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
+    onClaudeCompatibleInstallAttempt: options.onClaudeCompatibleInstallAttempt,
     shouldContinue: (agent) => isAgentHookConsentGranted(settings(), agent),
     ...(claudeVersion ? { claudeVersion } : {})
   })
@@ -83,6 +85,28 @@ export async function installWslGuestHooks(options: {
       `[agent-hooks] WSL hook install for '${distro}': ${failed}/${results.length} agents failed`
     )
   }
+}
+
+/** Resolve the active file inside the guest's home so an atomic edit preserves dotfile symlinks. */
+export async function resolveWslHookConfigPath(
+  mux: SshChannelMultiplexer,
+  path: string
+): Promise<string | null> {
+  const result = await mux.request(WSL_HOOK_FS_METHODS.resolve, { path })
+  if (typeof result !== 'object' || !result) {
+    throw new Error('Invalid WSL hook path response')
+  }
+  if ('ok' in result && result.ok === true && 'path' in result && typeof result.path === 'string') {
+    return result.path
+  }
+  const errno = 'errno' in result && typeof result.errno === 'string' ? result.errno : undefined
+  if (errno === 'ENOENT' || errno === 'ENOTDIR') {
+    return null
+  }
+  throw toSftpError({
+    errno,
+    message: 'message' in result && typeof result.message === 'string' ? result.message : undefined
+  })
 }
 
 type SftpCallback<T = void> = (err: Error | null, value?: T) => void
@@ -101,7 +125,10 @@ function toSftpError(failure: { errno?: string; message?: string }): Error {
   return err
 }
 
-export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrapper {
+export function createWslHookSftpAdapter(
+  mux: SshChannelMultiplexer,
+  expectedRename?: { path: string; target: string; contents: string }
+): SFTPWrapper {
   const call = <Wire extends object, Value>(
     method: string,
     params: Record<string, unknown>,
@@ -157,10 +184,10 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
     },
     // Guest POSIX rename supplies OpenSSH atomic overwrite semantics.
     ext_openssh_rename(src: string, dst: string, callback: SftpCallback): void {
-      callVoid(WSL_HOOK_FS_METHODS.rename, { src, dst }, callback)
+      callVoid(WSL_HOOK_FS_METHODS.rename, { src, dst, expected: expectedRename }, callback)
     },
     rename(src: string, dst: string, callback: SftpCallback): void {
-      callVoid(WSL_HOOK_FS_METHODS.rename, { src, dst }, callback)
+      callVoid(WSL_HOOK_FS_METHODS.rename, { src, dst, expected: expectedRename }, callback)
     },
     unlink(path: string, callback: SftpCallback): void {
       callVoid(WSL_HOOK_FS_METHODS.unlink, { path }, callback)
