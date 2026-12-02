@@ -25,7 +25,7 @@ import {
   type InactiveCodexAccountInfo,
   type InternalRateLimitState
 } from './service-types'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { providerDisabledUsageSnapshot, antigravityStopReading } from './disabled-usage-snapshot'
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
@@ -196,10 +196,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.antigravityFetchGeneration += 1
     this.activeFailureStreakByProvider.antigravity = 0
     this.providerUsageGate.clearSuspendedReading('antigravity')
-    const next =
-      discard || this.isProviderUsageEnabled('antigravity')
-        ? null
-        : providerDisabledUsageSnapshot('antigravity')
+    const next = antigravityStopReading(discard, this.isProviderUsageEnabled('antigravity'))
     if (this.state.antigravity !== next) {
       this.updateState({ ...this.state, antigravity: next })
     }
