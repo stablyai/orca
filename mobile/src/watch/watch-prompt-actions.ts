@@ -113,6 +113,29 @@ export function readWatchPromptAction(input: WatchPromptResponseInput): WatchPro
   return null
 }
 
+export function watchPromptNotificationCommand(
+  input: WatchPromptResponseInput
+):
+  | { v: 1; id: string; type: 'respond'; hostId: string; promptId: string; optionId: string }
+  | { v: 1; id: string; type: 'send'; sessionKey: string; text: string }
+  | null {
+  const action = readWatchPromptAction(input)
+  if (!action) {
+    return null
+  }
+  const id = `notification:${input.notification.request.identifier}:${input.actionIdentifier}`
+  return action.type === 'respond'
+    ? {
+        v: 1,
+        id,
+        type: 'respond',
+        hostId: action.hostId,
+        promptId: action.promptId,
+        optionId: action.optionId
+      }
+    : { v: 1, id, type: 'send', sessionKey: action.sessionKey, text: action.text }
+}
+
 let handler: ((response: WatchPromptResponseInput) => void) | null = null
 let queued: WatchPromptResponseInput | null = null
 
