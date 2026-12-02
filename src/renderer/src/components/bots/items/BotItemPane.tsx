@@ -4,6 +4,7 @@
 // comment box. A step keeps focus on the arrow or the comment box it came from; offline only the item is off.
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { useAltWheelNavigation } from '@/lib/list-interaction/use-alt-wheel-navigation'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,7 +19,7 @@ import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotAvatar } from '../BotAvatar'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
-import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
+import { botItemStepOrigin, useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
 
 const PENDING_NOTICE_DELAY_MS = 400
 
@@ -143,6 +144,18 @@ export function BotItemPaneFrame({
   })
   const loading = useSlowPending(walk.pending)
   useBotItemChords(root, { back: onBack, step })
+  useAltWheelNavigation(
+    root,
+    (direction) => {
+      if (walk.canStep(direction)) {
+        const active = document.activeElement
+        const from = active && root.current?.contains(active) ? botItemStepOrigin(active) : null
+        step(direction, from)
+      }
+    },
+    { enabled: !offline && walk.place !== null }
+  )
+
   // Open: focus here, so Esc works while the item reads; the item takes it once it shows.
   useEffect(() => {
     root.current?.focus({ preventScroll: true })

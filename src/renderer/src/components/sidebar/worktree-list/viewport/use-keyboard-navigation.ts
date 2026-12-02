@@ -1,5 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import type React from 'react'
+import { listHiddenByRailPage } from '@/components/app-rail/app-rail-navigation'
+import { useAltWheelNavigation } from '@/lib/list-interaction/use-alt-wheel-navigation'
 import { useWorktreeListKeyboardNavigation } from '../navigation/use-keyboard'
 import { resolveSidebarWorkspaceDeleteIntent } from '../navigation/sidebar-workspace-delete'
 import {
@@ -33,6 +35,19 @@ export function useWorktreeViewportKeyboardNavigation(args: {
         repoMap: props.repoMap
       })
   })
+  useAltWheelNavigation(
+    scrollRef,
+    (step) => {
+      if (listHiddenByRailPage()) {
+        return
+      }
+      scrollRef.current?.removeAttribute('data-keyboard-navigation')
+      markDirectScrollInput()
+      navigation.navigateWorktree(step < 0 ? 'up' : 'down', false)
+    },
+    { ancestor: '[data-sidebar-content-shell]', enabled: props.activeModal === 'none' }
+  )
+
   const {
     handleContainerKeyDown,
     handleContainerKeyUp,

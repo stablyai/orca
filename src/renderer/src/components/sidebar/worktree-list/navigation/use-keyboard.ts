@@ -314,6 +314,7 @@ export function useWorktreeListKeyboardNavigation(args: {
   )
 
   return {
+    navigateWorktree,
     handleContainerKeyDown,
     handleContainerKeyUp,
     handleContainerBlur: resetDeleteGesture,

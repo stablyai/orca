@@ -62,7 +62,7 @@ export function useBotItemChords(
       event.preventDefault()
       event.stopPropagation()
       if (!event.repeat) {
-        step(direction, stepOrigin(target))
+        step(direction, botItemStepOrigin(target))
       }
     }
     addAppKeyListener('keydown', onKeyDown)
@@ -70,7 +70,7 @@ export function useBotItemChords(
   }, [back, root, step])
 }
 
-function stepOrigin(target: EventTarget): BotItemStepOrigin {
+export function botItemStepOrigin(target: EventTarget | null): BotItemStepOrigin {
   if (!(target instanceof Element)) {
     return null
   }
