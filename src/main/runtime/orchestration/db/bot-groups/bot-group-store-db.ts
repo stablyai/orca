@@ -114,6 +114,18 @@ function readRecords(conn: OrchestrationDbConnection): unknown[] {
     .map((row) => JSON.parse(String(row.record)))
 }
 
+function isBotGroupSidebarRow(
+  row: unknown
+): row is { group_id: unknown; sidebar_order: unknown; latest: unknown } {
+  return (
+    typeof row === 'object' &&
+    row !== null &&
+    'group_id' in row &&
+    'sidebar_order' in row &&
+    'latest' in row
+  )
+}
+
 export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
   return readRecords(this).flatMap((record) => {
     const group = BotGroupSchema.safeParse(record).data
@@ -125,9 +137,10 @@ export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[]
   const rows = new Map<string, { sidebar_order: unknown; latest: unknown }>()
   for (const row of this.db
     .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this statement projects these three columns without conversion.
-    .all() as { group_id: unknown; sidebar_order: unknown; latest: unknown }[]) {
-    rows.set(String(row.group_id), row)
+    .all()) {
+    if (isBotGroupSidebarRow(row)) {
+      rows.set(String(row.group_id), row)
+    }
   }
   return listBotGroups.call(this).map((group) => {
     const row = rows.get(group.id)
