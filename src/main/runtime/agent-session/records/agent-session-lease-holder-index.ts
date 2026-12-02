@@ -15,6 +15,10 @@ export class AgentSessionLeaseHolderIndex {
     }
   }
 
+  get size(): number {
+    return this.sessionIds.size
+  }
+
   applyCommitted(
     state: AgentSessionStoreState,
     records: { upsert: readonly (readonly [string, string])[]; remove: readonly string[] }
