@@ -186,6 +186,7 @@ export async function refreshWorktreeHeadIdentities(
     changed: readonly WorktreeHeadIdentity[]
     identities: readonly WorktreeHeadIdentity[]
   } | null = null
+  let evictedNow = false
   // Promote before skipping empty scope so structural-only churn cannot starve full rereads.
   const effectiveScope = resolveScope(state, requestedScope)
   // Empty scopes prove no head moved; promoted structural passes stay silent because catalog notification covers every repo.
@@ -196,6 +197,7 @@ export async function refreshWorktreeHeadIdentities(
   try {
     const { identities, complete, headlessEntryKeys, evictedEntryKeys } =
       await readGitCommonHeadIdentities(host.path, state.cache, effectiveScope)
+    evictedNow = evictedEntryKeys.size > 0
     if (host.disposed || host.mainWindow.isDestroyed()) {
       return
     }
@@ -246,11 +248,11 @@ export async function refreshWorktreeHeadIdentities(
     // Failed reads invalidate partial memo state; force a full refresh next time.
     state.cache = createWorktreeHeadIdentityCache()
     state.lastFullReadAtMs = 0
+    evictedNow = true
   } finally {
     state.inFlight = false
-    // Silent passes accompany a structural re-list, which corrects any evicted row.
-    state.evictedSinceRelist =
-      requestedEmit && (state.evictedSinceRelist || (read?.evictedEntryKeys.size ?? 0) > 0)
+    // A silent pass's structural re-list settles earlier debt, but may predate what this pass itself dropped.
+    state.evictedSinceRelist = (requestedEmit && state.evictedSinceRelist) || evictedNow
     if (!host.disposed && !host.mainWindow.isDestroyed()) {
       let relisted = false
       for (const fallback of unverifiedCallbacks) {
