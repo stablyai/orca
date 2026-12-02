@@ -181,7 +181,7 @@ export const BotSchema = lazyZodSchema(() =>
     linearWorkspaces: z.array(BotLinearLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
     github: BotGitHubSchema.extend(createBotLinkOwner()).nullable().default(null),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
-     *  Teammates' DMs start off whatever this says. */
+     *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
     /** The bot may use the Google accounts signed in on its host, for its owner's own requests. Absent is off. */
     google: z.boolean().optional(),

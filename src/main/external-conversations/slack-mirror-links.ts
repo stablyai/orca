@@ -67,16 +67,6 @@ export class SlackMirrorLinks {
     this.release({ ...linked, link: recorded }, itemId)
   }
 
-  /** A post the thread was never sent (Slack Connect found before it went): its line goes, and a
-   *  reply that waited only on it stays in Orca, since the thread never heard the turn. */
-  protected withheld(linked: LinkedConversation, itemId: string): void {
-    const { link } = releaseHeldTurnEnds(linked.link, itemId)
-    this.write(linked, {
-      ...link,
-      mirrorPosts: withSlackMirrorPost(link.mirrorPosts, itemId, null)
-    })
-  }
-
   private release(linked: LinkedConversation, itemId: string | null): void {
     const { link, ready } = releaseHeldTurnEnds(linked.link, itemId)
     const unsent = ready.filter((event) => !this.deps.emitTurnEnd(event))

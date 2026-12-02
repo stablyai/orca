@@ -9,11 +9,9 @@ import type {
   SlackMirrorDeleteBody,
   SlackMirrorStatus
 } from '../../shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default'
 import {
   conversationOpener,
-  slackMirrorDefault
-} from '../../shared/connectors/slack-mirror-default'
-import {
   slackMirrorAvailable,
   slackMirrorMayPost,
   slackMirrorPosts
@@ -47,7 +45,7 @@ export type SlackMirrorDeps = SlackMirrorLinkDeps & {
   cloud: () => SlackMirrorCloud | null
   /** The Orca account's name, posted beside the words. */
   orcaName: () => string
-  /** A bot's setting for posting Orca messages to its Slack threads; undefined reads as on. */
+  /** A bot's "Post my Orca messages to Slack threads I start"; undefined reads as on. */
   botSetting: (botId: string) => boolean | undefined
   /** A message of the chat, read back for Retry. */
   readMessage: (sessionId: string, itemId: string) => Promise<AgentJournalMessageItem | null>
@@ -91,19 +89,13 @@ export class SlackMirror extends SlackMirrorLinks {
       return linked
     }
     const { link, workspace } = linked
-    if (
-      link.opener ||
-      link.mirror !== undefined ||
-      link.mirrorChosen ||
-      !link.bot ||
-      !slackMirrorAvailable(link)
-    ) {
+    if (link.opener || !link.bot || !slackMirrorAvailable(link)) {
       return linked
     }
-    const opener = conversationOpener(asker, link.externalId)
+    const opener = conversationOpener(asker)
     const mirror = slackMirrorDefault(
       opener,
-      asker,
+      asker.place.kind,
       link.externalId,
       this.deps.botSetting(link.bot.botId)
     )
@@ -161,15 +153,6 @@ export class SlackMirror extends SlackMirrorLinks {
       release: (event) => {
         const linked = this.linkOfSession(sessionId)
         const waiting = linked ? postsWaiting(linked.link, posts) : []
-        // Every post was withheld (Slack Connect): the thread never heard the turn, nor its reply.
-        if (
-          linked &&
-          waiting.length === 0 &&
-          !slackMirrorMayPost(linked.link) &&
-          !posts.some((itemId) => linked.link.mirrorPosts?.[itemId]?.state === 'posted')
-        ) {
-          return
-        }
         if (waiting.length === 0 && this.deps.emitTurnEnd(event)) {
           return
         }
@@ -294,12 +277,7 @@ export class SlackMirror extends SlackMirrorLinks {
     } else if (current && slackMirrorMayPost(current.link)) {
       this.failed(current, itemId, 'status_unknown')
     } else if (current) {
-      const posts = this.turnPosts.get(sessionId)
-      posts?.delete(itemId)
-      if (posts?.size === 0) {
-        this.turnPosts.delete(sessionId)
-      }
-      this.withheld(current, itemId)
+      this.settled(current, itemId, null)
     }
   }
 

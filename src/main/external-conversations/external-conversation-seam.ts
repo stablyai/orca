@@ -273,9 +273,7 @@ export class ExternalConversationSeam {
 
   /** Links a conversation to an existing native chat, which runs only on this host. */
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
-    // A DM leaving the bot's Chat for its own chat is new to the mirror: the Chat never posts back.
-    const prior = findLink(this.deps.store, key)
-    const fresh = prior === null || prior.link.bot?.kind === 'bot-chat'
+    const fresh = findLink(this.deps.store, key) === null
     const written = writeChatLink(this.deps.store, key, chat, text)
     const linked = (asker && this.deps.slackMirror?.()?.opened(written, asker, fresh)) || written
     if (linked) {
