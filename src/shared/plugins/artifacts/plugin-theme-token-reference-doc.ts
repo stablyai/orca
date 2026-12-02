@@ -58,6 +58,8 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
   '--worktree-sidebar-active-border': 'Border of the current workspace row',
   '--host-badge': 'Execution-host badge on workspaces (for example `Local`, an SSH host)',
   '--host-badge-foreground': 'Text on `--host-badge`',
+  '--host-badge-border':
+    'Outline of the host badge on the selected workspace card (minimum contrast 2:1)',
   '--tab-bar': 'Strip behind tabs, including the title bar when tabs sit in it',
   '--tab-active': 'Active tab',
   '--tab-active-foreground': 'Active tab text, and inactive tab text on hover',
@@ -109,6 +111,8 @@ const OMITTED_DESCRIPTIONS: Partial<Record<PluginAppThemeToken, string>> = {
   '--tab-active-indicator':
     'tab line: same as `--tab-active-foreground`; right sidebar tool line: same as `--foreground`',
   '--worktree-sidebar-active-border': 'a mix of `--worktree-sidebar-border`',
+  '--host-badge-border':
+    'sidebar text mixed 40% into the sidebar, raised as needed for 2:1 against the selected card',
   '--chat-user-message': '`--foreground` mixed lightly into the chat background',
   '--chat-bold-foreground': 'the chat text color around it',
   '--chat-muted-foreground': '`--muted-foreground` as chat paints it',

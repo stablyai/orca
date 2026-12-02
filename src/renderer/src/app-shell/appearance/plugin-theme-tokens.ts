@@ -152,7 +152,35 @@ export function safePluginThemeTokens(
       }
     }
   }
+  const border = accepted.get('--host-badge-border')
+  if (
+    border &&
+    !isHostPillBorderVisible(
+      border,
+      effective('--worktree-sidebar'),
+      effective('--worktree-sidebar-active'),
+      effective('--host-badge')
+    )
+  ) {
+    accepted.delete('--host-badge-border')
+  }
   return Object.fromEntries(Object.entries(tokens).filter(([token]) => accepted.has(token)))
+}
+
+/** Check the painted border against the selected wash over this sidebar. */
+export function isHostPillBorderVisible(
+  border: Rgba,
+  sidebar: Rgba | null,
+  wash: Rgba | null,
+  fill: Rgba | null
+): boolean {
+  if (!sidebar || sidebar[3] !== 1 || !wash) {
+    return false
+  }
+  const card = over(wash, sidebar)
+  // A translucent border also shows the badge background painted beneath it.
+  const outline = border[3] === 1 ? border : fill && over(border, over(fill, card))
+  return !!outline && contrastRatio(outline, card) >= MIN_RING_CONTRAST
 }
 
 export const HOST_PILL_OUTLINE_MIX_TOKEN = '--worktree-host-pill-outline-mix'
