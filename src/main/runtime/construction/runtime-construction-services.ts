@@ -100,9 +100,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
   abstract touchMobileSessionTabsForWorktree(
     worktreeId: string,
-    options?: {
-      immediate?: boolean
-    }
+    options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
   ): void
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   protected abstract repointPendingMessagesForHandle(handle: string): void
@@ -116,6 +114,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     agent: TuiAgent
   ): TuiIdleHookTurn | null
   protected abstract readLiveTerminalScreenLines(ptyId: string | null | undefined): string[] | null
+  protected abstract readLiveTerminalLogicalScreenLines(ptyId?: string | null): string[] | null
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
   protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
@@ -286,7 +285,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   ): WorkspaceSessionState | null
   protected abstract getTrackedDisplayTitleForPty(ptyId: string): string | null
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
-  abstract notifyMessageArrived(handle: string, messageType?: string): void
+  abstract notifyMessageArrived(handle: string, type?: string, escalationId?: string): void
   protected abstract resolveGitWorktreeSelector(
     selector: string,
     requiredHostId?: ExecutionHostId,

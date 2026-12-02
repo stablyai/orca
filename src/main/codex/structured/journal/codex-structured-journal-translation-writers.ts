@@ -1,5 +1,12 @@
 import { CodexJournalCompactions } from './codex-structured-journal-compactions'
-import type { CodexJournalTranslatorDeps } from './codex-structured-journal-contracts'
+import { CodexContextUsageTracker } from './codex-context-usage'
+import { createCodexProviderActivityReader } from '../../../native-chat/agent-session-wire/providers/provider-frame-activity'
+import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
+import type {
+  CodexJournalTranslationAdmission,
+  CodexJournalTranslatorDeps
+} from './codex-structured-journal-contracts'
 import { CodexJournalGenericFrames } from './codex-structured-journal-generic-frames'
 import { CodexJournalGoals } from './codex-structured-journal-goals'
 import { CodexJournalItems } from './codex-structured-journal-items'
@@ -32,13 +39,44 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     turnScope: turnScopes.scopeFor(threadId, turnId)
   })
   const producerDeps = { ...deps, attributionFor }
-  const genericFrames = new CodexJournalGenericFrames(producerDeps, activeTurn)
+  const genericFrames = new CodexJournalGenericFrames(
+    {
+      ...producerDeps,
+      stopTurnId: (threadId, providerTurnId) => commands.journalTurnId(threadId, providerTurnId)
+    },
+    activeTurn
+  )
   const items = new CodexJournalItems(
     producerDeps,
     activeTurn,
     (threadId, turnId) => genericFrames.suppress(threadId, turnId),
     (threadId) => executions.label(threadId)
   )
+  const contextUsage = new CodexContextUsageTracker(deps.sink)
+  let readActivity = createCodexProviderActivityReader()
+  const resetActivity = (threadId: string): void => {
+    if (threadId === primaryThreadId()) {
+      readActivity = createCodexProviderActivityReader()
+      deps.sink.setActivity?.(null)
+    }
+  }
+  const publishActivity = (
+    event: Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
+    admission: CodexJournalTranslationAdmission
+  ): CodexJournalTranslationAdmission => {
+    if (!admission.accepted || event.threadId !== primaryThreadId()) {
+      return admission
+    }
+    const turnId = readCodexTurnId(event.params) ?? activeTurns.current(event.threadId)
+    if (!turnId) {
+      return admission
+    }
+    const text = readActivity(event.method, event.params)
+    if (text !== undefined) {
+      deps.sink.setActivity?.(text ? { turnId, text } : null)
+    }
+    return admission
+  }
   return {
     activeTurns,
     commands,
@@ -46,8 +84,28 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     attributionFor,
     genericFrames,
     items,
-    compactions: new CodexJournalCompactions(deps.sink, activeTurn, attributionFor, (turnId) =>
-      commands.compacted(turnId)
+    contextUsage,
+    resetActivity,
+    publishActivity,
+    resetActivityReader: (threadId: string) => {
+      if (threadId === primaryThreadId()) {
+        readActivity = createCodexProviderActivityReader()
+      }
+    },
+    clearActivity: () => {
+      readActivity = createCodexProviderActivityReader()
+      deps.sink.setActivity?.(null)
+    },
+    compactions: new CodexJournalCompactions(
+      deps.sink,
+      activeTurn,
+      attributionFor,
+      (threadId, turnId) => {
+        commands.compacted(threadId, turnId)
+        if (threadId === primaryThreadId()) {
+          contextUsage.compacted()
+        }
+      }
     ),
     goals: new CodexJournalGoals(deps.sink, attributionFor),
     prompts: new CodexJournalPrompts(

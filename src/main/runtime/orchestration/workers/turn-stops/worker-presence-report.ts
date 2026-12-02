@@ -25,6 +25,7 @@ import {
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
+import { startOutcomeReportIdFor } from './start-outcome-report'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
@@ -56,6 +57,8 @@ export type WorkerObservation =
       legacyStopKey: string
       /** The whole id, for a report those builds did not key by a stop. */
       legacyReportId?: string
+      /** A rest the coordinator already knows of: recorded with nothing to report. */
+      unreported?: true
     }
   | {
       presence: 'gone'
@@ -63,6 +66,7 @@ export type WorkerObservation =
       fence: string
       gone: WorkerGone
       legacyStopKey: string
+      keepUsageLimitDeadline?: boolean
       /** Settles the Dispatch in the same transaction as the report, which then names the outcome. */
       settle?: () => WorkerTurnStop['settled']
     }
@@ -89,15 +93,13 @@ export function observeWorker(
   if (observation.presence === 'gone') {
     // A worker whose Dispatch settled is gone for good, whichever edge sees it go next; one left open
     // (a chat that mail restarts) ends only the provider its fence names.
-    const fence =
-      current?.presence === 'gone' && !isDispatchOpen(db, target)
-        ? current.fence
-        : observation.fence
+    const alreadyGone = current?.presence === 'gone' && !isDispatchOpen(db, target)
+    const fence = alreadyGone ? current.fence : observation.fence
     // The coordinator is woken once the settlement and its report have committed.
-    const woken: [string, string][] = []
+    const woken: Parameters<WorkerTurnStopReportDeps['notify']>[] = []
     const sent = runLifecycleWriteTransaction(db.db, 'observe_worker_gone', () => {
       const settled = observation.settle?.()
-      return reconcileWorkerReport(
+      const stored = reconcileWorkerReport(
         db,
         target,
         nextWorkerPresence(current, {
@@ -108,11 +110,15 @@ export function observeWorker(
             observation
           )
         }),
-        { ...deps, notify: (handle, type) => woken.push([handle, type]) }
+        { ...deps, notify: (...mail) => woken.push(mail) }
       )
+      if (observation.keepUsageLimitDeadline && !stored) {
+        throw new Error('The chat exit report could not replace its usage-limit deadline')
+      }
+      return stored
     })
-    for (const [handle, type] of woken) {
-      deps.notify(handle, type)
+    for (const mail of woken) {
+      deps.notify(...mail)
     }
     return sent
   }
@@ -128,7 +134,7 @@ export function observeWorker(
     nextWorkerPresence(current, {
       presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
       fence: observation.fence,
-      report: storedReport(rest, observation)
+      report: observation.unreported ? null : storedReport(rest, observation)
     }),
     deps
   )
@@ -210,11 +216,8 @@ function currentWorkerTarget(
 
 /** A remote attachment settles at its Run home; this side sees only active ones. */
 function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): boolean {
-  if (target.kind === 'remote') {
-    return true
-  }
-  const status = db.getDispatchContextById(target.dispatch.id)?.status
-  return status === 'pending' || status === 'dispatched'
+  const status = target.kind === 'local' && db.getDispatchContextById(target.dispatch.id)?.status
+  return target.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
 
 function storedReport(
@@ -298,7 +301,8 @@ function reconcileWorkerReport(
         ? stopReportId(dispatchId, `background:${rest.backgroundWait.since}`)
         : isFailedLeadTurnFence(row.fence)
           ? stopReportId(dispatchId, row.fence)
-          : presenceReportId(dispatchId, row.generation)
+          : (startOutcomeReportIdFor(db, target, rest) ??
+            presenceReportId(dispatchId, row.generation))
   const sent = sendWorkerReport(db, target, rest, id, deps, () =>
     writeWorkerPresence(db, dispatchId, decided(finishedMail))
   )

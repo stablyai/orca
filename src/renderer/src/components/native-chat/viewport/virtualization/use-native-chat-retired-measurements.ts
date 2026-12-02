@@ -8,15 +8,24 @@ export const MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS = 512
 export function useNativeChatRetiredMeasurements({
   itemKeys,
   scrollRef,
-  virtualizer
+  virtualizer,
+  transcriptKey
 }: {
   itemKeys: readonly string[]
   scrollRef: React.RefObject<HTMLDivElement | null>
   virtualizer: Virtualizer<HTMLDivElement, Element>
+  transcriptKey?: string
 }): void {
+  const previousTranscriptKeyRef = useRef(transcriptKey)
   const previousMeasurementKeysRef = useRef<ReadonlySet<string> | null>(null)
   const retiredMeasurementCountRef = useRef(0)
   useLayoutEffect(() => {
+    if (previousTranscriptKeyRef.current !== transcriptKey) {
+      previousTranscriptKeyRef.current = transcriptKey
+      previousMeasurementKeysRef.current = new Set(itemKeys)
+      retiredMeasurementCountRef.current = 0
+      return
+    }
     const currentKeys = new Set(itemKeys)
     const previousKeys = previousMeasurementKeysRef.current
     previousMeasurementKeysRef.current = currentKeys
@@ -45,5 +54,5 @@ export function useNativeChatRetiredMeasurements({
       virtualizer.scrollToOffset(scrollTop)
     }
     retiredMeasurementCountRef.current = 0
-  }, [itemKeys, scrollRef, virtualizer])
+  }, [itemKeys, scrollRef, transcriptKey, virtualizer])
 }

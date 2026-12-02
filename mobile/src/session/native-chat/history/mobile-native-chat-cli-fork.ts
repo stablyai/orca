@@ -21,7 +21,6 @@ export function getMobileNativeChatCliForkActions(args: {
   controller: Pick<MobileSessionController, 'client' | 'hostCapabilities' | 'handleCreateTerminal'>
   tab: { sessionId: string; agent: string } | null
   workspaceOnPairedHost: boolean
-  onDismiss: () => void
   t: Translate
 }): ActionSheetAction[] {
   const { client, hostCapabilities, handleCreateTerminal } = args.controller
@@ -39,11 +38,11 @@ export function getMobileNativeChatCliForkActions(args: {
   }
   return [
     {
-      id: 'resumeInNewCli',
-      label: args.t('session.nativeChatCliFork.resumeInNewCli', 'Resume in New CLI'),
+      id: 'continueInTerminal',
+      // The desktop's word for the same move: the conversation goes on in a new terminal tab.
+      label: args.t('session.nativeChatCliFork.continueInTerminal', 'Continue in terminal'),
       icon: SquareTerminal,
       onPress: () => {
-        args.onDismiss()
         void handleCreateTerminal(undefined, {
           sourceChatFork: { sessionId: tab.sessionId, agent: tab.agent }
         })

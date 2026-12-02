@@ -43,6 +43,7 @@ import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
+import { journalClaudeCompaction } from './claude-journal-compactions'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -52,6 +53,8 @@ export type ClaudeMessageJournalContext = {
   streamedThinking: ClaudeStreamedThinking
   subagents: ClaudeSubagentIdentities
   toolOrigins: ClaudeToolOriginRegistry
+  /** True for a forwarded top-level Monitor tool call. */
+  isMonitorCall: (toolUseId: string) => boolean
   backgroundTasks: ClaudeBackgroundTaskRows
   providerFallback: ClaudeProviderFrameFallback
   /** Stamp producer identity and retain rows needing later identity corrections. */
@@ -89,6 +92,9 @@ export function journalClaudeMessage(
   requestedAt?: number,
   clientMessageId?: string
 ): boolean {
+  if (journalClaudeCompaction(ctx, message, observedAt)) {
+    return true
+  }
   const envelope = readClaudeMessageEnvelope(message)
   if (!envelope) {
     return false
@@ -223,8 +229,7 @@ export function journalClaudeMessage(
     if (
       results.length === 1 &&
       envelope.parentToolUseId === null &&
-      tool.name === 'Monitor' &&
-      ctx.toolOrigins.has(result.toolUseId)
+      ctx.isMonitorCall(result.toolUseId)
     ) {
       ctx.backgroundTasks.observeMonitorToolResult(
         claudeRecord(message.tool_use_result)?.taskId,

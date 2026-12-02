@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { readBotToolCredential, useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
+import {
+  botToolCredentialsReader,
+  commitBotToolOAuth,
+  newBotToolCredentialId,
+  readBotToolCredential,
+  useBotToolCredentialsRoot
+} from '../bots/bot-tool-credentials'
 import { botToolsPath, changeBotToolServers } from '../bots/bot-tools-file'
 import {
   listMcpServers,
@@ -157,5 +163,35 @@ describe("a host's MCP server list", () => {
       { base: shown, folder }
     )
     expect(saved.workspaces).toEqual({ later: true, on: [], off: ['repo-x', 'repo-y'] })
+  })
+
+  it('mints a new header credential and drops the old OAuth credential when adding headers to an OAuth server', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const oauthId = newBotToolCredentialId()
+    const url = 'https://mcp.oauth.example/mcp'
+    commitBotToolOAuth(folder, oauthId, () => ({ url, grant: 0, record: { resource: url } }))
+    await changeBotToolServers(folder, () => [{ name: 'oauth-srv', url, credential: oauthId }])
+    const [added] = await listMcpServers(folder)
+    const { version } = await mcpServerDetails(added!.id, folder)
+
+    const updated = await updateMcpServer(
+      added!.id,
+      version,
+      {
+        name: 'oauth-srv',
+        url,
+        transport: 'http',
+        headers: [{ key: 'Authorization', value: 'Bearer manual-token' }]
+      },
+      {},
+      folder
+    )
+    expect(updated.signIn).toBeUndefined()
+    const [entry] = stored(folder).servers
+    expect(entry.credential).not.toBe(oauthId)
+    expect(readBotToolCredential(folder, entry.credential)?.headers).toEqual({
+      Authorization: 'Bearer manual-token'
+    })
+    expect(botToolCredentialsReader(folder).oauth(oauthId)).toBeNull()
   })
 })

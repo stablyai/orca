@@ -9,6 +9,7 @@ import { parseAskFromStatus } from '../../../../src/shared/native-chat/input/nat
 import { parseNativeChatApprovalEnvelope } from '../../../../src/shared/native-chat/input/approvals/native-chat-approval-envelope'
 import { isAskUserQuestionTool } from '../../../../src/shared/agent-status/lifecycle/agent-question-answered-intent'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../src/shared/native-chat/input/questions/codex-async-question-input'
+import { OMP_ASK_TOOL } from '../../../../src/shared/native-chat/input/questions/omp-ask-form-input'
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   getMobileSessionTabTitle,
@@ -109,21 +110,6 @@ function tabContent(
   }
 }
 
-export function mobileSessionTabKindLabel(tab: MobileSessionTab, t: Translate): string {
-  switch (tab.type) {
-    case 'browser':
-      return t('session.tabRows.browser', 'Browser')
-    case 'markdown':
-      return t('session.tabRows.markdown', 'Markdown note')
-    case 'file':
-      return t('session.tabRows.file', 'File')
-    case 'agent-session':
-      return t('session.tabRows.chat', 'Chat')
-    case 'terminal':
-      return t('session.tabRows.terminal', 'Terminal')
-  }
-}
-
 type HostTerminals = readonly { handle: string; agentIdentity?: string }[]
 
 function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined): string | null {
@@ -135,13 +121,6 @@ function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined
 }
 
 /** The agent whose icon marks the tab; null draws the tab kind's icon. */
-export function mobileSessionTabAgentId(
-  tab: MobileSessionTab,
-  terminals: HostTerminals
-): string | null {
-  return tabAgentId(tab, getMobileTerminalTabHostAgentIdentity(tab, terminals))
-}
-
 export function buildMobileSessionTabSummary(
   tab: MobileSessionTab,
   terminals: HostTerminals,
@@ -169,6 +148,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 const isQuestionTool = (toolName: string | undefined) =>
   isAskUserQuestionTool(toolName) ||
   toolName === CODEX_ASYNC_QUESTION_TOOL ||
+  toolName === OMP_ASK_TOOL ||
   toolName?.replaceAll(/[^a-z]/gi, '').toLowerCase() === 'askuser'
 
 /**

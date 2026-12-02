@@ -95,6 +95,8 @@ const PaneEvent = { conversation: ConnectorConversationSchema, paneKey: OpaqueId
 // How an admitted request ended, from the machine that ran it. quiet: the bot chose silence.
 // no_answer: the turn succeeded and wrote nothing. unattributed: answered together with earlier
 // messages. cleared / not_found: the chat was rewound or cleared, or no longer has the request.
+// stop_covered: a person's Stop took it back while it waited behind the turn the Stop stopped, whose
+// own outcome (cancelled) tells the thread Stopped; it posts nothing of its own.
 export const CONNECTOR_REPLY_OUTCOMES = [
   'answered',
   'quiet',
@@ -105,7 +107,8 @@ export const CONNECTOR_REPLY_OUTCOMES = [
   'withdrawn',
   'cleared',
   'not_found',
-  'unattributed'
+  'unattributed',
+  'stop_covered'
 ] as const
 export const ConnectorReplyOutcomeSchema = z.enum(CONNECTOR_REPLY_OUTCOMES)
 

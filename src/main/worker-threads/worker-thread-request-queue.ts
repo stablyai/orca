@@ -35,6 +35,8 @@ type PendingCall<TRequest, TResponse> = {
   timer: NodeJS.Timeout | null
   signal?: AbortSignal
   owner?: WorkerThreadRequestOwner
+  /** An abort only withdraws the call while it waits; a running one finishes, so no thread retires. */
+  abortWhileQueuedOnly?: boolean
   cleanupAbort: () => void
 }
 
@@ -68,7 +70,8 @@ export class WorkerThreadRequestQueue<
     buildRequest: (id: number) => TRequest,
     timeoutMs: number,
     signal?: AbortSignal,
-    owner?: WorkerThreadRequestOwner
+    owner?: WorkerThreadRequestOwner,
+    abortWhileQueuedOnly = false
   ): Promise<TResponse> {
     return new Promise((resolve, reject) => {
       if (this.disposed) {
@@ -103,9 +106,13 @@ export class WorkerThreadRequestQueue<
         timer: null,
         signal,
         owner,
+        abortWhileQueuedOnly,
         cleanupAbort: () => signal?.removeEventListener('abort', abort)
       }
       const abort = (): void => {
+        if (this.active === call && abortWhileQueuedOnly) {
+          return
+        }
         if (this.active === call) {
           this.host.destroy()
         } else {

@@ -71,6 +71,25 @@ describe('terminal path helpers', () => {
       expect(paths).toContain('./src/file.ts')
       expect(paths).not.toContain('file.ts')
     })
+
+    it('links compiler and test-runner locations that end in a colon', () => {
+      const location = (lineText: string) =>
+        extractTerminalFileLinks(lineText).map(({ pathText, line, column, displayText }) => ({
+          pathText,
+          line,
+          column,
+          displayText
+        }))
+      expect(location('    main_test.go:15: expected 1, got 2')).toEqual([
+        { pathText: 'main_test.go', line: 15, column: null, displayText: 'main_test.go:15' }
+      ])
+      expect(location('foo.c:10:5: error: expected ;')).toEqual([
+        { pathText: 'foo.c', line: 10, column: 5, displayText: 'foo.c:10:5' }
+      ])
+      expect(location('Makefile:12: *** missing separator.  Stop.')).toEqual([
+        { pathText: 'Makefile', line: 12, column: null, displayText: 'Makefile:12' }
+      ])
+    })
   })
 
   describe('extractTerminalFileLinks local path tokens', () => {
@@ -196,6 +215,47 @@ describe('terminal path helpers', () => {
       allowUncHost: false
     })
     expect(osc).toBeNull()
+  })
+
+  it.each([
+    ['docs/가이드.md와 docs/설치.md를 고쳤습니다', ['docs/가이드.md', 'docs/설치.md']],
+    ['package.json에 스크립트를 추가했습니다', ['package.json']],
+    ['见src/a.ts文件已改', ['src/a.ts']],
+    ['在src/config.json', ['src/config.json']],
+    ['ファイルはdocs/メモ/a.mdです', ['docs/メモ/a.md']],
+    ['在src/foo/메모', ['src/foo/메모']],
+    ['打开 作业1/main.py文件', ['作业1/main.py']],
+    ['資料2024/report.mdを開いて', ['資料2024/report.md']]
+  ])('offers the paths in %s without the prose glued onto them', (line, paths) => {
+    expect(pathTexts(line)).toEqual(expect.arrayContaining(paths))
+  })
+
+  it.each([
+    ['文档/README.md', '/README.md'],
+    ['文档\\README.md', '\\README.md'],
+    ['见//host/share/a.ts', '//host/share/a.ts']
+  ])('does not cut the folder name off %s into a root or share path', (line, cut) => {
+    expect(pathTexts(line)).not.toContain(cut)
+  })
+
+  it.each([
+    ['旧README.md', 'README.md'],
+    ['仕様書v2.md', 'v2.md'],
+    ['Übungen/blatt1.pdf', 'bungen/blatt1.pdf']
+  ])('does not cut %s into a different file name', (line, cut) => {
+    expect(pathTexts(line)).not.toContain(cut)
+  })
+
+  it('keeps a path cut from prose glued on its left a guess', () => {
+    const { links, guesses } = extractTerminalFileLinkReadings('见src/a.ts文件已改')
+    expect(links.map((link) => link.pathText)).not.toContain('src/a.ts')
+    expect(guesses.map((link) => link.pathText)).toContain('src/a.ts')
+  })
+
+  it('keeps a bare name with glued prose a guess so a tap on prose still reaches the TUI', () => {
+    const { links, guesses } = extractTerminalFileLinkReadings('console.log를 호출합니다')
+    expect(links).toEqual([])
+    expect(guesses.map((link) => link.pathText)).toEqual(['console.log'])
   })
 
   describe('plain-text file:// URIs', () => {
