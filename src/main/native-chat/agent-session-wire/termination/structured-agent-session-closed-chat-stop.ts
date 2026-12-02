@@ -26,6 +26,7 @@ export async function stopClosedChat(
     const withdrawal = usageLimitStopWithdrawal(cut)
     if (withdrawal) {
       await context.deps.store.cancelUsageLimitContinue(sessionId, withdrawal)
+      context.publishRecordNotes?.(sessionId, withdrawal.turnItemId)
     }
   }
   const ended = session?.lastEndedChild

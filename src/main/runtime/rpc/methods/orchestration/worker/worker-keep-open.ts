@@ -109,7 +109,8 @@ function chatWorkerAutoClose(runtime: OrcaRuntimeService, sessionId: string) {
     autoClose:
       db.workerAutoReleaseEnabled?.() === false
         ? null
-        : workerAutoCloseStateFromResource(db, resource)
+        : workerAutoCloseStateFromResource(db, resource),
+    retainsChat: true
   }
 }
 

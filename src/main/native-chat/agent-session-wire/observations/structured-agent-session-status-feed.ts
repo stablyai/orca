@@ -127,14 +127,15 @@ export class StructuredAgentSessionStatusFeed {
     this.publishRecordNotes(sessionId)
   }
 
-  publishRecordNotes(sessionId: string): void {
-    if (this.deps.sessions.has(sessionId)) {
+  publishRecordNotes(sessionId: string, withdrawnTurnId?: string): void {
+    if (withdrawnTurnId === undefined && this.deps.sessions.has(sessionId)) {
       this.publish(sessionId)
       return
     }
     const publication = this.published.get(sessionId)
     const summary =
-      publication && renamedStructuredStatusSummary(publication.summary, this.deps, sessionId)
+      publication &&
+      renamedStructuredStatusSummary(publication.summary, this.deps, sessionId, withdrawnTurnId)
     if (publication && summary) {
       this.published.set(sessionId, { ...publication, summary })
       this.broadcast({ type: 'status', session: summary })

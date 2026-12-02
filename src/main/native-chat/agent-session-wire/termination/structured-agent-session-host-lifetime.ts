@@ -50,6 +50,7 @@ export type StructuredAgentSessionLifetimeContext = {
   sessions: Map<string, StructuredAgentSessionHostSession>
   now: () => number
   publishStatus?: (sessionId: string) => void
+  publishRecordNotes?: (sessionId: string, withdrawnTurnId: string) => void
   generationEnded?: (sessionId: string) => void
   wakeDelivery?: (sessionId: string) => void
   endExitedChild: (

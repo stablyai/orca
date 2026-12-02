@@ -135,8 +135,7 @@ export function useWorkerAutoClose(
   subject: WorkerAutoCloseSubject,
   paneKey: string,
   active: boolean,
-  worktreeId?: string,
-  chatPhase?: 'starting' | 'ready' | null
+  worktreeId?: string
 ): { state: WorkerAutoCloseState | null; nowMs: number; keepOpen: () => void } {
   const key = workerAutoCloseKey(target, subject)
   const subscribe = useCallback(
@@ -145,11 +144,10 @@ export function useWorkerAutoClose(
   )
   const state = useSyncExternalStore(subscribe, () => readPublishedWorkerAutoClose(key))
   const activity = useAppStore((s) => workerActivity(s, paneKey, worktreeId))
-  const asking = activity !== null || chatPhase === null
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   useEffect(() => {
-    if (!asking) {
+    if (activity === null) {
       // No longer a worker here: drop what it last said so nothing keeps ticking on it.
       publishWorkerAutoClose(key, null)
       return
@@ -159,14 +157,12 @@ export function useWorkerAutoClose(
     }
     return pollWorkerAutoClose(
       () => readWorkerAutoClose(target, subject),
-      (next) => publishWorkerAutoClose(key, next),
-      activity !== null && chatPhase !== null
+      (next) => publishWorkerAutoClose(key, next)
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
-  }, [key, active, activity, asking, chatPhase])
+  }, [key, active, activity])
 
-  const stopped = state?.kept === false && state.stopped
-  const shown = stopped ? (chatPhase === null ? state : null) : activity === null ? null : state
+  const shown = activity === null ? null : state
   const ticking = active && shown !== null && !shown.kept && shown.closesAt !== null
   useEffect(() => {
     if (!ticking) {

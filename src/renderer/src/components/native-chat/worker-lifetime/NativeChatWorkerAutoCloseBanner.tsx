@@ -28,11 +28,16 @@ export function NativeChatWorkerAutoCloseBanner({
     target,
     subject,
     chatPaneKey(sessionId),
-    isVisible,
-    undefined,
-    phase
+    isVisible
   )
-  const banner = workerAutoCloseBannerProps(state, nowMs, keepOpen, t, environmentId, true)
+  const staleStop = phase !== null && state?.kept === false && state.stopped
+  const banner = workerAutoCloseBannerProps(
+    staleStop ? null : state,
+    nowMs,
+    keepOpen,
+    t,
+    environmentId
+  )
   // In flow, so messages start below it. Not `font-sans`: chat maps that to its font, which can be monospace.
   // px-2 lines it up with the chat's pane header, which has no floating controls to clear.
   return banner ? (

@@ -2,7 +2,13 @@
  *  answers null when nothing closes it. Hosts without orchestration.worker-keep-open.v1 lack the method. */
 export type WorkerAutoCloseState =
   | { kept: true }
-  | { kept: false; closesAt: string | null; boundTo?: BoundWorker; stopped?: true }
+  | {
+      kept: false
+      closesAt: string | null
+      boundTo?: BoundWorker
+      stopped?: true
+      retainsChat?: true
+    }
 
 /** On a terminal that closes with a worker: that worker, by its pane and the name its record has.
  *  Older hosts omit it. */
@@ -33,7 +39,8 @@ export function readWorkerAutoCloseReply(result: unknown): WorkerAutoCloseState 
   return {
     kept: false,
     closesAt: typeof closesAt === 'string' ? closesAt : null,
-    ...(boundTo ? { boundTo } : {})
+    ...(boundTo ? { boundTo } : {}),
+    ...('retainsChat' in result && result.retainsChat === true ? { retainsChat: true } : {})
   }
 }
 
@@ -72,8 +79,7 @@ const SETTLED_POLL_MS = 60_000
 /** Reads now and again until the returned stop is called. */
 export function pollWorkerAutoClose(
   read: () => Promise<WorkerAutoCloseState | null>,
-  onState: (state: WorkerAutoCloseState | null) => void,
-  pollWhenUnknown = true
+  onState: (state: WorkerAutoCloseState | null) => void
 ): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -84,9 +90,7 @@ export function pollWorkerAutoClose(
         if (state?.kept === false && state.stopped) {
           return
         }
-        if (state || pollWhenUnknown) {
-          timer = setTimeout(poll, state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS)
-        }
+        timer = setTimeout(poll, state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS)
       }
     })
   }

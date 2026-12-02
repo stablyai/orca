@@ -184,7 +184,8 @@ export function structuredSummaryConversationNaming(
 export function renamedStructuredStatusSummary(
   previous: AgentSessionStatusSummary,
   deps: Pick<StructuredAgentSessionStatusFeedDeps, 'getConversation' | 'namingFailure'>,
-  sessionId: string
+  sessionId: string,
+  withdrawnTurnId?: string
 ): AgentSessionStatusSummary | null {
   const record = deps.getConversation(sessionId)
   const {
@@ -198,7 +199,10 @@ export function renamedStructuredStatusSummary(
   const summary = {
     ...rest,
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
-    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {})
+    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
+    ...(previous.usageLimitContinue && previous.usageLimitContinue.turnItemId === withdrawnTurnId
+      ? { usageLimitContinue: { ...previous.usageLimitContinue, state: 'cancelled' as const } }
+      : {})
   }
   return structuredStatusSummariesEqual(previous, summary) ? null : summary
 }

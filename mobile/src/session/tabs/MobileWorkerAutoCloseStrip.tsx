@@ -17,24 +17,19 @@ export function MobileWorkerAutoCloseStrip({
   const subject = workerSubjectOf(tab)
   const chat = tab?.type === 'agent-session'
   const ownsProvider = chat ? tab.chatStatus?.structuredHostOwned === true : undefined
-  const { state, nowMs, keepOpen } = useMobileWorkerAutoClose(
-    client,
-    connState,
-    subject,
-    ownsProvider
-  )
+  const { state, nowMs, keepOpen } = useMobileWorkerAutoClose(client, connState, subject)
   const stopped = state?.kept === false && state.stopped === true
   let message = null
   if (stopped && !ownsProvider) {
     message = t('session.workerAutoClose.chatStopped', 'Agent stopped')
   } else if (state?.kept === false && !stopped) {
     if (state.closesAt === null) {
-      message = chat
+      message = state.retainsChat
         ? t('session.workerAutoClose.chatRunning', 'Agent stops 2 min after finishing')
         : t('session.workerAutoClose.running', 'Closes 2 min after it finishes')
     } else {
       const countdown = formatWorkerAutoCloseCountdown(state.closesAt, nowMs)
-      message = chat
+      message = state.retainsChat
         ? t('session.workerAutoClose.chatFinished', 'Agent stops in {{countdown}}', { countdown })
         : t('session.workerAutoClose.finished', 'Closes in {{countdown}}', { countdown })
     }

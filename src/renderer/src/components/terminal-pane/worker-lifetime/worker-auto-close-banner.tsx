@@ -15,8 +15,7 @@ export function workerAutoCloseBannerProps(
   nowMs: number,
   keepOpen: () => void,
   t: Translate,
-  environmentId: string | null = null,
-  chat = false
+  environmentId: string | null = null
 ): PaneTopBannerProps | null {
   if (!state || state.kept) {
     return null
@@ -28,6 +27,7 @@ export function workerAutoCloseBannerProps(
       title: t('components.orchestration.workerAutoClose.chatStopped', 'Agent stopped')
     }
   }
+  const chat = state.retainsChat === true
   const countdown =
     state.closesAt === null ? null : formatWorkerAutoCloseCountdown(state.closesAt, nowMs)
   const title = state.boundTo ? (

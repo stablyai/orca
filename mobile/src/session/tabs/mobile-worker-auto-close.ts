@@ -92,8 +92,7 @@ function useHostKeepsWorkersOpen(): boolean {
 export function useMobileWorkerAutoClose(
   client: RpcClient | null,
   connState: ConnectionState,
-  subject: MobileWorkerSubject | null,
-  chatOwnsProvider?: boolean
+  subject: MobileWorkerSubject | null
 ): { state: WorkerAutoCloseState | null; nowMs: number; keepOpen: () => void } {
   const supported = useHostKeepsWorkersOpen()
   const key = subject ? JSON.stringify(subject) : null
@@ -112,10 +111,9 @@ export function useMobileWorkerAutoClose(
     }
     return pollWorkerAutoClose(
       () => readMobileWorkerAutoClose(client, subject),
-      (next) => publishWorkerAutoClose(key, next),
-      'terminal' in subject || chatOwnsProvider !== false
+      (next) => publishWorkerAutoClose(key, next)
     )
-  }, [client, connState, key, supported, chatOwnsProvider])
+  }, [client, connState, key, supported])
 
   const ticking = shown && state !== null && !state.kept && state.closesAt !== null
   useEffect(() => {
