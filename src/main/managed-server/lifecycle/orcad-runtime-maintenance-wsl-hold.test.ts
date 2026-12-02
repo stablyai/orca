@@ -29,7 +29,8 @@ vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', () =
   redactRuntimeEnvironment: (environment: unknown) => environment
 }))
 vi.mock('../../orcad/artifact-slots/orcad-artifact-materializer', () => ({
-  materializeOrcadArtifact: vi.fn()
+  materializeOrcadArtifact: vi.fn(),
+  materializedOrcadBrowserDriver: () => undefined
 }))
 vi.mock('./orcad-already-active-wake', () => ({ wakeAlreadyActiveOrcad: async () => false }))
 vi.mock('./orcad-managed-update-deferrals', () => ({

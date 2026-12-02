@@ -10,13 +10,13 @@ import {
 } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
 import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
-import { managedOrcadInstallDir, resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
+import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
 import { compatibleLegacyOrcadSlot } from '../install/orcad-remote-legacy-identity'
-import { topUpOrcadBrowserDriver } from '../install/orcad-remote-browser-driver'
+import { topUpServingOrcadBrowserDriver } from '../install/orcad-remote-browser-driver'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
@@ -75,13 +75,7 @@ export async function autoUpdateManagedOrcadEnvironment(
     }
     if (plan.action === 'skip') {
       if (plan.reason === 'current' && source && candidateVersion) {
-        await topUpOrcadBrowserDriver(
-          source,
-          managedOrcadInstallDir(context, candidateVersion),
-          candidateVersion
-        ).catch((error: unknown) =>
-          console.warn('[orcad-install] Could not add the optional browser driver:', error)
-        )
+        await topUpServingOrcadBrowserDriver(source, candidateVersion)
       }
       return { outcome: 'skipped', reason: plan.reason }
     }

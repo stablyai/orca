@@ -1,4 +1,5 @@
 // Target claims preserve environment identity so interrupted deploys resume the same registration.
+import { topUpServingOrcadBrowserDriver } from '../install/orcad-remote-browser-driver'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { randomUUID } from 'node:crypto'
 import { assertRuntimeEnvironmentNotReconciling } from '../../../shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
@@ -222,6 +223,7 @@ async function deployHeldOrcad(
   const reprobe = () =>
     probeManagedOrcadReadiness(context, localOrcadDir, deployResult.fullVersion, args.signal)
   const readiness = await reprobe()
+  await topUpServingOrcadBrowserDriver({ ...slot, localOrcadDir }, deployResult.fullVersion)
   await pruneManagedOrcadVersions({
     slot,
     serverTarget: context.serverTarget,

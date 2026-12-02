@@ -6,7 +6,6 @@ import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from './remote-versioned-install'
 import { orcadSlotDir } from '../activation/orcad-recovery-slot'
 import { compatibleLegacyOrcadSlot } from './orcad-remote-legacy-identity'
-import { topUpOrcadBrowserDriver } from './orcad-remote-browser-driver'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import type { OrcadActivationVerdict } from '../activation/orcad-activation-gate'
@@ -149,12 +148,10 @@ export async function deployOrcad(
   if (compatible) {
     const reused = await withOrcadActivationLock<OrcadDeployResult | null>(
       options,
-      async () => {
-        const record = await readOrcadActivationRecord(options)
-        return record.active === compatible && record.activatedAt === preUploadRecord.activatedAt
+      async () =>
+        (await compatibleLegacyOrcadSlot(options, preUploadRecord, fullVersion))
           ? { outcome: 'already-active', fullVersion: compatible }
-          : null
-      },
+          : null,
       held
     )
     if (reused) {
@@ -162,12 +159,6 @@ export async function deployOrcad(
     }
   }
   const installed = await installOrcadBundle(options, fullVersion, remoteDir)
-  if (installed === 'reused') {
-    await topUpOrcadBrowserDriver(options, remoteDir, fullVersion).catch((error: unknown) => {
-      options.signal?.throwIfAborted()
-      console.warn('[orcad-install] Could not add the optional browser driver:', error)
-    })
-  }
   if (options.sameVersionFencedByCaller && preUploadRecord.active === fullVersion) {
     return { outcome: 'already-active', fullVersion }
   }

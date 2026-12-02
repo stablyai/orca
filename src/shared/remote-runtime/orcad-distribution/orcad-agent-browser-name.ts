@@ -1,18 +1,16 @@
+import type { NodeRuntimeTarget } from '../../node-runtime/node-runtime-pin'
+
 // Keep optional payloads outside the legacy root-level driver lookup and identity.
 export const ORCAD_BROWSER_DRIVER_DIRNAME = '.browser-driver'
 export const ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME = '.sha256'
 
-export function orcadAgentBrowserTargetName(target: string): string {
+export function orcadAgentBrowserTargetName(target: NodeRuntimeTarget): string {
   const [platform, arch] = target.split('-')
-  return orcadAgentBrowserNativeName(
-    platform as NodeJS.Platform,
-    arch,
-    target.endsWith('-musl') ? 'musl' : 'glibc'
-  )
+  return orcadAgentBrowserNativeName(platform, arch, target.endsWith('-musl') ? 'musl' : 'glibc')
 }
 
 export function orcadAgentBrowserNativeName(
-  platformName: NodeJS.Platform,
+  platformName: string,
   architecture: string,
   linuxLibc: 'glibc' | 'musl' = 'glibc'
 ): string {

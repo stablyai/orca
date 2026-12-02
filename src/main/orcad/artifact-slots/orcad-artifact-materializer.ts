@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { chmod, copyFile, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import {
+  access,
+  chmod,
+  copyFile,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -61,11 +71,12 @@ const materializations = new Map<string, Promise<string>>()
 // Retain handed-out slots: concurrent deployments may still be reading them.
 const materializedVersions = new Set<string>()
 
-const verifiedBrowsers = new Map<string, VerifiedBrowserDriver>()
+type MaterializedBrowserDriver = VerifiedBrowserDriver & { version: string }
+const verifiedBrowsers = new Map<string, MaterializedBrowserDriver>()
 
 export function materializedOrcadBrowserDriver(
   directory: string
-): VerifiedBrowserDriver | undefined {
+): MaterializedBrowserDriver | undefined {
   return verifiedBrowsers.get(directory)
 }
 
@@ -79,7 +90,7 @@ export async function materializeOrcadArtifact(
   options: MaterializeOptions = {}
 ): Promise<string> {
   options.signal?.throwIfAborted()
-  const templateDir = options.templateDir ?? resolveOrcadTemplateDir()
+  const templateDir = options.templateDir ?? (await resolveOrcadTemplateDir())
   const cacheRoot =
     options.cacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
   const trustVerificationRecord = options.trustVerificationRecord === true
@@ -167,7 +178,7 @@ export async function assembleOrcadArtifact(args: {
       await rememberVerification(targetRoot, record, identity, slot)
     }
     if (browser) {
-      verifiedBrowsers.set(targetDir, browser)
+      verifiedBrowsers.set(targetDir, { ...browser, version: fullVersion })
     }
     return targetDir
   }
@@ -207,7 +218,7 @@ export async function assembleOrcadArtifact(args: {
       await rememberVerification(targetRoot, record, identity, null)
     }
     if (browser) {
-      verifiedBrowsers.set(targetDir, browser)
+      verifiedBrowsers.set(targetDir, { ...browser, version: fullVersion })
     }
     return targetDir
   } finally {
@@ -279,12 +290,18 @@ export function hasOrcadTemplate(): boolean {
   return getOrcadTemplateCandidates().some((candidate) => existsSync(candidate))
 }
 
-function resolveOrcadTemplateDir(): string {
-  const found = getOrcadTemplateCandidates().find((candidate) => existsSync(candidate))
-  if (!found) {
-    throw new OrcadArtifactsUnavailableError('The packaged orcad deployment template is missing')
+async function resolveOrcadTemplateDir(): Promise<string> {
+  for (const candidate of getOrcadTemplateCandidates()) {
+    if (
+      await access(candidate).then(
+        () => true,
+        () => false
+      )
+    ) {
+      return candidate
+    }
   }
-  return found
+  throw new OrcadArtifactsUnavailableError('The packaged orcad deployment template is missing')
 }
 
 export function resetOrcadArtifactMaterializationsForTests(): void {

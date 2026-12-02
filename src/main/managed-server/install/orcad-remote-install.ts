@@ -8,7 +8,7 @@ import {
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { verifyInstalledOrcadBrowserDriver } from './orcad-remote-browser-driver'
+import { uploadRequiredOrcadBundle } from './orcad-remote-browser-driver'
 import { ensureRemoteOrcadNodeRuntime } from './orcad-remote-node-runtime'
 import { recordedRemoteNodeRuntimeProbeCommand } from './orcad-remote-node-runtime-recorded-probe'
 import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
@@ -33,7 +33,7 @@ import { ORCAD_FENCE_OWNER_FILENAME } from '../activation/orcad-activation-fence
 import { forgetHeldOrcadFence, rememberHeldOrcadFence } from '../activation/orcad-held-fence-tokens'
 import { exitedOwnLockProof } from '../activation/orcad-exited-own-lock'
 import { orcadWindowsBaseDir } from './orcad-remote-windows-node'
-import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
+import { writeRemoteInstallFile } from './remote-install-transfers'
 import {
   abandonInstall,
   finalizeInstall,
@@ -147,9 +147,7 @@ export async function installOrcadBundle(
     ) {
       return 'reused'
     }
-    await uploadRemoteInstallDirectory(conn, options.localOrcadDir, remoteDir, options.host, {
-      signal
-    })
+    await uploadRequiredOrcadBundle({ ...options, conn, signal }, remoteDir)
     if (options.host.os !== 'win32') {
       await execCommand(
         conn,
@@ -167,7 +165,6 @@ export async function installOrcadBundle(
       fullVersion,
       { signal }
     )
-    await verifyInstalledOrcadBrowserDriver({ ...options, conn, signal }, remoteDir)
     await finalizeInstall(conn, remoteDir, options.host, { signal, releaseLock: false })
     return 'uploaded'
   } catch (error) {

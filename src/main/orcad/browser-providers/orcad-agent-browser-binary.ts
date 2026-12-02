@@ -10,7 +10,7 @@ import {
   orcadAgentBrowserTargetName
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import { ORCAD_SERVER_TARGET_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { nodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
+import { isNodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot,
@@ -26,7 +26,7 @@ export async function resolveOrcadAgentBrowserBinary(): Promise<string | null> {
   try {
     if ((await lstat(driverDir)).isDirectory()) {
       const target = (await readFile(join(entryDir, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim()
-      if (nodeRuntimeAsset(target)) {
+      if (isNodeRuntimeTarget(target)) {
         const driver = join(driverDir, orcadAgentBrowserTargetName(target))
         const receipt = join(driverDir, ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME)
         if ((await lstat(driver)).isFile() && (await lstat(receipt)).isFile()) {

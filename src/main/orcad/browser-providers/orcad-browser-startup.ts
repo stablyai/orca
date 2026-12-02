@@ -7,10 +7,10 @@ import {
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
   resolveOrcadBrowserProvider,
+  resolveOrcadChromiumBrowserProvider,
   type OrcadBrowserProvider,
   type OrcadBrowserProviderOptions
 } from './orcad-browser-provider'
-import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
 import { explainMissingEngineTab } from './orcad-hidden-engine-refusal'
 
@@ -47,15 +47,11 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
     }
     recheck ??= Promise.resolve()
       .then(async () => {
-        const path = await (options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary)()
-        if (!path || controller.signal.aborted) {
+        if (controller.signal.aborted) {
           return
         }
         driverMissing = false
-        provider = await resolveOrcadBrowserProvider({
-          ...providerOptions,
-          resolveAgentBrowserBinary: () => path
-        })
+        provider = await resolveOrcadChromiumBrowserProvider(providerOptions)
       })
       .catch(reportError)
       .finally(() => {
