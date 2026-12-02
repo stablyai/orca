@@ -26,6 +26,7 @@ import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structu
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
+import { runtimeBotBackgroundChatRelease } from './bot-background-chat-release'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -109,8 +110,12 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const needsYouSaid = new Map<string, string>()
   const bots = createBotLookupIndex(() => runtime.bots.list())
   const routeIdleItem = createBotIdleItemChatRouter()
+  const backgroundChats = runtimeBotBackgroundChatRelease({ list: () => runtime.bots.list() })
   return {
-    turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
+    turnEnded: (sessionId, turnId, ended) => {
+      botTurnEnded(runtime, sessionId, turnId, ended)
+      backgroundChats.turnEnded(sessionId, ended)
+    },
     turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
     requestFailed: (failure) =>
       void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
