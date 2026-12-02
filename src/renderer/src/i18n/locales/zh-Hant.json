@@ -4134,7 +4134,8 @@
         "runCommandsNow": "立即執行指令",
         "skipForNow": "暫時略過",
         "skipCommands": "略過指令",
-        "connectProject": "連線至 {{name}}"
+        "connectProject": "連線至 {{name}}",
+        "manageHosts": "管理主機"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "建立工作樹",
@@ -13387,6 +13388,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "無法取得版本資訊",
+          "offlineHelp": "Orca 無法連線到這台伺服器。",
+          "showDetails": "顯示詳情",
+          "hideDetails": "隱藏詳情",
           "restartingHelp": "正在等待替代伺服器在新版本上重新連線。",
           "retry": "重試",
           "update": "更新伺服器",
@@ -16976,7 +16980,8 @@
             "browse": "瀏覽專案",
             "listLabel": "專案",
             "noProjects": "尚無專案。",
-            "projectDetail": "專案"
+            "projectDetail": "專案",
+            "manageProjects": "管理專案"
           },
           "RunTargetCombobox": {
             "listLabel": "執行目標",

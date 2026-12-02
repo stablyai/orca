@@ -31403,6 +31403,7 @@
       "removeServer": "Remove {{server}}"
     },
     "failures": {
+      "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookUnfinished": "The last look didn't finish.",
       "lookTimedOut": "The last look was stopped after {{minutes}} min.",
       "lookInterrupted": "Orca stopped during the last look.",

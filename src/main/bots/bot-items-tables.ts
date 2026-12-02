@@ -6,6 +6,7 @@ import {
   type BotItemActor,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
@@ -22,7 +23,7 @@ export class BotItemsTables {
 
   constructor(
     protected readonly db: SyncDatabase,
-    /** A newer Orca changed this file: reads only. */
+    /** A newer Orca changed this file in a way this one can't follow: reads only. */
     readonly readOnly: boolean
   ) {}
 
@@ -32,10 +33,10 @@ export class BotItemsTables {
 
   protected transaction<T>(write: () => T): T {
     if (this.readOnly) {
-      throw new BotItemError(
-        'items_read_only',
-        'Items were updated by a newer Orca; update Orca to change them.'
-      )
+      const failure = botFailure('itemsReadOnly')
+      throw new BotItemError('items_read_only', botFailureEnglish(failure), {
+        botFailure: failure
+      })
     }
     this.db.exec('BEGIN IMMEDIATE')
     this.action = null

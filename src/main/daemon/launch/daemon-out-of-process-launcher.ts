@@ -171,7 +171,7 @@ export function createOutOfProcessLauncher(
           adoptionClient = handedOver.client
           return await preserveDaemon().catch(async (error) => {
             if (!handedOver.ownsTransferredSessions) {
-              await terminateLaunchedDaemonChild(handedOver.child)
+              await handedOver.shutdown?.()
             }
             throw error
           })
@@ -214,7 +214,7 @@ export function createOutOfProcessLauncher(
         try {
           return await preserveDaemon()
         } catch (error) {
-          await terminateLaunchedDaemonChild(rustLaunched.child)
+          await rustLaunched.shutdown?.()
           throw error
         }
       }

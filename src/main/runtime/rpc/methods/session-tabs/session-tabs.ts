@@ -16,12 +16,10 @@ import { SESSION_TAB_MARKDOWN_METHODS } from './session-tab-markdown-methods'
 import { SESSION_TAB_MUTATION_METHODS } from './session-tab-mutation-methods'
 import { SESSION_TAB_SHELL_CHOICE_METHODS } from './session-tab-shell-choice-methods'
 import { SESSION_TAB_CREATE_TERMINAL_METHOD } from './session-tab-create-terminal-method'
+import { SESSION_TAB_LIST_METHOD } from './session-tab-list-method'
 import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
 import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
-import {
-  budgetMobileSessionTabsReply,
-  MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES
-} from './session-tabs-mobile-sender-budget'
+import { MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES } from './session-tabs-mobile-sender-budget'
 import {
   projectSessionTabUnreadForClient,
   sessionTabsShowAnyPane,
@@ -37,33 +35,7 @@ import {
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 
 export const SESSION_TAB_METHODS = [
-  defineMethod({
-    name: 'session.tabs.list',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: SessionTabListRead,
-    handler: async (
-      params,
-      { runtime, requestId, pairedDeviceId, clientKind, clientCapabilities, callerScope }
-    ) => {
-      await prepareStructuredTabsIfSupported({ runtime, clientKind, clientCapabilities })
-      // A watched list (another person's) is read as it is: no device's pick, no page observation.
-      const raw = params.person
-        ? (await runtime.listViewedSessionTabs(params.worktree, params.person)).frame
-        : await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
-            includeInitialSurfaceLaunch: true
-          })
-      const result = projectSessionTabUnreadForClient(
-        runtime,
-        projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime, !!params.person),
-        unreadVerdictClient(callerScope, clientKind, params.person !== undefined)
-      )
-      if (!params.person) {
-        runtime.observeClientHostedPageSnapshots?.([result], pairedDeviceId)
-      }
-      return budgetMobileSessionTabsReply(result, clientKind, requestId, clientCapabilities)
-    }
-  }),
+  SESSION_TAB_LIST_METHOD,
   defineMethod({
     name: 'session.tabs.listAll',
     permission: 'workspace',

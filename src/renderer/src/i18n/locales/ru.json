@@ -4317,7 +4317,8 @@
         "runCommandsNow": "Выполнить команды сейчас",
         "skipForNow": "Пока пропустить",
         "skipCommands": "Пропустить команды",
-        "connectProject": "Подключить {{name}}"
+        "connectProject": "Подключить {{name}}",
+        "manageHosts": "Управлять серверами"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Создать рабочее дерево",
@@ -13939,6 +13940,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Версия недоступна",
+          "offlineHelp": "Orca не удалось связаться с этим сервером.",
+          "showDetails": "Показать подробности",
+          "hideDetails": "Скрыть подробности",
           "restartingHelp": "Ожидание подключения нового процесса сервера с новой версией.",
           "retry": "Повторить",
           "update": "Обновить сервер",
@@ -17691,7 +17695,8 @@
             "browse": "Просмотреть проекты",
             "listLabel": "Проекты",
             "noProjects": "Проектов пока нет.",
-            "projectDetail": "Проект"
+            "projectDetail": "Проект",
+            "manageProjects": "Управлять проектами"
           },
           "RunTargetCombobox": {
             "listLabel": "Цели запуска",
@@ -22259,7 +22264,7 @@
         "modelFallback": "Claude переключил модель: {{from}} → {{to}}.",
         "forkedFrom": "Ответвление от",
         "forkedFromUnknown": "Ответвление от другого чата",
-        "antigravityOutdated": "Версия Antigravity CLI старше 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
+        "antigravityOutdated": "Версия Antigravity CLI ниже 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
         "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
         "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
         "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа."

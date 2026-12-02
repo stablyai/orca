@@ -11,7 +11,7 @@ import {
 } from './session-tab-browser-placement-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { resolveSessionTabTarget, type SessionTabTarget } from './session-tab-target'
-import { budgetMobileSessionTabsReply } from './session-tabs-mobile-sender-budget'
+import { stripAgentSenderAssociations } from './session-tabs-mobile-sender-budget'
 import {
   BotLinkActivateTab,
   MovePaneToNewTab,
@@ -27,7 +27,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     params: BotLinkActivateTab,
     handler: async (params, context) => {
-      const { runtime, requestId, clientKind, clientCapabilities } = context
+      const { runtime, clientKind, clientCapabilities } = context
       const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
       const inventory = await tabTarget.list()
@@ -44,6 +44,8 @@ export const SESSION_TAB_MUTATION_METHODS = [
       }
       const result = await runtime.activateMobileSessionTab(params.worktree, tabId, params.leafId, {
         person: tabTarget.person,
+        // Mobile tab switching never consumes sender metadata; list and subscribe own sender sync.
+        ...(clientKind === 'mobile' ? { includeAgentSenders: false } : {}),
         ...(botLinkTarget
           ? {
               beforeActivate: (target: { sessionId?: string; worktreeId: string }) => {
@@ -81,7 +83,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
       const reply = result.startupCwdFallback
         ? { ...projected, startupCwdFallback: result.startupCwdFallback }
         : projected
-      return budgetMobileSessionTabsReply(reply, clientKind, requestId, clientCapabilities)
+      return clientKind === 'mobile' ? stripAgentSenderAssociations(reply) : reply
     }
   }),
   defineMethod({
