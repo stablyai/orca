@@ -86,7 +86,9 @@ describe('useAiVaultPanelSessions alwaysHideEmptySessions', () => {
     ])
 
     const hitRows = sessions.filter((row) => row !== recoverable)
-    const hits = new Map(hitRows.map((row) => [row.id, { evidence: null }]))
+    const hits = new Map<string, { evidence: typeof textEvidence | null }>(
+      hitRows.map((row) => [row.id, { evidence: null }])
+    )
     hits.set('claude-empty', { evidence: textEvidence })
     expect(listedIds(hitRows, 'search-hits', true, hits)).toEqual([
       'conversation',
