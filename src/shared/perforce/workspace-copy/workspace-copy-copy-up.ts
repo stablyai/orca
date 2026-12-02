@@ -97,6 +97,14 @@ async function submittedChanges(
 // Files only (-Af): a sparse stream's spec pins its Paths, which must never reach the parent.
 const COPY_ARGS = ['copy', '-v', '-Af'] as const
 
+/**
+ * Pins `p4 copy` to the stream as of change `head`: a revision on a copy's target names source
+ * revisions, so later submits to the stream are left out. Nothing to pin before the first change.
+ */
+function copiedAsOf(target: CopyUpTarget, head: number): string[] {
+  return head > 0 ? [`${target.parent}/...@${head}`] : []
+}
+
 /** What copying copy `name`'s own stream up into its parent would submit, without opening anything. */
 export async function previewWorkspaceCopyUp(
   host: WorkspaceCopyHost,
@@ -110,12 +118,22 @@ export async function previewWorkspaceCopyUp(
     if (upToDate) {
       return { ...base, upToDate, files: [], changes: [] }
     }
+    // Why changes first: the files are then listed as of the newest change shown, never past it.
+    const changes = await submittedChanges(host, target)
+    const head = Math.max(0, ...changes.map((c) => c.change))
     const files = await withParentClient(host, target, [], async (client) => {
       const result = await host.p4(
-        ['-ztag', '-c', client, ...COPY_ARGS, '-n', '-S', target.stream],
-        {
-          cwd: source.root
-        }
+        [
+          '-ztag',
+          '-c',
+          client,
+          ...COPY_ARGS,
+          '-n',
+          '-S',
+          target.stream,
+          ...copiedAsOf(target, head)
+        ],
+        { cwd: source.root }
       )
       if (result.code !== 0 && !/already integrated/i.test(result.stderr)) {
         throw new WorkspaceCopyError(
@@ -125,12 +143,7 @@ export async function previewWorkspaceCopyUp(
       }
       return copiedFiles(result.stdout)
     })
-    return {
-      ...base,
-      upToDate,
-      files,
-      changes: await submittedChanges(host, target)
-    }
+    return { ...base, upToDate, files, changes }
   })
 }
 
@@ -161,15 +174,25 @@ export async function copyUpWorkspaceCopy(
       )
     }
     const changes = await submittedChanges(host, target)
-    const head = Math.max(0, ...changes.map((c) => c.change))
-    if (options.reviewedHead !== undefined && head !== options.reviewedHead) {
+    const latest = Math.max(0, ...changes.map((c) => c.change))
+    // Why pin: submits can land on the stream after the review (an agent still working in the copy),
+    // and only what the user reviewed may reach the parent.
+    const head = options.reviewedHead ?? latest
+    if (head === 0 ? latest > 0 : !changes.some((c) => c.change === head)) {
       throw new WorkspaceCopyError(
         'refused',
-        `${target.stream} has changed since you reviewed it (now at change ${head}). Nothing was submitted; review the copy-up again.`
+        `${target.stream} no longer matches what you reviewed (now at change ${latest}). Nothing was submitted; review the copy-up again.`
       )
     }
-    const warnings: string[] = []
-    const description = options.description?.trim() || defaultDescription(target, changes)
+    const later = changes.filter((c) => c.change > head).map((c) => c.change)
+    const warnings: string[] =
+      later.length > 0
+        ? [
+            `Change(s) ${later.join(', ')} reached ${target.stream} after you reviewed it and were left there for the next copy-up.`
+          ]
+        : []
+    const reviewed = changes.filter((c) => c.change <= head)
+    const description = options.description?.trim() || defaultDescription(target, reviewed)
     const submitted = await withParentClient(host, target, warnings, async (client) => {
       const cwd = source.root
       const change: P4Spec = new Map()
@@ -188,7 +211,17 @@ export async function copyUpWorkspaceCopy(
       }
       const copied = await p4OrThrow(
         host,
-        ['-ztag', '-c', client, ...COPY_ARGS, '-c', number, '-S', target.stream],
+        [
+          '-ztag',
+          '-c',
+          client,
+          ...COPY_ARGS,
+          '-c',
+          number,
+          '-S',
+          target.stream,
+          ...copiedAsOf(target, head)
+        ],
         cwd
       )
       const files = copiedFiles(copied)

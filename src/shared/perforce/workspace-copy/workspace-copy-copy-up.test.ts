@@ -21,15 +21,29 @@ class CopyUpServer {
   clients = new Map<string, { stream: string; root: string; opened: number }>()
   pending = new Map<number, string>()
   istat = { integToParent: 'true', integFromParent: 'false' }
-  copyFiles = ['//s/main/a.txt', '//s/main/b.txt']
   unresolved = 0
   streamChanges = [
-    { change: 42, desc: 'fix the jump' },
-    { change: 41, desc: 'add a level' }
+    { change: 42, desc: 'fix the jump', files: ['//s/main/a.txt'] },
+    { change: 41, desc: 'add a level', files: ['//s/main/b.txt'] }
   ]
+  /** Runs after each command, to land a submit between two of copy-up's commands. */
+  afterCommand: (cmd: string, rest: string[]) => void = () => {}
   submitted: { change: number; description: string; client: string }[] = []
   calls: string[][] = []
   private next = 100
+
+  /** The files `p4 copy` takes: those of every change up to the `@N` pin on its last argument. */
+  copyFiles(rest: readonly string[] = []): string[] {
+    const pin = Number(/@(\d+)$/.exec(rest.at(-1) ?? '')?.[1] ?? Infinity)
+    return this.streamChanges.filter((c) => c.change <= pin).flatMap((c) => c.files)
+  }
+
+  changesAsOf(rest: readonly string[]): { change: number; desc: string }[] {
+    const pin = Number(/@(\d+)$/.exec(rest.at(-1) ?? '')?.[1] ?? Infinity)
+    return this.streamChanges
+      .filter((c) => c.change <= pin)
+      .map(({ change, desc }) => ({ change, desc }))
+  }
 
   constructor(ws: string) {
     this.clients.set('src', { stream: '//s/main', root: ws, opened: 0 })
@@ -42,6 +56,13 @@ class CopyUpServer {
 
   run(raw: readonly string[], input?: string): P4CommandResult {
     this.calls.push([...raw])
+    const result = this.answer(raw, input)
+    const args = raw.filter((arg, i) => arg !== '-ztag' && arg !== '-c' && raw[i - 1] !== '-c')
+    this.afterCommand(args[0] ?? '', args.slice(1))
+    return result
+  }
+
+  private answer(raw: readonly string[], input?: string): P4CommandResult {
     const args = [...raw]
     let client = 'src'
     for (;;) {
@@ -93,7 +114,11 @@ class CopyUpServer {
               .join('')
           )
         }
-        return ok(this.streamChanges.map((change) => tag(change)).join(''))
+        return ok(
+          this.changesAsOf(rest)
+            .map((change) => tag(change))
+            .join('')
+        )
       case 'change': {
         if (rest[0] === '-d') {
           this.pending.delete(Number(rest[1]))
@@ -103,11 +128,11 @@ class CopyUpServer {
         this.pending.set(change, client)
         return ok(`Change ${change} created.\n`)
       }
-      case 'copy':
-        this.setOpened(client, this.copyFiles.length)
-        return ok(
-          this.copyFiles.map((depotFile) => tag({ depotFile, action: 'integrate' })).join('')
-        )
+      case 'copy': {
+        const files = this.copyFiles(rest)
+        this.setOpened(client, files.length)
+        return ok(files.map((depotFile) => tag({ depotFile, action: 'integrate' })).join(''))
+      }
       case 'resolve':
         return ok(
           Array.from({ length: this.unresolved }, (_, i) =>
@@ -211,7 +236,7 @@ describe('previewWorkspaceCopyUp', () => {
       parent: '//s/main',
       upToDate: false
     })
-    expect(preview.files.map((f) => f.depotFile)).toEqual(server.copyFiles)
+    expect(preview.files.map((f) => f.depotFile)).toEqual(server.copyFiles())
     expect(preview.changes.map((c) => c.change)).toEqual([42, 41])
     const copy = server.calls.find((call) => call.includes('copy'))
     expect(copy).toEqual(expect.arrayContaining(['-v', '-Af', '-n', '-S', STREAM]))
@@ -262,17 +287,14 @@ describe('copyUpWorkspaceCopy', () => {
     expect(spec).toEqual(['client', '-o', '-S', '//s/main', 'src_up_one'])
   })
 
-  it('refuses when the stream moved on after the preview the user reviewed', async () => {
-    const preview = await previewWorkspaceCopyUp(host, ws, 'one')
-    const reviewedHead = Math.max(...preview.changes.map((c) => c.change))
-    server.streamChanges.unshift({ change: 43, desc: 'not reviewed' })
-    await expect(copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead })).rejects.toThrow(
-      /change 43/
+  it('refuses a reviewed change the stream no longer has', async () => {
+    await expect(copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead: 40 })).rejects.toThrow(
+      /review the copy-up again/
+    )
+    await expect(copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead: 0 })).rejects.toThrow(
+      /now at change 42/
     )
     expect(server.submitted).toEqual([])
-    await expect(copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead: 43 })).resolves.toMatchObject(
-      { parent: '//s/main' }
-    )
   })
 
   it('describes the changelist with the stream’s changes unless given one', async () => {
@@ -322,6 +344,32 @@ describe('copyUpWorkspaceCopy', () => {
   it('refuses when there is nothing to copy up', async () => {
     server.istat.integToParent = 'false'
     await expect(copyUpWorkspaceCopy(host, ws, 'one')).rejects.toThrow(/nothing to copy up/)
+  })
+
+  it('submits only what was reviewed when the stream moves during preview or confirm', async () => {
+    const unreviewed = { change: 43, desc: 'agent kept going', files: ['//s/main/c.txt'] }
+    const submitAt = (when: string) => {
+      server.afterCommand = (cmd, rest) => {
+        if (`${cmd} ${rest[0]}` === when && server.streamChanges[0] !== unreviewed) {
+          server.streamChanges.unshift(unreviewed)
+        }
+      }
+    }
+    submitAt('copy -v')
+    const preview = await previewWorkspaceCopyUp(host, ws, 'one')
+    expect(preview.changes.map((c) => c.change)).toEqual([42, 41])
+    expect(preview.files.map((f) => f.depotFile)).toEqual(['//s/main/a.txt', '//s/main/b.txt'])
+
+    server.streamChanges.shift()
+    submitAt('change -i')
+    const reviewedHead = Math.max(...preview.changes.map((c) => c.change))
+    const result = await copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead })
+    expect(result.files.map((f) => f.depotFile)).toEqual(['//s/main/a.txt', '//s/main/b.txt'])
+    expect(server.calls.findLast((call) => call.includes('copy'))?.at(-1)).toBe('//s/main/...@42')
+
+    submitAt('none')
+    const again = await copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead })
+    expect(again.warnings).toEqual([expect.stringContaining('Change(s) 43')])
   })
 
   it('removes its temporary folder', async () => {
