@@ -1,13 +1,11 @@
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import type { ProviderRelaySpoolOptions } from './provider-relay-options'
 import { SpoolFile } from './provider-relay-spool-file'
 import { RECORD_OVERHEAD_BYTES, SpoolMemory, type HeldRecord } from './provider-relay-spool-memory'
 import { SpoolReaderSlot } from './provider-relay-spool-reader-slot'
 import { SpoolKeptTail } from './provider-relay-spool-kept-tail'
-import {
-  SpoolPressureTracker,
-  type ProviderRelaySpoolOptions as SpoolOptions
-} from './provider-relay-spool-pressure'
-import { runSpoolFlowDelivery, type SpoolFlowDriver } from './provider-relay-spool-flow'
+import { SpoolPressureTracker, type SpoolPressureInput } from './provider-relay-spool-pressure'
+import { runSpoolFlowDelivery, type SpoolFlowHooks } from './provider-relay-spool-flow'
 import { runSpoolLegacyAttach } from './provider-relay-spool-replay'
 
 export const RELAY_SPOOL_MEMORY_CAP_BYTES = 1024 * 1024
@@ -50,7 +48,7 @@ export class ProviderRelaySpool {
   private readonly memoryCap: number
   private readonly fileCap: number
 
-  constructor(private readonly options: SpoolOptions) {
+  constructor(private readonly options: ProviderRelaySpoolOptions) {
     this.memoryCap = options.memoryCapBytes ?? RELAY_SPOOL_MEMORY_CAP_BYTES
     this.memory = new SpoolMemory(this.memoryCap)
     this.file = new SpoolFile(options.path, {
@@ -81,24 +79,27 @@ export class ProviderRelaySpool {
     return this.mode === 'attached'
   }
 
-  /** `utf8Bytes` is the line's size as read; computes UTF-8 bytes for callers that omit it. */
-  append(line: string, utf8Bytes = Buffer.byteLength(line, 'utf8')): ProviderRelayRecord {
+  /** True once spool-held bytes (including per-record overhead) reach its cap plus `extraBytes`. */
+  exceedsCapBy(extraBytes: number): boolean {
+    return this.pressureState.exceedsCapBy(this.pressureInput(false), extraBytes)
+  }
+
+  /** `utf8Bytes` is the line's size as read; it defaults to its length for callers that don't know it. */
+  append(line: string, utf8Bytes = line.length): ProviderRelayRecord {
     const record: HeldRecord = {
       seq: this.nextSeqValue++,
       line,
       bytes: utf8Bytes + RECORD_OVERHEAD_BYTES
     }
-    if (this.mode === 'detached' && !this.file.failed) {
-      this.writeToFile(record)
-    } else if (this.flowControlled) {
+    if (this.flowControlled) {
       this.memory.push(record)
       this.wakeDelivery()
-    } else if (this.keepingLive) {
-      // Kept as when detached, so a later attach replays it; the client still gets it live.
-      this.writeToFile(record)
-      this.options.deliver(record)
     } else {
-      this.memory.push(record)
+      if ((this.mode === 'detached' && !this.file.failed) || this.keepingLive) {
+        this.writeToFile(record)
+      } else {
+        this.memory.push(record)
+      }
       if (this.mode === 'attached') {
         this.options.deliver(record)
       }
@@ -120,6 +121,8 @@ export class ProviderRelaySpool {
     if (through < this.clientAcked) {
       return this.acked
     }
+    const clientAdvanced = through > this.clientAcked
+    const previouslyReleased = this.acked
     this.clientAcked = through
     this.keptTail.ackThrough(through)
     const floor = keepFrom !== undefined && Number.isSafeInteger(keepFrom) ? keepFrom : null
@@ -128,8 +131,7 @@ export class ProviderRelaySpool {
     // A floor past `seq` keeps nothing the client has; with a broken file, kept lines stay in memory.
     this.releaseThrough(floor === null ? through : Math.min(floor, through + 1) - 1)
     this.file.compactIfWasteful(this.fileCap)
-    this.pressureState.onAck(this.clientAcked)
-    this.updatePressure()
+    this.updatePressure(previouslyReleased, clientAdvanced)
     return this.acked
   }
 
@@ -201,14 +203,7 @@ export class ProviderRelaySpool {
     return this.beginAttach(true)
   }
 
-  runFlowDelivery(
-    generation: number,
-    fromSeq: number,
-    hooks: Pick<
-      SpoolFlowDriver,
-      'deliverFile' | 'costFor' | 'waitForCredit' | 'consumeAndSend' | 'onCaughtUp'
-    > & { isCurrent: () => boolean }
-  ): Promise<void> {
+  runFlowDelivery(generation: number, fromSeq: number, hooks: SpoolFlowHooks): Promise<void> {
     return runSpoolFlowDelivery({
       path: this.options.path,
       fromSeq,
@@ -314,18 +309,9 @@ export class ProviderRelaySpool {
     this.file.closeWhenIdle(() => this.mode === 'detached')
   }
 
-  /** Pause at the cap, resume below half of it, so acks near the cap don't flap the agent's stdout. */
-  private updatePressure(): void {
-    if (
-      !this.flowControlled &&
-      this.heldSpill === 'memory' &&
-      this.memory.bytes >= this.memoryCap &&
-      !this.file.failed
-    ) {
-      this.heldSpill = 'file'
-      this.spillMemory()
-    }
-    const input = {
+  private pressureInput(progressed: boolean): SpoolPressureInput {
+    const latest = this.nextSeqValue - 1
+    return {
       disposed: this.disposed,
       flowControlled: this.flowControlled,
       mode: this.mode,
@@ -336,19 +322,35 @@ export class ProviderRelaySpool {
       fileCap: this.fileCap,
       nextSeq: this.nextSeqValue,
       acked: this.acked,
-      ackTargetSeq: this.options.ackTargetSeq?.() ?? this.nextSeqValue - 1
+      clientAcked: this.clientAcked,
+      progressed,
+      ackTargetSeq: this.flowControlled ? (this.options.ackTargetSeq?.() ?? latest) : latest
     }
-    if (this.pressureState.shouldCutKept(input, this.keeping, this.clientAcked, this.acked)) {
+  }
+
+  /** Pause at the cap, resume below half of it, so acks near the cap don't flap the agent's stdout. */
+  private updatePressure(previouslyReleased?: number, clientAdvanced = false): void {
+    // A held replay's keep moves to the file at the memory cap, so the open's answer isn't stuck.
+    if (
+      !this.flowControlled &&
+      this.heldSpill === 'memory' &&
+      this.memory.bytes >= this.memoryCap &&
+      !this.file.failed
+    ) {
+      this.heldSpill = 'file'
+      this.spillMemory()
+    }
+    const cutEligible = this.keeping && this.mode === 'attached' && this.clientAcked > this.acked
+    if (cutEligible && this.pressureState.shouldCutKept(this.pressureInput(false), true)) {
       this.truncatedThrough = this.clientAcked
       this.releaseThrough(this.clientAcked)
     }
-    const evaluated = this.pressureState.evaluate(input)
-    if (evaluated.ackWantedSeq !== null) {
-      this.options.onAckWanted?.(evaluated.ackWantedSeq)
-    }
-    if (evaluated.pausedChanged) {
-      this.options.onPressureChanged(evaluated.paused)
-    }
+    const progressed =
+      clientAdvanced || (previouslyReleased !== undefined && this.acked > previouslyReleased)
+    const evaluated = this.pressureState.evaluate(this.pressureInput(progressed))
+    void (evaluated.pausedAckProgress && this.options.onPausedAckProgress?.())
+    void (evaluated.ackWantedSeq !== null && this.options.onAckWanted?.(evaluated.ackWantedSeq))
+    void (evaluated.pausedChanged && this.options.onPressureChanged(evaluated.paused))
   }
 
   private writeToFile(record: HeldRecord): void {

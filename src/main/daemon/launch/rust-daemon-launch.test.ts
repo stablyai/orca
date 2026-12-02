@@ -1,6 +1,15 @@
-import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { rustDaemonCandidates } from './rust-daemon-launch'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+
+// The telemetry client pulls the full main-process telemetry stack; the gates under test only
+// need it to be callable.
+vi.mock('../../telemetry/rust-native-daemon-telemetry', () => ({
+  trackRustNativeDaemonLaunch: vi.fn()
+}))
+
+import { resolveRustDaemonBinary, rustDaemonCandidates } from './rust-daemon-launch'
 import { rustSidecarCandidates } from '../../ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch'
 import {
   resolveDevCheckoutRoot,
@@ -55,5 +64,44 @@ describe('native helper binary candidate resolution', () => {
     expect(resolveEntryScriptDir('.', false)).toBeNull()
     expect(resolveEntryScriptDir('/$bunfs/root/orcad', false)).toBeNull()
     expect(resolveEntryScriptDir('', false)).toBeNull()
+  })
+})
+
+// Rollout invariant: macOS & Linux default ON (with ORCA_USE_RUST_DAEMON=0 kill switch);
+// Windows stays opt-in (ORCA_USE_RUST_DAEMON=1).
+describe('resolveRustDaemonBinary rollout gate', () => {
+  let tempDir: string
+  let binPath: string
+
+  beforeAll(() => {
+    tempDir = mkdtempSync(join(os.tmpdir(), 'orca-rust-daemon-gate-'))
+    binPath = join(tempDir, process.platform === 'win32' ? 'host.exe' : 'host')
+    writeFileSync(binPath, '#!/bin/sh\n')
+    chmodSync(binPath, 0o755)
+  })
+
+  afterAll(() => {
+    rmSync(tempDir, { recursive: true, force: true })
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('defaults ON on macOS/Linux and opt-in on Windows', async () => {
+    vi.stubEnv('ORCA_TERMINAL_HOST_BIN', binPath)
+    vi.stubEnv('ORCA_USE_RUST_DAEMON', undefined)
+    await expect(resolveRustDaemonBinary()).resolves.toBe(
+      process.platform === 'win32' ? null : binPath
+    )
+  })
+
+  it('honors ORCA_USE_RUST_DAEMON=0 kill switch and ORCA_USE_RUST_DAEMON=1 opt-in', async () => {
+    vi.stubEnv('ORCA_TERMINAL_HOST_BIN', binPath)
+    vi.stubEnv('ORCA_USE_RUST_DAEMON', '0')
+    await expect(resolveRustDaemonBinary()).resolves.toBeNull()
+
+    vi.stubEnv('ORCA_USE_RUST_DAEMON', '1')
+    await expect(resolveRustDaemonBinary()).resolves.toBe(binPath)
   })
 })

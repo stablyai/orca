@@ -957,7 +957,9 @@
         "bot": "Olvidar, desde {{chat}}",
         "undo": "Deshacer",
         "tidyUp": "Limpieza · Deshacer restaura todos sus cambios en MEMORY.md",
-        "tidied": "Ordenó {{count}} líneas",
+        "tidied_one": "Ordenó {{count}} línea",
+        "tidied_many": "Ordenó {{count}} líneas",
+        "tidied_other": "Ordenó {{count}} líneas",
         "today": "Hoy",
         "yesterday": "Ayer",
         "secret": "{{author}} · No se puede deshacer: contenía un secreto",
@@ -1106,7 +1108,9 @@
         "firstLook": "Primera revisión: {{time}}",
         "notArmed": "La primera revisión llega unas horas después de tu primera conversación.",
         "took": "tardó {{value}} min",
-        "suggestions": "sugerencias: {{value}}",
+        "suggestions_one": "{{count}} sugerencia",
+        "suggestions_many": "{{count}} sugerencias",
+        "suggestions_other": "{{count}} sugerencias",
         "title": "Revisión",
         "onDescription": "Lee las apps y los proyectos conectados para sugerir próximos pasos. Solo lectura; no puede publicar ni cambiar archivos.",
         "every": "Frecuencia",
@@ -2469,7 +2473,9 @@
             "tooMany": "Puede adjuntar hasta {{maxCount}} imágenes.",
             "dimensionsTooLarge": "{{fileName}} tiene dimensiones demasiado grandes para obtener una vista previa segura.",
             "invalidImage": "{{fileName}} no es una imagen compatible válida.",
-            "additionalErrors": "No se pudieron adjuntar {{count}} imágenes adicionales.",
+            "additionalErrors_one": "No se pudo adjuntar {{count}} imagen adicional.",
+            "additionalErrors_many": "No se pudieron adjuntar {{count}} imágenes adicionales.",
+            "additionalErrors_other": "No se pudieron adjuntar {{count}} imágenes adicionales.",
             "totalTooLarge": "{{fileName}} superaría el total de {{maxSize}} de archivos adjuntos.",
             "compressed": "{{fileName}} se comprimió de {{originalSize}} a {{size}} para ajustarse al límite de archivos adjuntos."
           }
@@ -3484,7 +3490,8 @@
         "runCommandsNow": "Ejecutar comandos ahora",
         "skipForNow": "Omitir por ahora",
         "skipCommands": "Omitir comandos",
-        "connectProject": "Conectar {{name}}"
+        "connectProject": "Conectar {{name}}",
+        "manageHosts": "Gestionar hosts"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Crear worktree",
@@ -8080,8 +8087,8 @@
           "forget": "Eliminar de Orca"
         },
         "MarkdownImageLightbox": {
-          "image": "Image",
-          "expand": "Expand image"
+          "image": "Imagen",
+          "expand": "Ampliar imagen"
         },
         "WorktreeDeveloperMenu": {
           "developer": "Developer",
@@ -12220,7 +12227,7 @@
               "powerline": "línea eléctrica",
               "statusline": "línea de estado",
               "dim": "oscuro",
-              "colors": "bandera",
+              "colors": "colores",
               "26ffe2edb6": "Contraste de color"
             },
             "3de504994c": "Shell y argumentos que se usan en los nuevos paneles de terminal interactivos locales",
@@ -12976,6 +12983,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",
+          "offlineHelp": "Orca no pudo conectarse a este servidor.",
+          "showDetails": "Mostrar detalles",
+          "hideDetails": "Ocultar detalles",
           "restartingHelp": "Esperando a que el servidor de reemplazo se vuelva a conectar en la nueva versión.",
           "retry": "Retry",
           "update": "Actualizar servidor",
@@ -13722,7 +13732,6 @@
           "loadingBuilds": "Cargando versiones…",
           "noBuilds": "No se encontraron versiones",
           "refresh": "Actualizar lista de versiones",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Solo puedes cambiar de versión en la aplicación de escritorio.",
           "downloadInstaller": "Descargar instalador",
           "manualInstallHint": "Las versiones del canal «{{value0}}» no están firmadas en Windows, por lo que el actualizador de la aplicación no puede instalarlas sobre una versión firmada. Ejecuta una vez el instalador descargado; Windows mostrará una advertencia de editor desconocido. Después podrás cambiar de versión desde aquí, incluso para volver al canal «{{stable}}».",
@@ -16640,7 +16649,8 @@
             "browse": "Browse projects",
             "listLabel": "Projects",
             "noProjects": "No projects yet.",
-            "projectDetail": "Proyecto"
+            "projectDetail": "Proyecto",
+            "manageProjects": "Gestionar proyectos"
           },
           "RunTargetCombobox": {
             "listLabel": "Run targets",
@@ -21110,7 +21120,6 @@
         "moreControls": "Más controles de chat",
         "exitPlanMode": "Salir del modo de planificación",
         "permissionAppliesNextMessage": "{{saved}} se aplica a tu próximo mensaje; actualmente se usa {{active}}",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Modelo y esfuerzo",
         "modelsLoading": "Cargando modelos…",
         "signInForModels": "Inicia sesión para ver los modelos que puedes usar.",
@@ -26332,13 +26341,15 @@
     "killFailed": "No se pudo finalizar el terminal. Se conservan las sesiones observadas por última vez.",
     "owner": {
       "orca": "Orca",
+      "browser": "Navegador",
       "agents": "Agentes",
       "otherTerminals": "Otros terminales",
-      "privateBytes": "Memoria comprometida por Orca, los agentes y los terminales"
+      "privateBytes": "Memoria comprometida por Orca, el navegador, los agentes y los terminales"
     },
     "chatRow": {
       "tooltip": "Chat de {{agent}}, incluidos los procesos que se ejecutan en él"
     },
+    "browserProcesses": "Pestañas del navegador",
     "sharedAgentProcesses": "Procesos de agentes compartidos"
   },
   "csv": {
@@ -30822,6 +30833,7 @@
       },
       "thisComputer": "este equipo",
       "pageUnrouted": "No se puede conectar con {{host}} para abrir esta página en su navegador. Vuelve a conectar {{host}} e inténtalo de nuevo.",
+      "createBotToConnect": "Crea un bot en {{host}} para conectar esto.",
       "botWorkspaceUnavailable": "El espacio de trabajo de este agente no está disponible aquí ahora, así que la página no se puede abrir en él.",
       "signIn": {
         "waitingFirst": "Inicia sesión con la cuenta de Orca que debe usar {{host}}, en el navegador de Orca para {{host}}. Comprueba que la página muestre {{code}}.",
@@ -31580,7 +31592,7 @@
       "failed": "No se pudo eliminar el chat",
       "undone": "Esta acción no se puede deshacer.",
       "title": "¿Eliminar este chat?",
-      "descriptionHost": "Se elimina permanentemente de {{host}}. Esta acción no se puede deshacer.",
+      "descriptionHost": "Se elimina este chat de {{host}}. Esta acción no se puede deshacer.",
       "action": "Eliminar",
       "groupRoom": "El chat de una sala de grupo no se puede eliminar",
       "workerOwed": "Una orquestación aún espera a este chat",

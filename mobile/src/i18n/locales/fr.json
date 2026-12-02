@@ -6837,7 +6837,8 @@
         "showMore": "Afficher plus",
         "placeOf": "{{index}} sur {{total}}",
         "previous": "Élément précédent",
-        "next": "Élément suivant"
+        "next": "Élément suivant",
+        "numberLabel": "Élément {{number}}"
       },
       "readFailedShort": "Impossible de charger les éléments.",
       "lastRead": "Affichage des derniers éléments chargés.",
@@ -8507,6 +8508,7 @@
     "headerValue": "Valeur",
     "removeHeader": "Supprimer l'en-tête",
     "headers": "En-têtes",
+    "reenterHeader": "Saisir à nouveau les en-têtes",
     "headerEmpty": "Vide",
     "addHeader": "Ajouter un en-tête",
     "addButton": "Ajouter",
@@ -8525,6 +8527,7 @@
     "fromPlugins": "Issus de plugins",
     "inYourAgents": "Dans vos agents",
     "needsSignIn": "Connexion requise",
+    "unreadableHttp": "Impossible de lire les identifiants enregistrés ou la clé enregistrée. Reconnectez-vous ou ressaisissez les en-têtes ci-dessous.",
     "signIn": "Se connecter",
     "projectsOnly": "{{projects}} uniquement",
     "moreFor": "Plus d'actions pour {{name}}",

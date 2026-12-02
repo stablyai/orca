@@ -67,7 +67,7 @@ function fakeManaged(): {
     stderrTail: () => 'stderr-tail',
     close: async () => {
       closeCalls++
-      return { root: 'exited', tree: null }
+      return { root: 'exited', tree: 'exited' }
     }
   } as unknown as ManagedProviderProcess
   return {

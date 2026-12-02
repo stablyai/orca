@@ -47,7 +47,7 @@ function fakeManaged() {
     child: { stdout, stdin, pid: 5151 },
     onExit: () => {},
     stderrTail: () => '',
-    close: async () => ({ root: 'exited', tree: null })
+    close: async () => ({ root: 'exited', tree: 'exited' })
   } as unknown as ManagedProviderProcess
   return { managed, stdout }
 }

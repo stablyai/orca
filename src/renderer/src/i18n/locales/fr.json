@@ -1335,7 +1335,9 @@
         "bot": "Oubli, depuis {{chat}}",
         "undo": "Annuler",
         "tidyUp": "Rangement · Annuler remet MEMORY.md dans son état d’avant le rangement",
-        "tidied": "Lignes rangées : {{count}}",
+        "tidied_one": "{{count}} ligne rangée",
+        "tidied_many": "{{count}} lignes rangées",
+        "tidied_other": "{{count}} lignes rangées",
         "today": "Aujourd’hui",
         "yesterday": "Hier",
         "secret": "{{author}} · Annulation impossible : une ligne contenait un secret",
@@ -1426,7 +1428,9 @@
         "firstLook": "Premier tour : {{time}}",
         "notArmed": "Le premier tour d'horizon a lieu quelques heures après votre première conversation.",
         "took": "{{value}} min",
-        "suggestions": "Suggestions : {{value}}",
+        "suggestions_one": "{{count}} suggestion",
+        "suggestions_many": "{{count}} suggestions",
+        "suggestions_other": "{{count}} suggestions",
         "title": "Tour d’horizon",
         "onDescription": "Lit les applications et projets connectés pour suggérer les prochaines étapes. En lecture seule : il ne peut ni publier ni modifier de fichiers.",
         "every": "Fréquence",
@@ -2847,7 +2851,9 @@
             "tooMany": "Vous pouvez joindre jusqu'à {{maxCount}} images.",
             "dimensionsTooLarge": "{{fileName}} a des dimensions trop grandes pour un aperçu sans risque.",
             "invalidImage": "{{fileName}} n'est pas une image valide prise en charge.",
-            "additionalErrors": "{{count}} images supplémentaires n'ont pas pu être jointes.",
+            "additionalErrors_one": "{{count}} image supplémentaire n'a pas pu être jointe.",
+            "additionalErrors_many": "{{count}} images supplémentaires n'ont pas pu être jointes.",
+            "additionalErrors_other": "{{count}} images supplémentaires n'ont pas pu être jointes.",
             "totalTooLarge": "{{fileName}} ferait dépasser {{maxSize}} au total pour les pièces jointes.",
             "compressed": "{{fileName}} a été compressé de {{originalSize}} à {{size}} pour respecter la limite des pièces jointes."
           }
@@ -3866,7 +3872,8 @@
         "runCommandsNow": "Exécuter les commandes maintenant",
         "skipForNow": "Ignorer pour le moment",
         "skipCommands": "Ignorer les commandes",
-        "connectProject": "Connecter {{name}}"
+        "connectProject": "Connecter {{name}}",
+        "manageHosts": "Gérer les hôtes"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Créer un worktree",
@@ -13326,6 +13333,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version indisponible",
+          "offlineHelp": "Orca n’a pas pu joindre ce serveur.",
+          "showDetails": "Afficher les détails",
+          "hideDetails": "Masquer les détails",
           "restartingHelp": "En attente de la reconnexion du serveur de remplacement sur la nouvelle version.",
           "retry": "Réessayer",
           "update": "Mettre à jour le serveur",
@@ -13761,7 +13771,6 @@
           "loadingBuilds": "Chargement des versions…",
           "noBuilds": "Aucune version trouvée",
           "refresh": "Actualiser la liste des versions",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "Le changement de version est uniquement disponible dans l’application de bureau.",
           "downloadInstaller": "Télécharger l’installateur",
           "manualInstallHint": "Les versions du canal « {{value0}} » ne sont pas signées sous Windows. La mise à jour intégrée ne peut donc pas les installer par-dessus une version signée. Exécutez une fois le programme d’installation téléchargé ; Windows affichera un avertissement concernant un éditeur inconnu. Vous pourrez ensuite changer de version depuis ici, y compris pour revenir au canal « {{stable}} ».",
@@ -17021,7 +17030,8 @@
             "browse": "Parcourir les projets",
             "listLabel": "Projets",
             "noProjects": "Aucun projet pour le moment.",
-            "projectDetail": "Projet"
+            "projectDetail": "Projet",
+            "manageProjects": "Gérer les projets"
           },
           "RunTargetCombobox": {
             "listLabel": "Cibles d'exécution",
@@ -21478,7 +21488,6 @@
         "moreControls": "Plus de commandes de conversation",
         "exitPlanMode": "Quitter le mode plan",
         "permissionAppliesNextMessage": "{{saved}} s’applique à votre prochain message ; réglage utilisé actuellement : {{active}}",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Modèle et effort",
         "modelsLoading": "Chargement des modèles…",
         "signInForModels": "Connectez-vous pour voir les modèles utilisables.",
@@ -26322,13 +26331,15 @@
     "killFailed": "Le terminal n’a pas pu être arrêté. Les sessions observées en dernier sont conservées.",
     "owner": {
       "orca": "Orca",
+      "browser": "Navigateur",
       "agents": "Agents",
       "otherTerminals": "Autres terminaux",
-      "privateBytes": "Mémoire engagée par Orca, les agents et les terminaux"
+      "privateBytes": "Mémoire engagée par Orca, le navigateur, les agents et les terminaux"
     },
     "chatRow": {
       "tooltip": "Chat {{agent}}, y compris les processus qui s’exécutent en dessous"
     },
+    "browserProcesses": "Onglets du navigateur",
     "sharedAgentProcesses": "Processus d’agent partagés"
   },
   "csv": {
@@ -30240,6 +30251,7 @@
       },
       "thisComputer": "cet ordinateur",
       "pageUnrouted": "Impossible de joindre {{host}} pour ouvrir cette page dans son navigateur. Reconnectez {{host}}, puis réessayez.",
+      "createBotToConnect": "Créez un bot sur {{host}} pour connecter ceci.",
       "botWorkspaceUnavailable": "L’espace de travail de cet agent n’est pas disponible ici pour le moment, la page ne peut donc pas s’y ouvrir.",
       "signIn": {
         "waitingFirst": "Connectez-vous avec le compte Orca que {{host}} doit utiliser, dans le navigateur d’Orca pour {{host}}. Vérifiez que la page affiche {{code}}.",
@@ -31570,7 +31582,7 @@
       "failed": "Impossible de supprimer le chat",
       "undone": "Cette action est irréversible.",
       "title": "Supprimer ce chat ?",
-      "descriptionHost": "Il est définitivement supprimé de {{host}}. Cette action est irréversible.",
+      "descriptionHost": "Cette conversation sera supprimée de {{host}}. Cette action est irréversible.",
       "action": "Supprimer",
       "groupRoom": "Le chat d'un salon de groupe ne peut pas être supprimé",
       "workerOwed": "Une orchestration attend encore ce chat",

@@ -1080,7 +1080,7 @@
         "bot": "メモリーから削除 · {{chat}} で実行",
         "undo": "元に戻す",
         "tidyUp": "整理 · 元に戻すと、この整理で行った MEMORY.md の変更をすべて取り消します",
-        "tidied": "{{count}} 行を整理しました",
+        "tidied_other": "{{count}} 行を整理しました",
         "today": "今日",
         "yesterday": "昨日",
         "secret": "{{author}} · 元に戻せません: シークレットが含まれていました",
@@ -1217,7 +1217,7 @@
         "firstLook": "最初の見回り: {{time}}",
         "notArmed": "最初の見回りは、最初の会話の数時間後に行われます。",
         "took": "{{value}} 分かかりました",
-        "suggestions": "提案 {{value}} 件",
+        "suggestions_other": "提案 {{count}} 件",
         "title": "見回り",
         "onDescription": "接続済みのアプリとプロジェクトを読み取り、次のステップを提案します。読み取り専用で、投稿やファイルの変更はできません。",
         "every": "頻度",
@@ -2423,7 +2423,7 @@
             "tooMany": "画像は最大 {{maxCount}} 件まで添付できます。",
             "dimensionsTooLarge": "{{fileName}} は画像サイズが大きすぎるため、安全にプレビューできません。",
             "invalidImage": "{{fileName}} は有効な画像として読み取れません。",
-            "additionalErrors": "ほかに {{count}} 件の画像を添付できませんでした。",
+            "additionalErrors_other": "ほかに {{count}} 件の画像を添付できませんでした。",
             "totalTooLarge": "{{fileName}} を追加すると添付ファイルの合計が {{maxSize}} を超えます。",
             "compressed": "{{fileName}} を添付ファイルの上限に収めるため、{{originalSize}} から {{size}} に圧縮しました。"
           }
@@ -3412,7 +3412,8 @@
         "runCommandsNow": "今すぐコマンドを実行",
         "skipForNow": "今はスキップ",
         "skipCommands": "コマンドをスキップ",
-        "connectProject": "{{name}} に接続"
+        "connectProject": "{{name}} に接続",
+        "manageHosts": "ホストを管理"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "ワークツリーを作成する",
@@ -12669,6 +12670,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "バージョンを取得できません",
+          "offlineHelp": "Orca はこのサーバーに接続できませんでした。",
+          "showDetails": "詳細を表示",
+          "hideDetails": "詳細を非表示",
           "restartingHelp": "置き換え後のサーバーが、新規バージョンで再接続するのを待っています。",
           "retry": "再試行",
           "update": "サーバーを更新",
@@ -13119,7 +13123,6 @@
           "loadingBuilds": "バージョンを読み込み中…",
           "noBuilds": "バージョンが見つかりません",
           "refresh": "バージョン一覧を更新",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "バージョンの切り替えはデスクトップアプリでのみ利用できます。",
           "downloadInstaller": "インストーラーをダウンロードする",
           "manualInstallHint": "「{{value0}}」チャンネルの Windows 版は署名されていないため、アプリ内の更新機能では署名済みのバージョンに上書きインストールできません。ダウンロードしたインストーラーを一度実行してください。Windows に発行元不明の警告が表示されます。その後は、「{{stable}}」に戻す場合も含め、ここからバージョンを切り替えられます。",
@@ -16230,7 +16233,8 @@
             "browse": "プロジェクトを参照",
             "listLabel": "プロジェクト",
             "noProjects": "まだプロジェクトがありません。",
-            "projectDetail": "プロジェクト"
+            "projectDetail": "プロジェクト",
+            "manageProjects": "プロジェクトを管理"
           },
           "RunTargetCombobox": {
             "listLabel": "実行ターゲット",
@@ -20698,7 +20702,6 @@
         "moreControls": "その他のチャット操作",
         "exitPlanMode": "プランモードを終了",
         "permissionAppliesNextMessage": "{{saved}} は次のメッセージから適用されます。現在は {{active}} を使用しています",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "モデルと推論レベル",
         "modelsLoading": "モデルを読み込み中…",
         "signInForModels": "使用できるモデルを表示するにはサインインしてください。",
@@ -26123,13 +26126,15 @@
     "killFailed": "ターミナルを終了できませんでした。最後に観測されたセッションを保持しています。",
     "owner": {
       "orca": "Orca",
+      "browser": "ブラウザ",
       "agents": "Agent",
       "otherTerminals": "その他のターミナル",
-      "privateBytes": "Orca、Agent、ターミナルによるコミット済みメモリ"
+      "privateBytes": "Orca、ブラウザ、Agent、ターミナルによるコミット済みメモリ"
     },
     "chatRow": {
       "tooltip": "{{agent}} チャット（配下で実行中のプロセスを含む）"
     },
+    "browserProcesses": "ブラウザタブ",
     "sharedAgentProcesses": "共有 Agent プロセス"
   },
   "workspaceSpace": {
@@ -29982,6 +29987,7 @@
       },
       "thisComputer": "このコンピュータ",
       "pageUnrouted": "{{host}} に接続できないため、そのブラウザでこのページを開けません。{{host}} に再接続してから、もう一度お試しください。",
+      "createBotToConnect": "接続するには {{host}} でボットを作成してください。",
       "botWorkspaceUnavailable": "この Agent のワークスペースは現在ここで利用できないため、そこでページを開けません。",
       "signIn": {
         "waitingFirst": "{{host}} で使用する Orca アカウントで、{{host}} 用の Orca ブラウザからサインインしてください。ページに {{code}} が表示されていることを確認してください。",
@@ -30674,7 +30680,7 @@
       "failed": "チャットを削除できませんでした",
       "undone": "この操作は元に戻せません。",
       "title": "このチャットを削除しますか？",
-      "descriptionHost": "{{host}} から完全に削除されます。この操作は元に戻せません。",
+      "descriptionHost": "{{host}} からこのチャットを削除します。この操作は元に戻せません。",
       "action": "削除",
       "groupRoom": "グループルームのチャットは削除できません",
       "workerOwed": "オーケストレーションがまだこのチャットを待っています",

@@ -1,26 +1,5 @@
-import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import type { SpoolFile } from './provider-relay-spool-file'
 import type { SpoolMemory } from './provider-relay-spool-memory'
-
-export type ProviderRelaySpoolOptions = {
-  path: string
-  /** Called with each record while a client is attached, in seq order. */
-  deliver: (record: ProviderRelayRecord) => void
-  /** True asks the owner to stop reading the agent's stdout; the agent is never ended for size. */
-  onPressureChanged: (paused: boolean) => void
-  /** Resolves once the client's stream can take more, so a replay never floods its socket. */
-  drained?: () => Promise<void>
-  /** The detached file could not be read back; its records are gone and the owner ends the agent. */
-  onFileLost?: () => void
-  /** Unacked output reached half the memory cap: a client acking in batches should ack now. */
-  onAckWanted?: (throughSeq: number) => void
-  /** Upper bound for half-cap ack prompts (delivered seq for flow attachments, else latest seq). */
-  ackTargetSeq?: () => number
-  /** A release left nothing held, which can happen without an ack (a kept span let go at the cap). */
-  onDrained?: () => void
-  memoryCapBytes?: number
-  fileCapBytes?: number
-}
 
 export type SpoolPressureInput = {
   disposed: boolean
@@ -33,12 +12,15 @@ export type SpoolPressureInput = {
   fileCap: number
   nextSeq: number
   acked: number
+  clientAcked: number
+  progressed: boolean
   ackTargetSeq: number
 }
 
 export type SpoolPressureResult = {
   pausedChanged: boolean
   paused: boolean
+  pausedAckProgress: boolean
   ackWantedSeq: number | null
 }
 
@@ -62,12 +44,19 @@ export class SpoolPressureTracker {
     this.filePaused = false
   }
 
-  onAck(clientAcked: number): void {
-    this.ackAsked = this.ackAsked && clientAcked < this.ackAskedSeq
-  }
-
   holdsPause([held, cap]: [number, number]): boolean {
     return this.holdsWatermark(this.paused, held, cap)
+  }
+
+  exceedsCapBy(input: SpoolPressureInput, extraBytes: number): boolean {
+    if (input.flowControlled) {
+      const fileHeld = Math.max(input.file.index.unackedBytes, input.file.pendingBytes)
+      return (
+        input.memory.bytes >= input.memoryCap + extraBytes || fileHeld >= input.fileCap + extraBytes
+      )
+    }
+    const [held, cap] = this.pressure(input, 0)
+    return held >= cap + extraBytes
   }
 
   pressure(input: SpoolPressureInput, releasedThrough: number): [held: number, cap: number] {
@@ -99,11 +88,14 @@ export class SpoolPressureTracker {
       paused = !input.disposed && this.holdsWatermark(this.paused, held, cap)
       ackWanted = input.mode === 'attached' && held >= cap / 2
     }
+    const pausedAckProgress = this.paused && paused && input.progressed
+    this.ackAsked &&= ackWanted && (!input.progressed || input.clientAcked < this.ackAskedSeq)
     let ackWantedSeq: number | null = null
-    const target = Math.min(input.nextSeq - 1, input.ackTargetSeq)
-    if (!ackWanted) {
-      this.ackAsked = false
-    } else if (
+    const target = input.flowControlled
+      ? Math.min(input.nextSeq - 1, input.ackTargetSeq)
+      : input.nextSeq - 1
+    if (
+      ackWanted &&
       !this.ackAsked &&
       target > this.ackAskedSeq &&
       (!input.flowControlled || target > input.acked)
@@ -114,15 +106,11 @@ export class SpoolPressureTracker {
     }
     const pausedChanged = paused !== this.paused
     this.paused = paused
-    return { pausedChanged, paused, ackWantedSeq }
+    return { pausedChanged, paused, pausedAckProgress, ackWantedSeq }
   }
 
-  shouldCutKept(
-    input: SpoolPressureInput,
-    keeping: boolean,
-    clientAcked: number,
-    acked: number
-  ): boolean {
+  shouldCutKept(input: SpoolPressureInput, keeping: boolean): boolean {
+    const { clientAcked, acked } = input
     if (!keeping || input.mode !== 'attached' || clientAcked <= acked) {
       return false
     }

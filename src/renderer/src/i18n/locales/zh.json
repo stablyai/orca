@@ -1129,7 +1129,7 @@
         "bot": "“忘记”，来自 {{chat}}",
         "undo": "撤销",
         "tidyUp": "整理 · 撤销会还原它对 MEMORY.md 的全部更改",
-        "tidied": "整理了 {{count}} 行",
+        "tidied_other": "整理了 {{count}} 行",
         "today": "今天",
         "yesterday": "昨天",
         "secret": "{{author}} · 无法撤销：其中包含机密信息",
@@ -1195,7 +1195,7 @@
         "firstLook": "首次巡视：{{time}}",
         "notArmed": "首次巡视会在你第一次对话的几小时后进行",
         "took": "用时 {{value}} 分钟",
-        "suggestions": "{{value}} 条建议",
+        "suggestions_other": "{{count}} 条建议",
         "title": "巡视",
         "onDescription": "读取已连接的应用和项目，以建议下一步操作。只读；无法发布内容或更改文件",
         "every": "频率",
@@ -2425,7 +2425,7 @@
             "tooMany": "最多可附加 {{maxCount}} 张图片",
             "dimensionsTooLarge": "{{fileName}} 的尺寸过大，无法安全预览",
             "invalidImage": "{{fileName}} 不是有效的受支持图片",
-            "additionalErrors": "还有 {{count}} 张图片无法附加",
+            "additionalErrors_other": "还有 {{count}} 张图片无法附加",
             "totalTooLarge": "{{fileName}} 将使附件总大小超过 {{maxSize}}",
             "compressed": "已将 {{fileName}} 从 {{originalSize}} 压缩到 {{size}}，以符合附件大小限制"
           }
@@ -3414,7 +3414,8 @@
         "runCommandsNow": "现在运行命令",
         "skipForNow": "暂时跳过",
         "skipCommands": "跳过命令",
-        "connectProject": "连接 {{name}}"
+        "connectProject": "连接 {{name}}",
+        "manageHosts": "管理主机"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "创建工作树",
@@ -8620,7 +8621,7 @@
           "4cfaa7e98a": "蓝牙设备工具和本地硬件实验",
           "b2210b1b4f": "蓝牙",
           "dfbc12c8c8": "与 USB 设备通信的硬件调试和设备工具",
-          "f903bf20b5": "发现和访问网络上的开发服务器",
+          "f903bf20b5": "允许终端和开发工具连接到本地网络上的服务。macOS 不会向 Orca 提供此权限的当前状态。",
           "4a73f5217a": "用于控制其他本地应用程序的脚本的 Apple 事件",
           "e119f0d66b": "自动化",
           "7ca17b62c8": "当 Orca 运行的代理读取其他应用的数据时，macOS 会显示 Orca，因为 Orca 是执行终端命令的进程，请为 Orca 授予此权限，以减少此类提示，然后退出并重新打开 Orca",
@@ -12691,6 +12692,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "版本不可用",
+          "offlineHelp": "Orca 无法连接到此服务器。",
+          "showDetails": "显示详情",
+          "hideDetails": "隐藏详情",
           "restartingHelp": "正在等待替代服务器在新版本上重新连接",
           "retry": "重试",
           "update": "更新服务器",
@@ -13153,7 +13157,6 @@
           "loadingBuilds": "正在加载版本…",
           "noBuilds": "未找到版本",
           "refresh": "刷新版本列表",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "只能在桌面应用中切换版本",
           "downloadInstaller": "下载安装程序",
           "manualInstallHint": "“{{value0}}”渠道的 Windows 版本未签名，应用内更新无法将其安装到已签名的版本上。请运行一次下载的安装程序，Windows 会提示发布者未知。此后可以在这里切换版本，包括切回{{stable}}",
@@ -16252,7 +16255,8 @@
             "browse": "浏览项目",
             "listLabel": "项目",
             "noProjects": "尚无项目",
-            "projectDetail": "项目"
+            "projectDetail": "项目",
+            "manageProjects": "管理项目"
           },
           "RunTargetCombobox": {
             "listLabel": "运行目标",
@@ -20513,7 +20517,6 @@
         "noOtherChats": "没有其他聊天",
         "retryChats": "重试",
         "permissionAppliesNextMessage": "{{saved}} 从下一条消息起生效；当前使用 {{active}}",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "模型和推理强度",
         "modelsLoading": "正在加载模型…",
         "signInForModels": "登录以查看你可以使用的模型",
@@ -26160,13 +26163,15 @@
     "killFailed": "无法结束终端。将保留上次观察到的会话",
     "owner": {
       "orca": "Orca",
+      "browser": "浏览器",
       "agents": "智能体",
       "otherTerminals": "其他终端",
-      "privateBytes": "Orca 和终端已提交的内存"
+      "privateBytes": "Orca、浏览器、智能体和终端已提交的内存"
     },
     "chatRow": {
       "tooltip": "{{agent}} 聊天（包括其下运行的进程）"
     },
+    "browserProcesses": "浏览器标签页",
     "sharedAgentProcesses": "共享智能体进程"
   },
   "browserExtensions": {
@@ -29468,6 +29473,7 @@
       },
       "thisComputer": "此电脑",
       "pageUnrouted": "无法连接到 {{host}}，因此无法在其浏览器中打开此页面。请重新连接 {{host}}，然后重试",
+      "createBotToConnect": "请在 {{host}} 上创建 bot 以连接此项。",
       "botWorkspaceUnavailable": "此智能体的工作区目前在这里不可用，因此无法在其中打开该页面",
       "signIn": {
         "waitingFirst": "请在 Orca 中 {{host}} 的浏览器里，登录 {{host}} 应使用的 Orca 账户。请确认页面显示 {{code}}",
@@ -31154,7 +31160,7 @@
       "failed": "无法删除聊天",
       "undone": "此操作无法撤销",
       "title": "要删除此聊天吗？",
-      "descriptionHost": "它将从 {{host}} 上永久删除。此操作无法撤销",
+      "descriptionHost": "将从 {{host}} 移除此聊天。此操作无法撤销。",
       "action": "删除",
       "groupRoom": "群组聊天室的聊天无法删除",
       "workerOwed": "仍有编排在等待此聊天",
