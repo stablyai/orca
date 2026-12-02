@@ -4,6 +4,7 @@ import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
+  deferredMessageIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
   newestFirst?: boolean
   limit?: number
@@ -38,6 +39,10 @@ export function undeliveredInboxQuery(
   if (options?.excludeIds?.length) {
     conditions.push(`id NOT IN (${options.excludeIds.map(() => '?').join(',')})`)
     params.push(...options.excludeIds)
+  }
+  if (options?.deferredMessageIds?.length) {
+    conditions.push('id NOT IN (SELECT value FROM json_each(?))')
+    params.push(JSON.stringify(options.deferredMessageIds))
   }
   const limitSql = options?.limit === undefined ? '' : ' LIMIT ?'
   if (options?.limit !== undefined) {

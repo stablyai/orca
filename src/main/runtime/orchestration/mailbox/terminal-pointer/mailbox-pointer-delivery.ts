@@ -111,6 +111,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       mailboxHandle,
       waiters,
       reservedTypes: options.reservedTypes,
+      deferredMessageIds: this.deps.deferredMessageIds?.(ptyId, mailboxHandle),
       excludeRunOwnedDirect: isOwnDirectMailbox
     })
     if (unread.length === 0) {

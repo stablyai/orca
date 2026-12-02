@@ -33,6 +33,42 @@ const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
 ])
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
+  private readonly terminalInterruptMail = new WeakMap<
+    RuntimePtyWorktreeRecord,
+    { incarnation: RuntimePtyWorktreeRecord['incarnationId']; mailboxes: Map<string, string[]> }
+  >()
+
+  /** One interruption per turn; ordinary mail in the same mailbox remains eligible. */
+  protected deferTerminalInterruptMessage(
+    pty: RuntimePtyWorktreeRecord,
+    mailbox: string,
+    messageId: string
+  ): boolean {
+    let pending = this.terminalInterruptMail.get(pty)
+    const first = pending?.incarnation !== pty.incarnationId
+    if (!pending || first) {
+      pending = { incarnation: pty.incarnationId, mailboxes: new Map() }
+      this.terminalInterruptMail.set(pty, pending)
+    }
+    const ids = pending.mailboxes.get(mailbox) ?? []
+    ids.push(messageId)
+    pending.mailboxes.set(mailbox, ids)
+    return first
+  }
+
+  protected deferredTerminalInterruptMessageIds(ptyId: string, mailbox: string): readonly string[] {
+    const pty = this.ptysById.get(ptyId)
+    const pending = pty && this.terminalInterruptMail.get(pty)
+    if (!pty || !pending || pending.incarnation !== pty.incarnationId) {
+      return []
+    }
+    if (this.deliveryTuiVerdict(pty).verdict.kind === 'ready-strong') {
+      this.terminalInterruptMail.delete(pty)
+      return []
+    }
+    return pending.mailboxes.get(mailbox) ?? []
+  }
+
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
     for (const waiter of this.terminalWaiters.forPty(ptyId)) {
       if (waiter.condition === 'exit') {
@@ -205,7 +241,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     })
   }
 
-  private deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
+  protected deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
     const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
       readTerminalWaitText(pty)
     )

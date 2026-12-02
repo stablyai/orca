@@ -326,31 +326,28 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(notifySpy).toHaveBeenCalledWith(`dispatch:${dispatch.id}`, 'status')
   })
 
-  it('refuses a terminal worker before any effect and saves no message', async () => {
+  it('saves interrupt mail for a terminal worker without a connected PTY', async () => {
     const { db, runtime, ctx } = harness.setup()
     const notifySpy = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
     const task = db.createTask({ spec: 'terminal worker task' })
     const dispatch = createRootDispatch(db, task.id, 'term_worker_1')
 
-    await expect(
-      harness.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: `dispatch:${dispatch.id}`,
-          subject: 'Pivot',
-          body: 'Should not be saved.',
-          interrupt: true
-        },
-        ctx
-      )
-    ).rejects.toMatchObject({
-      code: 'unsupported_capability',
-      message: "interrupt isn't supported for terminal workers yet; the message was not sent"
-    })
+    await harness.call(
+      'orchestration.send',
+      {
+        from: 'term_coord',
+        to: `dispatch:${dispatch.id}`,
+        subject: 'Pivot',
+        body: 'Use the other approach.',
+        interrupt: true
+      },
+      ctx
+    )
 
-    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
-    expect(notifySpy).not.toHaveBeenCalled()
+    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toMatchObject([
+      { body: 'Use the other approach.' }
+    ])
+    expect(notifySpy).toHaveBeenCalledWith(`dispatch:${dispatch.id}`, 'status')
   })
 
   it('refuses a chat worker whose provider lacks turn-only interruptTurn without sending mail', async () => {

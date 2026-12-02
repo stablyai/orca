@@ -52,7 +52,7 @@ export const SendParams = lazyZodSchema(() =>
       // A paired computer's agent: it pulls the mail while connected and decides there (`send --on-client`).
       // Supplied but empty is refused, never read as a local send.
       onClient: z.string().trim().min(1, 'Missing --on-client computer').optional(),
-      /** Stop a busy chat worker's current turn so this message delivers as its next turn. */
+      /** Stop a busy worker's current turn so this message delivers as its next turn. */
       interrupt: OptionalBoolean,
       waitForLifecycleSettlement: OptionalBoolean,
       devMode: OptionalBoolean
