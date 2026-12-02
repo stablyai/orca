@@ -1,5 +1,5 @@
 // Real Git verifies deletion/refusal behavior.
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -70,6 +70,7 @@ beforeEach(async () => {
   await git(['init', '-q'], repoPath)
   await git(['config', 'user.email', 'removal@example.invalid'], repoPath)
   await git(['config', 'user.name', 'Worktree Removal'], repoPath)
+  await git(['config', 'core.autocrlf', 'false'], repoPath)
   // Disable detached maintenance that could race fixture teardown.
   await git(['config', 'maintenance.auto', 'false'], repoPath)
   await git(['config', 'gc.auto', '0'], repoPath)
@@ -109,6 +110,25 @@ describe('worktree removal against the real Git binary', () => {
         missingSpy.mockRestore()
       }
       expect(await readFile(replacementFile, 'utf8')).toBe('uncommitted replacement work\n')
+      expect(await isRegistered(worktreePath)).toBe(true)
+    }
+  )
+
+  it.runIf(process.platform === 'win32')(
+    'reports a checkout recreated during Windows branch cleanup',
+    async () => {
+      await expect(
+        removeWorktree(repoPath, worktreePath, true, {
+          observeChildTermination: (_terminated, writes) => {
+            if (writes && !existsSync(worktreePath)) {
+              execFileSync('git', ['worktree', 'add', '-q', worktreePath, '-b', 'replacement'], {
+                cwd: repoPath
+              })
+            }
+          }
+        })
+      ).rejects.toThrow(/Worktree path appeared during deletion/)
+      expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
       expect(await isRegistered(worktreePath)).toBe(true)
     }
   )

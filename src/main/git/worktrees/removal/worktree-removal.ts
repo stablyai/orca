@@ -50,9 +50,10 @@ export async function removeWorktree(
       }
     }
   })
+  let result: RemoveWorktreeResult
   try {
     // Wait out ref packing before deleting branches; concurrent pruning can finish safely.
-    return await withRepoRefMaintenancePaused('worktree-remove', () =>
+    result = await withRepoRefMaintenancePaused('worktree-remove', () =>
       runWithGitReadCacheInvalidation(() =>
         performRemoveWorktree(repoPath, worktreePath, force, options)
       )
@@ -63,6 +64,11 @@ export async function removeWorktree(
     invalidateSparseCheckoutState(repoPath, worktreePath)
     bumpWorktreeScanGeneration(repoPath)
   }
+  // The caller can purge path-keyed state on success, so check after branch cleanup.
+  if (usesNativeWindowsRemoval(worktreePath, options)) {
+    await assertWindowsCheckoutMissing(worktreePath)
+  }
+  return result
 }
 
 async function performRemoveWorktree(
@@ -107,24 +113,15 @@ async function performRemoveWorktree(
         ...options,
         knownRemovedWorktree: removedWorktree
       })
-      const assertCheckoutMissing = async () => {
-        if (!(await isWorktreePathMissing(worktreePath))) {
-          throw new Error(
-            `Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`
-          )
-        }
-      }
       // Release only this administrative entry, and never override a newly acquired Git lock.
       if (
         (await listWorktreesStrict(repoPath, options)).some((row) =>
           areWorktreePathsEqual(row.path, worktreePath)
         )
       ) {
-        await assertCheckoutMissing()
+        await assertWindowsCheckoutMissing(worktreePath)
         await removeMissingWorktreeRegistration(repoPath, worktreePath, options)
       }
-      // Success allows the caller to purge the state keyed to this path.
-      await assertCheckoutMissing()
     } else {
       await gitExecFileAsync(args, execOptions)
       await removeCheckoutLeftByGit(worktreePath, options)
@@ -139,6 +136,12 @@ async function performRemoveWorktree(
   }
 
   return deleteBranchOfRemovedWorktree(repoPath, branchName, branchHead, options)
+}
+
+async function assertWindowsCheckoutMissing(worktreePath: string): Promise<void> {
+  if (!(await isWorktreePathMissing(worktreePath))) {
+    throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
+  }
 }
 
 function deleteBranchOfRemovedWorktree(
