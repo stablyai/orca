@@ -47,14 +47,16 @@ export function runtimeHostConnectionStateForEntry(
         return 'runtime-unavailable'
       }
     }
+    return runtimeHostConnectionState({
+      hasStatusEntry: Boolean(entry),
+      status: entry?.status ?? null,
+      ...(snapshot.transport === 'connecting' ? { transportStatus: 'checking' as const } : {}),
+      remoteControl: entry?.remoteControl ?? entry?.status?.remoteControl ?? null
+    })
   }
-  return runtimeHostConnectionState({
-    hasStatusEntry: Boolean(entry),
-    status: entry?.status ?? null,
-    // Connecting is ongoing negotiation; unknown is never attempted and may remain so permanently. Calling unknown checking hides Connect and pins the spinner forever.
-    ...(snapshot?.transport === 'connecting' ? { transportStatus: 'checking' as const } : {}),
-    remoteControl: entry?.remoteControl ?? entry?.status?.remoteControl ?? null
-  })
+  // No snapshot: host hasn't been dialed yet. Return 'checking' to avoid showing
+  // the destructive "disconnected" icon for hosts that are simply not-yet-attempted.
+  return 'checking'
 }
 
 /** Checked at least once, with no live socket and no verified answer, so a request would only wait out the
