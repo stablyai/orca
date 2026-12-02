@@ -261,6 +261,11 @@ export class RemoteBrowserStreamLifecycle {
             deps.handleFrameBytes(token, bytes)
           },
           onViewportUpdated: (event) => this.viewportUpdates.confirmFromEvent(token, event),
+          onViewportUpdateFailed: (event) => {
+            if (this.viewportUpdates.failFromEvent(token, event)) {
+              this.handleStreamClosed(token, true)
+            }
+          },
           ...deps.viewerEvents,
           hostContextMenus: this.hostContextMenus,
           onClosed: () => this.handleStreamClosed(token, true),

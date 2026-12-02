@@ -3140,7 +3140,7 @@
             "totalTooLarge": "{{fileName}} 將使附件總大小超過 {{maxSize}}。",
             "dimensionsTooLarge": "{{fileName}} 的尺寸過大，無法安全預覽。",
             "invalidImage": "{{fileName}} 不是有效的受支援圖片。",
-            "additionalErrors": "還有 {{count}} 張圖片無法附加。",
+            "additionalErrors_other": "還有 {{count}} 張圖片無法附加。",
             "compressed": "已將 {{fileName}} 從 {{originalSize}} 壓縮到 {{size}}，以符合附件大小限制。"
           }
         }
@@ -4132,7 +4132,8 @@
         "runCommandsNow": "立即執行指令",
         "skipForNow": "暫時略過",
         "skipCommands": "略過指令",
-        "connectProject": "連線至 {{name}}"
+        "connectProject": "連線至 {{name}}",
+        "manageHosts": "管理主機"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "建立工作樹",
@@ -16974,7 +16975,8 @@
             "browse": "瀏覽專案",
             "listLabel": "專案",
             "noProjects": "尚無專案。",
-            "projectDetail": "專案"
+            "projectDetail": "專案",
+            "manageProjects": "管理專案"
           },
           "RunTargetCombobox": {
             "listLabel": "執行目標",

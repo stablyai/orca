@@ -2473,7 +2473,9 @@
             "tooMany": "Puede adjuntar hasta {{maxCount}} imágenes.",
             "dimensionsTooLarge": "{{fileName}} tiene dimensiones demasiado grandes para obtener una vista previa segura.",
             "invalidImage": "{{fileName}} no es una imagen compatible válida.",
-            "additionalErrors": "No se pudieron adjuntar {{count}} imágenes adicionales.",
+            "additionalErrors_one": "No se pudo adjuntar {{count}} imagen adicional.",
+            "additionalErrors_many": "No se pudieron adjuntar {{count}} imágenes adicionales.",
+            "additionalErrors_other": "No se pudieron adjuntar {{count}} imágenes adicionales.",
             "totalTooLarge": "{{fileName}} superaría el total de {{maxSize}} de archivos adjuntos.",
             "compressed": "{{fileName}} se comprimió de {{originalSize}} a {{size}} para ajustarse al límite de archivos adjuntos."
           }
@@ -3488,7 +3490,8 @@
         "runCommandsNow": "Ejecutar comandos ahora",
         "skipForNow": "Omitir por ahora",
         "skipCommands": "Omitir comandos",
-        "connectProject": "Conectar {{name}}"
+        "connectProject": "Conectar {{name}}",
+        "manageHosts": "Gestionar hosts"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Crear worktree",
@@ -8084,8 +8087,8 @@
           "forget": "Eliminar de Orca"
         },
         "MarkdownImageLightbox": {
-          "image": "Image",
-          "expand": "Expand image"
+          "image": "Imagen",
+          "expand": "Ampliar imagen"
         },
         "WorktreeDeveloperMenu": {
           "developer": "Developer",
@@ -16643,7 +16646,8 @@
             "browse": "Browse projects",
             "listLabel": "Projects",
             "noProjects": "No projects yet.",
-            "projectDetail": "Proyecto"
+            "projectDetail": "Proyecto",
+            "manageProjects": "Gestionar proyectos"
           },
           "RunTargetCombobox": {
             "listLabel": "Run targets",

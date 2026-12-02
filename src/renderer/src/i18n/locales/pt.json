@@ -4298,7 +4298,9 @@
             "tooMany": "Você pode anexar até {{maxCount}} imagens.",
             "dimensionsTooLarge": "{{fileName}} tem dimensões grandes demais para pré-visualizar com segurança.",
             "invalidImage": "{{fileName}} não é uma imagem válida suportada.",
-            "additionalErrors": "{{count}} imagens adicionais não puderam ser anexadas.",
+            "additionalErrors_one": "{{count}} imagem adicional não pôde ser anexada.",
+            "additionalErrors_many": "{{count}} imagens adicionais não puderam ser anexadas.",
+            "additionalErrors_other": "{{count}} imagens adicionais não puderam ser anexadas.",
             "totalTooLarge": "{{fileName}} faria os anexos ultrapassarem {{maxSize}} no total.",
             "compressed": "{{fileName}} foi compactado de {{originalSize}} para {{size}} para caber no limite de anexos."
           }
@@ -19943,7 +19945,8 @@
         "runCommandsNow": "Executar comandos agora",
         "skipForNow": "Pular por enquanto",
         "skipCommands": "Pular comandos",
-        "connectProject": "Conectar {{name}}"
+        "connectProject": "Conectar {{name}}",
+        "manageHosts": "Gerenciar hosts"
       },
       "new": {
         "workspace": {
@@ -20020,7 +20023,8 @@
             "browse": "Navegar pelos projetos",
             "listLabel": "Projetos",
             "noProjects": "Ainda sem projetos.",
-            "projectDetail": "Projeto"
+            "projectDetail": "Projeto",
+            "manageProjects": "Gerenciar projetos"
           },
           "RunTargetCombobox": {
             "listLabel": "Destinos de execução",

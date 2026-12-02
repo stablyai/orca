@@ -107,9 +107,15 @@ export function createMobileAgentSenderOmissionTracker() {
       syncFailures.delete(scopeKey)
       return true
     },
-    clearPendingSync(scopeKey: string): void {
+    markPendingUnsatisfiable(scopeKey: string): boolean {
+      const pending = pendingSenderSyncs.get(scopeKey)
+      if (!pending) {
+        return false
+      }
+      advanceRevisionMap(unsatisfiableRevisions, scopeKey, pending)
       pendingSenderSyncs.delete(scopeKey)
       syncFailures.delete(scopeKey)
+      return true
     },
     needsSync(scopeKey: string): boolean {
       return pendingSenderSyncs.has(scopeKey)
