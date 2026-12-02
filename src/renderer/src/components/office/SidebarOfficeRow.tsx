@@ -62,59 +62,62 @@ export function SidebarOfficeRow({ office }: { office: Office }): React.JSX.Elem
         }))
   const open = (): void => openOffice(office.id)
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <div
-          role="listitem"
-          tabIndex={0}
-          data-worktree-card-surface="true"
-          data-worktree-card-active={isActive ? 'primary' : undefined}
-          aria-current={isActive ? 'page' : undefined}
-          className={cn(
-            WORKTREE_CARD_SURFACE_CLASS_NAME,
-            'flex cursor-pointer items-center pt-1.25 pr-2 pb-1.25 pl-1.25',
-            !isActive && 'worktree-sidebar-card-hover'
-          )}
-          onClick={open}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault()
-              open()
-            }
-          }}
-        >
-          <OfficeTile className="mr-2" />
-          <div className="flex min-w-0 flex-1 flex-col justify-center">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="min-w-0 flex-1 truncate text-[13px] leading-5">{office.name}</span>
-              {latest ? (
-                <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
-                  {formatShortTimeAgo(latest.at, now)}
+    // The list item holds a control, so assistive technology announces the row as one that opens.
+    <div role="listitem">
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div
+            role="button"
+            tabIndex={0}
+            data-worktree-card-surface="true"
+            data-worktree-card-active={isActive ? 'primary' : undefined}
+            aria-current={isActive ? 'page' : undefined}
+            className={cn(
+              WORKTREE_CARD_SURFACE_CLASS_NAME,
+              'flex cursor-pointer items-center pt-1.25 pr-2 pb-1.25 pl-1.25',
+              !isActive && 'worktree-sidebar-card-hover'
+            )}
+            onClick={open}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                open()
+              }
+            }}
+          >
+            <OfficeTile className="mr-2" />
+            <div className="flex min-w-0 flex-1 flex-col justify-center">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="min-w-0 flex-1 truncate text-[13px] leading-5">{office.name}</span>
+                {latest ? (
+                  <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
+                    {formatShortTimeAgo(latest.at, now)}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex min-w-0 items-center gap-1 text-2xs leading-4 text-muted-foreground">
+                <span className="flex shrink-0 items-center gap-0.5" aria-hidden>
+                  {members.slice(0, 4).map((member) => (
+                    <AgentTypeIcon key={member.agent} agentType={member.agent} size={10} />
+                  ))}
                 </span>
-              ) : null}
-            </div>
-            <div className="flex min-w-0 items-center gap-1 text-2xs leading-4 text-muted-foreground">
-              <span className="flex shrink-0 items-center gap-0.5" aria-hidden>
-                {members.slice(0, 4).map((member) => (
-                  <AgentTypeIcon key={member.agent} agentType={member.agent} size={10} />
-                ))}
-              </span>
-              <span className="min-w-0 truncate">{line}</span>
+                <span className="min-w-0 truncate">{line}</span>
+              </div>
             </div>
           </div>
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent className="w-52">
-        <ContextMenuItem onSelect={() => setOfficeDialog({ officeId: office.id })}>
-          <Settings2 className="size-3.5" />
-          {t('office.row.settings', 'Office Settings…')}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem variant="destructive" onSelect={() => deleteOfficeWithUndo(office)}>
-          <Trash2 className="size-3.5" />
-          {t('office.row.delete', 'Delete Office')}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-52">
+          <ContextMenuItem onSelect={() => setOfficeDialog({ officeId: office.id })}>
+            <Settings2 className="size-3.5" />
+            {t('office.row.settings', 'Office Settings…')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onSelect={() => deleteOfficeWithUndo(office)}>
+            <Trash2 className="size-3.5" />
+            {t('office.row.delete', 'Delete Office')}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    </div>
   )
 }

@@ -32078,6 +32078,7 @@
     "dialog": {
       "defaultName": "New Office",
       "editTitle": "Office Settings",
+      "atLimit": "Orca keeps up to {{count}} offices. Delete one to create another.",
       "createTitle": "New Office",
       "description": "Pick the agents that work here and where their sessions run. You can change this later.",
       "name": "Name",
@@ -32137,6 +32138,7 @@
       "workspace": "Workspace",
       "taskGroup": "Task group",
       "noTaskGroup": "No task group",
+      "deletedTaskGroup": "Deleted task group",
       "choose": "Choose…",
       "chooseProject": "Choose a project",
       "chooseWorkspace": "Choose a workspace",

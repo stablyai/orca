@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useLayoutEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { cn } from '@/lib/class-names'
@@ -46,6 +46,20 @@ export function SidebarOfficeSplit({
     applyRenderedSize: applyOfficeCap
   })
 
+  // The saved height is only a cap, so the separator reports the height the section renders at.
+  const [renderedHeight, setRenderedHeight] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const section = containerRef.current
+    if (!section) {
+      return undefined
+    }
+    const measure = (): void => setRenderedHeight(Math.round(section.offsetHeight))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(section)
+    return () => observer.disconnect()
+  }, [containerRef])
+
   const startResize = useCallback(
     (event: React.MouseEvent) => {
       // The drag overlay covers the handle after the first press, so onDoubleClick never fires.
@@ -75,7 +89,7 @@ export function SidebarOfficeSplit({
           role="separator"
           tabIndex={0}
           aria-orientation="horizontal"
-          aria-valuenow={savedHeight ?? SIDEBAR_BOTS_MIN_HEIGHT}
+          aria-valuenow={renderedHeight ?? SIDEBAR_BOTS_MIN_HEIGHT}
           aria-label={t('office.section.resize', 'Resize office and projects')}
           data-sidebar-office-resize-handle=""
           className={cn(
@@ -101,7 +115,6 @@ export function SidebarOfficeSplit({
             )
             applyOfficeCap(section, nextHeight)
             setSidebarOfficeHeight(nextHeight)
-            event.currentTarget.setAttribute('aria-valuenow', String(section.offsetHeight))
           }}
         >
           <div

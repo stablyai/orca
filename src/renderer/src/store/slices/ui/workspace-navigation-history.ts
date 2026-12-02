@@ -286,7 +286,23 @@ function navigateToIndex(
   if (targetIndex === null) {
     return
   }
-  const targetEntry = state.worktreeNavHistory[targetIndex]
+  goToWorktreeHistoryIndex(get, set, targetIndex, direction)
+}
+
+/**
+ * Shows the history entry at `targetIndex` and moves the cursor there, as Back/Forward do; false
+ * when nothing could show it. A page closed through history uses this so its view and cursor agree.
+ */
+export function goToWorktreeHistoryIndex(
+  get: () => AppState,
+  set: (partial: Partial<AppState>) => void,
+  targetIndex: number,
+  direction: 'back' | 'forward' = 'back'
+): boolean {
+  const targetEntry = get().worktreeNavHistory[targetIndex]
+  if (targetEntry === undefined) {
+    return false
+  }
 
   // Why: capture-and-restore (not force false) so re-entrant navigation doesn't clobber the flag.
   const prevNavigating = get().isNavigatingHistory
@@ -298,25 +314,27 @@ function navigateToIndex(
         console.warn(
           `go${direction === 'back' ? 'Back' : 'Forward'}Worktree: view activator not registered`
         )
-        return
+        return false
       }
       // Why: use setActiveView (not open*Page) so replay doesn't mutate previousViewBefore* or fire page-open side effects.
       viewActivator(targetEntry)
       set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
-    } else {
-      if (!activator) {
-        // Why: warn (not a silent no-op) so a missing activator is diagnosable.
-        console.warn(
-          `go${direction === 'back' ? 'Back' : 'Forward'}Worktree called before worktree activator was registered`
-        )
-        return
-      }
-      // Why: `false` is the activator's only failure signal — advance the index only on success.
-      const result = activator(targetEntry)
-      if (result !== false) {
-        set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
-      }
+      return true
     }
+    if (!activator) {
+      // Why: warn (not a silent no-op) so a missing activator is diagnosable.
+      console.warn(
+        `go${direction === 'back' ? 'Back' : 'Forward'}Worktree called before worktree activator was registered`
+      )
+      return false
+    }
+    // Why: `false` is the activator's only failure signal — advance the index only on success.
+    const result = activator(targetEntry)
+    if (result === false) {
+      return false
+    }
+    set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
+    return true
   } finally {
     set({ isNavigatingHistory: prevNavigating } as Partial<AppState>)
   }

@@ -6,13 +6,22 @@ import { selectWorkspaceAgentTaskGroups } from '@/store/slices/ui/agent-task-gro
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readNewAgentTabDefault } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 import { agentTaskGroupWorkspaceKey } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-workspace-key'
-import { fileLaunchInTaskGroup } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-chat-filing'
+import {
+  fileLaunchInTaskGroup,
+  taskGroupFolderLaunchArgs
+} from '@/components/sidebar/workspace-card/task-groups/agent-task-group-chat-filing'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Office, OfficeSession } from '../../../../shared/offices/office-record'
-import { officeBotPrompt, officeMemberPrompt } from '../../../../shared/offices/office-prompt'
+import {
+  MAX_OFFICE_PROMPT_EARLIER_TURNS,
+  officeBotPrompt,
+  officeMemberPrompt,
+  type OfficeEarlierTurn
+} from '../../../../shared/offices/office-prompt'
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
 
 export type OfficeSendFailure = 'no-workspace' | 'workspace-missing' | 'no-agents' | 'empty'
 
@@ -25,7 +34,7 @@ export function resolveOfficeRunsIn(
 ): {
   worktreeId: string
   executionHostId: ExecutionHostId | undefined
-  taskGroup: { id: string; name: string } | null
+  taskGroup: { id: string; name: string; folderPath?: string } | null
 } | null {
   if (!office.runsIn) {
     return null
@@ -42,8 +51,30 @@ export function resolveOfficeRunsIn(
   return {
     worktreeId: worktree.id,
     executionHostId: worktree.hostId,
-    taskGroup: group ? { id: group.id, name: group.name } : null
+    taskGroup: group
+      ? {
+          id: group.id,
+          name: group.name,
+          ...(group.folderPath ? { folderPath: group.folderPath } : {})
+        }
+      : null
   }
+}
+
+/** The office's recent posts and what its bot said back, read from each bot chat's status feed. */
+function earlierTurns(state: AppState, office: Office): OfficeEarlierTurn[] {
+  return office.posts.slice(-MAX_OFFICE_PROMPT_EARLIER_TURNS).map((post) => {
+    const bot = post.sessions.find((session) => session.role === 'bot' && !session.terminalTabId)
+    const entry = bot
+      ? state.agentStatusByPaneKey.projection.row(chatPaneKey(bot.sessionId))?.entry
+      : undefined
+    const reply = entry
+      ? entry.lastAssistantMessageIsToolOutput
+        ? (entry.lastCompletedAssistantMessage ?? '')
+        : entry.lastAssistantMessage || entry.lastCompletedAssistantMessage || ''
+      : ''
+    return { text: post.text, reply }
+  })
 }
 
 function targetsFor(
@@ -74,7 +105,8 @@ function targetsFor(
             label: formatAgentTypeLabel(member.agent)
           })),
           taskGroupName,
-          text
+          text,
+          earlier: earlierTurns(state, office)
         })
       }
     ]
@@ -151,6 +183,9 @@ function startOfficeSession(args: {
     worktreeId: runsIn.worktreeId,
     prompt: target.prompt,
     launchSource: 'sidebar',
+    // Pin the workspace's host, and start in the task group's folder as the group's own + does.
+    ...(runsIn.executionHostId ? { workspaceExecutionHostId: runsIn.executionHostId } : {}),
+    ...taskGroupFolderLaunchArgs(runsIn.taskGroup?.folderPath, runsIn.executionHostId),
     // The office stays in front; the session shows in the sidebar and opens from the office.
     activate: false
   })

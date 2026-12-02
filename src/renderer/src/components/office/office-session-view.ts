@@ -47,7 +47,26 @@ export function useOfficeSessionView(session: OfficeSession): OfficeSessionView 
         : readStructuredChatTabName(tab, s)
       : ''
   )
-  const paneKey = tab && !session.terminalTabId ? chatPaneKey(session.sessionId) : ''
+  // A terminal agent reports status on its pane, so find the agent row its terminal tab owns.
+  const terminalTabId = tab && session.terminalTabId ? session.terminalTabId : ''
+  const terminalPaneKey = useAgentPresentation(
+    `roots\0${session.worktreeId}`,
+    useCallback(
+      (p: AppState['agentStatusByPaneKey']['projection']) =>
+        terminalTabId
+          ? (p.display
+              .roots(session.worktreeId)
+              .find((key) => p.row(key)?.tab.id === terminalTabId) ?? '')
+          : '',
+      [session.worktreeId, terminalTabId]
+    ),
+    terminalTabId !== ''
+  )
+  const paneKey = !tab
+    ? ''
+    : session.terminalTabId
+      ? terminalPaneKey
+      : chatPaneKey(session.sessionId)
   const read = useCallback(
     (projection: AppState['agentStatusByPaneKey']['projection']): string => {
       const entry = paneKey ? projection.row(paneKey)?.entry : undefined
@@ -87,6 +106,10 @@ export async function openOfficeSession(session: OfficeSession): Promise<boolean
     selectWorktreesByRepo(state) ?? {},
     session.worktreeId
   )?.hostId
+  // A closed terminal cannot reopen, so say so while the office is still in front.
+  if (session.terminalTabId && !sessionTab(state, session)) {
+    return false
+  }
   state.setActiveView('terminal')
   await activateWorktreeFromSidebar(session.worktreeId, executionHostId)
   if (session.terminalTabId) {

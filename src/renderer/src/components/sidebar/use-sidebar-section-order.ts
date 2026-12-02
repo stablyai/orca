@@ -34,11 +34,13 @@ export function useSidebarSectionOrder(): {
       if (next.projectsFirst !== projectsFirst) {
         state.setSidebarProjectsFirst(next.projectsFirst)
       }
-      if (next.officeIndex !== sectionOrder.indexOf('office')) {
+      // Compared with the saved place, not the rendered one: a default (null) place moves with
+      // Projects, so a Bots/Projects swap must save Office's new place explicitly.
+      if (next.officeIndex !== officeIndex) {
         state.setSidebarOfficeIndex(next.officeIndex)
       }
     },
-    [projectsFirst, sectionOrder]
+    [officeIndex, projectsFirst, sectionOrder]
   )
   return { projectsFirst, sectionOrder, swapSections }
 }

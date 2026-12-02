@@ -73,18 +73,22 @@ export function isRunsInDraftComplete(draft: RunsInDraft): boolean {
   )
 }
 
-type Applied = { ok: true; runsIn: OfficeRunsIn | null } | { ok: false; message: string }
-
-const fail = (key: string, fallback: string): Applied => ({
-  ok: false,
-  message: translate(key, fallback)
-})
+/** A failure carries the draft with each level created so far marked existing, so a retry reuses it. */
+type Applied =
+  | { ok: true; runsIn: OfficeRunsIn | null }
+  | { ok: false; message: string; draft: RunsInDraft }
 
 /**
  * Creates what the draft names as new, top down (project group, then worktree, then task group),
  * moves the project into its chosen group, and returns where the office runs.
  */
-export async function applyRunsInDraft(draft: RunsInDraft): Promise<Applied> {
+export async function applyRunsInDraft(requested: RunsInDraft): Promise<Applied> {
+  let draft = requested
+  const fail = (key: string, fallback: string): Applied => ({
+    ok: false,
+    message: translate(key, fallback),
+    draft
+  })
   if (!draft.repoId) {
     return { ok: true, runsIn: null }
   }
@@ -102,6 +106,7 @@ export async function applyRunsInDraft(draft: RunsInDraft): Promise<Applied> {
       return fail('office.runsIn.groupFailed', 'Could not create the project group.')
     }
     groupId = group.id
+    draft = { ...draft, projectGroup: { kind: 'existing', id: group.id } }
   } else if (draft.projectGroup.kind === 'existing') {
     groupId = draft.projectGroup.id
   }
@@ -125,6 +130,7 @@ export async function applyRunsInDraft(draft: RunsInDraft): Promise<Applied> {
           'sidebar'
         )
       worktreeId = created.worktree.id
+      draft = { ...draft, workspace: { kind: 'existing', id: worktreeId } }
     } catch {
       return fail('office.runsIn.worktreeFailed', 'Could not create the worktree.')
     }

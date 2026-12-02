@@ -57,7 +57,10 @@ export function officeTaskGroupChoices(
   )
 }
 
-/** Project, workspace and task group names for an office's Runs in, as they are now. */
+/**
+ * Project, workspace and task group names for an office's Runs in, as they are now. A task group
+ * that was deleted since is named as such, not as no group, since the office still refers to it.
+ */
 export function describeOfficeRunsIn(
   state: OfficeCatalog,
   runsIn: { worktreeId: string; taskGroupId?: string } | null
@@ -76,7 +79,11 @@ export function describeOfficeRunsIn(
       return {
         project: repo.displayName,
         workspace: workspace.label,
-        taskGroup: group?.name ?? null
+        taskGroup:
+          group?.name ??
+          (runsIn.taskGroupId
+            ? translate('office.runsIn.deletedTaskGroup', 'Deleted task group')
+            : null)
       }
     }
   }

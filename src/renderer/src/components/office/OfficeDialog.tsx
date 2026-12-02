@@ -29,6 +29,7 @@ import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentati
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   isOfficeBotMode,
+  MAX_OFFICES,
   type OfficeBotMode,
   type OfficeMember
 } from '../../../../shared/offices/office-record'
@@ -118,11 +119,23 @@ function OfficeDialogBody({ officeId }: { officeId: string | null }): React.JSX.
     if (!canSave) {
       return
     }
+    const atLimit = t(
+      'office.dialog.atLimit',
+      'Orca keeps up to {{count}} offices. Delete one to create another.',
+      { count: MAX_OFFICES }
+    )
+    // Checked before Runs in creates anything, so a refused office leaves no new groups or worktrees.
+    if (!office && useAppStore.getState().offices.length >= MAX_OFFICES) {
+      toast.error(atLimit)
+      return
+    }
     setSaving(true)
     // New project groups, worktrees and task groups are made first, so the office points at them.
     const applied = await applyRunsInDraft(runsIn)
     setSaving(false)
     if (!applied.ok) {
+      // Levels created before the failure stay chosen, so saving again does not create them twice.
+      setRunsIn(applied.draft)
       toast.error(applied.message)
       return
     }
@@ -137,9 +150,11 @@ function OfficeDialogBody({ officeId }: { officeId: string | null }): React.JSX.
       state.updateOffice(office.id, settings)
     } else {
       const id = state.createOffice(settings)
-      if (id) {
-        state.openOffice(id)
+      if (!id) {
+        toast.error(atLimit)
+        return
       }
+      state.openOffice(id)
     }
     close()
   }

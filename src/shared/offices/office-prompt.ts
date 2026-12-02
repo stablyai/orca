@@ -22,9 +22,38 @@ export function officeMemberPrompt(args: {
   ].join('\n')
 }
 
+/** Earlier turns a follow-up carries, so the bot can resolve "use the second option". */
+export const MAX_OFFICE_PROMPT_EARLIER_TURNS = 6
+const MAX_EARLIER_TURN_LENGTH = 2_000
+
+export type OfficeEarlierTurn = { text: string; reply: string }
+
+function clip(text: string): string {
+  const trimmed = text.trim()
+  return trimmed.length > MAX_EARLIER_TURN_LENGTH
+    ? `${trimmed.slice(0, MAX_EARLIER_TURN_LENGTH)}…`
+    : trimmed
+}
+
+function earlierExchange(earlier: readonly OfficeEarlierTurn[]): string[] {
+  const turns = earlier.slice(-MAX_OFFICE_PROMPT_EARLIER_TURNS)
+  if (turns.length === 0) {
+    return []
+  }
+  const lines = ['Earlier in this office, oldest first:']
+  for (const turn of turns) {
+    lines.push(`User: ${clip(turn.text)}`)
+    if (turn.reply.trim()) {
+      lines.push(`Orca Bot: ${clip(turn.reply)}`)
+    }
+  }
+  return [...lines, '', 'The new message:']
+}
+
 /**
  * The Orca Bot's lead session: it plans with the user or hands the parts to the office's agents
- * through Orca's orchestration skill, in the same workspace.
+ * through Orca's orchestration skill, in the same workspace. Each message starts a new session, so
+ * the earlier exchange comes along and a follow-up can refer to it.
  */
 export function officeBotPrompt(args: {
   officeName: string
@@ -32,6 +61,7 @@ export function officeBotPrompt(args: {
   memberLabels: readonly { agent: TuiAgent; label: string }[]
   taskGroupName: string | null
   text: string
+  earlier?: readonly OfficeEarlierTurn[]
 }): string {
   const roster =
     args.memberLabels.length > 0
@@ -49,6 +79,7 @@ export function officeBotPrompt(args: {
     where,
     how,
     '',
+    ...earlierExchange(args.earlier ?? []),
     args.text
   ].join('\n')
 }

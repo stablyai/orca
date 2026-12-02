@@ -57,7 +57,11 @@ function RunsInRow({
       <span className="text-muted-foreground">{label}</span>
       <div className="flex min-w-0 items-center gap-2">
         <Select value={value} disabled={disabled} onValueChange={(next) => next && onSelect(next)}>
-          <SelectTrigger size="sm" className={newName === null ? 'w-full' : 'w-40 shrink-0'}>
+          <SelectTrigger
+            size="sm"
+            aria-label={label}
+            className={newName === null ? 'w-full' : 'w-40 shrink-0'}
+          >
             <SelectValue placeholder={placeholder} />
           </SelectTrigger>
           <SelectContent>
@@ -119,11 +123,25 @@ export function OfficeRunsInFields({
     }
   }, [catalog, value.repoId, workspaceId])
 
+  /** A chosen project group stays only if the newly picked project can join it (same computer). */
+  const projectGroupFor = (repoId: string): RunsInDraft['projectGroup'] => {
+    const chosen = value.projectGroup
+    if (chosen.kind !== 'existing') {
+      return chosen
+    }
+    const repo = useAppStore.getState().repos.find((candidate) => candidate.id === repoId)
+    const group = catalog.projectGroups.find((candidate) => candidate.id === chosen.id)
+    return repo && group && getRepoExecutionHostId(group) === getRepoExecutionHostId(repo)
+      ? chosen
+      : { kind: 'unchanged' }
+  }
+
   const addProject = async (): Promise<void> => {
     const repo = await useAppStore.getState().addRepo()
     if (repo) {
       onChange({
         ...value,
+        projectGroup: projectGroupFor(repo.id),
         repoId: repo.id,
         workspace: { kind: 'existing', id: '' },
         taskGroup: { kind: 'none' }
@@ -183,6 +201,7 @@ export function OfficeRunsInFields({
               const first = officeWorkspaceChoices(catalog, next)[0]?.worktreeId ?? ''
               onChange({
                 ...value,
+                projectGroup: projectGroupFor(next),
                 repoId: next,
                 workspace: { kind: 'existing', id: first },
                 taskGroup: { kind: 'none' }
@@ -190,7 +209,11 @@ export function OfficeRunsInFields({
             }
           }}
         >
-          <SelectTrigger size="sm" className="w-full">
+          <SelectTrigger
+            size="sm"
+            className="w-full"
+            aria-label={t('office.runsIn.project', 'Project')}
+          >
             <SelectValue placeholder={t('office.runsIn.chooseProject', 'Choose a project')} />
           </SelectTrigger>
           <SelectContent>

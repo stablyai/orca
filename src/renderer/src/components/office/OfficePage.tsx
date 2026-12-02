@@ -38,7 +38,7 @@ export default function OfficePage(): React.JSX.Element {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-chat-canvas">
         <OfficeHeader office={office} />
         <OfficeTimeline office={office} />
-        <OfficeComposer office={office} />
+        <OfficeComposer key={office.id} office={office} />
       </div>
       <OfficePanel office={office} />
     </div>
