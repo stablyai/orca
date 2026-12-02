@@ -1,6 +1,18 @@
 /** A canonical account choice for the session's provider. Absence follows the launch defaults. */
 export type AgentSessionAccountOverride = { kind: 'system' } | { kind: 'managed'; id: string }
 
+export function sameAgentSessionAccountOverride(
+  left: AgentSessionAccountOverride | null | undefined,
+  right: AgentSessionAccountOverride | null | undefined
+): boolean {
+  if (!left || !right) {
+    return !left && !right
+  }
+  return left.kind === 'system'
+    ? right.kind === 'system'
+    : right.kind === 'managed' && left.id === right.id
+}
+
 export function isAgentSessionAccountOverride(
   value: unknown
 ): value is AgentSessionAccountOverride {

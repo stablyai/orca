@@ -71,9 +71,9 @@ export async function selectChatAccount(
   printResult(
     response,
     ctx.json,
-    ({ sessionId: id, accountLabel, followsHost, runningAccountLabel }) =>
+    ({ sessionId: id, accountLabel, followsHost, alreadySelected, runningAccountLabel }) =>
       [
-        `Chat ${id} uses ${followsHost ? 'the default: ' : ''}${accountLabel}.`,
+        `Chat ${id} ${alreadySelected ? 'already uses' : 'uses'} ${followsHost ? 'the default: ' : ''}${accountLabel}.`,
         ...(runningAccountLabel && runningAccountLabel !== accountLabel
           ? [`A running turn finishes on ${runningAccountLabel} first.`]
           : [])

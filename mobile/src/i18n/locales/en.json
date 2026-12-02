@@ -5704,7 +5704,10 @@
       "unreachableSingle": "Couldn’t reach {{name}}. Make sure Orca is running there, then try again.",
       "workspaceUnavailable": "This chat’s workspace is no longer available on {{name}}.",
       "workspaceUnavailableUnnamed": "This chat’s workspace is no longer available on your computer.",
-      "needsNewerOrca": "Opening this link needs a newer version."
+      "needsNewerOrca": "Opening this link needs a newer version.",
+      "itemNotOpened": "Can’t open this",
+      "itemNotOwner": "This work is tracked in its owner’s Orca. Only the agent’s owner can open it.",
+      "itemMissing": "That item isn’t on this computer."
     },
     "activity": {
       "loading": "Loading activity…",

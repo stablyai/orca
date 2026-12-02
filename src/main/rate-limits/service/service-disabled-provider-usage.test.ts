@@ -775,23 +775,31 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
     }
   })
 
-  it('leaves Antigravity opt-in usage meter behavior unchanged regardless of disabled/hidden policy', async () => {
+  it('enables Antigravity usage by default and respects disabled/hidden policy', async () => {
     const service = new RateLimitService()
-    let antigravityOptIn = false
-    service.setAntigravityUsageEnabledResolver(() => antigravityOptIn)
-    wirePolicy(service, {
-      disabledTuiAgents: ['antigravity'],
-      statusBarVisible: false
-    })
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: [],
+      statusBarVisible: true,
+      statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS]
+    }
+    wirePolicy(service, policyState)
 
     try {
-      const optedOut = await service.refresh()
-      expect(optedOut.antigravity).toBeNull()
+      await service.refresh()
+      await vi.waitFor(async () => {
+        expect((await service.getState()).antigravity?.session?.usedPercent).toBe(15)
+      })
+      expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+
+      vi.mocked(fetchAntigravityRateLimits).mockClear()
+      policyState.statusBarItems = DEFAULT_STATUS_BAR_ITEMS.filter((item) => item !== 'antigravity')
+      service.reconcileProviderUsage()
+      const hidden = await service.refresh()
+      expect(hidden.antigravity?.status).toBe('unavailable')
       expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
 
-      antigravityOptIn = true
-      const optedIn = await service.refresh()
-      expect(optedIn.antigravity?.session?.usedPercent).toBe(15)
+      const explicit = await service.refreshAntigravity()
+      expect(explicit.antigravity?.session?.usedPercent).toBe(15)
       expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
     } finally {
       service.stop()
