@@ -128,7 +128,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.setUpApp',
     permission: 'accounts-admin',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: BotSlackSetUp,
     handler: async ({ botId, teamId }, context) => {
       const { runtime } = context
@@ -156,7 +156,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.handOff',
     permission: 'accounts-admin',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: BotSlackSetUp,
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
@@ -169,7 +169,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.adoptApp',
     permission: 'accounts-admin',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: BotSlackSetUp,
     handler: async ({ botId, teamId }, context) => {
       const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
@@ -189,7 +189,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.remove',
     permission: 'accounts-admin',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
@@ -242,7 +242,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.setPostAs',
     permission: 'accounts-admin',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: BotSlackPostAs,
     handler: async ({ botId, ...request }, context) =>
       withHostCloudClient(context, (client) => client.setSlackPostAs(botId, { v: 1, ...request }))
@@ -250,7 +250,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.members',
     permission: 'accounts-admin',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: BotSlackMembers,
     handler: async ({ botId, query, teamId }, context) =>
       withHostCloudClient(context, (client) => client.slackMembers(botId, query, teamId))

@@ -116,6 +116,10 @@ export const BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY = 'bots.share-teammate-views.v
 // (`teammateView` naming the owner); an older host refuses that view.
 export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as const
 
+// Host lets a teammate add, sign in to and remove the shared agent's connectors as its owner does; an
+// older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
+export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
+
 // Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
 // owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
 export const BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY = 'bots.share-paired-owner-views.v1' as const
@@ -165,6 +169,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
   BOTS_SHARE_OWNER_VIEW_CAPABILITY,
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
+  BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY

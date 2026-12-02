@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { makeTestBot } from './bot.test-fixture'
 import {
   botHome,
   botHomeOfSession,
@@ -72,14 +73,13 @@ describe('a Home Chat for each person', () => {
   /** `aliceHomeName`: what an older build saved on Alice's Home; null for none, as this one saves.
    *  `loaded`: whether the runtime's bots are readable yet when the record store first reads. */
   async function setup(aliceHomeName: string | null = null, loaded = true) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Home owner reads only these fields.
-    let bot = {
+    let bot: Bot = makeTestBot({
       id: 'bot-1',
       agent: 'codex',
       chatSessionId: HOST_TEST_SESSION,
       folderWorkspaceId: 'home',
       shares: [share(ALICE.accountId, 'Alice', ALICE_HOME), share(BO.accountId, 'Bo', BO_HOME)]
-    } as Bot
+    })
     let bots = loaded ? [bot] : []
     // The record store reads the runtime's bots for teammates' Home titles, as its openers pass them.
     rig = await createQueuedMessageTestRig({ teammateHomeBots: () => bots })

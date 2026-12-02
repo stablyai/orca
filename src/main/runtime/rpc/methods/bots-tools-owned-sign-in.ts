@@ -1,3 +1,4 @@
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // bots.tools.signIn.*: Orca's own sign-in to a bot's app, run on the bot's host for the device that
 // asks. The app returns to this host's listener (a routed page) or the device pastes the returned
 // query; only that device may wait on, finish or cancel it, and the bot itself never signs in.
@@ -50,7 +51,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
   defineMethod({
     name: 'bots.tools.signIn.start',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: BotToolSignInStart,
     handler: async (params, context): Promise<BotToolSignInAttemptView> => {
       const owner = signInOwner(params.callerSessionId, context)

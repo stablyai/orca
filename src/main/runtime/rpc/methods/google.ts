@@ -1,6 +1,6 @@
 // google.*: this host's Google client, the accounts signed in on it, and which bots may use them.
 // Tokens stay on this host; clients see emails and per-service states only.
-import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { readGoogleStatus } from './google-status-read'
 import { GOOGLE_OWNER_ONLY, readGoogleRefusal } from '../../../bots/bot-google-access'
@@ -221,7 +221,7 @@ export const GOOGLE_METHODS = [
   defineMethod({
     name: 'google.bot.set',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: GoogleBotAccessSetParams,
     handler: async (
       { botToken, botId, on, accounts, allAccounts, basedOn, confirmedAskers },
@@ -262,7 +262,7 @@ export const GOOGLE_METHODS = [
   defineMethod({
     name: 'google.bot.connected',
     permission: 'workspace',
-    share: 'not-shared',
+    share: SHARE_BY_BOT,
     params: GoogleBotConnectedParams,
     handler: async ({ botToken, botId, account, sessionId }, ctx) => {
       refuseFromBot(botToken, ctx)

@@ -1,4 +1,3 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { join } from 'node:path'
@@ -54,7 +53,7 @@ import { structuredAgentHostLaunchSources } from '../../agent-session/launch/str
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { appendOrcaChatCard } from '../../orca-chat-card'
-import { defineMethod, InvalidArgumentError, notShared } from '../core'
+import { defineMethod, sharedByBot, InvalidArgumentError } from '../core'
 import { refuseFromLook, targetBot } from './bots-tools-target'
 
 const botToolSignInFolder = (botId: string): string =>
@@ -160,8 +159,7 @@ export function botToolServerOf(source: string, name?: string): BotToolServer {
 export const BOT_TOOLS_METHODS = [
   defineMethod({
     name: 'bots.tools.list',
-    permission: 'workspace',
-    share: SHARE_BY_BOT,
+    ...sharedByBot('workspace'),
     params: BotToolsList,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
@@ -172,7 +170,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.problems',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolProblems,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
@@ -185,12 +183,14 @@ export const BOT_TOOLS_METHODS = [
           return botToolProblems(await botToolsHome(context.runtime, bot), { remote, signal })
         }
       )
-      return { problems }
+      return {
+        problems: botShareScopedView(context)?.['bots.tools.problems'](problems) ?? problems
+      }
     }
   }),
   defineMethod({
     name: 'bots.tools.cancelProblems',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolsList,
     handler: (params, context) => {
       cancelBotToolHealthChecks(targetBot(params, context).id)
@@ -199,7 +199,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.add',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolAdd,
     handler: async (params, context): Promise<{ tool: BotOwnTool }> => {
       refuseFromLook(params, context)
@@ -227,7 +227,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.context',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolsList,
     handler: async (params, context) => {
       const cli = await botToolsHome(context.runtime, targetBot(params, context))
@@ -236,7 +236,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.details',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolTarget,
     handler: async (params, context) =>
       readBotToolDetails(
@@ -246,7 +246,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.update',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolUpdate,
     handler: async (params, context) => {
       refuseFromLook(params, context)
@@ -259,7 +259,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.remove',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolTarget,
     handler: async (params, context) => {
       refuseFromLook(params, context)
@@ -271,21 +271,19 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.connect',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolTarget,
     handler: async (params, context) => {
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
+      const cli = () => botToolsHome(context.runtime, bot)
       const owned = await connectOwnedBotTool(botHomeFolder(bot), params.name, context)
-      return (
-        owned ??
-        (await connectBotTool(bot.id, params.name, () => botToolsHome(context.runtime, bot)))
-      )
+      return owned ?? (await connectBotTool(bot.id, params.name, cli, context.caller))
     }
   }),
   defineMethod({
     name: 'bots.tools.finishSignIn',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolFinishSignIn,
     handler: async (params, context) => {
       refuseFromLook(params, context)
@@ -304,7 +302,7 @@ export const BOT_TOOLS_METHODS = [
   defineMethod({
     // What a Connect is waiting on; read from memory and the tools file, so a client can ask often.
     name: 'bots.tools.signInStatus',
-    ...notShared('workspace'),
+    ...sharedByBot('workspace'),
     params: BotToolTarget,
     handler: async (params, context) => {
       const bot = targetBot(params, context)

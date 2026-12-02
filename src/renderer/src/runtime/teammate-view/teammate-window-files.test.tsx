@@ -1,0 +1,275 @@
+// @vitest-environment happy-dom
+// A teammate's window on a shared agent: Files opens on the agent's Home, read from the agent's host,
+// in their own workspace there and on their view of the owner's, however the host's list arrives.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import {
+  OWNER_VIEW_ACCOUNT,
+  personWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import type { SharedBotHostsState } from '../../../../shared/bots/shared-bot-hosts'
+import type { SharedHostLink } from '../../../../shared/remote-runtime/relay/client/shared-host-relay-link'
+import { readFileExplorerDirectory } from '@/components/right-sidebar/file-explorer/tree/file-explorer-directory-listing'
+import { offerTeamSharing } from '../hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
+import {
+  installSharedBotHomeCatalog,
+  SHARED_HOME_RETRY_MS
+} from '../hosts/shared-bot-hosts/shared-bot-home-catalog'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-compatibility-cache'
+
+const HOST = 'shared-ivy'
+const HOME = 'folder:f1'
+const HOME_PATH = '/Users/owner/.orca/bots/ivy'
+const OWNERS = personWorkspaceKey({
+  folderWorkspaceId: 'f1',
+  botId: 'ivy',
+  accountId: OWNER_VIEW_ACCOUNT
+})
+const STATUS = {
+  runtimeId: 'host-runtime',
+  rendererGraphEpoch: 1,
+  graphStatus: 'ready',
+  authoritativeWindowId: null,
+  liveTabCount: 0,
+  liveLeafCount: 0,
+  protocolVersion: RUNTIME_PROTOCOL_VERSION,
+  deviceScope: 'runtime',
+  capabilities: []
+}
+const HOME_ROW = makeFolderWorkspace({
+  id: 'f1',
+  name: 'Ivy',
+  projectGroupId: 'bots',
+  folderPath: HOME_PATH
+})
+
+type Sent = { selector: string; method: string; params?: unknown }
+let sent: Sent[] = []
+// How the host answers its folder list: with the Home, or not at all (still connecting, or failing).
+let folderListAnswers = true
+let sharing: Awaited<ReturnType<typeof offerTeamSharing>> | null = null
+// Holds the host's folder list until released, as a slow host does.
+let folderListHeld: Promise<void> | null = null
+
+function shares(link: SharedHostLink): SharedBotHostsState {
+  return {
+    sharing: true,
+    hosts: [
+      {
+        environmentId: HOST,
+        shareId: 'share-1',
+        botId: 'ivy',
+        botName: 'Ivy',
+        ownerName: 'Jo',
+        link,
+        holds: false,
+        held: []
+      }
+    ]
+  }
+}
+
+function answer(method: string): { ok: boolean; result?: unknown; error?: unknown } {
+  switch (method) {
+    case 'status.get':
+      return { ok: true, result: STATUS }
+    case 'files.readDir':
+      return { ok: true, result: [{ name: 'SOUL.md', isDirectory: false, isSymlink: false }] }
+    case 'projectGroup.list':
+      return { ok: true, result: { projectGroups: [] } }
+    case 'folderWorkspace.list':
+      return folderListAnswers
+        ? { ok: true, result: { folderWorkspaces: [HOME_ROW] } }
+        : { ok: false, error: { code: 'unavailable', message: 'The host did not answer' } }
+    default:
+      return { ok: true, result: {} }
+  }
+}
+
+async function shareThat(link: SharedHostLink): Promise<void> {
+  sharing = await offerTeamSharing(shares(link))
+}
+
+beforeEach(() => {
+  sent = []
+  folderListAnswers = true
+  folderListHeld = null
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtimeEnvironments: {
+      ...window.api?.runtimeEnvironments,
+      getStatus: vi.fn(async () => ({ id: 's', ok: true, result: STATUS })),
+      call: vi.fn(async (args: Sent) => {
+        sent.push(args)
+        if (args.method === 'folderWorkspace.list' && folderListHeld) {
+          await folderListHeld
+        }
+        return { id: 'r', ...answer(args.method), _meta: { runtimeId: 'host-runtime' } }
+      })
+    }
+  })
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+afterEach(() => {
+  sharing?.stop()
+  sharing = null
+  clearRuntimeCompatibilityCache()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+/** What Files shows for the active workspace: its root, and the names read there. */
+async function filesTab(): Promise<{ root: string | null; names: string[] }> {
+  const state = useAppStore.getState()
+  const root =
+    state.getKnownWorktreeById(
+      state.activeWorktreeId!,
+      state.activeWorkspaceExecutionHostId ?? undefined
+    )?.path ?? null
+  if (!root) {
+    return { root, names: [] }
+  }
+  const listing = await readFileExplorerDirectory(state.activeWorktreeId, root, root)
+  return { root, names: listing.entries.map((entry) => entry.name) }
+}
+
+const HOME_FILES = { root: HOME_PATH, names: ['SOUL.md'] }
+
+/** Lets the reads a step started finish. */
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 20; turn += 1) {
+    await Promise.resolve()
+  }
+}
+
+it('lists the agent’s Home in the teammate’s own workspace, read from the agent’s host', async () => {
+  await shareThat('live')
+  useAppStore.setState({ folderWorkspaces: [{ ...HOME_ROW, executionHostId: `runtime:${HOST}` }] })
+  useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+  expect(await filesTab()).toEqual(HOME_FILES)
+  expect(sent.filter((call) => call.method === 'files.readDir')).toMatchObject([{ selector: HOST }])
+})
+
+it('lists the agent’s Home on the teammate’s view of the owner’s workspace', async () => {
+  await shareThat('live')
+  useAppStore.setState({ folderWorkspaces: [{ ...HOME_ROW, executionHostId: `runtime:${HOST}` }] })
+  useAppStore.getState().setActiveWorktree(OWNERS, teammateViewHostId(OWNERS), {
+    skipActivationSpawn: true
+  })
+  expect(await filesTab()).toEqual(HOME_FILES)
+  expect(sent.filter((call) => call.method === 'files.readDir')).toMatchObject([
+    { selector: `teammate-view:${OWNERS}` }
+  ])
+})
+
+it('reads the Home again after the host’s folder list failed, until it lists', async () => {
+  vi.useFakeTimers()
+  await shareThat('live')
+  folderListAnswers = false
+  const stop = installSharedBotHomeCatalog(useAppStore, () => 0.5)
+  try {
+    useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+    await settle()
+    expect(await filesTab()).toEqual({ root: null, names: [] })
+    await vi.advanceTimersByTimeAsync(SHARED_HOME_RETRY_MS[0])
+    expect(await filesTab()).toEqual({ root: null, names: [] })
+    folderListAnswers = true
+    await vi.advanceTimersByTimeAsync(SHARED_HOME_RETRY_MS[1])
+    expect(await filesTab()).toEqual(HOME_FILES)
+    // Listed: no more reads.
+    const reads = sent.filter((call) => call.method === 'folderWorkspace.list').length
+    await vi.advanceTimersByTimeAsync(SHARED_HOME_RETRY_MS.at(-1)! * 2)
+    expect(sent.filter((call) => call.method === 'folderWorkspace.list')).toHaveLength(reads)
+  } finally {
+    stop()
+  }
+})
+
+it('reads the Home once a share opened before its link was live comes up', async () => {
+  await shareThat('connecting')
+  const stop = installSharedBotHomeCatalog(useAppStore)
+  try {
+    useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+    await settle()
+    expect(sent.filter((call) => call.method === 'folderWorkspace.list')).toEqual([])
+    sharing!.publish(shares('live'))
+    await vi.waitFor(async () => expect(await filesTab()).toEqual(HOME_FILES))
+  } finally {
+    stop()
+  }
+})
+
+it('reads the Home again when the link comes back after a drop', async () => {
+  await shareThat('live')
+  folderListAnswers = false
+  const stop = installSharedBotHomeCatalog(useAppStore)
+  try {
+    useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+    await settle()
+    sharing!.publish(shares('offline'))
+    folderListAnswers = true
+    sharing!.publish(shares('live'))
+    await vi.waitFor(async () => expect(await filesTab()).toEqual(HOME_FILES))
+  } finally {
+    stop()
+  }
+})
+
+const folderReads = (): number =>
+  sent.filter((call) => call.method === 'folderWorkspace.list').length
+
+it('reads the Home for a view of the owner’s workspace opened before this window listed it', async () => {
+  await shareThat('live')
+  const stop = installSharedBotHomeCatalog(useAppStore)
+  try {
+    useAppStore.getState().setActiveWorktree(OWNERS, teammateViewHostId(OWNERS), {
+      skipActivationSpawn: true
+    })
+    await vi.waitFor(async () => expect(await filesTab()).toEqual(HOME_FILES))
+  } finally {
+    stop()
+  }
+})
+
+it('stops reading after its last wait while the host keeps failing, until the link comes back', async () => {
+  vi.useFakeTimers()
+  await shareThat('live')
+  folderListAnswers = false
+  const stop = installSharedBotHomeCatalog(useAppStore, () => 1)
+  try {
+    useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+    await vi.advanceTimersByTimeAsync(SHARED_HOME_RETRY_MS.reduce((sum, wait) => sum + wait, 0) * 2)
+    expect(folderReads()).toBe(1 + SHARED_HOME_RETRY_MS.length)
+    // Another change to the shared hosts, its link still live: nothing more.
+    sharing!.publish({ ...shares('live'), requests: [] })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(folderReads()).toBe(1 + SHARED_HOME_RETRY_MS.length)
+    folderListAnswers = true
+    sharing!.publish(shares('offline'))
+    sharing!.publish(shares('live'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await filesTab()).toEqual(HOME_FILES)
+  } finally {
+    stop()
+  }
+})
+
+it('reads nothing more once stopped while a read was out', async () => {
+  vi.useFakeTimers()
+  await shareThat('live')
+  folderListAnswers = false
+  let release = (): void => {}
+  folderListHeld = new Promise((resolve) => (release = resolve))
+  const stop = installSharedBotHomeCatalog(useAppStore)
+  useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(folderReads()).toBe(1)
+  stop()
+  release()
+  await vi.advanceTimersByTimeAsync(SHARED_HOME_RETRY_MS.at(-1)! * 4)
+  expect(folderReads()).toBe(1)
+})

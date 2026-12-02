@@ -3,9 +3,9 @@
 // field the cloud or host adds later never reaches a teammate unread. No secret, app id, install or
 // sign-in link, or other agent's id is on any list.
 import type { Bot } from '../../../shared/bot-types'
-import type { BotOwnTool, BotTools } from '../../../shared/bot-tools'
+import type { BotOwnTool, BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
-import type { ComposioStatus } from '../../../shared/composio/composio-apps'
+import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
 import type {
   ConnectorBotSlackState,
   ConnectorBotSlackStateResponse
@@ -164,6 +164,29 @@ export function botShareTools(tools: BotTools): BotTools {
     own: tools.own.map(ownTool),
     inherited: tools.inherited.map((tool) => ({ name: tool.name, plugin: tool.plugin })),
     hostMcpServers: tools.hostMcpServers
+  }
+}
+
+/** Which tools need a sign-in or fail, by kind: the host's words may quote a tool's URL or command. */
+export function botShareToolProblems(
+  problems: Readonly<Record<string, BotToolProblem>>
+): Record<string, BotToolProblem> {
+  return Object.fromEntries(
+    Object.entries(problems).map(([name, problem]) => [name, { kind: problem.kind }])
+  )
+}
+
+/** The apps it signed in to and as whom, without any sign-in still under way (its link). */
+export function botShareComposioConnections(answer: ComposioConnections): ComposioConnections {
+  return {
+    connections: answer.connections.map((connection) => ({
+      id: connection.id,
+      app: connection.app,
+      name: connection.name,
+      status: connection.status,
+      label: connection.label
+    })),
+    pending: []
   }
 }
 

@@ -5,7 +5,15 @@
 // keep the share guard every teammate has, so the tier only ever adds to what a teammate may do.
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { teammateMethodClass, writesHostTabList, writesNamedTabList } from './teammate-rules'
+import {
+  TEAMMATE_ACCOUNT_WIDE,
+  TEAMMATE_SHARED_AGENT_ONLY,
+  teammateMethodClass,
+  writesHostTabList,
+  writesNamedTabList
+} from './teammate-rules'
+import { botOfSession } from '../bot-session-tabs'
+import { webhookAgentOf } from '../../runtime/rpc/methods/bots-composio-ingress'
 import {
   admitBotShareCall,
   type BotShareRefusal
@@ -36,6 +44,39 @@ function namedWorktree(params: unknown): { worktree: string } | 'new' | 'none' {
   return worktree !== undefined ? { worktree } : named?.target ? 'new' : 'none'
 }
 
+const NamedAgent = lazyZodSchema(() =>
+  z.looseObject({
+    botId: z.string().nullable().optional().catch(undefined),
+    hookId: z.string().optional().catch(undefined),
+    botToken: z.unknown().optional(),
+    callerSessionId: z.string().optional().catch(undefined)
+  })
+)
+
+/** Rule 1: an agent call names nothing but the shared agent; an agent's token is the agent's own,
+ *  never a teammate's to send. */
+function namesAnotherAgent(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  methodName: string,
+  params: unknown
+): boolean {
+  if (!TEAMMATE_SHARED_AGENT_ONLY.has(methodName)) {
+    return false
+  }
+  const named = NamedAgent.safeParse(params).data ?? {}
+  if (named.botToken !== undefined || (named.botId !== undefined && named.botId !== scope.botId)) {
+    return true
+  }
+  if (
+    named.callerSessionId !== undefined &&
+    botOfSession(context.runtime.bots, named.callerSessionId)?.id !== scope.botId
+  ) {
+    return true
+  }
+  return named.hookId !== undefined && webhookAgentOf(context.runtime, named.hookId) !== scope.botId
+}
+
 /** Rule 4: in their own Home a teammate's tab writes land in their own workspace; the host's list
  *  methods still refuse it there. Rule 3: a teammate never opens a tab in whatever workspace the host's
  *  window shows, so a tab-list write naming none is refused. */
@@ -57,6 +98,20 @@ async function writesHostTabsInOwnHome(
       !scope.viewsOwnerList &&
       (await context.runtime.namesTeammateHome(named.worktree, scope)))
   )
+}
+
+/** Rule 1, for every teammate, before their tier's own rules: an account-wide agent method is refused,
+ *  and a shared-agent-only one that names another agent. */
+export function teammateAgentRefusal(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  methodName: string,
+  params: unknown
+): BotShareRefusal | null {
+  return TEAMMATE_ACCOUNT_WIDE.has(methodName) ||
+    namesAnotherAgent(context, scope, methodName, params)
+    ? 'method_not_found'
+    : null
 }
 
 export async function admitTeammateCall<A extends Admitted>(
