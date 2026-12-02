@@ -66,7 +66,7 @@ vi.mock('../../components/nav-bar/FilterChip', () => ({
 
 const { useTransientToast } = await import('../../components/feedback/TransientToast')
 const { ItemAskAnswers, resolveChatAsk } = await import('./MobileBotNeedsYouAnswers')
-const { NeedsYouChips } = await import('./MobileBotNeedsYouChips')
+const { NeedsYouApprovalContext, NeedsYouChips } = await import('./MobileBotNeedsYouChips')
 const { WorkerApprovalAnswers } = await import('./MobileBotWorkerApprovalAnswers')
 const { publishWorkerApprovalStream, unpublishWorkerApprovalStream } =
   await import('./worker-approval-stream-store')
@@ -284,6 +284,25 @@ describe('inline approval consent and hardening', () => {
     unpublishWorkerApprovalStream('coord-consent', pub)
   })
 
+  it('STA-21752: shows blockedPath while collapsed even when it only appears in hidden shell otherArguments', () => {
+    let renderer!: ReactTestRenderer
+    act(() => {
+      renderer = create(
+        createElement(NeedsYouApprovalContext, {
+          consent: {
+            toolName: 'Bash',
+            blockedPath: '/etc/secret.conf',
+            detail: JSON.stringify({ command: 'cat file', cwd: '/etc/secret.conf' })
+          }
+        })
+      )
+    })
+    renderers.push(renderer)
+    const rendered = JSON.stringify(renderer.toJSON())
+    expect(rendered).toContain('Needs access to: ')
+    expect(rendered).toContain('/etc/secret.conf')
+  })
+
   it('STA-21774: unrelated plain error toast queues behind active Undo action toast', () => {
     vi.useFakeTimers()
     let api!: ReturnType<typeof useTransientToast>
@@ -345,7 +364,7 @@ describe('inline approval consent and hardening', () => {
       }
     })
     const client = createFakeRpcClient()
-    let capturedSend: (() => Promise<string | null>) | null = null
+    const captured: { send: (() => Promise<string | null>) | null } = { send: null }
     const renderWithCaps = (hostCapabilities: string[]) => {
       let renderer!: ReactTestRenderer
       act(() => {
@@ -359,7 +378,7 @@ describe('inline approval consent and hardening', () => {
               client,
               disabled: false,
               answer: (_toast, send) => {
-                capturedSend = send
+                captured.send = send
               },
               onOpen: () => {}
             })
@@ -376,8 +395,8 @@ describe('inline approval consent and hardening', () => {
     act(() => {
       yesChip.props.onPress()
     })
-    expect(capturedSend).not.toBeNull()
-    const sendPromise = capturedSend!()
+    expect(captured.send).not.toBeNull()
+    const sendPromise = captured.send!()
     await Promise.resolve()
     const showReq = client.requests.find((r) => r.method === 'bots.items.owner.show')!
     showReq.resolve({

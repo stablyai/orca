@@ -40,7 +40,6 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
-  const neededPath = approvalBlockedPathToShow(consent)
   const shell = consent.detail
     ? readShellApprovalDetail(consent.detail, consent.toolName, consent.description)
     : null
@@ -50,6 +49,10 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
   const unsandboxed =
     shell?.otherArguments?.startsWith('{"dangerouslyDisableSandbox":true') === true
   const otherArguments = expanded || unsandboxed ? shell?.otherArguments : null
+  // While otherArguments is collapsed, do not treat it as already displaying blockedPath.
+  const neededPath = approvalBlockedPathToShow(
+    shell && !otherArguments ? { ...consent, toolName: undefined, detail: preview } : consent
+  )
   const hasMore = preview !== text || (Boolean(shell?.otherArguments) && !unsandboxed)
   if (!consent.description && !consent.decisionReason && !neededPath && !text && !otherArguments) {
     return null

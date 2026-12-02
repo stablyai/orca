@@ -119,14 +119,20 @@ describe('held Needs you answers', () => {
     unpublishWorkerApprovalStream('coord-1', pub)
   })
 
-  it('keeps a surviving sibling stream entry when another publisher unmounts', () => {
+  it('keeps the most recently published surviving stream entry when a sibling unmounts', () => {
     const first = Symbol('first')
     const second = Symbol('second')
-    const surviving = { open: [workerApprovalEntry('apr-1')], answer: async () => null }
+    const third = Symbol('third')
+    const fresherFirst = { open: [workerApprovalEntry('apr-2')], answer: async () => null }
+    const olderSecond = { open: [workerApprovalEntry('apr-1')], answer: async () => null }
     publishWorkerApprovalStream('coord-shared', first, { open: [], answer: async () => null })
-    publishWorkerApprovalStream('coord-shared', second, surviving)
+    publishWorkerApprovalStream('coord-shared', second, olderSecond)
+    publishWorkerApprovalStream('coord-shared', first, fresherFirst)
+    publishWorkerApprovalStream('coord-shared', third, { open: [], answer: async () => null })
+    unpublishWorkerApprovalStream('coord-shared', third)
+    expect(getWorkerApprovalStream('coord-shared')).toBe(fresherFirst)
     unpublishWorkerApprovalStream('coord-shared', first)
-    expect(getWorkerApprovalStream('coord-shared')).toBe(surviving)
+    expect(getWorkerApprovalStream('coord-shared')).toBe(olderSecond)
     unpublishWorkerApprovalStream('coord-shared', second)
     expect(getWorkerApprovalStream('coord-shared')).toBeUndefined()
   })

@@ -133,6 +133,17 @@ export function useWaitingChatRequest(
     statusKey: string
     request: WaitingChatRequest | null
   } | null>(null)
+  const matchesCurrent =
+    client !== null &&
+    currentRequestsSupported &&
+    read !== null &&
+    read.client === client &&
+    read.sessionId === sessionId &&
+    read.statusKey === statusKey
+  // Drop stale reads immediately so a capability outage or status flap cannot resurrect a prior prompt.
+  if (read !== null && !matchesCurrent) {
+    setRead(null)
+  }
   useEffect(() => {
     if (!client || !currentRequestsSupported) {
       return
@@ -149,11 +160,5 @@ export function useWaitingChatRequest(
     }
   }, [client, sessionId, statusKey, currentRequestsSupported])
   // Never keep a prior prompt visible once status, session or client moved on.
-  return client &&
-    currentRequestsSupported &&
-    read?.client === client &&
-    read.sessionId === sessionId &&
-    read.statusKey === statusKey
-    ? read.request
-    : null
+  return matchesCurrent ? read.request : null
 }

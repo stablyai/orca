@@ -38,6 +38,8 @@ export function publishWorkerApprovalStream(
     publishersBySession.set(sessionId, publishers)
   }
   const previous = streams.get(sessionId)
+  // Refresh Map insertion order so unmount fallback picks the most recently published survivor.
+  publishers.delete(publisher)
   publishers.set(publisher, approvals)
   if (previous && sameOpen(previous.open, approvals.open) && previous.answer === approvals.answer) {
     return
