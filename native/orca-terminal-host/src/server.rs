@@ -288,18 +288,29 @@ pub fn run_server(
                 listener = next_listener;
             }
         }
-        match listener.wait_readable(100) {
-            Ok(true) => match listener.accept() {
+        // Drain all ready connections until WouldBlock before waiting; on Windows named pipes,
+        // each accept() consumes the armed pipe instance and the next accept() immediately creates
+        // the replacement instance so back-to-back clients never hit a transient ENOENT window.
+        loop {
+            match listener.accept() {
                 Ok(stream) => {
                     let state_ref = state.clone();
                     let _ = thread::Builder::new()
                         .name("orca-daemon-conn".into())
                         .spawn(move || handle_connection(stream, state_ref));
                 }
-                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {}
-                Err(_) => thread::sleep(Duration::from_millis(25)),
-            },
-            Ok(false) => {}
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                Err(_) => {
+                    thread::sleep(Duration::from_millis(25));
+                    break;
+                }
+            }
+        }
+        if state.shutdown.load(Ordering::Acquire) {
+            break;
+        }
+        match listener.wait_readable(100) {
+            Ok(_) => {}
             Err(_) => thread::sleep(Duration::from_millis(25)),
         }
     }
