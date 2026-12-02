@@ -3676,6 +3676,14 @@
       }
     }
   },
+  "sessionHistory": {
+    "status": {
+      "roots_one": "{{count}} session folder could not be checked.",
+      "roots_other": "{{count}} session folders could not be checked.",
+      "unreadable_one": "{{count}} session could not be read and will be retried.",
+      "unreadable_other": "{{count}} sessions could not be read and will be retried."
+    }
+  },
   "sessionSearch": {
     "panel": {
       "resultCount_one": "{{count}} result",
