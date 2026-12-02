@@ -8692,7 +8692,7 @@
           "keptForOthers": "已從此 Orca 移除。該主機將繼續為 {{value0}} 執行。",
           "forgotten": "已從 Orca 移除此主機，但未停止其伺服器，該伺服器可能仍在發行版中執行：{{value0}}",
           "partial": "主機已被移除，但發行版中仍有內容在執行：{{value0}}",
-          "pending": "Orca 尚未移除此主機：{{value0}} 請再次移除以重試；若 Orca 仍無法停止其伺服器，也會移除此主機。或者連線至此主機以保留它。",
+          "pending": "Orca 尚未移除此主機。{{value0}} 請再次移除以重試，或連線以保留主機。若仍無法連線至伺服器，移除操作會從此桌面移除該主機。",
           "unavailable": "這部電腦無法使用 WSL 主機。"
         },
         "addRepoWslHostFolderPicker": {

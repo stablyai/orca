@@ -8242,7 +8242,7 @@
           "keptForOthers": "Se quitó de este Orca. El host sigue en marcha para {{value0}}.",
           "forgotten": "Se quitó el host de Orca sin detener su servidor, que puede seguir en ejecución en la distro: {{value0}}",
           "partial": "Se quitó el host, pero algo en la distro sigue en ejecución: {{value0}}",
-          "pending": "Orca aún no quitó el host: {{value0}} Vuelve a quitarlo para reintentar; si Orca sigue sin poder detener su servidor, quitará el host de todos modos. O conéctalo para conservarlo.",
+          "pending": "Orca aún no ha quitado el host. {{value0}} Vuelve a quitarlo para reintentar o conéctate para conservarlo. Si Orca sigue sin poder comunicarse con el servidor, al quitarlo se eliminará el host de este escritorio.",
           "unavailable": "Los hosts WSL no están disponibles en este equipo."
         },
         "addRepoWslHostFolderPicker": {

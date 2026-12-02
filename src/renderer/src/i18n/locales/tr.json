@@ -8846,7 +8846,7 @@
           "keptForOthers": "Bu Orca’dan kaldırıldı. Ana bilgisayar {{value0}} için çalışmaya devam ediyor.",
           "forgotten": "Ana makine, sunucusu durdurulmadan Orca'dan kaldırıldı; sunucu dağıtım içinde hâlâ çalışıyor olabilir: {{value0}}",
           "partial": "Ana makine kaldırıldı ancak dağıtım içinde hâlâ çalışan bir şey var: {{value0}}",
-          "pending": "Orca ana makineyi henüz kaldırmadı: {{value0}} Tekrar denemek için yeniden kaldırın; Orca, ana makinenin sunucusunu yine durduramazsa ana makineyi her durumda kaldırır. Ya da tutmak için bağlanın.",
+          "pending": "Orca ana makineyi henüz kaldırmadı. {{value0}} Yeniden denemek için tekrar kaldırın veya ana makineyi tutmak için bağlanın. Sunucuya hâlâ ulaşılamıyorsa Kaldır işlemi ana makineyi bu masaüstünden kaldırır.",
           "unavailable": "Bu bilgisayarda WSL sunucuları kullanılamıyor."
         },
         "addRepoWslHostFolderPicker": {

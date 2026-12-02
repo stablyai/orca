@@ -8851,7 +8851,7 @@
           "keptForOthers": "Aus diesem Orca entfernt. Der Host läuft für {{value0}} weiter.",
           "forgotten": "Der Host wurde aus Orca entfernt, ohne seinen Server zu stoppen, der möglicherweise noch in der Distribution läuft: {{value0}}",
           "partial": "Der Host wurde entfernt, aber in der Distribution läuft noch etwas: {{value0}}",
-          "pending": "Orca hat den Host noch nicht entfernt: {{value0}} Zum Wiederholen erneut entfernen; kann Orca seinen Server dann immer noch nicht stoppen, wird der Host trotzdem entfernt. Oder zum Beibehalten verbinden.",
+          "pending": "Orca hat den Host noch nicht entfernt. {{value0}} Entferne ihn erneut, um es noch einmal zu versuchen, oder verbinde dich, um ihn beizubehalten. Ist der Server weiterhin nicht erreichbar, entfernt Orca den Host von diesem Desktop.",
           "unavailable": "WSL-Hosts sind auf diesem Computer nicht verfügbar."
         },
         "addRepoWslHostFolderPicker": {
