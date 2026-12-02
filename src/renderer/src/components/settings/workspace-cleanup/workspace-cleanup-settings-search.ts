@@ -149,6 +149,17 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           )
         ]
       },
+      includeHiddenWorktrees: {
+        title: translate(
+          'components.settings.workspaceCleanup.protection.includeHiddenWorktrees',
+          'Include hidden external worktrees'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.protection.includeHiddenWorktreesDescription',
+          'Apply automatic cleanup rules to registered worktrees hidden from the sidebar.'
+        ),
+        keywords: cleanupKeywords()
+      },
       keepIgnoredFiles: {
         title: translate(
           'components.settings.workspaceCleanup.protection.keepIgnoredFiles',

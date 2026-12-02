@@ -17,22 +17,29 @@ export type WorkspaceCleanupHostRules =
   | { state: 'loading' }
   | { state: 'unsupported' }
   | { state: 'error'; message: string }
-  | { state: 'ready'; rules: WorkspaceCleanupRules; supportsBotWorkspaces: boolean }
+  | {
+      state: 'ready'
+      rules: WorkspaceCleanupRules
+      supportsBotWorkspaces: boolean
+      supportsHiddenExternalWorktrees: boolean
+    }
 
 type HostSettings = { settings: Partial<GlobalSettings> }
 
 const HOST_SETTINGS_TIMEOUT_MS = 15_000
 
-/** Omits `botWorkspaces` when talking to an older 5-rule host whose strict schema rejects the new key. */
+/** Omit newer keys when the owning host has a strict older schema. */
 export function serializeWorkspaceCleanupRulesForHost(
   rules: WorkspaceCleanupRules,
-  supportsBotWorkspaces: boolean
+  supportsBotWorkspaces: boolean,
+  supportsHiddenExternalWorktrees: boolean
 ): WorkspaceCleanupRulesInput {
-  if (supportsBotWorkspaces) {
-    return rules
+  const { botWorkspaces, includeHiddenExternalWorktrees, ...legacyRules } = rules
+  return {
+    ...legacyRules,
+    ...(supportsBotWorkspaces ? { botWorkspaces } : {}),
+    ...(supportsHiddenExternalWorktrees ? { includeHiddenExternalWorktrees } : {})
   }
-  const { botWorkspaces: _omit, ...legacyRules } = rules
-  return legacyRules
 }
 
 function readHostRules(settings: Partial<GlobalSettings>): WorkspaceCleanupHostRules {
@@ -47,7 +54,11 @@ function readHostRules(settings: Partial<GlobalSettings>): WorkspaceCleanupHostR
     rules: supportsBotWorkspaces
       ? normalized
       : { ...normalized, botWorkspaces: { enabled: false } },
-    supportsBotWorkspaces
+    supportsBotWorkspaces,
+    supportsHiddenExternalWorktrees: Object.hasOwn(
+      settings.workspaceCleanupPolicy,
+      'includeHiddenExternalWorktrees'
+    )
   }
 }
 
@@ -117,7 +128,12 @@ export function useWorkspaceCleanupHostRules(
       : null
     return {
       hostRules: localRules
-        ? { state: 'ready', rules: localRules, supportsBotWorkspaces: true }
+        ? {
+            state: 'ready',
+            rules: localRules,
+            supportsBotWorkspaces: true,
+            supportsHiddenExternalWorktrees: true
+          }
         : { state: 'loading' },
       // The store follows this app's settings as they change, so its copy is current.
       readLatest: () => Promise.resolve(localRules),
@@ -136,6 +152,8 @@ export function useWorkspaceCleanupHostRules(
   const currentRemote = remote?.environmentId === environmentId ? remote.hostRules : null
   const supportsBotWorkspaces =
     currentRemote?.state === 'ready' ? currentRemote.supportsBotWorkspaces : true
+  const supportsHiddenExternalWorktrees =
+    currentRemote?.state === 'ready' && currentRemote.supportsHiddenExternalWorktrees
   return {
     hostRules: currentRemote ?? { state: 'loading' },
     readLatest: async () => {
@@ -152,7 +170,8 @@ export function useWorkspaceCleanupHostRules(
           {
             workspaceCleanupPolicy: serializeWorkspaceCleanupRulesForHost(
               rules,
-              supportsBotWorkspaces
+              supportsBotWorkspaces,
+              supportsHiddenExternalWorktrees
             )
           },
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }

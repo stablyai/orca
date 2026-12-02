@@ -189,6 +189,16 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
     expect(defaults.automationRuns.enabled).toBe(false)
     expect(defaults.orchestrationWorkers.enabled).toBe(false)
     expect(defaults.keepWhen).toBe('any-local-files')
+    expect(defaults.includeHiddenExternalWorktrees).toBe(false)
+  })
+
+  it('preserves external cleanup opt-in across old client writes and supports turning it off', () => {
+    const enabled = normalizeWorkspaceCleanupRules({ includeHiddenExternalWorktrees: true })
+    expect(mergeWorkspaceCleanupRulesInput(enabled, {}).includeHiddenExternalWorktrees).toBe(true)
+    expect(
+      mergeWorkspaceCleanupRulesInput(enabled, { includeHiddenExternalWorktrees: false })
+        .includeHiddenExternalWorktrees
+    ).toBe(false)
   })
 
   it('preserves explicit botWorkspaces opt-out across normalization and 5-rule paired-client writes', () => {
@@ -213,7 +223,11 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
     )
     expect(mergedRepo).toEqual({
       mode: 'custom',
-      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
+      rules: {
+        ...legacyWrite,
+        botWorkspaces: { enabled: false },
+        includeHiddenExternalWorktrees: false
+      }
     })
 
     // Older 5-rule client switching from inherited global opt-out or from 'off' must NOT silently re-enable botWorkspaces.
@@ -224,7 +238,11 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
     )
     expect(fromGlobalOptOut).toEqual({
       mode: 'custom',
-      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
+      rules: {
+        ...legacyWrite,
+        botWorkspaces: { enabled: false },
+        includeHiddenExternalWorktrees: false
+      }
     })
     const fromOff = normalizeRepoWorkspaceCleanupPolicy(
       { mode: 'custom', rules: legacyWrite },
@@ -233,7 +251,11 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
     )
     expect(fromOff).toEqual({
       mode: 'custom',
-      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
+      rules: {
+        ...legacyWrite,
+        botWorkspaces: { enabled: false },
+        includeHiddenExternalWorktrees: false
+      }
     })
   })
 
@@ -255,6 +277,53 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
 })
 
 describe('dedicated bot worktree qualification and human-only fast path', () => {
+  it('passes the host opt-in to discovery and keeps a hidden worktree with uncommitted files', async () => {
+    const { repo, worktreeId, worktreePath } = createRealGitRepoAndWorktree({
+      branch: 'external'
+    })
+    const idleAt = NOW - 2 * 24 * 60 * 60 * 1000
+    const summary = {
+      ...makeSummary({
+        worktreeId,
+        repoId: repo.id,
+        path: worktreePath,
+        branch: 'refs/heads/external'
+      }),
+      lastActivityAt: idleAt,
+      createdAt: idleAt
+    }
+    const getWorktreePs = vi.fn<OrcaRuntimeService['getWorktreePs']>(async (...args) => ({
+      totalCount: 1,
+      truncated: false,
+      worktrees: args[4]?.includeHiddenExternalWorktrees ? [summary] : []
+    }))
+    writeFileSync(join(worktreePath, 'README.md'), 'local change\n')
+    const globalRules = {
+      ...getDefaultWorkspaceCleanupRules(),
+      inactive: { enabled: true, afterDays: 1, action: 'delete' as const }
+    }
+    const collect = (includeHiddenExternalWorktrees: boolean) =>
+      collectWorkspaceCleanupWorkspaces({
+        store: partialRuntimeStore({ getRepos: () => [repo] }),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector uses only these two runtime methods.
+        runtime: {
+          getWorktreePs,
+          getExistingOrchestrationDb: () => null
+        } as unknown as OrcaRuntimeService,
+        globalRules: { ...globalRules, includeHiddenExternalWorktrees },
+        now: NOW,
+        readPairedFolderChildren: async () => ({ complete: true, children: [] })
+      })
+    expect(await collect(false)).toHaveLength(0)
+    const [workspace] = await collect(true)
+    const afterInactivity = workspace.input.lastActivityAt + 2 * 24 * 60 * 60 * 1000
+    expect(evaluateWorkspaceCleanup(workspace.input, workspace.policy, afterInactivity)).toEqual({
+      action: 'keep',
+      cause: 'uncommitted-changes',
+      reason: 'inactive'
+    })
+  })
+
   it('qualifies clean no-change and closed-pushed bot workers while excluding human and handed-over worktrees', async () => {
     const cleanNoChange = createRealGitRepoAndWorktree({ branch: 'bot/clean' })
     const closedPushed = createRealGitRepoAndWorktree({
