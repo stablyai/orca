@@ -3,22 +3,25 @@ import {
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
+import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { AppState } from '../../../types'
 import { mapReposForWorktreeRefresh } from './worktree-refresh-pool'
 
-/** Lists local and SSH repos missing from `knownRepos`; runtime repos list through their host's catalog refresh. */
-export function listNonRuntimeReposAddedSince(
+/** Runtime repos list through their host's catalog refresh. */
+export function refreshChangedNonRuntimeRepoWorktrees(
   state: Pick<AppState, 'repos' | 'fetchWorktrees'>,
   knownRepos: readonly Repo[]
 ): void {
-  const knownKeys = new Set(knownRepos.map(getRepoHostIdentity))
-  const added = state.repos.filter(
+  const knownKinds = new Map(
+    knownRepos.map((repo) => [getRepoHostIdentity(repo), getRepoKind(repo)])
+  )
+  const changed = state.repos.filter(
     (repo) =>
-      !knownKeys.has(getRepoHostIdentity(repo)) &&
+      knownKinds.get(getRepoHostIdentity(repo)) !== getRepoKind(repo) &&
       parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime'
   )
-  void mapReposForWorktreeRefresh(added, (repo) =>
+  void mapReposForWorktreeRefresh(changed, (repo) =>
     state.fetchWorktrees(repo.id, { executionHostId: getRepoExecutionHostId(repo) })
   )
 }

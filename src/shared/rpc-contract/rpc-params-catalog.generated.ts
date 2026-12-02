@@ -100,7 +100,7 @@ import {
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams
 } from './accounts/accounts-params'
-import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
+import { AgentHookDecideParams, PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
 import {
   AntigravityAccountMutationParams,
   AntigravityAccountSelectParams,
@@ -823,6 +823,7 @@ import {
 } from './plugins/plugins-params'
 import {
   PreflightAgentDetection,
+  PreflightAgentModels,
   PreflightAgentRefresh,
   PreflightCheck,
   PreflightDetectRemoteAgents,
@@ -1247,7 +1248,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
+  'agentHooks.decide': AgentHookDecideParams,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
+  'agentHooks.statuses': null,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
@@ -2168,6 +2171,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.shotReplay': PluginShotReplayParams,
   'plugins.uninstall': PluginUninstallParams,
   'plugins.update': PluginUpdateParams,
+  'preflight.agentModels': PreflightAgentModels,
   'preflight.check': PreflightCheck,
   'preflight.detectAgents': PreflightProjectAgentDetection,
   'preflight.detectRemoteAgents': PreflightDetectRemoteAgents,

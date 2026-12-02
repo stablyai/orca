@@ -21354,6 +21354,7 @@
         "recent": "Récents",
         "send": "Envoyer",
         "alternateSteerHint": "{{shortcut}} pour envoyer maintenant",
+        "alternateInterruptHint": "{{shortcut}} pour interrompre et envoyer",
         "previewQueue": "Mettre en file",
         "previewSteer": "Envoyer maintenant",
         "previewSteerQueued": "Envoyer le suivant",
@@ -22111,6 +22112,8 @@
         "steer": "Envoyer maintenant",
         "send": "Envoyer",
         "steerHint": "Envoyer maintenant, pendant que l’agent continue de travailler",
+        "interrupt": "Interrompre et envoyer",
+        "interruptHint": "Arrêter le tour en cours de l’agent et envoyer ce message maintenant",
         "sendHint": "Envoyer ce message maintenant",
         "delete": "Supprimer",
         "editMessage": "Modifier le message",
@@ -22332,15 +22335,6 @@
         "renameSessionTerminal": "Renommer la session dans le terminal",
         "timelineTerminal": "Parcourir la chronologie de la session dans le terminal",
         "exportTerminal": "Exporter la session dans le terminal"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "Le dernier modèle de pointe de xAI",
-        "grok_4_6": "Le précédent modèle de pointe de xAI",
-        "grok_4_5": "Un ancien modèle de pointe de xAI",
-        "fable": "Le plus performant pour les tâches les plus difficiles et longues",
-        "opus": "Idéal pour les tâches complexes du quotidien",
-        "sonnet": "Efficace pour les tâches courantes",
-        "haiku": "Le plus rapide pour des réponses immédiates"
       },
       "transcript": {
         "imageFallback": "Image"
@@ -28749,11 +28743,9 @@
       "sortName": "Nom",
       "sortManualDescription": "Faites glisser les bots pour les organiser. Les nouveaux bots se placent en haut.",
       "sortSmartDescription": "Les bots qui ont besoin de vous passent en premier, puis le tri se fait par activité récente.",
-      "filters": "Filtres",
       "hidePaused": "Masquer les bots en pause",
       "hideSleepingWorkers": "Masquer les workers en veille",
       "hideSleepingWorkersAria": "Masquer les espaces de travail de workers d’un bot dans lesquels rien ne s’exécute",
-      "allHidden": "Tous les bots sont en pause et masqués.",
       "activeFilters_many": "Options des bots ({{count}} filtres actifs)"
     },
     "new": {

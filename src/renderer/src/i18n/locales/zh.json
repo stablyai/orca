@@ -20471,6 +20471,7 @@
         "planMode": "规划",
         "send": "发送",
         "alternateSteerHint": "{{shortcut}} 立即发送",
+        "alternateInterruptHint": "{{shortcut}} 中断并发送",
         "previewQueue": "加入队列",
         "previewSteer": "立即发送",
         "previewSteerQueued": "立即发送下一条",
@@ -21138,6 +21139,8 @@
         "steer": "立即发送",
         "send": "发送",
         "steerHint": "在智能体工作时立即发送",
+        "interrupt": "中断并发送",
+        "interruptHint": "停止智能体当前这一轮，并立即发送这条消息",
         "sendHint": "立即发送此消息",
         "delete": "删除",
         "moveChanged": "队列在此移动前发生了变化。请重新拖动该消息",
@@ -21350,15 +21353,6 @@
         "renameSessionTerminal": "在终端中重命名会话",
         "timelineTerminal": "在终端中浏览会话时间线",
         "exportTerminal": "在终端中导出会话"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI 最新的前沿模型",
-        "grok_4_6": "xAI 上一代前沿模型",
-        "grok_4_5": "xAI 较早的前沿模型",
-        "fable": "最擅长处理最困难、耗时最长的任务",
-        "opus": "最适合日常复杂任务",
-        "sonnet": "高效处理日常任务",
-        "haiku": "快速回答的最快选择"
       },
       "transcript": {
         "imageFallback": "图片"
@@ -29949,11 +29943,9 @@
       "sortName": "名称",
       "sortManualDescription": "拖动 bots 进行排列。新 bots 会放在最上方",
       "sortSmartDescription": "需要你处理的 bots 优先，其次按最近活动排序",
-      "filters": "筛选条件",
       "hidePaused": "隐藏已暂停的 bots",
       "hideSleepingWorkers": "隐藏休眠的工作者",
-      "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区",
-      "allHidden": "所有 bots 均已暂停并隐藏"
+      "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区"
     },
     "lookSteps": {
       "slackThread": "Slack 话题",

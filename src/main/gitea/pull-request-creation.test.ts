@@ -90,9 +90,14 @@ it('only reroutes a repo through the Settings server URL when it is on that host
   setGiteaApiBaseUrlResolver(() => 'https://other.example')
   expect(giteaApiBaseUrlForRepo(repo)).toBe('https://gitea.example/api/v1')
 
-  // Same host may correct protocol, port, or subpath.
+  // Same host may correct protocol, port, or subpath inferred from an SSH remote.
   setGiteaApiBaseUrlResolver(() => 'http://gitea.example:3000/sub')
   expect(giteaApiBaseUrlForRepo(repo)).toBe('http://gitea.example:3000/sub/api/v1')
+
+  // An explicit HTTP(S) remote already fixed those; never redirect it (STA-21868).
+  expect(giteaApiBaseUrlForRepo({ ...repo, explicitHttpRemote: true })).toBe(
+    'https://gitea.example/api/v1'
+  )
 
   // The env override keeps its documented process-wide reach for uninferable remotes.
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://env.gitea.example')

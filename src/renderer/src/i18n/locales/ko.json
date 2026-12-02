@@ -20783,6 +20783,7 @@
         "planMode": "계획",
         "send": "보내기",
         "alternateSteerHint": "{{shortcut}}(으)로 지금 보내기",
+        "alternateInterruptHint": "{{shortcut}}(으)로 중단하고 보내기",
         "previewQueue": "대기열에 추가",
         "previewSteer": "지금 보내기",
         "previewSteerQueued": "다음 항목 보내기",
@@ -21493,6 +21494,8 @@
         "steer": "지금 보내기",
         "send": "보내기",
         "steerHint": "에이전트가 작업하는 동안 지금 보냅니다",
+        "interrupt": "중단하고 보내기",
+        "interruptHint": "에이전트의 현재 턴을 중지하고 이 메시지를 지금 보냅니다",
         "sendHint": "이 메시지를 지금 보냅니다",
         "delete": "삭제",
         "editMessage": "메시지 편집",
@@ -21727,15 +21730,6 @@
         "renameSessionTerminal": "터미널에서 세션 이름 변경",
         "timelineTerminal": "터미널에서 세션 타임라인 보기",
         "exportTerminal": "터미널에서 세션 내보내기"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI의 최신 프런티어 모델",
-        "grok_4_6": "xAI의 이전 프런티어 모델",
-        "grok_4_5": "xAI의 초기 프런티어 모델",
-        "fable": "가장 어렵고 오래 걸리는 작업에 가장 적합",
-        "opus": "일상적인 복잡한 작업에 가장 적합",
-        "sonnet": "일상 작업에 효율적",
-        "haiku": "빠른 답변에 가장 빠름"
       },
       "transcript": {
         "imageFallback": "이미지"
@@ -28862,11 +28856,9 @@
       "sortName": "이름",
       "sortManualDescription": "봇을 드래그하여 정렬하세요. 새 봇은 맨 위에 추가됩니다.",
       "sortSmartDescription": "확인이 필요한 봇을 먼저, 그다음 최근 활동 순으로 표시합니다.",
-      "filters": "필터",
       "hidePaused": "일시 중지된 봇 숨기기",
       "hideSleepingWorkers": "절전 중인 워커 숨기기",
-      "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기",
-      "allHidden": "모든 봇이 일시 중지되어 숨겨졌습니다."
+      "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기"
     },
     "new": {
       "agentClaude": "Claude Code",
