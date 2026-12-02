@@ -5,6 +5,7 @@ import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/worksp
 import type { Worktree as HostWorktree } from '../../../src/shared/worktree/types'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
+import { botStatusWorkers } from '../../../src/shared/bots/bot-status-workers'
 import {
   getWorktreeDotStatus,
   getWorktreeStatus
@@ -83,17 +84,21 @@ function resolveHostBotLineage(
  *  its worker lines (Home). */
 export function hostBotWorkerCounts(
   homeRow: Worktree,
-  lineage: HostBotLineage
+  lineage: HostBotLineage,
+  /** Other people's workers (`botStatusWorkers`), which its status leaves out. */
+  othersWorkers?: readonly string[]
 ): BotWorkspaceLiveCounts {
   const { childWorktrees } = getFolderWorkspaceChildWorktrees(
     composeWorktreeHostIdentity(lineage.hostOf(homeRow), homeRow.worktreeId),
     lineage.childrenByParentIdentity
   )
   return countLiveBotWorkspaces(
-    childWorktrees.flatMap((worker) => {
-      const row = lineage.rowByIdentity.get(getWorktreeHostIdentity(worker))
-      return row ? [getWorktreeDotStatus(row)] : []
-    })
+    botStatusWorkers(childWorktrees, (worker) => worker.worktreeId, othersWorkers).flatMap(
+      (worker) => {
+        const row = lineage.rowByIdentity.get(getWorktreeHostIdentity(worker))
+        return row ? [getWorktreeDotStatus(row)] : []
+      }
+    )
   )
 }
 

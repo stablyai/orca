@@ -8,7 +8,12 @@ import { readSharedBotChatTree, runtimeBotChatTreeHost } from '../../../bots/bot
 import { readBotOwnChatPanes } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
 import { defineMethod } from '../core'
-import { botShareScopeOf, withBotChatPeople } from '../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  chatIsOwners,
+  withBotChatPeople
+} from '../../../bots/team-share/bot-share-chats'
+import { readWorkersOfOthers } from '../../../bots/team-share/workers-of-others'
 import { botShareScopedView, hostOwnerName } from '../../../bots/team-share/bot-share-scoped-view'
 import {
   botChatTreeForViewer,
@@ -64,10 +69,14 @@ export const BOT_CHAT_TREE_METHODS = [
       }
       const host = runtimeBotChatTreeHost(context.runtime)
       const share = botShareScopedView(context)?.['bots.chats.own']
+      // Only the caller's own chats and workers: an agent's status is its viewer's own work.
+      const botIds =
+        share?.botIds ?? params.botIds ?? context.runtime.bots.list().map((bot) => bot.id)
       return {
         chats: share
           ? await readBotOwnChatPanes(host, share.botIds, share.owns, share.home)
-          : await readBotOwnChatPanes(host, params.botIds)
+          : await readBotOwnChatPanes(host, params.botIds, chatIsOwners(context.runtime)),
+        othersWorkers: await readWorkersOfOthers(context.runtime, botIds, share?.home ?? 'owner')
       }
     }
   }),

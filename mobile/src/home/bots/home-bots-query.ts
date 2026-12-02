@@ -6,6 +6,8 @@ import { readHostAccessRequests } from '../../bots/bot-access-request-operations
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { groupList } from '../../bots/bot-group-operations'
+import { botOwnChatsRead } from '../../bots/host-bots-operations'
+import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { hostBotsKey } from '../../bots/host-bots-read'
 import type { NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../../query/host-query'
@@ -29,6 +31,9 @@ export type HomeComputerBots = {
   groups: readonly BotGroup[] | null
   /** Each answer's waiting access requests, by its key, as the Bots list counts them; absent unread. */
   accessRequests: Readonly<Record<string, readonly ConnectorAccessRequest[]>>
+  /** The paired computer's bots' worker workspaces that are someone else's work, by bot id, which
+   *  their status leaves out; absent unread or from an older computer. */
+  othersWorkers?: Readonly<Record<string, readonly string[]>>
   /** The connection every answer came over: Needs you counts are live only on that one. */
   epoch: string
   readAt: number
@@ -66,7 +71,15 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
           : null
       )
     )
-    const [rooms, asked] = await Promise.all([groups, access])
+    const others =
+      own?.answer.kind === 'bots' && own.answer.enabled && own.answer.bots.length > 0
+        ? botOwnChatsRead
+            .request(client)
+            .then((reply) => readHostMethodReply(reply, botOwnChatsRead.interpret))
+            .then((read) => (read.kind === 'answered' ? read.value.othersWorkers : undefined))
+            .catch(() => undefined)
+        : undefined
+    const [rooms, asked, othersWorkers] = await Promise.all([groups, access, others])
     // A read that spans a reconnect mixes two connections' counts; it reads again on the newest one.
     if (hostConnectionEpoch(client) !== epoch) {
       throw new ReadCrossedReconnectError()
@@ -74,7 +87,14 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
     const accessRequests = Object.fromEntries(
       asked.flatMap((read) => (read?.[1] ? [[read[0], read[1]]] : []))
     )
-    return { answers, groups: rooms, accessRequests, epoch, readAt: Date.now() }
+    return {
+      answers,
+      groups: rooms,
+      accessRequests,
+      ...(othersWorkers ? { othersWorkers } : {}),
+      epoch,
+      readAt: Date.now()
+    }
   },
   staleTime: HOME_BOTS_REFRESH_FLOOR_MS,
   // Home stays mounted for the whole launch; its bots must not empty while it sits under a screen.

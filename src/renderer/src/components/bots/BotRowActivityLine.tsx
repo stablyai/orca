@@ -29,8 +29,8 @@ import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerT
 import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-activity-line'
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
-import { useBotOwnChats } from '@/lib/bot-own-chats'
+import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+import { useBotOwnChats } from '@/lib/bot-own-work'
 import {
   botRowLimit,
   usageLimitStopText,
@@ -91,10 +91,10 @@ export function useBotRowLine(
   const startingSessionIds = useStructuredAgentSessionsStarting(sessionIds, botTarget(bot))
   const waits = useBotWaits(bot)
   const pairedServerAsk = useBotPairedServerAsk(bot)
-  const { childWorktrees } = useBotWorkerWorkspaces(home)
+  const statusWorkers = useBotStatusWorkerWorkspaces(bot, home)
   const workerIds = useMemo(
-    () => (bot.paused ? [] : childWorktrees.map((worktree) => worktree.id)),
-    [bot.paused, childWorktrees]
+    () => (bot.paused ? [] : statusWorkers.map((worktree) => worktree.id)),
+    [bot.paused, statusWorkers]
   )
   const workerStatuses = useLiveWorkspaceStatuses(workerIds)
   const stopWorkspaces = useMemo(

@@ -83,6 +83,9 @@ export async function readHostBotListing(
     ...(unseen?.kind === 'answered' ? { unseen: unseen.value.unseen } : {}),
     ...(threadLinks?.kind === 'answered' ? { links: threadLinks.value } : {}),
     ...(ownChats?.kind === 'answered' ? { ownChats: ownChats.value.chats } : {}),
+    ...(ownChats?.kind === 'answered' && ownChats.value.othersWorkers
+      ? { othersWorkers: ownChats.value.othersWorkers }
+      : {}),
     ...(accessRequests ? { accessRequests } : {}),
     waits: bots.waits,
     needsYou: bots.needsYou,
@@ -149,7 +152,8 @@ function startBotListingReads(args: {
           kept && !threads
             ? {
                 ...(kept.links ? { links: kept.links } : {}),
-                ...(kept.ownChats ? { ownChats: kept.ownChats } : {})
+                ...(kept.ownChats ? { ownChats: kept.ownChats } : {}),
+                ...(kept.othersWorkers ? { othersWorkers: kept.othersWorkers } : {})
               }
             : {}
         return [

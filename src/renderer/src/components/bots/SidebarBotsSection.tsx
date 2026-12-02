@@ -92,7 +92,15 @@ export function SidebarBotsSection({
   )
   // Compute home & worker statuses once and share across sorting and folded preview.
   const savedHomes = useMemo(() => savedEntries.map((entry) => entry.home), [savedEntries])
-  const savedHomeWorkers = useBotHomeWorkers(savedHomes)
+  const savedHomeBots = useMemo(
+    () =>
+      savedEntries.map((entry) => ({
+        home: entry.home,
+        bot: entry.kind === 'bot' ? entry.bot : null
+      })),
+    [savedEntries]
+  )
+  const savedHomeWorkers = useBotHomeWorkers(savedHomeBots)
   const homeWorkersByHostIdentity = useMemo(
     () =>
       new Map(

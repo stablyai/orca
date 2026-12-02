@@ -17,7 +17,8 @@ export const NO_WORKSPACES: AgentWorkspaceSet = {
   homeKey: 'folder:',
   keys: new Set(),
   repoIds: new Set(),
-  groupIds: new Set()
+  groupIds: new Set(),
+  workerTaskIds: new Map()
 }
 
 /** The workspace teammate's scope, or null for anyone else. */

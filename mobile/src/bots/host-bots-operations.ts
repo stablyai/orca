@@ -197,7 +197,11 @@ export const botOwnChatsRead = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: rpcResultVariant(
       'bot-own-chats',
-      z.looseObject({ chats: z.record(z.string(), salvagingArray(botOwnChatSchema)) })
+      z.looseObject({
+        chats: z.record(z.string(), salvagingArray(botOwnChatSchema)),
+        // Other people's worker workspaces, which the status leaves out; absent from an older host.
+        othersWorkers: z.record(z.string(), salvagingArray(z.string())).optional().catch(undefined)
+      })
     )
   })
 )

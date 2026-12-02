@@ -36,6 +36,7 @@ import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
 import type { ListedHostBots, HostBotListing } from './host-bot-listing'
 import { hostAgentsByPaneKey, hostBotGroupRow } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
+import { botStatusWorkers } from '../../../src/shared/bots/bot-status-workers'
 import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
 import { hostBotChatItems } from './host-bot-chat-items'
 import { hostBotFoldKey } from './host-bot-fold-key'
@@ -210,7 +211,13 @@ export function drawHostBotEntries(
     const groupKey = hostBotFoldKey(hostId, home.id)
     // The bot's own workspaces count, as on the desktop; their children only show under them.
     const own = getWorktreeDotStatus(home.row)
-    const workspaceStatuses = workers.map(getWorktreeDotStatus)
+    // Its fold lists every worker; its status counts the viewer's own work alone.
+    const statusWorkers = botStatusWorkers(
+      workers,
+      (worker) => worker.worktreeId,
+      listing.othersWorkers?.[bot.id]
+    )
+    const workspaceStatuses = statusWorkers.map(getWorktreeDotStatus)
     const preview = botPreviewFacts({
       own,
       workspaces: workspaceStatuses,
@@ -272,7 +279,7 @@ export function drawHostBotEntries(
       status,
       dot,
       foldLive: offline ? null : botFoldLiveStatus(workerCounts),
-      workspaceIds: [home.row.worktreeId, ...workers.map((worker) => worker.worktreeId)],
+      workspaceIds: [home.row.worktreeId, ...statusWorkers.map((worker) => worker.worktreeId)],
       ...(upNext > 0 ? { upNext } : {}),
       line: {
         chatSessionId: bot.chatSessionId ?? null,

@@ -62,6 +62,9 @@ export type ListedHostBots = {
   accessRequests?: readonly ConnectorAccessRequest[]
   /** Each bot's own side chats, by bot id, for its row's line; absent from an older host. */
   ownChats?: Readonly<Record<string, readonly BotRowLineChat[]>>
+  /** Each bot's worker workspaces (by workspace key) that are someone else's work, which its status
+   *  leaves out; absent from an older host. */
+  othersWorkers?: Readonly<Record<string, readonly string[]>>
   /** Absent when the host takes a new bot from this phone. */
   createRefusal?: NewBotRefusal
   /** The host makes bots from template packages (`bots.templates.v2`). */

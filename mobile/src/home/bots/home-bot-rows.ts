@@ -231,7 +231,10 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
             bot,
             homes.get(home) ?? NO_AGENTS,
             input.now,
-            { workers: workersOf?.(home), access },
+            {
+              workers: workersOf?.(home, input.botsByHost[pairedHostId]?.othersWorkers?.[bot.id]),
+              access
+            },
             input.t
           )
         )

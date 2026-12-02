@@ -160,13 +160,22 @@ export function botShareChatIsTheirs(
   sources: BotConversationActsForSources,
   scope: BotShareCallerScope
 ): (chatId: string) => boolean {
+  // A view of the owner's own workspace reads his chats, as a view of a teammate's reads theirs.
+  if (scope.viewsOwnerList) {
+    return chatIsOwners(sources)
+  }
   return (chatId) => {
     const recorded = readBotConversationActsFor(sources, chatId)
-    // A view of the owner's own workspace reads his chats, as a view of a teammate's reads theirs.
-    if (scope.viewsOwnerList) {
-      return recorded === undefined || actsForOwner(recorded.actsFor)
-    }
     return recorded !== undefined && shareOwnsChat(recorded.actsFor, scope.accountId)
+  }
+}
+
+/** Whether a chat is the owner's own: it acts for him, or Orca never recorded whom (chats from before
+ *  records were kept, an automation's). */
+export function chatIsOwners(sources: BotConversationActsForSources): (chatId: string) => boolean {
+  return (chatId) => {
+    const recorded = readBotConversationActsFor(sources, chatId)
+    return recorded === undefined || actsForOwner(recorded.actsFor)
   }
 }
 

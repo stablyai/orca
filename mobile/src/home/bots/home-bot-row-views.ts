@@ -97,7 +97,10 @@ const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
  *  its own rows only, so a relayed server's bot, and a worker on a server, count none here. */
 export function workersByHome(
   info: HostWorktreeInfo | undefined
-): (homeWorktreeId: string) => BotWorkspaceLiveCounts | undefined {
+): (
+  homeWorktreeId: string,
+  othersWorkers?: readonly string[]
+) => BotWorkspaceLiveCounts | undefined {
   const rows = info?.rows ?? []
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
   const homes = new Map(
@@ -109,9 +112,9 @@ export function workersByHome(
     hostOf,
     new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
   )
-  return (homeWorktreeId) => {
+  return (homeWorktreeId, othersWorkers) => {
     const home = homes.get(homeWorktreeId)
-    return home && hostBotWorkerCounts(home, lineageOf())
+    return home && hostBotWorkerCounts(home, lineageOf(), othersWorkers)
   }
 }
 

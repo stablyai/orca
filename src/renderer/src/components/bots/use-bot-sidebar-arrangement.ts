@@ -9,6 +9,8 @@ import {
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import { useBotWorkerWorkspaceStatuses } from './use-bot-worker-statuses'
+import { useBotsStatusWorkers } from '@/lib/bot-own-work'
+import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getFolderWorkspaceChildWorktrees } from '../../../../shared/folder-workspace-child-worktrees'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -24,39 +26,49 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
+  /** Every worker, as the list shows them. */
   workers: Worktree[]
+  /** The viewer's own workers' statuses (`useBotsStatusWorkers`), which its attention reads. */
   workerStatuses: WorktreeStatus[]
 }
 
-/** Each home's own status and its workers' (their root workspaces), in `homes` order. */
-export function useBotHomeWorkers(homes: readonly FolderWorkspace[]): BotHomeWorkersEntry[] {
+/** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
+ *  workers' statuses are its viewer's own work alone, a group's all of them. */
+export function useBotHomeWorkers(
+  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
+): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const workersByHome = useMemo(
     () =>
       homes.map(
-        (home) =>
+        ({ home }) =>
           getFolderWorkspaceChildWorktrees(getFolderWorkspaceHostIdentity(home), childrenByParent)
             .childWorktrees
       ),
     [homes, childrenByParent]
   )
-  const homeIds = useMemo(() => homes.map((home) => folderWorkspaceKey(home.id)), [homes])
+  const statusInputs = useMemo(
+    () => homes.map(({ bot }, index) => ({ bot, workers: workersByHome[index]! })),
+    [homes, workersByHome]
+  )
+  const statusWorkersByHome = useBotsStatusWorkers(statusInputs)
+  const homeIds = useMemo(() => homes.map(({ home }) => folderWorkspaceKey(home.id)), [homes])
   const workerIds = useMemo(
-    () => workersByHome.flatMap((workers) => workers.map((worker) => worker.id)),
-    [workersByHome]
+    () => statusWorkersByHome.flatMap((workers) => workers.map((worker) => worker.id)),
+    [statusWorkersByHome]
   )
   const own = useWorktreeActivityStatuses(homeIds)
   const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
   return useMemo(
     () =>
-      homes.map((home, index) => ({
+      homes.map(({ home }, index) => ({
         own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
         workers: workersByHome[index]!,
-        workerStatuses: workersByHome[index]!.map(
+        workerStatuses: statusWorkersByHome[index]!.map(
           (worker) => workerStatuses.get(worker.id) ?? 'inactive'
         )
       })),
-    [homes, workersByHome, own, workerStatuses]
+    [homes, workersByHome, statusWorkersByHome, own, workerStatuses]
   )
 }
 

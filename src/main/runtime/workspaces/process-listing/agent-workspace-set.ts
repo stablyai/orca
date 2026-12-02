@@ -18,6 +18,8 @@ export type AgentWorkspaceSet = {
   repoIds: ReadonlySet<string>
   /** The project groups its repos and folders sit in. */
   groupIds: ReadonlySet<string>
+  /** Each worker workspace's Task, as its lineage names it (the Run whose stamp says whose work it is). */
+  workerTaskIds: ReadonlyMap<WorkspaceKey, string>
 }
 
 /** Null when the bot is not on this host. */
@@ -32,6 +34,7 @@ export function collectAgentWorkspaceSet(
   }
   const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
   const homeOf = botHomeLookup(store, worktrees)
+  const lineage = store?.getAllWorkspaceLineage?.() ?? {}
   const keys = new Set<WorkspaceKey>([homeKey])
   const repoIds = new Set<string>()
   const groupIds = new Set<string>()
@@ -56,7 +59,14 @@ export function collectAgentWorkspaceSet(
       }
     }
   }
-  return { homeKey, keys, repoIds, groupIds }
+  const workerTaskIds = new Map<WorkspaceKey, string>()
+  for (const key of keys) {
+    const taskId = key === homeKey ? undefined : lineage[key]?.taskId
+    if (taskId) {
+      workerTaskIds.set(key, taskId)
+    }
+  }
+  return { homeKey, keys, repoIds, groupIds, workerTaskIds }
 }
 
 /** Whether `id` (a row id, a bare worktree id or a workspace key) is one of the agent's workspaces. */
