@@ -23,7 +23,7 @@ import { botTurnFor } from '../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
-import { reactionInReplyThread } from '../../../connector-cloud/connector-reaction-thread'
+import { trackSlackReaction } from '../../../connector-cloud/connector-reaction-thread'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import {
   hostNotSignedIn,
@@ -251,21 +251,17 @@ export async function actAsBot(
   // and a staged file or scheduled post hasn't posted yet.
   const staging = args.upload !== undefined || args.stage === true
   const scheduled = verb === 'post' && args.postAt !== undefined
-  const reactionThread =
-    verb === 'react' ? (wakingThread ?? reactionInReplyThread(conversation, ref)) : undefined
+  const reaction =
+    verb === 'react' && !staging
+      ? trackSlackReaction(chatPaneKey(sessionId), conversation, ref, wakingThread)
+      : undefined
   const intoThread =
     !staging &&
     !scheduled &&
-    (reactionThread !== undefined ||
-      verb === 'reply' ||
-      ((verb === 'post' || verb === 'attach') && !ref && conversation !== null))
+    (verb === 'reply' || ((verb === 'post' || verb === 'attach') && !ref && conversation !== null))
   const refused = intoThread
-    ? connectorPostAttempts.attempted(
-        chatPaneKey(sessionId),
-        verb === 'react' ? undefined : args.postId,
-        reactionThread ?? target?.key.externalId
-      )
-    : () => {}
+    ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
+    : reaction?.refused
   const answer = await postConnectorAction(
     cloud,
     {
@@ -285,7 +281,7 @@ export async function actAsBot(
     ? !answer.value.ok && answer.value.refusal !== 'post_uncertain'
     : answer.status !== null && answer.status < 500 && answer.error !== 'post_uncertain'
   if (certain) {
-    refused()
+    refused?.()
   }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {
@@ -293,16 +289,8 @@ export async function actAsBot(
       botName: bot.name
     })
   }
-  if (verb === 'react' && reactionThread === undefined && answer.value.ok) {
-    // A pasted link is resolved by the cloud, whose result names the workspace and thread.
-    const reacted = answer.value.result.target
-    const resolved =
-      reacted && typeof reacted === 'object' && 'ref' in reacted
-        ? reactionInReplyThread(conversation, reacted.ref)
-        : undefined
-    if (resolved !== undefined) {
-      connectorPostAttempts.attempted(chatPaneKey(sessionId), undefined, resolved)
-    }
+  if (answer.value.ok) {
+    reaction?.settled(answer.value.result.target)
   }
   if (verb === 'post' && !scheduled && answer.value.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.

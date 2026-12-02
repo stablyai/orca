@@ -18,6 +18,7 @@ import type { ConversationChat } from './external-conversation-chat'
 import {
   endedChatTurnRow,
   latestTurnOpener,
+  openerAdmittedAfterOpen,
   readEndedChatTurnOpener
 } from './external-conversation-turn-opener'
 import { journalTurnAnsweredMessages } from '../../shared/agent-session/journal/journal-turn-answered-messages'
@@ -84,12 +85,16 @@ export async function endedTurn(
   const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, turnId)
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
+  const outbox = outboxTurn(items, journal.submissions, opener, turnId)
+  if (outbox.turnBeforeTeardownProse && !(await openerAdmittedAfterOpen(chat, opener, journal))) {
+    delete outbox.turnBeforeTeardownProse
+  }
   return {
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(failure ? { failure } : {}),
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
-    ...outboxTurn(items, journal.submissions, opener, turnId)
+    ...outbox
   }
 }
 
@@ -136,6 +141,7 @@ function outboxTurn(
   | 'stamps'
   | 'turnProse'
   | 'turnBotProse'
+  | 'turnBeforeTeardownProse'
   | 'turnToolsRan'
   | 'turnAnsweredOthers'
   | 'typedByAnother'

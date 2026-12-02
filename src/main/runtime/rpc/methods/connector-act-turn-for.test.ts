@@ -100,6 +100,7 @@ function context(callerSessionId?: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an action reaches the cloud reading only these runtime fields.
   return {
     runtime: {
+      servesWithoutWindow: () => false,
       bots: { enabled: () => true },
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
       getConnectorCloud: () => ({
@@ -251,4 +252,35 @@ it('counts a generic Slack reaction only for its resolved reply thread', async (
     return accepted(rootRef)
   })
   await react(rootRef, OTHER_CHAT)
+})
+
+it('keeps a possible same-thread reaction when a pasted Slack link loses its response', async () => {
+  const sessionId = '88888888-8888-4888-8888-888888888888'
+  const thread = 'T1:C1:1712.1:UBOT'
+  const react = (link: string) =>
+    CONNECTOR_ACT_METHOD.handler(
+      { sessionId, verb: 'react', ref: link, args: { emoji: ':eyes:' } },
+      context()
+    )
+  const reacted = () => connectorPostAttempts.since(chatPaneKey(sessionId), 0, Infinity, thread)
+  const messageLink = 'https://example.slack.com/archives/C1/p171200000002'
+  runningTurn(fromDana, false)
+  postConnectorAction.mockResolvedValueOnce({ ok: false, status: null, error: null })
+  await expect(react(`${messageLink}?thread_ts=1713.1`)).rejects.toMatchObject({
+    code: 'connector_unavailable'
+  })
+  expect(reacted()).toBe(false)
+
+  postConnectorAction.mockResolvedValueOnce({
+    ok: true,
+    value: { ok: true, result: { target: { ref: 'slack:T1:C1:1713.1:1713.2' } } }
+  })
+  await react(messageLink)
+  expect(reacted()).toBe(false)
+
+  postConnectorAction.mockResolvedValueOnce({ ok: false, status: null, error: null })
+  await expect(react(`${messageLink}?thread_ts=1712.1`)).rejects.toMatchObject({
+    code: 'connector_unavailable'
+  })
+  expect(reacted()).toBe(true)
 })

@@ -1,5 +1,9 @@
 import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSnapshot
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentJournalTurnOpener,
   type AgentJournalTurnOpenerRows
@@ -9,6 +13,7 @@ import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/recor
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
 import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
 import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
+import type { ConversationChat } from './external-conversation-chat'
 
 /** Resolve the completed request's persisted opener, never a newer turn or a joined delivery. */
 /** The ended turn's own row: its lifecycle record, or the item the turn id names. */
@@ -52,6 +57,29 @@ export async function readEndedChatTurnOpener(
     .then((journal) => readJournalTurnOpenerRows(journal, items))
     .catch(() => null)
   return rows ? endedChatTurnOpener(rows, turnId) : undefined
+}
+
+/** Compare the opener's admission, since an old turn can write its completion after reopen. */
+export async function openerAdmittedAfterOpen(
+  chat: Pick<ConversationChat, 'conversation'>,
+  opener: AgentJournalRenderItem | null | undefined,
+  snapshot: Pick<AgentJournalSnapshot, 'sessionId' | 'cursor' | 'submissions'>
+): Promise<boolean> {
+  if (!opener) {
+    return false
+  }
+  const submission = snapshot.submissions.find(
+    ({ clientMessageId }) => agentJournalSubmissionKey(clientMessageId) === opener.itemId
+  )
+  const admitted = submission?.acceptedSequence ?? submission?.submittedSequence
+  if (admitted === undefined) {
+    return false
+  }
+  const opened = await chat
+    .conversation(snapshot.sessionId)
+    .then(({ journal }) => journal.openingCursor())
+    .catch(() => null)
+  return opened !== null && opened.epoch === snapshot.cursor.epoch && admitted > opened.sequence
 }
 
 /** Mail a turn opens as its conversation's own ask, as Orca proved when it delivered it: reports to

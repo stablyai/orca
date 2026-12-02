@@ -22,7 +22,8 @@ import {
   admit,
   asked,
   start,
-  stampOf
+  stampOf,
+  submissionOf
 } from './connector-reply-matrix.test-fixture'
 
 // The empty-turn retry over the restart matrix's real journal, fill and recovery.
@@ -243,67 +244,77 @@ describe('an empty turn is asked once more, from its live end only', () => {
     ])
   })
 
-  it.each(['live after posting', 'same-process recovery', 'restart after posting'] as const)(
-    'uses the ACP teardown answer only with enough action history (%s)',
-    async (mode) => {
-      vi.setSystemTime(NOW - 1)
-      const key = 'item:t1'
-      const owners = new AcpItemOwnership()
-      owners.open(key)
-      const timeline = new AcpToolTimeline(owners)
-      const [event] = timeline.translate(
-        {
-          toolCallId: 'call-kill-36',
-          title: 'Manage task',
-          kind: 'other',
-          status: 'completed',
-          rawInput: { Action: 'kill', TaskId: 'conv/task-36' }
-        },
-        ANTIGRAVITY_ACP_DIALECT,
-        { thread: 'chat-1', turn: key }
-      )
-      if (!event || !('body' in event) || event.body.kind !== 'tool-call') {
-        throw new Error('Expected a task teardown tool call')
-      }
-      const posted = mode !== 'same-process recovery'
-      const before = start({ bot: true, retry: { posted, send: send('accepted') } })
-      admit(before.db, 'm1', asked('d1'))
-      const [answer, marker, terminal] = before.turn(key, 'm1', 'completed', [
-        'The report.\nNO_REPLY',
-        'NO_REPLY'
-      ])
-      const items = [
-        before.message('m1'),
-        { ...answer!, sequence: 50 },
-        { ...tool(key, 60), body: event.body },
-        { ...marker!, sequence: 70 },
-        { ...terminal!, sequence: 80 }
-      ]
-      let p = before
-      if (mode === 'restart after posting') {
-        before.db.close()
-        vi.setSystemTime(NOW + 1)
-        p = start({ bot: true, retry: { send: send('accepted') } })
-      }
-      p.show(items)
-      const reply = structuredAgentSessionTurnReply(items, key)
-      await (mode === 'live after posting'
-        ? p.fillTurn({
-            ...solo,
-            ...end('m1', key, reply.toolsRan),
-            prose: reply.botProse,
-            earlierProse: 'The report.\nNO_REPLY',
-            beforeTeardownProse: reply.beforeTeardownProse!
-          })
-        : p.recovery.boot())
-      expect([asks.length, p.outcomes()]).toEqual([
-        0,
-        {
-          d1: posted
-            ? { outcome: 'quiet', head: 'd1' }
-            : { outcome: 'answered', prose: 'The report.', head: 'd1' }
-        }
-      ])
+  it.each([
+    'live after posting',
+    'same-process recovery',
+    'restart after posting',
+    'restart after posting with a rolled-back clock'
+  ] as const)('uses the ACP teardown answer only with enough action history (%s)', async (mode) => {
+    vi.setSystemTime(NOW - 1)
+    const key = 'item:t1'
+    const owners = new AcpItemOwnership()
+    owners.open(key)
+    const timeline = new AcpToolTimeline(owners)
+    const [event] = timeline.translate(
+      {
+        toolCallId: 'call-kill-36',
+        title: 'Manage task',
+        kind: 'other',
+        status: 'completed',
+        rawInput: { Action: 'kill', TaskId: 'conv/task-36' }
+      },
+      ANTIGRAVITY_ACP_DIALECT,
+      { thread: 'chat-1', turn: key }
+    )
+    if (!event || !('body' in event) || event.body.kind !== 'tool-call') {
+      throw new Error('Expected a task teardown tool call')
     }
-  )
+    const open = (posted: boolean) => {
+      const process = start({ bot: true, retry: { posted, send: send('accepted') } })
+      const opened = process.db.prepare('SELECT last_sequence FROM journal_chat_state').get()
+      process.chat.conversation = async () => ({
+        journal: { openingCursor: () => ({ epoch: 'e', sequence: Number(opened?.last_sequence) }) }
+      })
+      return process
+    }
+    const posted = mode !== 'same-process recovery'
+    const before = open(posted)
+    admit(before.db, 'm1', asked('d1'))
+    const [answer, marker, terminal] = before.turn(key, 'm1', 'completed', [
+      'The report.\nNO_REPLY',
+      'NO_REPLY'
+    ])
+    const items = [
+      before.message('m1'),
+      { ...answer!, sequence: 50 },
+      { ...tool(key, 60), body: event.body },
+      { ...marker!, sequence: 70 },
+      { ...terminal!, sequence: 80 }
+    ]
+    let p = before
+    if (mode.startsWith('restart')) {
+      before.db.close()
+      vi.setSystemTime(mode === 'restart after posting' ? NOW + 1 : NOW - 2)
+      p = open(false)
+    }
+    p.show(items, [submissionOf('m1', { submittedSequence: items[0]!.sequence })])
+    const reply = structuredAgentSessionTurnReply(items, key)
+    await (mode === 'live after posting'
+      ? p.fillTurn({
+          ...solo,
+          ...end('m1', key, reply.toolsRan),
+          prose: reply.botProse,
+          earlierProse: 'The report.\nNO_REPLY',
+          beforeTeardownProse: reply.beforeTeardownProse!
+        })
+      : p.recovery.boot())
+    expect([asks.length, p.outcomes()]).toEqual([
+      0,
+      {
+        d1: posted
+          ? { outcome: 'quiet', head: 'd1' }
+          : { outcome: 'answered', prose: 'The report.', head: 'd1' }
+      }
+    ])
+  })
 })

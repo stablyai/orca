@@ -14,12 +14,15 @@ import { connectorFailure } from './external-conversation-failure'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { turnVerdictOf } from './external-conversation-reply-evidence'
-import { readEndedChatTurnOpener } from './external-conversation-turn-opener'
+import {
+  openerAdmittedAfterOpen,
+  readEndedChatTurnOpener
+} from './external-conversation-turn-opener'
 
 /** Fills the rows a turn with a verdict answered; returns those one without a verdict claims
  *  (unresolved), or a cut turn's (cut). */
 export async function fillRecoveredTurn(
-  chat: Pick<ReplyRecoveryChat, 'journalReads'>,
+  chat: Pick<ReplyRecoveryChat, 'journalReads' | 'conversation'>,
   sessionId: string,
   snapshot: AgentJournalSnapshot,
   turn: AgentJournalRenderItem,
@@ -48,6 +51,14 @@ export async function fillRecoveredTurn(
     }
   }
   if (stamps.length > 0) {
+    const reply = turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId))
+    if (
+      reply.bot &&
+      reply.beforeTeardownProse &&
+      !(await openerAdmittedAfterOpen(chat, opener, snapshot))
+    ) {
+      delete reply.beforeTeardownProse
+    }
     await deps.fillTurn({
       sessionId,
       turnItemId: turn.itemId,
@@ -57,7 +68,7 @@ export async function fillRecoveredTurn(
       ...(record?.steered ? { steered: true as const } : {}),
       ...(record?.startedAt ? { postsSince: record.startedAt } : {}),
       ...(record?.completedAt ? { postsUntil: record.completedAt } : {}),
-      ...turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId)),
+      ...reply,
       links: [],
       ...(outcome === 'failure'
         ? {

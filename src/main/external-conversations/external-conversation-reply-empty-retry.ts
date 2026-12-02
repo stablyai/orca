@@ -47,7 +47,7 @@ export type EmptyTurnRetry = {
   /** The chat tried a post of its own during the live turn: its earlier words aren't its answer.
    *  `conversation`: only posts into that thread (its external id) count; else any. */
   posted: (turn: PostWindow, conversation?: string) => boolean
-  /** Whether an absent attempt can be trusted for this turn. */
+  /** Whether an admitted turn falls within the tracker's retained time window. */
   hasPostHistory: (turn: PostWindow) => boolean
   /** A row held for a retry not yet sent: recovery leaves it. */
   sending: (row: Pick<JournalConnectorReplyRow, 'account' | 'deliveryId'>) => boolean
