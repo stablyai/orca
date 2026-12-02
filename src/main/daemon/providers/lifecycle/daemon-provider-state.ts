@@ -46,10 +46,9 @@ export function installDaemonProvider(
   replaceDaemonProvider(newAdapter)
   setLocalDaemonPidReader(() => readDaemonPidRecord()?.pid ?? null)
   setKnownLocalDaemonPidReader(getCurrentDaemonPid)
+  // A degraded provider's daemon may still be connected and hosting terminals; it still uses memory.
   setConnectedLocalDaemonPidReader(() =>
-    adapter && !(adapter instanceof DegradedDaemonPtyProvider)
-      ? getCurrentDaemonAdapter(adapter).getConnectedDaemonPid()
-      : null
+    adapter ? getCurrentDaemonAdapter(adapter).getConnectedDaemonPid() : null
   )
 }
 
