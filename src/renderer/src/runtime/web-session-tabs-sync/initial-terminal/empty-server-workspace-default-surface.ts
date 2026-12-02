@@ -3,6 +3,8 @@ import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { hasRecordIndependentRenderableTab } from '@/store/slices/tabs/tabs-reconciliation'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
+import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import {
   emptyWorkspaceDefaultChatAwaitsDetection,
   loadEmptyWorkspaceDefaultChatDetection,
@@ -34,10 +36,17 @@ export async function seedEmptyServerWorkspaceSurface(
     seedShell: () => Promise<boolean>
   }
 ): Promise<boolean> {
-  if (opts.userOpened && emptyWorkspaceDefaultChatAwaitsDetection(worktreeId)) {
+  if (opts.userOpened) {
     const release = holdEmptyWorkspaceDefaultSurfaceForLaunch(worktreeId)
     try {
-      await loadEmptyWorkspaceDefaultChatDetection(worktreeId)
+      // Why: a cold paired host has no cached default agent yet, so load its preferences first.
+      await ensureAgentLaunchPreferences(
+        useAppStore.getState(),
+        worktreeLaunchWorkspace(worktreeId)
+      ).catch(() => undefined)
+      if (emptyWorkspaceDefaultChatAwaitsDetection(worktreeId)) {
+        await loadEmptyWorkspaceDefaultChatDetection(worktreeId)
+      }
     } finally {
       release()
     }
