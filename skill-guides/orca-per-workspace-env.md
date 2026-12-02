@@ -55,12 +55,12 @@ snapshot (step 5), and `create` boots from the authenticated snapshot they produ
    - **Connection mode:** an Orca server or SSH, as above. Settle it first.
    - **Checkout ownership:** do not ask by default. Only when the user requires the environment to
      create the exact final checkout, confirm `provisioned-root` and direct SSH; otherwise omit it.
-   - **Provider:** Vercel Sandbox, Fly, Modal, an existing SSH host, and so on. For a non-obvious
-     provider, also ask scope, project, region, and plan limits. Then read that provider's CLI or
-     SDK docs, or `<cli> --help`, before scaffolding: you need its exact create, exec, snapshot, and
-     remove verbs. If a provider advertises `ssh`, check whether it exposes a real dialable SSH
-     target (host, port, user, key or proxy command) or only a provider-mediated interactive shell.
-     Orca's SSH mode needs the former.
+   - **Provider:** Vercel Sandbox, Fly, Modal, NVIDIA OpenShell, an existing SSH host, and so on.
+     For a non-obvious provider, also ask scope, project, region, and plan limits. Then read that
+     provider's CLI or SDK docs, or `<cli> --help`, before scaffolding: you need its exact create,
+     exec, snapshot, and remove verbs. If a provider advertises `ssh`, check whether it exposes a
+     real dialable SSH target (host, port, user, key or proxy command) or only a
+     provider-mediated interactive shell. Orca's SSH mode needs the former.
    - **Coding-agent CLI and account:** which agent runs in the environment (`codex`, `claude`, and
      so on) and that the user has an account for it. It is logged in during step 6.
    - **Git auth:** the token source for cloning a private repo (`GH_TOKEN`, `GITHUB_TOKEN`, or
@@ -409,5 +409,6 @@ rejected too, keep these rules, use the command's `--help`, and do not guess fla
 | Writing the base-snapshot, auth, or create script for a snapshot-capable cloud provider   | `references/provider-vercel.md` |
 | The recipe connects over SSH instead of starting `orca serve`, including provisioned root | `references/ssh-host.md`        |
 | The environment is a local Docker container reached over SSH                              | `references/docker-ssh.md`      |
+| The environment is an NVIDIA OpenShell sandbox                                            | `references/openshell.md`       |
 | The user's desktop is Windows and you are scaffolding local-side scripts                  | `references/windows-scripts.md` |
 | A doctor, provision, clone, login, or snapshot step failed                                | `references/failure-modes.md`   |
