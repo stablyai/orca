@@ -200,6 +200,8 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
+  // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
+  child.releaseSpawnWindow?.()
   if (backend && resume?.lossKeys.some(({ reason }) => acpIsBackendReplacementReason(reason))) {
     options.replacedBackend = true
   }
