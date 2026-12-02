@@ -5,7 +5,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { resolveGrokHomeDir } from '../../shared/grok-session-paths'
+import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import {
   readHooksJson,
   readHooksJsonWithRaw
@@ -47,10 +47,6 @@ import {
 function getConfigPath(): string {
   // Use Grok's selected home and a dedicated managed file so unrelated user hook files stay untouched.
   return join(resolveGrokHomeDir(), 'hooks', 'orca-status.json')
-}
-
-export function getManagedCommandForTests(scriptPath: string): string {
-  return getGrokManagedCommand(scriptPath)
 }
 
 function isSymbolicLinkSync(configPath: string): boolean {
@@ -148,6 +144,7 @@ export class GrokHookService {
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind: snapshot.failureKind,
         detail: 'Could not parse Grok hook config'
       }
     }
@@ -175,7 +172,10 @@ export class GrokHookService {
     writeManagedScript(scriptPath, getGrokManagedScript())
     mkdirSync(dirname(configPath), { recursive: true })
     if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
-      return notInstalledStatus(configPath, 'Grok hook config changed during installation')
+      return {
+        ...notInstalledStatus(configPath, 'Grok hook config changed during installation'),
+        failureKind: 'race'
+      }
     }
     const ownsWindowsHook = process.platform === 'win32'
     try {

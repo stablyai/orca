@@ -1,16 +1,15 @@
 import type React from 'react'
-import { useLayoutEffect, useState } from 'react'
-import { AppWindow, PanelLeft, TerminalSquare } from 'lucide-react'
+import { useLayoutEffect } from 'react'
 
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
-import { AppearanceSection } from './AppearanceSection'
 import { AppearanceInterfaceSection } from './AppearanceInterfaceSection'
 import { AppearanceWindowSidebarSection } from './AppearanceWindowSidebarSection'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
+import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
@@ -19,6 +18,7 @@ import {
   getLayoutEntries,
   getStatusBarEntries,
   getThemeEntries,
+  getTilingWindowModeEntry,
   getTitlebarEntries,
   getTypographyEntries,
   getZoomEntries
@@ -35,13 +35,15 @@ import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppear
 import type { UseTerminalConfigImportReturn } from '../terminal/configuration/useTerminalConfigImport'
 import type { UseWarpThemeImportReturn } from '../terminal/themes/useWarpThemeImport'
 import { AppIconSelector } from './AppIconSelector'
-import { normalizeAppIconId } from '../../../../../shared/app-icon'
-import { getRendererAppPlatform } from '@/lib/renderer-app-platform'
-import { isWebClientLocation } from '@/lib/web-client-location'
+import { normalizeAppIconId } from '../../../../../shared/app-lifecycle/identity/app-icon'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
-
-import { resolveInterfaceSectionSummary } from './appearance-interface-summary'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -53,15 +55,8 @@ type AppearancePaneProps = {
   systemPrefersDark: boolean
   terminalConfigImport: UseTerminalConfigImportReturn
   warpThemes: UseWarpThemeImportReturn
+  hostScope?: SettingsHostScope
 }
-
-type AppearanceSectionKey = 'interface' | 'terminal' | 'window'
-
-const ALL_APPEARANCE_SECTIONS = [
-  'interface',
-  'terminal',
-  'window'
-] as const satisfies readonly AppearanceSectionKey[]
 
 export function AppearancePane({
   settings,
@@ -72,7 +67,8 @@ export function AppearancePane({
   onRequestFontSuggestions,
   systemPrefersDark,
   terminalConfigImport,
-  warpThemes
+  warpThemes,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
@@ -80,32 +76,21 @@ export function AppearancePane({
   const clearAppearanceAccordionDeepLink = useAppStore(
     (state) => state.clearAppearanceAccordionDeepLink
   )
-  const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const isWebClient = isWebClientLocation()
   // Windows web clients have no local system tray; require desktop Electron.
   const isDesktopWindows = getRendererAppPlatform() === 'win32' && !isWebClient
   const isDesktopMac = getRendererAppPlatform() === 'darwin' && !isWebClient
+  const tilingWindowModeEntry =
+    getRendererAppPlatform() === 'linux' && !isWebClient ? getTilingWindowModeEntry(t) : undefined
+  // The new card style ignores the layout, and switching it would reset the user's card picks.
+  const drawsNewWorktreeCards = useAppStore(selectDrawsNewWorktreeCards)
+  const workspaceCardLayoutEntry = drawsNewWorktreeCards ? undefined : getWorkspaceCardLayoutEntry()
 
-  // Expand by default so Terminal/Window controls remain discoverable; sections still collapse independently.
-  const [openSections, setOpenSections] = useState<ReadonlySet<AppearanceSectionKey>>(
-    () => new Set(ALL_APPEARANCE_SECTIONS)
-  )
-
-  // Expand deep-link parents before scrolling so the target row is visible.
   useLayoutEffect(() => {
     if (!appearanceAccordionDeepLink) {
       return
     }
-    setOpenSections((current) => {
-      if (current.has(appearanceAccordionDeepLink)) {
-        return current
-      }
-      const next = new Set(current)
-      next.add(appearanceAccordionDeepLink)
-      return next
-    })
     clearAppearanceAccordionDeepLink()
-    // Scroll next frame after synchronous expansion so the target has nonzero height.
     const frameId = requestAnimationFrame(() => {
       document
         .getElementById(USAGE_PERCENTAGE_DISPLAY_SETTING_ID)
@@ -118,8 +103,8 @@ export function AppearancePane({
   const interfaceTitle = t('auto.components.settings.AppearancePane.interfaceTitle', 'Interface')
   const terminalTitle = t('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
   const windowSidebarTitle = t(
-    'auto.components.settings.AppearancePane.windowSidebarTitle',
-    'Window & Sidebar'
+    'auto.components.settings.AppearancePane.e90c5d745a',
+    'Window & sidebar'
   )
   const windowSidebarSummary = t(
     'auto.components.settings.AppearancePane.windowSidebarSummary',
@@ -152,8 +137,9 @@ export function AppearancePane({
     ...getStatusBarEntries(),
     ...getSidebarEntries(),
     ...getLayoutEntries(),
+    ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
     getLeftSidebarAppearanceEntry(),
-    getWorkspaceCardLayoutEntry()
+    ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
   ]
 
   const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)
@@ -167,48 +153,10 @@ export function AppearancePane({
   })
   const appIconMatches = matchesSettingsSearch(searchQuery, getAppIconEntries())
 
-  // Search reveals matching sections, including advanced controls, without replacing saved disclosure state.
-  function isSectionOpen(key: AppearanceSectionKey): boolean {
-    if (isSearching) {
-      return key === 'interface'
-        ? interfaceMatches
-        : key === 'terminal'
-          ? terminalMatches
-          : windowMatches
-    }
-    return openSections.has(key)
-  }
-
-  function toggleSection(key: AppearanceSectionKey): void {
-    setOpenSections((current) => {
-      const next = new Set(current)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return next
-    })
-  }
-
-  const interfaceSummary = resolveInterfaceSectionSummary(settings, t)
-  const terminalSummary = `${
-    settings.terminalFontFamily ||
-    t('auto.components.settings.AppearancePane.terminalDefaultFont', 'Default font')
-  } · ${settings.terminalFontSize}px`
-
   return (
-    <div className="space-y-2.5">
+    <>
       {interfaceMatches ? (
-        <AppearanceSection
-          id="interface"
-          icon={<AppWindow aria-hidden="true" />}
-          title={interfaceTitle}
-          summary={interfaceSummary}
-          open={isSectionOpen('interface')}
-          onToggle={() => toggleSection('interface')}
-          toggleDisabled={isSearching}
-        >
+        <SettingsGroup title={interfaceTitle}>
           <AppearanceInterfaceSection
             settings={settings}
             updateSettings={updateSettings}
@@ -219,19 +167,11 @@ export function AppearancePane({
             isDesktopWindows={isDesktopWindows}
             forceVisiblePrimary={interfaceLabelMatches}
           />
-        </AppearanceSection>
+        </SettingsGroup>
       ) : null}
 
       {terminalMatches ? (
-        <AppearanceSection
-          id="terminal"
-          icon={<TerminalSquare aria-hidden="true" />}
-          title={terminalTitle}
-          summary={terminalSummary}
-          open={isSectionOpen('terminal')}
-          onToggle={() => toggleSection('terminal')}
-          toggleDisabled={isSearching}
-        >
+        <SettingsGroup title={terminalTitle}>
           <TerminalAppearanceSection
             settings={settings}
             updateSettings={updateSettings}
@@ -241,33 +181,28 @@ export function AppearancePane({
             terminalConfigImport={terminalConfigImport}
             warpThemes={warpThemes}
             forceVisiblePrimary={terminalLabelMatches}
+            hostScope={hostScope}
           />
-        </AppearanceSection>
+        </SettingsGroup>
       ) : null}
 
       {windowMatches ? (
-        <AppearanceSection
-          id="window"
-          icon={<PanelLeft aria-hidden="true" />}
-          title={windowSidebarTitle}
-          summary={windowSidebarSummary}
-          open={isSectionOpen('window')}
-          onToggle={() => toggleSection('window')}
-          toggleDisabled={isSearching}
-        >
+        <SettingsGroup title={windowSidebarTitle}>
           <AppearanceWindowSidebarSection
             settings={settings}
             updateSettings={updateSettings}
+            tilingWindowModeEntry={tilingWindowModeEntry}
+            workspaceCardLayoutEntry={workspaceCardLayoutEntry}
             forceVisiblePrimary={windowLabelMatches}
           />
-        </AppearanceSection>
+        </SettingsGroup>
       ) : null}
 
       {/* Keep the App Icon easter egg at the bottom instead of inside Interface advanced. */}
       {appIconMatches ? (
         <SettingsGroup>
           <SearchableSetting
-            title={t('auto.components.settings.AppearancePane.ca1590d42f', 'App Icon')}
+            title={t('auto.components.settings.AppearancePane.907888cd09', 'App icon')}
             description={t(
               'auto.components.settings.AppearancePane.0cd9b8228f',
               'Choose the app icon shown in the Dock and window switcher.'
@@ -286,6 +221,6 @@ export function AppearancePane({
           </SearchableSetting>
         </SettingsGroup>
       ) : null}
-    </div>
+    </>
   )
 }

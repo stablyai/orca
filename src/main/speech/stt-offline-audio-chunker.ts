@@ -18,6 +18,11 @@ export class OfflineAudioChunker {
     this.energyWindowSamples = Math.max(1, Math.round(SPLIT_ENERGY_WINDOW_SECONDS * sampleRate))
   }
 
+  /** Samples pushed but not yet returned. */
+  get heldSamples(): number {
+    return this.bufferedSamples
+  }
+
   /** Return complete bounded chunks as samples arrive. */
   push(samples: Float32Array): Float32Array[] {
     if (samples.length === 0) {
@@ -82,4 +87,39 @@ export class OfflineAudioChunker {
     // Consume at least one sample or push() loops forever.
     return Math.max(1, bestIndex)
   }
+}
+
+// Without the detector, audio is still cut at the decode bound, just not at pauses.
+export type AudioSegmenter = {
+  readonly heldSamples: number
+  readonly phraseOpen?: boolean
+  push(samples: Float32Array): Float32Array[] | Promise<Float32Array[]>
+  flush(): Float32Array[] | Promise<Float32Array[]>
+}
+
+export function boundedChunks(sampleRate: number): AudioSegmenter {
+  const chunker = new OfflineAudioChunker(sampleRate)
+  return {
+    get heldSamples() {
+      return chunker.heldSamples
+    },
+    push: (samples) => chunker.push(samples),
+    flush: () => {
+      const rest = chunker.flush()
+      return rest ? [rest] : []
+    }
+  }
+}
+
+export function joinAudio(parts: Float32Array[]): Float32Array {
+  if (parts.length === 1) {
+    return parts[0]
+  }
+  const joined = new Float32Array(parts.reduce((total, part) => total + part.length, 0))
+  let offset = 0
+  for (const part of parts) {
+    joined.set(part, offset)
+    offset += part.length
+  }
+  return joined
 }

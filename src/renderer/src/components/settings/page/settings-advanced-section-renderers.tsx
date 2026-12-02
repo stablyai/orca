@@ -5,7 +5,7 @@ import { PluginsSettingsSection } from '../../plugins/list/PluginsSettingsSectio
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SettingsRenderContext } from './settings-render-context'
+import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 
 const DevToolsPane = import.meta.env.DEV
   ? lazy(() =>
@@ -18,15 +18,23 @@ export function renderAdvancedSettingsSection(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
+  const serverName = getSettingsHostServerName(model, t)
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="advanced"
-      grouped
       title={t('auto.components.settings.Settings.1c87f8d024', 'Advanced')}
-      description={t(
-        'auto.components.settings.Settings.499c1cd7f9',
-        'Low-level compatibility settings for troubleshooting.'
-      )}
+      description={
+        serverName === null
+          ? t(
+              'auto.components.settings.Settings.499c1cd7f9',
+              'Low-level compatibility settings for troubleshooting.'
+            )
+          : t(
+              'components.settings.advanced.localOnlyNotice',
+              'Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}.',
+              { host: serverName }
+            )
+      }
       searchEntries={navigation.getSectionSearchEntries('advanced')}
     >
       {view.isSectionMounted('advanced') ? (
@@ -44,8 +52,7 @@ export function renderDevSettingsSection(
   return model.showDesktopOnlySettings && import.meta.env.DEV ? (
     <SettingsSection
       id="dev"
-      grouped
-      title={t('auto.components.settings.Settings.dev', 'Dev Tools')}
+      title={t('auto.components.settings.Settings.3eac6fb97f', 'Dev tools')}
       description={t(
         'auto.components.settings.Settings.devDescription',
         'Dev-only tools for exercising UI states.'
@@ -69,7 +76,6 @@ export function renderExperimentalSettingsSection(
   return (
     <SettingsSection
       id="experimental"
-      grouped
       title={t('auto.components.settings.Settings.8b017f2506', 'Experimental')}
       description={t(
         'auto.components.settings.Settings.075341c763',
@@ -88,6 +94,7 @@ export function renderExperimentalSettingsSection(
           settings={model.settings}
           updateSettings={model.updateSettings}
           hiddenExperimentalUnlocked={model.hiddenExperimentalUnlocked}
+          optInOnlyExperimentRows={model.optInOnlyExperimentRows}
         />
       ) : null}
     </SettingsSection>

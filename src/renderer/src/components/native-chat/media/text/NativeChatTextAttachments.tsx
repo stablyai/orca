@@ -1,12 +1,12 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useCallback, useContext, useState, useMemo, type ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
+import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   nativeChatTextAttachmentPaths,
   chatTextAttachmentName
-} from '../../../../../../shared/native-chat-text-attachment-references'
+} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { NativeChatTextAttachmentPreview } from './NativeChatTextAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
 
@@ -78,22 +78,29 @@ function AttachmentButton({
   const [open, setOpen] = useState(false)
   const opener = useContext(NativeChatTextAttachmentOpener)
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
+  const name = chatTextAttachmentName(
+    path,
+    t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+  )
   if (open && !visible) {
     setOpen(false)
   }
+  const previewLabel = t('components.native-chat.attachment.preview', 'Preview attachment')
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => visible && (opener ? opener(path) : setOpen(true))}
-      >
-        {chatTextAttachmentName(
-          path,
-          t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
-        )}
-      </Button>
+      <NativeChatFileCard
+        variant="card"
+        path={path}
+        name={name}
+        // Type only in v1: a size would need an owner-scoped read per attachment.
+        meta={nativeChatFileType(path)}
+        action={{
+          label: previewLabel,
+          // The full name, which the card may truncate, alongside what a click does.
+          tooltip: `${previewLabel}: ${name}`,
+          onOpen: () => visible && (opener ? opener(path) : setOpen(true))
+        }}
+      />
       {open && visible ? (
         <NativeChatTextAttachmentPreview
           path={path}

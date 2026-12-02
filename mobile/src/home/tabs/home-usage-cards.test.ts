@@ -1,98 +1,327 @@
 import { describe, expect, it } from 'vitest'
-import type {
-  AccountProviderRateLimits,
-  AccountsSnapshot
-} from '../../components/account-usage-state'
-import { selectHomeUsageCards } from './home-usage-cards'
+import { decodeAccountsSnapshot } from '../../accounts/accounts-snapshot'
+import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
+import type { Translate } from '../../i18n/mobile-i18n'
+import { selectHomeUsageCards, selectHomeUsageSections } from './home-usage-cards'
 
-function limits(
-  provider: 'claude' | 'codex',
-  usedPercent: number,
-  overrides: Partial<AccountProviderRateLimits> = {}
-): AccountProviderRateLimits {
+const identityTranslate: Translate = (_key, fallback) => fallback ?? ''
+
+function claudeReading(usedPercent: number, readingAccount?: unknown) {
   return {
-    provider,
+    provider: 'claude',
     session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
     weekly: null,
-    updatedAt: 1_000,
+    updatedAt: 1,
     error: null,
     status: 'ok',
-    ...overrides
+    ...(readingAccount ? { usageMetadata: { readingAccount } } : {})
   }
 }
 
-function snapshot(overrides: {
-  claude?: Partial<AccountsSnapshot['claude']>
-  codex?: Partial<AccountsSnapshot['codex']>
-  rateLimits?: Partial<AccountsSnapshot['rateLimits']>
-}): AccountsSnapshot {
-  return {
-    claude: { accounts: [], activeAccountId: null, ...overrides.claude },
-    codex: { accounts: [], activeAccountId: null, ...overrides.codex },
+const ACCOUNTS = [
+  { id: 'a', email: 'a@example.com' },
+  { id: 'b', email: 'b@example.com', managedAuthRuntime: 'wsl', wslDistro: 'Ubuntu' }
+]
+
+function snapshot(
+  active: unknown,
+  activeAccountId: string | null = 'a',
+  {
+    accounts = ACCOUNTS,
+    inactive = [],
+    extraRateLimits = {}
+  }: {
+    accounts?: unknown[]
+    inactive?: unknown[]
+    extraRateLimits?: Record<string, unknown>
+  } = {}
+) {
+  return decodeAccountsSnapshot({
+    claude: { accounts, activeAccountId },
+    codex: { accounts: [], activeAccountId: null },
     rateLimits: {
-      claude: null,
+      claude: active,
       codex: null,
-      claudeTarget: { runtime: 'host', wslDistro: null },
-      codexTarget: { runtime: 'host', wslDistro: null },
-      inactiveClaudeAccounts: [],
+      inactiveClaudeAccounts: inactive,
       inactiveCodexAccounts: [],
-      ...overrides.rateLimits
+      ...extraRateLimits
     }
-  }
+  })
 }
+
+const sessionOf = (cards: ReturnType<typeof selectHomeUsageCards>, accountId: string | null) =>
+  cards.find((card) => card.accountId === accountId)?.limits?.session?.usedPercent ?? null
 
 describe('selectHomeUsageCards', () => {
-  it('lists the active managed account first, with no System default, and inactive usage from its own fetch', () => {
+  it('shows an older host’s cached System default usage alongside saved accounts', () => {
     const cards = selectHomeUsageCards(
-      snapshot({
-        claude: {
-          accounts: [
-            { id: 'a', email: 'a@example.com', organizationName: 'Acme' },
-            { id: 'b', email: 'b@example.com' }
-          ],
-          activeAccountId: 'b'
-        },
-        rateLimits: {
-          claude: limits('claude', 70),
-          inactiveClaudeAccounts: [
-            { accountId: 'a', rateLimits: limits('claude', 10), updatedAt: 1, isFetching: true }
-          ]
-        }
+      snapshot(claudeReading(60), 'a', {
+        inactive: [
+          {
+            accountId: 'claude-system-default',
+            rateLimits: claudeReading(12),
+            updatedAt: 1,
+            isFetching: false
+          }
+        ]
       }),
       'claude'
     )
-    expect(
-      cards.map((card) => [
-        card.email,
-        card.subtitle,
-        card.active,
-        card.limits?.session?.usedPercent,
-        card.fetching
-      ])
-    ).toEqual([
-      ['b@example.com', null, true, 70, false],
-      ['a@example.com', 'Acme', false, 10, true]
-    ])
+
+    expect(sessionOf(cards, null)).toBe(12)
+    expect(sessionOf(cards, 'a')).toBeNull()
   })
 
-  it('reads the Codex active account for the rate-limit runtime target', () => {
+  it('shows an older host’s live Claude usage when its provenance names System default', () => {
     const cards = selectHomeUsageCards(
-      snapshot({
-        codex: {
-          accounts: [
-            { id: 'host', email: 'host@example.com', updatedAt: 1, workspaceLabel: 'Team' },
-            { id: 'wsl', email: 'wsl@example.com', updatedAt: 1 }
-          ],
-          activeAccountId: 'host',
-          activeAccountIdsByRuntime: { host: 'host', wsl: { Ubuntu: 'wsl' } }
-        },
-        rateLimits: { codexTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' } }
-      }),
-      'codex'
+      snapshot({ ...claudeReading(24), usageMetadata: { authProvenance: 'system' } }, null),
+      'claude'
     )
-    expect(cards.map((card) => [card.accountId, card.subtitle, card.active])).toEqual([
-      ['wsl', null, true],
-      ['host', 'Team', false]
+
+    expect(sessionOf(cards, null)).toBe(24)
+  })
+
+  it('uses newer System default usage when a saved Claude account shares that login', () => {
+    const cards = selectHomeUsageCards(
+      snapshot(
+        { ...claudeReading(24), updatedAt: 2, usageMetadata: { authProvenance: 'system' } },
+        'a',
+        {
+          inactive: [
+            {
+              accountId: 'claude-system-default',
+              rateLimits: claudeReading(12),
+              updatedAt: 1,
+              isFetching: false
+            }
+          ]
+        }
+      ),
+      'claude'
+    )
+
+    expect(sessionOf(cards, null)).toBe(24)
+    expect(sessionOf(cards, 'a')).toBeNull()
+  })
+
+  it('keeps a snapshot with a malformed account stamp, attributing nothing', () => {
+    const cards = selectHomeUsageCards(
+      snapshot(claudeReading(60, { accountId: 'a', runtime: 'moon' })),
+      'claude'
+    )
+
+    expect(sessionOf(cards, 'a')).toBeNull()
+  })
+})
+
+describe('selectHomeUsageSections', () => {
+  it('automatically includes every other provider with quota or error, including future providers, while skipping unavailable and empty fetching slots', () => {
+    const snap = snapshot(null, null, {
+      accounts: [],
+      extraRateLimits: {
+        grok: {
+          provider: 'grok',
+          session: null,
+          weekly: {
+            usedPercent: 37,
+            windowMinutes: 10_080,
+            resetsAt: 1_800_000_000_000,
+            resetDescription: null
+          },
+          updatedAt: 5_000,
+          error: null,
+          status: 'ok'
+        },
+        cursor: {
+          provider: 'cursor',
+          session: null,
+          weekly: null,
+          monthly: {
+            usedPercent: 22,
+            windowMinutes: 43_200,
+            resetsAt: 1_800_000_000_000,
+            resetDescription: null
+          },
+          buckets: [
+            {
+              name: 'Auto',
+              usedPercent: 18,
+              windowMinutes: 43_200,
+              resetsAt: null,
+              resetDescription: null
+            }
+          ],
+          updatedAt: 6_000,
+          error: null,
+          status: 'ok'
+        },
+        antigravity: {
+          provider: 'antigravity',
+          session: null,
+          weekly: null,
+          buckets: [
+            {
+              name: 'claude-sonnet',
+              group: 'Claude and GPT models',
+              usedPercent: 45,
+              windowMinutes: 300,
+              resetsAt: 1_800_000_000_000,
+              resetDescription: null
+            }
+          ],
+          updatedAt: 7_000,
+          error: null,
+          status: 'ok'
+        },
+        kimi: {
+          provider: 'kimi',
+          session: null,
+          weekly: null,
+          updatedAt: 8_000,
+          error: 'Kimi session expired',
+          status: 'error'
+        },
+        minimax: {
+          provider: 'minimax',
+          session: null,
+          weekly: null,
+          updatedAt: 0,
+          error: null,
+          status: 'unavailable'
+        },
+        zcode: {
+          provider: 'zcode',
+          session: null,
+          weekly: null,
+          updatedAt: 0,
+          error: null,
+          status: 'fetching'
+        },
+        futureProvider: {
+          provider: 'future-agent',
+          session: {
+            usedPercent: 64,
+            windowMinutes: 300,
+            resetsAt: null,
+            resetDescription: null
+          },
+          weekly: null,
+          updatedAt: 9_000,
+          error: null,
+          status: 'ok'
+        },
+        // Duplicate provider id under another key must not create colliding cards.
+        grokDuplicate: {
+          provider: 'grok',
+          session: null,
+          weekly: {
+            usedPercent: 99,
+            windowMinutes: 10_080,
+            resetsAt: null,
+            resetDescription: null
+          },
+          updatedAt: 10_000,
+          error: null,
+          status: 'ok'
+        }
+      }
+    })
+
+    const sections = selectHomeUsageSections(snap)
+    expect(sections.map((section) => section.id)).toEqual(['other'])
+    const cards = sections[0]?.cards ?? []
+    expect(cards.map((card) => card.provider)).toEqual([
+      'grok',
+      'cursor',
+      'antigravity',
+      'kimi',
+      'future-agent'
     ])
+    expect(cards[0]).toMatchObject({
+      provider: 'grok',
+      managedProvider: false,
+      active: false,
+      metered: true,
+      updatedAt: 5_000
+    })
+    expect(cards[3]).toMatchObject({
+      provider: 'kimi',
+      metered: false,
+      updatedAt: null
+    })
+  })
+
+  it('resolves desktop-parity windows for Grok weekly/monthly, Cursor pools, Antigravity grouped pools, and ZCode MCP', () => {
+    const snap = snapshot(null, null, {
+      accounts: [],
+      extraRateLimits: {
+        grok: {
+          provider: 'grok',
+          session: null,
+          weekly: null,
+          monthly: {
+            usedPercent: 52,
+            windowMinutes: 43_200,
+            resetsAt: 1_800_000_000_000,
+            resetDescription: null
+          },
+          updatedAt: 5_000,
+          error: 'Temporary refresh failure',
+          status: 'error'
+        },
+        zcode: {
+          provider: 'zcode',
+          session: { usedPercent: 10, windowMinutes: 300, resetsAt: null, resetDescription: null },
+          weekly: {
+            usedPercent: 25,
+            windowMinutes: 10_080,
+            resetsAt: null,
+            resetDescription: null
+          },
+          monthly: { usedPercent: 40, windowMinutes: 0, resetsAt: null, resetDescription: null },
+          updatedAt: 5_000,
+          error: null,
+          status: 'ok'
+        },
+        antigravity: {
+          provider: 'antigravity',
+          session: null,
+          weekly: null,
+          buckets: [
+            {
+              name: 'claude-sonnet',
+              group: 'Claude and GPT models',
+              usedPercent: 45,
+              windowMinutes: 300,
+              resetsAt: null,
+              resetDescription: null
+            }
+          ],
+          updatedAt: 5_000,
+          error: null,
+          status: 'ok'
+        }
+      }
+    })
+
+    const cards = selectHomeUsageSections(snap)[0]?.cards ?? []
+    expect(
+      resolveUsageWindowRows(cards[0]?.limits ?? null, identityTranslate).map((r) => ({
+        label: r.label,
+        usedPercent: r.window?.usedPercent,
+        wide: r.wide
+      }))
+    ).toEqual([{ label: '30d', usedPercent: 52, wide: false }])
+
+    expect(
+      resolveUsageWindowRows(cards[1]?.limits ?? null, identityTranslate).map((r) => r.label)
+    ).toEqual(['5h', '7d', 'MCP'])
+
+    expect(
+      resolveUsageWindowRows(cards[2]?.limits ?? null, identityTranslate).map((r) => ({
+        label: r.label,
+        wide: r.wide
+      }))
+    ).toEqual([{ label: 'Claude/GPT · 5h', wide: true }])
   })
 })

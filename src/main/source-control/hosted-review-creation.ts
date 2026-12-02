@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../shared/execution-host'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult,
@@ -8,8 +8,8 @@ import type {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { normalizeHostedReviewBaseRef } from '../../shared/source-control/hosted-review/hosted-review-refs'
-import { getRepoSlug } from '../github/client'
-import { isDefaultGitHubHost } from '../../shared/github/repository-identity-key'
+import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
+import { isDefaultGitHubHost } from '../../shared/github/repositories/repository-identity-key'
 import {
   detectHostedReviewProvider,
   getForgeProviderForRepository
@@ -19,7 +19,7 @@ import { getHostedReviewForBranch } from './hosted-review'
 import { blockedEligibilityToCreateResult } from './hosted-review-creation-blocking'
 import {
   baseRefExistsOnRemote,
-  getCurrentBranch,
+  getCurrentBranchAndHead,
   getDefaultBaseRef,
   getHostedReviewUpstreamStatus,
   hasUncommittedChanges,
@@ -50,7 +50,11 @@ async function validateCurrentBranchCanCreateReview(
   options: HostedReviewExecutionOptions = {}
 ): Promise<CreateHostedReviewResult | null> {
   const requestedHead = input.head ? stripRefPrefix(input.head).trim() : ''
-  const currentBranch = await getCurrentBranch(repoPath, executionHostId, options)
+  const { branch: currentBranch, headOid } = await getCurrentBranchAndHead(
+    repoPath,
+    executionHostId,
+    options
+  )
   const copy = reviewCopy(input.provider)
   if (requestedHead && requestedHead !== currentBranch) {
     return {
@@ -75,11 +79,18 @@ async function validateCurrentBranchCanCreateReview(
       hasUpstream: upstreamStatus.hasUpstream,
       ahead: upstreamStatus.ahead,
       behind: upstreamStatus.behind,
+      currentHeadOid: headOid,
       executionHostId,
       // Providers use submitted base verbatim; recheck remote resolvability at creation.
       enforceBaseOnRemote: true,
       ...options
     })
+    // Recheck stale renderer eligibility in main before submission.
+    const blocked = blockedEligibilityToCreateResult(eligibility, submittedBase)
+    // Missing auth is the actionable root cause; retrying an unauthenticated lookup never succeeds.
+    if (blocked && !blocked.ok && blocked.code === 'auth_required') {
+      return blocked
+    }
     // Unavailable lookup can hide a real review; refuse duplicate creation (invariant 8).
     if (eligibility.reviewLookupOutcome === 'unavailable') {
       return {
@@ -89,8 +100,7 @@ async function validateCurrentBranchCanCreateReview(
         reason: 'review_lookup_unavailable'
       }
     }
-    // Recheck stale renderer eligibility in main before submission.
-    return blockedEligibilityToCreateResult(eligibility, submittedBase)
+    return blocked
   } catch (error) {
     console.warn('Hosted review creation preflight failed:', error)
     return {
@@ -137,9 +147,11 @@ export async function getHostedReviewCreationEligibility(
       linkedBitbucketPR: args.linkedBitbucketPR ?? null,
       linkedAzureDevOpsPR: args.linkedAzureDevOpsPR ?? null,
       linkedGiteaPR: args.linkedGiteaPR ?? null,
+      currentHeadOid: args.currentHeadOid ?? null,
       executionHostId: args.executionHostId,
       // The acted-on worktree earns active pacing so external review creation promptly blocks duplicates (#11532).
       active: true,
+      requireFreshAbsence: true,
       ...hostedReviewExecutionContext(args)
     })
   } catch (error) {

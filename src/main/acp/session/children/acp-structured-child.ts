@@ -12,11 +12,21 @@ export type AcpStructuredChild = Pick<
   | 'fence'
   | 'acquisitionGeneration'
   | 'spec'
+  | 'cwd'
   | 'permissionModes'
+  | 'permission'
+  | 'launchArgsGrantFullAccess'
+  | 'endedBeforeAcquire'
   | 'connection'
   | 'closeRequested'
   | 'failureClose'
   | 'journalClosed'
+  | 'historyCatchUp'
+  | 'resumeCursor'
+  | 'persistedResumeCursor'
+  | 'resumeCursorWriteRevision'
+  | 'resumeCursorWrite'
+  | 'syncResumeCursor'
   | 'ended'
   | 'exitObservedAt'
 > & {
@@ -27,7 +37,9 @@ export type AcpStructuredChild = Pick<
   childStops?: AcpStructuredSession['childStops']
   unbindReadingControl?: () => void
   open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
+  resumed?: boolean
   closing?: Promise<boolean>
+  releaseSpawnWindow?: () => void
   dispose: () => void
 }
 

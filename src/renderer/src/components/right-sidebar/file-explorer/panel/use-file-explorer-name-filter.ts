@@ -3,11 +3,17 @@ import { useCallback, useMemo, useState } from 'react'
 import {
   useRuntimeFileListForWorktree,
   type RuntimeFileListState
-} from '@/components/quick-open-file-list'
+} from '@/components/file-actions/quick-open/quick-open-file-list'
 import {
+  getFileExplorerNameFilterTokens,
   isFileExplorerNameFilterQueryTooLarge,
   type FileExplorerNameFilterProjectionSource
 } from '../tree/file-explorer-name-filter-projection'
+import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  createFileNameFilterMatcher,
+  prepareFileNameFilterPaths
+} from '../../../../../../shared/file-listing/file-name-filter-tokens'
 
 type UseFileExplorerNameFilterResult = {
   nameFilterQuery: string
@@ -15,6 +21,7 @@ type UseFileExplorerNameFilterResult = {
   nameFilterCollapsedPaths: Set<string>
   setNameFilterCollapsedPaths: Dispatch<SetStateAction<Set<string>>>
   hasNameFilter: boolean
+  hasNameFilterQuery: boolean
   nameFilterFiles: RuntimeFileListState
   nameFilterSource: FileExplorerNameFilterProjectionSource | null
   handleClearNameFilter: () => void
@@ -22,10 +29,12 @@ type UseFileExplorerNameFilterResult = {
 
 export function useFileExplorerNameFilter({
   isFilesViewActive,
-  activeWorktreeId
+  activeWorktreeId,
+  worktreePath
 }: {
   isFilesViewActive: boolean
   activeWorktreeId: string | null
+  worktreePath: string | null
 }): UseFileExplorerNameFilterResult {
   const [nameFilterQuery, setNameFilterQuery] = useState('')
   const [nameFilterCollapsedPaths, setNameFilterCollapsedPaths] = useState<Set<string>>(
@@ -51,6 +60,23 @@ export function useFileExplorerNameFilter({
     query: nameFilterQuery,
     hostFilterWhenCapped: true
   })
+  const searchablePaths = useMemo(
+    () =>
+      prepareFileNameFilterPaths(
+        nameFilterFiles.files.map((path) => normalizeRelativePath(path, worktreePath))
+      ),
+    [nameFilterFiles.files, worktreePath]
+  )
+  const matchingPaths = useMemo(() => {
+    const tokens = getFileExplorerNameFilterTokens(nameFilterQuery)
+    if (tokens.length === 0) {
+      return []
+    }
+    const { matches } = createFileNameFilterMatcher(tokens)
+    return searchablePaths
+      .filter(({ lowerPath, composedPath }) => matches(lowerPath, composedPath))
+      .map(({ path }) => path)
+  }, [nameFilterQuery, searchablePaths])
   const nameFilterSource = useMemo(
     () =>
       hasNameFilter
@@ -61,12 +87,12 @@ export function useFileExplorerNameFilter({
               ? []
               : nameFilterFiles.loading
                 ? null
-                : nameFilterFiles.files
+                : matchingPaths
           }
         : null,
     [
       hasNameFilter,
-      nameFilterFiles.files,
+      matchingPaths,
       nameFilterFiles.loading,
       nameFilterFiles.operationOwner,
       nameFilterQuery,
@@ -83,6 +109,7 @@ export function useFileExplorerNameFilter({
     nameFilterCollapsedPaths,
     setNameFilterCollapsedPaths,
     hasNameFilter,
+    hasNameFilterQuery,
     nameFilterFiles,
     nameFilterSource,
     handleClearNameFilter

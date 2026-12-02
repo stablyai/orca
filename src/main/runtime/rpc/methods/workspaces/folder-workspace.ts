@@ -1,11 +1,14 @@
 import { defineMethod } from '../../core'
-import { resolveRpcWorkspaceCreatorProvenance } from '../../workspace-creator-context'
+import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
+import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
+import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/bot-group-runtime'
 import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
+  FolderWorkspaceSelector,
   FolderWorkspaceUpdate
-} from '../../../../../shared/rpc-contract/folder-workspace-params'
+} from '../../../../../shared/rpc-contract/workspaces/folder-workspace-params'
 
 export const FOLDER_WORKSPACE_METHODS = [
   defineMethod({
@@ -17,15 +20,26 @@ export const FOLDER_WORKSPACE_METHODS = [
     })
   }),
   defineMethod({
+    name: 'folderWorkspace.show',
+    permission: 'workspace',
+    params: FolderWorkspaceSelector,
+    handler: (params, { runtime }) => ({
+      folderWorkspace: runtime.getVisibleFolderWorkspace(params.folderWorkspaceId)
+    })
+  }),
+  defineMethod({
     name: 'folderWorkspace.create',
     permission: 'workspace',
     params: FolderWorkspaceCreate,
-    handler: async (params, context) => ({
-      folderWorkspace: await context.runtime.createFolderWorkspace({
+    handler: async (params, context) => {
+      const viewerSupported = terminalImageViewerSupported(context)
+      return context.runtime.createFolderWorkspace({
         ...params,
-        creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
+        signal: context.signal,
+        creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
+        ...(viewerSupported !== undefined ? { terminalImageViewerSupported: viewerSupported } : {})
       })
-    })
+    }
   }),
   defineMethod({
     name: 'folderWorkspace.update',
@@ -43,10 +57,14 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.delete',
     permission: 'workspace',
     params: FolderWorkspaceDelete,
-    handler: async (params, { runtime }) =>
-      runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
-        requireUniqueId: params.requireUniqueId
+    handler: async (params, { runtime }) => {
+      assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
+      return runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
+        requireUniqueId: params.requireUniqueId,
+        runHooks: params.runHooks,
+        allowFailedArchiveHook: params.allowFailedArchiveHook
       })
+    }
   }),
   defineMethod({
     name: 'folderWorkspace.getPathStatus',

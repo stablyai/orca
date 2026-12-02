@@ -20,7 +20,7 @@ export function MobilePairedDevicesSection({
   return (
     <div>
       <h3 className="mb-2 text-sm font-medium">
-        {t('auto.components.settings.MobilePane.d7ce676270', 'Paired Devices')}
+        {t('auto.components.settings.MobilePane.5f539ff331', 'Paired devices')}
       </h3>
       {devices.length === 0 ? (
         <p className="text-muted-foreground text-sm">
@@ -65,6 +65,9 @@ export function MobilePairedDevicesSection({
                 size="sm"
                 onClick={() => onRevokeDevice(device.deviceId)}
                 className="text-destructive hover:text-destructive"
+                aria-label={t('auto.components.mobile.MobileHero.34f878d04f', 'Revoke {{value0}}', {
+                  value0: device.name
+                })}
               >
                 <Trash2 className="size-3.5" />
               </Button>

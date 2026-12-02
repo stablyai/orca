@@ -1,7 +1,8 @@
 import {
   codexCommandOutput,
+  codexDynamicToolOutput,
   codexReasoningText,
-  mcpToolArguments,
+  toolCallArguments,
   mcpToolOutput
 } from './codex-item-result-readers'
 import {
@@ -10,7 +11,7 @@ import {
 } from '../../../../shared/native-chat/tools/native-chat-tool-identity'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/codex-async-question-input'
+import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/native-chat/input/questions/codex-async-question-input'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
 import { codexImageItemBody } from './codex-image-item-translation'
@@ -20,6 +21,7 @@ import {
   type CodexHelperName
 } from './codex-collab-agent-item-translation'
 import { codexItemRunState } from './codex-item-run-state'
+import { codexFileChangePatch } from './codex-file-change-patch'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 import { journalReasoningBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
@@ -112,28 +114,33 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
         const record = typeof change === 'object' && change !== null ? readRecord(change) : {}
         const path = readString(record, 'path')
         const diff = readString(record, 'diff')
-        return path && diff ? [{ path, diff }] : []
+        return path && diff ? [{ path, diff, kind: record.kind }] : []
       })
     : []
   if (changes.length === 0 || codexItemRunState(item) !== 'completed') {
     return fileChangeToolCall(item)
   }
-  const patch = changes.map((change) => change.diff).join('\n')
+  const patch = codexFileChangePatch(changes)
   return {
     body: {
       kind: 'diff',
       path: changes.length === 1 ? changes[0]!.path : `${changes.length} files`,
+      ...(changes.length > 1 ? { paths: changes.map((change) => change.path) } : {}),
       patch: journalPayload(patch)
     },
     handled: true
   }
 }
 
-/** Preserve names for exact dispatch; qualify by server to avoid tool collisions. */
-function mcpToolCallName(item: CodexThreadItem): string {
+/** Preserve names for exact dispatch; qualify by server or namespace to avoid tool collisions. */
+function qualifiedToolCallName(
+  item: CodexThreadItem,
+  scopeKey: 'server' | 'namespace',
+  fallback: string
+): string {
   const tool = readString(item, 'tool')
-  const server = readString(item, 'server')
-  return tool === null ? 'mcp' : server === null ? tool : `${server}/${tool}`
+  const scope = readString(item, scopeKey)
+  return tool === null ? fallback : scope === null ? tool : `${scope}/${tool}`
 }
 
 /** Labels read top-level keys; wrap non-object arguments and omit empty objects. */
@@ -145,11 +152,27 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
   return {
     body: {
       kind: 'tool-call',
-      name: mcpToolCallName(item),
+      name: qualifiedToolCallName(item, 'server', 'mcp'),
       callId: item.id,
       ...(server && tool ? { mcpIdentity: { server, tool } } : {}),
-      input: mcpToolArguments(item.arguments),
+      input: toolCallArguments(item.arguments),
       state: failure === null ? codexItemRunState(item) : 'failed',
+      ...(text === null ? {} : { output: journalPayload(text) })
+    },
+    handled: true
+  }
+}
+
+function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
+  const text = codexDynamicToolOutput(item)
+  return {
+    body: {
+      kind: 'tool-call',
+      name: qualifiedToolCallName(item, 'namespace', 'dynamic'),
+      callId: item.id,
+      input: toolCallArguments(item.arguments),
+      state: codexItemRunState(item),
+      ...toolExecutionMetadata(item),
       ...(text === null ? {} : { output: journalPayload(text) })
     },
     handled: true
@@ -216,6 +239,9 @@ export function codexJournalItem(
   }
   if (item.type === 'mcpToolCall') {
     return mcpToolCallItem(item)
+  }
+  if (item.type === 'dynamicToolCall') {
+    return dynamicToolCallItem(item)
   }
   if (item.type === 'webSearch') {
     return webSearchItem(item)

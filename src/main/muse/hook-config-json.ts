@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
-import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { applyEdits, modify } from 'jsonc-parser'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { getHookConfigReadFailureKind } from '../agent-hooks/installation/configuration/hook-config-failure'
+import type { HookConfigSnapshot } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { decodeHooksJsonc } from '../agent-hooks/installation/configuration/hooks-jsonc-read'
 
 // Muse strips nonstandard environment variables from managed hooks unless allowlisted.
 export const MUSE_MANAGED_HOOK_ENV_VARS = [
@@ -19,38 +21,32 @@ export const MUSE_MANAGED_HOOK_ENV_VARS = [
   'USERPROFILE'
 ] as const
 
-export type MuseSettingsSource = {
-  text: string | null
-  config: Record<string, unknown>
+export function hasOrcaEnvVars(config: Record<string, unknown>): boolean {
+  const names: readonly unknown[] = MUSE_MANAGED_HOOK_ENV_VARS
+  const listed = config.managed_hooks_env_vars
+  return Array.isArray(listed) && listed.some((name) => names.includes(name))
 }
 
 export function parseMuseSettingsText(
   text: string,
   diagnosticName: string
 ): Record<string, unknown> | null {
-  const errors: ParseError[] = []
-  const parsed = parseJsonc(text, errors)
-  if (errors.length > 0) {
-    console.warn(
-      `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
-    )
-    return null
-  }
-  if (parsed === undefined) {
-    return {}
-  }
-  return isPlainObject(parsed) ? parsed : null
+  return decodeHooksJsonc(text, diagnosticName, {}).config
 }
 
-export function readMuseSettingsSource(configPath: string): MuseSettingsSource | null {
-  let text: string
+export function readMuseSettingsSource(
+  configPath: string
+): HookConfigSnapshot<Record<string, unknown>> {
+  let raw: string
   try {
-    text = readFileSync(configPath, 'utf-8')
+    raw = readFileSync(configPath, 'utf-8')
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
+    if (isDefinitiveAbsence(error)) {
+      return { raw: null, config: {} }
+    }
+    return { raw: null, config: null, failureKind: getHookConfigReadFailureKind(error) }
   }
-  const config = parseMuseSettingsText(text, 'Muse settings.json')
-  return config === null ? null : { text, config }
+  return { raw, ...decodeHooksJsonc(raw, 'Muse settings.json', {}) }
 }
 
 export function serializeMuseSettings(
@@ -83,20 +79,30 @@ export function serializeMuseSettings(
       })
     )
   }
-  if (managedHooksPath !== undefined) {
-    const existing = current?.managed_hooks_env_vars
-    const names = Array.isArray(existing)
-      ? existing.filter((value): value is string => typeof value === 'string')
-      : []
-    const nextNames = [...new Set([...names, ...MUSE_MANAGED_HOOK_ENV_VARS])]
-    if (JSON.stringify(existing) !== JSON.stringify(nextNames)) {
-      text = applyEdits(
-        text,
-        modify(text, ['managed_hooks_env_vars'], nextNames, {
-          formattingOptions: { insertSpaces: true, tabSize: 2 }
-        })
-      )
-    }
+  const existing = current?.managed_hooks_env_vars
+  const listed = Array.isArray(existing) ? existing : []
+  const orcaNames: readonly string[] = MUSE_MANAGED_HOOK_ENV_VARS
+  // Removal keeps only names the user added; an emptied list goes with Orca's pointer.
+  const nextNames =
+    managedHooksPath !== undefined
+      ? [
+          ...new Set([
+            ...listed.filter((value): value is string => typeof value === 'string'),
+            ...MUSE_MANAGED_HOOK_ENV_VARS
+          ])
+        ]
+      : listed.filter((value) => typeof value !== 'string' || !orcaNames.includes(value))
+  const nextValue = managedHooksPath === undefined && nextNames.length === 0 ? undefined : nextNames
+  if (
+    (managedHooksPath !== undefined || Array.isArray(existing)) &&
+    JSON.stringify(existing) !== JSON.stringify(nextValue)
+  ) {
+    text = applyEdits(
+      text,
+      modify(text, ['managed_hooks_env_vars'], nextValue, {
+        formattingOptions: { insertSpaces: true, tabSize: 2 }
+      })
+    )
   }
   return text
 }

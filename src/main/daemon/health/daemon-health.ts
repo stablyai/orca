@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
-import { encodeNdjson } from '../../../shared/main-process-ndjson-framer'
+import { encodeNdjson } from '../../../shared/json-stream/main-process-ndjson-framer'
 import { ptySpawnHealthPlatformCoverage } from './daemon-health-identity'
 import { daemonSocketDirIsTrusted } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -86,7 +86,8 @@ export function checkDaemonHealthWithCoverage(
         version: PROTOCOL_VERSION,
         token,
         clientId: 'health-check',
-        role: 'control'
+        role: 'control',
+        windowsProviderRelay: true
       }
       sock?.write(encodeNdjson(hello))
     }
@@ -215,7 +216,8 @@ export function getMacDaemonSystemResolverHealth(
         token,
         // Unique per probe: the daemon evicts an older control socket that reuses a clientId.
         clientId: `resolver-health-check-${randomUUID()}`,
-        role: 'control'
+        role: 'control',
+        windowsProviderRelay: true
       }
       sock?.write(encodeNdjson(hello))
     }

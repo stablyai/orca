@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs'
+import { basename } from 'node:path'
 import type { backup, BackupOptions, DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { hasNodeSqliteReaderApi } from './node-sqlite-reader-api'
 import { NodeSqliteStatement } from './node-sqlite-statement'
 import type { SqliteStatement } from './sqlite-statement'
+import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
 type SqlitePath = ConstructorParameters<typeof DatabaseSync>[0]
 
@@ -70,35 +72,68 @@ export function isSqliteAvailable(): boolean {
 
 class SyncDatabase {
   private readonly db: DatabaseSync
+  private readonly readOnly: boolean
   private readonly statementCache = new Map<string, SqliteStatement>()
+  private lastPreparedSql: string | undefined
+  private lastPreparedStmt: SqliteStatement | undefined
+  /** Names this database in main-thread stall reports. */
+  private readonly label: string
 
   constructor(path: SqlitePath, options: SyncDatabaseOptions = {}) {
+    this.label = basename(String(path))
+    this.readOnly = options.readonly === true
     if (options.fileMustExist && path !== ':memory:' && !existsSync(path)) {
       throw new Error(`SQLite database does not exist: ${String(path)}`)
     }
     const DatabaseSync = loadDatabaseSync()
-    this.db = new DatabaseSync(path, {
-      readOnly: options.readonly,
-      timeout: options.timeout
-    })
+    const openDb = (readOnly: boolean | undefined): DatabaseSync =>
+      new DatabaseSync(path, { readOnly, timeout: options.timeout })
+    if ('bun' in process.versions && options.readonly === true) {
+      // Bun's node:sqlite rejects SQLITE_OPEN_READONLY on WAL databases whose -shm file is absent
+      // (SQLITE_CANTOPEN). Open read-write when permitted and enforce PRAGMA query_only = ON.
+      try {
+        this.db = openDb(false)
+        this.applyPragma('query_only = ON')
+      } catch {
+        this.db = openDb(true)
+      }
+    } else {
+      this.db = openDb(options.readonly)
+    }
   }
 
   exec(sql: string): void {
     // Invalidate before DDL so partially applied batches cannot retain stale statements.
     if (SCHEMA_CHANGING_SQL.test(sql)) {
       this.statementCache.clear()
+      this.lastPreparedSql = undefined
+      this.lastPreparedStmt = undefined
     }
-    this.db.exec(sql)
+    const call = enterSyncCall(this.label, sql)
+    try {
+      this.db.exec(sql)
+    } finally {
+      exitSyncCall(call, this.label, sql)
+    }
+  }
+
+  function(name: string, callback: Parameters<DatabaseSync['function']>[1]): void {
+    this.db.function(name, callback)
   }
 
   prepare(sql: string): SqliteStatement {
+    if (sql === this.lastPreparedSql && this.lastPreparedStmt !== undefined) {
+      return this.lastPreparedStmt
+    }
     const cached = this.statementCache.get(sql)
     if (cached) {
       this.statementCache.delete(sql)
       this.statementCache.set(sql, cached)
+      this.lastPreparedSql = sql
+      this.lastPreparedStmt = cached
       return cached
     }
-    const statement = new NodeSqliteStatement(this.db.prepare(sql))
+    const statement = new NodeSqliteStatement(() => this.db.prepare(sql), this.label, sql)
     if (isStatementCacheable(sql)) {
       if (this.statementCache.size >= STATEMENT_CACHE_LIMIT) {
         const oldest = this.statementCache.keys().next().value
@@ -107,11 +142,17 @@ class SyncDatabase {
         }
       }
       this.statementCache.set(sql, statement)
+      this.lastPreparedSql = sql
+      this.lastPreparedStmt = statement
     }
     return statement
   }
 
   pragma(sql: string, options?: PragmaOptions): unknown {
+    return this.applyPragma(sql, options)
+  }
+
+  private applyPragma(sql: string, options?: PragmaOptions): unknown {
     const statement = this.prepare(`PRAGMA ${sql}`)
     if (options?.simple) {
       const row = statement.get()
@@ -144,6 +185,15 @@ class SyncDatabase {
 
   close(): void {
     this.statementCache.clear()
+    this.lastPreparedSql = undefined
+    this.lastPreparedStmt = undefined
+    if ('bun' in process.versions && !this.readOnly) {
+      try {
+        this.applyPragma('wal_checkpoint(TRUNCATE)')
+      } catch {
+        // Ignore when database is not in WAL mode or cannot checkpoint.
+      }
+    }
     this.db.close()
   }
 }

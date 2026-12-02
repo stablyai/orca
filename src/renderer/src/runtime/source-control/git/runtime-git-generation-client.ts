@@ -1,6 +1,6 @@
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../shared/text-generation-client-timeout'
-import { localizeTextGenerationResult } from '@/lib/text-generation-error-copy'
+import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../shared/text-generation/text-generation-client-timeout'
+import { localizeTextGenerationResult } from '@/lib/text-generation/text-generation-error-copy'
 import { antigravityGenerationCompatibilityError } from './antigravity-generation-compatibility'
 import {
   getRuntimeCommitMessageSettings,
@@ -36,11 +36,20 @@ export async function generateRuntimeCommitMessage(
     })
     return localizeTextGenerationResult(result)
   }
+  const rpcParams = {
+    worktree: toRuntimeWorktreeSelector(context.worktreeId),
+    ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
+    ...(overrides?.sourceControlAiResolvedParams
+      ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
+      : {}),
+    ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
+    ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
+  }
   const compatibilityError = await antigravityGenerationCompatibilityError(
     target.environmentId,
-    context,
     'commitMessage',
-    overrides
+    rpcParams,
+    context.repo
   )
   if (compatibilityError) {
     return { success: false, error: compatibilityError }
@@ -48,15 +57,7 @@ export async function generateRuntimeCommitMessage(
   const result = await callRuntimeRpc<RuntimeGenerateCommitMessageResult>(
     target,
     'git.generateCommitMessage',
-    {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
-      ...(overrides?.sourceControlAiResolvedParams
-        ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
-        : {}),
-      ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
-      ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
-    },
+    rpcParams,
     { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
   )
   return localizeTextGenerationResult(result)
@@ -129,11 +130,21 @@ export async function generateRuntimePullRequestFields(
     })
     return localizeTextGenerationResult(result)
   }
+  const rpcParams = {
+    worktree: toRuntimeWorktreeSelector(context.worktreeId),
+    ...input,
+    ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
+    ...(overrides?.sourceControlAiResolvedParams
+      ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
+      : {}),
+    ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
+    ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
+  }
   const compatibilityError = await antigravityGenerationCompatibilityError(
     target.environmentId,
-    context,
     'pullRequest',
-    overrides
+    rpcParams,
+    context.repo
   )
   if (compatibilityError) {
     return { success: false, error: compatibilityError }
@@ -141,16 +152,7 @@ export async function generateRuntimePullRequestFields(
   const result = await callRuntimeRpc<RuntimeGeneratePullRequestFieldsResult>(
     target,
     'git.generatePullRequestFields',
-    {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...input,
-      ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
-      ...(overrides?.sourceControlAiResolvedParams
-        ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
-        : {}),
-      ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
-      ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
-    },
+    rpcParams,
     { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
   )
   return localizeTextGenerationResult(result)

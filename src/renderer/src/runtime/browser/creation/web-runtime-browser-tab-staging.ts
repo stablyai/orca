@@ -1,10 +1,16 @@
 import { useAppStore } from '../../../store/index'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   forgetDesktopCreatedServerTab,
   noteDesktopCreatedServerTab
-} from '@/lib/desktop-created-server-tabs'
+} from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import {
+  clearRemoteBrowserPendingInitialOpen,
+  isRemoteBrowserInitialOpenUrl,
+  markRemoteBrowserPendingInitialOpen,
+  transferRemoteBrowserPendingInitialOpen
+} from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 
 /** Local rows minted for a browser tab whose host create RPC has not answered yet. */
 export type StagedWebRuntimeBrowserTab = {
@@ -53,6 +59,9 @@ export function stageWebRuntimeBrowserTab(args: {
       staged: true,
       ...(args.clientHosted ? { stagedClientHosted: true } : {})
     })
+    if (!args.clientHosted && isRemoteBrowserInitialOpenUrl(args.url)) {
+      markRemoteBrowserPendingInitialOpen(pageId)
+    }
     const tabId = useAppStore
       .getState()
       .unifiedTabsByWorktree[args.worktreeId]?.find(
@@ -135,6 +144,10 @@ export function rehomeStagedWebRuntimeBrowserTab(
   }
   const mirrored = findWorkspaceIdForRemotePage(args)
   if (mirrored !== null && mirrored !== staged.workspaceId) {
+    const mirroredPageId = useAppStore.getState().browserPagesByWorkspace[mirrored]?.[0]?.id
+    if (mirroredPageId) {
+      transferRemoteBrowserPendingInitialOpen(staged.pageId, mirroredPageId)
+    }
     // Snapshot already mirrored this page under host IDs; keeping staging would duplicate it.
     discardStagedWebRuntimeBrowserTab(staged)
     return null
@@ -151,7 +164,13 @@ export function rehomeStagedWebRuntimeBrowserTab(
 /** Restage from live placement when cached capabilities lag upgrades, avoiding a component swap at adoption. */
 export function restageWebRuntimeBrowserTabHostingIntent(
   staged: StagedWebRuntimeBrowserTab,
-  args: { environmentId: string; worktreeId: string; remotePageId: string; clientHosted: boolean }
+  args: {
+    environmentId: string
+    worktreeId: string
+    remotePageId: string
+    clientHosted: boolean
+    url?: string
+  }
 ): StagedWebRuntimeBrowserTab {
   if (staged.clientHosted === args.clientHosted) {
     return staged
@@ -166,6 +185,11 @@ export function restageWebRuntimeBrowserTabHostingIntent(
     staged: true,
     ...(args.clientHosted ? { stagedClientHosted: true } : {})
   })
+  if (args.clientHosted) {
+    clearRemoteBrowserPendingInitialOpen(staged.pageId)
+  } else if (isRemoteBrowserInitialOpenUrl(args.url)) {
+    markRemoteBrowserPendingInitialOpen(staged.pageId)
+  }
   return { ...staged, clientHosted: args.clientHosted }
 }
 
@@ -226,6 +250,8 @@ export function discardStagedWebRuntimeBrowserTab(staged: StagedWebRuntimeBrowse
   if (state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged !== true) {
     return
   }
+  // An open already handed to the row replacing this one stays with that row.
+  clearRemoteBrowserPendingInitialOpen(staged.pageId, { followTransfer: false })
   // Drop handle first to prevent cleanup dispatching a duplicate browser.tabClose.
   state.removeRemoteBrowserPageHandle(staged.pageId)
   useAppStore.getState().closeBrowserTab(staged.workspaceId, { reason: 'cleanup' })

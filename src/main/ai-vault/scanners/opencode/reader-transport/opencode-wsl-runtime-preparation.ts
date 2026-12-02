@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { getAppEnvironment } from '../../../../../shared/app-environment'
-import { waitForPromiseWithSignal } from '../../../../../shared/abort-signal-reason'
-import type { ServerTarget } from '../../../../../shared/node-runtime-pin'
-import { OPENCODE_SQLITE_READER_FILENAME } from '../../../../../shared/remote-bundle-artifacts'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../../../shared/wsl-paths'
+import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
+import type { ServerTarget } from '../../../../../shared/node-runtime/node-runtime-pin'
+import { OPENCODE_SQLITE_READER_FILENAME } from '../../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
+import { parseWslUncPath, toWindowsWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { NODE_SQLITE_READER_API_SOURCE } from '../../../../sqlite/node-sqlite-reader-api'
 import { relayBundleCandidates } from '../../../../wsl/execution/relay-bundle-paths'
 import { materializeNodeRuntimeArchive } from '../../../../node-runtime/pinned-runtime-materializer'
@@ -20,7 +20,7 @@ import { REMOTE_NODE_RUNTIME_READY } from '../../../../managed-server/install/or
 import { getRemoteHostPlatform } from '../../../../ssh/remote-host/ssh-remote-platform'
 import { runWslProcess, type WslSpec } from '../../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../../wsl/execution/wsl-process-failure'
-import { admitWslTranscriptPath } from '../../../../native-chat/wsl-transcript-running-admission'
+import { admitWslTranscriptPath } from '../../../../native-chat/transcript-filesystem/wsl-transcript-running-admission'
 import { AI_VAULT_SCAN_ISSUE_COPY } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import type { OpenCodeWslRuntime } from './session-scanner-opencode-wsl-runtime'
 
@@ -31,7 +31,8 @@ const SQLITE_PROBE = `const sqlite=require('node:sqlite');if(!(${NODE_SQLITE_REA
 
 /** Prepare running distros without letting a slow first install block local history. */
 export async function prepareOpenCodeWslReaders(
-  roots: readonly string[]
+  roots: readonly string[],
+  extraDatabasePaths: readonly string[] = []
 ): Promise<OpenCodeWslRuntime[]> {
   if (process.platform !== 'win32') {
     return []
@@ -63,7 +64,11 @@ export async function prepareOpenCodeWslReaders(
           }
     }
     preparation.set(key, entry)
-    void prepare(distro).then(
+    const extraGuestPaths = extraDatabasePaths.flatMap((path) => {
+      const wsl = parseWslUncPath(path)
+      return wsl?.distro.toLowerCase() === key ? [wsl.linuxPath] : []
+    })
+    void prepare(distro, extraGuestPaths).then(
       (runtime) => {
         entry.expires = Date.now() + (runtime.executable ? 10 * 60_000 : 30_000)
         entry.value = runtime
@@ -77,7 +82,10 @@ export async function prepareOpenCodeWslReaders(
   })
 }
 
-async function prepare(distro: string): Promise<OpenCodeWslRuntime> {
+async function prepare(
+  distro: string,
+  extraGuestPaths: readonly string[]
+): Promise<OpenCodeWslRuntime> {
   const deadline = Date.now() + PREPARATION_TIMEOUT_MS
   const signal = AbortSignal.timeout(PREPARATION_TIMEOUT_MS)
   const run = async (spec: WslSpec, timeoutMs = 15_000): Promise<string> => {
@@ -105,8 +113,11 @@ async function prepare(distro: string): Promise<OpenCodeWslRuntime> {
   }
   const hasDatabase = await run({
     script: [
+      'for db in "$@"; do if [ -f "$db" ]; then printf present; exit 0; fi; done',
       'data="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"',
-      'if [ -f "$HOME/.zcode/cli/db/db.sqlite" ]; then printf present; exit 0; fi',
+      'if [ -f "$HOME/.zcode/cli/db/db.sqlite" ] || [ -f "$HOME/.local/share/devin/cli/sessions.db" ]; then printf present; exit 0; fi',
+      // Hermes scans the distro's ~/.hermes root and its named profiles.
+      'for db in "$HOME/.hermes/state.db" "$HOME"/.hermes/profiles/*/state.db; do if [ -f "$db" ]; then printf present; exit 0; fi; done',
       // WSL discovery still enumerates the default data root independently of guest overrides.
       'for db in "$HOME/.local/share/opencode"/opencode.db "$HOME/.local/share/opencode"/opencode-*.db; do if [ -f "$db" ]; then printf present; exit 0; fi; done',
       'case "${OPENCODE_DB-}" in',
@@ -116,10 +127,14 @@ async function prepare(distro: string): Promise<OpenCodeWslRuntime> {
       '  *) [ ! -f "$data/$OPENCODE_DB" ] || printf present ;;',
       'esac'
     ].join('\n'),
+    args: extraGuestPaths,
     loginPath: 'none'
   })
   if (hasDatabase !== 'present') {
-    return { distro, error: 'No OpenCode or ZCode database is present in this WSL distro.' }
+    return {
+      distro,
+      error: 'No OpenCode, ZCode, Hermes or Devin database is present in this WSL distro.'
+    }
   }
   const readerPath = await run({
     program: 'wslpath',

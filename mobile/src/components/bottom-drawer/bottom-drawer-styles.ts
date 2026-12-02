@@ -1,21 +1,24 @@
 import { Platform, StyleSheet } from 'react-native'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
+import { layout, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
-export const bottomDrawerStyles = themedStyleSheet(() => ({
+export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 1000
   },
   root: {
     flex: 1
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.55)'
   },
+  backdropClear: {
+    backgroundColor: 'transparent'
+  },
   backdropPressable: {
-    ...StyleSheet.absoluteFillObject
+    ...StyleSheet.absoluteFill
   },
   anchor: {
     flex: 1,
@@ -29,7 +32,8 @@ export const bottomDrawerStyles = themedStyleSheet(() => ({
     backgroundColor: colors.sheetSurface,
     borderTopLeftRadius: radii.floating,
     borderTopRightRadius: radii.floating,
-    paddingHorizontal: spacing.md,
+    // Groups sit at Settings' inset, so row text lands at 68 and section headers at 32.
+    paddingHorizontal: layout.groupInset,
     ...Platform.select({
       ios: {
         shadowColor: '#000',

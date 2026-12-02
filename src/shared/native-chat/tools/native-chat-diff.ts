@@ -1,3 +1,5 @@
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+
 export type NativeChatDiffLineKind = 'add' | 'del' | 'context' | 'meta'
 
 export type NativeChatDiffLine = {
@@ -71,7 +73,7 @@ function toLines(value: unknown, maxLines: number): { lines: string[]; truncated
   if (typeof value !== 'string') {
     return { lines: [], truncated: false }
   }
-  const clipped = value.slice(0, MAX_DIFF_CHARS)
+  const clipped = sliceAtCodeUnitLimit(value, MAX_DIFF_CHARS)
   const lines = clipped.split('\n', maxLines + 1)
   const truncated = value.length > MAX_DIFF_CHARS || lines.length > maxLines
   const bounded = lines.slice(0, maxLines)

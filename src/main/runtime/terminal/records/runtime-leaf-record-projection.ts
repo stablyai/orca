@@ -2,18 +2,19 @@
 // Write mutations to fact owners—PTY connection/output/tail or title/status tracker—then reproject.
 
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { RuntimeSyncedTab } from '../../../../shared/runtime-session-contracts'
-import { resolveTerminalTabTitle } from '../../../../shared/tab-title-resolution'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-pane-tree'
-import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-load-types'
+import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { resolveTerminalTabTitle } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   paneKeyOf,
   tabsInOrder,
   type LayoutTerminalTab
 } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { PaneTerminalFact } from '../../../../shared/workspace-layout/workspace-layout-pane-status'
-import { resolveWorkspaceSelection } from '../../../../shared/workspace-layout/workspace-layout-views'
-import { pickStoredFields } from '../../../../shared/workspace-layout/stored-record-fields'
+import type { PaneTerminalFact } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-status'
+import { resolveWorkspaceSelection } from '../../../../shared/workspace-layout/client-views/workspace-layout-views'
+import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import { getPtyTerminalState } from '../wait/terminal-wait-results'
 
@@ -36,7 +37,7 @@ export const RUNTIME_LEAF_PTY_FACT_FIELDS = [
   'tailRedrawCursor',
   'tailTruncated',
   'tailLinesTotal',
-  'preview',
+  'tailPreview',
   'waitBlockedAt',
   'lastAgentStatus',
   'lastAgentStatusObservedLive',
@@ -54,15 +55,15 @@ const NO_PTY_FACTS: Omit<RuntimeLeafPtyFacts, 'connected'> = {
   lastOutputAt: null,
   lastExitCode: null,
   lastExitCause: null,
-  tailBuffer: [],
-  tailTranscriptBuffer: [],
+  tailBuffer: EMPTY_TAIL_LINE_RING,
+  tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
   tailTranscriptChars: 0,
   tailPartialLine: '',
   tailPendingAnsi: '',
   tailRedrawCursor: null,
   tailTruncated: false,
   tailLinesTotal: 0,
-  preview: '',
+  tailPreview: '',
   waitBlockedAt: null,
   lastAgentStatus: null,
   lastAgentStatusObservedLive: false,
@@ -83,7 +84,7 @@ export type RuntimeLeafProjectionInput = RuntimePtyRegistryView & {
   /** Pane key → the pane's latest neutral title reset. */
   paneTitleResets: (paneKey: string) => PaneTitleReset | null
   /** Each partition the holder loaded, with the desktop's focused panes and the live tab titles. */
-  partitions: readonly Pick<LoadedWorkspaceLayout, 'layout' | 'desktopView' | 'facts'>[]
+  partitions: readonly LoadedWorkspaceLayoutRead[]
   generatedTitlesEnabled: boolean
   /** The last projection: `ptyGeneration` counts a leaf's terminal changes across projections. */
   previous: RuntimeLeafProjection | null

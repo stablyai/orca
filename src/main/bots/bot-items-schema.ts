@@ -1,0 +1,309 @@
+// The bot items file: forward-only migrations by `user_version`, each one transaction, and its rows'
+// shapes. A newer Orca's file opens read-only unless every step this build lacks left its floor alone.
+import type SyncDatabase from '../sqlite/sync-database'
+import {
+  migrateSqliteSchema,
+  type SqliteMigration,
+  type SqliteSchemaAccess
+} from '../sqlite/sqlite-schema-write-floor'
+import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import type {
+  BotItemActor,
+  BotItemChatKind,
+  BotItemLinkKind,
+  BotItemStatus
+} from '../../shared/bots/bot-items'
+
+/** Each step once, in order; exported so a test can build an older file. */
+export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
+  {
+    raisesWriteFloor: true,
+    sql: `
+  CREATE TABLE items (
+    uid TEXT PRIMARY KEY,
+    number INTEGER NOT NULL UNIQUE,
+    owner_bot_id TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    made_by TEXT,
+    title TEXT NOT NULL,
+    description TEXT,
+    done_means TEXT,
+    status TEXT NOT NULL CHECK(status IN ('planned','working','needs_you','done','canceled')),
+    -- Needs you: the comment that asks the owner.
+    question_event INTEGER,
+    close_note TEXT,
+    version INTEGER NOT NULL,
+    last_event_id INTEGER NOT NULL,
+    last_activity_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    closed_at INTEGER
+  );
+  CREATE INDEX idx_items_owner_open ON items(owner_bot_id, status, last_activity_at DESC);
+
+  CREATE TABLE item_links (
+    item_uid TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('dispatch','pr','url','file')),
+    ref TEXT NOT NULL,
+    added_event INTEGER NOT NULL,
+    PRIMARY KEY (item_uid, kind, ref)
+  );
+  CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
+
+  CREATE TABLE item_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_uid TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    data TEXT NOT NULL,
+    -- A change the item's own chat didn't make mails that chat. owed: the mail is not in the
+    -- orchestration DB yet; sent: it is.
+    mail TEXT CHECK(mail IN ('owed','sent')),
+    -- The first event of the write this one came in: one write mails each chat once.
+    action INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_item_events_mail_owed ON item_events(action) WHERE mail = 'owed';
+  CREATE INDEX idx_item_events_item ON item_events(item_uid, id);
+  `
+  },
+  // The bot list's Needs you counts read only those items, and item views read who last wrote
+  // besides the owner from the item row. Older builds would leave the backfilled column stale.
+  {
+    raisesWriteFloor: true,
+    sql: `
+  CREATE INDEX idx_items_needs_you ON items(owner_bot_id, last_activity_at) WHERE status = 'needs_you';
+  ALTER TABLE items ADD COLUMN others_last_event_id INTEGER NOT NULL DEFAULT 0;
+  UPDATE items SET others_last_event_id = COALESCE((SELECT MAX(id) FROM item_events
+    WHERE item_uid = items.uid AND json_extract(actor, '$.kind') != 'owner'), 0);
+  `
+  },
+  // The owner's snooze: hidden from its group until then, keeping its status. The Needs you counts read
+  // it too, so their index covers it.
+  // Writers must clear it on a new question, a comment, a status change or a close; an older build
+  // wouldn't, and the item would stay hidden.
+  {
+    raisesWriteFloor: true,
+    sql: `
+  ALTER TABLE items ADD COLUMN snoozed_until INTEGER;
+  DROP INDEX idx_items_needs_you;
+  CREATE INDEX idx_items_needs_you ON items(owner_bot_id, last_activity_at, snoozed_until)
+    WHERE status = 'needs_you';
+  `
+  },
+  // Waiting, which keeps the status event saying what it waits on, and links to automations (waits).
+  // SQLite changes a CHECK only by copying the table.
+  {
+    raisesWriteFloor: true,
+    sql: `
+  CREATE TABLE items_next (
+    uid TEXT PRIMARY KEY,
+    number INTEGER NOT NULL UNIQUE,
+    owner_bot_id TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    made_by TEXT,
+    title TEXT NOT NULL,
+    description TEXT,
+    done_means TEXT,
+    status TEXT NOT NULL
+      CHECK(status IN ('planned','working','waiting','needs_you','done','canceled')),
+    question_event INTEGER,
+    close_note TEXT,
+    version INTEGER NOT NULL,
+    last_event_id INTEGER NOT NULL,
+    last_activity_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    closed_at INTEGER,
+    others_last_event_id INTEGER NOT NULL DEFAULT 0,
+    snoozed_until INTEGER,
+    -- Waiting: the status event whose note says what it waits on.
+    wait_event INTEGER
+  );
+  INSERT INTO items_next (uid, number, owner_bot_id, chat_id, source, made_by, title, description,
+    done_means, status, question_event, close_note, version, last_event_id, last_activity_at,
+    created_at, updated_at, closed_at, others_last_event_id, snoozed_until)
+  SELECT uid, number, owner_bot_id, chat_id, source, made_by, title, description, done_means, status,
+    question_event, close_note, version, last_event_id, last_activity_at, created_at, updated_at,
+    closed_at, others_last_event_id, snoozed_until FROM items;
+  DROP TABLE items;
+  ALTER TABLE items_next RENAME TO items;
+  CREATE INDEX idx_items_owner_open ON items(owner_bot_id, status, last_activity_at DESC);
+  CREATE INDEX idx_items_needs_you ON items(owner_bot_id, last_activity_at, snoozed_until)
+    WHERE status = 'needs_you';
+
+  CREATE TABLE item_links_next (
+    item_uid TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('dispatch','pr','url','file','automation')),
+    ref TEXT NOT NULL,
+    added_event INTEGER NOT NULL,
+    PRIMARY KEY (item_uid, kind, ref)
+  );
+  INSERT INTO item_links_next SELECT item_uid, kind, ref, added_event FROM item_links;
+  DROP TABLE item_links;
+  ALTER TABLE item_links_next RENAME TO item_links;
+  CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
+  `
+  }
+]
+
+// Indexes only, applied on every open rather than as a step: a step would make this file read-only
+// to the previous release. Cross-bot queries read live items of one status from the index alone.
+const BOT_ITEMS_INDEX_SQL = `
+  DROP INDEX IF EXISTS idx_items_needs_you;
+  CREATE INDEX IF NOT EXISTS idx_items_needs_you_covering
+    ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id)
+    WHERE status = 'needs_you';
+  CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
+  CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
+  CREATE INDEX IF NOT EXISTS idx_item_events_item_mail_owed
+    ON item_events(item_uid) WHERE mail = 'owed';
+`
+
+const ACTIVE_ITEM_LINKS_TRIGGERS_SQL = `
+  CREATE INDEX IF NOT EXISTS idx_active_item_links_uid
+    ON active_item_links(item_uid);
+  CREATE INDEX IF NOT EXISTS idx_active_item_links_pr_nocase
+    ON active_item_links(kind, ref COLLATE NOCASE) WHERE kind = 'pr';
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_link_insert
+  AFTER INSERT ON item_links
+  WHEN EXISTS (
+    SELECT 1 FROM items WHERE uid = NEW.item_uid AND status NOT IN ('done', 'canceled')
+  ) OR EXISTS (
+    SELECT 1 FROM item_events WHERE item_uid = NEW.item_uid AND mail = 'owed'
+  )
+  BEGIN
+    INSERT OR IGNORE INTO active_item_links(kind, ref, item_uid)
+    VALUES (NEW.kind, NEW.ref, NEW.item_uid);
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_link_delete
+  AFTER DELETE ON item_links
+  BEGIN
+    DELETE FROM active_item_links
+     WHERE kind = OLD.kind AND ref = OLD.ref AND item_uid = OLD.item_uid;
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_item_reopen
+  AFTER UPDATE OF status ON items
+  WHEN OLD.status IN ('done', 'canceled') AND NEW.status NOT IN ('done', 'canceled')
+  BEGIN
+    INSERT OR IGNORE INTO active_item_links(kind, ref, item_uid)
+    SELECT kind, ref, item_uid FROM item_links WHERE item_uid = NEW.uid;
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_item_close
+  AFTER UPDATE OF status ON items
+  WHEN OLD.status NOT IN ('done', 'canceled') AND NEW.status IN ('done', 'canceled')
+  BEGIN
+    DELETE FROM active_item_links
+     WHERE item_uid = NEW.uid
+       AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = NEW.uid AND mail = 'owed');
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_item_delete
+  AFTER DELETE ON items
+  BEGIN
+    DELETE FROM active_item_links WHERE item_uid = OLD.uid;
+  END;
+
+  DROP TRIGGER IF EXISTS trg_active_item_links_event_owed;
+  CREATE TRIGGER trg_active_item_links_event_owed
+  AFTER INSERT ON item_events
+  WHEN NEW.mail = 'owed'
+    AND EXISTS (SELECT 1 FROM items WHERE uid = NEW.item_uid AND status IN ('done', 'canceled'))
+    AND NOT EXISTS (SELECT 1 FROM active_item_links WHERE item_uid = NEW.item_uid LIMIT 1)
+  BEGIN
+    INSERT OR IGNORE INTO active_item_links(kind, ref, item_uid)
+    SELECT kind, ref, item_uid FROM item_links WHERE item_uid = NEW.item_uid;
+  END;
+
+  DROP TRIGGER IF EXISTS trg_active_item_links_event_sent;
+  CREATE TRIGGER trg_active_item_links_event_sent
+  AFTER UPDATE OF mail ON item_events
+  WHEN OLD.mail = 'owed'
+    AND NEW.mail IS NOT 'owed'
+    AND EXISTS (SELECT 1 FROM items WHERE uid = NEW.item_uid AND status IN ('done', 'canceled'))
+    AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = NEW.item_uid AND mail = 'owed')
+  BEGIN
+    DELETE FROM active_item_links WHERE item_uid = NEW.item_uid;
+  END;
+
+  DROP TRIGGER IF EXISTS trg_active_item_links_event_delete;
+  CREATE TRIGGER trg_active_item_links_event_delete
+  AFTER DELETE ON item_events
+  WHEN OLD.mail = 'owed'
+    AND EXISTS (SELECT 1 FROM items WHERE uid = OLD.item_uid AND status IN ('done', 'canceled'))
+    AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = OLD.item_uid AND mail = 'owed')
+  BEGIN
+    DELETE FROM active_item_links WHERE item_uid = OLD.item_uid;
+  END;
+`
+
+/** Runs the steps a file lacks. A newer build's file gets none of this build's open-time DDL: its
+ *  schema is that build's, and an older trigger or index would undo it. */
+export function migrateBotItems(db: SyncDatabase): SqliteSchemaAccess {
+  const access = migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS)
+  if (access === 'current') {
+    db.exec(BOT_ITEMS_INDEX_SQL)
+    ensureActiveItemLinksTable(db, ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
+  }
+  return access
+}
+
+export type BotItemSource = { kind: BotItemChatKind; title: string | null }
+
+export type BotItemMadeBy = { botId: string; chatId: string }
+
+/** An item row as stored. */
+export type BotItemRecord = {
+  uid: string
+  number: number
+  ownerBotId: string
+  chatId: string
+  source: BotItemSource
+  madeBy: BotItemMadeBy | null
+  title: string
+  description: string | null
+  doneMeans: string | null
+  status: BotItemStatus
+  questionEvent: number | null
+  /** Waiting: the status event that set it, whose note is what it waits on. */
+  waitEvent: number | null
+  closeNote: string | null
+  /** The owner snoozed it until then; a new question, a close or the owner's own move clears it. */
+  snoozedUntil: number | null
+  version: number
+  lastEventId: number
+  lastActivityAt: number
+  createdAt: number
+  updatedAt: number
+  closedAt: number | null
+}
+
+export type BotItemLinkRecord = {
+  itemUid: string
+  kind: BotItemLinkKind
+  ref: string
+  addedEvent: number
+}
+
+export type BotItemEventRecord = {
+  id: number
+  itemUid: string
+  kind: string
+  actor: BotItemActor
+  data: Record<string, unknown>
+  createdAt: number
+}
+
+/** One owed mail: what one write changed on one chat's items. Its id is its first event's. */
+export type BotItemMail = {
+  id: number
+  ownerBotId: string
+  chatId: string
+  changes: { event: BotItemEventRecord; item: BotItemRecord }[]
+}

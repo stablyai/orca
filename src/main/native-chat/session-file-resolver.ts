@@ -1,4 +1,4 @@
-import { claudeProfileHistoryDirs } from '../claude-accounts/claude-profile-installed-router'
+import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
@@ -6,30 +6,39 @@ import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
 } from '../../shared/native-chat/native-chat-agent-support'
-import { isWslUncPath } from '../../shared/wsl-paths'
-import { forEachSessionFile } from '../ai-vault/session-scanner-discovery'
-import { resolveOmpSessionsDir } from '../ai-vault/scanners/omp/omp-session-root'
+import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+import { forEachSessionFile } from '../ai-vault/discovery/session-scanner-discovery'
 import {
   claudeProjectsHostDirs,
   codexHomeSessionsDir,
+  ompSessionsRootDirs,
   uniqueDirs
-} from '../ai-vault/session-scanner-roots'
+} from '../ai-vault/discovery/session-scanner-roots'
 import { resolveOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
+import {
+  COMPRESSED_ROLLOUT_SUFFIX,
+  preferPlainRolloutTwin,
+  rolloutTwinPath
+} from '../codex/history/rollouts/codex-rollout-compressed-twin'
 import {
   findGrokChatHistoryBySessionId,
   resolveGrokSessionsDir
-} from '../../shared/grok-session-paths'
+} from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import {
   hostAdditionalCodexHomePaths,
   needsWslHostResolution,
   toHostReadableTranscriptPath,
   wslAgentSessionsDirs
-} from './host-readable-transcript-path'
-import { SESSION_FILE_ID_LAYOUTS, type SessionIdLookupAgent } from './session-file-id-layouts'
-import { findWslSessionPath } from './wsl-session-path-scan'
-import { findClaudeSessionFile } from './session-file-resolver-claude-probe'
-import { parseSshTranscriptPath } from './ssh-transcript-path'
-import { wslTranscriptFsRefusal, type WslTranscriptFsError } from './wsl-transcript-fs-gate'
+} from './transcript-discovery/host-readable-transcript-path'
+import {
+  SESSION_FILE_ID_LAYOUTS,
+  type SessionIdLookupAgent
+} from './transcript-discovery/session-file-id-layouts'
+import { findWslSessionPath } from './transcript-discovery/wsl-session-path-scan'
+import { findClaudeSessionFile } from './transcript-discovery/session-file-resolver-claude-probe'
+import { parseSshTranscriptPath } from './transcript-filesystem/ssh-transcript-path'
+import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
+import type { WslTranscriptFsError } from './transcript-filesystem/wsl-transcript-fs-error'
 
 // Read shared discovery roots per call; preference order prevents cross-account matches.
 function claudeProjectsDirs(): string[] {
@@ -52,6 +61,11 @@ function codexAccountSessionsDirs(): string[] {
   }
 }
 
+/** Every host Codex home the default lookup searches, without its WSL tier. */
+export function hostCodexSessionsDirs(): string[] {
+  return uniqueDirs([...codexSessionsDirs(), ...codexAccountSessionsDirs()])
+}
+
 function grokSessionsDir(): string {
   return resolveGrokSessionsDir(process.env, homedir())
 }
@@ -63,6 +77,8 @@ export type ResolveSessionFileOptions = {
   cwd?: string
   /** Defaults to managed Codex then CODEX_HOME/~/.codex, in order. */
   codexSessionsDirs?: string[]
+  /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
+  includeCompressedCodex?: boolean
   grokSessionsDir?: string
   ompSessionsDir?: string
   /** Hook paths are authoritative: Claude filenames may differ from its reported session ID. */
@@ -168,7 +184,8 @@ async function resolveSessionFileById(
       wslTier: wslTier && !override,
       ...(override ? {} : { accountDirs: codexAccountSessionsDirs }),
       signal,
-      strictErrors: options.strictErrors
+      strictErrors: options.strictErrors,
+      includeCompressed: options.includeCompressedCodex
     })
   }
   if (transcriptAgent === 'grok') {
@@ -181,8 +198,7 @@ async function resolveSessionFileById(
   }
   if (transcriptAgent === 'omp') {
     const override = options.ompSessionsDir
-    const root = resolveOmpSessionsDir({ sessionsDir: override })
-    return resolveTiered('omp', trimmedId, root ? [root] : [], {
+    return resolveTiered('omp', trimmedId, ompSessionsRootDirs({ ompSessionsDir: override }), {
       wslTier: wslTier && override === undefined,
       signal,
       strictErrors: options.strictErrors
@@ -203,6 +219,7 @@ async function resolveTiered(
     cwd?: string
     signal?: AbortSignal
     strictErrors?: boolean
+    includeCompressed?: boolean
   }
 ): Promise<string | null> {
   const { signal } = options
@@ -222,7 +239,12 @@ async function resolveTiered(
   return findFirstInDirs(agent, sessionId, wslDirs, options)
 }
 
-type HostLookupOptions = { cwd?: string; signal?: AbortSignal; strictErrors?: boolean }
+type HostLookupOptions = {
+  cwd?: string
+  signal?: AbortSignal
+  strictErrors?: boolean
+  includeCompressed?: boolean
+}
 
 // Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
 async function findFirstInDirs(
@@ -275,6 +297,7 @@ async function findHostSessionFile(
   }
   const { fileMatchesId, directoryPredicate } = SESSION_FILE_ID_LAYOUTS[agent]
   const wanted = (id: string): boolean => id === sessionId
+  const compressed = agent === 'codex' && options.includeCompressed === true
   // An id names one file, so the walk stops at the first match through its own abort reason.
   const found = new AbortController()
   let hit: string | null = null
@@ -285,8 +308,12 @@ async function findHostSessionFile(
       agent,
       [],
       {
-        extensions: new Set(['.jsonl']),
-        filePredicate: (path) => fileMatchesId(path, sessionId),
+        extensions: new Set(compressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl']),
+        filePredicate: (path) =>
+          path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+            ? path.endsWith(`.jsonl${COMPRESSED_ROLLOUT_SUFFIX}`) &&
+              fileMatchesId(rolloutTwinPath(path), sessionId)
+            : fileMatchesId(path, sessionId),
         directoryPredicate: directoryPredicate
           ? (name, depth) => directoryPredicate(name, depth, wanted)
           : undefined,
@@ -304,5 +331,5 @@ async function findHostSessionFile(
     }
   }
   signal?.throwIfAborted()
-  return hit
+  return hit && preferPlainRolloutTwin(hit)
 }

@@ -9,21 +9,16 @@ import { ClaudeAccountService } from '../../claude-accounts/service'
 import { getInitialCodexRateLimitTarget } from '../../rate-limits/providers/codex/codex-rate-limit-target'
 import { getInitialClaudeRateLimitTarget } from '../../rate-limits/providers/claude/claude-rate-limit-target'
 import { resolveKimiHome } from '../../kimi/kimi-runtime-home'
-import { resolveLocalAccountUsageTarget } from '../../../shared/local-account-runtime'
+import { resolveLocalAccountUsageTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/providers/codex/codex-rate-limit-wsl-home-gate'
-import { inactiveCodexHomeUnlessStopped } from '../../rate-limits/inactive-codex-home'
-import { readMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
-import { readMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
-import { readZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
-import { readOpenCodeGoApiKey } from '../../opencode/opencode-go-api-key-store'
-import {
-  getAntigravityAccountService,
-  setAntigravityNativeCredentialChangeListener
-} from '../../antigravity/native-account-host'
 import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/service/account-runtime-target-sync'
-import { normalizeCodexRuntimeSelection } from '../../codex-accounts/runtime-selection'
-import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/runtime-selection'
-import type { ClaudeStatusLineRateLimits } from '../../../shared/claude-statusline-rate-limits'
+import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-accounts'
+import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { resolveProviderUsagePolicy } from './provider-usage-policy'
 
 export type ProviderAccountServices = {
   rateLimits: RateLimitService
@@ -52,6 +47,44 @@ export function createProviderAccountServices(
   )
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
+  // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
+  claudeAccounts.onSelectionApplied((committed) => {
+    void import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch')
+      .then(({ releaseIdleChatsOnOtherAccount }) =>
+        releaseIdleChatsOnOtherAccount(getStructuredAgentSessionHost(), 'claude', committed)
+      )
+      .catch((error: unknown) => {
+        console.warn('[accounts] Failed to release idle chats after Claude account switch:', error)
+      })
+  })
+  // agy's saved accounts swap its one login, which a chat's running agy keeps: same as above, and
+  // a chat still running a turn on the previous account says so.
+  AGY_HOST_SELECTION.onChanged((committed) => {
+    void import('../../native-chat/agent-session-wire/host/structured-agent-session-saved-account-switch')
+      .then(({ moveChatsToSelectedAccount }) =>
+        moveChatsToSelectedAccount(
+          getStructuredAgentSessionHost(),
+          'antigravity',
+          AGY_HOST_SELECTION,
+          committed
+        )
+      )
+      .catch((error: unknown) => {
+        console.warn('[accounts] Failed to move chats after Antigravity account switch:', error)
+      })
+  })
+  AGY_HOST_SELECTION.onChatNotMoved((chat) => {
+    void import('../../native-chat/agent-session-wire/host/structured-agent-session-saved-account-switch')
+      .then(({ noteChatNotMovedToAccount }) =>
+        noteChatNotMovedToAccount(getStructuredAgentSessionHost(), {
+          ...chat,
+          to: AGY_HOST_SELECTION.email(chat.to) ?? 'the selected account'
+        })
+      )
+      .catch((error: unknown) => {
+        console.warn('[accounts] Failed to note unmoved chat after account switch:', error)
+      })
+  })
   // Background quota polls must not boot stopped distros; user-driven resets may prepare them.
   rateLimits.setCodexHomePathResolver((target) =>
     resolveCodexRateLimitHomeUnlessStopped(codexRuntimeHome, target)
@@ -69,6 +102,26 @@ export function createProviderAccountServices(
   )
   store.onSettingsChanged((updates, settings) => {
     void agentView.reconcile(settings)
+    if (
+      'disabledTuiAgents' in updates ||
+      'claudeManagedAccounts' in updates ||
+      'codexManagedAccounts' in updates
+    ) {
+      rateLimits.reconcileProviderUsage()
+    }
+    if (updates.claudeOAuthUsageEnabled === false) {
+      rateLimits.discardClaudeOAuthUsage()
+    } else if (updates.claudeOAuthUsageEnabled === true) {
+      void rateLimits
+        .getState()
+        .then((state) => rateLimits.refreshClaudeForTarget(state.claudeTarget))
+        .catch((error: unknown) => {
+          console.warn(
+            '[rate-limits] Failed to refresh Claude usage after enabling polling:',
+            error
+          )
+        })
+    }
     // Auto runtime selection remains live as provider settings change.
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
       console.warn('[rate-limits] Failed to apply account runtime target:', error)
@@ -114,54 +167,73 @@ export function createProviderAccountServices(
   options.setClaudeStatusLineListener((event) => {
     rateLimits.ingestLiveClaudeRateLimits(event)
   })
-  rateLimits.setOpenCodeGoConfigResolver(() => {
+  rateLimits.setOpenCodeGoConfigResolver(
+    () => {
+      const settings = store.getSettings()
+      return {
+        sessionCookie: settings.opencodeSessionCookie,
+        workspaceIdOverride: settings.opencodeWorkspaceId
+      }
+    },
+    async () =>
+      (await import('../../opencode/accounts/opencode-go-api-key-store')).readOpenCodeGoApiKey()
+  )
+  rateLimits.setMiniMaxConfigResolver(async () => {
     const settings = store.getSettings()
+    const { readMiniMaxApiKey } = await import('../../minimax/minimax-api-key-store')
+    const apiKey = (await readMiniMaxApiKey()) ?? ''
+    const sessionCookie = apiKey
+      ? ''
+      : ((await (await import('../../minimax/minimax-cookie-store')).readMiniMaxSessionCookie()) ??
+        '')
     return {
-      sessionCookie: settings.opencodeSessionCookie,
-      workspaceIdOverride: settings.opencodeWorkspaceId
-    }
-  }, readOpenCodeGoApiKey)
-  rateLimits.setMiniMaxConfigResolver(() => {
-    const settings = store.getSettings()
-    const apiKey = readMiniMaxApiKey() ?? ''
-    return {
-      sessionCookie: apiKey ? '' : (readMiniMaxSessionCookie() ?? ''),
+      sessionCookie,
       groupId: settings.minimaxGroupId,
       models: settings.minimaxUsageModels,
       endpoint: settings.minimaxEndpoint,
       apiKey
     }
   })
-  rateLimits.setZcodePlanConfigResolver(() => ({
-    site: store.getSettings().zcodePlanSite ?? 'zai',
-    apiKey: readZcodePlanApiKey() ?? ''
-  }))
-  rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
-  // Reuse the meter switch so hidden Antigravity usage does not spawn agy.
-  rateLimits.setAntigravityUsageEnabledResolver(() =>
-    store.getUI().statusBarItems.includes('antigravity')
+  rateLimits.setZcodePlanConfigResolver(async () => {
+    const { readZcodePlanApiKey } = await import('../../zcode/zcode-plan-api-key-store')
+    return {
+      site: store.getSettings().zcodePlanSite ?? 'zai',
+      apiKey: (await readZcodePlanApiKey()) ?? ''
+    }
+  })
+  rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
+  // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
+  const initialUI = store.getUI()
+  let lastStatusBarVisible = initialUI?.statusBarVisible !== false
+  let lastStatusBarItems = initialUI?.statusBarItems
+  rateLimits.setProviderUsagePolicyResolver((provider, context) =>
+    resolveProviderUsagePolicy(
+      provider,
+      store.getSettings(),
+      { statusBarVisible: lastStatusBarVisible, statusBarItems: lastStatusBarItems },
+      context
+    )
   )
-  // Hidden Muse meters must not spawn the Muse CLI.
-  rateLimits.setMuseUsageEnabledResolver(() => store.getUI().statusBarItems.includes('muse'))
-  setAntigravityNativeCredentialChangeListener(() =>
-    rateLimits.invalidateAntigravityCredentialState()
-  )
-  // agy has one shared login: attribute readings to saved accounts instead of switching to read others.
-  rateLimits.setAntigravityAccountUsageRecorder({
-    begin: async (target) => (await getAntigravityAccountService(target)).beginUsageRead(),
-    finish: async (target, login, limits) =>
-      (await getAntigravityAccountService(target)).finishUsageRead(login, limits)
+  store.onUIChanged((ui) => {
+    const nextVisible = ui?.statusBarVisible !== false
+    const nextItems = ui?.statusBarItems
+    const itemsChanged =
+      nextItems !== lastStatusBarItems &&
+      (nextItems?.length !== lastStatusBarItems?.length ||
+        nextItems?.some((item, index) => item !== lastStatusBarItems?.[index]))
+    if (nextVisible === lastStatusBarVisible && !itemsChanged) {
+      return
+    }
+    lastStatusBarVisible = nextVisible
+    lastStatusBarItems = nextItems
+    rateLimits.reconcileProviderUsage()
   })
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()
-    const activeIds = new Set(
-      [
-        normalizeClaudeRuntimeSelection(settings).host,
-        ...Object.values(normalizeClaudeRuntimeSelection(settings).wsl)
-      ].filter(Boolean)
-    )
-    return settings.claudeManagedAccounts
+    const selection = normalizeClaudeRuntimeSelection(settings)
+    const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
+    const inactive = settings.claudeManagedAccounts
       .filter((account) => !activeIds.has(account.id))
       .map((account) => ({
         id: account.id,
@@ -169,25 +241,14 @@ export function createProviderAccountServices(
         wslDistro: account.wslDistro,
         wslLinuxAuthPath: account.wslLinuxAuthPath
       }))
+    // System default has no saved id, so it is read under its own key while a saved host account is selected.
+    return selection.host ? [...inactive, { id: HOST_SYSTEM_DEFAULT_USAGE_IDS.claude }] : inactive
   })
-  rateLimits.setInactiveCodexAccountsResolver(() => {
-    const settings = store.getSettings()
-    const activeIds = new Set(
-      [
-        normalizeCodexRuntimeSelection(settings).host,
-        ...Object.values(normalizeCodexRuntimeSelection(settings).wsl)
-      ].filter(Boolean)
+  rateLimits.setInactiveCodexAccountsResolver(() =>
+    resolveInactiveCodexAccounts(store.getSettings(), (account) =>
+      codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
     )
-    return settings.codexManagedAccounts
-      .filter((account) => !activeIds.has(account.id))
-      .map((account) => ({
-        id: account.id,
-        resolveHome: () =>
-          inactiveCodexHomeUnlessStopped(
-            codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
-          )
-      }))
-  })
+  )
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.
   rateLimits.start({ fetchImmediately: false })
   return { rateLimits, codexRuntimeHome, codexAccounts, claudeRuntimeAuth, claudeAccounts }

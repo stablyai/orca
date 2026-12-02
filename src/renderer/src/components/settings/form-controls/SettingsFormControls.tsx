@@ -1,14 +1,15 @@
 // @protected-copy: preserve copy used by security settings.
-import type React from 'react'
 import { useState } from 'react'
+import type React from 'react'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { Switch } from '../../ui/switch'
 import { SettingsDisabledControlTooltip } from './SettingsDisabledControlTooltip'
-import { normalizeColor } from '@/lib/terminal-theme'
-import { cn } from '@/lib/utils'
+import { normalizeColor } from '@/lib/terminal/appearance/terminal-theme'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+
+export { SettingsSegmentedControl } from './SettingsSegmentedControl'
 
 type SettingsRowProps = {
   label: React.ReactNode
@@ -16,7 +17,10 @@ type SettingsRowProps = {
   control: React.ReactNode
   className?: string
   labelId?: string
+  htmlFor?: string
+  labelAccessory?: React.ReactNode
   alignTop?: boolean
+  id?: string
 }
 
 export function SettingsRow({
@@ -25,27 +29,42 @@ export function SettingsRow({
   control,
   className,
   labelId,
-  alignTop
+  htmlFor,
+  labelAccessory,
+  alignTop,
+  id
 }: SettingsRowProps): React.JSX.Element {
+  const labelElement = (
+    <Label id={labelId} htmlFor={htmlFor} className="select-text">
+      {label}
+    </Label>
+  )
   return (
     <div
+      id={id}
       data-settings-row=""
       className={cn(
-        'flex gap-4',
+        // A narrow host (a bot's right panel) puts the control under the label.
+        'flex flex-wrap gap-x-4 gap-y-2',
         description ? 'py-3' : 'py-2',
         alignTop ? 'items-start' : 'items-center justify-between',
         className
       )}
     >
-      <div className={cn('min-w-0 flex-1', description ? 'space-y-1' : 'space-y-0.5')}>
-        <Label id={labelId} className="select-text">
-          {label}
-        </Label>
+      <div className={cn('min-w-0 grow basis-32', description ? 'space-y-1' : 'space-y-0.5')}>
+        {labelAccessory ? (
+          <div className="flex items-center gap-1.5">
+            {labelElement}
+            {labelAccessory}
+          </div>
+        ) : (
+          labelElement
+        )}
         {description ? (
           <p className="select-text text-xs text-muted-foreground">{description}</p>
         ) : null}
       </div>
-      <div className="shrink-0">{control}</div>
+      <div className="max-w-full shrink-0">{control}</div>
     </div>
   )
 }
@@ -83,93 +102,6 @@ export function SettingsSwitchRow({
         />
       }
     />
-  )
-}
-
-type SegmentedOption<T extends string | number> = {
-  value: T
-  label: React.ReactNode
-  disabled?: boolean
-  ariaLabel?: string
-  tooltip?: React.ReactNode
-}
-
-type SettingsSegmentedControlProps<T extends string | number> = {
-  value: T
-  onChange: (value: T) => void
-  options: readonly SegmentedOption<T>[]
-  ariaLabel?: string
-  ariaLabelledBy?: string
-  ariaDescribedBy?: string
-  size?: 'sm' | 'md'
-  equalWidth?: boolean
-  wrap?: boolean
-}
-
-export function SettingsSegmentedControl<T extends string | number>({
-  value,
-  onChange,
-  options,
-  ariaLabel,
-  ariaLabelledBy,
-  ariaDescribedBy,
-  size = 'md',
-  equalWidth = false,
-  wrap = false
-}: SettingsSegmentedControlProps<T>): React.JSX.Element {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={ariaLabel}
-      aria-labelledby={ariaLabelledBy}
-      aria-describedby={ariaDescribedBy}
-      className={cn(
-        'inline-flex items-center rounded-md border border-border bg-background/50 p-0.5',
-        equalWidth && 'w-full',
-        wrap && 'flex-wrap'
-      )}
-    >
-      {options.map((opt) => {
-        const active = opt.value === value
-        const button = (
-          <button
-            key={String(opt.value)}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            aria-label={opt.ariaLabel}
-            // Keep unavailable options focusable for explanatory tooltips; the click guard enforces aria-disabled.
-            aria-disabled={opt.disabled}
-            onClick={() => {
-              if (!opt.disabled) {
-                onChange(opt.value)
-              }
-            }}
-            className={cn(
-              'rounded-sm text-center outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
-              size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-3 py-1 text-sm',
-              equalWidth && 'flex-1',
-              active
-                ? 'bg-accent font-medium text-accent-foreground'
-                : opt.disabled
-                  ? 'cursor-not-allowed text-muted-foreground/50'
-                  : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {opt.label}
-          </button>
-        )
-        if (opt.tooltip == null) {
-          return button
-        }
-        return (
-          <Tooltip key={String(opt.value)}>
-            <TooltipTrigger asChild>{button}</TooltipTrigger>
-            <TooltipContent>{opt.tooltip}</TooltipContent>
-          </Tooltip>
-        )
-      })}
-    </div>
   )
 }
 
@@ -217,7 +149,9 @@ export function SettingsSubsectionHeader({
   return (
     <div className={cn('flex items-start justify-between gap-3', className)}>
       <div className="space-y-1">
-        <h3 className="text-sm font-semibold">{title}</h3>
+        <h3 data-settings-group-heading="" className="text-sm font-semibold">
+          {title}
+        </h3>
         {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
@@ -235,7 +169,7 @@ type ColorFieldProps = {
 
 type NumberFieldProps = {
   label: string
-  description: string
+  description?: string
   /** undefined renders the field empty — pair it with `placeholder` and `onClear` for an unset state. */
   value: number | undefined
   defaultValue?: number
@@ -351,15 +285,17 @@ export function NumberField({
       className={className}
       label={label}
       description={
-        <>
-          {description}
-          {defaultValue !== undefined ? (
-            <span className="ml-1 text-muted-foreground/70">
-              {t('auto.components.settings.SettingsFormControls.b661b034ec', '· Default:')}{' '}
-              {defaultValue}
-            </span>
-          ) : null}
-        </>
+        description || defaultValue !== undefined ? (
+          <>
+            {description}
+            {defaultValue !== undefined ? (
+              <span className="ml-1 text-muted-foreground/70">
+                {t('auto.components.settings.SettingsFormControls.b661b034ec', '· Default:')}{' '}
+                {defaultValue}
+              </span>
+            ) : null}
+          </>
+        ) : undefined
       }
       control={
         <div className="flex items-center gap-2">

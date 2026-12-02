@@ -1,4 +1,5 @@
-import { noteStagedBrowserTabHandedToFrames } from '@/lib/staged-browser-frame-handover'
+import { noteStagedBrowserTabHandedToFrames } from '@/runtime/browser/creation/staged-browser-frame-handover'
+import { transferRemoteBrowserPendingInitialOpen } from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 
 /** Only what the handover reads of the store's browser pages and their handles. */
 type BrowserPages = {
@@ -39,6 +40,8 @@ export function noteFramesTakingOverStagedBrowserTabs(
       const handle = state.remoteBrowserPageHandlesByPageId[page.id]
       if (handle?.staged === true && drawnPageIds.has(handle.remotePageId)) {
         noteStagedBrowserTabHandedToFrames(tabId, handle.remotePageId)
+        // The frame row carries the server's page id; the open follows the page there.
+        transferRemoteBrowserPendingInitialOpen(page.id, handle.remotePageId)
       }
     }
   }

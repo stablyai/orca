@@ -21,6 +21,7 @@ import {
 import { HostOpenRetryScheduler } from './host-open-retry-scheduler'
 import { openHostClientEntry, type HostClientStoreEntry } from './host-entry-opener'
 import { shouldPreserveActiveRelay } from '../relay/relay-reconnect-preservation'
+import { requestHostBundleRefresh } from '../../mobile-web-shell/update-recovery/host-bundle-refresh'
 import {
   connectionLogStore,
   recordConnectionRevival
@@ -36,12 +37,17 @@ import {
   type CloseEntryOptions
 } from './host-client-context-state'
 import type { ConnectionState } from './connection-state'
-import type { HostProfile } from '../hosts/host-profile'
+import type { HostProfile } from '../../host-catalog/host-profile'
 import type { RpcClientContextValue } from './rpc-client-context-contract'
 
 type StoreEntry = HostClientStoreEntry
 
 const Ctx = createContext<RpcClientContextValue | null>(null)
+
+function holdEntry(entry: StoreEntry, acquisitionCount: number): void {
+  entry.refCount = acquisitionCount
+  entry.client.setHeld?.(acquisitionCount > 0)
+}
 
 export function RpcClientProvider({ children }: { children: ReactNode }) {
   // Propagate through per-host listeners; storing entries in React state would rerender the whole tree.
@@ -137,7 +143,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       const acquisitionCount = acquisitionsRef.current.acquire(hostId, acquisition)
       const existing = storeRef.current.get(hostId)
       if (existing) {
-        existing.refCount = acquisitionCount
+        holdEntry(existing, acquisitionCount)
+        existing.client.notifyDemand?.()
         return existing.client
       }
       pendingAcquisitionsRef.current.set(hostId, acquisitionCount)
@@ -184,7 +191,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     }
     const entry = storeRef.current.get(hostId)
     if (entry) {
-      entry.refCount = acquisitionCount
+      holdEntry(entry, acquisitionCount)
       return
     }
     if (acquisitionCount > 0) {
@@ -209,7 +216,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       }
       const entry = storeRef.current.get(hostId)
       if (entry) {
-        entry.refCount = acquisitionCount
+        holdEntry(entry, acquisitionCount)
         if (entry.refCount === 0) {
           closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
         }
@@ -247,6 +254,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         // Keep a Relay-active host on its existing recovery state; rebuilding the
         // facade starts the unreachable direct endpoint before Relay can race it.
         entry.client.notifyForeground('app-resume')
+        requestHostBundleRefresh(hostId)
         return
       }
       // Preserve owners across close/re-pair while keeping observers from becoming owners.
@@ -268,6 +276,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       }
       // Keep Retry amber throughout reopen.
       notifyHostState(hostId, 'connecting')
+      // Notify after closing the retiring client so mounted screens wait for the replacement connection.
+      requestHostBundleRefresh(hostId)
       await openEntry(hostId, true)
     },
     [openEntry]

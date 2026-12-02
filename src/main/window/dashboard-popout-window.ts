@@ -1,20 +1,19 @@
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import { app, BrowserWindow, nativeTheme, type WebContents, type Event } from 'electron'
-import { join } from 'node:path'
-import type { Store } from '../persistence/loading-store/store'
-import { isBackgroundLaunch, showWindowWithoutStealingFocus } from './foreground-activation-policy'
-import { rectHasVisibleAreaOnAnyDisplay } from './window-bounds-validation'
-import { sendToTrustedUIRenderer } from '../ipc/ui'
-import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
-import { stepUIZoomLevel, type UIZoomDirection } from '../../shared/ui-zoom-level'
-import { nativeZoomCommandMatchesKeybindings } from '../../shared/window-shortcut-policy'
+import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
+import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import {
-  keybindingMatchesAction,
-  type KeybindingActionId,
-  type KeybindingInput,
-  type KeybindingOverrides
-} from '../../shared/keybindings'
+  isBackgroundLaunch,
+  showWindowWithoutStealingFocus
+} from './activation/foreground-activation-policy'
+import { rectHasVisibleAreaOnAnyDisplay } from './presentation/window-bounds-validation'
+import { sendToTrustedUIRenderer } from '../ipc/ui'
+import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
+import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import type { KeybindingOverrides } from '../../shared/keybindings/types'
+import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
+import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 
 const MIN_WIDTH = 480
 const MIN_HEIGHT = 360
@@ -38,39 +37,13 @@ export function isDashboardPopoutRenderer(sender: WebContents): boolean {
   return getDashboardPopoutWindow()?.webContents === sender
 }
 
-function zoomDashboardPopout(window: BrowserWindow, direction: UIZoomDirection): void {
-  const webContents = window.webContents
-  webContents.setZoomLevel(stepUIZoomLevel(webContents.getZoomLevel(), direction))
-}
-
-const ZOOM_SHORTCUTS: readonly [KeybindingActionId, UIZoomDirection][] = [
-  ['zoom.in', 'in'],
-  ['zoom.out', 'out'],
-  ['zoom.reset', 'reset']
-]
-
-function resolveZoomShortcut(
-  input: KeybindingInput,
-  keybindings: KeybindingOverrides | undefined
-): UIZoomDirection | null {
-  // This runs per keydown; inspect only zoom shortcuts.
-  for (const [actionId, direction] of ZOOM_SHORTCUTS) {
-    if (
-      keybindingMatchesAction(actionId, input, process.platform, keybindings, { context: 'app' })
-    ) {
-      return direction
-    }
-  }
-  return null
-}
-
 /** Zoom the focused popout; return false so menu actions can fall back to the main window. */
 export function zoomDashboardPopoutIfFocused(direction: UIZoomDirection): boolean {
   const popout = getDashboardPopoutWindow()
   if (!popout || !popout.isFocused()) {
     return false
   }
-  zoomDashboardPopout(popout, direction)
+  zoomCompanionWindow(popout, direction)
   return true
 }
 
@@ -96,17 +69,17 @@ function loadDashboardPopout(window: BrowserWindow): void {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/popout.html`)
   } else {
-    void window.loadFile(join(__dirname, '../renderer/popout.html'))
+    void window.loadFile(desktopRendererHtmlPath('popout.html'))
   }
 }
 
-function resolveRestoredBounds(store: Store | null): {
+function resolveRestoredBounds(nativeSettings: NativeSettingsProjection | null): {
   x: number
   y: number
   width: number
   height: number
 } | null {
-  const raw = store?.getUI().dashboardPopoutBounds ?? null
+  const raw = nativeSettings?.getUI().dashboardPopoutBounds ?? null
   if (
     raw &&
     raw.width >= MIN_WIDTH &&
@@ -123,7 +96,7 @@ function resolveRestoredBounds(store: Store | null): {
 
 /** Reuse a native-framed companion window with the main preload and its own popout.html renderer. */
 export function createOrFocusDashboardPopout(
-  store: Store | null,
+  nativeSettings: NativeSettingsProjection | null,
   options: { getKeybindings?: () => KeybindingOverrides | undefined } = {}
 ): BrowserWindow {
   if (dashboardPopoutWindow && !dashboardPopoutWindow.isDestroyed()) {
@@ -139,7 +112,7 @@ export function createOrFocusDashboardPopout(
     return dashboardPopoutWindow
   }
 
-  const savedBounds = resolveRestoredBounds(store)
+  const savedBounds = resolveRestoredBounds(nativeSettings)
 
   // Serve-only: this window lists saved WSL hosts and their Connect, as the main window does.
   const wslArguments = wslHostsWindowArguments()
@@ -155,7 +128,7 @@ export function createOrFocusDashboardPopout(
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
     // Use native movable/closable chrome on every platform; the popout renders no custom titlebar.
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: desktopPreloadPath(),
       sandbox: true,
       // Chromium shares zoom by origin; isolate the session to keep popout zoom local.
       partition: DASHBOARD_POPOUT_PARTITION,
@@ -176,12 +149,12 @@ export function createOrFocusDashboardPopout(
   // Apply persisted app zoom or the popout always opens at 100%.
   window.webContents.on('dom-ready', () => {
     if (!window.isDestroyed()) {
-      window.webContents.setZoomLevel(store?.getUI().uiZoomLevel ?? 0)
+      window.webContents.setZoomLevel(nativeSettings?.getUI().uiZoomLevel ?? 0)
     }
   })
   // Compare against last app zoom, not live window zoom, so local changes persist until app-wide zoom actually changes.
-  let lastFollowedZoomLevel = store?.getUI().uiZoomLevel ?? 0
-  const unsubscribeUIChanged = store?.onUIChanged((ui) => {
+  let lastFollowedZoomLevel = nativeSettings?.getUI().uiZoomLevel ?? 0
+  const unsubscribeUIChanged = nativeSettings?.onUIChanged((ui) => {
     const level = ui.uiZoomLevel ?? 0
     if (level === lastFollowedZoomLevel) {
       return
@@ -192,30 +165,15 @@ export function createOrFocusDashboardPopout(
     }
   })
 
-  // No renderer shortcut routing exists here; handle zoom chords and yield everything else.
+  // No renderer shortcut routing exists here; handle paste and yield everything else.
   window.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown') {
-      return
-    }
-    const direction = resolveZoomShortcut(input, options.getKeybindings?.())
-    if (direction) {
+    if (isMacAppPasteInput(input)) {
+      // Kitty-mode xterm encodes Cmd+V as CSI u and consumes it, so the Edit menu accelerator never fires.
       event.preventDefault()
-      zoomDashboardPopout(window, direction)
+      window.webContents.send('ui:appMenuPaste')
     }
   })
-
-  window.webContents.on('zoom-changed', (event, direction) => {
-    // Ctrl/Cmd+wheel arrives outside keyboard input routing.
-    if (
-      (direction === 'in' || direction === 'out') &&
-      nativeZoomCommandMatchesKeybindings(direction, process.platform, options.getKeybindings?.(), {
-        context: 'app'
-      })
-    ) {
-      event.preventDefault()
-      zoomDashboardPopout(window, direction)
-    }
-  })
+  installCompanionWindowZoom(window, options.getKeybindings)
 
   window.once('ready-to-show', () => {
     showWindowWithoutStealingFocus(window)
@@ -237,7 +195,10 @@ export function createOrFocusDashboardPopout(
       if (bounds.width < MIN_WIDTH || bounds.height < MIN_HEIGHT) {
         return
       }
-      store?.updateUI({ dashboardPopoutBounds: bounds })
+      void nativeSettings?.requestCoreWrite({
+        kind: 'ui',
+        updates: { dashboardPopoutBounds: bounds }
+      })
     }, 500)
   }
   window.on('resize', saveBounds)

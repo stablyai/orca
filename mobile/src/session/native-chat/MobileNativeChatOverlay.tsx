@@ -1,40 +1,52 @@
-import { MobileQueuedMessageComposerContext } from '../mobile-queued-message-composer-context'
-import { Activity, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-sign-in'
+import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
+import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
+import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
-import { useMobileNativeChatProjection } from './transcript/use-mobile-native-chat-projection'
-import { nativeChatDockedTaskList } from '../../../../src/shared/native-chat/input/native-chat-task-list-state'
-import type { MobileNativeChatImageAttachments } from './composer/use-mobile-native-chat-image-attachments'
+import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
+import { nativeChatDockedTaskList } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-state'
+import type { MobileNativeChatImageAttachments } from './composer/attachments/use-mobile-native-chat-image-attachments'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
-import type { MobileNativeChatStructuredComposer } from './composer/MobileNativeChatComposer'
-import { useMobileNativeChatComposerTray } from './composer/use-mobile-native-chat-composer-tray'
+import { useMobileNativeChatFiles } from './links/use-mobile-native-chat-files'
+import type { MobileNativeChatStructuredComposer } from './composer/commands/mobile-native-chat-structured-composer'
+import { useMobileNativeChatComposerTray } from './composer/menus/use-mobile-native-chat-composer-tray'
+import { MobileAgentMessageContext } from './transcript/agent-messages/mobile-agent-message-context'
 import { useMobileNativeChatVisualRenderer } from './visual/MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from './visual/mobile-native-chat-visual-context'
-import { MobileNativeChatRootItemSourceContext } from './mobile-native-chat-item-read'
-import { useMobileNativeChatMessageDetail } from './transcript/use-mobile-native-chat-message-detail'
+import { MobileNativeChatRootItemSourceContext } from './transcript/projection/mobile-native-chat-item-read'
+import {
+  useMobileNativeChatDetailSource,
+  useMobileNativeChatMessageDetail
+} from './transcript/projection/use-mobile-native-chat-message-detail'
 import {
   MobileNativeChatReplyRevealsContext,
   useMobileNativeChatReplyReveals
-} from './transcript/mobile-native-chat-reply-reveals'
-import { MobileNativeChatRowOverlaysHost } from './transcript/MobileNativeChatRowOverlaysHost'
+} from './transcript/tool-results/mobile-native-chat-reply-reveals'
+import { MobileNativeChatRowOverlaysHost } from './transcript/message-actions/MobileNativeChatRowOverlaysHost'
+import type { MobileLinkOpenMode } from '../../storage/preferences'
 import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-chat/native-chat-agent-support'
 import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { MobileNativeChatNoticeContext } from '../mobile-native-chat-notice-context'
+import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
+import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
+import { useMobileAntigravityChatAccountSheet } from './transcript/notices/MobileAntigravityChatAccountSheet'
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
-import type { MobileNativeChatHostOutage } from './mobile-native-chat-host-outage'
-import { useMobileNativeChatMarkdownLinks } from './use-mobile-native-chat-markdown-links'
-import { MobileMarkdownLinksContext } from '../../components/mobile-markdown-links-context'
+import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
+import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
-type Props = {
+export type MobileNativeChatOverlayProps = {
   controller: MobileNativeChatController
   imageSource?: MobileNativeChatImageSource
   /** The workspace's folder on its host; null until known, which leaves chat paths unchecked. */
   worktreePath: string | null
+  worktreeHostId?: string | null
   connState: ConnectionState
   activeSessionTabId?: string | null
-  onOpenFile: (pathText: string) => void
+  /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
+  onOpenFile: (pathText: string, cwd?: string) => void
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
@@ -56,37 +68,22 @@ type Props = {
   hostName: string | null
   /** Opens the accounts of the host that runs this chat; absent when the phone can't reach them. */
   onOpenAccounts?: () => void
-  /** Offered for tapped links; absent where the host can't open a browser tab. */
+  /** Signs the chat's managed account in again on its host; absent where the phone can't. */
+  accountSignIn?: ChatAccountSignIn
+  onToast?: (message: string, durationMs?: number) => void
+  /** Opens tapped links in Orca's browser; absent where the host can't open a browser tab. */
   onOpenUrlInOrca?: (url: string) => void
+  linkOpenMode: MobileLinkOpenMode
   /** Opens a host terminal tab in this chat's workspace running `command`. */
   onRunInTerminal: (command: string) => void
   hostOutage?: MobileNativeChatHostOutage | null
 }
 
-// Hide the last chat behind its terminal instead of unmounting it, so returning keeps its rows and parsed markdown.
-export function MobileNativeChatOverlay(props: Props): React.JSX.Element | null {
-  const shown = props.controller.showNativeChat
-  // While hidden, the live lane is starved to an empty chat; draw the last shown props so the hidden tree does no work.
-  const [lastShown, setLastShown] = useState<Props | null>(null)
-  if (shown && lastShown !== props) {
-    setLastShown(props)
-  }
-  const drawn = shown ? props : lastShown
-  // The same element while hidden lets React skip the hidden tree.
-  const content = useMemo(
-    () => (drawn ? <MobileNativeChatOverlayContent {...drawn} /> : null),
-    [drawn]
-  )
-  if (!content) {
-    return null
-  }
-  return <Activity mode={shown ? 'visible' : 'hidden'}>{content}</Activity>
-}
-
-function MobileNativeChatOverlayContent({
+export function MobileNativeChatOverlayContent({
   controller,
   imageSource,
   worktreePath,
+  worktreeHostId,
   connState,
   activeSessionTabId,
   onOpenFile,
@@ -108,16 +105,20 @@ function MobileNativeChatOverlayContent({
   keyboardInset,
   hostName,
   onOpenUrlInOrca,
+  linkOpenMode,
   onRunInTerminal,
   hostOutage = null,
-  onOpenAccounts
-}: Props): React.JSX.Element {
+  onOpenAccounts,
+  accountSignIn,
+  onToast
+}: MobileNativeChatOverlayProps): React.JSX.Element {
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
   const fullContent = useMobileNativeChatMessageDetail(
     session.messages,
     controller.nativeChatItemSource
   )
+  const slackPeople = useMemo(() => slackPeopleOf(session.messages), [session.messages])
   const folded = useMobileNativeChatProjection(
     fullContent.messages,
     agent,
@@ -131,6 +132,10 @@ function MobileNativeChatOverlayContent({
   )
   const taskList = useMemo(() => nativeChatDockedTaskList(folded), [folded])
   const streaming = controller.nativeChatStreamingText ?? null
+  const senderSource = useContext(MobileAgentMessageContext)
+  const dockWorkers = controller.nativeChatWorkerDock
+  useLayoutEffect(() => senderSource?.updateDock(dockWorkers), [senderSource, dockWorkers])
+  useLayoutEffect(() => () => senderSource?.updateDock(), [senderSource])
   const queued = controller.nativeChatQueued
   const composerTray = useMobileNativeChatComposerTray({
     queued: {
@@ -138,6 +143,7 @@ function MobileNativeChatOverlayContent({
       onSend: queued.send,
       onDelete: queued.delete,
       onClearAll: queued.clear,
+      clearIds: queued.clearIds,
       onEdit: queued.edit,
       editor: queued.editor,
       onMove: queued.move,
@@ -149,37 +155,22 @@ function MobileNativeChatOverlayContent({
       agentWorking: controller.nativeChatTurnActive
     },
     taskList,
-    backgroundTasks: controller.nativeChatBackgroundTasks
+    backgroundTasks: controller.nativeChatBackgroundTasks,
+    workerDock: controller.nativeChatWorkerDock,
+    workerApprovals: controller.nativeChatWorkerApprovals.open
   })
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
-  const committedDetail = useMemo(
-    () => ({ current: fullContent.detail }),
-    [itemSource?.client, itemSource?.sessionId]
-  )
-  useLayoutEffect(() => {
-    committedDetail.current = fullContent.detail
-  }, [committedDetail, fullContent.detail])
-  const load = useCallback(
-    async (id: string) => {
-      if (!committedDetail.current) {
-        throw new Error('Message unavailable')
-      }
-      await committedDetail.current.load(id)
-    },
-    [committedDetail]
-  )
-  const detailSource = useMemo(
-    () =>
-      itemSource
-        ? {
-            ...itemSource,
-            messageDetail: fullContent.detail ? { ...fullContent.detail, load } : null
-          }
-        : null,
-    [itemSource, fullContent.detail, load]
-  )
+  const detailSource = useMobileNativeChatDetailSource(itemSource, fullContent.detail)
+  const { mentionFiles, markdownLinks, openFile } = useMobileNativeChatFiles({
+    controller,
+    worktreePath,
+    worktreeHostId,
+    imageSource,
+    connState,
+    onOpenFile
+  })
   const queuedComposerContext = useMemo(
     () => ({
       agent,
@@ -189,8 +180,7 @@ function MobileNativeChatOverlayContent({
       ),
       skillDiscovery: controller.nativeChatSkills,
       onNeedSkills: controller.loadNativeChatSkills,
-      filePaths: controller.nativeChatFilePaths,
-      onNeedFiles: controller.loadNativeChatFiles,
+      ...mentionFiles,
       onError: (message: string) => controller.reportQueuedEditError?.(message),
       onMicPress,
       micActive,
@@ -206,8 +196,7 @@ function MobileNativeChatOverlayContent({
       controller.nativeChatSessionOptions,
       controller.nativeChatSkills,
       controller.loadNativeChatSkills,
-      controller.nativeChatFilePaths,
-      controller.loadNativeChatFiles,
+      mentionFiles,
       controller.reportQueuedEditError,
       onMicPress,
       micActive,
@@ -226,13 +215,22 @@ function MobileNativeChatOverlayContent({
   const runInTerminal = useCallback((command: string) => runInTerminalRef.current(command), [])
   const t = useMobileTranslation()
   const continuation = controller.nativeChatInterruptedContinue
+  const agySheet = useMobileAntigravityChatAccountSheet(
+    controller.nativeChatUsageLimit?.antigravityAccounts,
+    onToast
+  )
+  const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
   const noticeView = useMemo(
     () => ({
       hostName,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit: controller.nativeChatUsageLimit,
+      unresolvedFailureRows: controller.nativeChatUnresolvedFailureRows,
       ...(onOpenAccounts ? { openAccounts: onOpenAccounts } : {}),
+      ...(accountSignIn ? { accountSignIn } : {}),
+      ...(agySheet.open ? { openAntigravityAccounts: agySheet.open } : {}),
+      ...(cliUpdate ? { cliUpdate } : {}),
       ...(continuation
         ? {
             continuation: {
@@ -253,23 +251,20 @@ function MobileNativeChatOverlayContent({
       onClearSendError,
       runInTerminal,
       controller.nativeChatUsageLimit,
-      onOpenAccounts
+      controller.nativeChatUnresolvedFailureRows,
+      onOpenAccounts,
+      accountSignIn,
+      agySheet.open,
+      cliUpdate
     ]
   )
-  const markdownLinks = useMobileNativeChatMarkdownLinks({
-    enabled: controller.showNativeChat,
-    client: imageSource?.client ?? null,
-    connState,
-    worktreeId: imageSource?.worktreeId ?? '',
-    worktreePath,
-    isWorking: controller.nativeChatTurnActive
-  })
   const continueFailed = sendErrorMessage === null && continuation?.failed === true
-  return (
+  const chat = (
     <MobileNativeChatRowOverlaysHost
       conversation={{ surfaceId: sendSurfaceId, sessionId }}
       imageSource={imageSource}
       onOpenUrlInOrca={onOpenUrlInOrca}
+      linkOpenMode={linkOpenMode}
       rewind={controller.nativeChatRewind}
     >
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
@@ -280,6 +275,7 @@ function MobileNativeChatOverlayContent({
                 <MobileNativeChatReplyRevealsContext.Provider value={replyReveals}>
                   <MobileNativeChatNoticeContext.Provider value={noticeView}>
                     <MobileNativeChatView
+                      itemNavigation={session.itemNavigation}
                       messages={session.messages}
                       folded={folded}
                       status={session.status}
@@ -297,6 +293,7 @@ function MobileNativeChatOverlayContent({
                       workingStartedAt={controller.nativeChatWorkingStartedAt}
                       settledTurns={controller.nativeChatSettledTurns}
                       turnJournal={controller.nativeChatTurnJournal}
+                      transcriptLoading={session.transcriptLoading}
                       receipts={controller.nativeChatReceipts}
                       actionablePromptIds={controller.nativeChatActionablePromptIds}
                       streaming={streaming}
@@ -324,14 +321,16 @@ function MobileNativeChatOverlayContent({
                       question={controller.nativeChatQuestion}
                       onAnswerQuestion={controller.handleNativeChatQuestionAnswer}
                       permission={controller.nativeChatPermission}
+                      workerApprovals={controller.nativeChatWorkerApprovals}
                       onRespondPermission={controller.handleNativeChatRespondPermission}
                       composerTray={composerTray}
-                      onOpenFile={onOpenFile}
+                      onOpenFile={openFile}
                       hasMore={session.hasMore}
                       olderPages={session.olderPages}
                       onLoadEarlier={session.loadEarlier}
                       onSend={images.sendNativeChat}
                       sendSurfaceId={sendSurfaceId}
+                      sessionId={sessionId}
                       getSendCompletionGeneration={getSendCompletionGeneration}
                       getComposerEditGeneration={controller.getChatComposerEditGeneration}
                       pending={controller.chatPending}
@@ -371,8 +370,7 @@ function MobileNativeChatOverlayContent({
                       }
                       onDismissSendError={continueFailed ? continuation?.dismissFailure : undefined}
                       onClearSendError={onClearSendError}
-                      filePaths={controller.nativeChatFilePaths}
-                      onNeedFiles={controller.loadNativeChatFiles}
+                      {...mentionFiles}
                       skillDiscovery={controller.nativeChatSkills}
                       onNeedSkills={controller.loadNativeChatSkills}
                       sessionOptions={controller.nativeChatSessionOptions}
@@ -389,8 +387,14 @@ function MobileNativeChatOverlayContent({
       </MobileMarkdownLinksContext.Provider>
     </MobileNativeChatRowOverlaysHost>
   )
+  return (
+    <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
+      {chat}
+      {agySheet.sheet}
+    </MobileMarkdownSlackPeopleContext.Provider>
+  )
 }
 
 const styles = StyleSheet.create({
-  overlay: StyleSheet.absoluteFillObject
+  overlay: StyleSheet.absoluteFill
 })

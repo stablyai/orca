@@ -1,5 +1,5 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import type { FileSearchResultOwner } from '@/lib/file-search-result-owner'
+import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
 import type {
   SearchFileResult,
   SearchMatch
@@ -26,10 +26,11 @@ export function openMatchResult(params: {
       runtimeEnvironmentId: string | null
     },
     options: { suppressActiveRuntimeFallback: boolean }
-  ) => void
+  ) => string
   setPendingEditorReveal: (
     reveal: {
       filePath: string
+      fileId: string
       line: number
       column: number
       matchLength: number
@@ -52,7 +53,7 @@ export function openMatchResult(params: {
     return
   }
 
-  openFile(
+  const fileId = openFile(
     {
       filePath: fileResult.filePath,
       relativePath: fileResult.relativePath,
@@ -75,6 +76,7 @@ export function openMatchResult(params: {
     revealInnerRafRef.current = requestAnimationFrame(() => {
       setPendingEditorReveal({
         filePath: fileResult.filePath,
+        fileId,
         line: match.line,
         column: match.column,
         matchLength: match.matchLength

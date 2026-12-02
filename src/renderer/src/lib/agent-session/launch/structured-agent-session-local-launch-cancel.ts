@@ -1,5 +1,5 @@
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/runtime-rpc-error-code'
-import { retireStructuredAgentSessionTab } from '@/runtime/native-chat/tab-retirement/structured-agent-session-tab-retirement'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { retireStructuredAgentSessionTab } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
 import { deleteStructuredAgentLaunchRecord } from './structured-agent-session-launch-persistence'
 
 // Chats a cancel closed on this machine's host; session ids are never reused.
@@ -26,6 +26,7 @@ export function cancelStructuredAgentLaunchOnLocalHost(
     target: { kind: 'local' },
     worktreeId,
     sessionId,
+    provisional: true,
     onError: (error) => {
       // A create that has not landed has no host tab yet; main still heard the close.
       if (!hasRuntimeRpcErrorCode(error, 'tab_not_found')) {

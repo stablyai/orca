@@ -14,7 +14,10 @@ import {
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readHooksJson,
+  readHooksJsonWithRaw
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -54,7 +57,11 @@ function getManagedScriptPath(): string {
 function getManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
     ? wrapWindowsBatchHookCommand(scriptPath)
-    : wrapPosixHookCommand(scriptPath)
+    : getPosixManagedCommand(scriptPath)
+}
+
+function getPosixManagedCommand(scriptPath: string): string {
+  return wrapPosixHookCommand(scriptPath)
 }
 
 function buildInstalledConfig(
@@ -147,13 +154,14 @@ export class CommandCodeHookService {
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, failureKind } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return {
         agent: 'command-code',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind,
         detail: 'Could not parse Command Code settings.json'
       }
     }
@@ -180,7 +188,7 @@ export class CommandCodeHookService {
         }
       }
 
-      buildInstalledConfig(config, wrapPosixHookCommand(remoteScriptPath), 'command-code-hook.sh')
+      buildInstalledConfig(config, getPosixManagedCommand(remoteScriptPath), 'command-code-hook.sh')
       await writeManagedScriptRemote(sftp, remoteScriptPath, buildCommandCodeManagedScript('posix'))
       await writeHooksJsonRemote(sftp, remoteConfigPath, config)
 

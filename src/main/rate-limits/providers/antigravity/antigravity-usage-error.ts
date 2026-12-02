@@ -1,6 +1,23 @@
-import type { UsageRateLimitFailureKind } from '../../../../shared/rate-limit-types'
+import type { UsageRateLimitFailureKind } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { stripTerminalControl } from '../../../../shared/terminal/protocol/escape/terminal-control-stripping'
-import { redactString } from '../../../observability/redactor'
+import { redactString } from '../../../../shared/observability/redactor'
+
+export const ANTIGRAVITY_USAGE_FAILURE_REASONS: Partial<Record<UsageRateLimitFailureKind, string>> =
+  {
+    'rate-limited':
+      'Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.',
+    'no-subscription':
+      'Antigravity usage is not available. This account is signed in but not entitled to Antigravity quota.',
+    server:
+      'Antigravity usage is not available right now. The Antigravity API returned a server error.'
+  }
+
+export const ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON =
+  'Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.'
+
+export function antigravitySpawnFailureMessage(error: unknown): string {
+  return `Antigravity usage is not available. The Antigravity CLI could not be started: ${error instanceof Error ? error.message : 'unknown error'}.`
+}
 
 const AGY_ERROR_PREFIX = 'AGY_ERROR:'
 

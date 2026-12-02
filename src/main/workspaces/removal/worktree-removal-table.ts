@@ -1,29 +1,129 @@
+import { WorktreeRemovalReservations } from './worktree-removal-reservations'
 import { lstat } from 'node:fs/promises'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
-import { writeWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
+import type { WorktreeRemovalRecord } from './worktree-removal-records'
+import { WorktreeRemovalCommitQueue } from './worktree-removal-commit-queue'
 
-export const pendingWorktreeRemovals = new Map<string, WorktreeRemovalRecord>()
+class TrackedPendingWorktreeRemovals extends WorktreeRemovalReservations {
+  override set(id: string, record: WorktreeRemovalRecord): this {
+    const previous = this.get(id)
+    if (previous === record) {
+      return this
+    }
+    super.set(id, record)
+    if (
+      (previous && recordedWorktreeRemovals.has(previous)) ||
+      recordedWorktreeRemovals.has(record)
+    ) {
+      markTableDirty()
+    }
+    return this
+  }
+
+  override delete(id: string): boolean {
+    const previous = this.get(id)
+    const deleted = super.delete(id)
+    if (deleted && previous && recordedWorktreeRemovals.has(previous)) {
+      markTableDirty()
+    }
+    return deleted
+  }
+
+  override clear(): void {
+    let hadRecorded = false
+    for (const record of this.values()) {
+      if (recordedWorktreeRemovals.has(record)) {
+        hadRecorded = true
+        break
+      }
+    }
+    super.clear()
+    if (hadRecorded) {
+      markTableDirty()
+    }
+  }
+}
+
+class TrackedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
+  override set(id: string, record: WorktreeRemovalRecord): this {
+    super.set(id, record)
+    markTableDirty()
+    return this
+  }
+
+  override delete(id: string): boolean {
+    const deleted = super.delete(id)
+    if (deleted) {
+      markTableDirty()
+    }
+    return deleted
+  }
+
+  override clear(): void {
+    const hadEntries = this.size > 0
+    super.clear()
+    if (hadEntries) {
+      markTableDirty()
+    }
+  }
+}
+
+export const recordedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
+export const pendingWorktreeRemovals: WorktreeRemovalReservations =
+  new TrackedPendingWorktreeRemovals()
 // Failed leftovers stay visible until gone/replaced or their repo is removed; never retry without a request.
-export const failedWorktreeRemovals = new Map<string, WorktreeRemovalRecord>()
+export const failedWorktreeRemovals: Map<string, WorktreeRemovalRecord> =
+  new TrackedFailedWorktreeRemovals()
 // In-flight listings retain completed records only until their stale Git read is projected.
 export const finishedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
-let recordsDirectory: string | null = null
+
+const commitQueue = new WorktreeRemovalCommitQueue(
+  (admissions) => journalRecords(admissions),
+  (admissions) => {
+    for (const record of admissions) {
+      recordedWorktreeRemovals.add(record)
+      failedWorktreeRemovals.delete(record.worktreeId)
+    }
+  }
+)
+
+function markTableDirty(): void {
+  commitQueue.markDirty()
+}
 
 export function setWorktreeRemovalRecordsDirectory(directory: string | null): void {
-  recordsDirectory = directory
+  commitQueue.setDirectory(directory)
+}
+
+export function closeWorktreeRemovalRecords(): Promise<void> {
+  return commitQueue.close()
 }
 
 export function persistWorktreeRemovalRecords(): Promise<void> {
-  if (!recordsDirectory) {
-    return Promise.resolve()
+  return commitQueue.enqueuePersist()
+}
+
+function journalRecords(
+  admissions?: ReadonlyMap<string, WorktreeRemovalRecord>
+): WorktreeRemovalRecord[] {
+  const records = new Map(failedWorktreeRemovals)
+  for (const record of pendingWorktreeRemovals.values()) {
+    if (recordedWorktreeRemovals.has(record)) {
+      records.set(record.worktreeId, record)
+    }
   }
-  return writeWorktreeRemovalRecords(recordsDirectory, () => [
-    ...pendingWorktreeRemovals.values(),
-    ...failedWorktreeRemovals.values()
-  ]).catch((error: unknown) => {
-    console.warn('[worktrees] failed to persist worktree removal records', error)
-  })
+  if (admissions) {
+    for (const record of admissions.values()) {
+      records.set(record.worktreeId, record)
+    }
+  }
+  return [...records.values()]
+}
+
+/** Commit accepted admissions in the next snapshot write; unrelated reservations stay excluded. */
+export function recordWorktreeRemoval(record: WorktreeRemovalRecord): Promise<void> {
+  return commitQueue.enqueueAdmission(record)
 }
 
 /** Unreadable counts as present: only a checkout proven gone ends a failed delete. */
@@ -41,12 +141,28 @@ export function hasPendingWorktreeRemovals(): boolean {
   return pendingWorktreeRemovals.size > 0
 }
 
+/** Record the moved-aside trash path on the active removal before recursive deletion begins. */
+export async function recordWorktreeTrashPath(
+  worktreeId: string,
+  trashPath: string
+): Promise<void> {
+  const pending = pendingWorktreeRemovals.get(worktreeId)
+  if (!pending) {
+    return
+  }
+  if (pending.trashPath !== trashPath) {
+    pending.trashPath = trashPath
+    markTableDirty()
+  }
+  await persistWorktreeRemovalRecords()
+}
+
 export function findPendingWorktreeRemovalConflict(
   repoPath: string,
   target: { worktreePath?: string; branch?: string }
 ): WorktreeRemovalRecord | undefined {
   const branch = target.branch?.replace(/^refs\/heads\//, '')
-  for (const removal of pendingWorktreeRemovals.values()) {
+  for (const removal of [...pendingWorktreeRemovals.values(), ...failedWorktreeRemovals.values()]) {
     if (!areWorktreePathsEqual(removal.repoPath, repoPath)) {
       continue
     }
@@ -67,7 +183,9 @@ export function assertNoPendingWorktreeRemovalConflict(
   const removal = findPendingWorktreeRemovalConflict(repoPath, target)
   if (removal) {
     throw new Error(
-      `Orca is still deleting the workspace at ${removal.worktreePath}. Cleanup is pending; try again shortly.`
+      removal.failure
+        ? `Cleanup failed for the workspace at ${removal.worktreePath}. Retry deleting it before reusing its path or branch.`
+        : `Orca is still deleting the workspace at ${removal.worktreePath}. Cleanup is pending; try again shortly.`
     )
   }
 }

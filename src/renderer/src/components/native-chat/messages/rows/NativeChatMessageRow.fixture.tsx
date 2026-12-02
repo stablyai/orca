@@ -3,9 +3,9 @@ import type { AgentJournalSubmission } from '../../../../../../shared/agent-sess
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { MessageRow } from './NativeChatMessageRow'
 import { useStructuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/use-structured-agent-session-delivery-notices'
-import { NativeChatSignInContext } from '../../host-access/native-chat-sign-in'
+import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
 
-const signInView = { signingIn: false, signIn: () => {} }
+const signInView = { signIn: { signingIn: false, signIn: () => {} }, install: null }
 
 function RecordedSteer({ state }: { state: AgentJournalSubmission['dispatchState'] }) {
   const notices = useStructuredAgentSessionDeliveryNotices({
@@ -60,7 +60,7 @@ export const rejected = defineFixture({
 export const signedOut = defineFixture({
   width: 640,
   render: () => (
-    <NativeChatSignInContext.Provider value={signInView}>
+    <NativeChatHostSetupContext.Provider value={signInView}>
       <div className="native-chat-appearance p-4">
         <MessageRow
           agentName="OpenCode"
@@ -82,14 +82,14 @@ export const signedOut = defineFixture({
           onScrollMessageToTop={() => {}}
         />
       </div>
-    </NativeChatSignInContext.Provider>
+    </NativeChatHostSetupContext.Provider>
   )
 })
 
 export const signedOutDelivery = defineFixture({
   width: 640,
   render: () => (
-    <NativeChatSignInContext.Provider value={signInView}>
+    <NativeChatHostSetupContext.Provider value={signInView}>
       <div className="native-chat-appearance p-4">
         <MessageRow
           agentName="Pi"
@@ -108,7 +108,7 @@ export const signedOutDelivery = defineFixture({
           onScrollMessageToTop={() => {}}
         />
       </div>
-    </NativeChatSignInContext.Provider>
+    </NativeChatHostSetupContext.Provider>
   )
 })
 
@@ -185,4 +185,54 @@ export const advisor = defineFixture({
       member.click()
     }
   }
+})
+
+export const rtlBidi = defineFixture({
+  width: 640,
+  render: () => (
+    <div className="native-chat-appearance space-y-4 p-4">
+      <MessageRow
+        message={{
+          id: 'rtl-user',
+          role: 'user',
+          timestamp: 0,
+          source: 'transcript',
+          blocks: [
+            {
+              type: 'text',
+              text: 'افتح ملف `index.html` ثم أعد تشغيل Orca.'
+            }
+          ]
+        }}
+        expandSignal={false}
+        onScrollMessageToTop={() => {}}
+      />
+      <MessageRow
+        message={{
+          id: 'rtl-assistant',
+          role: 'assistant',
+          timestamp: 1,
+          source: 'transcript',
+          blocks: [
+            {
+              type: 'text',
+              text: [
+                '### ملخص التغييرات',
+                'افتح ملف `index.html` ثم أعد تشغيل Orca.',
+                'React هو إطار عمل لبناء واجهات المستخدم.',
+                '- تحقق من الإعدادات في `src/app.ts`.\n- أعد تشغيل التطبيق.\n- Run `pnpm test` to verify.',
+                '> ملاحظة مهمة: يجب حفظ الملف قبل إعادة التشغيل.',
+                '| الملف | الحالة |\n| --- | --- |\n| `src/app.ts` | تم التحديث |',
+                'שלום עולם! בדוק את `config.json` ב-TypeScript.',
+                'English paragraph stays left-to-right with `inline/path.ts`.',
+                '```ts\nconst greeting = "مرحبا"\nexport default greeting\n```'
+              ].join('\n\n')
+            }
+          ]
+        }}
+        expandSignal={false}
+        onScrollMessageToTop={() => {}}
+      />
+    </div>
+  )
 })

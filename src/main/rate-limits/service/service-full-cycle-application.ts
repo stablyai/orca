@@ -1,25 +1,10 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
-import {
-  settleSiblingProviderResult,
-  type SettledProviderResult
-} from './service-sibling-provider-result'
-import { disabledUsageSnapshot } from './disabled-usage-snapshot'
-import { prepareMuseUsageFetch } from './service-muse-usage-fetch'
-import type { ProviderRateLimits } from '../../../shared/rate-limit-types'
-
-function hasKnownProvenanceChange(
-  previous: ProviderRateLimits | null,
-  fresh: ProviderRateLimits
-): boolean {
-  const previousProvenance = previous?.usageMetadata?.authProvenance
-  const freshProvenance = fresh.usageMetadata?.authProvenance
-  return (
-    previousProvenance !== undefined &&
-    freshProvenance !== undefined &&
-    previousProvenance !== freshProvenance
-  )
-}
+import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import { hasKnownProvenanceChange } from './service-result-policy'
+import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { GatedUsageProvider } from './service-types'
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
   protected async runFetchAllCycle(
@@ -27,8 +12,26 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     options?: { force?: boolean }
   ): Promise<void> {
     const museBeforeFetch = this.state.muse
-    const museResultPromise = this.startMuseUsageFetch(signal)
-    const prepared = await this.prepareFetchAllCycle(signal, options)
+    const museEnabled = this.isProviderUsageEnabled('muse')
+    const museProviderSignal = this.providerUsageAbortSignal('muse')
+    const museCycle = new AbortController()
+    const museResultPromise = startMuseUsageFetch({
+      signal: AbortSignal.any([signal, museProviderSignal, museCycle.signal]),
+      enabled: museEnabled,
+      previous: museBeforeFetch,
+      hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
+      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
+      onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
+    })
+    let prepared
+    try {
+      prepared = await this.prepareFetchAllCycle(signal, options)
+    } finally {
+      if (!prepared) {
+        museCycle.abort()
+        await museResultPromise
+      }
+    }
     if (!prepared) {
       return
     }
@@ -39,146 +42,93 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       codexTarget,
       previousState,
       codexFetchGated,
+      codexGateAt,
       codexStateBeforeFetch,
       codexProvenance,
       codexGeneration,
       opencodeConfigChanged,
       opencodeGeneration,
+      opencodeSkipped,
       miniMaxConfigChanged,
       miniMaxGeneration,
+      miniMaxDisabled,
+      grokDisabled,
+      cursorDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
-      antigravityGeneration,
+      zcodeSkipped,
       claudeFetchGated,
-      results: [
-        claudeResult,
-        codexResult,
-        geminiResult,
-        opencodeGoResult,
-        kimiResult,
-        miniMaxResult
-      ],
+      providerSignals,
+      results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise,
-      antigravityResultPromise
+      zcodeResultPromise
     } = prepared
     if (signal.aborted) {
       return
     }
 
-    const claude =
-      claudeResult.status === 'fulfilled'
-        ? claudeResult.value
-        : ({
-            provider: 'claude',
-            session: null,
-            weekly: null,
-            updatedAt: Date.now(),
-            error:
-              claudeResult.reason instanceof Error ? claudeResult.reason.message : 'Unknown error',
-            status: 'error'
-          } satisfies ProviderRateLimits)
-
-    const codex =
-      codexResult.status === 'fulfilled'
-        ? codexResult.value
-        : ({
-            provider: 'codex',
-            session: null,
-            weekly: null,
-            updatedAt: Date.now(),
-            error:
-              codexResult.reason instanceof Error ? codexResult.reason.message : 'Unknown error',
-            status: 'error'
-          } satisfies ProviderRateLimits)
-
-    const gemini =
-      geminiResult.status === 'fulfilled'
-        ? geminiResult.value
-        : ({
-            provider: 'gemini',
-            session: null,
-            weekly: null,
-            updatedAt: Date.now(),
-            error:
-              geminiResult.reason instanceof Error ? geminiResult.reason.message : 'Unknown error',
-            status: 'error'
-          } satisfies ProviderRateLimits)
-
-    const opencodeGo =
+    const claude = settleSiblingProviderResult('claude', claudeResult)
+    const codex = settleSiblingProviderResult('codex', codexResult)
+    const opencodeGoSettled = settleSiblingProviderResult('opencode-go', opencodeGoResult)
+    const opencodeGo: ProviderRateLimits =
       opencodeGoResult.status === 'fulfilled'
-        ? opencodeGoResult.value
-        : ({
-            provider: 'opencode-go',
-            session: null,
-            weekly: null,
-            monthly: null,
-            updatedAt: Date.now(),
-            error:
-              opencodeGoResult.reason instanceof Error
-                ? opencodeGoResult.reason.message
-                : 'Unknown error',
-            status: 'error'
-          } satisfies ProviderRateLimits)
+        ? opencodeGoSettled
+        : { ...opencodeGoSettled, monthly: null }
+    const kimi = settleSiblingProviderResult('kimi', kimiResult)
+    const miniMax = settleSiblingProviderResult('minimax', miniMaxResult)
 
-    const kimi =
-      kimiResult.status === 'fulfilled'
-        ? kimiResult.value
-        : ({
-            provider: 'kimi',
-            session: null,
-            weekly: null,
-            updatedAt: Date.now(),
-            error: kimiResult.reason instanceof Error ? kimiResult.reason.message : 'Unknown error',
-            status: 'error'
-          } satisfies ProviderRateLimits)
-
-    const miniMax =
-      miniMaxResult.status === 'fulfilled'
-        ? miniMaxResult.value
-        : ({
-            provider: 'minimax',
-            session: null,
-            weekly: null,
-            updatedAt: Date.now(),
-            error:
-              miniMaxResult.reason instanceof Error
-                ? miniMaxResult.reason.message
-                : 'Unknown error',
-            status: 'error'
-          } satisfies ProviderRateLimits)
-
-    const latestCodexHome = await this.resolveCodexHome(codexTarget)
-    const latestClaudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
+    const isCurrent = (provider: GatedUsageProvider): boolean =>
+      !providerSignals[provider].aborted && this.isProviderUsageEnabled(provider)
+    const latestCodexHome =
+      !codexFetchGated && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
+        ? await this.resolveCodexHome(codexTarget)
+        : null
+    const gateAt = latestCodexHome?.skip ? Date.now() : codexGateAt
+    if (signal.aborted) {
+      return
+    }
+    const latestClaudeAuthPreparation =
+      !claudeFetchGated && isCurrent('claude') && claudeGeneration === this.claudeFetchGeneration
+        ? await this.claudeAuthPreparationResolver?.(claudeTarget)
+        : undefined
     if (signal.aborted) {
       return
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
     // Skips have no provenance and must not reattribute in-flight usage to System Default (#STA-4422).
     const shouldApplyCodex =
-      !codexFetchGated &&
+      latestCodexHome !== null &&
+      isCurrent('codex') &&
       !latestCodexHome.skip &&
       codexGeneration === this.codexFetchGeneration &&
       codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath)
     const codexBecameUnavailable =
-      !codexFetchGated && latestCodexHome.skip && codexGeneration === this.codexFetchGeneration
+      latestCodexHome?.skip && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
     // Gated Claude made no attempt; passthrough must not advance failure or stale-policy clocks.
     const shouldApplyClaude =
       !claudeFetchGated &&
+      isCurrent('claude') &&
       claudeGeneration === this.claudeFetchGeneration &&
       claudeProvenance === latestClaudeProvenance &&
       this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
-    const shouldApplyOpencode = opencodeGeneration === this.opencodeFetchGeneration
-    const shouldApplyMiniMax = miniMaxGeneration === this.minimaxFetchGeneration
+    const shouldApplyOpencode =
+      !opencodeSkipped &&
+      isCurrent('opencode-go') &&
+      opencodeGeneration === this.opencodeFetchGeneration
+    const shouldApplyMiniMax =
+      !miniMaxDisabled && isCurrent('minimax') && miniMaxGeneration === this.minimaxFetchGeneration
 
     if (shouldApplyClaude) {
       this.trackActiveFailureStreak('claude', claude)
+      const home = prepared.claudeAuthPreparation?.configDir
+      this.rememberUsageReadingAccount('claude', claudeTarget, home, claudeProvenance)
     }
     if (shouldApplyCodex) {
       this.trackActiveFailureStreak('codex', codex)
+      const home = prepared.codexHomePath
+      this.rememberUsageReadingAccount('codex', codexTarget, home, codexProvenance)
     }
-    this.trackActiveFailureStreak('gemini', gemini)
     if (shouldApplyOpencode) {
       this.trackActiveFailureStreak('opencode-go', opencodeGo)
     }
@@ -198,7 +148,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : codexBecameUnavailable
           ? codexStateBeforeFetch
           : this.state.codex,
-      gemini: this.applyStalePolicy(gemini, previousState.gemini),
       opencodeGo: shouldApplyOpencode
         ? opencodeConfigChanged
           ? opencodeGo
@@ -212,31 +161,41 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : this.state.minimax
     })
 
-    const [grokSettled, cursorSettled, zcodeSettled, antigravitySettled] = await Promise.all([
+    this.lastCodexFullGate =
+      gateAt !== null && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
+        ? {
+            at: gateAt,
+            generation: codexGeneration,
+            target: codexTarget,
+            reading: this.state.codex
+          }
+        : null
+    const [grokSettled, cursorSettled, zcodeSettled] = await Promise.all([
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise,
-      antigravityResultPromise
+      zcodeResultPromise
     ])
     if (signal.aborted) {
       return
     }
+    const shouldApplyGrok = !grokDisabled && isCurrent('grok')
+    const shouldApplyCursor = !cursorDisabled && isCurrent('cursor')
+    const shouldApplyZcode =
+      !zcodeSkipped && isCurrent('zcode') && zcodeGeneration === this.zcodeFetchGeneration
     const grok = settleSiblingProviderResult('grok', grokSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
-    const zcode = isZcodeUsageCredentialCurrent(settledZcode)
-      ? settledZcode
-      : {
-          ...settledZcode,
-          status: 'unavailable' as const,
-          session: null,
-          weekly: null,
-          monthly: null,
-          error: 'ZCode Coding Plan account changed during refresh'
-        }
-    const shouldApplyZcode = zcodeGeneration === this.zcodeFetchGeneration
-    const antigravity = settleSiblingProviderResult('antigravity', antigravitySettled)
-    const shouldApplyAntigravity = antigravityGeneration === this.antigravityFetchGeneration
+    const zcode =
+      shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
+        ? {
+            ...settledZcode,
+            status: 'unavailable' as const,
+            session: null,
+            weekly: null,
+            monthly: null,
+            error: 'ZCode Coding Plan account changed during refresh'
+          }
+        : settledZcode
     // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
     const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
     const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance
@@ -245,54 +204,48 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       previousZcodeAccount !== undefined &&
       zcodeAccount !== undefined &&
       previousZcodeAccount === zcodeAccount
-    this.trackActiveFailureStreak('grok', grok)
-    this.trackActiveFailureStreak('cursor', cursor)
+    if (shouldApplyGrok) {
+      this.trackActiveFailureStreak('grok', grok)
+    }
+    if (shouldApplyCursor) {
+      this.trackActiveFailureStreak('cursor', cursor)
+    }
     if (shouldApplyZcode) {
       this.trackActiveFailureStreak('zcode', zcode)
     }
-    if (shouldApplyAntigravity) {
-      this.trackActiveFailureStreak('antigravity', antigravity)
-    }
     this.updateState({
       ...this.state,
-      grok: this.applyStalePolicy(grok, previousState.grok),
-      cursor: cursorAccountChanged ? cursor : this.applyStalePolicy(cursor, previousState.cursor),
+      grok: shouldApplyGrok ? this.applyStalePolicy(grok, previousState.grok) : this.state.grok,
+      cursor: shouldApplyCursor
+        ? cursorAccountChanged
+          ? cursor
+          : this.applyStalePolicy(cursor, previousState.cursor)
+        : this.state.cursor,
       zcode: !shouldApplyZcode
         ? this.state.zcode
         : zcodeConfigChanged
           ? zcode
           : zcode.status === 'error' && !sameZcodeAccount
             ? zcode
-            : this.applyStalePolicy(zcode, previousState.zcode),
-      // Another runtime's last reading must not stand in for this runtime's failure.
-      antigravity: !shouldApplyAntigravity
-        ? this.state.antigravity
-        : hasKnownProvenanceChange(previousState.antigravity, antigravity)
-          ? antigravity
-          : this.applyStalePolicy(antigravity, previousState.antigravity)
+            : this.applyStalePolicy(zcode, previousState.zcode)
     })
 
-    // Published separately so a slow Muse CLI never delays the sibling batch above.
+    // Published separately so slow CLI probes never delay the sibling batch above.
     const museSettled = await museResultPromise
     if (signal.aborted) {
       return
     }
-    const muse = settleSiblingProviderResult('muse', museSettled)
-    this.trackActiveFailureStreak('muse', muse)
-    this.updateState({
-      ...this.state,
-      muse: this.applyStalePolicy(muse, museBeforeFetch)
+    const muse = resolveMuseCycleState({
+      museEnabledAtStart: museEnabled,
+      museEnabledNow: this.isProviderUsageEnabled('muse'),
+      aborted: museProviderSignal.aborted,
+      settled: museSettled,
+      beforeFetch: museBeforeFetch,
+      current: this.state.muse,
+      hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
     })
-  }
-
-  // Started before the shared preparation awaits; hidden meters skip the CLI spawn entirely.
-  private startMuseUsageFetch(signal: AbortSignal): Promise<SettledProviderResult> {
-    const enabled = this.museUsageEnabledResolver?.() ?? true
-    const previous = this.state.muse
-    const beforeFetch = enabled
-      ? this.withFetchingStatus(previous, 'muse')
-      : (previous ?? disabledUsageSnapshot('muse'))
-    this.updateState({ ...this.state, muse: beforeFetch })
-    return prepareMuseUsageFetch(signal, enabled, beforeFetch)
+    this.updateState({ ...this.state, muse })
   }
 }

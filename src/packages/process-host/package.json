@@ -15,6 +15,16 @@
       "types": "./dist/run-process.d.ts",
       "default": "./dist/run-process.js"
     },
+    "./native-executable-resolution": {
+      "orca-source": "./src/native-executable-resolution.ts",
+      "types": "./dist/native-executable-resolution.d.ts",
+      "default": "./dist/native-executable-resolution.js"
+    },
+    "./native-process-spawn": {
+      "orca-source": "./src/native-process-spawn.ts",
+      "types": "./dist/native-process-spawn.d.ts",
+      "default": "./dist/native-process-spawn.js"
+    },
     "./process-spec": {
       "orca-source": "./src/process-spec.ts",
       "types": "./dist/process-spec.d.ts",
@@ -60,6 +70,11 @@
       "types": "./dist/growing-byte-buffer.d.ts",
       "default": "./dist/growing-byte-buffer.js"
     },
+    "./spawn-resolution": {
+      "orca-source": "./src/spawn-resolution.ts",
+      "types": "./dist/spawn-resolution.d.ts",
+      "default": "./dist/spawn-resolution.js"
+    },
     "./windows-command-line": {
       "orca-source": "./src/windows-command-line.ts",
       "types": "./dist/windows-command-line.d.ts",
@@ -69,6 +84,11 @@
       "orca-source": "./src/windows-system-binary.ts",
       "types": "./dist/windows-system-binary.d.ts",
       "default": "./dist/windows-system-binary.js"
+    },
+    "./windows-path-executable": {
+      "orca-source": "./src/windows-path-executable.ts",
+      "types": "./dist/windows-path-executable.d.ts",
+      "default": "./dist/windows-path-executable.js"
     },
     "./windows-cmd-shim-resolution": {
       "orca-source": "./src/windows-cmd-shim-resolution.ts",
@@ -104,6 +124,16 @@
       "orca-source": "./src/wsl-distro-allowlist.ts",
       "types": "./dist/wsl-distro-allowlist.d.ts",
       "default": "./dist/wsl-distro-allowlist.js"
+    },
+    "./wsl-not-installed-latch": {
+      "orca-source": "./src/wsl-not-installed-latch.ts",
+      "types": "./dist/wsl-not-installed-latch.d.ts",
+      "default": "./dist/wsl-not-installed-latch.js"
+    },
+    "./posix-group-termination": {
+      "orca-source": "./src/posix-group-termination.ts",
+      "types": "./dist/posix-group-termination.d.ts",
+      "default": "./dist/posix-group-termination.js"
     }
   },
   "scripts": {
@@ -116,7 +146,7 @@
     "proper-lockfile": "4.1.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "5.0.5"
+    "vitest": "5.1.0"
   },
   "engines": {
     "node": ">=18"

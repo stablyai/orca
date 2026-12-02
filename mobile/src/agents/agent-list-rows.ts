@@ -1,21 +1,32 @@
 import {
   AGENT_LIST_STATUS_RANK,
+  agentListStatusNeedsYou,
   type AgentListVerdict
 } from '../../../src/shared/agent-status/presentation/agent-list-status'
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/runtime-types'
+import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { agentDotState, agentRowTimeAt, type AgentDotState } from '../worktree/agent-row-display'
-import { flattenAgentRowLineage, type AgentRowNode } from '../worktree/agent-row-lineage'
-import type { HomeAgentEntry, HostWorktreeInfo } from '../worktree/home-worktree-info'
+import {
+  agentDotState,
+  agentRowTimeAt,
+  type AgentDotState
+} from '../worktree/agent-lineage/agent-row-display'
+import {
+  flattenAgentRowLineage,
+  type AgentRowNode
+} from '../worktree/agent-lineage/agent-row-lineage'
+import type { HomeAgentEntry, HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import { agentListTitle } from './agent-list-row-text'
 
-export type AgentStatusGroup = 'needs-you' | 'working' | 'done' | 'idle'
+export type AgentStatusGroup = 'needs-you' | 'failed' | 'working' | 'done' | 'idle'
 
-/** Desktop's status ranks cut into sections: everything ranked above live work needs the user. */
+/** Desktop's status ranks cut into sections; only desktop's waiting-on-you states need the user. */
 export function agentStatusGroup(state: AgentDotState): AgentStatusGroup {
+  if (agentListStatusNeedsYou(state)) {
+    return 'needs-you'
+  }
   const rank = AGENT_LIST_STATUS_RANK[state]
   if (rank < AGENT_LIST_STATUS_RANK.working) {
-    return 'needs-you'
+    return 'failed'
   }
   if (rank <= AGENT_LIST_STATUS_RANK.monitoring) {
     return 'working'
@@ -35,6 +46,8 @@ export type AgentListRow = Readonly<{
   hostId: string
   entry: HomeAgentEntry
   title: string
+  /** The title names a forked chat, drawn after the fork mark. */
+  forked: boolean
   dotState: AgentDotState
   timeAt: number
   /** A copy from a read the desktop no longer backs: it claims no state. */
@@ -97,11 +110,13 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     const verdict = listedAgentVerdict(agent)
     const liveVerdict = live ? verdict : undefined
     const change = pending(agent.paneKey)
+    const title = verdict?.title.trim() || agentListTitle(agent)
     return {
       key: agentListRowKey(hostId, agent.paneKey),
       hostId,
       entry,
-      title: verdict?.title.trim() || agentListTitle(agent),
+      title,
+      forked: agent.conversationForked === true && title === agent.conversationName?.trim(),
       dotState: !live ? 'idle' : verdict ? verdict.status : agentDotState(agent, input.now),
       timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
       stale: !live,
@@ -159,6 +174,55 @@ export function selectAgentsNeedingYou(input: AgentListInput): AgentListRow[] {
     .sort(byStatusThenRecent)
 }
 
+const isActiveGroup = (state: AgentDotState): boolean => {
+  const group = agentStatusGroup(state)
+  return group === 'needs-you' || group === 'working'
+}
+
+/**
+ * Agents that need the user or are working, workers included: Feed's Active rows. A computer still
+ * reaching (`reaching`) keeps the rows its lost read last showed active, stale, so they hold their place.
+ */
+export function selectActiveAgents(
+  input: AgentListInput,
+  reaching: (hostId: string) => boolean = () => false
+): AgentListRow[] {
+  return input.hosts
+    .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
+    .filter((row) =>
+      row.stale
+        ? reaching(row.hostId) &&
+          isActiveGroup(
+            listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, input.now)
+          )
+        : isActiveGroup(row.dotState)
+    )
+    .map(asTopLevel)
+    .sort(byStatusThenRecent)
+}
+
+/**
+ * Active rows a computer will likely bring once its first read lands: the workspaces an earlier launch's
+ * stored counts last called active. No agent is stored (K1), so a cold launch keeps only this much room;
+ * counts read since `launchedAt`, or a read that failed, settle it.
+ */
+export function storedActiveCount(
+  input: AgentListInput,
+  reaching: (hostId: string) => boolean,
+  launchedAt: number
+): number {
+  return input.hosts.reduce((total, host) => {
+    const info = input.worktreeInfo[host.id]
+    const stored =
+      info !== undefined &&
+      info.agents === undefined &&
+      info.lastSeenAgents === undefined &&
+      info.catalogUnavailable !== true &&
+      (info.countsProvenAt ?? launchedAt) < launchedAt
+    return stored && reaching(host.id) ? total + info.activeCount : total
+  }, 0)
+}
+
 export function countAgentsNeedingYouByHost(
   rows: readonly AgentListRow[]
 ): Readonly<Record<string, number>> {
@@ -167,24 +231,4 @@ export function countAgentsNeedingYouByHost(
     counts[row.hostId] = (counts[row.hostId] ?? 0) + 1
   }
   return counts
-}
-
-export type AgentListHostSummary = Readonly<{
-  hostId: string
-  agents: number
-  needsYou: number
-  offline: boolean
-}>
-
-export function summarizeAgentListHosts(input: AgentListInput): AgentListHostSummary[] {
-  return input.hosts.map((host) => {
-    const agents = hostAgents(input, host.id)
-    const rows = everyRow(agents.roots)
-    return {
-      hostId: host.id,
-      agents: rows.length,
-      needsYou: rows.filter(rowNeedsYou).length,
-      offline: agents.offline
-    }
-  })
 }

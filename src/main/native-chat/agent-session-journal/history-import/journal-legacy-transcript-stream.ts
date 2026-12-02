@@ -1,10 +1,14 @@
-import { decodeClaudeTranscriptLine } from '../../transcript-line-decoders-claude'
-import { decodeCodexTranscriptLine } from '../../transcript-line-decoders-codex'
-import { decodeGrokTranscriptLine } from '../../transcript-line-decoders-grok'
-import { decodeOmpTranscriptLine } from '../../transcript-line-decoders-omp'
+import { decodeClaudeTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-claude'
+import { decodeCodexTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-codex'
+import { decodeGrokTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-grok'
+import { decodeOmpTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
 import { createReadStream } from 'node:fs'
-import { decodeTranscriptStream } from '../../transcript-stream-lines'
-import { readCodexLocalHistory, type CodexHistoryRecord } from '../../codex-local-history'
+import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
+import {
+  readCodexLocalHistory,
+  type CodexHistoryRecord
+} from '../../transcript-history/codex/codex-local-history'
+import { MAX_LEGACY_IMPORT_RECORD_BYTES } from './journal-transcript-import-limits'
 
 export async function readLegacyImportTranscript(
   input: { filePath: string; codex: boolean; roots?: readonly string[] },
@@ -26,7 +30,7 @@ export async function readLegacyImportTranscript(
         0,
         visit,
         true,
-        16 * 1024 * 1024
+        MAX_LEGACY_IMPORT_RECORD_BYTES
       )
 }
 

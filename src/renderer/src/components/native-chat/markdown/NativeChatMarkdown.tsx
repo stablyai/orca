@@ -11,41 +11,61 @@ import {
 } from 'react'
 import CommentMarkdown, {
   type CommentMarkdownExtension
-} from '@/components/sidebar/CommentMarkdown'
-import type { CommentMarkdownLinkClickHandler } from '@/components/sidebar/comment-markdown-element-renderers'
-import { createDocumentCommentMarkdownComponents } from '@/components/sidebar/comment-markdown-element-renderers'
-import { cn } from '@/lib/utils'
-import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/native-chat-visual-directive'
-import { NativeChatMarkdownRowKeyContext } from './native-chat-markdown-row-identity'
+} from '@/components/comment-markdown/CommentMarkdown'
+import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
+import { createDocumentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
+import {
+  MarkdownList,
+  MarkdownListItem,
+  markdownNodeDirection
+} from '@/components/comment-markdown/markdown-text-direction'
+import { cn } from '@/lib/class-names'
+import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import { useNativeChatFileLinkExists } from '../links/actions/use-native-chat-file-link-existence'
 import {
-  NativeChatMarkdownImage,
-  NativeChatMarkdownImageLinkContext
+  NativeChatMarkdownImageLinkContext,
+  NativeChatMarkdownImage
 } from '../media/images/NativeChatMarkdownImage'
+import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
+import {
+  CommentMarkdownCarouselImageContext,
+  type CommentMarkdownCarouselImageRenderer
+} from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
+import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
+import {
+  createNativeChatMentionExtension,
+  NativeChatMentionEveryoneContext,
+  NativeChatMentionNamesContext,
+  NativeChatSlackPeopleContext,
+  withBoundBotMentions
+} from '../native-chat-markdown-mentions'
+import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import './native-chat-markdown.css'
 
 /** Existing words stay opaque when a reply first starts growing. */
-function useWordFadeArmed(fadeWords: boolean): boolean {
+function useWordFadeArmed(fading: boolean): boolean {
   const [armed, setArmed] = useState(false)
   useEffect(() => {
-    if (!fadeWords) {
+    if (!fading) {
       setArmed(false)
       return
     }
     const frame = requestAnimationFrame(() => setArmed(true))
     return () => cancelAnimationFrame(frame)
-  }, [fadeWords])
-  return armed && fadeWords
+  }, [fading])
+  return armed && fading
 }
 
 type NativeChatMarkdownProps = Omit<
   ComponentProps<typeof CommentMarkdown>,
-  'fileLinkExists' | 'onLinkClick' | 'allowFileUriLinks'
+  'fileLinkExists' | 'onLinkClick' | 'allowFileUriLinks' | 'singleTildeStrikethrough'
 > & {
   /** Underline file paths in the text that exist in the chat's workspace, when the chat can open them. */
   linkifyFilePaths?: boolean
@@ -54,19 +74,61 @@ type NativeChatMarkdownProps = Omit<
   streaming?: boolean
   /** The transcript row's identity, so reader choices inside the text outlive the row's mount. */
   rowKey?: string
+  /** The content is a Slack message's drawn form: its mention links draw as mentions. */
+  slackMentions?: boolean
+  /** False keeps the fade's word elements (a held selection's) but animates nothing. */
+  fadeAnimates?: boolean
+  /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
+  renderImages?: boolean
 }
+
+const NO_NAMES: readonly string[] = []
+
+const renderNativeChatCarouselImage: CommentMarkdownCarouselImageRenderer = (image) => (
+  <NativeChatMarkdownImage src={image.src} alt={image.alt} />
+)
 
 /** Every chat surface rewrites `file:` destinations before sanitize can drop them. */
 function withFileDestinations(
-  visualExtension: CommentMarkdownExtension | undefined
+  visualExtension: CommentMarkdownExtension | undefined,
+  mentionNames: readonly string[] | null,
+  everyone = true,
+  slackMentions = false,
+  slackPeople: SlackPeople | null = null
 ): CommentMarkdownExtension {
+  const names = mentionNames ?? (slackMentions || slackPeople ? NO_NAMES : null)
+  const mentions = names
+    ? createNativeChatMentionExtension(
+        names,
+        everyone && names.length > 0,
+        slackMentions,
+        slackPeople
+      )
+    : null
+  // Mentions draw their spans over a visual's, as the merge below already lets them.
+  const items = createNativeChatItemLinkExtension(
+    mentions?.components.span ?? visualExtension?.components.span
+  )
   return {
-    remarkPlugins: [...(visualExtension?.remarkPlugins ?? []), remarkNativeChatFileDestinations],
+    remarkPlugins: [
+      ...(visualExtension?.remarkPlugins ?? []),
+      remarkNativeChatFileDestinations,
+      ...(mentions?.remarkPlugins ?? []),
+      ...items.remarkPlugins
+    ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
       : [],
-    sanitizeAttributes: visualExtension?.sanitizeAttributes ?? {},
-    components: visualExtension?.components ?? {}
+    sanitizeAttributes: {
+      ...visualExtension?.sanitizeAttributes,
+      ...mentions?.sanitizeAttributes,
+      span: [
+        ...(visualExtension?.sanitizeAttributes.span ?? []),
+        ...(mentions?.sanitizeAttributes.span ?? []),
+        ...(items.sanitizeAttributes.span ?? [])
+      ]
+    },
+    components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
   }
 }
 
@@ -80,17 +142,94 @@ function containsImage(children: ReactNode): boolean {
   )
 }
 
+// The chat's own text blocks: list items take the paragraphs' line height (the shared comment
+// renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
+const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
+  p: ({ node, children }) => (
+    <p dir={markdownNodeDirection(node)} className="my-2.5 first:mt-0 last:mb-0">
+      {children}
+    </p>
+  ),
+  ul: ({ node, children }) => (
+    <MarkdownList tag="ul" node={node} className="my-2.5 ms-5 list-disc space-y-0.75">
+      {children}
+    </MarkdownList>
+  ),
+  ol: ({ node, children, start }) => (
+    <MarkdownList
+      tag="ol"
+      node={node}
+      start={start}
+      className="my-2.5 ms-5 list-decimal space-y-0.75"
+    >
+      {children}
+    </MarkdownList>
+  ),
+  li: ({ node, children, value }) => (
+    <MarkdownListItem node={node} value={value} className="[&>input]:pointer-events-none">
+      {children}
+    </MarkdownListItem>
+  )
+}
+
+function NativeChatMarkdownImageFallback({
+  src,
+  alt,
+  Anchor
+}: {
+  src?: string
+  alt?: string
+  Anchor: CommentMarkdownExtension['components']['a']
+}): React.JSX.Element | null {
+  const insideLink = useContext(NativeChatMarkdownImageLinkContext) !== undefined
+  if (!src) {
+    return alt ? <span>{alt}</span> : null
+  }
+  const label = alt || src
+  if (insideLink) {
+    return <span>{label}</span>
+  }
+  return (
+    <NativeChatLinkPeek href={src}>
+      {typeof Anchor === 'function' ? (
+        <Anchor href={src}>{label}</Anchor>
+      ) : (
+        <a href={src}>{label}</a>
+      )}
+    </NativeChatLinkPeek>
+  )
+}
+
 function createNativeChatImageExtension(
   visualExtension: CommentMarkdownExtension | undefined,
-  onLinkClick: CommentMarkdownLinkClickHandler | undefined
+  onLinkClick: CommentMarkdownLinkClickHandler | undefined,
+  mentionNames: readonly string[] | null,
+  everyone: boolean,
+  slackMentions: boolean,
+  slackPeople: SlackPeople | null,
+  renderImages: boolean
 ): CommentMarkdownExtension {
-  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick).a
-  const base = withFileDestinations(visualExtension)
+  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
+  const base = withFileDestinations(
+    visualExtension,
+    mentionNames,
+    everyone,
+    slackMentions,
+    slackPeople
+  )
   return {
     ...base,
+    remarkPlugins: [...base.remarkPlugins, remarkNativeChatListItemNumbers],
+    sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value'] },
     components: {
+      ...NATIVE_CHAT_TEXT_BLOCK_COMPONENTS,
       ...base.components,
-      img: ({ src, alt }) => <NativeChatMarkdownImage src={src} alt={alt} />,
+      img: ({ src, alt }) =>
+        renderImages ? (
+          <NativeChatDeferredMarkdownImage src={src} alt={alt} />
+        ) : (
+          <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
+        ),
       a: (props) => {
         const renderAnchor = (children: ReactNode): ReactNode => (
           <NativeChatLinkPeek href={props.href}>
@@ -101,6 +240,13 @@ function createNativeChatImageExtension(
             )}
           </NativeChatLinkPeek>
         )
+        if (!renderImages) {
+          return renderAnchor(
+            <NativeChatMarkdownImageLinkContext.Provider value={props.href ?? ''}>
+              {props.children}
+            </NativeChatMarkdownImageLinkContext.Provider>
+          )
+        }
         const renderChild = (child: ReactNode): ReactNode => {
           if (!isValidElement<MarkdownElementProps>(child) || !containsImage(child)) {
             return renderAnchor(child)
@@ -125,56 +271,93 @@ function createNativeChatImageExtension(
 export function NativeChatMarkdown({
   className,
   linkifyFilePaths = false,
-  fadeWords = false,
+  fadeFrom,
   visualMessageId,
   streaming = false,
   growing = false,
   rowKey,
   content,
   variant,
+  slackMentions = false,
+  fadeAnimates = true,
+  renderImages = true,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
-  const wordFadeArmed = useWordFadeArmed(fadeWords)
+  const wordFadeArmed = useWordFadeArmed(fadeFrom !== undefined && fadeAnimates)
   const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId)
+  const mentionNames = withBoundBotMentions(useContext(NativeChatMentionNamesContext), content)
+  const everyone = useContext(NativeChatMentionEveryoneContext)
+  // A Slack message's drawn form has its tokens drawn already.
+  const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
+  const slackPeople = slackMentions ? null : chatSlackPeople
   const extension = useMemo(
     () =>
       variant === 'document'
-        ? createNativeChatImageExtension(visualExtension, onLinkClick)
-        : withFileDestinations(visualExtension),
-    [onLinkClick, variant, visualExtension]
+        ? createNativeChatImageExtension(
+            visualExtension,
+            onLinkClick,
+            mentionNames,
+            everyone,
+            slackMentions,
+            slackPeople,
+            renderImages
+          )
+        : withFileDestinations(visualExtension, mentionNames, everyone, slackMentions, slackPeople),
+    [
+      everyone,
+      mentionNames,
+      onLinkClick,
+      renderImages,
+      slackMentions,
+      slackPeople,
+      variant,
+      visualExtension
+    ]
   )
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,
     streaming
   )
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
+  const contentGrowing = growing || streaming
+  const codeBlockContext = useMemo(
+    () => ({ rowKey, growing: contentGrowing }),
+    [rowKey, contentGrowing]
+  )
   return (
-    <NativeChatMarkdownRowKeyContext.Provider value={rowKey}>
-      <CommentMarkdown
-        {...props}
-        variant={variant}
-        growing={growing || streaming}
-        // Only the document variant's links can peek; bare #123 links follow it.
-        githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
-        onLinkClick={onLinkClick}
-        allowFileUriLinks={onLinkClick !== undefined}
-        content={
-          visualExtension && streaming
-            ? withoutPendingNativeChatVisualDirectiveTail(content)
-            : content
+    <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
+      <CommentMarkdownCarouselImageContext.Provider
+        value={
+          !renderImages ? false : variant === 'document' ? renderNativeChatCarouselImage : null
         }
-        math
-        extension={extension}
-        fileLinkExists={fileLinkExists}
-        fadeWords={fadeWords}
-        renderMermaid={!streaming}
-        keepMermaidSourceWhilePending
-        unknownHtmlAsText
-        data-word-fade={wordFadeArmed ? '' : undefined}
-        data-block-fade={wordFadeArmed && streaming ? '' : undefined}
-        className={cn('native-chat-markdown', className)}
-      />
-    </NativeChatMarkdownRowKeyContext.Provider>
+      >
+        <CommentMarkdown
+          {...props}
+          variant={variant}
+          growing={contentGrowing}
+          // Only the document variant's links can peek; bare #123 links follow it.
+          githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
+          onLinkClick={onLinkClick}
+          allowFileUriLinks={onLinkClick !== undefined}
+          content={
+            visualExtension && streaming
+              ? withoutPendingNativeChatVisualDirectiveTail(content)
+              : content
+          }
+          math
+          extension={extension}
+          fileLinkExists={fileLinkExists}
+          fadeFrom={fadeFrom}
+          renderMermaid={!streaming}
+          keepMermaidSourceWhilePending
+          unknownHtmlAsText
+          singleTildeStrikethrough={false}
+          data-word-fade={wordFadeArmed ? '' : undefined}
+          data-block-fade={wordFadeArmed && streaming ? '' : undefined}
+          className={cn('native-chat-markdown', className)}
+        />
+      </CommentMarkdownCarouselImageContext.Provider>
+    </NativeChatMarkdownCodeBlockContext.Provider>
   )
 }

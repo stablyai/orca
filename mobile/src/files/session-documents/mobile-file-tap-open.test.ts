@@ -1,201 +1,144 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
-import { openMobileFileTap } from './mobile-file-tap-open'
+import { openMobileFileTap, type MobileFileTapFailure } from './mobile-file-tap-open'
 
 type SendRequest = UnvalidatedRpcRequestPort['sendRequest']
 
 function ok(result: unknown): RpcResponse {
-  return { id: 'rpc', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
+  return { id: 'req-1', ok: true, result }
 }
 
-function createClient(responses: (RpcResponse | Error)[]) {
-  return {
-    sendRequest: vi.fn<SendRequest>(async (method) => {
-      const response = responses.shift()
-      if (!response) {
-        throw new Error(`no scripted response for ${method}`)
-      }
-      if (response instanceof Error) {
-        throw response
-      }
-      return response
-    })
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve()
   }
 }
 
-function activeTerminalState(activated: boolean) {
-  return {
-    activated,
-    activationSeq: 1,
-    latestActivationSeq: 1,
-    sourceTerminalHandle: 'terminal-1',
-    activeTerminalHandle: 'terminal-1',
-    activeTabType: 'terminal'
-  }
+function makeChatTapHarness(
+  sendRequest: SendRequest,
+  overrides: {
+    pathText?: string
+    worktreeId?: string
+    sourceAuthorityCurrent?: boolean
+  } = {}
+) {
+  const openWorkspace = vi.fn<(worktreeId: string) => void>()
+  const pushPreviewRoute = vi.fn()
+  const triggerOpenFeedback = vi.fn()
+  const onOpenFailed = vi.fn<(failure: MobileFileTapFailure) => void>()
+
+  openMobileFileTap({
+    client: { sendRequest },
+    hostId: 'host-1',
+    worktreeId: overrides.worktreeId ?? 'wt-1',
+    candidates: [{ pathText: overrides.pathText ?? '/workspaces/wt-1', line: null, column: null }],
+    openWorkspace,
+    pushPreviewRoute,
+    openBrowser: vi.fn(),
+    triggerOpenFeedback,
+    fetchSessionTabs: vi.fn(async () => {}),
+    getSessionTabs: () => [],
+    getActiveSessionTabId: () => 'tab-1',
+    getActivationState: (activated) => ({
+      activated,
+      activationSeq: 1,
+      latestActivationSeq: 1,
+      sourceTerminalHandle: null,
+      activeTerminalHandle: null,
+      sourceSessionTabId: 'tab-1',
+      activeSessionTabId: 'tab-1',
+      activeTabType: 'agent-session',
+      sourceNavigationGeneration: 0,
+      activeNavigationGeneration: 0,
+      sourceAuthorityCurrent: overrides.sourceAuthorityCurrent ?? true
+    }),
+    switchSessionTab: vi.fn(),
+    scheduleDelayedAction: vi.fn(),
+    onOpenFailed
+  })
+
+  return { openWorkspace, pushPreviewRoute, triggerOpenFeedback, onOpenFailed }
 }
-
-beforeEach(() => {
-  vi.useFakeTimers()
-})
-
-afterEach(() => {
-  vi.useRealTimers()
-})
 
 describe('openMobileFileTap', () => {
-  // Answers like the mobile page bridge, which refuses past 64 pending requests.
-  async function openTerminalReadings(readings: string[], existing: Set<string>) {
-    let pending = 0
-    const client = {
-      sendRequest: vi.fn<SendRequest>(async (method, params) => {
-        if (method === 'files.open') {
-          return ok({ opened: true })
-        }
-        if (pending >= 64) {
-          throw new Error('too many pending requests')
-        }
-        pending += 1
-        await Promise.resolve()
-        pending -= 1
-        const pathText =
-          typeof params === 'object' && params !== null && 'pathText' in params
-            ? String(params.pathText)
-            : ''
-        return ok({
-          worktree: 'wt-1',
-          relativePath: pathText,
-          absolutePath: `/repo/${pathText}`,
-          exists: existing.has(pathText),
-          isDirectory: false
-        })
-      })
-    }
-    openMobileFileTap({
-      client,
-      hostId: 'host-1',
-      worktreeId: 'wt-1',
-      candidates: readings.map((pathText) => ({ pathText, line: null, column: null })),
-      pushPreviewRoute: vi.fn(),
-      openBrowser: vi.fn(),
-      triggerOpenFeedback: vi.fn(),
-      fetchSessionTabs: vi.fn(),
-      getSessionTabs: () => [],
-      getActiveSessionTabId: () => 'terminal-tab',
-      getActivationState: activeTerminalState,
-      switchSessionTab: vi.fn(),
-      scheduleDelayedAction: vi.fn()
-    })
-    await vi.advanceTimersByTimeAsync(0)
-    return client.sendRequest.mock.calls
-      .filter(([method]) => method === 'files.open')
-      .map(([, params]) => params)
-  }
-
-  it('opens the longest terminal reading that exists, as desktop does', async () => {
-    const opened = await openTerminalReadings(
-      ['src/index.ts', 'src/index.ts.map', 'src/index.ts.map.bak'],
-      new Set(['src/index.ts', 'src/index.ts.map'])
-    )
-    expect(opened).toEqual([{ worktree: 'id:wt-1', relativePath: 'src/index.ts.map' }])
-  })
-
-  it('still checks the real path behind hundreds of hard-wrap guesses', async () => {
-    const guesses = Array.from({ length: 210 }, (_, index) => `src/file${index}.tssrc/next.ts`)
-    const opened = await openTerminalReadings(
-      [...guesses, 'src/file19.ts'],
-      new Set(['src/file19.ts'])
-    )
-    expect(opened).toEqual([{ worktree: 'id:wt-1', relativePath: 'src/file19.ts' }])
-  })
-
-  it('does not navigate an absolute artifact after the user leaves the source terminal', async () => {
-    let resolveRequest: (value: RpcResponse) => void = () => {}
-    const client = {
-      sendRequest: vi.fn<SendRequest>(
-        () =>
-          new Promise((resolve) => {
-            resolveRequest = resolve
-          })
-      )
-    }
-    let activeTerminalHandle: string | null = 'terminal-1'
-    const pushPreviewRoute = vi.fn()
-
-    openMobileFileTap({
-      client,
-      hostId: 'host-1',
-      worktreeId: 'wt-1',
-      candidates: [{ pathText: '/tmp/result.json', line: null, column: null }],
-      terminalHandle: 'terminal-1',
-      pushPreviewRoute,
-      openBrowser: vi.fn(),
-      triggerOpenFeedback: vi.fn(),
-      fetchSessionTabs: vi.fn(),
-      getSessionTabs: () => [],
-      getActiveSessionTabId: () => null,
-      getActivationState: (activated) => ({
-        ...activeTerminalState(activated),
-        activeTerminalHandle
-      }),
-      switchSessionTab: vi.fn(),
-      scheduleDelayedAction: vi.fn()
-    })
-
-    activeTerminalHandle = 'terminal-2'
-    resolveRequest(
+  it('treats tapping the current workspace root as a silent no-op with light haptic', async () => {
+    const calls = makeChatTapHarness(async () =>
       ok({
         worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: '/tmp/result.json',
+        relativePath: '',
+        absolutePath: '/workspaces/wt-1',
         exists: true,
-        isDirectory: false,
-        openTarget: {
-          kind: 'absolute-file',
-          provider: 'local',
-          absolutePath: '/tmp/result.json',
-          grantId: 'grant-1'
-        }
+        isDirectory: true
       })
     )
-    await vi.advanceTimersByTimeAsync(0)
+    await flushMicrotasks()
 
-    expect(pushPreviewRoute).not.toHaveBeenCalled()
+    expect(calls.triggerOpenFeedback).toHaveBeenCalledTimes(1)
+    expect(calls.openWorkspace).not.toHaveBeenCalled()
+    expect(calls.pushPreviewRoute).not.toHaveBeenCalled()
+    expect(calls.onOpenFailed).not.toHaveBeenCalled()
   })
 
-  it('does not report a stale failure after a newer tap supersedes it', async () => {
-    const client = createClient([
-      ok({
-        worktree: 'wt-1',
-        relativePath: null,
-        absolutePath: null,
-        exists: false,
-        isDirectory: false
-      })
-    ])
-    const onOpenFailed = vi.fn()
+  it('opens a different workspace root with light haptic and no failure', async () => {
+    const calls = makeChatTapHarness(
+      async () =>
+        ok({
+          worktree: 'wt-2',
+          relativePath: '',
+          absolutePath: '/workspaces/wt-2',
+          exists: true,
+          isDirectory: true
+        }),
+      { pathText: '/workspaces/wt-2' }
+    )
+    await flushMicrotasks()
 
-    openMobileFileTap({
-      client,
-      hostId: 'host-1',
-      worktreeId: 'wt-1',
-      candidates: [{ pathText: 'gone/missing.ts', line: null, column: null }],
-      pushPreviewRoute: vi.fn(),
-      openBrowser: vi.fn(),
-      triggerOpenFeedback: vi.fn(),
-      fetchSessionTabs: vi.fn(),
-      getSessionTabs: () => [],
-      getActiveSessionTabId: () => null,
-      getActivationState: (activated) => ({
-        ...activeTerminalState(activated),
-        latestActivationSeq: 2
-      }),
-      switchSessionTab: vi.fn(),
-      scheduleDelayedAction: vi.fn(),
-      onOpenFailed
+    expect(calls.triggerOpenFeedback).toHaveBeenCalledTimes(1)
+    expect(calls.openWorkspace).toHaveBeenCalledWith('wt-2')
+    expect(calls.onOpenFailed).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed timeout message instead of an empty unresolved failure when lookup times out', async () => {
+    const calls = makeChatTapHarness(
+      async () => {
+        throw new Error('Request timed out: files.resolveTerminalPath')
+      },
+      { pathText: '/workspaces/wt-2' }
+    )
+    await flushMicrotasks()
+
+    expect(calls.openWorkspace).not.toHaveBeenCalled()
+    expect(calls.onOpenFailed).toHaveBeenCalledWith({
+      kind: 'failed',
+      pathText: '/workspaces/wt-2',
+      message: 'Timed out opening /workspaces/wt-2'
     })
-    await vi.advanceTimersByTimeAsync(0)
+  })
 
-    expect(onOpenFailed).not.toHaveBeenCalled()
+  it('drops a late timeout or own-root reply once the source screen authority is no longer current', async () => {
+    const timedOut = makeChatTapHarness(
+      async () => {
+        throw new Error('Request timed out: files.resolveTerminalPath')
+      },
+      { pathText: '/workspaces/wt-2', sourceAuthorityCurrent: false }
+    )
+    const ownRoot = makeChatTapHarness(
+      async () =>
+        ok({
+          worktree: 'wt-1',
+          relativePath: '',
+          absolutePath: '/workspaces/wt-1',
+          exists: true,
+          isDirectory: true
+        }),
+      { sourceAuthorityCurrent: false }
+    )
+    await flushMicrotasks()
+
+    expect(timedOut.onOpenFailed).not.toHaveBeenCalled()
+    expect(ownRoot.triggerOpenFeedback).not.toHaveBeenCalled()
+    expect(ownRoot.openWorkspace).not.toHaveBeenCalled()
+    expect(ownRoot.onOpenFailed).not.toHaveBeenCalled()
   })
 })

@@ -1,7 +1,11 @@
 // Readiness and instance-lock records must agree before the slot's own build requests a stop.
 import { randomUUID } from 'node:crypto'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { selectOrcadSlotRuntimeCommand } from '../install/orcad-remote-runtime'
+import {
+  selectOrcadSlotEntryCommand,
+  selectOrcadSlotRuntimeCommand
+} from '../install/orcad-remote-runtime'
+import { readWindowsOrcadSlotEntry } from '../install/orcad-remote-launch-windows'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
@@ -17,7 +21,8 @@ import {
   readOrcadWindowsEncodedAnswer
 } from '../install/orcad-remote-windows-node'
 import { ORCAD_WINDOWS_RUNTIME_MARKER } from '../host-state/orcad-windows-host-script'
-import { ORCAD_LOCK_FILE_NAME, parseOrcadInstanceLockRecord } from '../../orcad/orcad-instance-lock'
+import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
 import {
   ORCAD_CANCEL_MANAGED_STOP_FLAG,
   ORCAD_COMPLETE_MANAGED_STOP_FLAG,
@@ -29,7 +34,7 @@ import {
   type OrcadManagedStopCompletion,
   type OrcadManagedStopContext,
   type OrcadManagedStopRequest
-} from '../../../shared/orcad-stop-request'
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
 
@@ -116,13 +121,13 @@ async function runSlotCommand(
   flag: string
 ): Promise<unknown> {
   const slotDir = orcadSlotDir(options, request.version)
-  const entry = joinRemotePath(options.host, slotDir, 'orcad.js')
   const output = isWindowsRemoteHost(options.host)
-    ? await runWindowsSlotCommand(options, slotDir, entry, request, flag)
+    ? await runWindowsSlotCommand(options, slotDir, request, flag)
     : await execOrcadRemote(
         options,
         `${selectOrcadSlotRuntimeCommand(options.host, slotDir, options.nodePath)} && ` +
-          `"$orcad_runtime" ${quotePosixShell(entry)} ${flag} ${quotePosixShell(JSON.stringify(request))}`
+          `${selectOrcadSlotEntryCommand(options.host, slotDir)}; ` +
+          `"$orcad_runtime" \${orcad_entry:+"$orcad_entry"} ${flag} ${quotePosixShell(JSON.stringify(request))}`
       )
   const line = output
     .trim()
@@ -145,20 +150,18 @@ async function runSlotCommand(
 async function runWindowsSlotCommand(
   options: OrcadSlotOptions,
   slotDir: string,
-  entry: string,
   request: OrcadManagedStopRequest,
   flag: string
 ): Promise<string> {
-  const runtime = readOrcadWindowsEncodedAnswer(
-    await execOrcadRemote(
-      options,
-      orcadWindowsSlotOpCommand(options.host, slotDir, 'slot-runtime', [slotDir])
-    ),
-    ORCAD_WINDOWS_RUNTIME_MARKER
+  const slotAnswer = await execOrcadRemote(
+    options,
+    orcadWindowsSlotOpCommand(options.host, slotDir, 'slot-runtime', [slotDir])
   )
+  const runtime = readOrcadWindowsEncodedAnswer(slotAnswer, ORCAD_WINDOWS_RUNTIME_MARKER)
   if (!runtime) {
     throw new Error('The Windows host did not name the runtime this orcad slot needs.')
   }
+  const entry = readWindowsOrcadSlotEntry(slotAnswer, options.host, slotDir)
   const staged = joinRemotePath(options.host, slotDir, `.orcad-stop-command-${randomUUID()}.json`)
   let removeStaged = true
   try {
@@ -169,7 +172,7 @@ async function runWindowsSlotCommand(
     return await execOrcadRemote(
       options,
       orcadWindowsNodeCommandLine(runtime, [
-        entry,
+        ...(entry ? [entry] : []),
         flag,
         ORCAD_MANAGED_STOP_REQUEST_FILE_FLAG,
         staged

@@ -10,13 +10,13 @@ import {
   isSafeGrokSessionId,
   resolveGrokChatHistoryPathSync,
   resolveGrokSessionsDir
-} from '../grok-session-paths'
+} from './providers/grok/grok-session-paths'
 import { readFirstString } from './interactive-tool'
 import { parseAgentHookJson } from './request-body'
 import { GROK_HOME_ENVELOPE_MAX_LENGTH, GROK_SESSION_CWD_MAX_LENGTH } from './listener-limits'
 import { readLastAssistantFromTranscriptOnce } from './transcript-reader'
 import { isGrokEvent } from './provider-event-names'
-import { isAntigravityStopStillBusy } from './providers/antigravity-event-rules'
+import { isAntigravityStopStillBusy } from './providers/antigravity/antigravity-event-rules'
 
 export function parseHookBodyPayloadRecord(body: unknown): Record<string, unknown> | null {
   if (typeof body !== 'object' || body === null) {
@@ -136,7 +136,11 @@ export function readLastAssistantFromGrokChatHistory(
   return readLastAssistantFromTranscriptOnce(chatHistoryPath)
 }
 
-export function hasPendingAgentResultText(source: AgentHookSource, body: unknown): boolean {
+export function hasPendingAgentResultText(
+  source: AgentHookSource,
+  body: unknown,
+  state?: string
+): boolean {
   const envelope =
     typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null
   const record = parseHookBodyPayloadRecord(body)
@@ -160,7 +164,7 @@ export function hasPendingAgentResultText(source: AgentHookSource, body: unknown
     record.hook_event_name ??
     record.hookEventName
   if (source === 'antigravity' && eventName === 'Stop') {
-    if (isAntigravityStopStillBusy(record)) {
+    if ((state !== undefined && state !== 'done') || isAntigravityStopStillBusy(record)) {
       return false
     }
     const transcriptPath = record.transcriptPath ?? record.transcript_path

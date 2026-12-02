@@ -1,7 +1,8 @@
-import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
+import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import { spawnProcess } from '@orca/process-host'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
-import { createClaudeChildTreeReaper } from '../../claude/claude-agent-sdk-exit-proof'
+import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
+import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { buildCodexAppServerExitError } from './codex-app-server-exit-error'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
@@ -13,12 +14,18 @@ import {
   CodexAppServerUnsupportedError
 } from './codex-app-server-session'
 import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-dispatch'
-import { createProviderRecordReader } from '../../provider-process/provider-record-reader'
+import { createCodexRecordReader } from './codex-agent-message-delta-merging'
 import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
+import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from './codex-app-server-connection-types'
+import {
+  keptInitializeResult,
+  openRelayedCodexAppServer,
+  type CodexAppServerRelayAs
+} from './codex-app-server-relay'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
 export type CodexAppServerLaunch = ProviderProcessLaunch
@@ -29,21 +36,36 @@ export const DEFAULT_CODEX_REQUEST_TIMEOUT_MS = 30_000
 async function connectCodexAppServer(
   launch: CodexAppServerLaunch,
   handlers: CodexAppServerConnectionHandlers = {},
-  spawnImpl: PipedProcessSpawner,
-  initialize: boolean
+  spawnImpl: ProviderProcessSpawner,
+  initialize: boolean,
+  relayAs?: CodexAppServerRelayAs
 ): Promise<CodexAppServerConnection> {
-  const managed = spawnManagedProviderProcess(launch, {
-    spawnImpl,
-    site: 'codex-app-server-teardown'
-  })
+  // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
+  let requestFloor = Number.POSITIVE_INFINITY
+  const relayed = relayAs
+    ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
+    : null
+  const managed =
+    relayed?.managed ??
+    spawnManagedProviderProcess(launch, {
+      spawnImpl,
+      site: 'codex-app-server-teardown'
+    })
   const { child } = managed
-  const tree = createClaudeChildTreeReaper(child, {
-    site: 'codex-app-server-child-close',
-    exited: () => managed.rootVerdict === 'exited',
-    supervised: managed.supervised
-  })
+  // The daemon reaps a relayed agent's group itself.
+  const tree = relayed
+    ? undefined
+    : createClaudeChildTreeReaper(child, {
+        site: 'codex-app-server-child-close',
+        exited: () => managed.rootVerdict === 'exited',
+        supervised: managed.supervised
+      })
+  const reattached = relayed?.reattached === true
+  const keptInitialize = reattached ? keptInitializeResult(relayed.child) : null
+  requestFloor = relayed?.child.attachResult?.maxClientRequestId ?? 0
 
-  let nextRequestId = 1
+  // A reattached agent already saw the last app's requests; new ids start above them.
+  let nextRequestId = requestFloor + 1
   let closing = false
   let closesInFlight = 0
   let exitReported = false
@@ -52,12 +74,13 @@ async function connectCodexAppServer(
 
   function buildExitError(cause?: Error, protocolFailure = false): Error {
     const error = buildCodexAppServerExitError(managed.stderrTail(), cause, protocolFailure)
-    return withProviderSpawnAbsence(error, managed.spawnAbsence)
+    return withLostProviderOutcome(withProviderSpawnAbsence(error, managed.spawnAbsence), child)
   }
 
   const dispatcher = createCodexAppServerRecordDispatcher({
     handlers,
     writeResponse,
+    previousAppRequestsThrough: requestFloor,
     onProtocolFailure: (error) => {
       handleUnexpectedEnd(error, true)
       void managed.close()
@@ -70,12 +93,14 @@ async function connectCodexAppServer(
     if (!terminalError) {
       const error = buildExitError(cause, protocolFailure)
       terminalError = error
+      handlers.onClose?.(error)
       if (protocolFailure) {
         dispatcher.failPending(error)
       } else {
         afterProviderOutputDrains(child.stdout, () => dispatcher.failPending(error), child)
       }
     }
+    withLostProviderOutcome(terminalError, child)
     if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
       exitReported = true
       handlers.onExit?.(terminalError, { expected: closing })
@@ -96,7 +121,7 @@ async function connectCodexAppServer(
     void managed.close()
   })
 
-  const recordReader = createProviderRecordReader({
+  const recordReader = createCodexRecordReader({
     stdout: child.stdout,
     onRecord: (parsed, line) => {
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
@@ -126,6 +151,10 @@ async function connectCodexAppServer(
     if (managed.rootVerdict === 'exited' || terminalError) {
       return
     }
+    // The kept agent was initialized by the app that started it.
+    if (keptInitialize !== null && method === 'initialized') {
+      return
+    }
     try {
       sendLine(params === undefined ? { method } : { method, params })
     } catch {
@@ -146,6 +175,9 @@ async function connectCodexAppServer(
     }
     if (managed.rootVerdict === 'exited') {
       return Promise.reject(buildExitError())
+    }
+    if (keptInitialize !== null && method === 'initialize') {
+      return Promise.resolve(keptInitialize)
     }
     const id = nextRequestId++
     const timeoutMs =
@@ -194,6 +226,9 @@ async function connectCodexAppServer(
   }
 
   function close(): Promise<boolean> {
+    if (!closing) {
+      handlers.onClose?.(terminalError ?? new Error('codex app-server connection closed'))
+    }
     closing ||= managed.rootVerdict !== 'exited'
     closesInFlight += 1
     return managed
@@ -218,6 +253,9 @@ async function connectCodexAppServer(
     get pid() {
       return child.pid
     },
+    get watcherPid() {
+      return child.watcherPid
+    },
     get closed() {
       return closing || managed.rootVerdict === 'exited' || terminalError !== null
     },
@@ -237,12 +275,14 @@ async function connectCodexAppServer(
     respondWithError: (id, code, message) => writeResponse({ id, error: { code, message } }),
     pauseReading: recordReader.pause,
     resumeReading: recordReader.resume,
-    close
+    close,
+    ...(relayed ? { relay: relayed.connectionRelay } : {})
   }
 
   let handshaking = false
   try {
     // A spawn that failed has no pid; the handshake below reports why.
+    await awaitProviderChildSpawn(child)
     if (child.pid !== undefined) {
       await handlers.onSpawned?.(child.pid)
     }
@@ -268,15 +308,23 @@ async function connectCodexAppServer(
 export function spawnCodexAppServerConnection(
   launch: CodexAppServerLaunch,
   handlers: CodexAppServerConnectionHandlers = {},
-  spawnImpl: PipedProcessSpawner = spawnProcess
+  spawnImpl: ProviderProcessSpawner = spawnProcess
 ): Promise<CodexAppServerConnection> {
   return connectCodexAppServer(launch, handlers, spawnImpl, false)
+}
+
+/** An app-server run under the terminal daemon where it can, so it outlives a restart. */
+export function spawnRelayedCodexAppServerConnection(
+  relayAs: CodexAppServerRelayAs
+): typeof spawnCodexAppServerConnection {
+  return (launch, handlers = {}) =>
+    connectCodexAppServer(launch, handlers, spawnProcess, false, relayAs)
 }
 
 export function openCodexAppServerConnection(
   launch: CodexAppServerLaunch,
   handlers: CodexAppServerConnectionHandlers = {},
-  spawnImpl: PipedProcessSpawner = spawnProcess
+  spawnImpl: ProviderProcessSpawner = spawnProcess
 ): Promise<CodexAppServerConnection> {
   return connectCodexAppServer(launch, handlers, spawnImpl, true)
 }

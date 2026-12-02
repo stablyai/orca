@@ -17,7 +17,7 @@ import { createPtyForegroundProcessTracker } from './foreground-process-tracker'
 import { PtyPreListenerEvents } from './pre-listener-events'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
-import type { ConptyStartupEvents } from './conpty-startup-input-reader'
+import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
 
 export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOwner>
 
@@ -135,12 +135,27 @@ export function createDaemonPtySubprocessHandle(args: {
   return {
     pid: proc.pid,
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
+    ...(runsOnWinpty(proc) ? { resizeRedrawsOwnScreen: true } : {}),
     // Only the login(1) wrapper hides the shell's exit status, and it forks the shell as its child.
     shellIsRootChild: !reportsChildExitStatus,
     ...(process.platform === 'win32'
       ? {
-          inspectChildProcesses: (fresh?: boolean, ignoreDetached?: boolean) =>
-            inspectSpawnFileWindowsChildProcesses(proc, shellPath, fresh, ignoreDetached)
+          inspectChildProcesses: (
+            fresh?: boolean,
+            ignoreDetached?: boolean,
+            jobMembershipOnly?: boolean,
+            afterMs?: number,
+            signal?: AbortSignal
+          ) =>
+            inspectSpawnFileWindowsChildProcesses(
+              proc,
+              shellPath,
+              fresh,
+              ignoreDetached,
+              jobMembershipOnly,
+              afterMs,
+              signal
+            )
         }
       : {}),
     shellPath: args.shellPath,
@@ -155,6 +170,9 @@ export function createDaemonPtySubprocessHandle(args: {
     getForegroundProcess: foreground.getForegroundProcess,
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,
+    // Windows proves the agent pid on a full read; POSIX reads carry it in their evidence instead.
+    foregroundAgent: () => (process.platform === 'win32' ? foreground.cachedAgent() : null),
+    pendingForegroundRefresh: foreground.pendingForegroundRefresh,
     write: (data) => {
       if (dead || ioFailed || masterRetired) {
         return
@@ -210,9 +228,9 @@ export function createDaemonPtySubprocessHandle(args: {
       }
     },
     terminateOwnedTree: () => terminatePtyJob(proc),
-    forceKill: () => {
+    forceKill: (idleGuard) => {
       if (!dead) {
-        return physical.forceKill()
+        return physical.forceKill(idleGuard)
       }
     },
     signal: (sig) => {
@@ -242,6 +260,42 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),
+    getMasterFd: () => {
+      if (process.platform === 'win32' || dead || masterRetired || !('fd' in proc)) {
+        return null
+      }
+      const fd = proc.fd
+      return typeof fd === 'number' && Number.isInteger(fd) && fd >= 0 ? fd : null
+    },
+    releaseMasterFdAfterHandover: () => {
+      if (dead) {
+        return
+      }
+      dead = true
+      masterRetired = true
+      if (
+        '_writeStream' in proc &&
+        typeof proc._writeStream === 'object' &&
+        proc._writeStream !== null &&
+        'dispose' in proc._writeStream &&
+        typeof proc._writeStream.dispose === 'function'
+      ) {
+        try {
+          proc._writeStream.dispose()
+        } catch {}
+      }
+      if (
+        '_socket' in proc &&
+        typeof proc._socket === 'object' &&
+        proc._socket !== null &&
+        'destroy' in proc._socket &&
+        typeof proc._socket.destroy === 'function'
+      ) {
+        try {
+          proc._socket.destroy()
+        } catch {}
+      }
+    },
     dispose: () => {
       if (disposed) {
         return

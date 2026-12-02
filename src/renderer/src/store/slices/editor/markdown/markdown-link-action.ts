@@ -1,17 +1,20 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
-import type { EditorSlice } from '../types/editor-slice'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { openHttpLink, type HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
+import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { isLocalPathOpenBlocked, showLocalPathOpenBlockedToast } from '@/lib/local-path-open-guard'
-import { getLinkSourceLocalOpenOwner } from '@/lib/link-source-local-open-owner'
+import {
+  isLocalPathOpenBlocked,
+  showLocalPathOpenBlockedToast
+} from '@/lib/files/os-open/local-path-open-guard'
+import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
+import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import { getOpenedEditFileIdAfterOpen } from '../file-ids/editor-file-ids'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
+import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import type { EditorSlice } from '../types/editor-slice'
 
 export function createMarkdownLinkAction(
   _set: EditorSet,
@@ -75,7 +78,11 @@ export function createMarkdownLinkAction(
         return
       }
       if (target.kind === 'external') {
-        openHttpLink(target.url, { worktreeId: ctx.worktreeId, sourceOwner })
+        openMarkdownExternalUrl(target.url, {
+          state: initialState,
+          worktreeId: ctx.worktreeId,
+          sourceOwner
+        })
         return
       }
       if (target.kind === 'file') {
@@ -116,7 +123,7 @@ export function createMarkdownLinkAction(
           }
         }
 
-        get().openFile(
+        const fileId = get().openFile(
           {
             filePath: target.absolutePath,
             relativePath: target.relativePath ?? target.absolutePath,
@@ -132,7 +139,6 @@ export function createMarkdownLinkAction(
           }
         )
         if (line !== undefined) {
-          const fileId = getOpenedEditFileIdAfterOpen(get(), target.absolutePath, ctx.worktreeId)
           scheduleEditorLineReveal(get, target.absolutePath, line, column, fileId)
         }
         return
@@ -159,7 +165,7 @@ export function createMarkdownLinkAction(
         return
       }
 
-      get().openFile(
+      const fileId = get().openFile(
         {
           filePath: absolutePath,
           relativePath,
@@ -176,7 +182,6 @@ export function createMarkdownLinkAction(
       )
 
       if (line !== undefined) {
-        const fileId = getOpenedEditFileIdAfterOpen(get(), absolutePath, ctx.worktreeId)
         // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
         get().setMarkdownViewMode(fileId, 'source')
         scheduleEditorLineReveal(get, absolutePath, line, column, fileId)

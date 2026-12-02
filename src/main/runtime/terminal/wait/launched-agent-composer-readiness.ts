@@ -1,4 +1,4 @@
-import type { RuntimeTerminalCreate } from '../../../../shared/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   classifyTerminalCreationFailure,
   readTerminalStartFailure,
@@ -9,10 +9,10 @@ import {
  * Readiness alone never authorizes writing: the foreground guard must still admit the agent. */
 
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../shared/runtime-terminal-contracts'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/draft-paste-ready-timeout'
+import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { draftPasteReadySignalHasMarker } from '../../../../shared/draft-paste-ready-scanner'
+import { draftPasteReadySignalHasMarker } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { nameOnlyIdleNeedsCorroboration } from './tui-idle-evidence'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
@@ -22,6 +22,10 @@ import {
 } from './launched-agent-exit-watch'
 import { showsHoldAnchor } from '../../agent-state-rules/agent-state-text-anchors'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
+import {
+  waitForLaunchTuiIdle,
+  type AntigravityAnnouncementDismissRuntime
+} from './antigravity-announcement-dismiss'
 
 export type LaunchedAgentReadinessLane = 'composer-marker' | 'tui-idle'
 
@@ -34,8 +38,12 @@ export type LaunchedAgentReadinessRuntime = Pick<
   'waitForTerminal' | 'waitForFreshWorkerComposer'
 > &
   Partial<
-    Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readExitedLaunchOutput'> &
-      LaunchedAgentExitRuntime
+    Pick<
+      OrcaRuntimeService,
+      'getPtyLivenessVerdict' | 'readExitedLaunchOutput' | 'wakeSleptAgentHandle'
+    > &
+      LaunchedAgentExitRuntime &
+      AntigravityAnnouncementDismissRuntime
   >
 
 export type TerminalReadinessCreation = Pick<
@@ -44,7 +52,7 @@ export type TerminalReadinessCreation = Pick<
 >
 
 /** The PTY this creation spawned for `handle`; a reattached or adopted pane launched nothing new. */
-function freshLaunchPtyId(
+export function freshLaunchPtyId(
   handle: string,
   creation: TerminalReadinessCreation | undefined
 ): string | null {
@@ -145,12 +153,7 @@ export async function waitForWorkerStartComposer(
       : runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs)
   }
   if (!workerStartReadsComposerMarker(agent)) {
-    return runtime.waitForTerminal(handle, {
-      condition: 'tui-idle',
-      timeoutMs,
-      launchReadiness: true,
-      ...abort
-    })
+    return waitForLaunchTuiIdle(runtime, handle, agent, timeoutMs, signal)
   }
   const stop = new AbortController()
   const lanes = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
@@ -217,15 +220,29 @@ export async function waitForWorkerAgentReady(
     reusesTerminal: boolean
     timeoutMs: number
     creation?: TerminalReadinessCreation
+    signal?: AbortSignal
   }
 ): Promise<RuntimeTerminalWait> {
   const { agent } = args
   try {
+    if (args.reusesTerminal) {
+      // A reused slept agent resumes in place first, so its authority is read from the woken process.
+      await runtime.wakeSleptAgentHandle?.(handle, {
+        timeoutMs: args.timeoutMs,
+        ...(args.signal ? { signal: args.signal } : {})
+      })
+    }
     const result = await (agent && !args.reusesTerminal
-      ? waitWatchingForAgentExit(runtime, handle, agent, args.creation, undefined, (signal) =>
+      ? waitWatchingForAgentExit(runtime, handle, agent, args.creation, args.signal, (signal) =>
           waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)
         )
-      : runtime.waitForTerminal(handle, { condition: 'tui-idle', timeoutMs: args.timeoutMs }))
+      : // A reused pane's agent queues or steers a task sent mid-turn, as it does mail.
+        runtime.waitForTerminal(handle, {
+          condition: 'tui-idle',
+          timeoutMs: args.timeoutMs,
+          acceptsMidTurnInput: true,
+          ...(args.signal ? { signal: args.signal } : {})
+        }))
     return args.reusesTerminal
       ? result
       : requireFreshReadiness(runtime, handle, args.creation, result)

@@ -6,13 +6,14 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { getRuntimeGitRefs } from '@/runtime/source-control/git/runtime-git-status-client'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { GIT_HISTORY_REFS_CAPABILITY } from '../../../../../shared/source-control/runtime/git-graph-capabilities'
-import { gitGraphScope, useGitGraphScope } from '@/lib/git-graph-tab'
+import { gitGraphScope, useGitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHistoryItemRef,
   GitHistoryRefs
 } from '../../../../../shared/git/history/git-history-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 type GitGraphFilterProps = {
   worktreeId: string
@@ -92,15 +93,18 @@ function GitGraphFilterForOwner({
         return
       }
       queue.running = true
-      try {
-        while (queue.pending) {
-          const next = queue.pending
-          queue.pending = undefined
-          await next()
+      await runWithFinally(
+        async () => {
+          while (queue.pending) {
+            const next = queue.pending
+            queue.pending = undefined
+            await next()
+          }
+        },
+        () => {
+          queue.running = false
         }
-      } finally {
-        queue.running = false
-      }
+      )
     }
     const timeout = setTimeout(() => {
       queue.pending = async () => {

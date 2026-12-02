@@ -1,4 +1,4 @@
-import { withTimeout } from '../../../../shared/promise-timeout-fallback'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
   readKnownCodexHookAnswer,
@@ -8,9 +8,12 @@ import {
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
+import type { HookConfigFailure } from '../../../agent-hooks/installation/configuration/hook-config-failure'
 
 type ReconcileConfig = {
   isEnabled: () => boolean
+  /** Switch on, whatever the consent answer: launches reuse prepared homes only once Codex's hashes are known. */
+  shouldWarmAnswer?: () => boolean
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
 }
@@ -26,7 +29,7 @@ type ReconcileRequest = {
 let config: ReconcileConfig | null = null
 // Releases a startup run still held for `startAfter`, so a launch never waits on it.
 let releaseStartup: (() => void) | null = null
-let running: Promise<void> | null = null
+let running: Promise<HookConfigFailure | undefined> | null = null
 let rerun = false
 // Retain conversion requests while hooks are off or another home is selected.
 let convertRequested = false
@@ -45,11 +48,10 @@ export function startCodexHooks({
   ...appConfig
 }: ReconcileConfig & {
   pathReady: Promise<unknown>
-  /** orcad passes its readiness so this PATH scan stays off it; launches never wait on it. */
+  /** Hold background work for host readiness or first paint; launches never wait on it. */
   startAfter?: Promise<unknown>
 }): void {
   const pathReady = hydrating.catch(() => {})
-  startCodexHookHashLookup(pathReady)
   config = appConfig
   const released = Promise.withResolvers<void>()
   releaseStartup = released.resolve
@@ -57,19 +59,26 @@ export function startCodexHooks({
     pathReady,
     Promise.race([startAfter.catch(() => {}), released.promise])
   ])
+  startCodexHookHashLookup(pathReady, ready)
   // Warm the hash cache before the first managed launch.
-  void ready.then(() => (appConfig.isEnabled() ? resolveCodexHookAnswer() : undefined))
+  const shouldWarm = appConfig.shouldWarmAnswer ?? appConfig.isEnabled
+  void ready.then(() => (shouldWarm() ? resolveCodexHookAnswer() : undefined))
   // Early launches must join this run and wait for PATH hydration.
   void reconcileAfter(ready, { convertOlderForms: true })
 }
 
 /** Concurrent calls request another pass; reconciliation failures are logged. */
-export function reconcileCodexHooks(request: ReconcileRequest = {}): Promise<void> {
+export function reconcileCodexHooks(
+  request: ReconcileRequest = {}
+): Promise<HookConfigFailure | undefined> {
   releaseStartup?.()
   return reconcileAfter(Promise.resolve(), request)
 }
 
-function reconcileAfter(ready: Promise<unknown>, request: ReconcileRequest): Promise<void> {
+function reconcileAfter(
+  ready: Promise<unknown>,
+  request: ReconcileRequest
+): Promise<HookConfigFailure | undefined> {
   convertRequested ||= request.convertOlderForms === true
   realHomeLaunchRequested ||= request.realHomeLaunch === true
   if (running) {
@@ -81,6 +90,7 @@ function reconcileAfter(ready: Promise<unknown>, request: ReconcileRequest): Pro
 }
 
 export function scheduleCodexHookReconcile(): void {
+  releaseStartup?.()
   // One run already reads after the spawn; coalesce calls from its multiple env builders.
   if (config && (!running || findingCodexAnswer)) {
     void reconcileCodexHooks()
@@ -88,8 +98,8 @@ export function scheduleCodexHookReconcile(): void {
 }
 
 /** Bound reconciliation waits so real-home launches can proceed. */
-export function reconcileCodexHooksForLaunch(): Promise<void> {
-  return withTimeout(
+export async function reconcileCodexHooksForLaunch(): Promise<void> {
+  await withTimeout(
     reconcileCodexHooks({ realHomeLaunch: true }),
     CODEX_HOOK_LAUNCH_WAIT_MS,
     undefined
@@ -119,25 +129,26 @@ function resolveHome(current: ReconcileConfig | null): CodexHookHomeChoice {
   }
 }
 
-async function runUntilSettled(): Promise<void> {
+async function runUntilSettled(): Promise<HookConfigFailure | undefined> {
   for (;;) {
     rerun = false
     const realHomeLaunch = realHomeLaunchRequested
     realHomeLaunchRequested = false
+    let failure: HookConfigFailure | undefined
     try {
-      await reconcileOnce(realHomeLaunch)
+      failure = await reconcileOnce(realHomeLaunch)
     } catch (error) {
       console.warn('[codex-hook-reconcile] Codex hook reconcile failed:', error)
     }
     // Clear running without yielding so new requests cannot join a finished run.
     if (!rerun) {
       running = null
-      return
+      return failure
     }
   }
 }
 
-async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
+async function reconcileOnce(realHomeLaunch: boolean): Promise<HookConfigFailure | undefined> {
   const current = config
   if (!current?.isEnabled() || !(realHomeLaunch || resolveHome(current).kind === 'real')) {
     return
@@ -154,7 +165,7 @@ async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   }
   const convertOlderForms = convertRequested
   convertRequested = false
-  await reconcileRealHomeCodexHookEntries({
+  return reconcileRealHomeCodexHookEntries({
     hashes: answer?.kind === 'hashes' ? answer.hashes : null,
     isEnabled: () => current.isEnabled(),
     convertOlderForms

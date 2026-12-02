@@ -2,9 +2,16 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileDictationAwayTarget } from './mobile-dictation-away-insert'
-import type { DictationTerm } from '../../../src/shared/dictation-dictionary'
+import type { MobileDictationLiveText } from './use-mobile-dictation-announcements'
+import type { DictationTerm } from '../../../src/shared/speech/dictation/dictation-dictionary'
+import type { StopAfterSilenceSeconds } from '../../../src/shared/speech/dictation/dictation-silence-stop'
 
-export type MobileDictationHostToast = { message: string; open?: () => void }
+export type MobileDictationHostToast = {
+  message: string
+  open?: () => void
+  /** A refusal's way forward, such as the shared notice's Update. */
+  action?: { label: string; onPress: () => void }
+}
 
 // Who started the dictation and where its words go, fixed at the tap: leaving the screen never moves them.
 export type MobileDictationOwner = {
@@ -12,6 +19,8 @@ export type MobileDictationOwner = {
   readonly instance: object
   readonly sessionKey: string
   readonly client: RpcClient | null
+  // The computer the dictation runs on; the host outlives a route that moves to another computer.
+  readonly hostId: string
   readonly target: MobileDictationAwayTarget
   // The target tab's title, for the pill and its toasts.
   readonly title: string
@@ -20,11 +29,14 @@ export type MobileDictationOwner = {
   // The target tab's pane key, for a screen still in the stack to switch back to it.
   readonly paneKey: string | undefined
   readonly dictationMode: string | undefined
+  readonly silenceSeconds: StopAfterSilenceSeconds
   readonly removeFillerWords: boolean
   // The computer's terms for this worktree, for words the phone recognizes itself.
   readonly dictationTerms: readonly DictationTerm[] | undefined
   // The computer spells its own words with this worktree's repo terms.
   readonly worktreeId: string
+  // The computer that would transcribe it, for what a screen reader hears; null when the phone lacks its name.
+  readonly computerName: string | null
 }
 
 // A mounted session screen, as the dictation host sees it.
@@ -48,6 +60,8 @@ export type MobileDictationHost = {
   readonly start: (owner: MobileDictationOwner) => Promise<void>
   // Stop with the selection tick, as every stop button does.
   readonly stop: () => void
+  // Say something to the screen reader; a screen's own toast is not read on the page.
+  readonly announce: (message: string) => void
   readonly attach: (screen: MobileDictationScreen) => () => void
   // A screen's shown() answer changed; the pill reads it on render.
   readonly refresh: () => void
@@ -69,6 +83,8 @@ export type MobileDictationPill = {
   readonly clearToast: () => void
   // The tallest bottom bar a screen reported, so the pill floats above it.
   readonly clearance: number
+  // Announcements the shell could not speak, for the page's live region (TalkBack, older shells).
+  readonly liveText: MobileDictationLiveText
 }
 
 export const MobileDictationHostContext = createContext<MobileDictationHost | null>(null)

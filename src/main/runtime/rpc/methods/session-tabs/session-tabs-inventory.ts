@@ -1,73 +1,39 @@
+import { projectSessionTabsForInventoryStream } from './session-tabs-client-projection'
+export { projectSessionTabsForClient } from './session-tabs-client-projection'
 import {
   collectSessionTabsInventory,
-  type SessionTabsInventory
+  clientUnderstandsAuthoritativeInventory
 } from './session-tabs-inventory-collection'
+export { listSessionTabsInventory } from './session-tabs-inventory-collection'
 import { isDeepStrictEqual } from 'node:util'
-import '../../../../../shared/protocol-version'
-import { SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY } from '../../../../../shared/session-tabs-runtime-capabilities'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/runtime-session-contracts'
+import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RpcContext } from '../../core'
-import { projectSessionTabAgentStatus } from './session-tab-agent-status-projection'
-import { projectSessionTabBrowserPlacements } from './session-tab-browser-placement-projection'
-import { projectSessionTabFileHosts } from './session-tab-file-host-projection'
-import { createSessionTabsStreamDelta } from './session-tabs-sender-delta'
+import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
+import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
+import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
+import { MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES } from './session-tabs-mobile-sender-budget'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
-import { createSessionTabsTabDeltaEncoder } from '../../../../../shared/session-tabs-tab-delta'
+import { createSessionTabsTabDeltaEncoder } from '../../../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
+import {
+  createSessionTabsInventoryCoalescer,
+  type SessionTabsInventoryChange as SessionTabsChange
+} from './session-tabs-inventory-coalescer'
+import { createSessionTabsCensusBuffer } from './session-tabs-inventory-census-buffer'
+import {
+  canSkipChatScopeProjection,
+  projectionDedupeState,
+  recordPublishedWorktreeMeta,
+  withoutNavigationIntent,
+  type PublishedWorktreeMeta,
+  type SessionTabsDedupeState
+} from './session-tabs-inventory-dedupe'
 
-type SessionTabsChange = RuntimeMobileSessionTabsResult & { removed?: true }
-
-const MAX_BUFFERED_CENSUS_CHANGES = 256
 const MAX_CENSUS_COLLECTION_ATTEMPTS = 3
-
-function clientUnderstandsAuthoritativeInventory(context: RpcContext): boolean {
-  return (
-    context.clientCapabilities?.includes(
-      SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY
-    ) === true
-  )
-}
-
-export function projectSessionTabsForClient(
-  snapshot: RuntimeMobileSessionTabsResult,
-  clientKind: 'mobile' | 'runtime' | undefined,
-  clientCapabilities: Parameters<typeof projectSessionTabAgentStatus>[2]
-): RuntimeMobileSessionTabsResult {
-  // Phones draw no agent message cards, so they never pay for sender identity.
-  const { agentSenderAssociations: _desktopOnly, ...phone } = snapshot
-  return projectSessionTabBrowserPlacements(
-    projectSessionTabFileHosts(
-      projectSessionTabAgentStatus(
-        clientKind === 'mobile' ? phone : snapshot,
-        clientKind,
-        clientCapabilities
-      ),
-      clientKind
-    ),
-    clientCapabilities
-  )
-}
-
-function projectInventory(
-  inventory: SessionTabsInventory,
-  context: RpcContext
-): SessionTabsInventory {
-  return {
-    snapshots: inventory.snapshots.map((snapshot) =>
-      projectSessionTabsForClient(snapshot, context.clientKind, context.clientCapabilities)
-    ),
-    ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)
-      ? { authoritative: true as const }
-      : {})
-  }
-}
-
-export async function listSessionTabsInventory(context: RpcContext): Promise<SessionTabsInventory> {
-  return projectInventory((await collectSessionTabsInventory(context)).inventory, context)
-}
 
 export async function subscribeSessionTabsInventory(
   context: RpcContext,
-  emit: (result: unknown) => void
+  emit: (result: unknown) => void,
+  scope?: MobileSessionTabSubscription['scope']
 ): Promise<void> {
   const { runtime, connectionId, requestId, pairedDeviceId } = context
   if (context.signal?.aborted) {
@@ -75,125 +41,127 @@ export async function subscribeSessionTabsInventory(
   }
   const cleanupPrefix = `session.tabs:${connectionId ?? 'local'}:*`
   const subscriptionId = requestId ? `${cleanupPrefix}:${requestId}` : cleanupPrefix
+  const observation = Symbol('session-tabs-stream')
   const inventoryController = new AbortController()
   // For the stream's whole life, not just the census: a desktop unsubscribe arrives as this abort.
   const onTransportAbort = (): void => runtime.cleanupSubscription(subscriptionId)
   context.signal?.addEventListener('abort', onTransportAbort, { once: true })
   let initialized = false
   let closed = false
-  const bufferedChanges: { snapshot: SessionTabsChange; changeSequence: number }[] = []
-  const bufferedOrdinaryChangeByWorktree = new Map<
-    string,
-    { index: number; membershipKey: string; changeSequence: number }
-  >()
-  const bufferedNavigationIntentByWorktree = new Map<
-    string,
-    { index: number; changeSequence: number }
-  >()
-  const publishedSnapshotsByWorktree = new Map<string, SessionTabsChange>()
+  const censusBuffer = createSessionTabsCensusBuffer()
+  const publishedContentByWorktree = new Map<string, SessionTabsDedupeState>()
+  const publishedMetaByWorktree = new Map<string, PublishedWorktreeMeta>()
   const deliveredChangeSequenceByWorktree = new Map<string, number>()
   let censusChangeSequence: number | undefined
-  let censusInvalidated = false
-  const withProofDelta = createSessionTabsStreamDelta(context.clientCapabilities)
+  const proofDelta = createSessionTabsRetirementProofDelta(context.clientCapabilities)
+  const senderDelta = createSessionTabsSenderDelta(
+    context.clientKind === 'mobile' ? MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES : undefined
+  )
   const tabDelta = createSessionTabsTabDeltaEncoder(context.clientCapabilities)
   const canonicalSnapshotsByWorktree = new Map<string, SessionTabsChange>()
+  const captureContentRevision = (snapshot: SessionTabsChange): number | undefined =>
+    runtime.getMobileSessionTabsContentRevision?.(
+      snapshot.worktree,
+      snapshot.publicationEpoch,
+      snapshot.snapshotVersion,
+      scope
+    )
   const projectChange = (snapshot: SessionTabsChange): SessionTabsChange =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: projection rewrites only tabs and groups; the change fields it was handed pass through.
-    projectSessionTabsForClient(
+    projectSessionTabsForInventoryStream(
       snapshot,
       context.clientKind,
-      context.capabilitySource?.current ?? context.clientCapabilities
+      context.capabilitySource?.current ?? context.clientCapabilities,
+      context.runtime,
+      scope
     ) as SessionTabsChange
-  const withoutNavigationIntent = (snapshot: SessionTabsChange): SessionTabsChange => {
-    if (snapshot.navigationIntent === undefined) {
-      return snapshot
-    }
-    const { navigationIntent: _navigationIntent, ...state } = snapshot
-    return state as SessionTabsChange
-  }
-  const membershipKey = (snapshot: SessionTabsChange): string =>
-    JSON.stringify({
-      removed: snapshot.removed === true,
-      tabs: snapshot.tabs.map((tab) => ({
-        type: tab.type,
-        id: tab.id
-      }))
-    })
-  const clearBufferedChanges = (): void => {
-    bufferedChanges.length = 0
-    bufferedOrdinaryChangeByWorktree.clear()
-    bufferedNavigationIntentByWorktree.clear()
-  }
-  const reserveBufferedChange = (): void => {
-    if (bufferedChanges.length < MAX_BUFFERED_CENSUS_CHANGES) {
+  const emitChange = (projected: SessionTabsChange): void => {
+    if (closed) {
       return
     }
-    clearBufferedChanges()
-    censusInvalidated = true
-  }
-  const bufferChange = (snapshot: SessionTabsChange, changeSequence: number): void => {
-    if (snapshot.navigationIntent !== undefined) {
-      const previous = bufferedNavigationIntentByWorktree.get(snapshot.worktree)
-      if (previous) {
-        if (changeSequence > previous.changeSequence) {
-          bufferedChanges[previous.index] = { snapshot, changeSequence }
-          previous.changeSequence = changeSequence
-        }
-        return
-      }
-      reserveBufferedChange()
-      const index = bufferedChanges.push({ snapshot, changeSequence }) - 1
-      bufferedNavigationIntentByWorktree.set(snapshot.worktree, { index, changeSequence })
-      return
+    emit(senderDelta.applyFrame({ type: 'updated', ...tabDelta.update(proofDelta(projected)) }))
+    if (!closed && scope !== 'agent-sessions') {
+      runtime.observeClientHostedPageSnapshots?.(
+        [
+          projected.removed ? { ...projected, clientHostedPagesUnreconciled: undefined } : projected
+        ],
+        pairedDeviceId,
+        observation
+      )
     }
-    const nextMembershipKey = membershipKey(snapshot)
-    const previous = bufferedOrdinaryChangeByWorktree.get(snapshot.worktree)
-    if (previous?.membershipKey === nextMembershipKey) {
-      if (changeSequence > previous.changeSequence) {
-        bufferedChanges[previous.index] = { snapshot, changeSequence }
-        previous.changeSequence = changeSequence
-      }
-      return
-    }
-    reserveBufferedChange()
-    const index = bufferedChanges.push({ snapshot, changeSequence }) - 1
-    bufferedOrdinaryChangeByWorktree.set(snapshot.worktree, {
-      index,
-      membershipKey: nextMembershipKey,
-      changeSequence
-    })
   }
-  const publishChange = (snapshot: SessionTabsChange, changeSequence: number): void => {
+  const publishChange = (
+    snapshot: SessionTabsChange,
+    changeSequence: number,
+    delivery?: 'reconciliation',
+    contentRevision?: number
+  ): boolean => {
     const { navigationIntent: _intent, ...canonical } = snapshot
     if (snapshot.removed) {
       canonicalSnapshotsByWorktree.delete(snapshot.worktree)
     } else {
       canonicalSnapshotsByWorktree.set(snapshot.worktree, canonical)
     }
-    const projected = projectChange(snapshot)
-    const state = withoutNavigationIntent(projected)
-    const published = publishedSnapshotsByWorktree.get(snapshot.worktree)
-    if (projected.navigationIntent === undefined && isDeepStrictEqual(published, state)) {
+    const publishedMeta = publishedMetaByWorktree.get(snapshot.worktree)
+    if (
+      canSkipChatScopeProjection(
+        scope,
+        context.clientKind,
+        delivery,
+        publishedMeta,
+        snapshot,
+        contentRevision
+      )
+    ) {
       deliveredChangeSequenceByWorktree.set(snapshot.worktree, changeSequence)
-      return
+      return false
     }
-    emit({
-      type: 'updated',
-      ...tabDelta.update(withProofDelta(projected))
-    })
+    const projected = projectChange(snapshot)
+    const content = projectionDedupeState(projected, scope)
+    const contentRevisionChanged =
+      contentRevision !== undefined &&
+      publishedMeta !== undefined &&
+      publishedMeta.contentRevision !== contentRevision
+    if (
+      !contentRevisionChanged &&
+      delivery !== 'reconciliation' &&
+      projected.navigationIntent === undefined &&
+      isDeepStrictEqual(publishedContentByWorktree.get(snapshot.worktree), content)
+    ) {
+      if (publishedMeta === undefined && snapshot.removed !== true) {
+        recordPublishedWorktreeMeta(publishedMetaByWorktree, snapshot, contentRevision)
+      }
+      deliveredChangeSequenceByWorktree.set(snapshot.worktree, changeSequence)
+      return false
+    }
+    emitChange(projected)
+    if (closed) {
+      return false
+    }
     if (projected.removed === true) {
-      publishedSnapshotsByWorktree.delete(snapshot.worktree)
+      publishedContentByWorktree.delete(snapshot.worktree)
+      publishedMetaByWorktree.delete(snapshot.worktree)
       deliveredChangeSequenceByWorktree.delete(snapshot.worktree)
     } else {
-      publishedSnapshotsByWorktree.set(snapshot.worktree, state)
+      publishedContentByWorktree.set(snapshot.worktree, content)
+      recordPublishedWorktreeMeta(publishedMetaByWorktree, snapshot, contentRevision)
       deliveredChangeSequenceByWorktree.set(snapshot.worktree, changeSequence)
     }
+    return true
   }
+  const coalescer = createSessionTabsInventoryCoalescer({
+    isClosed: () => closed,
+    publish: publishChange
+  })
   const unsubscribe = runtime.onMobileSessionTabsChanged(
-    (runtimeSnapshot, changeSequence) => {
+    (runtimeSnapshot, changeSequence, delivery) => {
+      if (closed) {
+        return
+      }
       const snapshot = runtimeSnapshot as SessionTabsChange
+      const contentRevision = captureContentRevision(snapshot)
       if (!initialized) {
-        bufferChange(snapshot, changeSequence)
+        censusBuffer.add(snapshot, changeSequence, contentRevision)
         return
       }
       if (
@@ -202,35 +170,55 @@ export async function subscribeSessionTabsInventory(
       ) {
         return
       }
-      publishChange(snapshot, changeSequence)
+      coalescer.enqueue(snapshot, changeSequence, delivery, contentRevision)
     },
     pairedDeviceId,
-    context.clientKind
+    context.clientKind,
+    {
+      observation: 'caller',
+      acceptsWorktree: () => !closed,
+      scope,
+      readsChatStatus: context.clientKind === 'mobile'
+    }
   )
   const stopCapabilities = context.capabilitySource?.observe(() => {
     if (!initialized || closed) {
       return
     }
+    coalescer.flushAll()
     for (const snapshot of canonicalSnapshotsByWorktree.values()) {
+      if (closed) {
+        return
+      }
       const projected = projectChange(snapshot)
-      if (isDeepStrictEqual(publishedSnapshotsByWorktree.get(snapshot.worktree), projected)) {
+      const content = projectionDedupeState(projected, scope)
+      if (isDeepStrictEqual(publishedContentByWorktree.get(snapshot.worktree), content)) {
         continue
       }
-      emit({ type: 'updated', ...tabDelta.update(withProofDelta(projected)) })
-      publishedSnapshotsByWorktree.set(snapshot.worktree, projected)
+      emitChange(projected)
+      if (closed) {
+        return
+      }
+      publishedContentByWorktree.set(snapshot.worktree, content)
     }
   })
   runtime.registerSubscriptionCleanup(
     subscriptionId,
     () => {
+      if (closed) {
+        return
+      }
       closed = true
+      coalescer.dispose()
       context.signal?.removeEventListener('abort', onTransportAbort)
       inventoryController.abort()
       unsubscribe()
+      runtime.forgetClientHostedPageObservation?.(pairedDeviceId, observation)
       stopCapabilities?.()
       canonicalSnapshotsByWorktree.clear()
-      clearBufferedChanges()
-      publishedSnapshotsByWorktree.clear()
+      censusBuffer.clear()
+      publishedContentByWorktree.clear()
+      publishedMetaByWorktree.clear()
       deliveredChangeSequenceByWorktree.clear()
       if (initialized) {
         emit({ type: 'end' })
@@ -243,7 +231,6 @@ export async function subscribeSessionTabsInventory(
   }
   let collected: Awaited<ReturnType<typeof collectSessionTabsInventory>> | undefined
   try {
-    // Register before restore so unsubscribe/socket close can find the stream during its awaits.
     const restoring = prepareStructuredTabsIfSupported(context)
     if (restoring) {
       await restoring
@@ -252,7 +239,7 @@ export async function subscribeSessionTabsInventory(
       }
     }
     for (let attempt = 1; !collected; attempt += 1) {
-      censusInvalidated = false
+      censusBuffer.resetInvalidation()
       const candidate = await collectSessionTabsInventory(
         { ...context, signal: inventoryController.signal },
         true
@@ -260,8 +247,8 @@ export async function subscribeSessionTabsInventory(
       if (closed) {
         return
       }
-      if (censusInvalidated) {
-        clearBufferedChanges()
+      if (censusBuffer.isInvalidated()) {
+        censusBuffer.clear()
         if (attempt === MAX_CENSUS_COLLECTION_ATTEMPTS) {
           throw new Error('session_tabs_inventory_unstable')
         }
@@ -278,30 +265,36 @@ export async function subscribeSessionTabsInventory(
   }
   const { inventory, changeSequence } = collected
   censusChangeSequence = changeSequence
-  emit({
-    type: 'snapshots',
-    ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)
-      ? { authoritative: true as const }
-      : {}),
-    snapshots: inventory.snapshots.map((snapshot) =>
-      tabDelta.full(withProofDelta(projectChange(snapshot)))
-    )
-  })
-  for (const snapshot of inventory.snapshots) {
-    const canonical = withoutNavigationIntent(snapshot)
-    canonicalSnapshotsByWorktree.set(snapshot.worktree, canonical)
-    publishedSnapshotsByWorktree.set(snapshot.worktree, projectChange(canonical))
+  const censusContentRevisions = inventory.snapshots.map(captureContentRevision)
+  const projectedSnapshots = inventory.snapshots.map(projectChange)
+  emit(
+    senderDelta.applyCensus({
+      type: 'snapshots',
+      ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)
+        ? { authoritative: true as const }
+        : {}),
+      snapshots: projectedSnapshots.map((snapshot) => tabDelta.full(proofDelta(snapshot)))
+    })
+  )
+  if (closed) {
+    return
   }
-  bufferedChanges.sort((left, right) => left.changeSequence - right.changeSequence)
-  for (const buffered of bufferedChanges) {
+  if (scope !== 'agent-sessions') {
+    runtime.observeClientHostedPageSnapshots?.(projectedSnapshots, pairedDeviceId, observation)
+  }
+  for (let index = 0; index < inventory.snapshots.length; index += 1) {
+    const snapshot = inventory.snapshots[index]
+    const projected = projectedSnapshots[index]
+    canonicalSnapshotsByWorktree.set(snapshot.worktree, withoutNavigationIntent(snapshot))
+    publishedContentByWorktree.set(snapshot.worktree, projectionDedupeState(projected, scope))
+    recordPublishedWorktreeMeta(publishedMetaByWorktree, snapshot, censusContentRevisions[index])
+  }
+  for (const buffered of censusBuffer.takeSortedAfter(changeSequence)) {
     if (closed) {
       break
     }
-    if (buffered.changeSequence > changeSequence) {
-      publishChange(buffered.snapshot, buffered.changeSequence)
-    }
+    publishChange(buffered.snapshot, buffered.changeSequence, undefined, buffered.contentRevision)
   }
-  clearBufferedChanges()
   if (closed) {
     return
   }

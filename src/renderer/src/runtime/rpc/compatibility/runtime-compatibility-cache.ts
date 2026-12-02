@@ -1,5 +1,5 @@
-import type { RuntimeCapability } from '../../../../../shared/protocol-version'
-import type { RuntimeStatus } from '../../../../../shared/runtime-session-contracts'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeStatusCompatible } from './runtime-protocol-compat'
 
 /** The capability as last probed, without waiting (for synchronous terminal replies); null before
@@ -137,6 +137,11 @@ export function markRuntimeEnvironmentCompatible(
     return
   }
   rememberRuntimeEnvironmentCompatibility(trimmed, compatibilityEntry(status ?? null, true))
+}
+
+/** The runtime the last observed status named for this environment, if any. Never issues a request. */
+export function observedRuntimeEnvironmentRuntimeId(environmentId: string): string | undefined {
+  return runtimeCompatibilityChecks.get(environmentId.trim())?.status?.runtimeId
 }
 
 /**

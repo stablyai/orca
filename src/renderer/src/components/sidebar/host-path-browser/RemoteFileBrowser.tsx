@@ -1,15 +1,14 @@
-import { ImeInput } from '@/lib/ime-text-field'
+import {
+  joinHostBrowsePath,
+  parentHostBrowsePath
+} from '../../../../../shared/file-access/host-browse-paths'
+import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { LoaderCircle, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import {
-  filterEntries,
-  joinPath,
-  parentPath,
-  type DirEntry
-} from './remote-file-browser-entry-actions'
+import { cn } from '@/lib/class-names'
+import { filterEntries, type DirEntry } from './remote-file-browser-entry-actions'
 import { RemoteFileBrowserBreadcrumbs } from './RemoteFileBrowserBreadcrumbs'
 import { RemoteFileBrowserEntryList } from './RemoteFileBrowserEntryList'
 import { initialRemoteFileBrowserHighlight } from './remote-file-browser-highlight'
@@ -19,6 +18,7 @@ import { useRemoteFileBrowserListing } from './use-remote-file-browser-listing'
 import { useRemoteFileBrowserPathPreview } from './use-remote-file-browser-path-preview'
 import { useTranslate } from '@/i18n/use-translate'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 // Both IDs select an SSH host owned and listed by the paired server.
 type RemoteFileBrowserProps = (
@@ -117,29 +117,34 @@ export function RemoteFileBrowser({
       const gen = ++genRef.current
       setLoading(true)
       setError(null)
-      try {
-        const result = await fetchListing(dirPath)
-        if (gen !== genRef.current) {
-          return
+      await runWithFinally(
+        async () => {
+          try {
+            const result = await fetchListing(dirPath)
+            if (gen !== genRef.current) {
+              return
+            }
+            setResolvedPath(result.resolvedPath)
+            setEntries(result.entries)
+            setPathFlavor(result.pathFlavor)
+            // Only bare ~ resolves the home anchor; ~/sub must not replace it.
+            if (dirPath === '~') {
+              homePathRef.current = result.resolvedPath
+            }
+          } catch (err) {
+            if (gen !== genRef.current) {
+              return
+            }
+            setError(err instanceof Error ? err.message : String(err))
+            setEntries([])
+          }
+        },
+        () => {
+          if (gen === genRef.current) {
+            setLoading(false)
+          }
         }
-        setResolvedPath(result.resolvedPath)
-        setEntries(result.entries)
-        setPathFlavor(result.pathFlavor)
-        // Only bare ~ resolves the home anchor; ~/sub must not replace it.
-        if (dirPath === '~') {
-          homePathRef.current = result.resolvedPath
-        }
-      } catch (err) {
-        if (gen !== genRef.current) {
-          return
-        }
-        setError(err instanceof Error ? err.message : String(err))
-        setEntries([])
-      } finally {
-        if (gen === genRef.current) {
-          setLoading(false)
-        }
-      }
+      )
     },
     [fetchListing, homePathRef]
   )
@@ -161,7 +166,7 @@ export function RemoteFileBrowser({
 
   const navigateInto = useCallback(
     (name: string) => {
-      navigate(joinPath(resolvedPath, name, pathFlavor))
+      navigate(joinHostBrowsePath(resolvedPath, name, pathFlavor))
     },
     [resolvedPath, navigate, pathFlavor]
   )
@@ -170,7 +175,7 @@ export function RemoteFileBrowser({
     if (resolvedPath === '/') {
       return
     }
-    navigate(parentPath(resolvedPath, pathFlavor))
+    navigate(parentHostBrowsePath(resolvedPath, pathFlavor))
   }, [resolvedPath, navigate, pathFlavor])
 
   const filteredEntries = useMemo(() => filterEntries(entries, filter), [entries, filter])
@@ -223,7 +228,7 @@ export function RemoteFileBrowser({
       clickTimerRef.current = setTimeout(() => {
         clickTimerRef.current = null
         if (entry.isDirectory) {
-          navigate(joinPath(listParentPath, entry.name, pathFlavor))
+          navigate(joinHostBrowsePath(listParentPath, entry.name, pathFlavor))
         } else {
           triggerFileHint()
         }
@@ -241,7 +246,7 @@ export function RemoteFileBrowser({
         clearTimeout(clickTimerRef.current)
         clickTimerRef.current = null
       }
-      onSelect(joinPath(listParentPath, entry.name, pathFlavor))
+      onSelect(joinHostBrowsePath(listParentPath, entry.name, pathFlavor))
     },
     [listParentPath, onSelect, preview?.loading, pathFlavor]
   )

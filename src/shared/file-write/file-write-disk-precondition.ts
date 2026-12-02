@@ -1,5 +1,5 @@
 import { getDiskBaselineSignature, getWrittenContentDiskSignature } from './disk-baseline-signature'
-import { ERRNO_CODE_PATTERN } from '../errno-code'
+import { ERRNO_CODE_PATTERN } from '../errors/errno-code'
 
 // Why: the host serves `files.writeIfUnchanged`; without it a client compares from its side first.
 export const FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY =
@@ -9,6 +9,9 @@ export const FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY =
 export const FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY = 'files.write.identical-noop.v1' as const
 
 export const FILE_WRITE_IF_UNCHANGED_METHOD = 'files.writeIfUnchanged'
+
+// Why: earlier hosts refuse `files.writeIfUnchanged` from phones, so a phone offers Edit only with this.
+export const MOBILE_FILE_WRITE_RUNTIME_CAPABILITY = 'files.mobile-write-if-unchanged.v1' as const
 
 /** v1 hosts cannot check bytes or skip identical writes; require a client-side read only for saves that must refuse non-UTF-8 files. */
 export function hostEnforcesPrecondition(
