@@ -251,6 +251,8 @@ export type AcpDialect = {
   sessionLossNeedsResume?(error: Error): boolean
   /** Rejects a config-option value the agent reported (e.g. an internal display enum); returns reason. */
   invalidOptionValue?(key: string, value: string): string | undefined
+  /** Model rejection that may come from a degraded startup model list and warrants one fresh process. */
+  staleModelOptionError?(error: AcpAgentError, value: string): boolean
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
