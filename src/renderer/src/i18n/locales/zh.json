@@ -1259,7 +1259,8 @@
           "checkAgain": "重新检查",
           "executionContextOnHost": "{{agent}} · {{host}}",
           "commandWarningOnHost": "该命令会在 {{host}} 上该 bot 的主文件夹中运行。添加或保存时，原生检查可能会启动它。请只添加你信任的软件"
-        }
+        },
+        "hostMcpNone": "此主机上没有 MCP 工具"
       },
       "editPicture": "编辑 bot 头像",
       "retry": "重试",
@@ -1349,6 +1350,20 @@
     },
     "artifacts": {
       "teamDisabled": "你的团队已关闭产物分享"
+    },
+    "mcpServers": {
+      "toast": {
+        "allOn": "已启用所有 MCP 服务器",
+        "allOff": "已禁用所有 MCP 服务器",
+        "signedOut": "已登出 MCP 服务器"
+      },
+      "found": {
+        "move": "找到可移动的 MCP 服务器"
+      },
+      "move": {
+        "title": "移动 MCP 服务器"
+      },
+      "stale": "过时的 MCP 服务器"
     }
   },
   "menu": {
@@ -22585,7 +22600,8 @@
           "correctionWord": "更正词",
           "correctionWordDescription": "说出这个词即可撤回刚说的内容：“四点，{{word}}，五点”",
           "correctionWordOff": "无"
-        }
+        },
+        "localOnlyNotice": "此设置仅适用于本地主机"
       },
       "repositoryHooks": {
         "availableEnvVars": "可用的环境变量"
@@ -27647,7 +27663,12 @@
         "setUpInFirstChat": "在首次聊天中设置"
       },
       "identityWatches": "关注{{what}}",
-      "identityReports": "汇报：{{what}}"
+      "identityReports": "汇报：{{what}}",
+      "wslSettingUp": "正在设置 WSL...",
+      "wslSetupFailedShort": "WSL 设置失败",
+      "wslSetup": {
+        "chooseAnother": "选择另一个 WSL 发行版"
+      }
     },
     "googleSetup": {
       "otherAccount": "切换账号",
@@ -27659,7 +27680,8 @@
         "signedIn": "✓ 已登录",
         "done": "✓ 已完成",
         "takeOver": "✓ 接下来由 {{bot}} 接手",
-        "chose": "✓ 你选择了“{{what}}”"
+        "chose": "✓ 你选择了“{{what}}”",
+        "stopped": "设置已停止"
       },
       "ended": "此 Google 设置已结束",
       "heading": "连接 Google",
@@ -27749,7 +27771,8 @@
         "checkFailed": "Orca 无法检查 {{services}}"
       },
       "notNow": "暂不",
-      "importSetupFile": "导入配置文件"
+      "importSetupFile": "导入配置文件",
+      "stop": "停止设置"
     },
     "apps": {
       "paste": {
@@ -28518,7 +28541,10 @@
         "noAccount": "Google 已登录，但主机没有发送账号。",
         "alreadyRunning": "已有 Google 登录正在进行。请先完成或取消它。",
         "notWaiting": "没有等待中的 Google 登录。请重新开始。"
-      }
+      },
+      "updateToAdd": "更新 {{host}} 上的 Orca 以添加另一个 Google 账号。",
+      "updateToChooseAccounts": "更新 {{host}} 上的 Orca 以选择账号。",
+      "updateToSetUpNewApp": "更新 {{host}} 上的 Orca 以设置新的 Google 应用。"
     },
     "toolApp": {
       "address": "地址",
@@ -28951,7 +28977,8 @@
       },
       "deliveryUnconfirmed": "投递未确认",
       "starting": "正在启动…",
-      "notStarted": "尚未启动"
+      "notStarted": "尚未启动",
+      "pickLocalBot": "选择此电脑上的 bot"
     },
     "settingsView": {
       "pathCopied": "路径已复制",
@@ -30100,6 +30127,13 @@
         "expired": "登录已过期。请重试。",
         "couldNotSignIn": "无法登录。请重试。"
       }
+    },
+    "pairedServers": {
+      "heading": "配对的服务器",
+      "none": "没有配对的服务器",
+      "search": "搜索配对的服务器",
+      "add": "添加配对的服务器",
+      "info": "关于配对的服务器"
     }
   },
   "speechModelUpdate": {
