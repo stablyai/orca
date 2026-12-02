@@ -224,7 +224,7 @@ const ACTION_KEY_LIST = [
   'setStatusBarUsageFormat setStatusBarUsageMode setStatusBarVisible',
   'setSyncTaskStatusFromWorkspaceBoard setTabAgentLaunchPane setTabBarOrder setTabCanExpandPane',
   'setTabColor setTabCustomLabel setTabCustomTitle setTabGroupSplitRatio setTabLabel',
-  'setTabLayout setTabLocalOnlyScrollback setTabPaneExpanded setTabViewMode setTaskListPosition',
+  'setTabLayout setTabLocalOnlyScrollback setTabPaneExpanded setTabViewMode setTabWidth setTaskListPosition',
   'setTaskResumeState setTeammateViewReturnTarget setTerminalArtifactGrant',
   'setTerminalStartupRestorationReady setUIZoomLevel setUnifiedTabColor',
   'setUnrestoredPortForwards setUpdateCardCollapsed setUpdateStatus setUpstreamStatus',

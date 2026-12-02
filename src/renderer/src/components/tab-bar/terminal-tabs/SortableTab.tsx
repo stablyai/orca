@@ -7,6 +7,7 @@ import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-st
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
 import { TabRenameInput } from '../strip/TabRenameInput'
+import { TabStripSlotResizeHandle } from '../strip/TabStripSlotResizeHandle'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
@@ -185,7 +186,7 @@ export default function SortableTab({
     disabled: isEditing
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const slotProps = useTabStripSlotProps(tab.id, isActive, closable)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
   const tabRoot = (
@@ -350,6 +351,7 @@ export default function SortableTab({
               {tabRoot}
             </TabHoverCard>
           )}
+          {closable && <TabStripSlotResizeHandle tabId={tab.id} />}
         </div>
       </ContextMenuTrigger>
 

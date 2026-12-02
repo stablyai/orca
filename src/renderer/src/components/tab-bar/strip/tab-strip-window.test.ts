@@ -5,6 +5,7 @@ import { TAB_PILL_MIN_WIDTH_PX } from './tab-width-rules'
 import {
   TAB_STRIP_WINDOW_MIN_TABS,
   TAB_STRIP_WINDOW_SLOT_PX,
+  buildTabStripSegments,
   computeTabStripGapWidthPx,
   computeTabStripRange,
   revealFirstUnmountedTabStripSlot
@@ -68,6 +69,33 @@ describe('tab-strip-window stride and reveal math', () => {
     const targetRight = TAB_STRIP_INSET_PX + 50 * stride + TAB_PILL_MIN_WIDTH_PX
     expect(strip.scrollLeft).toBe(targetRight + TAB_STRIP_INSET_PX - 400)
 
+    strip.remove()
+  })
+
+  it('accounts for custom tab widths and flex gaps in spacers, range, and wide-tab reveal', () => {
+    const count = TAB_STRIP_WINDOW_MIN_TABS
+    const slotIds = Array.from({ length: count }, (_, index) => `tab-${index}`)
+    const customWidths: Record<string, number> = {
+      'tab-0': 300,
+      'tab-1': 200,
+      'tab-2': 150,
+      'tab-50': 500
+    }
+    // Gap [0, 3) = (300 + 200 + 150) + 2 * 6 = 662px.
+    const segments = buildTabStripSegments(count, { start: 3, end: 20 }, [], slotIds, customWidths)
+    expect(segments[0]).toEqual({ kind: 'gap', start: 0, end: 3, width: 662 })
+
+    // Wide custom tab (500px > 400px viewport) clamps reveal to its left edge instead of clipping it.
+    const strip = document.createElement('div')
+    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 400 })
+    strip.scrollLeft = 0
+    strip.getBoundingClientRect = () => rect(0, 400)
+    document.body.appendChild(strip)
+
+    expect(revealFirstUnmountedTabStripSlot(strip, slotIds, ['tab-50'], customWidths)).toBe(true)
+    const expectedLeft =
+      TAB_STRIP_INSET_PX + (300 + 200 + 150 + 47 * TAB_PILL_MIN_WIDTH_PX) + 50 * TAB_STRIP_GAP_PX
+    expect(strip.scrollLeft).toBe(expectedLeft - TAB_STRIP_INSET_PX)
     strip.remove()
   })
 })

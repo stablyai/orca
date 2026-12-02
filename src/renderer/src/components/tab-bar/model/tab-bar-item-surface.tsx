@@ -8,7 +8,7 @@ import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import TabBarItemRow from './TabBarItemRow'
-import { computeTabStripGapWidthPx, type TabStripSegment } from '../strip/tab-strip-window'
+import type { TabStripSegment } from '../strip/tab-strip-window'
 
 export type TabBarItemSurfaceProps = Pick<
   TabBarProps,
@@ -171,7 +171,7 @@ export function renderTabBarItems({
           data-tab-strip-gap-start={segment.start}
           data-tab-strip-gap-end={segment.end}
           className="flex-none"
-          style={{ width: computeTabStripGapWidthPx(segment.end - segment.start) }}
+          style={{ width: segment.width }}
         />
       )
       continue
