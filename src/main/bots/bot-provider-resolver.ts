@@ -74,6 +74,14 @@ export async function resolveBotExecutionContext(
     return { context, launchPlan: null }
   }
 
+  if (execution.authMode === 'provider_binding_required') {
+    throw new BotProviderError(
+      'missing_provider_config',
+      'This shared or imported bot requires binding an independent API provider and credential on this execution device before running.',
+      { executionHostId }
+    )
+  }
+
   if (input.hostOnline === false) {
     throw new BotProviderError(
       'host_offline',

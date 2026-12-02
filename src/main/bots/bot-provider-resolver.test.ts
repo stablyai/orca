@@ -236,7 +236,10 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
   })
 
   it('fails closed in provider mode when config or credential is missing (never falls back to host subscription) (A08, A09)', async () => {
-    const missingIdBot = makeBot({ execution: { authMode: 'provider' } })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests runtime fail-closed behavior for unvalidated legacy/corrupted execution records missing providerId.
+    const missingIdBot = makeBot({
+      execution: { authMode: 'provider' } as unknown as Bot['execution']
+    })
     await expect(
       resolveBotExecutionContext({
         bot: missingIdBot,

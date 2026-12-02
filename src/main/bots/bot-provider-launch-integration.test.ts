@@ -1,14 +1,18 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { BotPackageV1Schema, planBotFromPackage } from '../../shared/bots/bot-package'
+import { BotProviderError } from '../../shared/bots/bot-provider-errors'
+import { BOT_SHARED_SETUP_FILE } from '../../shared/bots/bot-shared-from'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   _resetSecretStoreForTests,
   setSecretStore,
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
+import { localBotHomeFilesystem } from './bot-home'
 import { BotProviderCredentialStore } from './bot-provider-credentials'
 import { BotProviderStore } from './bot-provider-store'
 import {
@@ -16,6 +20,8 @@ import {
   type WorkerBotLineageLookup
 } from './bot-provider-session-binding'
 import { botPackageFor } from './sharing/bot-package-export'
+import { createBotFromShare } from './sharing/bot-share-create'
+import type { BotRecipientContent } from './sharing/bot-share-recipient'
 import { botStartOptions } from './bot-start-options'
 
 function createMockSecretStore(): SecretStore {
@@ -235,5 +241,100 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     expect(serialized).not.toContain(prov.credentialRef)
     expect(serialized).not.toContain(prov.id)
     expect(pkg.providerBindingRequired).toBe(true)
+  })
+
+  it('propagates providerBindingRequired through planBotFromPackage, sharedSetup, and createBotFromShare, and refuses launching until bound (H4)', async () => {
+    const pkg = BotPackageV1Schema.parse({
+      schemaVersion: 1,
+      name: 'Shared Provider Bot',
+      purpose: 'Reviews PRs',
+      agentHint: 'claude',
+      skills: [],
+      tools: [],
+      connectors: [],
+      schedules: [],
+      eventSuggestions: [],
+      memory: [],
+      providerBindingRequired: true
+    })
+
+    const plan = planBotFromPackage(pkg, [], { agent: 'claude', toolIds: [] })
+    expect(plan.providerBindingRequired).toBe(true)
+
+    const recipient: BotRecipientContent = {
+      kind: 'recipient',
+      source: {
+        shareId: 'share-h4',
+        packageId: 'pkg-h4',
+        versionId: 'ver-h4',
+        archiveSha256: '',
+        packageDigest: '',
+        publisher: 'Alice',
+        publishedAt: '2026-12-01T00:00:00.000Z'
+      },
+      bot: pkg,
+      files: [],
+      avatarBase64: null,
+      notIncluded: [],
+      flags: [],
+      reviewDigest: ''
+    }
+
+    const botsRoot = join(tempRoot, 'bots-home')
+    let createdBot: Bot | null = null
+    const made = await createBotFromShare(
+      {
+        bots: {
+          create: async (params, origin) => {
+            createdBot = makeBot({
+              id: 'bot-imported-h4',
+              name: params.name,
+              folder: 'shared-provider-bot',
+              folderWorkspaceId: 'fw-imported-h4',
+              agent: params.agent ?? 'claude',
+              ...origin
+            })
+            return createdBot
+          },
+          delete: vi.fn(),
+          setAvatarImage: vi.fn()
+        },
+        filesystem: localBotHomeFilesystem,
+        botsRoot: () => botsRoot,
+        createPausedSchedule: vi.fn(),
+        reviewed: async () => recipient
+      },
+      {
+        name: 'Shared Provider Bot',
+        agent: 'claude',
+        fromShare: { reviewId: 'rev-h4', toolIds: [] }
+      }
+    )
+
+    expect(made.execution).toEqual({ authMode: 'provider_binding_required' })
+
+    const setupFile = JSON.parse(
+      readFileSync(
+        join(botsRoot, 'shared-provider-bot', ...BOT_SHARED_SETUP_FILE.split('/')),
+        'utf8'
+      )
+    ) as { providerBindingRequired?: boolean }
+    expect(setupFile.providerBindingRequired).toBe(true)
+
+    // Must fail closed before binding a provider on this device (never run as host_default).
+    const resolver = createBotProviderSessionResolver({
+      getBots: () => [made],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'profiles')
+    })
+
+    await expect(
+      resolver({
+        sessionId: 'sess-imported-h4',
+        provider: 'claude',
+        location: { executionHostId: 'local', workspaceId: folderWorkspaceKey('fw-imported-h4') }
+      })
+    ).rejects.toThrowError(BotProviderError)
   })
 })

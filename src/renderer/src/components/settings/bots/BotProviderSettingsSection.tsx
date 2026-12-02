@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Plus, ShieldAlert } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,8 @@ import {
   type ProviderConfigPublicView
 } from '../../../../../shared/bots/bot-provider-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { BotProviderAuthModeGroup } from './BotProviderAuthModeGroup'
+import { BotProviderBindingBanner } from './BotProviderBindingBanner'
 import { BotProviderCreateForm, type NewBotProviderDraft } from './BotProviderCreateForm'
 import { BotProviderSelectedDetails } from './BotProviderSelectedDetails'
 
@@ -100,17 +102,25 @@ export function BotProviderSettingsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const execution = normalizeBotExecutionConfig(bot.execution)
-  const isProviderMode = execution.authMode === 'provider'
+  const isBindingRequired = execution.authMode === 'provider_binding_required'
+  const isBoundProvider = execution.authMode === 'provider'
   const supportsClaudeProvider = isBotAgentCompatibleWithProvider(bot.agent, 'claude')
 
   const [providers, setProviders] = useState<ProviderConfigPublicView[]>([])
   const [loading, setLoading] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [pickingProvider, setPickingProvider] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<BotProviderConnectionTestOutcome | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const selectedProvider = providers.find((item) => item.id === execution.providerId) ?? null
+  const isProviderMode = isBoundProvider || isBindingRequired || pickingProvider
+  const boundProviderId = isBoundProvider ? execution.providerId : undefined
+  const modelOverride =
+    execution.authMode === 'provider' || execution.authMode === 'provider_binding_required'
+      ? execution.modelOverride
+      : undefined
+  const selectedProvider = providers.find((item) => item.id === boundProviderId) ?? null
 
   const reloadProviders = useCallback(
     () => fetchProvidersWithLoading(bot, setLoading, setProviders),
@@ -128,16 +138,18 @@ export function BotProviderSettingsSection({
 
   if (!supportsClaudeProvider) {
     return (
-      <SettingsInsetGroup title={t('settings.bots.provider.title', 'Authentication & Provider')}>
-        <SettingsInsetRow
-          title={t('settings.bots.provider.hostDefault', 'Host default authentication')}
-          detail={t(
-            'settings.bots.provider.adapterUnsupported',
-            'Independent API providers are currently available for Claude bots.'
-          )}
-          wrapDetail
-        />
-      </SettingsInsetGroup>
+      <BotProviderAuthModeGroup
+        supportsClaudeProvider={false}
+        hasIncompatibleBinding={isBoundProvider || isBindingRequired}
+        isProviderMode={false}
+        busy={busy}
+        onSelectHostDefault={() =>
+          void runWithBusy(setBusy, async () => {
+            await update({ execution: null })
+          })
+        }
+        onSelectIndependentProvider={() => {}}
+      />
     )
   }
 
@@ -153,12 +165,13 @@ export function BotProviderSettingsSection({
         protocol: 'anthropic-messages'
       })
       setCreating(false)
+      setPickingProvider(false)
       await reloadProviders()
       await update({
         execution: {
           authMode: 'provider',
           providerId: created.id,
-          ...(execution.modelOverride ? { modelOverride: execution.modelOverride } : {})
+          ...(modelOverride ? { modelOverride } : {})
         }
       })
       toast.success(t('settings.bots.provider.created', 'Provider saved'))
@@ -192,82 +205,46 @@ export function BotProviderSettingsSection({
 
   return (
     <div className="flex flex-col gap-3">
-      <SettingsInsetGroup
-        title={t('settings.bots.provider.title', 'Authentication & Provider')}
-        foot={t(
-          'settings.bots.provider.isolationFoot',
-          'Independent provider mode strips host subscription auth and uses only the bound API key and endpoint. Incomplete configuration fails instead of falling back.'
-        )}
-      >
-        <button
-          type="button"
-          role="radio"
-          aria-checked={!isProviderMode}
-          disabled={busy}
-          onClick={() =>
-            void runWithBusy(setBusy, async () => {
-              await update({ execution: null })
-              setTestResult(null)
-            })
+      <BotProviderAuthModeGroup
+        supportsClaudeProvider
+        hasIncompatibleBinding={false}
+        isProviderMode={isProviderMode}
+        busy={busy}
+        onSelectHostDefault={() =>
+          void runWithBusy(setBusy, async () => {
+            setPickingProvider(false)
+            setCreating(false)
+            await update({ execution: null })
+            setTestResult(null)
+          })
+        }
+        onSelectIndependentProvider={() => {
+          const first = providers.find((item) =>
+            isBotAgentCompatibleWithProvider(bot.agent, item.adapter)
+          )
+          if (!first) {
+            setPickingProvider(true)
+            setCreating(true)
+            return
           }
-          className="block w-full text-left outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60"
-        >
-          <SettingsInsetRow
-            title={t('settings.bots.provider.hostDefault', 'Host default authentication')}
-            detail={t(
-              'settings.bots.provider.hostDefaultDescription',
-              'Use this device’s default Claude login and account selection.'
-            )}
-            wrapDetail
-            end={!isProviderMode ? <Check aria-hidden className="size-4 text-foreground" /> : null}
-          />
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={isProviderMode}
-          disabled={busy}
-          onClick={() =>
-            void runWithBusy(setBusy, async () => {
-              const first = providers.find((item) =>
-                isBotAgentCompatibleWithProvider(bot.agent, item.adapter)
-              )
-              await update({
-                execution: {
-                  authMode: 'provider',
-                  ...(first ? { providerId: first.id } : {}),
-                  ...(execution.modelOverride ? { modelOverride: execution.modelOverride } : {})
-                }
-              })
+          void runWithBusy(setBusy, async () => {
+            setPickingProvider(false)
+            await update({
+              execution: {
+                authMode: 'provider',
+                providerId: first.id,
+                ...(modelOverride ? { modelOverride } : {})
+              }
             })
-          }
-          className="block w-full text-left outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60"
-        >
-          <SettingsInsetRow
-            title={t('settings.bots.provider.independent', 'Independent API Provider')}
-            detail={t(
-              'settings.bots.provider.independentDescription',
-              'Bind a dedicated Claude API key, endpoint, and model isolated from host sessions.'
-            )}
-            wrapDetail
-            end={isProviderMode ? <Check aria-hidden className="size-4 text-foreground" /> : null}
-          />
-        </button>
-      </SettingsInsetGroup>
+          })
+        }}
+      />
 
-      {(bot.sharedFrom || bot.importedFrom) &&
-      isProviderMode &&
-      !selectedProvider?.hasCredential ? (
-        <div className="flex items-start gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
-          <ShieldAlert className="mt-0.5 size-4 shrink-0 text-foreground" />
-          <span>
-            {t(
-              'settings.bots.provider.sharedBindingNotice',
-              'Shared or imported bots never carry API keys. Bind a provider credential on this execution device ({{hostId}}) before running.',
-              { hostId: bot.hostId }
-            )}
-          </span>
-        </div>
+      {isBindingRequired ||
+      ((bot.sharedFrom || bot.importedFrom) &&
+        isProviderMode &&
+        !selectedProvider?.hasCredential) ? (
+        <BotProviderBindingBanner bot={bot} />
       ) : null}
 
       {isProviderMode ? (
@@ -308,18 +285,17 @@ export function BotProviderSettingsSection({
                   <Button
                     key={item.id}
                     type="button"
-                    variant={item.id === execution.providerId ? 'default' : 'outline'}
+                    variant={item.id === boundProviderId ? 'default' : 'outline'}
                     size="sm"
                     disabled={busy}
                     onClick={() =>
                       void runWithBusy(setBusy, async () => {
+                        setPickingProvider(false)
                         await update({
                           execution: {
                             authMode: 'provider',
                             providerId: item.id,
-                            ...(execution.modelOverride
-                              ? { modelOverride: execution.modelOverride }
-                              : {})
+                            ...(modelOverride ? { modelOverride } : {})
                           }
                         })
                       })
@@ -353,9 +329,9 @@ export function BotProviderSettingsSection({
 
             {selectedProvider ? (
               <BotProviderSelectedDetails
-                key={`${selectedProvider.id}:${selectedProvider.baseUrl ?? ''}:${execution.modelOverride ?? ''}`}
+                key={`${selectedProvider.id}:${selectedProvider.baseUrl ?? ''}:${modelOverride ?? ''}`}
                 provider={selectedProvider}
-                modelOverride={execution.modelOverride ?? ''}
+                modelOverride={modelOverride ?? ''}
                 busy={busy}
                 testing={testing}
                 testResult={activeTestResult}

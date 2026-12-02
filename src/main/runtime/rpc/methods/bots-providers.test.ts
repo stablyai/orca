@@ -10,6 +10,8 @@ import {
   type SecretStore
 } from '../../../../shared/secure-storage/secret-store'
 import { useBotProviderStorageRoot } from '../../../bots/bot-provider-store'
+import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
+import { BOT_METHODS } from './bots'
 import { BOT_PROVIDER_METHODS } from './bots-providers'
 import type { RpcContext } from '../core'
 
@@ -120,14 +122,44 @@ describe('bots.providers.* RPC methods & BotUpdate execution migration (A09, A11
     const cleared = await delCredMethod.handler({ providerId: created.provider.id }, ownerContext)
     expect(cleared.provider.hasCredential).toBe(false)
 
-    // Unbinding bot via host_default or agent change clears execution cleanly (A11)
+    // Unbinding bot via host_default clears execution cleanly; switching agent alone must NEVER silently drop execution (H3, A11)
     const unbound = applyBotUpdates(boundBot, { execution: { authMode: 'host_default' } })
     expect(unbound.execution).toBeUndefined()
     const switchedAgent = applyBotUpdates(boundBot, { agent: 'codex' })
-    expect(switchedAgent.execution).toBeUndefined()
+    expect(switchedAgent.execution).toEqual(boundBot.execution)
 
     bots.splice(0, bots.length, unbound)
     const deleted = await deleteMethod.handler({ providerId: created.provider.id }, ownerContext)
     expect(deleted.deleted).toBe(true)
+  })
+
+  it('blocks non-owner agent callers from changing agent or clearing provider execution via bots.update (H3)', async () => {
+    const updateMethod = BOT_METHODS.find((m) => m.name === 'bots.update')!
+    const boundBot = makeBot({
+      id: 'bot-h3',
+      agent: 'claude',
+      execution: { authMode: 'provider', providerId: 'prov-locked-1' }
+    })
+    let stored = boundBot
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the RpcContext fields accessed by updateBot.
+    const agentCallerContext = {
+      caller: LOCAL_CLI_RPC_CALLER,
+      runtime: {
+        bots: {
+          list: () => [stored],
+          update: async (_id: string, updates: Parameters<typeof applyBotUpdates>[1]) => {
+            stored = applyBotUpdates(stored, updates)
+            return stored
+          }
+        },
+        listRepos: () => []
+      }
+    } as unknown as RpcContext
+
+    await expect(
+      updateMethod.handler({ botId: boundBot.id, updates: { agent: 'codex' } }, agentCallerContext)
+    ).rejects.toThrow(/owner/i)
+    expect(stored.agent).toBe('claude')
+    expect(stored.execution).toEqual({ authMode: 'provider', providerId: 'prov-locked-1' })
   })
 })

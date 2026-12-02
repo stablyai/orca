@@ -47,6 +47,54 @@ describe('bot-provider-types (A01, A06, A11)', () => {
     expect(normalizeBotExecutionConfig(legacyBot.execution)).toEqual({ authMode: 'host_default' })
   })
 
+  it('rejects malformed or incomplete execution config on BotSchema instead of silently normalizing to host_default (H2)', () => {
+    const baseBot = {
+      id: 'bot-h2-1',
+      name: 'Provider Bot',
+      hostId: 'local' as const,
+      folder: 'provider-bot',
+      folderWorkspaceId: 'fw-h2',
+      agent: 'claude' as const,
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000
+    }
+
+    // authMode=provider without providerId must fail schema parse, never become undefined/host_default
+    expect(
+      BotSchema.safeParse({
+        ...baseBot,
+        execution: { authMode: 'provider' }
+      }).success
+    ).toBe(false)
+
+    // Empty providerId must fail schema parse
+    expect(
+      BotSchema.safeParse({
+        ...baseBot,
+        execution: { authMode: 'provider', providerId: '' }
+      }).success
+    ).toBe(false)
+
+    // Invalid authMode or unknown extra fields must fail schema parse
+    expect(
+      BotSchema.safeParse({
+        ...baseBot,
+        execution: { authMode: 'unknown_mode', providerId: 'prov-1' }
+      }).success
+    ).toBe(false)
+    expect(
+      BotSchema.safeParse({
+        ...baseBot,
+        execution: { authMode: 'provider', providerId: 'prov-1', extraField: true }
+      }).success
+    ).toBe(false)
+  })
+
   it('rejects raw apiKey fields on ProviderConfigSchema so secrets never live in config (A09)', () => {
     const result = ProviderConfigSchema.safeParse({
       id: 'prov-1',

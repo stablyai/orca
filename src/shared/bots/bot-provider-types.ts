@@ -8,7 +8,7 @@ export type BotProviderAdapter = (typeof BOT_PROVIDER_ADAPTERS)[number]
 export const BOT_PROVIDER_PROTOCOLS = ['anthropic-messages'] as const
 export type BotProviderProtocol = (typeof BOT_PROVIDER_PROTOCOLS)[number]
 
-export const BOT_AUTH_MODES = ['host_default', 'provider'] as const
+export const BOT_AUTH_MODES = ['host_default', 'provider', 'provider_binding_required'] as const
 export type BotAuthMode = (typeof BOT_AUTH_MODES)[number]
 
 export const ANTHROPIC_DEFAULT_BASE_URL = 'https://api.anthropic.com'
@@ -109,13 +109,26 @@ export type ProviderConfigPublicView = ProviderConfig & {
 }
 
 export const BotExecutionConfigSchema = lazyZodSchema(() =>
-  z
-    .object({
-      authMode: z.enum(BOT_AUTH_MODES),
-      providerId: z.string().min(1).max(128).optional(),
-      modelOverride: ProviderModelSchema.optional()
-    })
-    .strict()
+  z.discriminatedUnion('authMode', [
+    z
+      .object({
+        authMode: z.literal('host_default')
+      })
+      .strict(),
+    z
+      .object({
+        authMode: z.literal('provider'),
+        providerId: z.string().min(1).max(128),
+        modelOverride: ProviderModelSchema.optional()
+      })
+      .strict(),
+    z
+      .object({
+        authMode: z.literal('provider_binding_required'),
+        modelOverride: ProviderModelSchema.optional()
+      })
+      .strict()
+  ])
 )
 export type BotExecutionConfig = z.infer<typeof BotExecutionConfigSchema>
 
@@ -138,14 +151,28 @@ export type BotExecutionContext = Readonly<{
 export function normalizeBotExecutionConfig(
   execution: BotExecutionConfig | undefined | null
 ): BotExecutionConfig {
-  if (!execution || execution.authMode !== 'provider') {
+  if (execution === undefined || execution === null) {
     return { authMode: 'host_default' }
   }
-  return {
-    authMode: 'provider',
-    ...(execution.providerId ? { providerId: execution.providerId } : {}),
-    ...(execution.modelOverride ? { modelOverride: execution.modelOverride } : {})
+  if (execution.authMode === 'host_default') {
+    return { authMode: 'host_default' }
   }
+  if (execution.authMode === 'provider_binding_required') {
+    return {
+      authMode: 'provider_binding_required',
+      ...(execution.modelOverride ? { modelOverride: execution.modelOverride } : {})
+    }
+  }
+  if (execution.authMode === 'provider') {
+    return {
+      authMode: 'provider',
+      providerId: execution.providerId,
+      ...(execution.modelOverride ? { modelOverride: execution.modelOverride } : {})
+    }
+  }
+  throw new Error(
+    `Invalid bot execution authMode: ${String((execution as { authMode?: unknown }).authMode)}`
+  )
 }
 
 const ADAPTER_PROTOCOLS: Record<BotProviderAdapter, readonly BotProviderProtocol[]> = {
@@ -164,6 +191,12 @@ export function isBotAgentCompatibleWithProvider(
   adapter: BotProviderAdapter
 ): boolean {
   return agent === adapter
+}
+
+export function botRequiresProviderBinding(
+  execution: BotExecutionConfig | undefined | null
+): boolean {
+  return execution?.authMode === 'provider' || execution?.authMode === 'provider_binding_required'
 }
 
 export function providerEffectiveBaseUrl(provider: Pick<ProviderConfig, 'baseUrl'>): string {

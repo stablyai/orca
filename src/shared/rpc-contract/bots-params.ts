@@ -265,8 +265,6 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.execution
   } else if (execution !== undefined) {
     next.execution = execution
-  } else if (rest.agent !== undefined && rest.agent !== bot.agent) {
-    delete next.execution
   }
   return next
 }

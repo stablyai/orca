@@ -49,16 +49,17 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
-  const { members, addMembers: added, permissionMode, execution } = params.updates
+  const { members, addMembers: added, permissionMode, execution, agent } = params.updates
   if (
     members !== undefined ||
     added !== undefined ||
     permissionMode !== undefined ||
-    execution !== undefined
+    execution !== undefined ||
+    agent !== undefined
   ) {
     ownerOnly(
       context,
-      'Only your owner changes your Who can ask, permissions, or provider, in Orca.'
+      'Only your owner changes your Who can ask, agent, permissions, or provider, in Orca.'
     )
   }
   const bot = await context.runtime.bots.update(params.botId, params.updates)

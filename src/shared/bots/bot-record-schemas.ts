@@ -171,8 +171,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
-    /** Independent provider execution binding; absent defaults to host_default without altering legacy behavior. */
-    execution: BotExecutionConfigSchema.optional().catch(undefined),
+    /** Independent provider execution binding; absent defaults to host_default, invalid configs fail closed. */
+    execution: BotExecutionConfigSchema.optional(),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */

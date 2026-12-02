@@ -1,6 +1,7 @@
 // The model and options a bot's new conversation starts on.
 import type { Bot } from '../../shared/bot-types'
 import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
+import { BotProviderError } from '../../shared/bots/bot-provider-errors'
 import { normalizeBotExecutionConfig } from '../../shared/bots/bot-provider-types'
 import { explicitStructuredLaunchSeedOptions } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { createHostBotProviderServices } from './bot-provider-store'
@@ -40,10 +41,17 @@ export function botStartOptions(
 /** Async wrapper that resolves a provider's default model off the event loop before computing start options. */
 export async function resolveBotStartOptions(
   settings: () => LaunchSettings,
-  bot: Pick<Bot, 'agent' | 'launch' | 'execution'>,
+  bot: Pick<Bot, 'agent' | 'launch' | 'execution'> & Partial<Pick<Bot, 'name' | 'hostId'>>,
   background: boolean
 ): Promise<Record<string, string>> {
   const execution = normalizeBotExecutionConfig(bot.execution)
+  if (execution.authMode === 'provider_binding_required') {
+    throw new BotProviderError(
+      'missing_provider_config',
+      `Bot "${bot.name ?? 'imported bot'}" requires binding an independent API provider and credential on this execution device before running.`,
+      { executionHostId: bot.hostId }
+    )
+  }
   const providerDefaultModel =
     execution.authMode === 'provider' && execution.providerId
       ? ((await createHostBotProviderServices().providers.get(execution.providerId))

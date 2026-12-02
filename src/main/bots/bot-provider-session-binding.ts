@@ -155,7 +155,7 @@ export function createBotProviderSessionResolver(deps: {
     }
 
     const execution = normalizeBotExecutionConfig(bot.execution)
-    if (execution.authMode !== 'provider') {
+    if (execution.authMode === 'host_default') {
       return null
     }
 
