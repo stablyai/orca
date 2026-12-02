@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { TextField } from '../../components/composer-input/TextField'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import { SettingsNote } from '../../settings/settings-screen-frame'
 import { useLastShownData } from '../../query/use-last-shown-data'
 import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../src/shared/browser/site-settings/browser-site-permission'
 import type { MobileBrowserPagePromptState } from '../page-interaction/use-mobile-browser-page-prompts'
@@ -209,7 +210,7 @@ export function MobileBrowserPagePrompt({
             />
           </View>
         ) : null}
-        {shown.error ? <Text style={styles.dialogError}>{shown.error}</Text> : null}
+        {shown.error ? <SettingsNote error>{shown.error}</SettingsNote> : null}
       </>
     ) : null
   return (
