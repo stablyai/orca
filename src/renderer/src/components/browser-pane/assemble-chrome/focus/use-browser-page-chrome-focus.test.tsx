@@ -1,0 +1,102 @@
+// @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
+import { useElementGuestFocus } from './browser-page-guest-focus'
+import { useBrowserPageChromeFocus } from './use-browser-page-chrome-focus'
+
+vi.mock('@/store/index', () => ({
+  useAppStore: (select: (state: { consumeAddressBarFocusRequest: () => boolean }) => unknown) =>
+    select({ consumeAddressBarFocusRequest: () => false })
+}))
+vi.mock('../../history/use-browser-history-shortcut', () => ({
+  useBrowserHistoryShortcut: () => {}
+}))
+vi.mock('../address-bar/use-browser-address-bar-shortcut', () => ({
+  useBrowserAddressBarShortcut: () => {}
+}))
+vi.mock('../../host-guest/drag/use-webview-drag-passthrough-active', () => ({
+  useWebviewDragPassthroughActive: () => false
+}))
+
+beforeEach(() => {
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { ui: { onFocusBrowserAddressBar: () => () => {} } }
+  })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+it('restores guest DOM focus when its split becomes focused again while the browser tab stays active', () => {
+  const guest = document.createElement('input')
+  const other = document.createElement('input')
+  document.body.append(guest, other)
+
+  const args = {
+    browserTabId: 'page-1',
+    workspaceId: 'workspace-1',
+    isActive: true,
+    addressBarInputRef: { current: null }
+  }
+  const { rerender, unmount } = renderHook(
+    ({ chromeShortcutScope }: { chromeShortcutScope: BrowserChromeShortcutScope }) => {
+      const guestFocus = useElementGuestFocus({ current: guest })
+      return useBrowserPageChromeFocus({ ...args, chromeShortcutScope, guestFocus })
+    },
+    { initialProps: { chromeShortcutScope: 'focused' } }
+  )
+
+  expect(document.activeElement).toBe(guest)
+  rerender({ chromeShortcutScope: 'inactive' })
+  other.focus()
+  expect(document.activeElement).toBe(other)
+  rerender({ chromeShortcutScope: 'focused' })
+
+  expect(document.activeElement).toBe(guest)
+  unmount()
+  guest.remove()
+  other.remove()
+})
+
+it('waits for a background owned target window before restoring guest focus', () => {
+  let windowFocused = false
+  vi.spyOn(document, 'hasFocus').mockImplementation(() => windowFocused)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const windowFocus = vi.spyOn(window, 'focus').mockImplementation(() => {})
+  const guest = document.createElement('input')
+  const other = document.createElement('input')
+  document.body.append(guest, other)
+  other.focus()
+  const focusGuest = vi.fn(() => {
+    window.focus()
+    guest.focus()
+    return true
+  })
+  const args = {
+    browserTabId: 'page-1',
+    workspaceId: 'workspace-1',
+    isActive: true,
+    addressBarInputRef: { current: null },
+    guestFocus: { blur: vi.fn(), focus: focusGuest, isAttached: () => true }
+  }
+  const { unmount } = renderHook(() =>
+    useBrowserPageChromeFocus({ ...args, chromeShortcutScope: 'owned-target-focused' })
+  )
+
+  expect(windowFocus).not.toHaveBeenCalled()
+  expect(focusGuest).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(other)
+
+  windowFocused = true
+  act(() => window.dispatchEvent(new Event('focus')))
+
+  expect(windowFocus).toHaveBeenCalledOnce()
+  expect(focusGuest).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(guest)
+  unmount()
+  guest.remove()
+  other.remove()
+})
