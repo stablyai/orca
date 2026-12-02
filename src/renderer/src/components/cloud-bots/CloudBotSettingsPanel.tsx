@@ -1,6 +1,6 @@
 // A cloud bot's settings: where it runs, whose Claude login it uses, how its PRs open and merge,
 // and its setup checks. Editable only with `configure`, as the server decided.
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Cloud, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ORCA_CLOUD_LABEL } from '@/components/new-workspace/run-target/run-target-options'
@@ -39,7 +39,8 @@ export function CloudBotSettingsPanel({
   onSavePublish,
   login,
   status,
-  slack
+  slack,
+  focusSection
 }: {
   bot: Bot
   meUserId: string | null
@@ -53,8 +54,17 @@ export function CloudBotSettingsPanel({
   status?: CloudBotStatusHandlers
   /** The bot's Slack section, for a caller who may configure it. */
   slack?: React.ReactNode
+  /** Scrolls this section into view on open (a Needs-you item's deep link). */
+  focusSection?: 'slack'
 }): React.JSX.Element {
   const t = useTranslate()
+  const slackRef = useRef<HTMLDivElement>(null)
+  const hasSlack = Boolean(slack)
+  useEffect(() => {
+    if (focusSection === 'slack' && hasSlack) {
+      slackRef.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [focusSection, hasSlack])
   const configure = bot.me.capabilities.includes('configure')
   const saved = publishDraftOf(bot.policy.publish)
   const [edit, setEdit] = useState<CloudBotPublishDraft>(saved)
@@ -130,7 +140,7 @@ export function CloudBotSettingsPanel({
           ) : null}
         </div>
       </SettingsInsetGroup>
-      {slack}
+      {slack ? <div ref={slackRef}>{slack}</div> : null}
       {checks ? (
         <SettingsInsetGroup title={t('cloudBots.settings.checks', 'Setup checks')}>
           <div className="px-3 py-3">

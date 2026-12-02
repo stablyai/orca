@@ -203,6 +203,7 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
                   bot={bot}
                   meUserId={meUserId}
                   initialCheckId={request.checkId}
+                  {...(request.section ? { initialSection: request.section } : {})}
                 />
               </TabsContent>
             </div>
