@@ -23003,15 +23003,6 @@
         "timelineTerminal": "Browse the session timeline in Terminal",
         "exportTerminal": "Export the session in Terminal"
       },
-      "modelDescriptions": {
-        "grok_4_7": "xAI's latest frontier model",
-        "grok_4_6": "xAI's previous frontier model",
-        "grok_4_5": "An earlier xAI frontier model",
-        "fable": "Most capable for the hardest, longest-running tasks",
-        "opus": "Best for everyday, complex tasks",
-        "sonnet": "Efficient for routine tasks",
-        "haiku": "Fastest for quick answers"
-      },
       "transcript": {
         "imageFallback": "Image"
       },
