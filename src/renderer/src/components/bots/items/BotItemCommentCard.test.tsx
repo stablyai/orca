@@ -105,28 +105,25 @@ it('clamps a long plain comment while keeping short comments and open prose ques
   const shortCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
   const askCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="q1"]')!
 
-  // Only the long plain comment renders a clamp toggle; its clipped body is inert while collapsed
-  // so keyboard Tab cannot land on hidden links or code controls before expanding.
+  // Only the long plain comment renders a clamp toggle.
   expect(toggles()).toHaveLength(1)
   const btn = longCard.querySelector<HTMLButtonElement>('button[aria-expanded]')!
   expect(btn).toBeTruthy()
   expect(btn.getAttribute('aria-expanded')).toBe('false')
-  const hiddenLink = longCard.querySelector<HTMLAnchorElement>('a')!
-  expect(hiddenLink.closest('[inert]')).toBeTruthy()
 
-  // Expanding flips aria-expanded and makes links inside the body reachable again.
+  // Clicking toggles aria-expanded open and closed.
   fireEvent.click(btn)
   expect(btn.getAttribute('aria-expanded')).toBe('true')
-  expect(hiddenLink.closest('[inert]')).toBeNull()
-
-  // Collapsing restores aria-expanded and inert clipping.
   fireEvent.click(btn)
   expect(btn.getAttribute('aria-expanded')).toBe('false')
-  expect(hiddenLink.closest('[inert]')).toBeTruthy()
 
-  // A short plain comment that fits shows no toggle and keeps its link interactive.
+  // Focusing a link inside a collapsed clamped comment reveals it so keyboard Tab never lands off-screen.
+  const link = longCard.querySelector<HTMLAnchorElement>('a')!
+  fireEvent.focus(link)
+  expect(btn.getAttribute('aria-expanded')).toBe('true')
+
+  // A short plain comment that fits shows no toggle.
   expect(shortCard.querySelector('button[aria-expanded]')).toBeNull()
-  expect(shortCard.querySelector<HTMLAnchorElement>('a')!.closest('[inert]')).toBeNull()
 
   // An open prose question stays whole with no clamp toggle.
   expect(askCard.querySelector('button[aria-expanded]')).toBeNull()
@@ -142,7 +139,8 @@ it('keeps BotItemClampedText default behavior unchanged for item descriptions', 
   )
   const btn = screen.getByRole('button')
   expect(btn.getAttribute('aria-expanded')).toBe('false')
-  expect(document.querySelector('a')?.closest('[inert]')).toBeNull()
+  fireEvent.focus(document.querySelector('a')!)
+  expect(btn.getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(btn)
   expect(btn.getAttribute('aria-expanded')).toBe('true')
 })

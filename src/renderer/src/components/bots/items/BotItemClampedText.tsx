@@ -52,7 +52,14 @@ export function BotItemClampedText({
       <div
         ref={body}
         id={id}
-        inert={variant === 'underlined' && clamped && !open}
+        onFocus={
+          variant === 'underlined' && clamped && !open
+            ? () => {
+                onToggle?.()
+                setOpen(true)
+              }
+            : undefined
+        }
         className={open ? undefined : cn('overflow-hidden', clampClassName)}
       >
         <BotItemMarkdown text={text} />
