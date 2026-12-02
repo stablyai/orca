@@ -45,10 +45,10 @@ export function seedBrowserCohortDefaults(
   settings: Partial<GlobalSettings>,
   rawStoredSettings: string | null
 ): void {
-  const existing = isExistingWebBrowser(rawStoredSettings)
   if (typeof settings.nativeChatComposerDetails !== 'boolean') {
-    settings.nativeChatComposerDetails = existing
+    settings.nativeChatComposerDetails = true
   }
+  const existing = isExistingWebBrowser(rawStoredSettings)
   if (!existing) {
     return
   }

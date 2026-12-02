@@ -90,7 +90,7 @@ export function getProxySessionApplicationReadiness(
   return awaitProxySessionApplication(proxySession)
 }
 
-/** True only after a proxy check has settled on a direct session with no app, env, or system proxy. */
+/** True once settled in system mode with no app/env proxy and baseline probe DIRECT; callers must still probe target origins for selective OS PAC/bypass rules. */
 export function isProxySessionDirect(proxySession: ProxySession): boolean {
   const state = sessionProxyApplications.get(proxySession)
   return (

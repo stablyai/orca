@@ -1,0 +1,184 @@
+import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import {
+  readTerminalStreamFrameId,
+  writeTerminalStreamFrameId
+} from '../../../shared/terminal/stream/terminal-stream-protocol'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Renumber host stream ids: each host starts at 1, but the phone routes all binary frames on one socket. */
+export class RelayedPhoneReplies {
+  // Relay-owned requests have no phone awaiting their replies.
+  private readonly openRequests = new Map<
+    string,
+    {
+      hostStreamIds: number[]
+      swallow: boolean
+      browserScreencast?: () => boolean
+      settle?: (reply: unknown) => void
+      cancel?: () => void
+    }
+  >()
+  private readonly desktopStreamIds = new Map<number, number>()
+
+  constructor(private readonly allocateStreamId: () => number) {}
+
+  noteForwarded(
+    requestId: string,
+    options: { swallowReplies?: boolean; browserScreencast?: () => boolean } = {}
+  ): void {
+    this.openRequests.set(requestId, {
+      hostStreamIds: [],
+      swallow: options.swallowReplies === true,
+      browserScreencast: options.browserScreencast
+    })
+  }
+
+  request(
+    id: string,
+    send: () => boolean,
+    timeoutMs: number,
+    signal?: AbortSignal
+  ): Promise<unknown> {
+    if (signal?.aborted) {
+      return Promise.reject(new Error('The relayed request was cancelled.'))
+    }
+    if (timeoutMs <= 0) {
+      return Promise.reject(new Error('Timed out confirming the executing Orca server.'))
+    }
+    return new Promise((resolve, reject) => {
+      let settled = false
+      const finishPending = (outcome: () => void, keepSwallow: boolean): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', onAbort)
+        if (keepSwallow) {
+          // Keep swallowing late host replies so aborted or timed-out internal probes never leak to the phone.
+          this.openRequests.set(id, { hostStreamIds: [], swallow: true })
+        } else {
+          this.openRequests.delete(id)
+        }
+        outcome()
+      }
+      const onAbort = (): void => {
+        finishPending(() => reject(new Error('The relayed request was cancelled.')), true)
+      }
+      const timer = setTimeout(() => {
+        finishPending(
+          () => reject(new Error('Timed out confirming the executing Orca server.')),
+          true
+        )
+      }, timeoutMs)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      this.openRequests.set(id, {
+        hostStreamIds: [],
+        swallow: true,
+        settle: (reply) => {
+          finishPending(() => resolve(reply), false)
+        },
+        cancel: () => {
+          finishPending(
+            () => reject(new Error('The executing Orca server connection changed.')),
+            false
+          )
+        }
+      })
+      try {
+        if (!send()) {
+          finishPending(
+            () => reject(new Error('The executing Orca server connection changed.')),
+            false
+          )
+        }
+      } catch (error) {
+        finishPending(() => reject(error), false)
+      }
+    })
+  }
+
+  takeOpenRequestIds(): string[] {
+    const ids = [...this.openRequests].filter(([, open]) => !open.swallow).map(([id]) => id)
+    for (const open of this.openRequests.values()) {
+      open.cancel?.()
+    }
+    this.openRequests.clear()
+    this.desktopStreamIds.clear()
+    return ids
+  }
+
+  /** Return the phone frame, or null to drop it. */
+  text(plaintext: string): string | null {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(plaintext)
+    } catch {
+      return plaintext
+    }
+    if (!isRecord(parsed) || typeof parsed.id !== 'string') {
+      return plaintext
+    }
+    const open = this.openRequests.get(parsed.id)
+    open?.settle?.(parsed)
+    const result = parsed.result
+    let rewritten = false
+    if (
+      open?.browserScreencast?.() &&
+      parsed.ok === true &&
+      isRecord(result) &&
+      Array.isArray(result.capabilities) &&
+      !result.capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
+    ) {
+      result.capabilities = [...result.capabilities, BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
+      rewritten = true
+    }
+    if (open && isRecord(result) && typeof result.streamId === 'number') {
+      result.streamId = this.desktopStreamId(result.streamId, open.hostStreamIds)
+      rewritten = true
+    }
+    // Unsubscribe sends no end; cap retained streams until link closure.
+    if (open && (parsed.streaming !== true || (isRecord(result) && result.type === 'end'))) {
+      this.finish(parsed.id, open.hostStreamIds)
+    }
+    if (open?.swallow) {
+      return null
+    }
+    return rewritten ? JSON.stringify(parsed) : plaintext
+  }
+
+  /** Drop terminal frames for streams never announced to the phone. */
+  binary(bytes: Uint8Array<ArrayBufferLike>): Uint8Array<ArrayBufferLike> | null {
+    const hostStreamId = readTerminalStreamFrameId(bytes)
+    if (hostStreamId === null) {
+      return bytes
+    }
+    const desktopStreamId = this.desktopStreamIds.get(hostStreamId)
+    if (desktopStreamId === undefined) {
+      return null
+    }
+    writeTerminalStreamFrameId(bytes, desktopStreamId)
+    return bytes
+  }
+
+  private desktopStreamId(hostStreamId: number, requestStreamIds: number[]): number {
+    const known = this.desktopStreamIds.get(hostStreamId)
+    if (known !== undefined) {
+      return known
+    }
+    const allocated = this.allocateStreamId()
+    this.desktopStreamIds.set(hostStreamId, allocated)
+    requestStreamIds.push(hostStreamId)
+    return allocated
+  }
+
+  private finish(requestId: string, hostStreamIds: number[]): void {
+    this.openRequests.delete(requestId)
+    for (const hostStreamId of hostStreamIds) {
+      this.desktopStreamIds.delete(hostStreamId)
+    }
+  }
+}

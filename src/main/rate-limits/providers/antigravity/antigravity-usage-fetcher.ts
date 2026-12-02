@@ -15,10 +15,7 @@ import {
   parseCliVersion
 } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
-import type {
-  ProviderRateLimits,
-  UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import {
   ANTIGRAVITY_MIN_USAGE_VERSION,
@@ -31,6 +28,16 @@ import {
   ANTIGRAVITY_VERSION_TIMEOUT_MS,
   antigravityCommandName
 } from './antigravity-usage-command'
+import {
+  ANTIGRAVITY_SIGNED_OUT_REASON,
+  antigravityUsageCancelled as cancelled,
+  antigravityUsageFailed as failed,
+  antigravityUsageUnavailable as unavailable,
+  checkHostAntigravityUsageCredentials,
+  checkWslAntigravityUsageCredentials,
+  type AntigravityCredentialPresenceCheck,
+  type WslAntigravityRunner
+} from './antigravity-usage-credential-gate'
 import { prepareHostAntigravityRunner } from './antigravity-usage-host-program'
 import {
   parseAntigravityUsageStdout,
@@ -38,22 +45,13 @@ import {
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
 import {
+  ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
+  ANTIGRAVITY_USAGE_FAILURE_REASONS,
+  antigravitySpawnFailureMessage,
   classifyAntigravityUsageFailure,
   formatAgyErrorForDisplay,
   stderrShowsInteractiveSignIn
 } from './antigravity-usage-error'
-
-const FAILURE_REASONS: Partial<Record<UsageRateLimitFailureKind, string>> = {
-  'rate-limited':
-    'Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.',
-  'no-subscription':
-    'Antigravity usage is not available. This account is signed in but not entitled to Antigravity quota.',
-  server:
-    'Antigravity usage is not available right now. The Antigravity API returned a server error.'
-}
-
-const UNSUPPORTED_USAGE_COMMAND_REASON =
-  'Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.'
 
 // Unsupported /usage spends quota; latch each runtime for the process lifetime.
 const unsupportedUsageRuntimes = new Set<string>()
@@ -63,6 +61,9 @@ export type AntigravityUsageDependencies = {
   runCommand?: typeof runProcess
   resolveCommand?: typeof resolveCommandOnLocalPath
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
+  checkCredentialPresence?: AntigravityCredentialPresenceCheck
+  runWslCommand?: WslAntigravityRunner
+  isWslDistroRunning?: typeof isWslDistroRunningForBackgroundWork
   platform?: NodeJS.Platform
   now?: () => number
 }
@@ -79,43 +80,6 @@ type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'timedOut'> 
   environmentResolved?: boolean
 }
 type AgyRun = (args: readonly string[], timeoutMs: number) => Promise<AgyResult>
-
-function unavailable(
-  message: string,
-  failureKind: UsageRateLimitFailureKind,
-  now: number
-): ProviderRateLimits {
-  return {
-    provider: 'antigravity',
-    session: null,
-    weekly: null,
-    updatedAt: now,
-    error: message,
-    // Report absent CLI/signed-out account as actionable unavailable guidance, not recurring refresh error (#7809,#14227).
-    status: 'unavailable',
-    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind }
-  }
-}
-
-function spawnFailureMessage(error: unknown): string {
-  return `Antigravity usage is not available. The Antigravity CLI could not be started: ${error instanceof Error ? error.message : 'unknown error'}.`
-}
-
-function failed(
-  message: string,
-  failureKind: UsageRateLimitFailureKind,
-  now: number
-): ProviderRateLimits {
-  return {
-    provider: 'antigravity',
-    session: null,
-    weekly: null,
-    updatedAt: now,
-    error: message,
-    status: 'error',
-    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind }
-  }
-}
 
 // Read agy’s weekly Antigravity pools, not Gemini’s 60-minute per-model quota mislabeled as Antigravity (#9122,#22511); no Gemini CLI dependency.
 // Run on execution owner’s machine; caller must not query local agy for a remote workspace.
@@ -135,7 +99,11 @@ export async function fetchAntigravityRateLimits(
     }
     result = await readAntigravityUsage(options, target)
   } catch (error) {
-    result = failed(spawnFailureMessage(error), 'cli-unavailable', (options.now ?? Date.now)())
+    result = failed(
+      antigravitySpawnFailureMessage(error),
+      'cli-unavailable',
+      (options.now ?? Date.now)()
+    )
   }
   return {
     ...result,
@@ -151,7 +119,10 @@ async function readAntigravityUsage(
   const runtimeKey = localAccountRuntimeTargetKey(target)
   const now = options.now ?? Date.now
   if (unsupportedUsageRuntimes.has(runtimeKey)) {
-    return unavailable(UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+    return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+  }
+  if (options.signal?.aborted) {
+    return cancelled(now())
   }
   const command = antigravityCommandName()
   const wslLabel = `WSL (${wsl?.wslDistro ?? 'default distro'})`
@@ -171,16 +142,28 @@ async function readAntigravityUsage(
     | null = null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
+    const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
+    const runWsl: WslAntigravityRunner = (spec) => (options.runWslCommand ?? runWslProcess)(spec)
     // Background quota polling must not start stopped distros; run only in the distro gated here.
-    if (!wslDistro || !(await isWslDistroRunningForBackgroundWork(wslDistro))) {
+    if (!wslDistro || !(await checkWslDistroRunning(wslDistro))) {
       return unavailable(
         `Antigravity usage is not available while ${wslLabel} is not running.`,
         'cli-unavailable',
         now()
       )
     }
+    const wslBlocked = await checkWslAntigravityUsageCredentials({
+      distro: wslDistro,
+      wslLabel,
+      runWsl,
+      signal: options.signal,
+      now
+    })
+    if (wslBlocked) {
+      return wslBlocked
+    }
     run = (args, timeoutMs) =>
-      runWslProcess({
+      runWsl({
         distro: wslDistro,
         loginPath: 'preferred',
         program: command,
@@ -192,11 +175,28 @@ async function readAntigravityUsage(
       })
   } else {
     const hostRunner = await prepareHostAntigravityRunner(command, options)
+    if (options.signal?.aborted) {
+      return cancelled(now())
+    }
     if (!hostRunner) {
       return notFound()
     }
+    const hostBlocked = await checkHostAntigravityUsageCredentials({
+      homePath: hostRunner.homePath,
+      env: hostRunner.env,
+      platform: hostRunner.platform,
+      checkCredentialPresence: options.checkCredentialPresence,
+      signal: options.signal,
+      now
+    })
+    if (hostBlocked) {
+      return hostBlocked
+    }
     run = hostRunner.run
     verifyVersion = hostRunner.verifyVersion
+  }
+  if (options.signal?.aborted) {
+    return cancelled(now())
   }
 
   let supportedVersion = false
@@ -262,7 +262,7 @@ async function readAntigravityUsage(
   // Check valid reading before model-turn evidence (even on timeout) so a billed turn latches unsupported immediately.
   if (!reading && stdoutShowsModelTurn(result.stdout)) {
     unsupportedUsageRuntimes.add(runtimeKey)
-    return unavailable(UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+    return unavailable(ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
   }
   if (result.timedOut) {
     return failed(
@@ -274,15 +274,11 @@ async function readAntigravityUsage(
   if (!reading) {
     const failure = classifyAntigravityUsageFailure(`${result.stdout}\n${result.stderr}`)
     if (failure?.signedOut) {
-      return unavailable(
-        'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.',
-        failure.failureKind,
-        now()
-      )
+      return unavailable(ANTIGRAVITY_SIGNED_OUT_REASON, failure.failureKind, now())
     }
     if (failure) {
       return failed(
-        FAILURE_REASONS[failure.failureKind] ??
+        ANTIGRAVITY_USAGE_FAILURE_REASONS[failure.failureKind] ??
           'Antigravity usage is not available. The CLI could not read this account’s quota.',
         failure.failureKind,
         now()

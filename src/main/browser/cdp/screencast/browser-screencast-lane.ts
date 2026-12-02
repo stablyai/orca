@@ -25,6 +25,7 @@ type BrowserScreencastLaneDeps = {
   isStreamClosed: () => boolean
   isStreamStopping: () => boolean
   streamStopSignal: AbortSignal
+  getResizeAbortSignal?: () => AbortSignal
   /** Runs after the stream's queued viewport and budget changes. */
   enqueue: (work: () => Promise<void>) => Promise<void>
   readZoomFactor: () => number
@@ -92,6 +93,7 @@ export function createBrowserScreencastLane(
     isClosed,
     isStopping,
     stopSignal: AbortSignal.any([deps.streamStopSignal, stopRequested.signal]),
+    getResizeAbortSignal: deps.getResizeAbortSignal,
     getSeq: framePacer.getSeq,
     queueFrame: framePacer.queueFrame,
     applyDeviceMetricsOverride: deps.applyDeviceMetricsOverride,

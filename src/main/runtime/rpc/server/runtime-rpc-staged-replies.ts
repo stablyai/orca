@@ -16,7 +16,17 @@ const MAX_STAGED_BYTES = 2 * RUNTIME_RPC_MAX_STAGED_REPLY_BYTES
 // A client reads parts back to back; an abandoned reply is dropped after this idle time.
 const STAGED_REPLY_IDLE_MS = 60_000
 
-type StagedReply = { deviceId: string; text: string; bytes: number; timer: NodeJS.Timeout }
+export type StagedReply = { deviceId: string; text: string; bytes: number; timer: NodeJS.Timeout }
+
+/** Delegated phones arrive via a desktop relay that intercepts rpc.readStagedReply locally; never stage for them. */
+export function effectiveStagedReplyCapabilities(
+  capabilities: readonly RuntimeCapability[] | undefined,
+  delegatedMobile: boolean
+): readonly RuntimeCapability[] | undefined {
+  return delegatedMobile && capabilities
+    ? capabilities.filter((capability) => capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
+    : capabilities
+}
 
 /** Replies too large for one frame, held until the paired device that asked reads them in parts. */
 export class RuntimeRpcStagedReplies {

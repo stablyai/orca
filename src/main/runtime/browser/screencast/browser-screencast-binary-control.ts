@@ -32,18 +32,27 @@ export function attachScreencastBinaryControl(args: {
   let viewportUpdateFailed = false
   let viewportUpdatePending = false
   let pendingPageMutationSeq: number | null = null
-  const emitViewportUpdated = (viewport: ActiveBrowserScreencastSubscriber['viewport']): void => {
+  let pendingRequestId: number | undefined
+  const emitViewportUpdated = (
+    viewport: ActiveBrowserScreencastSubscriber['viewport'],
+    requestId?: number
+  ): void => {
     subscriber.emit?.({
       type: 'viewportUpdated',
       viewportWidth: viewport.viewportWidth,
       viewportHeight: viewport.viewportHeight,
       deviceScaleFactor: viewport.deviceScaleFactor,
-      mobile: viewport.mobile
+      mobile: viewport.mobile,
+      ...(requestId !== undefined ? { requestId } : {})
     })
   }
-  const emitControlError = (error: unknown, fallback: string): void => {
+  const emitViewportUpdateFailed = (error: unknown, fallback: string, requestId?: number): void => {
     const message = error instanceof Error && error.message ? error.message : fallback
-    subscriber.emit?.({ type: 'error', message })
+    subscriber.emit?.({
+      type: 'viewportUpdateFailed',
+      message,
+      ...(requestId !== undefined ? { requestId } : {})
+    })
   }
   try {
     subscriber.stopBinaryControl = registerBinaryMessageHandler((bytes) => {
@@ -66,11 +75,16 @@ export function attachScreencastBinaryControl(args: {
       })
       const hasViewportSize = hasScreencastViewportSize(nextViewport)
       const isCurrentOwner = active.viewportOwnerSubscriptionId === subscriptionId
+      // Check the live guest device-metrics epoch so another writer invalidates the duplicate fast-path.
+      const sessionMatchesViewport =
+        active.session != null &&
+        (active.session.isViewportApplied ? active.session.isViewportApplied(nextViewport) : true)
       const alreadyApplied =
         hasViewportSize &&
         isCurrentOwner &&
         !viewportUpdatePending &&
         !viewportUpdateFailed &&
+        sessionMatchesViewport &&
         active.appliedViewport != null &&
         screencastViewportsEqual(active.appliedViewport, nextViewport)
       const repeatingInFlight =
@@ -106,11 +120,19 @@ export function attachScreencastBinaryControl(args: {
       if (hasViewportSize) {
         if (!active.session) {
           viewportUpdateFailed = true
+          emitViewportUpdateFailed(
+            null,
+            'Browser screencast session is not ready.',
+            message.requestId
+          )
         } else if (alreadyApplied) {
-          emitViewportUpdated(nextViewport)
-        } else if (!repeatingInFlight) {
+          emitViewportUpdated(nextViewport, message.requestId)
+        } else if (repeatingInFlight) {
+          pendingRequestId = message.requestId
+        } else {
           viewportUpdateFailed = false
           viewportUpdatePending = true
+          pendingRequestId = message.requestId
           const updateSeq = ++viewportUpdateSeq
           const { seq: pageMutationSeq, done } = startScreencastPageViewportUpdate(
             active,
@@ -121,9 +143,11 @@ export function attachScreencastBinaryControl(args: {
           pendingPageMutationSeq = pageMutationSeq
           void done.then(
             (landed) => {
+              const requestId = pendingRequestId
               if (updateSeq === viewportUpdateSeq) {
                 viewportUpdatePending = false
                 pendingPageMutationSeq = null
+                pendingRequestId = undefined
               }
               if (
                 !landed ||
@@ -133,12 +157,14 @@ export function attachScreencastBinaryControl(args: {
               ) {
                 return
               }
-              emitViewportUpdated(nextViewport)
+              emitViewportUpdated(nextViewport, requestId)
             },
             (error: unknown) => {
+              const requestId = pendingRequestId
               if (updateSeq === viewportUpdateSeq) {
                 viewportUpdatePending = false
                 pendingPageMutationSeq = null
+                pendingRequestId = undefined
               }
               if (
                 active.viewportMutationSeq !== pageMutationSeq ||
@@ -149,7 +175,7 @@ export function attachScreencastBinaryControl(args: {
                 return
               }
               viewportUpdateFailed = true
-              emitControlError(error, 'Failed to update browser viewport.')
+              emitViewportUpdateFailed(error, 'Failed to update browser viewport.', requestId)
             }
           )
         }
