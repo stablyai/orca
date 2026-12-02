@@ -23,7 +23,6 @@ import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/s
 import type { UsageLimitAccountScope } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-scope'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
 import { resolveNextAccountForHost } from './next-account-resolution'
-
 export type AutomaticAccountSwitchCut = {
   id: string
   record: AgentSessionRecord
