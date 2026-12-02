@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcMainEvent, WebContents, WebFrameMain } from 'electron'
+import type { WebContents, WebFrameMain } from 'electron'
 import {
   BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL,
   BROWSER_PASSKEY_REQUEST_CHANGED_CHANNEL,
@@ -33,39 +33,45 @@ import {
   type BrowserPasskeyRendererContext
 } from './browser-passkey-requests'
 
-type FakeWebContents = EventEmitter & {
-  id: number
-  isDestroyed: () => boolean
-  send: ReturnType<typeof vi.fn>
+type SendMock = ReturnType<typeof vi.fn<(channel: string, ...args: unknown[]) => void>>
+
+type FakeWebContents = Omit<WebContents, 'send'> & {
+  send: SendMock
+}
+
+type FakeFrame = Omit<WebFrameMain, 'detached' | 'send'> & {
+  detached: boolean
+  send: SendMock
 }
 
 function createFakeWebContents(id: number): FakeWebContents {
-  const emitter = new EventEmitter() as FakeWebContents
-  emitter.id = id
-  emitter.isDestroyed = () => false
-  emitter.send = vi.fn()
-  return emitter
+  const stub = Object.assign(new EventEmitter(), {
+    id,
+    isDestroyed: () => false,
+    send: vi.fn<(channel: string, ...args: unknown[]) => void>()
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implementing only the WebContents members exercised by browser-passkey-requests.
+  return stub as unknown as FakeWebContents
 }
 
-function createFakeFrame(
-  nodeId: number,
-  origin: string
-): WebFrameMain & {
-  send: ReturnType<typeof vi.fn>
-  detached: boolean
-} {
-  return {
+function createFakeFrame(nodeId: number, origin: string): FakeFrame {
+  const stub = {
     frameTreeNodeId: nodeId,
     origin,
     detached: false,
     isDestroyed: () => false,
-    send: vi.fn()
-  } as unknown as WebFrameMain & { send: ReturnType<typeof vi.fn>; detached: boolean }
+    send: vi.fn<(channel: string, ...args: unknown[]) => void>()
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implementing only the WebFrameMain members exercised by browser-passkey-requests.
+  return stub as unknown as FakeFrame
 }
 
-function emitPending(guest: FakeWebContents, frame: WebFrameMain, pending: boolean): void {
-  const event = { sender: guest, senderFrame: frame } as unknown as IpcMainEvent
-  ipcEmitter.emit(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, event, pending)
+function emitPending(guest: FakeWebContents, frame: FakeFrame, pending: boolean): void {
+  ipcEmitter.emit(
+    BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL,
+    { sender: guest, senderFrame: frame },
+    pending
+  )
 }
 
 describe('browser-passkey-requests', () => {
@@ -97,7 +103,7 @@ describe('browser-passkey-requests', () => {
     framesByRoutingId.set('1:2', subFrame)
     contexts.set(guest.id, {
       browserPageId: 'page-1',
-      renderer: renderer as unknown as WebContents
+      renderer
     })
 
     emitPending(guest, mainFrame, true)
@@ -140,7 +146,7 @@ describe('browser-passkey-requests', () => {
 
     // A removed iframe reports from pagehide with no senderFrame left.
     emitPending(guest, subFrame, true)
-    ;(subFrame as { detached: boolean }).detached = true
+    subFrame.detached = true
     ipcEmitter.emit(
       BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL,
       { sender: guest, senderFrame: null },
@@ -168,7 +174,7 @@ describe('browser-passkey-requests', () => {
     const frame = createFakeFrame(1, 'https://github.com')
     contexts.set(guest.id, {
       browserPageId: 'page-win',
-      renderer: renderer as unknown as WebContents
+      renderer
     })
 
     emitPending(guest, frame, true)
@@ -187,7 +193,7 @@ describe('browser-passkey-requests', () => {
     const popupFrame = createFakeFrame(1, 'https://accounts.google.com')
     const ownerContext = {
       browserPageId: 'page-2',
-      renderer: ownerRenderer as unknown as WebContents
+      renderer: ownerRenderer
     }
     contexts.set(tabGuest.id, ownerContext)
     contexts.set(popupGuest.id, ownerContext)
@@ -196,17 +202,13 @@ describe('browser-passkey-requests', () => {
     emitPending(popupGuest, popupFrame, true)
 
     // Another renderer cannot cancel this page's passkey request.
-    expect(
-      cancelBrowserPasskeyRequestsForPage(otherRenderer as unknown as WebContents, 'page-2')
-    ).toBe(false)
+    expect(cancelBrowserPasskeyRequestsForPage(otherRenderer, 'page-2')).toBe(false)
     expect(tabFrame.send).not.toHaveBeenCalled()
     expect(popupFrame.send).not.toHaveBeenCalled()
     expect(onCancelPage).not.toHaveBeenCalled()
 
     // Owning renderer cancels both the tab and its popup.
-    expect(
-      cancelBrowserPasskeyRequestsForPage(ownerRenderer as unknown as WebContents, 'page-2')
-    ).toBe(true)
+    expect(cancelBrowserPasskeyRequestsForPage(ownerRenderer, 'page-2')).toBe(true)
     expect(tabFrame.send).toHaveBeenCalledWith(BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL)
     expect(popupFrame.send).toHaveBeenCalledWith(BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL)
     expect(onCancelPage).toHaveBeenCalledWith('page-2')
@@ -223,7 +225,7 @@ describe('browser-passkey-requests', () => {
     emitPending(guest, frame, true)
     expect(renderer.send).not.toHaveBeenCalled()
 
-    const context = { browserPageId: 'page-3', renderer: renderer as unknown as WebContents }
+    const context = { browserPageId: 'page-3', renderer }
     contexts.set(guest.id, context)
     syncBrowserPasskeyRequestForGuest(guest.id, context)
     expect(renderer.send).toHaveBeenLastCalledWith(BROWSER_PASSKEY_REQUEST_CHANGED_CHANNEL, {
