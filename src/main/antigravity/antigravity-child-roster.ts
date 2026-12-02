@@ -29,6 +29,7 @@ export type TrackedAntigravityChild = {
   startedReported: boolean
   repliedToParent: boolean
   turnEnded: boolean
+  needsFinalDrain: boolean
   tail: FileTail
   stepCursor: number
 }
@@ -85,6 +86,7 @@ export class AntigravityChildRoster {
       startedReported: retired !== undefined,
       repliedToParent: false,
       turnEnded: false,
+      needsFinalDrain: false,
       tail: retired?.tail ?? emptyFileTail(),
       stepCursor: retired?.stepCursor ?? 0
     }
@@ -102,10 +104,59 @@ export class AntigravityChildRoster {
     return retired ? this.ensure(id, 'subagent', retired.label, 'completed') : null
   }
 
+  syncSwarmMember(member: {
+    id: string
+    label: string
+    state: NativeChatSubagentState
+  }): { child: TrackedAntigravityChild; becameTerminal: boolean; restarted: boolean } | null {
+    if (member.state === 'stopped' && !this.children.has(member.id)) {
+      return null
+    }
+    const prevState = this.children.get(member.id)?.state
+    const child = this.ensure(member.id, 'swarm', member.label, member.state)
+    if (!child) {
+      return null
+    }
+    const becameTerminal =
+      prevState !== undefined &&
+      !isTerminalChildState(prevState) &&
+      isTerminalChildState(member.state)
+    const restarted =
+      prevState !== undefined && isTerminalChildState(prevState) && member.state === 'working'
+    child.state = member.state
+    if (becameTerminal) {
+      child.needsFinalDrain = true
+    } else if (restarted) {
+      child.needsFinalDrain = false
+    }
+    return { child, becameTerminal, restarted }
+  }
+
+  shouldPollTranscript(child: TrackedAntigravityChild): boolean {
+    return !isTerminalChildState(child.state) || child.needsFinalDrain
+  }
+
+  resetForWork(child: TrackedAntigravityChild): void {
+    child.repliedToParent = false
+    child.turnEnded = false
+    child.needsFinalDrain = false
+    child.state = 'working'
+  }
+
+  markCompleted(child: TrackedAntigravityChild): void {
+    child.state = 'completed'
+    this.refreshFinalDrain(child)
+  }
+
+  refreshFinalDrain(child: TrackedAntigravityChild): void {
+    child.needsFinalDrain = isTerminalChildState(child.state) && child.tail.offset < child.tail.size
+  }
+
   hasActiveWork(): boolean {
     for (const child of this.children.values()) {
       if (
         child.state === 'working' ||
+        child.needsFinalDrain ||
         (!isTerminalChildState(child.state) && child.tail.offset < child.tail.size)
       ) {
         return true
@@ -159,6 +210,7 @@ export class AntigravityChildRoster {
         (!onlyIds || onlyIds.has(child.id))
       ) {
         child.state = 'stopped'
+        child.needsFinalDrain = true
         stopped.push(child)
       }
     }
@@ -172,7 +224,7 @@ export class AntigravityChildRoster {
 
   private evictOldestTerminal(): boolean {
     for (const [id, candidate] of this.children) {
-      if (!isTerminalChildState(candidate.state)) {
+      if (!isTerminalChildState(candidate.state) || candidate.needsFinalDrain) {
         continue
       }
       this.children.delete(id)

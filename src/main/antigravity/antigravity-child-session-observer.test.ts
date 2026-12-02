@@ -699,4 +699,149 @@ describe('createAntigravityChildSessionObserver', () => {
     expect(written.join('\n')).toContain('ALPHA')
     expect(written.join('\n')).toContain('BRAVO')
   })
+
+  it('drains a newly-stopped Swarm worker final response once and consumes queued invoke labels', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const workerId = 'cccccccc-dddd-4eee-8fff-111111111111'
+    const sub1 = 'dddddddd-1111-4222-8333-444444444444'
+    const sub2 = 'eeeeeeee-1111-4222-8333-444444444444'
+    const swarmDir = join(brainDir, rootId, '.system_generated', 'swarm')
+    const parentLogDir = join(brainDir, rootId, '.system_generated', 'logs')
+    const subMetaDir = join(brainDir, rootId, '.system_generated', 'subagents')
+    const workerLog = join(brainDir, workerId, '.system_generated', 'logs', 'transcript.jsonl')
+    mkdirSync(swarmDir, { recursive: true })
+    mkdirSync(parentLogDir, { recursive: true })
+    mkdirSync(subMetaDir, { recursive: true })
+    mkdirSync(join(brainDir, workerId, '.system_generated', 'logs'), { recursive: true })
+    writeFileSync(join(parentLogDir, 'transcript.jsonl'), '')
+    writeFileSync(
+      join(subMetaDir, `${sub1}.json`),
+      JSON.stringify({ subagentDescriptor: { role: 'Metadata Role 1' } })
+    )
+    writeFileSync(
+      join(swarmDir, 'members.json'),
+      JSON.stringify({
+        members: {
+          pinger: {
+            conversation_id: workerId,
+            role: 'worker',
+            phase: 'RUNNING',
+            wake_mode: 'working'
+          }
+        }
+      })
+    )
+
+    const translator = new AcpTimelineTranslator({
+      sessionId: rootId,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    translator.openPrompt('turn-1', 1_000)
+    const events: ReturnType<AcpTimelineTranslator['notification']> = []
+    const evidence: ReturnType<AcpTimelineTranslator['subagents']['drainEvidence']> = []
+    const observer = createAntigravityChildSessionObserver(
+      {
+        launch: { args: ['acp'], env: {} },
+        providerSessionId: rootId,
+        emit: (method, params) => {
+          events.push(...translator.notification(method, params, 2_000))
+          evidence.push(...translator.subagents.drainEvidence())
+        },
+        now: () => 2_000
+      },
+      { brainDir }
+    )
+    await observer!.flushForTest!()
+
+    // Worker writes final response/tokens AND transitions to stopped before the next poll.
+    writeFileSync(
+      workerLog,
+      `${JSON.stringify({
+        step_index: 1,
+        type: 'PLANNER_RESPONSE',
+        input_tokens: 400,
+        output_tokens: 25,
+        content: 'Final worker summary before stop.'
+      })}\n`
+    )
+    writeFileSync(
+      join(swarmDir, 'members.json'),
+      JSON.stringify({
+        members: {
+          pinger: {
+            conversation_id: workerId,
+            role: 'worker',
+            phase: 'KILLED',
+            killed: true
+          }
+        }
+      })
+    )
+    // Two parallel spawns: sub1 has metadata, sub2 relies on the queued invoke label.
+    appendFileSync(
+      join(parentLogDir, 'transcript.jsonl'),
+      `${[
+        JSON.stringify({
+          step_index: 1,
+          type: 'PLANNER_RESPONSE',
+          tool_calls: [
+            { name: 'invoke_subagent', args: { Role: '"Queued Role 1"' } },
+            { name: 'invoke_subagent', args: { Role: '"Queued Role 2"' } }
+          ]
+        }),
+        JSON.stringify({
+          step_index: 2,
+          type: 'GENERIC',
+          content: `Created the following subagent:\n{"conversationId": "${sub1}"}`
+        }),
+        JSON.stringify({
+          step_index: 3,
+          type: 'GENERIC',
+          content: `Created the following subagent:\n{"conversationId": "${sub2}"}`
+        })
+      ].join('\n')}\n`
+    )
+
+    await observer!.flushForTest!()
+    const eventCountAfterStop = events.length
+    await observer!.flushForTest!()
+    expect(events.length).toBe(eventCountAfterStop)
+    expect(
+      events.some(
+        (ev) =>
+          ev.type === 'text.delta' &&
+          ev.producer?.agentId === workerId &&
+          ev.text.includes('Final worker summary before stop.')
+      )
+    ).toBe(true)
+    expect(
+      evidence.some(
+        (ev) =>
+          ev.type === 'ended' &&
+          ev.handle.id === workerId &&
+          ev.outcome === 'cancelled' &&
+          ev.totalTokens === 425
+      )
+    ).toBe(true)
+    expect(
+      evidence.some(
+        (ev) =>
+          ev.type === 'live' &&
+          ev.child.handle.id === sub1 &&
+          ev.child.description === 'Metadata Role 1'
+      )
+    ).toBe(true)
+    expect(
+      evidence.some(
+        (ev) =>
+          ev.type === 'live' &&
+          ev.child.handle.id === sub2 &&
+          ev.child.description === 'Queued Role 2'
+      )
+    ).toBe(true)
+
+    observer!.dispose()
+  })
 })
