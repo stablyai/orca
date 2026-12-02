@@ -354,6 +354,27 @@ export const newTabSubmenuCodex = defineFixture({
   }
 })
 
+/** QwenWork's chat card, with its model picker and launch rows. */
+export const qwenWorkChat = defineFixture({
+  width: 760,
+  render: () => (
+    <NewTabMenu
+      entries={[
+        ...ENTRIES,
+        {
+          ...entry('qwenwork', 'QwenWork', ['chat']),
+          rows: [{ kind: 'chat', agent: 'qwenwork' }],
+          defaultSurface: 'chat'
+        }
+      ]}
+    />
+  ),
+  interact: async () => {
+    click('[aria-label="Configure QwenWork"]')
+    await settle()
+  }
+})
+
 /** Antigravity's card at full height: models, effort, prompt and both Launch buttons. */
 export const newTabSubmenuAntigravity = defineFixture({
   width: 760,
