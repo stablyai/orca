@@ -59,6 +59,8 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
         sourceSessionId: Key,
         throughEntryId: Key.optional(),
         materialized: z.boolean().optional(),
+        // A prompt reached a fork that kept nothing, so its file may now hold answers.
+        prompted: z.boolean().optional(),
         resumeCursor: Key.optional(),
         coverage: z.array(Key).optional(),
         // The chat's session when it was rewound; a later head means the fork no longer applies.
@@ -151,6 +153,17 @@ export function pendingAgentSessionRewindFork(
     return null
   }
   return headNativeId === fork.replacesSessionId || headNativeId === fork.sessionId ? fork : null
+}
+/** A send into the chat's fork; once a fork that kept nothing is prompted, losing its file loses history. */
+export function promptedAgentSessionRewind(
+  rewind: AgentSessionRewindRecord | undefined,
+  headNativeId: string | undefined
+): AgentSessionRewindRecord | undefined {
+  const fork = pendingAgentSessionRewindFork(rewind, headNativeId)
+  if (!rewind || !fork || fork.throughEntryId !== undefined || fork.prompted) {
+    return rewind
+  }
+  return { ...rewind, providerFork: { ...fork, prompted: true } }
 }
 export const isAgentSessionRewindRecord = (value: unknown): value is AgentSessionRewindRecord =>
   AgentSessionRewindRecordSchema.safeParse(value).success

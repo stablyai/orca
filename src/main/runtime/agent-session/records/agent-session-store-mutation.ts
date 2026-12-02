@@ -1,5 +1,9 @@
 import { commitAgentSessionRewindCompletion } from './agent-session-rewind-completion'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import {
+  promptedAgentSessionRewind,
+  type AgentSessionRewindRecord
+} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   applyAgentSessionStoreCommand,
@@ -217,8 +221,17 @@ function cancelContinue(
 
 function wake(state: AgentSessionStoreState, sessionId: string, at: number | undefined) {
   const record: AgentSessionRecord = requireWritableAgentSessionRecord(state, sessionId)
-  if (record.sleptAt !== undefined) {
+  // The prompt is saved with this commit, before Pi can save an answer into a fork that kept none.
+  const rewind = promptedAgentSessionRewind(
+    record.rewind,
+    agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId
+  )
+  if (record.sleptAt !== undefined || rewind !== record.rewind) {
     const { sleptAt: _sleptAt, ...awake } = record
-    state.records.set(sessionId, { ...awake, updatedAt: at ?? record.updatedAt })
+    state.records.set(sessionId, {
+      ...awake,
+      ...(rewind ? { rewind } : {}),
+      updatedAt: at ?? record.updatedAt
+    })
   }
 }

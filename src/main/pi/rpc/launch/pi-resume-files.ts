@@ -46,8 +46,8 @@ export async function piResumeFiles(
   if (header === null) {
     if (fork) {
       // Pi writes a fork that keeps an answer at once, so its missing file is lost history; one that
-      // keeps none is saved with its next answer, and resume starts it at that path.
-      return fork.throughEntryId === undefined
+      // keeps none is saved with its next answer, and resume starts it at that path until it is prompted.
+      return fork.throughEntryId === undefined && !fork.prompted
         ? { sessionFile: source }
         : { replacement: 'restore-failed' }
     }

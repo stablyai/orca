@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { applyAgentSessionStoreMutation } from '../../../runtime/agent-session/records/agent-session-store-mutation'
+import type { AgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { piResumeFiles } from './pi-resume-files'
 
 let dir: string
@@ -63,6 +65,33 @@ describe('Pi resume files', () => {
         dir
       )
     ).resolves.toEqual({ sessionFile: fork })
+  })
+
+  it('replaces a fork that kept no answer once a prompt was sent to it and its file is gone', async () => {
+    const source = join(dir, 'source.jsonl')
+    const fork = join(dir, 'fork.jsonl')
+    const record = chat(source, { sessionId: fork, replacesSessionId: source, materialized: true })
+    // The rewind made the fork the chat's head; the next send commits a prompt Pi may answer.
+    const head = record.providerHandleChain[0]!
+    const forked = {
+      ...record,
+      sessionId: 'chat',
+      providerHandleChain: [
+        head,
+        {
+          ...head,
+          linkId: 'link-2',
+          handle: { ...head.handle, nativeId: fork },
+          origin: 'forked' as const,
+          forkedFromKey: 'source-key'
+        }
+      ]
+    } as AgentSessionRecord
+    const state = { records: new Map([['chat', forked]]) } as AgentSessionStoreState
+    applyAgentSessionStoreMutation(state, { kind: 'submission-wake', sessionId: 'chat' }, 2)
+    await expect(piResumeFiles(state.records.get('chat')!, dir)).resolves.toEqual({
+      replacement: 'restore-failed'
+    })
   })
 
   it('replaces a fork that kept history once its file is gone', async () => {
