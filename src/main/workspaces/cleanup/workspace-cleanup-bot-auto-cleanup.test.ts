@@ -29,11 +29,26 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import * as repoWorktrees from '../catalog/repo-worktrees'
+import type * as RepoWorktreesModule from '../catalog/repo-worktrees'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
+
+let duringGitScan: (() => void) | undefined
+vi.mock('../catalog/repo-worktrees', async (importOriginal) => {
+  const actual = await importOriginal<typeof RepoWorktreesModule>()
+  return {
+    ...actual,
+    listRepoWorktrees: (...args: Parameters<typeof actual.listRepoWorktrees>) => {
+      const worktrees = actual.listRepoWorktrees(...args)
+      const change = duringGitScan
+      duringGitScan = undefined
+      change?.()
+      return worktrees
+    }
+  }
+})
 
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -445,34 +460,29 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           }
         })
       : undefined
-    const listRepoWorktrees = repoWorktrees.listRepoWorktrees
-    const gitScan = vi
-      .spyOn(repoWorktrees, 'listRepoWorktrees')
-      .mockImplementationOnce(async (...args) => {
-        const worktrees = listRepoWorktrees(...args)
-        if (change === 'active dispatch') {
-          db.db
-            .prepare(`INSERT INTO worker_dispatches (dispatch_id, state, worktree_id)
+    duringGitScan = () => {
+      if (change === 'active dispatch') {
+        db.db
+          .prepare(`INSERT INTO worker_dispatches (dispatch_id, state, worktree_id)
                        VALUES ('active', 'ready', ?)`)
-            .run(worktreeId)
-        } else if (change === 'item on a newly bound dispatch') {
-          seedSettledBotWorker(db, 'linked', worktreeId)
-          items.add(
-            {
-              ownerBotId: 'bot-1',
-              chatId: 'chat-1',
-              source: { kind: 'home', title: 'Home' },
-              title: 'New work',
-              status: 'working',
-              links: [{ kind: 'dispatch', ref: 'linked' }]
-            },
-            { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
-          )
-        } else if (change === 'pending question' || switchRules || useGeneralRule) {
-          addQuestion()
-        }
-        return worktrees
-      })
+          .run(worktreeId)
+      } else if (change === 'item on a newly bound dispatch') {
+        seedSettledBotWorker(db, 'linked', worktreeId)
+        items.add(
+          {
+            ownerBotId: 'bot-1',
+            chatId: 'chat-1',
+            source: { kind: 'home', title: 'Home' },
+            title: 'New work',
+            status: 'working',
+            links: [{ kind: 'dispatch', ref: 'linked' }]
+          },
+          { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
+        )
+      } else if (change === 'pending question' || switchRules || useGeneralRule) {
+        addQuestion()
+      }
+    }
     try {
       const [result] = await removeWorkspacesForCleanup({
         runtime,
@@ -495,7 +505,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       unsubscribe?.()
       releaseSleep.resolve()
       await sleep
-      gitScan.mockRestore()
+      duringGitScan = undefined
     }
   })
 
