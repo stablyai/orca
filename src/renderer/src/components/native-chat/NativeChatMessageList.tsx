@@ -257,7 +257,8 @@ export function NativeChatMessageList({
     // Rail jumps, diff reveals and subagent reveals share one mutually exclusive pin.
     revealIndex: navigationRequest.revealIndex,
     newRowsMarkerIndex: newRows.index,
-    typography
+    typography,
+    transcriptKey
   })
   const transcriptScroll = useNativeChatTranscriptScroll({
     scrollRef,
@@ -273,12 +274,12 @@ export function NativeChatMessageList({
     consumeProgrammaticScroll: transcriptWindow.consumeProgrammaticScroll,
     reconcileReaderScroll: transcriptWindow.reconcileReaderScroll,
     onLeaveEnd: historyRetention.leaveEnd,
-    onReturnToEnd: historyRetention.returnToEnd
+    onReturnToEnd: historyRetention.returnToEnd,
+    transcriptKey
   })
   const { showJump, onScroll, scrollToBottom, readerAtEnd, scrollMessageToTop, readerLeavesEnd } =
     transcriptScroll
   const toolRunScroll = useToolRunScroll(scrollRef, isVisible, transcriptWindow, transcriptScroll)
-  const { recordReaderScroll } = transcriptScroll
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
     historyKey: `${session.agent}:${session.sessionId ?? ''}:${session.olderHistoryGeneration}`,
@@ -309,8 +310,7 @@ export function NativeChatMessageList({
     subagentId,
     sessionKey: `${session.agent}:${session.sessionId}`,
     transcriptKey,
-    sessionId: session.sessionId,
-    ready: session.readPhase === 'ready',
+    session,
     isVisible,
     loadEarlier: olderHistory.loadEarlier,
     holdHistory: historyRetention.leaveEnd,
@@ -321,12 +321,11 @@ export function NativeChatMessageList({
     readerAtEnd,
     scrollToBottom
   })
-  const { beginNavigation, jumpToLatest } = navigation
   const railRef = useRef<HTMLDivElement | null>(null)
   const onReaderScroll = useCallback(() => {
-    beginNavigation()
-    recordReaderScroll()
-  }, [beginNavigation, recordReaderScroll])
+    navigation.beginNavigation()
+    transcriptScroll.recordReaderScroll()
+  }, [navigation, transcriptScroll])
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,
@@ -336,7 +335,7 @@ export function NativeChatMessageList({
   })
   useNativeChatMessageListHandle(ref, {
     readerAtEnd,
-    beginNavigation,
+    navigation,
     scrollToBottom,
     onSent: newRows.dismiss,
     revealFindMatch: readerInput.revealFindMatch,
@@ -372,8 +371,9 @@ export function NativeChatMessageList({
             scrollerProps={{ onScroll, ...readerInput.scrollerProps }}
             toolRunScroll={toolRunScroll}
             forwardedGesture={readerInput.forwardedGesture}
-            showJump={showJump}
-            onJump={jumpToLatest}
+            // An older window's end isn't the latest, so the jump stays offered there.
+            showJump={showJump || session.returnToLive !== undefined}
+            onJump={navigation.jumpToLatest}
             label={scope.regionLabel}
             memoryKey={transcriptKey}
             overlays={
@@ -392,12 +392,12 @@ export function NativeChatMessageList({
               </>
             }
           >
-            {showOlderHistory ? (
+            {showOlderHistory && (
               <NativeChatOlderHistoryRow
                 olderHistory={olderHistory}
                 loadingEarlier={loadingEarlier}
               />
-            ) : null}
+            )}
             <div className={nativeChatTranscriptOuterClass(rail.visible, scope.inSheet)}>
               <NativeChatTranscriptColumn ref={measureContent}>
                 {scope.lead}

@@ -29,24 +29,13 @@ import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
-import {
-  findClaudeAccount,
-  getSelectedClaudeAccountIdForTarget,
-  type ClaudeAccountSelectionTarget
-} from '../../selection/runtime-selection'
+// oxfmt-ignore
+import { findClaudeAccount, getSelectedClaudeAccountIdForTarget, type ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
-import {
-  isDirectory,
-  listClaudeProfileHomes,
-  listClaudeProfileHomesAsync
-} from '../claude-profile-homes'
-import {
-  claudeStateFile,
-  readClaudeFolderLogin,
-  removeClaudeAccountFolder,
-  isSameClaudeLogin,
-  type ClaudeFolderLogin
-} from '../../sign-in/claude-account-folder'
+// oxfmt-ignore
+import { isDirectory, listClaudeProfileHomes, listClaudeProfileHomesAsync } from '../claude-profile-homes'
+// oxfmt-ignore
+import { claudeStateFile, readClaudeFolderLogin, removeClaudeAccountFolder, isSameClaudeLogin, type ClaudeFolderLogin } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 
 export type ClaudeProfileRouterSettings = Pick<
@@ -244,8 +233,13 @@ export class ClaudeProfileRouter {
 
   private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
     await this.envReady
-    const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
-    const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
+    const hooksOn = (): boolean =>
+      isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
+    const claudeVersion = hooksOn()
+      ? await probeRecentClaudeCliVersion(resolveClaudeCommand())
+      : null
+    // Re-read after the probe: a Remove may have landed while it ran.
+    const hooks = hooksOn()
     const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
       dataRoot: this.args.dataRoot,
       profile,
@@ -254,6 +248,12 @@ export class ClaudeProfileRouter {
       hooks,
       claudeVersion: claudeVersion ?? undefined
     })
+    // A Remove during setup already ran, so take back what the worker just wrote.
+    if (hooks && !hooksOn()) {
+      // Lazy: the hook installer stays off the startup module graph (#51052).
+      const { claudeHookService } = await import('../../../claude/hook-service')
+      claudeHookService.removeProfileHooks(profile.home)
+    }
     if (report.outcome === 'prepared') {
       await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
     }
@@ -311,9 +311,11 @@ export class ClaudeProfileRouter {
       wslLinuxConfigDir: null,
       envPatch: this.launchEnv(),
       provenance: home ? `profile:${profile?.accountId}` : 'system',
-      ...(home && profile
-        ? { readingAccount: { accountId: profile.accountId, runtime: 'host', wslDistro: null } }
-        : {})
+      readingAccount: {
+        accountId: home && profile ? profile.accountId : null,
+        runtime: 'host',
+        wslDistro: null
+      }
     }
   }
 

@@ -5,7 +5,11 @@ import { getAiVaultResumeWorkspaceExecutionHostId } from './ai-vault-resume-targ
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import { resolveWindowsShellStartupFamily } from '../../../../../../shared/shell/launch/windows-terminal-shell'
+import {
+  resolveAvailableWindowsTerminalShell,
+  resolveWindowsShellStartupFamily
+} from '../../../../../../shared/shell/launch/windows-terminal-shell'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import { resolveStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -45,12 +49,16 @@ export function resolveAiVaultResumeStartupShell(args: {
     args.state,
     args.worktreeId ?? args.state.activeWorktreeId
   )
-  const shellOverride = resolveLocalWindowsTerminalShellOverrideForTab({
+  const rawShellOverride = resolveLocalWindowsTerminalShellOverrideForTab({
     explicitShellOverride: undefined,
     defaultWindowsShell: args.state.settings?.terminalWindowsShell,
     isWslWorktree: Boolean(workspacePath && parseWslUncPath(workspacePath)),
     projectRuntime
   })
+  const shellOverride = resolveAvailableWindowsTerminalShell(
+    rawShellOverride,
+    readLocalGitBashAvailability()
+  )
   const shell = shellOverride ? resolveWindowsShellStartupFamily(shellOverride) : undefined
   return resolveStartupShell(args.platform, shell)
 }

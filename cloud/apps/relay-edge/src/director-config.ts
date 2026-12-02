@@ -8,9 +8,11 @@
 //   DIRECTOR_FRONT_DOOR_COUNTRIES  optional, comma-separated ISO codes (default 'CN')
 //   DIRECTOR_TAKE_BACK             optional, '1' only once the legacy director places no host: a
 //                                  host whose row still names another cell is then taken back
-//                                  (director-assign.ts). Anything else: never. Never on while the
-//                                  legacy director can still push: its next move would mint the
-//                                  epoch a take-back used and re-import its own device set.
+//                                  (director-assign.ts), and the legacy director's assign, export
+//                                  and drain calls are refused (host-relay.ts), so a legacy writer
+//                                  still running cannot undo a take-back. Set it only once
+//                                  /v1/assign is served here: a desktop still asking the legacy
+//                                  director would be re-placed on a cell. Anything else: never.
 // A set but malformed setup leaves the endpoints off and reports why (never thrown).
 import { RELAY_REGIONS, type RelayRegion } from '../../../packages/relay-contract/src/relay-regions'
 import type { Env } from './env'

@@ -38,14 +38,14 @@ import { OrchestrationMailboxNotificationCoordinator } from '../orchestration/ma
 import { RuntimeMessageWaiters } from '../orchestration/mailbox/runtime-message-waiters'
 import type { RuntimeMessageWaiter } from '../orchestration/mailbox/runtime-message-waiters'
 import type { WorkerTurnStopReportDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-report'
-import type { LostWorkerReport } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence'
-import { terminalLastOutput } from '../terminal/output/tail/terminal-tail-read'
 import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-skill-command-contract'
 import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-terminal-stream-consumers'
 import type { RecentPtyOutputBuffer } from '../terminal/output/recent-pty-output-buffer'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
 import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
+import { cancelRuntimeRestoredMailRedrive } from './runtime-restored-mail-redrive-cancel'
+import { createRuntimeLostWorkerReport } from './runtime-lost-worker-report'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWithAgentOrchestrationDependencies {
   protected abstract isSleptAgentLeaf(leaf: RuntimeLeafRecord): boolean
@@ -254,6 +254,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       resolveStructuredTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
       redeliver: (handle) => this.deliverPendingMessagesForHandle(handle),
+      escalationAdmission: (...args) => this.orchestrationMailboxNotifications.escalation(...args),
       getCliCommand: localOrchestrationCliCommand,
       replyFollowUp: (db, m, s) => this.structuredMailReplyFollowUp?.(db, m, s),
       reportItem: (db, m) => this.structuredMailReportItem?.(db, m) ?? Promise.resolve(null),
@@ -293,10 +294,11 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       },
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       hasTerminalHandle: (handle) => this.hasMailboxTerminalHandle(handle),
-      deliverForHandle: (handle, reservedTypes) =>
-        this.deliverPendingMessagesForHandle(handle, reservedTypes),
-      notifyMessageArrived: (handle, messageType) => this.notifyMessageArrived(handle, messageType),
-      resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters)
+      deliverForHandle: (...mail) => this.deliverPendingMessagesForHandle(...mail),
+      notifyMessageArrived: (...mail) => this.notifyMessageArrived(...mail),
+      resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters),
+      cancelRestoredRedrive: (handle) => cancelRuntimeRestoredMailRedrive(this, handle),
+      repointScheduler: this.mailPointerRepointScheduler
     })
 
   protected readonly messageWaiters = new RuntimeMessageWaiters()
@@ -304,7 +306,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly workerTurnStopReportDeps: WorkerTurnStopReportDeps = {
     getDb: () => this._orchestrationDb,
     isWaitingForMail: (mailbox) => this.messageWaiters.has(mailbox),
-    notify: (handle, messageType) => this.notifyMessageArrived(handle, messageType),
+    notify: (...mail) => this.orchestrationMailboxNotifications.notifyWorkerReport(...mail),
     isChatMailbox: (mailbox) =>
       typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),
@@ -326,22 +328,15 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     candidate: LegacyWorkerTerminalRecoveryPlan['candidates'][number]
   ): boolean
 
-  protected readonly lostWorkerReport: LostWorkerReport = {
-    reportDeps: this.workerTurnStopReportDeps,
-    lastOutput: async (ptyId) =>
-      terminalLastOutput(this.ptysById.get(ptyId)) ??
-      (await LazyTerminalIo.loadTerminalHistoryLastOutput(ptyId))
-  }
+  protected readonly lostWorkerReport = createRuntimeLostWorkerReport(
+    this.workerTurnStopReportDeps,
+    (ptyId) => this.ptysById.get(ptyId)
+  )
 
   protected readonly skillCommands!: RuntimeSkillCommandOwner
 
   protected readonly terminalStreamConsumers = new RuntimeTerminalStreamConsumers()
-
-  // Replay bounded startup bytes when draft paste subscribes after the ready marker.
   protected recentPtyOutputById = new Map<string, RecentPtyOutputBuffer>()
-
-  // A fresh launch's pending composer watch; submits await it, and it is dropped once settled.
   protected launchComposerReadyByPtyId = new Map<string, Promise<boolean>>()
-
   protected setupCompletionTokenByPtyId = new Map<string, string>()
 }

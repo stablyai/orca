@@ -58,7 +58,7 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.goto',
     permission: 'workspace',
     params: Goto,
-    handler: async (params, { runtime }) => runtime.browserGoto(params)
+    handler: async (params, ctx) => ctx.runtime.browserGoto(params, ctx)
   }),
   defineMethod({
     name: 'browser.certificate.proceed',
