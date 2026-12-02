@@ -20,7 +20,7 @@ export type ActionSheetAction = {
   status?: string
   /** Marks the choice that is current, as a trailing check. */
   checked?: boolean
-  /** Opens another screen or sheet: a trailing chevron. */
+  /** Pushes another page (or a page inside this sheet): a trailing chevron. */
   navigates?: boolean
   /** Actions sharing a group sit in one rounded group, the groups in order of first use. */
   group?: string

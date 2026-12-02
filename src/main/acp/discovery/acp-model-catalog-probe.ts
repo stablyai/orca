@@ -12,7 +12,7 @@ import type {
   AgentModelCatalogProbe,
   AgentModelCatalogLookup
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { acpModelCatalogInputStamp } from './acp-model-catalog-input-stamp'
 import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
@@ -96,15 +96,13 @@ export function createAcpModelCatalogProbe(
     return {
       answerSignIn: spec.signIn?.answered,
       identity: { command, prefixArgs, cwd, workspace },
-      inputStamp: JSON.stringify(
-        await Promise.all(
-          [
-            ...new Set([cwd, ...(discovery.kind === 'command' && workspace ? [workspace] : [])])
-          ].map((directory) =>
-            agentModelCatalogInputStamp({ command, prefixArgs, cwd: directory, env })
-          )
-        )
-      ),
+      inputStamp: await acpModelCatalogInputStamp(accountSpec, {
+        command,
+        prefixArgs,
+        env,
+        homePath: cwd,
+        workspace
+      }),
       run: async (
         signal?: AbortSignal,
         runOperation = operation,

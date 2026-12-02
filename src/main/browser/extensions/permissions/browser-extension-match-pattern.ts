@@ -14,8 +14,12 @@ export function matchesExtensionMatchPattern(pattern: string, rawUrl: string): b
     return false
   }
   const scheme = url.protocol.slice(0, -1)
+  // Orca loads all extensions with allowFileAccess: false, so file:// URLs never match.
+  if (scheme === 'file') {
+    return false
+  }
   if (pattern === '<all_urls>') {
-    return ['http', 'https', 'ws', 'wss', 'file', 'ftp'].includes(scheme)
+    return ['http', 'https', 'ws', 'wss', 'ftp'].includes(scheme)
   }
   const match = MATCH_PATTERN.exec(pattern)
   if (!match) {

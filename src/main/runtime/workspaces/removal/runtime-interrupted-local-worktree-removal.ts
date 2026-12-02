@@ -164,7 +164,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       await cleanupRemovedWorktreePushTarget(finishArgs)
       await args.finishRemoval(result, true, record.head)
     }
-    return { result, notifyRemoved: !skipPurge }
+    return { result: skipPurge ? {} : result, notifyRemoved: !skipPurge }
   }
 
   // Once moved aside to trash, retry/resume deletes ONLY trashPath and never touches worktreePath.

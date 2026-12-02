@@ -64,7 +64,7 @@ export class AcpAgentTurns {
     if (
       !this.dialect.reactiveWakeups ||
       ending.stopReason !== 'end_turn' ||
-      ending.cancelRequested
+      ending.cancel !== undefined
     ) {
       return []
     }
