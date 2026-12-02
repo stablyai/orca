@@ -269,6 +269,207 @@ describe('workspace cleanup run', () => {
     expect(statuses()).toEqual(['failed', 'deleting', 'waiting'])
     expect(a).toBeDefined()
   })
+
+  it('causes zero extra store notifications when completion replays identical failures', () => {
+    const batch = Array.from({ length: 20 }, (_, index) =>
+      makeCandidate({ worktreeId: `repo-1::/repo/row-${index}`, displayName: `row-${index}` })
+    )
+    const makeRowFailure = (index: number) => ({
+      worktreeId: batch[index].worktreeId,
+      displayName: batch[index].displayName,
+      message: `Locked ${index}`,
+      canDeleteAnyway: index % 2 === 0
+    })
+    const reporter = createWorkspaceCleanupRunReporter(store().startRun(batch))
+    act(() => {
+      for (let i = 0; i < 5; i += 1) {
+        reporter.onRowRemoved(batch[i])
+      }
+      for (let i = 5; i < batch.length; i += 1) {
+        reporter.onRowFailed(makeRowFailure(i))
+      }
+    })
+
+    const runBefore = store().run
+    let notifications = 0
+    const unsubscribe = useWorkspaceCleanupRunStore.subscribe(() => {
+      notifications += 1
+    })
+    try {
+      act(() => {
+        reporter.onResult({
+          removedIds: batch.slice(0, 5).map((entry) => entry.worktreeId),
+          removedIdentities: batch.slice(0, 5).map(getWorkspaceCleanupCandidateIdentity),
+          failures: batch.slice(5).map((_, offset) => makeRowFailure(offset + 5))
+        })
+      })
+    } finally {
+      unsubscribe()
+    }
+
+    expect(notifications).toBe(0)
+    expect(store().run).toBe(runBefore)
+  })
+
+  it('publishes one store notification when completion replay updates multiple failures', () => {
+    const batch = Array.from({ length: 20 }, (_, index) =>
+      makeCandidate({ worktreeId: `repo-1::/repo/row-${index}`, displayName: `row-${index}` })
+    )
+    const reporter = createWorkspaceCleanupRunReporter(store().startRun(batch))
+    act(() => {
+      for (let i = 0; i < 5; i += 1) {
+        reporter.onRowRemoved(batch[i])
+      }
+      for (let i = 5; i < batch.length; i += 1) {
+        reporter.onRowFailed({
+          worktreeId: batch[i].worktreeId,
+          displayName: batch[i].displayName,
+          message: 'Busy',
+          canDeleteAnyway: true
+        })
+      }
+    })
+
+    let notifications = 0
+    const unsubscribe = useWorkspaceCleanupRunStore.subscribe(() => {
+      notifications += 1
+    })
+    try {
+      act(() => {
+        reporter.onResult({
+          removedIds: batch.slice(0, 5).map((entry) => entry.worktreeId),
+          removedIdentities: batch.slice(0, 5).map(getWorkspaceCleanupCandidateIdentity),
+          failures: batch.slice(5).map((entry, offset) => ({
+            worktreeId: entry.worktreeId,
+            displayName: entry.displayName,
+            message: `Updated reason ${offset}`,
+            canDeleteAnyway: false
+          }))
+        })
+      })
+    } finally {
+      unsubscribe()
+    }
+
+    expect(notifications).toBe(1)
+    expect(getWorkspaceCleanupRunCounts(run())).toEqual({
+      total: 20,
+      deleted: 5,
+      failed: 15,
+      settled: 20
+    })
+    expect(run().rows[5].failure).toEqual({
+      worktreeId: batch[5].worktreeId,
+      displayName: batch[5].displayName,
+      message: 'Updated reason 0',
+      canDeleteAnyway: false
+    })
+  })
+
+  it('scales completion replay visits with N + K rather than K * N', () => {
+    const measureReplay = (rowCount: number, failureCount: number, changeReason: boolean) => {
+      const batch = Array.from({ length: rowCount }, (_, index) =>
+        makeCandidate({
+          worktreeId: `repo-1::/repo/scale-${rowCount}-${index}`,
+          displayName: `scale-${index}`
+        })
+      )
+      const reporter = createWorkspaceCleanupRunReporter(store().startRun(batch))
+      const deletedCount = rowCount - failureCount
+      act(() => {
+        for (let i = 0; i < deletedCount; i += 1) {
+          reporter.onRowRemoved(batch[i])
+        }
+        for (let i = deletedCount; i < rowCount; i += 1) {
+          reporter.onRowFailed({
+            worktreeId: batch[i].worktreeId,
+            displayName: batch[i].displayName,
+            message: 'Initial failure'
+          })
+        }
+      })
+
+      let rowVisits = 0
+      let failureVisits = 0
+      const currentRun = store().run!
+      const countedRows = currentRun.rows.map(
+        (entry) =>
+          new Proxy(entry, {
+            get(target, prop, receiver) {
+              if (prop === 'identity') {
+                rowVisits += 1
+              }
+              return Reflect.get(target, prop, receiver)
+            }
+          })
+      )
+      useWorkspaceCleanupRunStore.setState({ run: { ...currentRun, rows: countedRows } })
+
+      const replayFailures = batch.slice(deletedCount).map((entry) => ({
+        worktreeId: entry.worktreeId,
+        displayName: entry.displayName,
+        message: changeReason ? 'Updated failure' : 'Initial failure'
+      }))
+      const countedFailures = new Proxy(replayFailures, {
+        get(target, prop, receiver) {
+          if (typeof prop === 'string' && /^\d+$/.test(prop)) {
+            failureVisits += 1
+          }
+          return Reflect.get(target, prop, receiver)
+        }
+      })
+
+      let notifications = 0
+      const unsubscribe = useWorkspaceCleanupRunStore.subscribe(() => {
+        notifications += 1
+      })
+      try {
+        act(() => {
+          reporter.onResult({
+            removedIds: batch.slice(0, deletedCount).map((entry) => entry.worktreeId),
+            removedIdentities: batch
+              .slice(0, deletedCount)
+              .map(getWorkspaceCleanupCandidateIdentity),
+            failures: countedFailures
+          })
+        })
+      } finally {
+        unsubscribe()
+      }
+
+      return { rowVisits, failureVisits, totalVisits: rowVisits + failureVisits, notifications }
+    }
+
+    const smallIdentical = measureReplay(50, 50, false)
+    const largeIdentical = measureReplay(500, 500, false)
+    expect(smallIdentical).toEqual({
+      rowVisits: 50,
+      failureVisits: 50,
+      totalVisits: 100,
+      notifications: 0
+    })
+    expect(largeIdentical).toEqual({
+      rowVisits: 500,
+      failureVisits: 500,
+      totalVisits: 1000,
+      notifications: 0
+    })
+
+    const smallChanged = measureReplay(50, 50, true)
+    const largeChanged = measureReplay(500, 500, true)
+    expect(smallChanged).toEqual({
+      rowVisits: 100,
+      failureVisits: 50,
+      totalVisits: 150,
+      notifications: 1
+    })
+    expect(largeChanged).toEqual({
+      rowVisits: 1000,
+      failureVisits: 500,
+      totalVisits: 1500,
+      notifications: 1
+    })
+  })
 })
 
 describe('WorkspaceCleanupRunCard', () => {
