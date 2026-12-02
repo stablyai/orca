@@ -51,6 +51,8 @@ export type WorktreeHeadIdentityRefreshState = {
   queuedUnverified: UnverifiedHeadFallback[]
   /** One-shot catch-up armed only by a scoped pass; see `scheduleRebaseline`. */
   rebaselineTimer: ReturnType<typeof setTimeout> | null
+  /** A pass dropped a cached entry and no re-list has followed; the next packed-refs request owes one. */
+  evictedSinceRelist: boolean
 }
 
 // External update-ref can bypass scoped watcher events; full rereads bound missed heads and scoping mistakes.
@@ -65,7 +67,8 @@ export function createWorktreeHeadIdentityRefreshState(): WorktreeHeadIdentityRe
     queuedScope: null,
     queuedEmit: false,
     queuedUnverified: [],
-    rebaselineTimer: null
+    rebaselineTimer: null,
+    evictedSinceRelist: false
   }
 }
 
@@ -245,16 +248,21 @@ export async function refreshWorktreeHeadIdentities(
     state.lastFullReadAtMs = 0
   } finally {
     state.inFlight = false
+    // Silent passes accompany a structural re-list, which corrects any evicted row.
+    state.evictedSinceRelist =
+      requestedEmit && (state.evictedSinceRelist || (read?.evictedEntryKeys.size ?? 0) > 0)
     if (!host.disposed && !host.mainWindow.isDestroyed()) {
+      let relisted = false
       for (const fallback of unverifiedCallbacks) {
         // A headless entry or unborn primary checkout has no identity to publish.
         if (
           !read?.complete ||
           (fallback.primary && read.primaryHeadless) ||
-          (fallback.anyEntry && read.evictedEntryKeys.size > 0) ||
+          (fallback.anyEntry && state.evictedSinceRelist) ||
           [...fallback.entryKeys].some((key) => read?.headlessEntryKeys.has(key))
         ) {
           fallback.run()
+          relisted = true
         } else {
           let verifiedChanged = read.changed
           if (fallback.absorbedChanged && fallback.absorbedChanged.size > 0) {
@@ -269,6 +277,9 @@ export async function refreshWorktreeHeadIdentities(
             freshIdentitiesFor(state, fallback, read.identities, effectiveScope.all)
           )
         }
+      }
+      if (relisted) {
+        state.evictedSinceRelist = false
       }
     }
     if (state.queuedScope && !host.disposed) {
