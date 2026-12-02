@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/git/worktrees/git-worktree-admin'
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { settleWslAutomountRoot } from '../../../wsl/filesystem/wsl-automount-root'
+import { assertLocalBranchSafeToArchive } from '../../../runtime/workspaces/archive/workspace-archive-checkout'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { removeMissingWorktreeRegistration, removeWorktree } from './worktree-removal'
 import {
@@ -149,6 +150,40 @@ describe('worktree removal against the real Git binary', () => {
 
     expect(result).toEqual({ preservedBranch: { branchName: 'feature', head } })
     expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
+  it('removes a clean checkout and restores the exact local-only commit from its kept branch', async () => {
+    await git(['commit', '--allow-empty', '-qm', 'local experiment'], worktreePath)
+    const ref = 'refs/heads/feature'
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: 'blue', addedAt: 0 }
+    await removeWorktree(repoPath, worktreePath, false, {
+      deleteBranch: false,
+      beforeCheckoutDelete: () =>
+        assertLocalBranchSafeToArchive(repo, worktreePath, {}, { ref, head })
+    })
+
+    expect(existsSync(worktreePath)).toBe(false)
+    expect((await git(['rev-parse', ref], repoPath)).trim()).toBe(head)
+    await git(['worktree', 'add', '-q', worktreePath, 'feature'], repoPath)
+    expect((await git(['rev-parse', 'HEAD'], worktreePath)).trim()).toBe(head)
+  })
+
+  it('refuses to archive with stale branch evidence or private ignored files', async () => {
+    const ref = 'refs/heads/feature'
+    const oldHead = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    await git(['commit', '--allow-empty', '-qm', 'new local work'], worktreePath)
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: 'blue', addedAt: 0 }
+    await expect(
+      assertLocalBranchSafeToArchive(repo, worktreePath, {}, { ref, head: oldHead })
+    ).rejects.toThrow('local branch changed')
+    await writeFile(join(repoPath, '.git', 'info', 'exclude'), 'local-settings.ini\n')
+    await writeFile(join(worktreePath, 'local-settings.ini'), 'local value\n')
+    await expect(
+      assertLocalBranchSafeToArchive(repo, worktreePath, {}, { ref, head })
+    ).rejects.toThrow('ignored local files')
+    expect(await isRegistered(worktreePath)).toBe(true)
   })
 
   it('still deletes a squash-merged branch with net file changes', async () => {
