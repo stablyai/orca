@@ -63,6 +63,7 @@ export async function activateFileExplorerNode(args: {
   activeWorktreeId: string | null
   runtimeEnvironmentId?: string | null
   openFile: UseFileExplorerHandlersParams['openFile']
+  shouldKeepOpen?: () => boolean
   toggleDir: (worktreeId: string, dirPath: string) => void
   canToggleDirectories?: boolean
   loadDir: UseFileExplorerHandlersParams['loadDir']
@@ -165,7 +166,7 @@ export async function activateFileExplorerNode(args: {
       const resolvePlacement = captureDeferredEditorOpen(state, activeWorktreeId, options)
       const matches = await matchesListedFilePath(window.api.fs, node.path, alias.filePath)
       const latest = useAppStore.getState()
-      const placement = resolvePlacement(latest)
+      const placement = resolvePlacement(latest, !args.shouldKeepOpen?.())
       if (!placement) {
         return
       }
@@ -219,10 +220,18 @@ export function useFileExplorerHandlers({
         activeWorktreeId,
         runtimeEnvironmentId,
         openFile: (file, options) => {
-          if (currentOpen.current === request) {
-            request.fileId = openFile(file, { ...options, preview: !request.keep }) ?? file.filePath
+          const isCurrent = currentOpen.current === request
+          if (isCurrent || request.keep) {
+            request.fileId =
+              openFile(file, {
+                ...options,
+                preview: !request.keep,
+                selection: isCurrent ? options?.selection : 'none',
+                focusEditor: isCurrent ? options?.focusEditor : false
+              }) ?? file.filePath
           }
         },
+        shouldKeepOpen: () => request.keep,
         toggleDir,
         canToggleDirectories,
         loadDir,
