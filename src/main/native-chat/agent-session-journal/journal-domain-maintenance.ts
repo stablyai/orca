@@ -2,7 +2,9 @@ import { journalForkStageEpochs } from './journal-fork-stage-state'
 import { settleJournalRetirePending } from './database/journal-retire-pending'
 import type Database from '../../sqlite/sync-database'
 import type { JournalStoredOutputCompaction } from './journal-stored-output-compaction'
-import type { JournalVacuumCompactionEligibility } from './database/journal-domain-vacuum-compaction'
+import type { JournalStoredOutputPreparedRow } from './journal-stored-output-oversized'
+import type { JournalDerivedJsonCleanup } from './journal-derived-json-cleanup'
+import type { JournalVacuumCompactionEligibility } from './database/journal-domain-vacuum-paths'
 
 export type JournalDomainMaintenance =
   | { kind: 'domain-retired-prune'; sessionId: string; epoch: string | null; generation: number }
@@ -10,6 +12,8 @@ export type JournalDomainMaintenance =
   | { kind: 'compaction-state' }
   | { kind: 'compaction-complete'; now: number }
   | { kind: 'stored-output-compaction' }
+  | { kind: 'stored-output-commit-prepared'; prepared: JournalStoredOutputPreparedRow }
+  | { kind: 'derived-json-cleanup' }
   | { kind: 'vacuum-compaction-state' }
 
 export type JournalDomainMaintenanceResult =
@@ -17,6 +21,7 @@ export type JournalDomainMaintenanceResult =
   | { kind: 'page-reclaim'; more: boolean }
   | { kind: 'compaction-state'; completedAt: number | null }
   | JournalStoredOutputCompaction
+  | JournalDerivedJsonCleanup
   | { kind: 'vacuum-compaction-state'; eligibility: JournalVacuumCompactionEligibility }
 
 const RETIRED_PAGE_BYTES = 1024 * 1024
@@ -33,6 +38,7 @@ export const JOURNAL_EPOCH_TABLES: readonly {
       'payload_json',
       'original_stop_note_json',
       'wire_json',
+      'wire_blob',
       'detail_json',
       'outline_source_json',
       'output_blob',

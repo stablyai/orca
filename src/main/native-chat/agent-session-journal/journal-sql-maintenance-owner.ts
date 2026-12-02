@@ -9,23 +9,13 @@ import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalBackgroundConversions } from './journal-sql-conversions'
 import type { JournalSqlActivity } from './journal-sql-activity'
-import type { JournalPagedMaintenanceKind, JournalSqlMaintenance } from './journal-sql-maintenance'
-import type { JournalStoredOutputPass } from './journal-stored-output-pass'
 
 const COMPACTION_INTERVAL = 6 * 60 * 60_000
 
-export async function runJournalPeriodicMaintenance(params: {
-  writer: Pick<JournalSqlOwner, 'maintain'>
-  stopped: AbortSignal
-  reclaim: number
-  storedOutput: JournalStoredOutputPass
-  vacuumCompaction?: JournalVacuumCompactionPass
-  pages: (
-    operation: Extract<JournalSqlMaintenance, { kind: JournalPagedMaintenanceKind }>,
-    limit?: number
-  ) => Promise<boolean>
-}): Promise<void> {
-  const state = await params.writer.maintain({ kind: 'compaction-state' })
+export async function runJournalPeriodicMaintenance(
+  maintenance: JournalSqlBackgroundMaintenance
+): Promise<void> {
+  const state = await maintenance.writer.maintain({ kind: 'compaction-state' })
   if (
     !state ||
     typeof state !== 'object' ||
@@ -36,14 +26,15 @@ export async function runJournalPeriodicMaintenance(params: {
   }
   const now = Date.now()
   if (state.completedAt === null || now - state.completedAt >= COMPACTION_INTERVAL) {
-    await params.pages({ kind: 'event-tail-prune', now })
-    if (!params.stopped.aborted) {
-      await params.writer.maintain({ kind: 'compaction-complete', now: Date.now() })
+    await maintenance.pages({ kind: 'event-tail-prune', now })
+    if (!maintenance.stopped.signal.aborted) {
+      await maintenance.writer.maintain({ kind: 'compaction-complete', now: Date.now() })
     }
   }
-  await params.pages({ kind: 'page-reclaim' }, params.reclaim)
-  await params.storedOutput.tick((page, limit) => params.pages(page, limit))
-  await params.vacuumCompaction?.checkEligibility()
+  await maintenance.pages({ kind: 'page-reclaim' }, maintenance.reclaim)
+  await maintenance.storedOutput.tick(maintenance)
+  await maintenance.derivedJsonCleanup.tick((page, limit) => maintenance.pages(page, limit))
+  await maintenance.vacuumCompaction?.checkEligibility()
 }
 
 /**
@@ -57,7 +48,7 @@ export function createJournalSqlMaintenance(
     | 'onStoredOutputWrites'
     | 'onWriterMutation'
     | 'prepareVacuumSnapshot'
-    | 'verifyVacuumSnapshot'
+    | 'stageVacuumSnapshot'
   >,
   readers: JournalSqlReaderPool,
   conversions: JournalBackgroundConversions,

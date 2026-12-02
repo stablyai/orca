@@ -136,6 +136,9 @@ export function applyJournalDomainSubmission(
     ...(input.handoverRecorded ? { handoverRecorded: true, acceptedSequence: sequence } : {}),
     ...(familyId !== undefined ? { queuedMessageId: familyId } : {}),
     ...(input.origin !== undefined ? { origin: input.origin } : {}),
+    ...(input.usageLimitContinuation
+      ? { usageLimitContinuation: input.usageLimitContinuation }
+      : {}),
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
     ...(options ? { options } : {})
   }

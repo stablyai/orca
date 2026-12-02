@@ -1,9 +1,11 @@
 import { pathToFileURL } from 'node:url'
 import Database from '../../../sqlite/sync-database'
-import type { JournalDatabaseLogicalRevision } from './journal-domain-vacuum-manifest'
+import {
+  JOURNAL_COMPACTION_V1_DONE,
+  type JournalDatabaseLogicalRevision
+} from './journal-domain-vacuum-paths'
 
-/** Meta stamp written inside the compacted copy once verified so compaction runs at most once. */
-export const JOURNAL_COMPACTION_V1_DONE = 'journal.compaction.v1_done'
+export { JOURNAL_COMPACTION_V1_DONE }
 
 /** O(1) B-tree rightmost-leaf rowid summary used to detect commits between snapshot and swap. */
 export function readJournalLogicalRevision(db: Database.Database): JournalDatabaseLogicalRevision {
@@ -51,7 +53,7 @@ export function readJournalLogicalRevisionImmutable(
   }
 }
 
-/** Defense-in-depth check before deleting a leftover Windows `.bak` on startup (zero sidecars). */
+/** Defense-in-depth check before deleting a leftover `.bak` on startup (zero sidecars). */
 export function hasCompactedDatabaseMarker(dbPath: string): boolean {
   try {
     const db = openImmutableReadOnly(dbPath)

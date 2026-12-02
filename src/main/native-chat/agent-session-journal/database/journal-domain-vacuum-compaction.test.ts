@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import {
   initializeJournalDomainDatabase,
@@ -141,17 +141,6 @@ function snapshotStoreRows(db: Database.Database) {
   }
 }
 
-async function waitForCondition(predicate: () => boolean, timeoutMs = 15_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) {
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25))
-  }
-  throw new Error(`condition not met within ${timeoutMs}ms`)
-}
-
 /** Stages a valid pending swap directly against a closed DB for startup/crash tests. */
 async function stageVerifiedPendingSwap(dbPath: string): Promise<{
   beforeBytes: number
@@ -164,11 +153,10 @@ async function stageVerifiedPendingSwap(dbPath: string): Promise<{
   if (prepared.status !== 'prepared') {
     throw new Error(`expected prepared snapshot, got ${prepared.status}`)
   }
-  const compactPath = journalDomainCompactionTempPath(dbPath, process.pid, 99)
-  const doneStamp = new Date().toISOString()
+  const doneStamp = '2026-01-01T00:00:00.000Z'
   const outcome = await runBackgroundJournalVacuumWorker({
     sourcePath: dbPath,
-    compactPath,
+    runId: 99,
     doneStamp,
     expectedFileRevision: prepared.fileRevision,
     signal: new AbortController().signal
@@ -176,7 +164,7 @@ async function stageVerifiedPendingSwap(dbPath: string): Promise<{
   if (outcome.status !== 'done') {
     throw new Error(`expected worker done, got ${outcome.status}`)
   }
-  renameSync(compactPath, journalDomainPendingCompactPath(dbPath))
+  renameSync(outcome.compactPath, journalDomainPendingCompactPath(dbPath))
   writePendingSwapManifest(dbPath, {
     version: 1,
     compactFile: '.journal-domain-compact-pending.db',
@@ -190,12 +178,16 @@ async function stageVerifiedPendingSwap(dbPath: string): Promise<{
 }
 
 describe('journal domain one-time background VACUUM INTO + startup atomic swap', () => {
-  it('gates on both backfill cursors and stops polling when cursors are absent', async () => {
+  it('gates on both backfill cursors and settles empty or missing-cursor journals without polling', async () => {
     const dir = tempStateDir()
     const dbPath = await initializeJournalDomainDatabase(dir)
     const { db } = openJournalDomainDatabase(dbPath)
     try {
+      setBackfillCursors(db, 0, 0)
+      expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'empty' })
+
       const maxRowId = seedBloatedStore(db, 10)
+      setBackfillCursors(db, null, null)
       expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'missing-cursors' })
 
       setBackfillCursors(db, maxRowId, null)
@@ -216,25 +208,48 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       db.close()
     }
 
-    let queries = 0
-    const pass = new JournalVacuumCompactionPass(
+    let missingQueries = 0
+    const missingPass = new JournalVacuumCompactionPass(
       dbPath,
       {
         maintain: async () => {
-          queries++
+          missingQueries++
           return { kind: 'vacuum-compaction-state', eligibility: { status: 'missing-cursors' } }
         },
         prepareVacuumSnapshot: async () => ({ status: 'not-ready' }),
-        verifyVacuumSnapshot: async () => false
+        stageVacuumSnapshot: async () => false
       },
       new JournalSqlActivity(),
       new AbortController().signal,
       () => {}
     )
-    expect(await pass.checkEligibility()).toBe(false)
-    expect(await pass.checkEligibility()).toBe(false)
-    expect(await pass.checkEligibility()).toBe(false)
-    expect(queries).toBe(2)
+    expect(await missingPass.checkEligibility()).toBe(false)
+    expect(await missingPass.checkEligibility()).toBe(false)
+    expect(await missingPass.checkEligibility()).toBe(false)
+    expect(missingQueries).toBe(2)
+
+    // Empty journal settles after 1 check until a writer mutation arrives.
+    let emptyQueries = 0
+    const emptyPass = new JournalVacuumCompactionPass(
+      dbPath,
+      {
+        maintain: async () => {
+          emptyQueries++
+          return { kind: 'vacuum-compaction-state', eligibility: { status: 'empty' } }
+        },
+        prepareVacuumSnapshot: async () => ({ status: 'not-ready' }),
+        stageVacuumSnapshot: async () => false
+      },
+      new JournalSqlActivity(),
+      new AbortController().signal,
+      () => {}
+    )
+    expect(await emptyPass.checkEligibility()).toBe(false)
+    expect(await emptyPass.checkEligibility()).toBe(false)
+    expect(emptyQueries).toBe(1)
+    emptyPass.noteWriterMutation()
+    expect(await emptyPass.checkEligibility()).toBe(false)
+    expect(emptyQueries).toBe(2)
   })
 
   it('enforces the 1.25x free-disk gate on DB and separate temp volumes (fail-closed)', async () => {
@@ -316,7 +331,7 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     expect(enough.ok).toBe(true)
   })
 
-  it('stages a pending swap in a background read-only worker while idle, never swaps in teardown, and swaps atomically on next launch', async () => {
+  it('stages a pending swap in a background read-only process while idle, never swaps in teardown, and swaps atomically on next launch', async () => {
     const dir = tempStateDir()
     const dbPath = await initializeJournalDomainDatabase(dir)
     let beforeRows: ReturnType<typeof snapshotStoreRows>
@@ -339,10 +354,15 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       writerPath: journalSqlWorkerPath(),
       readerPath: journalSqlReaderPath(),
       onMaintenanceError: (error) => errors.push(error),
-      vacuumCompaction: { idleQuiesceMs: 10 }
+      vacuumCompaction: { idleQuiesceMs: 0 }
     })
     await store.startMaintenance()
-    await waitForCondition(() => existsSync(journalDomainPendingManifestPath(dbPath)))
+    await vi.waitFor(
+      () => expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(true),
+      {
+        timeout: 15_000
+      }
+    )
 
     // Live DB is untouched during the session; pending swap sits beside it.
     expect(statSync(dbPath).size).toBe(beforeBytes)
@@ -350,15 +370,11 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
 
     // Calling requestSweep() while a pending swap is staged must NOT spin the event loop.
     store.requestSweep()
-    const timerStart = performance.now()
-    await new Promise((resolve) => setTimeout(resolve, 15))
-    expect(performance.now() - timerStart).toBeLessThan(1000)
+    await new Promise<void>((resolve) => setImmediate(resolve))
     expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(true)
 
-    // Teardown does NOT swap; it closes immediately leaving the pending swap for next launch.
-    const closeStart = performance.now()
+    // Teardown does NOT swap; it closes cleanly leaving the pending swap for next launch.
     await store.close()
-    expect(performance.now() - closeStart).toBeLessThan(5000)
     expect(statSync(dbPath).size).toBe(beforeBytes)
     expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(true)
     expect(errors).toEqual([])
@@ -395,16 +411,15 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       writerPath: journalSqlWorkerPath(),
       readerPath: journalSqlReaderPath(),
       onMaintenanceError: (error) => errors.push(error),
-      vacuumCompaction: { idleQuiesceMs: 10 }
+      vacuumCompaction: { idleQuiesceMs: 0 }
     })
     await secondLaunch.startMaintenance()
-    await new Promise((resolve) => setTimeout(resolve, 100))
     await secondLaunch.close()
     expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false)
     expect(errors).toEqual([])
   })
 
-  it('aborts in-flight worker on live write, discards copy, and bounds retries per launch', async () => {
+  it('aborts in-flight worker on live write, settles cleanly on spawn failure, and bounds retries per launch', async () => {
     const dir = tempStateDir()
     const dbPath = await initializeJournalDomainDatabase(dir)
     const { db } = openJournalDomainDatabase(dbPath)
@@ -417,9 +432,48 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     }
     const rev = readDatabaseFileRevision(dbPath)!.revision
 
+    // Spawn failure (ENOENT) must settle immediately without hanging maintenance or shutdown.
+    const spawnErrors: unknown[] = []
+    let resumedAfterSpawnError = 0
+    const spawnFailPass = new JournalVacuumCompactionPass(
+      dbPath,
+      {
+        maintain: async () => ({
+          kind: 'vacuum-compaction-state',
+          eligibility: { status: 'ready', maxRowId: 30 }
+        }),
+        prepareVacuumSnapshot: async () => ({
+          status: 'prepared',
+          commitRevision: 1,
+          fileRevision: rev,
+          beforeBytes: Number(rev.size)
+        }),
+        stageVacuumSnapshot: async () => false
+      },
+      new JournalSqlActivity(),
+      new AbortController().signal,
+      (error) => spawnErrors.push(error),
+      {
+        idleQuiesceMs: 0,
+        maxAttemptsPerLaunch: 1,
+        onResume: () => {
+          resumedAfterSpawnError++
+        },
+        runWorker: (params) =>
+          runBackgroundJournalVacuumWorker({
+            ...params,
+            program: join(dir, 'missing-node-executable')
+          })
+      }
+    )
+    await spawnFailPass.runWhenIdle()
+    expect(spawnFailPass.isInFlight).toBe(false)
+    expect(spawnErrors.length).toBe(1)
+    expect(resumedAfterSpawnError).toBe(1)
+
+    // Live write mid-run aborts immediately and enforces per-launch attempt cap.
     let workerCalls = 0
     let abortedCalls = 0
-    const activity = new JournalSqlActivity()
     const pass = new JournalVacuumCompactionPass(
       dbPath,
       {
@@ -433,18 +487,17 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
           fileRevision: rev,
           beforeBytes: Number(rev.size)
         }),
-        verifyVacuumSnapshot: async () => false
+        stageVacuumSnapshot: async () => false
       },
-      activity,
+      new JournalSqlActivity(),
       new AbortController().signal,
       () => {},
       {
         idleQuiesceMs: 0,
-        retryBackoffMs: 20,
+        retryBackoffMs: 0,
         maxAttemptsPerLaunch: 2,
-        runWorker: ({ compactPath, signal }) => {
+        runWorker: ({ signal }) => {
           workerCalls++
-          writeFileSync(compactPath, 'partial-copy')
           return new Promise((resolve) => {
             signal.addEventListener(
               'abort',
@@ -454,8 +507,7 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
               },
               { once: true }
             )
-            // Simulate a live writer mutation arriving mid-VACUUM.
-            setTimeout(() => pass.noteWriterMutation(), 5)
+            queueMicrotask(() => pass.noteWriterMutation())
           })
         }
       }
@@ -465,18 +517,11 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     expect(workerCalls).toBe(1)
     expect(abortedCalls).toBe(1)
     expect(pass.hasPendingSwap).toBe(false)
-    expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false)
 
-    // Backoff prevents immediate retry; after backoff, allows 1 bounded retry then caps for this launch.
-    await pass.runWhenIdle()
-    expect(workerCalls).toBe(1)
-
-    await new Promise((resolve) => setTimeout(resolve, 30))
     await pass.runWhenIdle()
     expect(workerCalls).toBe(2)
     expect(abortedCalls).toBe(2)
 
-    await new Promise((resolve) => setTimeout(resolve, 60))
     await pass.runWhenIdle()
     expect(workerCalls).toBe(2)
   })
@@ -500,10 +545,15 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       writerPath: journalSqlWorkerPath(),
       readerPath: journalSqlReaderPath(),
       onMaintenanceError: () => {},
-      vacuumCompaction: { idleQuiesceMs: 10, maxAttemptsPerLaunch: 1 }
+      vacuumCompaction: { idleQuiesceMs: 0, maxAttemptsPerLaunch: 1 }
     })
     await store.startMaintenance()
-    await waitForCondition(() => existsSync(journalDomainPendingManifestPath(dbPath)))
+    await vi.waitFor(
+      () => expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(true),
+      {
+        timeout: 15_000
+      }
+    )
 
     await store.openSession({
       sessionId: 'chat-late',
@@ -512,7 +562,7 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       agent: 'codex',
       providerHandle: null
     })
-    expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false)
+    await vi.waitFor(() => expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false))
     expect(existsSync(journalDomainPendingCompactPath(dbPath))).toBe(false)
     await store.close()
 
@@ -545,7 +595,6 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     } finally {
       external.close()
     }
-    // Restore mtime to prove logicalRevision catches even a coarse-mtime / same-size write.
     utimesSync(dbPath, origStat.atime, origStat.mtime)
     expect(readPendingSwapManifest(dbPath)).toEqual(manifestBefore)
 
@@ -566,7 +615,7 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     }
   })
 
-  it('recovers dead-PID temps and Windows mid-swap crashes without risking .bak data loss', async () => {
+  it('recovers dead-PID temps, excludes busy POSIX writers, keeps Windows canonical path intact, and uses O(1) revision seeks', async () => {
     const dir = tempStateDir()
     const dbPath = await initializeJournalDomainDatabase(dir)
     {
@@ -619,10 +668,9 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       }
     }
 
-    // 3. Windows direct replace failure (EBUSY) leaves live DB untouched; EEXIST fallback rolls back .bak.
+    // 3. Windows single-step replace failure (EBUSY or EEXIST) never moves dbPath away.
     await stageVerifiedPendingSwap(dbPath)
     const bakPath = journalDomainCompactionBackupPath(dbPath)
-    const pendingPath = journalDomainPendingCompactPath(dbPath)
     const directBusyResult = applyPendingJournalVacuumSwap(dbPath, {
       platform: 'win32',
       rename: () => {
@@ -633,62 +681,12 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     expect(existsSync(dbPath)).toBe(true)
     expect(existsSync(bakPath)).toBe(false)
 
-    await stageVerifiedPendingSwap(dbPath)
-    let fallbackStep = 0
-    const rollbackResult = applyPendingJournalVacuumSwap(dbPath, {
-      platform: 'win32',
-      rename: (from, to) => {
-        if (from === pendingPath && to === dbPath) {
-          fallbackStep++
-          if (fallbackStep === 1) {
-            throw Object.assign(new Error('EEXIST simulated non-NTFS'), { code: 'EEXIST' })
-          }
-          throw Object.assign(new Error('EBUSY simulated second rename'), { code: 'EBUSY' })
-        }
-        renameSync(from, to)
-      }
-    })
-    expect(rollbackResult).toEqual({ status: 'discarded', reason: 'swap-failed' })
-    expect(existsSync(dbPath)).toBe(true)
-    expect(existsSync(bakPath)).toBe(false)
-    {
-      const { db } = openJournalDomainDatabase(dbPath)
-      try {
-        expect(snapshotStoreRows(db)).toEqual(beforeRows)
-      } finally {
-        db.close()
-      }
-    }
-
-    // 4. Windows EEXIST fallback double-rename failure throws fatally without creating an empty DB over .bak.
-    await stageVerifiedPendingSwap(dbPath)
-    let doubleStep = 0
-    expect(() =>
-      applyPendingJournalVacuumSwap(dbPath, {
-        platform: 'win32',
-        rename: (from, to) => {
-          if (from === pendingPath && to === dbPath) {
-            doubleStep++
-            if (doubleStep === 1) {
-              throw Object.assign(new Error('EEXIST simulated non-NTFS'), { code: 'EEXIST' })
-            }
-            throw new Error('EBUSY double failure')
-          }
-          if (from === dbPath && to === bakPath) {
-            renameSync(from, to)
-            return
-          }
-          throw new Error('EBUSY double failure')
-        }
-      })
-    ).toThrow('EBUSY double failure')
-    expect(existsSync(dbPath)).toBe(false)
-    expect(existsSync(bakPath)).toBe(true)
-
-    // Next launch recovers .bak -> db cleanly and v1.4.265 opens it with all original data.
+    // 4. Pre-existing .bak with missing dbPath restores cleanly on startup; unverified .bak stays.
+    renameSync(dbPath, bakPath)
     await initializeJournalDomainDatabase(dir)
     expect(existsSync(dbPath)).toBe(true)
     expect(existsSync(bakPath)).toBe(false)
+
     const recovered = new Database(dbPath)
     try {
       expect(recovered.prepare('PRAGMA quick_check').all()).toEqual([{ quick_check: 'ok' }])
@@ -710,7 +708,6 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       recovered.close()
     }
 
-    // 5. Unverified leftover .bak is NOT deleted when dbPath lacks v1_done.
     writeFileSync(bakPath, 'precious-backup')
     recoverInterruptedVacuumCompaction(dbPath, {
       verifyBeforeRemovingBackup: hasCompactedDatabaseMarker

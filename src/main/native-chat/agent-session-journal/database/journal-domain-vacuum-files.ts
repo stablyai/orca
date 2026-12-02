@@ -14,15 +14,21 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import {
+  JOURNAL_PENDING_COMPACT_FILE,
+  JOURNAL_PENDING_MANIFEST_FILE,
+  journalDomainCompactionBackupPath,
+  journalDomainCompactionTempPath
+} from './journal-domain-vacuum-paths'
+
+export { journalDomainCompactionBackupPath, journalDomainCompactionTempPath }
 
 /** Minimum free disk headroom required relative to current live DB + WAL bytes. */
 export const JOURNAL_VACUUM_COMPACTION_FREE_RATIO = 1.25
 
 const COMPACT_FILE_PATTERN =
   /^\.journal-domain-compact-([1-9][0-9]*)(?:-[0-9]+)?\.db(?:-wal|-shm|-journal)?$/
-const PENDING_COMPACT_FILE = '.journal-domain-compact-pending.db'
-const PENDING_MANIFEST_FILE = '.journal-domain-compact-pending.json'
-const PENDING_MANIFEST_TMP = '.journal-domain-compact-pending.json.tmp'
+const PENDING_MANIFEST_TMP = `${JOURNAL_PENDING_MANIFEST_FILE}.tmp`
 const MAX_VALID_PID = 2_147_483_647
 
 export type JournalVacuumDiskSpaceCheck =
@@ -40,7 +46,6 @@ export type JournalVacuumFileSwapHooks = {
   rename?: (from: string, to: string) => void
   unlink?: (path: string) => void
   verifyBeforeRemovingBackup?: (dbPath: string) => boolean
-  onAfterWindowsBackup?: (bakPath: string, compactPath: string, dbPath: string) => void
 }
 
 /** True only when the OS confirms no process holds `pid`; live or EPERM owners stay untouched. */
@@ -54,19 +59,6 @@ export function isProcessDead(pid: number): boolean {
   } catch (error) {
     return error instanceof Error && 'code' in error && error.code === 'ESRCH'
   }
-}
-
-export function journalDomainCompactionTempPath(
-  dbPath: string,
-  pid = process.pid,
-  runId?: number
-): string {
-  const suffix = runId === undefined ? '' : `-${runId}`
-  return join(dirname(dbPath), `.journal-domain-compact-${pid}${suffix}.db`)
-}
-
-export function journalDomainCompactionBackupPath(dbPath: string): string {
-  return `${dbPath}.bak`
 }
 
 export function removeDatabaseWithSidecars(path: string): void {
@@ -153,7 +145,7 @@ export function removeAbandonedCompactionFiles(
   options: { includeCurrentPid?: boolean; currentPid?: number } = {}
 ): void {
   const currentPid = options.currentPid ?? process.pid
-  const hasManifest = existsSync(join(directory, PENDING_MANIFEST_FILE))
+  const hasManifest = existsSync(join(directory, JOURNAL_PENDING_MANIFEST_FILE))
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (!entry.isFile()) {
       continue
@@ -162,7 +154,7 @@ export function removeAbandonedCompactionFiles(
       rmSync(join(directory, entry.name), { force: true })
       continue
     }
-    if (!hasManifest && entry.name.startsWith(PENDING_COMPACT_FILE)) {
+    if (!hasManifest && entry.name.startsWith(JOURNAL_PENDING_COMPACT_FILE)) {
       rmSync(join(directory, entry.name), { force: true })
       continue
     }
@@ -177,7 +169,7 @@ export function removeAbandonedCompactionFiles(
   }
 }
 
-/** Restores a Windows `.bak` database if a crash interrupted a fallback swap, then cleans dead temps. */
+/** Restores any pre-existing `.bak` if `dbPath` is missing, then best-effort cleans dead temps. */
 export function recoverInterruptedVacuumCompaction(
   dbPath: string,
   options: {

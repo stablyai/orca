@@ -9,49 +9,36 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import {
   fsyncDirectory,
   fsyncFile,
   removeDatabaseWithSidecars
 } from './journal-domain-vacuum-files'
+import {
+  JOURNAL_PENDING_COMPACT_FILE,
+  JOURNAL_PENDING_MANIFEST_FILE,
+  journalDomainPendingCompactPath,
+  journalDomainPendingManifestPath,
+  type JournalDatabaseFileRevision,
+  type JournalDatabaseLogicalRevision,
+  type JournalDatabaseStatRevision,
+  type JournalPendingVacuumSwapManifest
+} from './journal-domain-vacuum-paths'
 
-export const JOURNAL_PENDING_COMPACT_FILE = '.journal-domain-compact-pending.db'
-export const JOURNAL_PENDING_MANIFEST_FILE = '.journal-domain-compact-pending.json'
-
-export type JournalDatabaseFileRevision = {
-  dev: string
-  ino: string
-  size: string
-  mtimeNs: string
-  ctimeNs: string
-  changeCounter: number
+export {
+  JOURNAL_PENDING_COMPACT_FILE,
+  JOURNAL_PENDING_MANIFEST_FILE,
+  journalDomainPendingCompactPath,
+  journalDomainPendingManifestPath,
+  type JournalDatabaseFileRevision,
+  type JournalDatabaseLogicalRevision,
+  type JournalDatabaseStatRevision,
+  type JournalPendingVacuumSwapManifest
 }
 
-export type JournalDatabaseLogicalRevision = {
-  maxItemRowId: number
-  maxRecordRowId: number
-  maxChatRowId: number
-  maxEventRowId: number
-  maxMetaRowId: number
-}
-
-export type JournalPendingVacuumSwapManifest = {
-  version: 1
-  compactFile: typeof JOURNAL_PENDING_COMPACT_FILE
-  doneStamp: string
-  compactSize: number
-  beforeBytes: number
-  fileRevision: JournalDatabaseFileRevision
-  logicalRevision: JournalDatabaseLogicalRevision
-}
-
-export function journalDomainPendingCompactPath(dbPath: string): string {
-  return join(dirname(dbPath), JOURNAL_PENDING_COMPACT_FILE)
-}
-
-export function journalDomainPendingManifestPath(dbPath: string): string {
-  return join(dirname(dbPath), JOURNAL_PENDING_MANIFEST_FILE)
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** O(1) read of SQLite header bytes 24..27 (`file_change_counter`) without opening SQLite. */
@@ -70,18 +57,15 @@ export function readSqliteFileChangeCounter(dbPath: string): number | null {
   }
 }
 
-export function readDatabaseFileRevision(dbPath: string): {
-  revision: JournalDatabaseFileRevision
+/** Reads stat-only file metadata without opening/closing any fd (safe while holding POSIX fcntl locks). */
+export function readDatabaseStatRevision(dbPath: string): {
+  revision: JournalDatabaseStatRevision
   walSize: number
   hasRollbackJournal: boolean
 } | null {
   try {
     const st = lstatSync(dbPath, { bigint: true })
     if (!st.isFile()) {
-      return null
-    }
-    const changeCounter = readSqliteFileChangeCounter(dbPath)
-    if (changeCounter === null) {
       return null
     }
     const walPath = `${dbPath}-wal`
@@ -95,8 +79,7 @@ export function readDatabaseFileRevision(dbPath: string): {
         ino: String(st.ino),
         size: String(st.size),
         mtimeNs: String(st.mtimeNs),
-        ctimeNs: String(st.ctimeNs),
-        changeCounter
+        ctimeNs: String(st.ctimeNs)
       },
       walSize,
       hasRollbackJournal: existsSync(`${dbPath}-journal`)
@@ -106,18 +89,44 @@ export function readDatabaseFileRevision(dbPath: string): {
   }
 }
 
-export function fileRevisionsEqual(
-  a: JournalDatabaseFileRevision,
-  b: JournalDatabaseFileRevision
+export function readDatabaseFileRevision(dbPath: string): {
+  revision: JournalDatabaseFileRevision
+  walSize: number
+  hasRollbackJournal: boolean
+} | null {
+  const statRev = readDatabaseStatRevision(dbPath)
+  if (!statRev) {
+    return null
+  }
+  const changeCounter = readSqliteFileChangeCounter(dbPath)
+  if (changeCounter === null) {
+    return null
+  }
+  return {
+    revision: { ...statRev.revision, changeCounter },
+    walSize: statRev.walSize,
+    hasRollbackJournal: statRev.hasRollbackJournal
+  }
+}
+
+export function statRevisionsEqual(
+  a: JournalDatabaseStatRevision,
+  b: JournalDatabaseStatRevision
 ): boolean {
   return (
     a.dev === b.dev &&
     a.ino === b.ino &&
     a.size === b.size &&
     a.mtimeNs === b.mtimeNs &&
-    a.ctimeNs === b.ctimeNs &&
-    a.changeCounter === b.changeCounter
+    a.ctimeNs === b.ctimeNs
   )
+}
+
+export function fileRevisionsEqual(
+  a: JournalDatabaseFileRevision,
+  b: JournalDatabaseFileRevision
+): boolean {
+  return statRevisionsEqual(a, b) && a.changeCounter === b.changeCounter
 }
 
 export function writePendingSwapManifest(
@@ -139,17 +148,20 @@ export function readPendingSwapManifest(dbPath: string): JournalPendingVacuumSwa
     return null
   }
   try {
-    const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>
-    const fr = parsed.fileRevision as Record<string, unknown> | undefined
-    const lr = parsed.logicalRevision as Record<string, unknown> | undefined
+    const parsed: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    if (!isRecord(parsed)) {
+      return null
+    }
+    const fr = parsed.fileRevision
+    const lr = parsed.logicalRevision
     if (
       parsed.version !== 1 ||
       parsed.compactFile !== JOURNAL_PENDING_COMPACT_FILE ||
       typeof parsed.doneStamp !== 'string' ||
       typeof parsed.compactSize !== 'number' ||
       typeof parsed.beforeBytes !== 'number' ||
-      !fr ||
-      !lr ||
+      !isRecord(fr) ||
+      !isRecord(lr) ||
       typeof fr.dev !== 'string' ||
       typeof fr.ino !== 'string' ||
       typeof fr.size !== 'string' ||
@@ -164,7 +176,28 @@ export function readPendingSwapManifest(dbPath: string): JournalPendingVacuumSwa
     ) {
       return null
     }
-    return parsed as unknown as JournalPendingVacuumSwapManifest
+    return {
+      version: 1,
+      compactFile: JOURNAL_PENDING_COMPACT_FILE,
+      doneStamp: parsed.doneStamp,
+      compactSize: parsed.compactSize,
+      beforeBytes: parsed.beforeBytes,
+      fileRevision: {
+        dev: fr.dev,
+        ino: fr.ino,
+        size: fr.size,
+        mtimeNs: fr.mtimeNs,
+        ctimeNs: fr.ctimeNs,
+        changeCounter: fr.changeCounter
+      },
+      logicalRevision: {
+        maxItemRowId: lr.maxItemRowId,
+        maxRecordRowId: lr.maxRecordRowId,
+        maxChatRowId: lr.maxChatRowId,
+        maxEventRowId: lr.maxEventRowId,
+        maxMetaRowId: lr.maxMetaRowId
+      }
+    }
   } catch {
     return null
   }

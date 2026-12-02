@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -76,7 +77,6 @@ it('injects mail when journal backpressure releases the already running prompt t
     lane.dispose()
   }
 })
-
 const antigravityLane = (onInputAccepted = (_id: string) => {}, onAgentTurnEnded?: () => void) =>
   new AcpStructuredLane({
     sink: { tryAppendTransition: () => ({ accepted: true }) },
@@ -160,6 +160,103 @@ it('does not reset an unprompted agent turn quiet timer on usage_update or empty
     expect(lane.translator.agentTurnCalls()).toBeNull()
   } finally {
     vi.useRealTimers()
+    lane.dispose()
+  }
+})
+
+/** The turn ends the lane applied, as the journal row would read them. */
+const turnEnds = (lane: AcpStructuredLane) => {
+  const ends: Extract<ProviderTimelineEvent, { type: 'turn.end' }>[] = []
+  const apply = lane.apply.bind(lane)
+  vi.spyOn(lane, 'apply').mockImplementation((events) => {
+    ends.push(...events.flatMap((event) => (event.type === 'turn.end' ? [event] : [])))
+    apply(events)
+  })
+  return ends
+}
+
+it('keeps a permission-mode cancel a stop while mail waits to be injected', async () => {
+  const lane = new AcpStructuredLane({
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
+    sessionId: 'chat',
+    providerSessionId: 'omp-session',
+    agent: 'omp',
+    agentName: 'OMP',
+    generation: 'generation',
+    dialect: OMP_ACP_DIALECT,
+    logger: createStructuredAgentSessionLogger(),
+    onInputAccepted: (id) => turns.accept(id),
+    onFailed: expect.unreachable
+  })
+  const ends = turnEnds(lane)
+  const first = Promise.withResolvers<{ stopReason: 'cancelled' }>()
+  const cancel = vi.fn(async () => {})
+  // The injection is still in flight when the permission switch cancels the prompt.
+  const requestExtension = vi.fn(() => new Promise<never>(() => {}))
+  const turns = new AcpStructuredTurns({
+    connection: { prompt: () => first.promise, cancel, requestExtension },
+    lane,
+    steeringSessionId: 'omp-session',
+    withdrawRequests: () => {},
+    agentName: 'OMP',
+    now: () => 3,
+    settle: () => {},
+    sessionLost: () => expect.unreachable()
+  })
+  try {
+    turns.dispatch({ clientMessageId: 'work', requestedAt: 1, prompt: [] }, 'cancel')
+    turns.dispatch({ clientMessageId: 'mail', requestedAt: 2, prompt: [] }, 'mail')
+    await vi.waitFor(() => expect(requestExtension).toHaveBeenCalledTimes(1))
+    expect(turns.holdsSteers).toBe(true)
+    turns.interruptForPermissionTransition()
+    expect(cancel).toHaveBeenCalledTimes(1)
+    first.resolve({ stopReason: 'cancelled' })
+    await vi.waitFor(() => expect(ends).toHaveLength(1))
+    expect(ends[0]).toMatchObject({ outcome: 'cancellation' })
+    expect(ends[0]).not.toHaveProperty('steered')
+  } finally {
+    lane.dispose()
+  }
+})
+
+it('never marks a steer-cancel whose session the agent lost as steered', async () => {
+  const lane = antigravityLane((id) => turns.accept(id))
+  const ends = turnEnds(lane)
+  const first = Promise.withResolvers<{ stopReason: 'cancelled' }>()
+  const sessionLost = vi.fn()
+  const turns = new AcpStructuredTurns({
+    connection: {
+      prompt: () => first.promise,
+      cancel: async () => {},
+      requestExtension: async () => ({})
+    },
+    lane,
+    withdrawRequests: () => {},
+    agentName: 'Antigravity',
+    now: () => 10,
+    settle: () => {},
+    sessionLost
+  })
+  try {
+    turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1, prompt: [] }, 'cancel')
+    turns.dispatch({ clientMessageId: 'steer-1', requestedAt: 2, prompt: [] }, 'cancel')
+    const text =
+      'Agent connection was lost and could not be re-established: Failed to rebuild agent: gone'
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        {
+          sessionId: 'agy-session',
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+        },
+        5
+      )
+    )
+    first.resolve({ stopReason: 'cancelled' })
+    await vi.waitFor(() => expect(sessionLost).toHaveBeenCalledTimes(1))
+    expect(ends.at(-1)).toMatchObject({ outcome: 'cancellation' })
+    expect(ends.at(-1)).not.toHaveProperty('steered')
+  } finally {
     lane.dispose()
   }
 })

@@ -62,6 +62,19 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'chats', 'open'],
+    summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",
+    usage: 'orca bot chats open <chat-id> [--bot <name>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat', 'focus'],
+    positionalArgs: ['chat'],
+    notes: [
+      ...BOT_NOTES,
+      "Gives the chat its tab in the bot's home again, for a chat that is still running but not shown (an Orca restart can drop its tab). --focus also makes it the active tab in the host's Orca window.",
+      'The id may carry its chat: prefix. Closed chats (orca bot chats --all) are not reopened.'
+    ],
+    examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
+  },
+  {
     path: ['bot', 'new-chat'],
     hidden: true,
     summary:

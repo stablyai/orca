@@ -1,19 +1,12 @@
-import { renameSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { rm } from 'node:fs/promises'
 import type { JournalSqlActivity } from './journal-sql-activity'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import {
-  fsyncDirectory,
-  journalDomainCompactionTempPath,
-  removeDatabaseWithSidecars
-} from './database/journal-domain-vacuum-files'
-import {
-  JOURNAL_PENDING_COMPACT_FILE,
   journalDomainPendingCompactPath,
-  removePendingSwapArtifacts,
-  writePendingSwapManifest
-} from './database/journal-domain-vacuum-manifest'
+  journalDomainPendingManifestPath
+} from './database/journal-domain-vacuum-paths'
 import {
+  removeDatabaseWithSidecarsAsync,
   runBackgroundJournalVacuumWorker,
   type JournalVacuumWorkerOutcome
 } from './journal-vacuum-worker-runner'
@@ -22,7 +15,7 @@ const MINUTE = 60_000
 const DEFAULT_RETRY_BACKOFF_MS = 10 * MINUTE
 const MAX_BACKOFF_MS = 60 * MINUTE
 const DEFAULT_MAX_ATTEMPTS_PER_LAUNCH = 2
-/** Uninterrupted idle dwell required before spawning the background read-only VACUUM INTO worker. */
+/** Uninterrupted idle dwell required before spawning the background read-only VACUUM INTO process. */
 export const DEFAULT_VACUUM_IDLE_QUIESCE_MS = 45_000
 
 export type JournalVacuumCompactionPassOptions = {
@@ -35,18 +28,28 @@ export type JournalVacuumCompactionPassOptions = {
 
 type VacuumWriterPort = Pick<
   JournalSqlOwner,
-  'maintain' | 'prepareVacuumSnapshot' | 'verifyVacuumSnapshot'
+  'maintain' | 'prepareVacuumSnapshot' | 'stageVacuumSnapshot'
 >
+
+async function removePendingSwapArtifactsAsync(dbPath: string): Promise<void> {
+  const manifestPath = journalDomainPendingManifestPath(dbPath)
+  await Promise.allSettled([
+    rm(manifestPath, { force: true }),
+    rm(`${manifestPath}.tmp`, { force: true }),
+    removeDatabaseWithSidecarsAsync(journalDomainPendingCompactPath(dbPath))
+  ])
+}
 
 /**
  * Coordinates one-time post-backfill compaction from the maintenance owner:
- * (a) runs read-only `VACUUM INTO` in a background worker thread only while idle,
+ * (a) runs read-only `VACUUM INTO` in a killable low-priority child process only while idle,
  * (b) aborts and discards immediately on any writer mutation (bounded per launch with backoff),
- * (c) stages a verified pending swap manifest for the next launch's pre-open atomic swap.
+ * (c) stages a verified pending swap manifest on the writer for the next launch's pre-open swap.
  */
 export class JournalVacuumCompactionPass {
   private done = false
   private ready = false
+  private emptySettled = false
   private missingCursorChecks = 0
   private lowDiskSkipped = false
   private attemptsThisLaunch = 0
@@ -87,30 +90,28 @@ export class JournalVacuumCompactionPass {
   /** Called synchronously on any mutating writer request: aborts in-flight work and drops staged swaps. */
   noteWriterMutation(): void {
     this.mutationEpoch++
+    this.emptySettled = false
     if (this.inFlightAbort) {
       this.inFlightAbort.abort()
     }
     if (this.pendingSwap) {
       this.pendingSwap = false
-      try {
-        removePendingSwapArtifacts(this.dbPath)
-      } catch (error) {
-        this.onError(error)
-      }
+      void removePendingSwapArtifactsAsync(this.dbPath)
       this.backoff()
       this.onResume?.()
     }
   }
 
-  /** Stops any in-flight background worker on shutdown without discarding a verified pending swap. */
+  /** Stops any in-flight background process on shutdown without discarding a verified pending swap. */
   stop(): void {
     this.inFlightAbort?.abort()
   }
 
-  /** Cheap O(1) meta/rowid eligibility check; stops polling once done or cursors are absent. */
+  /** Cheap O(1) meta/rowid eligibility check; stops polling once done, empty, or cursors absent. */
   async checkEligibility(): Promise<boolean> {
     if (
       this.done ||
+      this.emptySettled ||
       this.lowDiskSkipped ||
       this.pendingSwap ||
       this.inFlightAbort !== undefined ||
@@ -137,6 +138,10 @@ export class JournalVacuumCompactionPass {
       this.done = true
       return false
     }
+    if (state.eligibility.status === 'empty') {
+      this.emptySettled = true
+      return false
+    }
     if (state.eligibility.status === 'missing-cursors') {
       this.missingCursorChecks++
       return false
@@ -153,6 +158,7 @@ export class JournalVacuumCompactionPass {
   async runWhenIdle(): Promise<void> {
     if (
       this.done ||
+      this.emptySettled ||
       this.lowDiskSkipped ||
       this.pendingSwap ||
       this.inFlightAbort !== undefined ||
@@ -209,12 +215,11 @@ export class JournalVacuumCompactionPass {
       this.attemptsThisLaunch++
       runAbort = new AbortController()
       this.inFlightAbort = runAbort
-      compactPath = journalDomainCompactionTempPath(this.dbPath, process.pid, ++this.runCounter)
       const doneStamp = new Date().toISOString()
       const signal = AbortSignal.any([this.stopped, runAbort.signal])
       const outcome: JournalVacuumWorkerOutcome = await this.runWorker({
         sourcePath: this.dbPath,
-        compactPath,
+        runId: ++this.runCounter,
         doneStamp,
         expectedFileRevision: prepared.fileRevision,
         signal
@@ -226,50 +231,42 @@ export class JournalVacuumCompactionPass {
         this.stopped.aborted ||
         this.mutationEpoch !== startEpoch
       ) {
-        this.cleanupTemp(compactPath)
+        if (outcome.status === 'done') {
+          await removeDatabaseWithSidecarsAsync(outcome.compactPath)
+        }
         if (!this.stopped.aborted) {
           this.backoff()
         }
         return
       }
 
-      const valid = await this.writer.verifyVacuumSnapshot(
-        prepared.commitRevision,
-        prepared.fileRevision
-      )
-      if (!valid || signal.aborted || this.stopped.aborted || this.mutationEpoch !== startEpoch) {
-        this.cleanupTemp(compactPath)
-        if (!this.stopped.aborted) {
-          this.backoff()
-        }
-        return
-      }
-
-      const pendingPath = journalDomainPendingCompactPath(this.dbPath)
-      removePendingSwapArtifacts(this.dbPath)
-      renameSync(compactPath, pendingPath)
-      compactPath = undefined
-      fsyncDirectory(dirname(this.dbPath))
-      writePendingSwapManifest(this.dbPath, {
-        version: 1,
-        compactFile: JOURNAL_PENDING_COMPACT_FILE,
+      compactPath = outcome.compactPath
+      const staged = await this.writer.stageVacuumSnapshot({
+        compactPath,
         doneStamp,
         compactSize: outcome.compactSize,
         beforeBytes: prepared.beforeBytes,
+        commitRevision: prepared.commitRevision,
         fileRevision: prepared.fileRevision,
         logicalRevision: outcome.logicalRevision
       })
+      compactPath = undefined
+      if (!staged || signal.aborted || this.stopped.aborted || this.mutationEpoch !== startEpoch) {
+        if (staged) {
+          await removePendingSwapArtifactsAsync(this.dbPath)
+        }
+        if (!this.stopped.aborted) {
+          this.backoff()
+        }
+        return
+      }
       this.pendingSwap = true
     } catch (error) {
       if (compactPath) {
-        this.cleanupTemp(compactPath)
+        await removeDatabaseWithSidecarsAsync(compactPath)
       }
       if (!this.pendingSwap) {
-        try {
-          removePendingSwapArtifacts(this.dbPath)
-        } catch {
-          /* Best-effort cleanup; startup recovery also reaps unmanifested pending copies. */
-        }
+        await removePendingSwapArtifactsAsync(this.dbPath)
       }
       this.backoff()
       if (!this.stopped.aborted) {
@@ -282,14 +279,6 @@ export class JournalVacuumCompactionPass {
           this.onResume?.()
         }
       }
-    }
-  }
-
-  private cleanupTemp(path: string): void {
-    try {
-      removeDatabaseWithSidecars(path)
-    } catch {
-      /* Best-effort cleanup; abandoned files are also reaped on next launch. */
     }
   }
 

@@ -1,17 +1,18 @@
-import { spawn } from 'node:child_process'
-import { constants as osConstants, setPriority } from 'node:os'
+import { rm } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION } from './database/journal-domain-migrations'
-import { removeDatabaseWithSidecars } from './database/journal-domain-vacuum-files'
-import type {
-  JournalDatabaseFileRevision,
-  JournalDatabaseLogicalRevision
-} from './database/journal-domain-vacuum-manifest'
-import { JOURNAL_COMPACTION_V1_DONE } from './database/journal-domain-vacuum-verify'
+import {
+  JOURNAL_COMPACTION_V1_DONE,
+  type JournalDatabaseFileRevision,
+  type JournalDatabaseLogicalRevision
+} from './database/journal-domain-vacuum-paths'
 import { journalVacuumWorkerSource } from './database/journal-vacuum-worker-source'
 
 export type JournalVacuumWorkerOutcome =
   | {
       status: 'done'
+      compactPath: string
       compactSize: number
       logicalRevision: JournalDatabaseLogicalRevision
       durationMs: number
@@ -19,138 +20,107 @@ export type JournalVacuumWorkerOutcome =
   | { status: 'stale'; reason: string }
   | { status: 'aborted' }
 
-type WorkerMessage =
-  | {
-      type: 'done'
-      compactSize: number
-      logicalRevision: JournalDatabaseLogicalRevision
-      durationMs: number
-    }
-  | { type: 'stale'; reason: string }
-  | { type: 'error'; message: string }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
-function cleanupCompactBestEffort(path: string): void {
-  try {
-    removeDatabaseWithSidecars(path)
-  } catch {
-    /* Temp directory may already have been removed after process/test teardown. */
+function parseLogicalRevision(value: unknown): JournalDatabaseLogicalRevision | null {
+  if (
+    !isRecord(value) ||
+    typeof value.maxItemRowId !== 'number' ||
+    typeof value.maxRecordRowId !== 'number' ||
+    typeof value.maxChatRowId !== 'number' ||
+    typeof value.maxEventRowId !== 'number' ||
+    typeof value.maxMetaRowId !== 'number'
+  ) {
+    return null
+  }
+  return {
+    maxItemRowId: value.maxItemRowId,
+    maxRecordRowId: value.maxRecordRowId,
+    maxChatRowId: value.maxChatRowId,
+    maxEventRowId: value.maxEventRowId,
+    maxMetaRowId: value.maxMetaRowId
   }
 }
 
+export async function removeDatabaseWithSidecarsAsync(path: string): Promise<void> {
+  await Promise.allSettled(
+    (['', '-wal', '-shm', '-journal'] as const).map((suffix) =>
+      rm(`${path}${suffix}`, { force: true })
+    )
+  )
+}
+
 /**
- * Runs a read-only `VACUUM INTO` + verification in a low-priority killable child process.
- * Aborting sends `SIGKILL` (or `TerminateProcess` on Windows) so native SQLite stops in
- * milliseconds, immediately releasing its WAL read mark and file handle before resolving.
+ * Runs a read-only `VACUUM INTO` + verification in a low-priority killable child process via
+ * `@orca/process-host`. Aborting terminates the child immediately so live writes and shutdown
+ * never wait on synchronous SQLite, and spawn failures reject cleanly without hanging.
  */
-export function runBackgroundJournalVacuumWorker(params: {
+export async function runBackgroundJournalVacuumWorker(params: {
   sourcePath: string
-  compactPath: string
+  runId: number
   doneStamp: string
   expectedFileRevision: JournalDatabaseFileRevision
   signal: AbortSignal
+  program?: string
 }): Promise<JournalVacuumWorkerOutcome> {
   if (params.signal.aborted) {
-    return Promise.resolve({ status: 'aborted' })
+    return { status: 'aborted' }
   }
-  const child = spawn(process.execPath, ['-e', journalVacuumWorkerSource], {
+  const result = await runProcess({
+    program: params.program ?? process.execPath,
+    args: ['-e', journalVacuumWorkerSource],
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    windowsHide: true
+    input: JSON.stringify({
+      sourcePath: params.sourcePath,
+      compactDir: dirname(params.sourcePath),
+      runId: params.runId,
+      parentPid: process.pid,
+      doneKey: JOURNAL_COMPACTION_V1_DONE,
+      doneStamp: params.doneStamp,
+      expectedSchemaVersion: JOURNAL_DOMAIN_SCHEMA_VERSION,
+      expectedFileRevision: params.expectedFileRevision
+    }),
+    timeoutMs: null,
+    maxOutputBytes: 64 * 1024,
+    signal: params.signal
   })
-  if (child.pid !== undefined) {
-    try {
-      setPriority(child.pid, osConstants.priority.PRIORITY_LOW)
-    } catch {
-      /* Priority lowering is best-effort on restricted containers/hosts. */
-    }
+  if (params.signal.aborted) {
+    return { status: 'aborted' }
   }
-
-  return new Promise<JournalVacuumWorkerOutcome>((resolve, reject) => {
-    let settled = false
-    let result: JournalVacuumWorkerOutcome | undefined
-    let failure: Error | undefined
-    let stderr = ''
-
-    child.stderr?.on('data', (chunk: Buffer) => {
-      if (stderr.length < 2048) {
-        stderr += chunk.toString('utf8')
-      }
-    })
-
-    const onAbort = () => {
-      try {
-        child.kill('SIGKILL')
-      } catch {
-        /* Process may already have exited. */
-      }
-    }
-    params.signal.addEventListener('abort', onAbort, { once: true })
-
-    child.on('message', (msg: WorkerMessage) => {
-      if (msg.type === 'done') {
-        result = {
-          status: 'done',
-          compactSize: msg.compactSize,
-          logicalRevision: msg.logicalRevision,
-          durationMs: msg.durationMs
-        }
-      } else if (msg.type === 'stale') {
-        result = { status: 'stale', reason: msg.reason }
-      } else if (msg.type === 'error') {
-        failure = new Error(msg.message)
-      }
-    })
-    child.on('error', (error) => {
-      failure ??= error
-    })
-    child.once('exit', (code, signal) => {
-      params.signal.removeEventListener('abort', onAbort)
-      if (settled) {
-        return
-      }
-      settled = true
-      if (params.signal.aborted) {
-        cleanupCompactBestEffort(params.compactPath)
-        resolve({ status: 'aborted' })
-        return
-      }
-      if (failure) {
-        cleanupCompactBestEffort(params.compactPath)
-        reject(failure)
-        return
-      }
-      if (result) {
-        resolve(result)
-        return
-      }
-      cleanupCompactBestEffort(params.compactPath)
-      const detail = stderr.trim() ? `: ${stderr.trim()}` : ''
-      reject(
-        new Error(
-          `background journal vacuum worker exited unexpectedly (code=${code}, signal=${signal})${detail}`
-        )
-      )
-    })
-
-    child.send(
-      {
-        sourcePath: params.sourcePath,
-        compactPath: params.compactPath,
-        doneKey: JOURNAL_COMPACTION_V1_DONE,
-        doneStamp: params.doneStamp,
-        expectedSchemaVersion: JOURNAL_DOMAIN_SCHEMA_VERSION,
-        expectedFileRevision: params.expectedFileRevision
-      },
-      (error) => {
-        if (error && !params.signal.aborted) {
-          failure ??= error
-          try {
-            child.kill('SIGKILL')
-          } catch {
-            /* ignore */
+  const trimmed = result.stdout.trim()
+  if (trimmed.length > 0) {
+    const line = trimmed.split('\n').at(-1) ?? ''
+    const parsed: unknown = JSON.parse(line)
+    if (isRecord(parsed)) {
+      if (
+        parsed.type === 'done' &&
+        typeof parsed.compactPath === 'string' &&
+        typeof parsed.compactSize === 'number' &&
+        typeof parsed.durationMs === 'number'
+      ) {
+        const logicalRevision = parseLogicalRevision(parsed.logicalRevision)
+        if (logicalRevision) {
+          return {
+            status: 'done',
+            compactPath: parsed.compactPath,
+            compactSize: parsed.compactSize,
+            logicalRevision,
+            durationMs: parsed.durationMs
           }
         }
       }
-    )
-  })
+      if (parsed.type === 'stale' && typeof parsed.reason === 'string') {
+        return { status: 'stale', reason: parsed.reason }
+      }
+      if (parsed.type === 'error' && typeof parsed.message === 'string') {
+        throw new Error(parsed.message)
+      }
+    }
+  }
+  const detail = result.stderr.trim() ? `: ${result.stderr.trim()}` : ''
+  throw new Error(
+    `background journal vacuum worker exited unexpectedly (code=${result.code}, signal=${result.signal})${detail}`
+  )
 }

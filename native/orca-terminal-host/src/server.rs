@@ -15,7 +15,7 @@ use crate::session::{ExitCallback, PtySession, StreamEvent, StreamSink};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::{self, BufReader, Write};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -27,6 +27,10 @@ const MAX_EXITED_TOMBSTONES: usize = 1000;
 const MAX_HISTORY_SEED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_HISTORY_SEED_TRANSFERS: usize = 32;
 const HISTORY_SEED_TRANSFER_TTL: Duration = Duration::from_secs(300);
+#[cfg(target_os = "macos")]
+const LOGIN_SESSION_WATCH_POLL_INTERVAL_SECS: u64 = 30;
+#[cfg(target_os = "macos")]
+const LOGIN_SESSION_WATCH_CONSECUTIVE_FAILURES: u32 = 3;
 
 struct StreamClient {
     stream_id: u64,
@@ -75,6 +79,8 @@ struct DaemonState {
     sessions: Mutex<HashMap<String, Arc<PtySession>>>,
     /// Serializes session creation and idle retirement so createOrAttach and shutdownIfIdle cannot race.
     spawn_lock: Mutex<SpawnGate>,
+    /// Active handover import connections staging/publishing PTYs; blocks shutdownIfIdle until released.
+    in_flight_handover_imports: AtomicUsize,
     exited_tombstones: Mutex<VecDeque<ExitedTombstone>>,
     history_transfers: Mutex<HashMap<String, HistorySeedTransfer>>,
     /// Live agent session ownership claims keyed by (agent, identityDigest, worktreeScopeDigest).
@@ -255,6 +261,7 @@ pub fn run_server(
     mut listener: DaemonListener,
     token: String,
     identity: DaemonEndpointIdentity,
+    login_session_watch: bool,
 ) -> io::Result<()> {
     listener.set_nonblocking(true)?;
     let state = Arc::new(DaemonState {
@@ -262,6 +269,7 @@ pub fn run_server(
         identity,
         sessions: Mutex::new(HashMap::new()),
         spawn_lock: Mutex::new(SpawnGate { retiring: false }),
+        in_flight_handover_imports: AtomicUsize::new(0),
         exited_tombstones: Mutex::new(VecDeque::new()),
         history_transfers: Mutex::new(HashMap::new()),
         agent_session_owners: Mutex::new(HashMap::new()),
@@ -271,6 +279,8 @@ pub fn run_server(
         pending_listener: Mutex::new(None),
         shutdown: AtomicBool::new(false),
     });
+
+    spawn_login_session_watcher(&state, login_session_watch);
 
     while !state.shutdown.load(Ordering::Acquire) {
         if let Ok(mut pending) = state.pending_listener.lock() {
@@ -550,6 +560,42 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
         }
         #[cfg(unix)]
         "handover" => {
+            // Fence against shutdownIfIdle before replying hello: once admitted, the guard keeps
+            // in_flight_handover_imports > 0 across staging and commit until this handler exits.
+            {
+                let Ok(gate) = state.spawn_lock.lock() else {
+                    return;
+                };
+                if gate.retiring {
+                    let _ = write_ndjson_line(
+                        &mut writer,
+                        &HelloResponse {
+                            msg_type: "hello",
+                            ok: false,
+                            error: Some("Daemon is retiring".into()),
+                            retryable: Some(true),
+                            daemon_identity: None,
+                            stream_framing: None,
+                            visible_projection_snapshots: None,
+                            resize_model: None,
+                        },
+                    );
+                    return;
+                }
+                state
+                    .in_flight_handover_imports
+                    .fetch_add(1, Ordering::AcqRel);
+            }
+            struct HandoverImportGuard(Arc<DaemonState>);
+            impl Drop for HandoverImportGuard {
+                fn drop(&mut self) {
+                    self.0
+                        .in_flight_handover_imports
+                        .fetch_sub(1, Ordering::AcqRel);
+                }
+            }
+            let _import_guard = HandoverImportGuard(state.clone());
+
             let resp = HelloResponse {
                 msg_type: "hello",
                 ok: true,
@@ -583,7 +629,26 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                         }
                     }
                     Ok(None) => {
-                        let mut adopted_count = 0usize;
+                        // Hold spawn_lock across commit so shutdownIfIdle cannot retire between
+                        // releasing the import guard and observing the published sessions.
+                        let Ok(spawn_gate) = state.spawn_lock.lock() else {
+                            let _ = write_ndjson_line(
+                                &mut writer,
+                                &json!({ "ok": false, "error": "spawn lock poisoned" }),
+                            );
+                            return;
+                        };
+                        if spawn_gate.retiring {
+                            let _ = write_ndjson_line(
+                                &mut writer,
+                                &json!({ "ok": false, "error": "Daemon is retiring" }),
+                            );
+                            return;
+                        }
+                        // (session_id, claim_keys) committed so far; on a later failure the whole
+                        // batch rolls back and the sender keeps sole ownership of every PTY.
+                        let mut adopted: Vec<(String, Vec<String>)> = Vec::new();
+                        let mut failed: Option<(String, String)> = None;
                         for (fd, meta) in staged {
                             let sid = meta.session_id.clone();
                             let inc = meta.incarnation_id.clone();
@@ -598,6 +663,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                                     if let Ok(mut map) = state.sessions.lock() {
                                         map.insert(sid.clone(), session);
                                     }
+                                    let mut claim_keys = Vec::new();
                                     if !agent_owners.is_empty() {
                                         if let Ok(mut owners) = state.agent_session_owners.lock() {
                                             for owner in agent_owners {
@@ -609,7 +675,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                                                     validate_agent_session_ensure(&ensure)
                                                 {
                                                     owners.insert(
-                                                        claim_key,
+                                                        claim_key.clone(),
                                                         AgentSessionOwnerRecord {
                                                             claim: owner.claim,
                                                             surface: owner.surface,
@@ -618,24 +684,44 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                                                             incarnation_id: inc.clone(),
                                                         },
                                                     );
+                                                    claim_keys.push(claim_key);
                                                 }
                                             }
                                         }
                                     }
-                                    adopted_count += 1;
+                                    adopted.push((sid, claim_keys));
                                 }
                                 Err(err) => {
-                                    let _ = write_ndjson_line(
-                                        &mut writer,
-                                        &json!({ "ok": false, "sessionId": sid, "error": err }),
-                                    );
-                                    return;
+                                    failed = Some((sid, err));
+                                    break;
                                 }
                             }
                         }
+                        if let Some((sid, err)) = failed {
+                            // Release already-adopted FDs without signaling children.
+                            if let Ok(mut map) = state.sessions.lock() {
+                                for (adopted_sid, _) in &adopted {
+                                    if let Some(session) = map.remove(adopted_sid) {
+                                        session.finish_handover();
+                                    }
+                                }
+                            }
+                            if let Ok(mut owners) = state.agent_session_owners.lock() {
+                                for (_, claim_keys) in &adopted {
+                                    for key in claim_keys {
+                                        owners.remove(key);
+                                    }
+                                }
+                            }
+                            let _ = write_ndjson_line(
+                                &mut writer,
+                                &json!({ "ok": false, "sessionId": sid, "error": err }),
+                            );
+                            return;
+                        }
                         let _ = write_ndjson_line(
                             &mut writer,
-                            &json!({ "ok": true, "adopted": adopted_count }),
+                            &json!({ "ok": true, "adopted": adopted.len() }),
                         );
                         return;
                     }
@@ -713,10 +799,22 @@ fn dispatch_rpc(
 ) -> (Result<Value, String>, bool) {
     match req_type {
         "ping" => (Ok(json!({ "pong": true })), false),
-        "systemResolverHealth" => (Ok(json!({ "health": "healthy" })), false),
-        "ptySpawnHealth" => (Ok(json!({ "healthy": true })), false),
+        "systemResolverHealth" => (
+            Ok(json!({ "health": probe_system_resolver_health() })),
+            false,
+        ),
+        "ptySpawnHealth" => {
+            if probe_pty_spawn_health() {
+                (Ok(json!({ "healthy": true })), false)
+            } else {
+                (Err("PTY spawn health probe failed".into()), false)
+            }
+        }
         "asyncIoHealth" => (Ok(json!({ "state": "healthy", "pendingMs": 0 })), false),
-        "fullDiskAccessStatus" => (Ok(json!({ "status": "unknown" })), false),
+        "fullDiskAccessStatus" => (
+            Ok(json!({ "status": probe_full_disk_access_status() })),
+            false,
+        ),
         "startHistorySeedTransfer" => {
             let transfer_id = Uuid::new_v4().to_string();
             if let Ok(mut map) = state.history_transfers.lock() {
@@ -1246,9 +1344,12 @@ fn dispatch_rpc(
             let Some(target_token) = payload["targetToken"].as_str() else {
                 return (Err("missing targetToken".into()), false);
             };
-            let Ok(_spawn_gate) = state.spawn_lock.lock() else {
+            // Holding the gate across export AND retirement makes the admission fence atomic:
+            // no PTY can be admitted between the session snapshot and the retirement decision.
+            let Ok(mut spawn_gate) = state.spawn_lock.lock() else {
                 return (Err("spawn lock poisoned".into()), false);
             };
+            let retire = payload["retire"].as_bool() == Some(true);
             let sessions: Vec<Arc<PtySession>> = state
                 .sessions
                 .lock()
@@ -1301,9 +1402,13 @@ fn dispatch_rpc(
                     for s in prepared_sessions {
                         s.finish_handover();
                     }
+                    let retiring = retire && state.live_session_count() == 0;
+                    if retiring {
+                        spawn_gate.retiring = true;
+                    }
                     (
-                        Ok(json!({ "exported": exported, "sessionIds": ids })),
-                        false,
+                        Ok(json!({ "exported": exported, "sessionIds": ids, "retiring": retiring })),
+                        retiring,
                     )
                 }
                 Err(err) => {
@@ -1350,6 +1455,7 @@ fn dispatch_rpc(
                     spawner_exec_path: state.identity.spawner_exec_path.clone(),
                     linux_start_ticks,
                     boot_id,
+                    cgroup_unit: crate::read_linux_cgroup_scope_unit(),
                 };
                 if let Err(err) = write_pid_record(std::path::Path::new(pid_path), &record) {
                     return (Err(format!("write pid record failed: {err}")), false);
@@ -1372,10 +1478,13 @@ fn dispatch_rpc(
             (Ok(json!({})), true)
         }
         "shutdownIfIdle" => {
-            // Commit retirement while spawn_lock is held so createOrAttach cannot race past it.
+            // Commit retirement while spawn_lock is held so createOrAttach and handover imports
+            // cannot race past it.
             let retiring = match state.spawn_lock.try_lock() {
                 Ok(mut gate) => {
-                    if state.live_session_count() == 0 {
+                    if state.in_flight_handover_imports.load(Ordering::Acquire) == 0
+                        && state.live_session_count() == 0
+                    {
                         gate.retiring = true;
                         true
                     } else {
@@ -1447,4 +1556,97 @@ fn get_session(state: &DaemonState, payload: &Value) -> Result<Arc<PtySession>, 
         .ok()
         .and_then(|m| m.get(session_id).cloned())
         .ok_or_else(|| format!("Session {session_id} not found"))
+}
+
+#[cfg(target_os = "macos")]
+fn is_macos_system_resolver_healthy() -> bool {
+    // SAFETY: geteuid and getpwuid are standard POSIX libc calls; we only test the
+    // returned pointer for null without dereferencing or retaining it.
+    unsafe { !libc::getpwuid(libc::geteuid()).is_null() }
+}
+
+fn probe_system_resolver_health() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        if is_macos_system_resolver_healthy() {
+            "healthy"
+        } else {
+            "unhealthy"
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "healthy"
+    }
+}
+
+fn probe_full_disk_access_status() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        use std::io::Read;
+        let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) else {
+            return "unknown";
+        };
+        let tcc_path = std::path::PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("com.apple.TCC")
+            .join("TCC.db");
+        match std::fs::File::open(&tcc_path).and_then(|mut f| {
+            let mut buf = [0u8; 1];
+            f.read(&mut buf)
+        }) {
+            Ok(_) => "granted",
+            Err(err) if err.kind() == io::ErrorKind::PermissionDenied => "denied",
+            Err(_) => "unknown",
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "unsupported"
+    }
+}
+
+fn probe_pty_spawn_health() -> bool {
+    portable_pty::native_pty_system()
+        .openpty(portable_pty::PtySize {
+            rows: 24,
+            cols: 80,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .is_ok()
+}
+
+fn spawn_login_session_watcher(state: &Arc<DaemonState>, enabled: bool) {
+    #[cfg(target_os = "macos")]
+    if enabled {
+        let state = Arc::clone(state);
+        let _ = thread::Builder::new()
+            .name("orca-login-watch".into())
+            .spawn(move || {
+                let mut consecutive_failures: u32 = 0;
+                while !state.shutdown.load(Ordering::Acquire) {
+                    for _ in 0..LOGIN_SESSION_WATCH_POLL_INTERVAL_SECS {
+                        if state.shutdown.load(Ordering::Acquire) {
+                            return;
+                        }
+                        thread::sleep(Duration::from_secs(1));
+                    }
+                    if is_macos_system_resolver_healthy() {
+                        consecutive_failures = 0;
+                    } else {
+                        consecutive_failures = consecutive_failures.saturating_add(1);
+                        if consecutive_failures >= LOGIN_SESSION_WATCH_CONSECUTIVE_FAILURES {
+                            state.shutdown.store(true, Ordering::Release);
+                            return;
+                        }
+                    }
+                }
+            });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (state, enabled);
+    }
 }

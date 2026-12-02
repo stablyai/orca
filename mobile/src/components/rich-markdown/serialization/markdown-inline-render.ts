@@ -14,6 +14,9 @@ import { routeMarkdownHref } from '../../markdown/links/markdown-href-routing'
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
 export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
 
+/** Holds the URL a bare-URL link was rendered from. */
+export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
+
 function imageSourceAttribute(href: string): string {
   const name =
     routeMarkdownHref(decodeMarkdownEntities(href)).kind === 'file'
@@ -65,7 +68,7 @@ function isInsideWord(text: string, start: number, token: string): boolean {
 
 // Build global exec regex per recursive call: shared lastIndex would leak between nested parses. Escape text between recognized inline forms.
 // Table cells and list items opt in to attribute-free `<br>` tokens, the only way they hold a line break.
-export function renderInline(text: string, allowLineBreaks = false): string {
+export function renderInline(text: string, allowLineBreaks = false, linkBareUrls = true): string {
   const pattern =
     /(!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<]+|<[bB][rR][ \t]*\/?>)/g
   let codeSpans: MarkdownCodeSpanScanner | undefined
@@ -93,9 +96,12 @@ export function renderInline(text: string, allowLineBreaks = false): string {
     } else if (image && isSafeUrl(image[2])) {
       output += `<img ${imageSourceAttribute(image[2]!)} alt="${escapeAttr(image[1] ?? '')}" />`
     } else if (link && isSafeUrl(link[2])) {
-      output += `<a href="${escapeAttr(link[2]!)}">${renderInline(link[1]!, allowLineBreaks)}</a>`
+      output += `<a href="${escapeAttr(link[2]!)}">${renderInline(link[1]!, allowLineBreaks, false)}</a>`
     } else if (/^https?:\/\//i.test(token)) {
-      output += `<a href="${escapeAttr(token)}">${escapeHtml(token)}</a>`
+      const href = escapeAttr(token)
+      output += linkBareUrls
+        ? `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}">${escapeHtml(token)}</a>`
+        : escapeHtml(token)
     } else if (token.startsWith('`')) {
       codeSpans ??= createRawMarkdownCodeSpanScanner(text)
       const spanEnd = codeSpans.findSpanEnd(match.index)
@@ -110,11 +116,11 @@ export function renderInline(text: string, allowLineBreaks = false): string {
         pattern.lastIndex = spanEnd
       }
     } else if (token.startsWith('~~')) {
-      output += `<s>${renderInline(token.slice(2, -2), allowLineBreaks)}</s>`
+      output += `<s>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</s>`
     } else if (token.startsWith('**') || token.startsWith('__')) {
-      output += `<strong>${renderInline(token.slice(2, -2), allowLineBreaks)}</strong>`
+      output += `<strong>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</strong>`
     } else {
-      output += `<em>${renderInline(token.slice(1, -1), allowLineBreaks)}</em>`
+      output += `<em>${renderInline(token.slice(1, -1), allowLineBreaks, linkBareUrls)}</em>`
     }
     lastIndex = pattern.lastIndex
     match = pattern.exec(text)

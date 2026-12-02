@@ -3,8 +3,10 @@ import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
-import type { JournalVacuumSnapshotPrepareResult } from './database/journal-domain-vacuum-compaction'
-import type { JournalDatabaseFileRevision } from './database/journal-domain-vacuum-manifest'
+import type {
+  JournalVacuumSnapshotPrepareResult,
+  JournalVacuumSnapshotStageRequest
+} from './database/journal-domain-vacuum-paths'
 
 export type JournalSqlRequest = {
   id: number
@@ -16,16 +18,14 @@ export type JournalSqlRequest = {
     | { type: 'effects'; effects: readonly JournalWriterEffect[] }
     | { type: 'maintenance'; operation: JournalSqlMaintenance }
     | { type: 'vacuum-snapshot-prepare' }
-    | {
-        type: 'vacuum-snapshot-verify'
-        commitRevision: number
-        fileRevision: JournalDatabaseFileRevision
-      }
+    | { type: 'vacuum-snapshot-stage'; stage: JournalVacuumSnapshotStageRequest }
     | { type: 'close' }
     /** Mark a chat's already queued writes urgent; no reply. */
     | { type: 'promote'; sessionId: string }
     /** Compressed tool-output writes, applied on receipt so no later write runs before it; no reply. */
     | { type: 'stored-output-writes'; enabled: boolean }
+    /** Appended streamed-text writes, applied on receipt so no later write runs before it; no reply. */
+    | { type: 'text-tail-writes'; enabled: boolean }
 }
 
 /** Where one request's time went inside the writer; `op` is a closed operation-kind word. */
@@ -51,7 +51,7 @@ export type JournalSqlResponse =
     }
   | { type: 'done'; id: number }
   | { type: 'vacuum-snapshot-prepared'; id: number; result: JournalVacuumSnapshotPrepareResult }
-  | { type: 'vacuum-snapshot-verified'; id: number; valid: boolean }
+  | { type: 'vacuum-snapshot-staged'; id: number; staged: boolean }
   | {
       type: 'maintenance'
       id: number
@@ -79,8 +79,9 @@ export function isMutatingJournalSqlCommand(command: JournalSqlRequest['command'
     command.type === 'close' ||
     command.type === 'promote' ||
     command.type === 'stored-output-writes' ||
+    command.type === 'text-tail-writes' ||
     command.type === 'vacuum-snapshot-prepare' ||
-    command.type === 'vacuum-snapshot-verify'
+    command.type === 'vacuum-snapshot-stage'
   ) {
     return false
   }

@@ -1,52 +1,45 @@
+import { renameSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type Database from '../../../sqlite/sync-database'
+import { JOURNAL_DERIVED_JSON_CLEANUP_CURSOR } from '../journal-derived-json-cleanup'
 import { journalSqlFailure } from '../journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from '../journal-sql-protocol'
+import { JOURNAL_STORED_OUTPUT_CURSOR } from '../journal-stored-output-rewrite'
 import { tryFoldJournalTextTails } from '../journal-text-tail'
 import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database'
-import { checkJournalVacuumDiskSpace } from './journal-domain-vacuum-files'
+import {
+  checkJournalVacuumDiskSpace,
+  fsyncDirectory,
+  removeDatabaseWithSidecars
+} from './journal-domain-vacuum-files'
 import {
   fileRevisionsEqual,
+  journalDomainPendingCompactPath,
   readDatabaseFileRevision,
-  type JournalDatabaseFileRevision
+  removePendingSwapArtifacts,
+  writePendingSwapManifest
 } from './journal-domain-vacuum-manifest'
-import { JOURNAL_COMPACTION_V1_DONE } from './journal-domain-vacuum-verify'
+import {
+  JOURNAL_COMPACTION_V1_DONE,
+  JOURNAL_PENDING_COMPACT_FILE,
+  type JournalVacuumCompactionEligibility,
+  type JournalVacuumSnapshotPrepareResult,
+  type JournalVacuumSnapshotStageRequest
+} from './journal-domain-vacuum-paths'
 export {
   applyPendingJournalVacuumSwap,
   type JournalPendingSwapApplyResult
 } from './journal-domain-vacuum-swap'
 
-export { JOURNAL_COMPACTION_V1_DONE }
-
-/** Backfill cursors from derived-JSON cleanup and stored-output v2 compaction. */
-export const JOURNAL_DERIVED_JSON_CLEANUP_CURSOR = 'journal.derived-json-cleanup.cursor'
-export const JOURNAL_STORED_OUTPUT_V2_CURSOR = 'journal.stored-output.v2.cursor'
+export {
+  JOURNAL_COMPACTION_V1_DONE,
+  JOURNAL_DERIVED_JSON_CLEANUP_CURSOR,
+  JOURNAL_STORED_OUTPUT_CURSOR as JOURNAL_STORED_OUTPUT_V2_CURSOR,
+  type JournalVacuumCompactionEligibility,
+  type JournalVacuumSnapshotPrepareResult
+}
 
 const POSITIVE_INT_PATTERN = /^\d+$/
-
-export type JournalVacuumCompactionEligibility =
-  | { status: 'done' }
-  | { status: 'missing-cursors' }
-  | { status: 'waiting' }
-  | { status: 'ready'; maxRowId: number }
-
-export type JournalVacuumSnapshotPrepareResult =
-  | { status: 'already-done' }
-  | { status: 'not-ready' }
-  | { status: 'busy'; reason: string }
-  | {
-      status: 'low-disk'
-      directory: string
-      currentDbBytes: number
-      requiredBytes: number
-      freeBytes: number
-    }
-  | {
-      status: 'prepared'
-      commitRevision: number
-      fileRevision: JournalDatabaseFileRevision
-      beforeBytes: number
-    }
 
 function parseCursorValue(value: unknown): number | null {
   if (typeof value !== 'string' || !POSITIVE_INT_PATTERN.test(value)) {
@@ -68,7 +61,7 @@ export function readJournalVacuumCompactionEligibility(
     .all(
       JOURNAL_COMPACTION_V1_DONE,
       JOURNAL_DERIVED_JSON_CLEANUP_CURSOR,
-      JOURNAL_STORED_OUTPUT_V2_CURSOR
+      JOURNAL_STORED_OUTPUT_CURSOR
     )
   const meta = new Map<string, string>()
   for (const row of rows) {
@@ -81,15 +74,15 @@ export function readJournalVacuumCompactionEligibility(
     return { status: 'done' }
   }
   const derivedCursor = parseCursorValue(meta.get(JOURNAL_DERIVED_JSON_CLEANUP_CURSOR))
-  const storedOutputCursor = parseCursorValue(meta.get(JOURNAL_STORED_OUTPUT_V2_CURSOR))
+  const storedOutputCursor = parseCursorValue(meta.get(JOURNAL_STORED_OUTPUT_CURSOR))
   if (derivedCursor === null || storedOutputCursor === null) {
     return { status: 'missing-cursors' }
   }
   const maxRow = db.prepare('SELECT MAX(rowid) AS max_rowid FROM journal_items').get()
   const maxRowId =
     maxRow?.max_rowid === null || maxRow?.max_rowid === undefined ? 0 : Number(maxRow.max_rowid)
-  if (maxRowId === 0 && (derivedCursor === 0 || storedOutputCursor === 0)) {
-    return { status: 'waiting' }
+  if (maxRowId === 0) {
+    return { status: 'empty' }
   }
   return derivedCursor >= maxRowId && storedOutputCursor >= maxRowId
     ? { status: 'ready', maxRowId }
@@ -161,25 +154,51 @@ export function prepareJournalVacuumSnapshot(params: {
   }
 }
 
-export function verifyJournalVacuumSnapshot(params: {
+/** Atomically verifies no commit occurred and publishes the pending swap inside the writer worker. */
+export function stageJournalVacuumSnapshot(params: {
   dbPath: string
   currentCommitRevision: number
-  expectedCommitRevision: number
-  expectedFileRevision: JournalDatabaseFileRevision
+  stage: JournalVacuumSnapshotStageRequest
 }): boolean {
-  if (params.currentCommitRevision !== params.expectedCommitRevision) {
-    return false
-  }
-  const current = readDatabaseFileRevision(params.dbPath)
-  return (
+  const { dbPath, currentCommitRevision, stage } = params
+  const current = readDatabaseFileRevision(dbPath)
+  const unchanged =
+    currentCommitRevision === stage.commitRevision &&
     current !== null &&
     current.walSize === 0 &&
     !current.hasRollbackJournal &&
-    fileRevisionsEqual(current.revision, params.expectedFileRevision)
-  )
+    fileRevisionsEqual(current.revision, stage.fileRevision)
+  if (!unchanged) {
+    removeDatabaseWithSidecars(stage.compactPath)
+    return false
+  }
+  try {
+    const pendingPath = journalDomainPendingCompactPath(dbPath)
+    removePendingSwapArtifacts(dbPath)
+    renameSync(stage.compactPath, pendingPath)
+    fsyncDirectory(dirname(dbPath))
+    writePendingSwapManifest(dbPath, {
+      version: 1,
+      compactFile: JOURNAL_PENDING_COMPACT_FILE,
+      doneStamp: stage.doneStamp,
+      compactSize: stage.compactSize,
+      beforeBytes: stage.beforeBytes,
+      fileRevision: stage.fileRevision,
+      logicalRevision: stage.logicalRevision
+    })
+    return true
+  } catch (error) {
+    removeDatabaseWithSidecars(stage.compactPath)
+    try {
+      removePendingSwapArtifacts(dbPath)
+    } catch {
+      /* Best-effort cleanup on publish error; startup recovery also reaps unmanifested copies. */
+    }
+    throw error
+  }
 }
 
-/** Handles non-transactional vacuum snapshot prepare/verify control messages inside the writer worker. */
+/** Handles non-transactional vacuum snapshot prepare/stage controls and invalidation on the writer. */
 export function runJournalVacuumSnapshotControl(
   request: JournalSqlRequest,
   state: {
@@ -188,6 +207,7 @@ export function runJournalVacuumSnapshotControl(
     readOnly: boolean
     fault: unknown
     commitRevision: number
+    markPendingSwapStaged: (staged: boolean) => void
   }
 ): JournalSqlResponse | null {
   if (request.command.type === 'vacuum-snapshot-prepare') {
@@ -213,21 +233,36 @@ export function runJournalVacuumSnapshotControl(
       }
     }
   }
-  if (request.command.type === 'vacuum-snapshot-verify') {
-    return {
-      type: 'vacuum-snapshot-verified',
-      id: request.id,
-      valid:
+  if (request.command.type === 'vacuum-snapshot-stage') {
+    try {
+      const staged =
         !state.readOnly &&
         !state.fault &&
         Boolean(state.db) &&
-        verifyJournalVacuumSnapshot({
+        stageJournalVacuumSnapshot({
           dbPath: state.dbPath,
           currentCommitRevision: state.commitRevision,
-          expectedCommitRevision: request.command.commitRevision,
-          expectedFileRevision: request.command.fileRevision
+          stage: request.command.stage
         })
+      state.markPendingSwapStaged(staged)
+      return { type: 'vacuum-snapshot-staged', id: request.id, staged }
+    } catch (error) {
+      return {
+        type: 'failed',
+        id: request.id,
+        outcome: 'not-dispatched',
+        error: journalSqlFailure(error)
+      }
     }
   }
   return null
+}
+
+/** Best-effort cleanup of a staged pending swap inside the writer worker when a write commits. */
+export function discardStagedVacuumSwapOnWrite(dbPath: string): void {
+  try {
+    removePendingSwapArtifacts(dbPath)
+  } catch (error) {
+    console.warn('[agent-session-journal] removing invalidated pending swap failed', error)
+  }
 }

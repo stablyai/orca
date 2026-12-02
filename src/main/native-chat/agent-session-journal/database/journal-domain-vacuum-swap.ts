@@ -4,8 +4,6 @@ import Database from '../../../sqlite/sync-database'
 import {
   cleanupEmptyWalSidecars,
   fsyncDirectory,
-  journalDomainCompactionBackupPath,
-  unlinkIfPresent,
   type JournalVacuumFileSwapHooks
 } from './journal-domain-vacuum-files'
 import {
@@ -13,22 +11,37 @@ import {
   journalDomainPendingCompactPath,
   journalDomainPendingManifestPath,
   readDatabaseFileRevision,
+  readDatabaseStatRevision,
   readPendingSwapManifest,
   removePendingSwapArtifacts,
+  statRevisionsEqual,
   type JournalPendingVacuumSwapManifest
 } from './journal-domain-vacuum-manifest'
+import type { JournalPendingSwapApplyResult } from './journal-domain-vacuum-paths'
 import {
-  hasCompactedDatabaseMarker,
   logicalRevisionsEqual,
   readJournalLogicalRevision,
   readJournalLogicalRevisionImmutable
 } from './journal-domain-vacuum-verify'
 
-export type JournalPendingSwapApplyResult =
-  | { status: 'none' }
-  | { status: 'swapped'; beforeBytes: number; afterBytes: number; swapMs: number }
-  | { status: 'discarded'; reason: string }
+export type { JournalPendingSwapApplyResult }
 
+function removePendingSwapBestEffort(dbPath: string): void {
+  try {
+    removePendingSwapArtifacts(dbPath)
+  } catch (error) {
+    console.warn(
+      '[agent-session-journal] removing disposable pending compaction copy failed',
+      error
+    )
+  }
+}
+
+/**
+ * Single-step Windows replacement (`MoveFileExW` `MOVEFILE_REPLACE_EXISTING`).
+ * Never removes `dbPath` before moving `compactPath` into place so crashes or immediate
+ * downgrades to `v1.4.265` always see a complete, openable canonical database file.
+ */
 function swapCompactedJournalWindows(
   compactPath: string,
   dbPath: string,
@@ -40,46 +53,8 @@ function swapCompactedJournalWindows(
   if (existsSync(walPath) && statSync(walPath).size !== 0) {
     throw new Error('refusing to swap journal while uncheckpointed WAL is non-empty')
   }
-  try {
-    // MoveFileExW(MOVEFILE_REPLACE_EXISTING) keeps dbPath continuously present across crashes.
-    rename(compactPath, dbPath)
-    cleanupEmptyWalSidecars(dbPath, unlink)
-    return
-  } catch (directError) {
-    if (!(directError instanceof Error && 'code' in directError && directError.code === 'EEXIST')) {
-      throw directError
-    }
-  }
-  const bakPath = journalDomainCompactionBackupPath(dbPath)
-  if (existsSync(bakPath)) {
-    if (!hooks.verifyBeforeRemovingBackup?.(dbPath)) {
-      throw new Error('refusing to overwrite unverified existing swap backup')
-    }
-    unlinkIfPresent(bakPath, unlink)
-  }
-  rename(dbPath, bakPath)
-  hooks.onAfterWindowsBackup?.(bakPath, compactPath, dbPath)
-  try {
-    rename(compactPath, dbPath)
-  } catch (swapError) {
-    try {
-      if (!existsSync(dbPath) && existsSync(bakPath)) {
-        rename(bakPath, dbPath)
-      }
-    } catch (rollbackError) {
-      console.warn(
-        '[agent-session-journal] swap rollback failed; .bak kept for recovery',
-        rollbackError
-      )
-    }
-    throw swapError
-  }
+  rename(compactPath, dbPath)
   cleanupEmptyWalSidecars(dbPath, unlink)
-  try {
-    unlinkIfPresent(bakPath, unlink)
-  } catch (error) {
-    console.warn('[agent-session-journal] removing swap backup after commit failed', error)
-  }
 }
 
 function applyPosixExclusiveSwap(
@@ -108,18 +83,20 @@ function applyPosixExclusiveSwap(
         /* ignore close failure on busy handle */
       }
     }
-    removePendingSwapArtifacts(dbPath)
+    removePendingSwapBestEffort(dbPath)
     return { status: 'discarded', reason: 'database-busy' }
   }
 
   let swapped = false
   try {
-    const lockedFile = readDatabaseFileRevision(dbPath)
+    // Use lstat-only revision inside BEGIN EXCLUSIVE: opening/closing any fd to dbPath on POSIX
+    // would release the process's fcntl locks, dropping SQLite's exclusive lock before rename.
+    const lockedStat = readDatabaseStatRevision(dbPath)
     if (
-      !lockedFile ||
-      lockedFile.walSize !== 0 ||
-      lockedFile.hasRollbackJournal ||
-      !fileRevisionsEqual(lockedFile.revision, manifest.fileRevision)
+      !lockedStat ||
+      lockedStat.walSize !== 0 ||
+      lockedStat.hasRollbackJournal ||
+      !statRevisionsEqual(lockedStat.revision, manifest.fileRevision)
     ) {
       return { status: 'discarded', reason: 'file-revision-changed' }
     }
@@ -145,7 +122,7 @@ function applyPosixExclusiveSwap(
       /* ignore close failure */
     }
     if (!swapped) {
-      removePendingSwapArtifacts(dbPath)
+      removePendingSwapBestEffort(dbPath)
     } else {
       cleanupEmptyWalSidecars(dbPath, hooks.unlink)
     }
@@ -170,22 +147,22 @@ export function applyPendingJournalVacuumSwap(
   const pendingPath = journalDomainPendingCompactPath(dbPath)
   if (!existsSync(manifestPath)) {
     if (existsSync(pendingPath)) {
-      removePendingSwapArtifacts(dbPath)
+      removePendingSwapBestEffort(dbPath)
     }
     return { status: 'none' }
   }
   const manifest = readPendingSwapManifest(dbPath)
   if (!manifest || !existsSync(pendingPath) || !existsSync(dbPath)) {
-    removePendingSwapArtifacts(dbPath)
+    removePendingSwapBestEffort(dbPath)
     return { status: 'discarded', reason: 'invalid-manifest-or-missing-file' }
   }
   try {
     if (statSync(pendingPath).size !== manifest.compactSize) {
-      removePendingSwapArtifacts(dbPath)
+      removePendingSwapBestEffort(dbPath)
       return { status: 'discarded', reason: 'compact-size-mismatch' }
     }
   } catch {
-    removePendingSwapArtifacts(dbPath)
+    removePendingSwapBestEffort(dbPath)
     return { status: 'discarded', reason: 'compact-stat-failed' }
   }
 
@@ -196,7 +173,7 @@ export function applyPendingJournalVacuumSwap(
     currentFile.hasRollbackJournal ||
     !fileRevisionsEqual(currentFile.revision, manifest.fileRevision)
   ) {
-    removePendingSwapArtifacts(dbPath)
+    removePendingSwapBestEffort(dbPath)
     return { status: 'discarded', reason: 'file-revision-changed' }
   }
 
@@ -206,7 +183,7 @@ export function applyPendingJournalVacuumSwap(
     try {
       return applyPosixExclusiveSwap(dbPath, pendingPath, manifestPath, manifest, hooks, startedAt)
     } catch (error) {
-      removePendingSwapArtifacts(dbPath)
+      removePendingSwapBestEffort(dbPath)
       console.warn(
         '[agent-session-journal] pending DB compaction swap failed; keeping live DB',
         error
@@ -217,16 +194,17 @@ export function applyPendingJournalVacuumSwap(
 
   const currentLogical = readJournalLogicalRevisionImmutable(dbPath)
   if (!currentLogical || !logicalRevisionsEqual(currentLogical, manifest.logicalRevision)) {
-    removePendingSwapArtifacts(dbPath)
+    removePendingSwapBestEffort(dbPath)
     return { status: 'discarded', reason: 'logical-revision-changed' }
   }
 
   try {
-    swapCompactedJournalWindows(pendingPath, dbPath, {
-      ...hooks,
-      verifyBeforeRemovingBackup: hooks.verifyBeforeRemovingBackup ?? hasCompactedDatabaseMarker
-    })
-    rmSync(manifestPath, { force: true })
+    swapCompactedJournalWindows(pendingPath, dbPath, hooks)
+    try {
+      rmSync(manifestPath, { force: true })
+    } catch (error) {
+      console.warn('[agent-session-journal] removing swap manifest after commit failed', error)
+    }
     return {
       status: 'swapped',
       beforeBytes: manifest.beforeBytes,
@@ -234,10 +212,7 @@ export function applyPendingJournalVacuumSwap(
       swapMs: performance.now() - startedAt
     }
   } catch (error) {
-    if (!existsSync(dbPath) && existsSync(journalDomainCompactionBackupPath(dbPath))) {
-      throw error
-    }
-    removePendingSwapArtifacts(dbPath)
+    removePendingSwapBestEffort(dbPath)
     console.warn(
       '[agent-session-journal] pending DB compaction swap failed; keeping live DB',
       error

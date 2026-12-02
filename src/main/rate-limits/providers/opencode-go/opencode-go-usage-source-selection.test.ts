@@ -241,4 +241,20 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
     expect(fallback.status).toBe('ok')
     expect(cookieFetchSpy).toHaveBeenCalledTimes(1)
   })
+
+  it('returns cancellation when the caller aborts an entitlement fallback', async () => {
+    nextResponse = { status: 403, body: ENTITLEMENT_BODY }
+    const controller = new AbortController()
+    cookieFetchSpy.mockImplementationOnce(async () => {
+      controller.abort()
+      return { provider: 'opencode-go', status: 'unavailable', error: null }
+    })
+    expect(
+      await fetchOpenCodeGoUsage({
+        settingsApiKey: 'placeholder-go-key',
+        cookie: 'auth=tok; __Host-console_session=sess',
+        signal: controller.signal
+      })
+    ).toMatchObject({ status: 'unavailable', error: 'OpenCode Go usage request cancelled' })
+  })
 })

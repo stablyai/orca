@@ -1,7 +1,9 @@
 // Evaluated child-process source travels with desktop and daemon bundles without an extra entry point.
-// Runs under ELECTRON_RUN_AS_NODE=1 so SIGKILL/TerminateProcess immediately interrupts VACUUM INTO.
+// Runs under ELECTRON_RUN_AS_NODE=1 via @orca/process-host so abort/parent death kills native VACUUM INTO.
 export const journalVacuumWorkerSource = `
 const { DatabaseSync } = require('node:sqlite');
+const { Worker } = require('node:worker_threads');
+const { constants: osConstants, setPriority } = require('node:os');
 const {
   chmodSync,
   closeSync,
@@ -9,120 +11,144 @@ const {
   fsyncSync,
   lstatSync,
   openSync,
+  readFileSync,
   readSync,
   rmSync,
   statSync
 } = require('node:fs');
-const { dirname } = require('node:path');
+const { dirname, join } = require('node:path');
 
-process.once('message', (data) => {
-  const {
-    sourcePath,
-    compactPath,
-    doneKey,
-    doneStamp,
-    expectedSchemaVersion,
-    expectedFileRevision
-  } = data;
+const data = JSON.parse(readFileSync(0, 'utf8'));
+const {
+  sourcePath,
+  compactDir,
+  runId,
+  parentPid,
+  doneKey,
+  doneStamp,
+  expectedSchemaVersion,
+  expectedFileRevision
+} = data;
 
-  function sendAndExit(payload) {
-    if (typeof process.send === 'function') {
-      process.send(payload, () => process.exit(0));
-    } else {
-      process.exit(0);
+const compactPath = join(compactDir, '.journal-domain-compact-' + process.pid + '-' + runId + '.db');
+
+try { setPriority(0, osConstants.priority.PRIORITY_LOW); } catch {}
+
+// Kill this child even while its main thread is blocked inside synchronous C++ VACUUM INTO.
+const watchdog = new Worker(\`
+  const { workerData } = require('node:worker_threads');
+  const timer = setInterval(() => {
+    if (process.platform !== 'win32' && process.ppid !== workerData.parentPid) {
+      try { process.kill(process.pid, 'SIGKILL'); } catch {}
+      return;
     }
-  }
-
-  function cleanupCompact() {
-    for (const suffix of ['', '-wal', '-shm', '-journal']) {
-      try { rmSync(compactPath + suffix, { force: true }); } catch {}
-    }
-  }
-
-  function readChangeCounter(p) {
-    let fd;
     try {
-      fd = openSync(p, 'r');
-      const buf = Buffer.alloc(4);
-      return readSync(fd, buf, 0, 4, 24) === 4 ? buf.readUInt32BE(0) : -1;
-    } finally {
-      if (fd !== undefined) closeSync(fd);
-    }
-  }
-
-  function readFileRevision(p) {
-    const st = lstatSync(p, { bigint: true });
-    const walSize = existsSync(p + '-wal') ? Number(lstatSync(p + '-wal', { bigint: true }).size) : 0;
-    return {
-      dev: String(st.dev),
-      ino: String(st.ino),
-      size: String(st.size),
-      mtimeNs: String(st.mtimeNs),
-      ctimeNs: String(st.ctimeNs),
-      changeCounter: readChangeCounter(p),
-      walSize,
-      hasRollbackJournal: existsSync(p + '-journal')
-    };
-  }
-
-  function revMatches(rev) {
-    return (
-      rev.walSize === 0 &&
-      !rev.hasRollbackJournal &&
-      rev.dev === expectedFileRevision.dev &&
-      rev.ino === expectedFileRevision.ino &&
-      rev.size === expectedFileRevision.size &&
-      rev.mtimeNs === expectedFileRevision.mtimeNs &&
-      rev.ctimeNs === expectedFileRevision.ctimeNs &&
-      rev.changeCounter === expectedFileRevision.changeCounter
-    );
-  }
-
-  function fsyncPath(p) {
-    let fd;
-    try {
-      fd = openSync(p, 'r+');
-      fsyncSync(fd);
-    } finally {
-      if (fd !== undefined) closeSync(fd);
-    }
-  }
-
-  function fsyncDir(dir) {
-    if (process.platform === 'win32') return;
-    let fd;
-    try {
-      fd = openSync(dir, 'r');
-      fsyncSync(fd);
+      process.kill(workerData.parentPid, 0);
     } catch (err) {
-      const code = err && err.code ? String(err.code) : '';
-      if (code !== 'EINVAL' && code !== 'EPERM' && code !== 'EBADF' && code !== 'EROFS') throw err;
-    } finally {
-      if (fd !== undefined) closeSync(fd);
+      if (err && err.code === 'ESRCH') {
+        try { process.kill(process.pid, 'SIGKILL'); } catch {}
+      }
     }
-  }
+  }, 100);
+  timer.unref();
+\`, { eval: true, workerData: { parentPid } });
+watchdog.unref();
 
-  function readCounts(db) {
-    const count = (t) => Number(db.prepare('SELECT COUNT(*) AS c FROM ' + t).get().c);
-    return {
-      journalItems: count('journal_items'),
-      records: count('agent_session_records'),
-      chatState: count('journal_chat_state')
-    };
-  }
+function sendAndExit(payload) {
+  process.stdout.write(JSON.stringify(payload) + '\\n', () => process.exit(0));
+}
 
-  function readLogicalRevision(db) {
-    const max = (sql) => Number((db.prepare(sql).get() || {}).m || 0);
-    return {
-      maxItemRowId: max('SELECT MAX(rowid) AS m FROM journal_items'),
-      maxRecordRowId: max('SELECT MAX(rowid) AS m FROM agent_session_records'),
-      maxChatRowId: max('SELECT MAX(rowid) AS m FROM journal_chat_state'),
-      maxEventRowId: max('SELECT MAX(rowid) AS m FROM journal_events'),
-      maxMetaRowId: max('SELECT MAX(rowid) AS m FROM agent_session_store_meta')
-    };
+function cleanupCompact() {
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    try { rmSync(compactPath + suffix, { force: true }); } catch {}
   }
+}
 
-  const startedAt = performance.now();
+function readChangeCounter(p) {
+  let fd;
+  try {
+    fd = openSync(p, 'r');
+    const buf = Buffer.alloc(4);
+    return readSync(fd, buf, 0, 4, 24) === 4 ? buf.readUInt32BE(0) : -1;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+function readFileRevision(p) {
+  const st = lstatSync(p, { bigint: true });
+  const walSize = existsSync(p + '-wal') ? Number(lstatSync(p + '-wal', { bigint: true }).size) : 0;
+  return {
+    dev: String(st.dev),
+    ino: String(st.ino),
+    size: String(st.size),
+    mtimeNs: String(st.mtimeNs),
+    ctimeNs: String(st.ctimeNs),
+    changeCounter: readChangeCounter(p),
+    walSize,
+    hasRollbackJournal: existsSync(p + '-journal')
+  };
+}
+
+function revMatches(rev) {
+  return (
+    rev.walSize === 0 &&
+    !rev.hasRollbackJournal &&
+    rev.dev === expectedFileRevision.dev &&
+    rev.ino === expectedFileRevision.ino &&
+    rev.size === expectedFileRevision.size &&
+    rev.mtimeNs === expectedFileRevision.mtimeNs &&
+    rev.ctimeNs === expectedFileRevision.ctimeNs &&
+    rev.changeCounter === expectedFileRevision.changeCounter
+  );
+}
+
+function fsyncPath(p) {
+  let fd;
+  try {
+    fd = openSync(p, 'r+');
+    fsyncSync(fd);
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+function fsyncDir(dir) {
+  if (process.platform === 'win32') return;
+  let fd;
+  try {
+    fd = openSync(dir, 'r');
+    fsyncSync(fd);
+  } catch (err) {
+    const code = err && err.code ? String(err.code) : '';
+    if (code !== 'EINVAL' && code !== 'EPERM' && code !== 'EBADF' && code !== 'EROFS') throw err;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+function readCounts(db) {
+  const count = (t) => Number(db.prepare('SELECT COUNT(*) AS c FROM ' + t).get().c);
+  return {
+    journalItems: count('journal_items'),
+    records: count('agent_session_records'),
+    chatState: count('journal_chat_state')
+  };
+}
+
+function readLogicalRevision(db) {
+  const max = (sql) => Number((db.prepare(sql).get() || {}).m || 0);
+  return {
+    maxItemRowId: max('SELECT MAX(rowid) AS m FROM journal_items'),
+    maxRecordRowId: max('SELECT MAX(rowid) AS m FROM agent_session_records'),
+    maxChatRowId: max('SELECT MAX(rowid) AS m FROM journal_chat_state'),
+    maxEventRowId: max('SELECT MAX(rowid) AS m FROM journal_events'),
+    maxMetaRowId: max('SELECT MAX(rowid) AS m FROM agent_session_store_meta')
+  };
+}
+
+const startedAt = performance.now();
+(function run() {
   try {
     if (!revMatches(readFileRevision(sourcePath))) {
       sendAndExit({ type: 'stale', reason: 'source-changed-before-vacuum' });
@@ -198,6 +224,7 @@ process.once('message', (data) => {
 
     sendAndExit({
       type: 'done',
+      compactPath,
       compactSize: statSync(compactPath).size,
       logicalRevision,
       durationMs: performance.now() - startedAt
@@ -209,5 +236,5 @@ process.once('message', (data) => {
       message: error instanceof Error ? error.message : String(error)
     });
   }
-});
+})();
 `

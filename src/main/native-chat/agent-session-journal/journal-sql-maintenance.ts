@@ -32,6 +32,8 @@ import {
   type JournalDomainMaintenanceResult
 } from './journal-domain-maintenance'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
+import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
+import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'
 import { readJournalVacuumCompactionEligibility } from './database/journal-domain-vacuum-compaction'
 import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
 import {
@@ -67,6 +69,7 @@ export type JournalPagedMaintenanceKind =
   | 'page-reclaim'
   | 'chat-discard'
   | 'stored-output-compaction'
+  | 'derived-json-cleanup'
 
 export type JournalSqlMaintenance =
   | { kind: 'legacy-retirement-state' }
@@ -250,6 +253,10 @@ export function applyJournalSqlMaintenance(
       return null
     case 'stored-output-compaction':
       return compactJournalStoredOutputPage(db)
+    case 'stored-output-commit-prepared':
+      return commitPreparedStoredOutputRow(db, operation.prepared)
+    case 'derived-json-cleanup':
+      return cleanupJournalDerivedJsonPage(db)
     case 'vacuum-compaction-state':
       return {
         kind: 'vacuum-compaction-state',
