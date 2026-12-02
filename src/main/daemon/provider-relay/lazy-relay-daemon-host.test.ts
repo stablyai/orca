@@ -28,7 +28,7 @@ async function startFakeRelayServer(
   tokenPath: string
 ): Promise<{ close: () => Promise<void> }> {
   await writeFile(tokenPath, 'test-relay-token', { mode: 0o600 })
-  const startedAtMs = Date.now()
+  const startedAtMs = 1_700_000_000_000
   const server = net.createServer((socket) => {
     socket.on('error', () => {})
     let buffer = ''
@@ -110,10 +110,15 @@ describeUnix('lazy-relay-daemon-host', () => {
   it('aborts and shuts down a relay launch superseded by shutdownLazyRelayClient({ killDaemon: true })', async () => {
     const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-race-'))
     tempDirs.push(primaryDir)
+    let markLauncherStarted!: () => void
+    const launcherStarted = new Promise<void>((resolve) => {
+      markLauncherStarted = resolve
+    })
     let releaseLauncher!: () => void
     let shutdownCalled = false
 
     const inFlight = ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
+      markLauncherStarted()
       await new Promise<void>((resolve) => {
         releaseLauncher = resolve
       })
@@ -127,8 +132,7 @@ describeUnix('lazy-relay-daemon-host', () => {
       }
     })
 
-    // Wait one tick so the launcher is mid-flight, then shut down with killDaemon: true.
-    await new Promise((r) => setTimeout(r, 20))
+    await launcherStarted
     await shutdownLazyRelayClient({ killDaemon: true })
     releaseLauncher()
 
