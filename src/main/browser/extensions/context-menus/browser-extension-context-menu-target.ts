@@ -92,7 +92,7 @@ export function contextMenuTargetForChecks(
 
 function matchesAny(patterns: string[] | undefined, url: string | undefined): boolean {
   return (
-    !patterns ||
+    !patterns?.length ||
     (url !== undefined && patterns.some((pattern) => matchesExtensionMatchPattern(pattern, url)))
   )
 }
