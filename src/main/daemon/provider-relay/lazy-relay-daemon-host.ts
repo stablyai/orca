@@ -1,14 +1,13 @@
-import { join } from 'node:path'
+import { access, mkdir, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { createOutOfProcessLauncher } from '../launch/daemon-out-of-process-launcher'
-import { probeDaemonSocket } from '../launch/daemon-launch-paths'
-import { cleanupDaemonForProtocol } from '../launch/daemon-protocol-cleanup'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
   getDaemonTokenPath,
+  type DaemonLauncher,
   type DaemonProcessHandle
 } from '../launch/daemon-spawner'
-import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { DaemonClient } from '../transport/client/daemon-client'
 
 const RELAY_CONNECT_TIMEOUT_MS = 5_000
@@ -19,8 +18,10 @@ let cachedClient: DaemonClient | null = null
 let cachedHandle: DaemonProcessHandle | null = null
 let inFlightEnsure: Promise<DaemonClient | null> | null = null
 let inFlightRuntimeDir: string | null = null
+let shutdownEpoch = 0
+let lastShutdownKillDaemon = false
 
-function relayRuntimeDirFor(primaryRuntimeDir: string): string {
+export function relayRuntimeDirFor(primaryRuntimeDir: string): string {
   return join(primaryRuntimeDir, RELAY_SUBDIR)
 }
 
@@ -52,6 +53,26 @@ async function connectRelayClient(relayRuntimeDir: string): Promise<DaemonClient
   }
 }
 
+async function killAdoptedRelayDaemon(relayRuntimeDir: string): Promise<void> {
+  const socketPath = getDaemonSocketPath(relayRuntimeDir)
+  const tokenPath = getDaemonTokenPath(relayRuntimeDir)
+  const pidPath = getDaemonPidPath(relayRuntimeDir)
+  const client = new DaemonClient({ socketPath, tokenPath })
+  try {
+    await client.ensureConnectedWithin(1_500)
+    await client.request('shutdown', { killSessions: true }, 2_000)
+  } catch {
+    // Already exited or unreachable; fall through to stale endpoint cleanup.
+  } finally {
+    client.disconnect()
+  }
+  await Promise.all([
+    rm(socketPath, { force: true }).catch(() => {}),
+    rm(tokenPath, { force: true }).catch(() => {}),
+    rm(pidPath, { force: true }).catch(() => {})
+  ])
+}
+
 /**
  * Adopts an already-running dedicated Node relay daemon if present without spawning one.
  * Used at startup so chat turns and bot tool fronts from a prior Orca launch are recovered
@@ -68,10 +89,22 @@ export async function adoptExistingLazyRelayClient(
     return cachedClient
   }
   const socketPath = getDaemonSocketPath(relayRuntimeDir)
-  if (!(await probeDaemonSocket(socketPath))) {
+  try {
+    await access(socketPath)
+  } catch {
     return null
   }
-  return connectRelayClient(relayRuntimeDir)
+  const epoch = shutdownEpoch
+  const client = await connectRelayClient(relayRuntimeDir)
+  if (client && epoch !== shutdownEpoch) {
+    client.disconnect()
+    if (cachedClient === client) {
+      cachedClient = null
+      activeRuntimeDir = null
+    }
+    return null
+  }
+  return client
 }
 
 /**
@@ -80,7 +113,12 @@ export async function adoptExistingLazyRelayClient(
  * Terminal-only users never spawn this process; chat/bot users get full restart continuity.
  */
 export async function ensureLazyRelayClient(
-  primaryRuntimeDir: string | null
+  primaryRuntimeDir: string | null,
+  launcherFactory: (relayDir: string) => DaemonLauncher = (relayDir) =>
+    createOutOfProcessLauncher(relayDir, {
+      macosLoginSessionWatch: process.platform === 'darwin',
+      disableRustDaemon: true
+    })
 ): Promise<DaemonClient | null> {
   if (!primaryRuntimeDir || (process.platform !== 'darwin' && process.platform !== 'linux')) {
     return null
@@ -92,18 +130,44 @@ export async function ensureLazyRelayClient(
   if (inFlightEnsure && inFlightRuntimeDir === relayRuntimeDir) {
     return inFlightEnsure
   }
+  const epoch = shutdownEpoch
   const ensurePromise: Promise<DaemonClient | null> = (async (): Promise<DaemonClient | null> => {
     try {
       const socketPath = getDaemonSocketPath(relayRuntimeDir)
       const tokenPath = getDaemonTokenPath(relayRuntimeDir)
       const pidPath = getDaemonPidPath(relayRuntimeDir)
-      const launcher = createOutOfProcessLauncher(relayRuntimeDir, {
-        macosLoginSessionWatch: process.platform === 'darwin',
-        disableRustDaemon: true
-      })
+      await mkdir(relayRuntimeDir, { recursive: true, mode: 0o700 })
+      await mkdir(dirname(socketPath), { recursive: true, mode: 0o700 })
+      if (epoch !== shutdownEpoch) {
+        return null
+      }
+      const launcher = launcherFactory(relayRuntimeDir)
       const handle = await launcher(socketPath, tokenPath, pidPath)
+      if (epoch !== shutdownEpoch) {
+        handle.releaseAdoptionLease?.()
+        if (lastShutdownKillDaemon) {
+          await handle.shutdown().catch(() => {})
+        }
+        return null
+      }
       cachedHandle = handle
-      return await connectRelayClient(relayRuntimeDir)
+      const client = await connectRelayClient(relayRuntimeDir)
+      if (epoch !== shutdownEpoch) {
+        client?.disconnect()
+        if (cachedClient === client) {
+          cachedClient = null
+          activeRuntimeDir = null
+        }
+        if (cachedHandle === handle) {
+          cachedHandle = null
+        }
+        handle.releaseAdoptionLease?.()
+        if (lastShutdownKillDaemon) {
+          await handle.shutdown().catch(() => {})
+        }
+        return null
+      }
+      return client
     } catch (error) {
       console.warn('[daemon] failed to launch lazy provider-relay daemon:', error)
       return null
@@ -121,6 +185,8 @@ export async function ensureLazyRelayClient(
 
 /** Disconnects our client to the lazy relay daemon without killing live relays on ordinary quit. */
 export async function shutdownLazyRelayClient(options?: { killDaemon?: boolean }): Promise<void> {
+  shutdownEpoch += 1
+  lastShutdownKillDaemon = Boolean(options?.killDaemon)
   const client = cachedClient
   const handle = cachedHandle
   const runtimeDir = activeRuntimeDir
@@ -135,7 +201,7 @@ export async function shutdownLazyRelayClient(options?: { killDaemon?: boolean }
     if (handle) {
       await handle.shutdown().catch(() => {})
     } else if (runtimeDir) {
-      await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION).catch(() => {})
+      await killAdoptedRelayDaemon(runtimeDir)
     }
   }
 }
