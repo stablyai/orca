@@ -59,37 +59,40 @@ export async function settleStructuredAgentSessionLateDispatch(
             ...(input.answeredInTurn ? { answeredInTurn: input.answeredInTurn } : {}),
             fence
           }
-  // Use the journal queue: it drains before close, while host serialization may run after teardown.
-  // Release publishes workChanged so any subscriber capture invalidated by the handover hold recovers.
-  await whileStructuredAgentSessionHandingOver(
-    session.journal,
-    input.clientMessageId,
-    async () => {
-      // Earlier provider facts take their writer position before this receipt.
-      context.sealEventSink(input.sessionId)
-      const handover = await session.journal.settleLateDispatch(settlement)
-      const record = context.deps.store.getRecord(input.sessionId)
-      const switchedAt = record?.providerSwitchedAt
-      if (
-        !handover ||
-        !record?.providerHandoff ||
-        (switchedAt &&
-          (handover.epoch !== switchedAt.epoch || handover.sequence <= switchedAt.sequence))
-      ) {
-        return
+  try {
+    // Use the journal queue: it drains before close, while host serialization may run after teardown.
+    await whileStructuredAgentSessionHandingOver(
+      session.journal,
+      input.clientMessageId,
+      async () => {
+        // Earlier provider facts take their writer position before this receipt.
+        context.sealEventSink(input.sessionId)
+        const handover = await session.journal.settleLateDispatch(settlement)
+        const record = context.deps.store.getRecord(input.sessionId)
+        const switchedAt = record?.providerSwitchedAt
+        if (
+          !handover ||
+          !record?.providerHandoff ||
+          (switchedAt &&
+            (handover.epoch !== switchedAt.epoch || handover.sequence <= switchedAt.sequence))
+        ) {
+          return
+        }
+        // Only ordinary messages carry provider handoff text.
+        const body = await session.journal.reads.itemBody(
+          agentJournalSubmissionKey(input.clientMessageId)
+        )
+        if (body?.kind === 'message' && !body.command && !isPromptCommand(body)) {
+          await context.deps.store.updateRecord(input.sessionId, {
+            kind: 'clear-provider-handoff',
+            expectedSwitchFence: record.providerSwitchedAtFence ?? null,
+            now: context.now()
+          })
+        }
       }
-      // Only ordinary messages carry provider handoff text.
-      const body = await session.journal.reads.itemBody(
-        agentJournalSubmissionKey(input.clientMessageId)
-      )
-      if (body?.kind === 'message' && !body.command && !isPromptCommand(body)) {
-        await context.deps.store.updateRecord(input.sessionId, {
-          kind: 'clear-provider-handoff',
-          expectedSwitchFence: record.providerSwitchedAtFence ?? null,
-          now: context.now()
-        })
-      }
-    },
-    () => context.publishWorkChanged(input.sessionId)
-  )
+    )
+  } catch (error) {
+    context.publishWorkChanged(input.sessionId)
+    throw error
+  }
 }

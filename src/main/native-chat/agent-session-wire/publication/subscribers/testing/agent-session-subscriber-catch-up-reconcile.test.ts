@@ -8,6 +8,7 @@ import {
   type StructuredAgentSessionState
 } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { createCodexDispatchEchoes } from '../../../../../codex/structured/turns/codex-structured-dispatch-echo'
+import { structuredAgentSessionHandoverAuthority } from '../../../delivery/structured-agent-session-handing-over'
 import { settleStructuredAgentSessionLateDispatch } from '../../../operations/structured-agent-session-late-dispatch'
 import type { StructuredAgentSessionMutationContext } from '../../../operations/structured-agent-session-mutation-context'
 import { AgentSessionSubscribers } from '../structured-agent-session-subscribers'
@@ -122,7 +123,7 @@ describe('subscriber catch-up reconciliation after transient authority changes',
     }
   })
 
-  it('publishes workChanged when settleStructuredAgentSessionLateDispatch releases its handover hold', async () => {
+  it('delivers late acceptance to a live subscriber when handover release invalidates the first capture', async () => {
     const journal = await openCodexJournal()
     const clientMessageId = 'msg-late'
     await journal.appendSubmission({
@@ -132,28 +133,87 @@ describe('subscriber catch-up reconciliation after transient authority changes',
       fence: 1
     })
 
-    const publishWorkChanged = vi.fn()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double for the fields read by settleStructuredAgentSessionLateDispatch.
-    const context = {
-      sessions: new Map([[SESSION, { journal }]]),
-      deps: {
-        store: {
-          getConversation: () => ({ currentFence: 1 }),
-          getRecord: () => undefined
+    const releaseGate = Promise.withResolvers<void>()
+    let holdFirstLateRead = false
+    const subscribers = new AgentSessionSubscribers({
+      readSessionJournal: () => journal,
+      readWorkFrame: async (_sessionId, currentJournal, read) => {
+        const before = JSON.stringify(structuredAgentSessionHandoverAuthority(currentJournal))
+        const result = await read(undefined)
+        if (holdFirstLateRead) {
+          holdFirstLateRead = false
+          await releaseGate.promise
         }
-      },
-      sealEventSink: () => {},
-      publishWorkChanged,
-      now: () => 1_000
-    } as unknown as StructuredAgentSessionMutationContext
-
-    await settleStructuredAgentSessionLateDispatch(context, {
-      sessionId: SESSION,
-      clientMessageId,
-      providerIdentity: { provider: 'codex', threadId: 'thread-1', turnId: 'turn-1', ordinal: 0 }
+        const after = JSON.stringify(structuredAgentSessionHandoverAuthority(currentJournal))
+        if (before !== after) {
+          return null
+        }
+        return { work: null, value: result.value, current: () => true }
+      }
     })
 
-    expect(publishWorkChanged).toHaveBeenCalledWith(SESSION)
+    let clientState: StructuredAgentSessionState = EMPTY_STRUCTURED_AGENT_SESSION
+    const close = subscribers.open({
+      id: 'sub-live',
+      sessionId: SESSION,
+      journal,
+      fence: 1,
+      showsPromptSuggestions: true,
+      emit: (event) => {
+        clientState = reduceStructuredAgentSession(clientState, { type: 'event', event })
+      }
+    })
+
+    try {
+      await vi.waitFor(() => {
+        expect(clientState.submissions).toHaveLength(1)
+        expect(clientState.submissions[0]?.dispatchState).toBe('pending')
+      })
+
+      // Mirror host commit delivery: the commit fires while handover still holds clientMessageId,
+      // and the handover hold releases mid-capture before readWorkFrame finishes.
+      const releaseCommit = journal.observeCommits(() => {
+        holdFirstLateRead = true
+        subscribers.deliverFrames(SESSION, journal, undefined, true)
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double for the fields read by settleStructuredAgentSessionLateDispatch.
+      const context = {
+        sessions: new Map([[SESSION, { journal }]]),
+        deps: {
+          store: {
+            getConversation: () => ({ currentFence: 1 }),
+            getRecord: () => undefined
+          }
+        },
+        sealEventSink: () => {},
+        publishWorkChanged: () => {},
+        now: () => 1_000
+      } as unknown as StructuredAgentSessionMutationContext
+
+      try {
+        await settleStructuredAgentSessionLateDispatch(context, {
+          sessionId: SESSION,
+          clientMessageId,
+          providerIdentity: {
+            provider: 'codex',
+            threadId: 'thread-1',
+            turnId: 'turn-1',
+            ordinal: 0
+          }
+        })
+        releaseGate.resolve()
+      } finally {
+        releaseCommit()
+      }
+
+      await vi.waitFor(() => {
+        expect(
+          clientState.submissions.find((s) => s.clientMessageId === clientMessageId)?.dispatchState
+        ).toBe('accepted')
+      })
+    } finally {
+      close()
+    }
   })
 
   it('notifies held-send observers when arming a Codex dispatch echo', () => {
