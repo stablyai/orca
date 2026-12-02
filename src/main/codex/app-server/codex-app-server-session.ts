@@ -14,7 +14,7 @@ export {
   isCodexAppServerUnsupportedError,
   isCodexMethodNotFoundError
 } from './codex-app-server-request-error'
-import { withCliRuntimeOnPathAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   killCodexAppServerProcessTree,
   spawnCodexAppServerProcess,
@@ -93,9 +93,8 @@ async function runCodexAppServerSessionOnce<T>(
   // Strip CODEX_HOME after the overlay so default-home grants target the real ~/.codex.
   const childEnv = resolveProviderChildEnv(invocation, processEnvWithoutAgentSession())
   const pairedEnv = invocation.cliPath
-    ? await withCliRuntimeOnPathAsync(invocation.cliPath, childEnv, { signal: invocation.signal })
+    ? withCliRuntimeOnPath(invocation.cliPath, childEnv)
     : childEnv
-  invocation.signal?.throwIfAborted()
   const managed = spawnManagedProviderProcess(
     { command: invocation.command, args: invocation.args, cwd: invocation.cwd },
     {

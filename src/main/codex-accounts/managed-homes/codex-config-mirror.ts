@@ -9,10 +9,10 @@ import {
   toLinuxPath,
   toWindowsWslPath
 } from '../../../shared/file-access/wsl-paths'
-import { mirrorCodexLaunchConfigOffMain } from '../../codex/hooks/installation/codex-hook-pass-off-main'
-import { runCodexHookFileTaskOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
-import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
-import { getCodexConfigTomlPath } from '../../codex/hooks/definitions/codex-hook-definition'
+import {
+  ensureCodexDaemonSocketGuard,
+  syncSystemConfigIntoManagedCodexHome
+} from '../../codex/configuration/settings/codex-config-mirror'
 import { readCodexTopLevelModelProvider } from '../../codex/structured/launch/codex-model-provider-config'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
@@ -119,7 +119,7 @@ export class CodexConfigMirror {
     )
   }
 
-  /** WSL homes sync in one helper run per distro. */
+  /** Host homes sync before this returns; WSL homes sync in one helper run per distro. */
   private async syncToManagedHomes(): Promise<void> {
     const pending: Promise<void>[] = []
     const wslHomes = new Map<string, { distro: string; accounts: CodexManagedAccount[] }>()
@@ -136,9 +136,14 @@ export class CodexConfigMirror {
         }
         continue
       }
-      pending.push(
-        this.syncIntoManagedHome(account.managedHomePath, undefined, account.id).catch(warn)
-      )
+      try {
+        const synced = this.syncIntoManagedHome(account.managedHomePath, undefined, account.id)
+        if (synced) {
+          pending.push(synced.catch(warn))
+        }
+      } catch (error) {
+        warn(error)
+      }
     }
     for (const { distro, accounts } of wslHomes.values()) {
       pending.push(this.syncWslHomes(distro, accounts, { forLaunch: false }).catch(warn))
@@ -146,11 +151,12 @@ export class CodexConfigMirror {
     await Promise.all(pending)
   }
 
-  private async syncIntoManagedHome(
+  /** Synchronous for a home whose ownership check is; otherwise the promise of its sync. */
+  private syncIntoManagedHome(
     managedHomePath: string,
     canonicalConfig?: CanonicalCodexConfig | null,
     expectedAccountId?: string
-  ): Promise<void> {
+  ): Promise<void> | undefined {
     const distro = parseWslUncPath(managedHomePath)?.distro
     if (distro) {
       // Registration is a user act, so it may start the distro.
@@ -159,17 +165,22 @@ export class CodexConfigMirror {
       })
     }
     const hostConfig = canonicalConfig === undefined ? this.readHostConfig() : canonicalConfig
-    const runtimeHomePath = await this.assertManagedHomePath(managedHomePath, expectedAccountId)
     if (hostConfig === null) {
       // Guard long host homes even without source config.
-      return runExclusivelyForCodexTrustConfig(getCodexConfigTomlPath(runtimeHomePath), () =>
-        runCodexHookFileTaskOffMain({ kind: 'daemonGuard', homePath: runtimeHomePath })
+      return thenWith(
+        this.assertManagedHomePath(managedHomePath, expectedAccountId),
+        ensureCodexDaemonSocketGuard
       )
     }
-    await mirrorCodexLaunchConfigOffMain({
-      runtimeHomePath,
-      systemHomePath: hostConfig.sourceHomePath
-    })
+    // Refresh ordinary settings without replacing approvals owned by this runtime home.
+    return thenWith(
+      this.assertManagedHomePath(managedHomePath, expectedAccountId),
+      (runtimeHomePath) =>
+        syncSystemConfigIntoManagedCodexHome({
+          runtimeHomePath,
+          systemHomePath: hostConfig.sourceHomePath
+        })
+    )
   }
 
   /** The distro's helper syncs every listed home against its ~/.codex in one run. */
@@ -242,4 +253,18 @@ export class CodexConfigMirror {
 function wslSystemCodexHome(linuxManagedHome: string): string | null {
   const markerIndex = linuxManagedHome.indexOf(WSL_MANAGED_ROOT_MARKER)
   return markerIndex === -1 ? null : `${linuxManagedHome.slice(0, markerIndex)}/.codex`
+}
+
+/** Runs `apply` now on a plain value, or once the promise settles. */
+function thenWith(
+  value: string | Promise<string>,
+  apply: (resolved: string) => unknown
+): Promise<void> | undefined {
+  if (typeof value === 'string') {
+    apply(value)
+    return undefined
+  }
+  return value.then((resolved) => {
+    apply(resolved)
+  })
 }

@@ -20,7 +20,7 @@ import {
   getConfigPath,
   getSystemCodexConfigTomlPath
 } from '../../hooks/definitions/codex-hook-definition'
-import { readEveryMemoizedCodexHookHashes } from './codex-hook-trust-memo'
+import { readEveryKnownCodexHookHashes } from './codex-hook-hash-lookup'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { readLedgerOrcaHashes } from '../grants/codex-managed-trust-reconciliation'
 import {
@@ -108,15 +108,10 @@ export function approvalsAtOrcaEntries(
 }
 
 // Positional keys may hold removed user hooks' approvals; only recognize known Orca hashes.
-export function readKnownOrcaHashes(
-  home: CodexHookHome,
-  command: string,
-  rememberedHashes: readonly CodexHookHashes[]
-): CodexHookHashes[] {
+export function readKnownOrcaHashes(home: CodexHookHome, command: string): CodexHookHashes[] {
   return [
     computeOrcaCodexHookHashes(command),
-    ...rememberedHashes,
-    ...readEveryMemoizedCodexHookHashes(),
+    ...readEveryKnownCodexHookHashes(),
     ...readLedgerOrcaHashes(home.homePath, command, MANAGED_HOOK_TIMEOUT_SECONDS)
   ]
 }
@@ -133,11 +128,7 @@ export function isKnownOrcaHash(
 }
 
 /** Until Codex answers, prefer existing known approvals over local hashes. */
-export function readStopgapOrcaHashes(
-  home: CodexHookHome,
-  command: string,
-  rememberedHashes: readonly CodexHookHashes[]
-): CodexHookHashes {
+export function readStopgapOrcaHashes(home: CodexHookHome, command: string): CodexHookHashes {
   let trustStates: ReadonlyMap<string, CodexHookTrustState>
   try {
     trustStates = readHookTrustEntries(home.tomlPath)
@@ -149,7 +140,7 @@ export function readStopgapOrcaHashes(
     hooks: readHooksJson(home.hooksJsonPath)?.hooks,
     keySourcePaths: home.keySourcePaths,
     command,
-    knownOrcaHashes: readKnownOrcaHashes(home, command, rememberedHashes)
+    knownOrcaHashes: readKnownOrcaHashes(home, command)
   })
 }
 

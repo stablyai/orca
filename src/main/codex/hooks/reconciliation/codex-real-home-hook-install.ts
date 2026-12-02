@@ -20,12 +20,14 @@ import {
 import {
   type CodexHookHome,
   findStopgapOrcaHashes,
+  getRealHomeCodexHookHome,
   isKnownOrcaHash,
   readKnownOrcaHashes
 } from '../../trust/hooks/codex-hook-orca-approvals'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { mutateRealHomeHooksPreservingUserTrust } from '../../trust/hooks/codex-user-hook-trust-moves'
 import { sweepRealHomeCodexHook } from './codex-real-home-hook-sweep'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import {
   planRealHomeCodexHookEntries,
   type RealHomeCodexHookEntryPlan
@@ -47,37 +49,61 @@ import {
   parseCodexTrustKey as parseTrustKey
 } from '../../trust/identity/codex-trust-identity'
 
-type ReconcilePlan = {
+type ReconcileArgs = {
   /** Null uses existing or locally computed hashes until Codex answers. */
   hashes: CodexHookHashes | null
+  isEnabled: () => boolean
   /** Convert older forms at startup/opt-in, never on launch. */
   convertOlderForms: boolean
 }
 
 type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 
-// Settlement also covers homes that cannot accept Orca's entry.
-export function reconcileCodexHookEntriesPass(
+// Allow pruning, settlement and concurrent-save retries without looping indefinitely.
+const MAX_PASSES = 4
+
+/** Approve before writing entries; roll back approvals if the entry write fails. */
+export async function reconcileRealHomeCodexHookEntries(args: ReconcileArgs): Promise<void> {
+  await reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
+}
+
+export async function reconcileCodexHookEntriesInHome(
   home: CodexHookHome,
-  args: ReconcilePlan,
-  pristineBackup: boolean,
-  rememberedHashes: readonly CodexHookHashes[]
-): 'settled' | 'pruned' | 'retry' {
+  args: ReconcileArgs,
+  options: { pristineBackup: boolean } = { pristineBackup: false }
+): Promise<void> {
   try {
-    return reconcilePass(home, args, pristineBackup, rememberedHashes)
+    await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
+      for (let pass = 0; pass < MAX_PASSES; pass += 1) {
+        if (!args.isEnabled()) {
+          return
+        }
+        try {
+          if (reconcilePass(home, args, options.pristineBackup) === 'settled') {
+            return
+          }
+        } catch (error) {
+          // Retry from the user's latest save.
+          if (!(error instanceof HooksJsonChangedError)) {
+            throw error
+          }
+        }
+      }
+      throw new Error(`Orca entries in ${home.homePath} did not settle`)
+    })
   } catch (error) {
-    if (error instanceof HooksJsonChangedError) {
-      return 'retry'
-    }
-    throw error
+    console.warn(
+      `[codex-real-home-hooks] could not reconcile Orca entries in ${home.homePath}:`,
+      error
+    )
   }
 }
 
+// Settlement also covers homes that cannot accept Orca's entry.
 function reconcilePass(
   home: CodexHookHome,
-  args: ReconcilePlan,
-  pristineBackup: boolean,
-  rememberedHashes: readonly CodexHookHashes[]
+  args: ReconcileArgs,
+  pristineBackup: boolean
 ): 'settled' | 'pruned' {
   const { hooksJsonPath, tomlPath, keySourcePaths: sourcePaths } = home
   const hooksWritePath = resolveHooksJsonWritePath(hooksJsonPath)
@@ -120,7 +146,7 @@ function reconcilePass(
   }
 
   const trustStates = readHookTrustEntries(tomlPath)
-  const knownOrcaHashes = readKnownOrcaHashes(home, material.command, rememberedHashes)
+  const knownOrcaHashes = readKnownOrcaHashes(home, material.command)
   // Preserve installed approvals while waiting for Codex to report hashes.
   const hashes =
     args.hashes ??
@@ -202,20 +228,27 @@ function findStaleOrcaApprovals(
 }
 
 /** Opt-out must move shifted user approvals when removing Orca entries. */
-export function removeCodexHomeHookForOptOut(
+export async function removeRealHomeCodexHookForOptOut(
   codexHashes: readonly CodexHookHashes[],
-  home: CodexHookHome
-): 'removed' | 'unavailable' {
-  const lane = sweepRealHomeCodexHook(home)
-  // Unreadable hooks may still need their approvals and ownership ledger; retry cleanup later.
-  if (lane === 'removed') {
-    // Codex hashes prove ownership even when the hook entry is already gone.
-    removeSystemManagedHookTrustEntries(
-      home.homePath,
-      home.keySourcePaths,
-      codexHashes,
-      home.tomlPath
-    )
+  home: CodexHookHome = getRealHomeCodexHookHome()
+): Promise<'removed' | 'unavailable'> {
+  try {
+    return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
+      const lane = sweepRealHomeCodexHook(home)
+      // Unreadable hooks may still need their approvals and ownership ledger; retry cleanup later.
+      if (lane === 'removed') {
+        // Codex hashes prove ownership even when the hook entry is already gone.
+        removeSystemManagedHookTrustEntries(
+          home.homePath,
+          home.keySourcePaths,
+          codexHashes,
+          home.tomlPath
+        )
+      }
+      return lane
+    })
+  } catch (error) {
+    console.warn('[codex-real-home-hooks] opt-out cleanup failed:', error)
+    return 'unavailable'
   }
-  return lane
 }

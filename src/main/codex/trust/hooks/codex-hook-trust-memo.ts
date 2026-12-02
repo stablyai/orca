@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
@@ -32,26 +31,14 @@ export function getCodexHookTrustMemoPath(): string {
 
 function readMemo(): MemoFile {
   try {
-    return parseMemo(readFileSync(getCodexHookTrustMemoPath(), 'utf-8'))
+    const parsed: unknown = JSON.parse(readFileSync(getCodexHookTrustMemoPath(), 'utf-8'))
+    if (isPlainObject(parsed)) {
+      return { binaries: readBinaries(parsed.binaries), versions: readVersions(parsed.versions) }
+    }
   } catch {
     // Treat read failures as cache misses; the next lookup can re-derive.
   }
   return { binaries: {}, versions: {} }
-}
-
-async function readMemoAsync(): Promise<MemoFile> {
-  try {
-    return parseMemo(await readFile(getCodexHookTrustMemoPath(), 'utf-8'))
-  } catch {
-    return { binaries: {}, versions: {} }
-  }
-}
-
-function parseMemo(raw: string): MemoFile {
-  const parsed: unknown = JSON.parse(raw)
-  return isPlainObject(parsed)
-    ? { binaries: readBinaries(parsed.binaries), versions: readVersions(parsed.versions) }
-    : { binaries: {}, versions: {} }
 }
 
 function readBinaries(value: unknown): Record<string, BinaryRecord> {
@@ -103,29 +90,22 @@ function readHashes(value: unknown): CodexHookHashes | null {
 }
 
 // App main must re-probe versions: unchanged shim bytes can point to an updated Codex.
-export async function readMemoizedCodexHookAnswer(
+export function readMemoizedCodexHookAnswer(
   codexPath: string,
   command: string,
   fingerprint: string
-): Promise<MemoizedCodexHookAnswer | null> {
-  const memo = await readMemoAsync()
+): MemoizedCodexHookAnswer | null {
+  const memo = readMemo()
   const binary = memo.binaries[codexBinaryKey(codexPath)]
   return binary?.fingerprint === fingerprint
-    ? findMemoizedVersionAnswer(binary.codexVersion, command, memo)
+    ? readMemoizedVersionAnswer(binary.codexVersion, command, memo)
     : null
 }
 
-export async function readMemoizedVersionAnswer(
-  codexVersion: string,
-  command: string
-): Promise<MemoizedCodexHookAnswer | null> {
-  return findMemoizedVersionAnswer(codexVersion, command, await readMemoAsync())
-}
-
-function findMemoizedVersionAnswer(
+export function readMemoizedVersionAnswer(
   codexVersion: string,
   command: string,
-  memo: MemoFile
+  memo: MemoFile = readMemo()
 ): MemoizedCodexHookAnswer | null {
   const record = memo.versions[codexVersion]
   if (record?.command !== command) {
@@ -138,15 +118,7 @@ function findMemoizedVersionAnswer(
 
 /** Retain old versions' hashes to recognize earlier Orca approvals. */
 export function readEveryMemoizedCodexHookHashes(): CodexHookHashes[] {
-  return memoizedHashes(readMemo())
-}
-
-export async function readEveryMemoizedCodexHookHashesAsync(): Promise<CodexHookHashes[]> {
-  return memoizedHashes(await readMemoAsync())
-}
-
-function memoizedHashes(memo: MemoFile): CodexHookHashes[] {
-  return Object.values(memo.versions).flatMap((record) =>
+  return Object.values(readMemo().versions).flatMap((record) =>
     'hashes' in record ? [record.hashes] : []
   )
 }

@@ -184,7 +184,7 @@ async function setAgentHooksEnabled(
   const offlineUpdate = updatedRuntime ? null : await updateEnabledOnDisk(enabled)
   const settingsPath = offlineUpdate?.settingsPath ?? (await getSettingsPath())
   const statuses = updatedRuntime
-    ? await getManagedAgentHookStatuses()
+    ? getManagedAgentHookStatuses()
     : await applyAgentStatusHooksEnabled(enabled, offlineUpdate?.settings)
   return {
     enabled,
@@ -225,7 +225,7 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
       enabled: runtimeEnabled ?? (await readHookSettingsFromDisk()).agentStatusHooksEnabled,
       settingsPath: await getSettingsPath(),
       appliedBy: runtimeEnabled === null ? 'offline' : 'runtime',
-      statuses: await getManagedAgentHookStatuses()
+      statuses: getManagedAgentHookStatuses()
     }
     printResult(localSuccess(result), json, formatAgentHookCommandResult)
   },

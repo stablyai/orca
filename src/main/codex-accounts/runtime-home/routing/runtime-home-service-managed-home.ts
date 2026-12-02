@@ -5,7 +5,7 @@ import {
   syncSystemCodexResourcesIntoManagedHome,
   getSystemCodexHomePath
 } from '../../../codex/configuration/homes/codex-home-paths'
-import { mirrorCodexLaunchConfigOffMain } from '../../../codex/hooks/installation/codex-hook-pass-off-main'
+import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { CodexAccountHistoryPasses } from '../../../codex/history/shared-store/codex-account-history-passes'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
@@ -101,11 +101,11 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     return homes
   }
 
-  protected async prepareSelfContainedManagedHomeForLaunch(
+  protected prepareSelfContainedManagedHomeForLaunch(
     account: CodexManagedAccount,
     unavailableManagedHomePath?: string,
     deferConfigSync?: CodexHomeLaunchOptions['deferConfigSync']
-  ): Promise<string | null> {
+  ): string | null {
     const resolved = this.resolveSelfContainedManagedHome(account)
     if (resolved.kind === 'indeterminate') {
       // Refuse launch without switching accounts behind a UI that still shows this selection.
@@ -141,7 +141,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     if (deferConfigSync) {
       deferConfigSync(mirrorHomes)
     } else {
-      await mirrorCodexLaunchConfigOffMain(mirrorHomes)
+      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
     }
     return perAccountHome
   }

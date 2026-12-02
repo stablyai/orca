@@ -10,7 +10,7 @@ import { getSharedManagedScriptPath } from '../../../agent-hooks/installation/sc
 import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
 import { POSIX_HOOK_STDIN_DRAIN_COMMAND } from '../../../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
-  resolveOrcaManagedCodexHomePath,
+  getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import {
@@ -40,7 +40,7 @@ export const CODEX_EVENTS = [
   'Interrupt'
 ] as const
 
-export function getConfigPath(runtimeHomePath: string = resolveOrcaManagedCodexHomePath()): string {
+export function getConfigPath(runtimeHomePath: string = getOrcaManagedCodexHomePath()): string {
   return join(runtimeHomePath, 'hooks.json')
 }
 
@@ -52,7 +52,9 @@ export function writeCodexHooksJson(
   writeHooksJson(configPath, { hooks })
 }
 
-export function getCodexConfigTomlPath(runtimeHomePath: string): string {
+export function getCodexConfigTomlPath(
+  runtimeHomePath: string = getOrcaManagedCodexHomePath()
+): string {
   return join(runtimeHomePath, 'config.toml')
 }
 
@@ -162,8 +164,4 @@ export function getSystemConfigPath(): string {
 
 export function getSystemCodexConfigTomlPath(): string {
   return join(getSystemCodexHomePath(), 'config.toml')
-}
-
-export function getLegacyCodexProfileTomlPath(): string {
-  return join(getSystemCodexHomePath(), 'orca-agent-status.config.toml')
 }

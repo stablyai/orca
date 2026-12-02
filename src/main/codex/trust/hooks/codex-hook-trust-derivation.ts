@@ -1,10 +1,11 @@
+import { realpathSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import '../../../codex-cli/command'
-import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { collectListedHooks, type CodexListedHook } from '../../app-server/codex-app-server-client'
 import {
@@ -220,10 +221,10 @@ function describeCodexVersion(codexVersion: string): string {
 }
 
 // Detect binary replacement by updates/reinstalls, including equal-size atomic replacements via inode.
-export async function fingerprintCodex(codexPath: string): Promise<string | null> {
+export function fingerprintCodex(codexPath: string): string | null {
   try {
-    const realPath = await realpath(codexPath)
-    const info = await stat(realPath)
+    const realPath = realpathSync(codexPath)
+    const info = statSync(realPath)
     return `${realPath}:${info.size}:${info.mtimeMs}:${info.ino}`
   } catch {
     return null
@@ -237,10 +238,7 @@ export async function probeCodexVersion(codexCommand: string): Promise<string | 
     const result = await runProcess({
       program: codexCommand,
       args: ['--version'],
-      env: await withCliRuntimeOnPathAsync(codexCommand, {
-        ...process.env,
-        CODEX_HOME: scratchHome
-      }),
+      env: withCliRuntimeOnPath(codexCommand, { ...process.env, CODEX_HOME: scratchHome }),
       timeoutMs: VERSION_TIMEOUT_MS,
       // A hung Windows wrapper's Codex child would survive a root-only kill.
       terminationBarrier: true

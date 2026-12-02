@@ -13,7 +13,7 @@ import {
   resolveOrcaManagedCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
 } from '../../../codex/configuration/homes/codex-home-paths'
-import { mirrorCodexLaunchConfigOffMain } from '../../../codex/hooks/installation/codex-hook-pass-off-main'
+import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { syncWslCodexConfigInDistro } from '../../../codex/configuration/settings/wsl-codex-config-sync'
 import { codexHookService } from '../../../codex/hooks/installation/hook-service'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
@@ -122,12 +122,12 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     )
   }
 
-  async reconcileLegacySharedHomeForRetainedPanes(): Promise<void> {
+  reconcileLegacySharedHomeForRetainedPanes(): void {
     if (!this.isHostSystemDefaultRealHomeSelected() || !hasRecordedLegacySharedCodexPane()) {
       return
     }
     this.syncLegacySharedSystemDefaultAuthForRetainedPanes()
-    await syncLegacySharedCodexConfigForRetainedPanes()
+    syncLegacySharedCodexConfigForRetainedPanes()
   }
 
   // A null system baseline allows one mirror-login import; recording the baseline ends eligibility.
@@ -241,10 +241,10 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
   }
 
   // A skipped poll needs a distinct result: null routes the fetcher to system default (#STA-4422).
-  async prepareForRateLimitFetch(
+  prepareForRateLimitFetch(
     target?: CodexAccountSelectionTarget,
     pinnedWslDistro?: string
-  ): Promise<CodexRateLimitHomeResolution> {
+  ): CodexRateLimitHomeResolution {
     if (target?.runtime === 'wsl') {
       return this.getPreparedWslRateLimitHome(target, pinnedWslDistro)
     }
@@ -276,7 +276,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
         readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
       }
     }
-    await this.syncMirrorForReadOnlyAppServer()
+    this.syncMirrorForReadOnlyAppServer()
     const codexHomePath = this.getRuntimeHomePath()
     // With no host account selected, the sync just gave the mirror System default's login.
     return normalizeCodexRuntimeSelection(this.store.getSettings()).host === null
@@ -304,13 +304,13 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     syncSystemCodexResourcesIntoManagedHome()
     // Launch preparation already mirrored these exact files; repeating it costs a full TOML merge.
     if (!(await codexHookService.isConfigPreparationCurrent(mirrorHome))) {
-      await mirrorCodexLaunchConfigOffMain()
+      syncSystemConfigIntoManagedCodexHome()
     }
   }
 
-  private async syncMirrorForReadOnlyAppServer(launchEnv?: NodeJS.ProcessEnv): Promise<void> {
+  private syncMirrorForReadOnlyAppServer(launchEnv?: NodeJS.ProcessEnv): void {
     this.syncForCurrentSelection(undefined, launchEnv)
     syncSystemCodexResourcesIntoManagedHome()
-    await mirrorCodexLaunchConfigOffMain()
+    syncSystemConfigIntoManagedCodexHome()
   }
 }

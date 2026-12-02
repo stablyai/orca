@@ -1,4 +1,3 @@
-import { runCodexHookFileTaskOffMain } from '../../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { startSystemCodexSessionBridgeInBackground } from '../../../codex/history/bridges/codex-session-bridge'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -8,7 +7,7 @@ import {
   resolveOrcaManagedCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
 } from '../../../codex/configuration/homes/codex-home-paths'
-import { mirrorCodexLaunchConfigOffMain } from '../../../codex/hooks/installation/codex-hook-pass-off-main'
+import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -38,11 +37,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Prepare the launch home without waiting for background history bridging. */
-  private async prepareForCodexLaunch(
+  prepareForCodexLaunch(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
-  ): Promise<string | null> {
+  ): string | null {
     if (target?.runtime === 'wsl') {
       const wslTarget = this.resolveWslDefaultTarget(target)
       const homePath = this.getWslCodexHomePathForSelection(wslTarget)
@@ -54,7 +53,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
-      const perAccountHome = await this.prepareSelfContainedManagedHomeForLaunch(
+      const perAccountHome = this.prepareSelfContainedManagedHomeForLaunch(
         selfContainedAccount,
         options?.unavailableManagedHomePath,
         options?.deferConfigSync
@@ -66,7 +65,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     if (this.isHostSystemDefaultRealHomeSelected(launchEnv)) {
       // Null leaves CODEX_HOME uninjected; refresh the retired mirror only for retained panes.
       this.copyMirrorLoginIntoEmptySystemHome()
-      await this.reconcileLegacySharedHomeForRetainedPanes()
+      this.reconcileLegacySharedHomeForRetainedPanes()
       return null
     }
     this.invalidateBackfillAfterManagedSystemDefaultLaunch(launchEnv)
@@ -78,7 +77,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         systemHomePath: getSystemCodexHomePath()
       })
     } else {
-      await mirrorCodexLaunchConfigOffMain()
+      syncSystemConfigIntoManagedCodexHome()
     }
     // Keep large history scans off the launch path.
     if (
@@ -114,26 +113,6 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     return this.isHostSystemDefaultRealHomeSelected(launchEnv)
       ? null
       : resolveOrcaManagedCodexHomePath()
-  }
-
-  resolveHostCodexHomePathForHooks(): Promise<string | null> {
-    const account = this.getSelfContainedManagedHostAccount()
-    return runCodexHookFileTaskOffMain({
-      kind: 'resolveHome',
-      inputs: {
-        account: account ? { id: account.id, managedHomePath: account.managedHomePath } : null,
-        managedAccountsRoot: this.getManagedAccountsRoot(),
-        systemDefault: normalizeCodexRuntimeSelection(this.store.getSettings()).host === null,
-        launchEnv: {
-          CODEX_HOME: process.env.CODEX_HOME,
-          ORCA_CODEX_HOME: process.env.ORCA_CODEX_HOME,
-          HOME: process.env.HOME,
-          USERPROFILE: process.env.USERPROFILE,
-          SHELL: process.env.SHELL,
-          XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME
-        }
-      }
-    })
   }
 
   async prepareForCodexLaunchAsync(

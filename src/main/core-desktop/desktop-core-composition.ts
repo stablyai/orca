@@ -299,7 +299,7 @@ export async function composeDesktopCore(
       if (!core.codexRuntimeHome) {
         throw new Error('Codex runtime home service is not initialized')
       }
-      return core.codexRuntimeHome.resolveHostCodexHomePathForHooks()
+      return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {

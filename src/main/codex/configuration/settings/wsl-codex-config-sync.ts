@@ -1,6 +1,3 @@
-import { win32 as pathWin32 } from 'node:path'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { WSL_CODEX_CONFIG_SYNC_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import {
@@ -76,19 +73,7 @@ export function syncWslCodexConfigInDistro(args: {
       if (waiting.get(homeSetKey) === entry) {
         waiting.delete(homeSetKey)
       }
-      // The guest helper and host hook installer edit the same files across the UNC boundary.
-      const runtimeConfigs = args.homes.map((home) =>
-        pathWin32.join(home.runtimeHomePath, 'config.toml')
-      )
-      const systemConfig = pathWin32.join(
-        toWindowsWslUncPath(args.linuxSystemHome, args.distro),
-        'config.toml'
-      )
-      const run = [...runtimeConfigs, systemConfig].reduceRight<() => Promise<void>>(
-        (next, path) => () => runExclusivelyForCodexTrustConfig(path, next),
-        () => runPass(args)
-      )
-      await run()
+      await runPass(args)
       return true
     },
     { forLaunch: args.forLaunch }

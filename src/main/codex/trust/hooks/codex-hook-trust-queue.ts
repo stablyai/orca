@@ -8,10 +8,9 @@ import {
 // Always acquire runtime before system to preserve lock order.
 export function runExclusivelyForRuntimeAndSystemTrustConfig<T>(
   runtimeHomePath: string,
-  run: () => Promise<T>,
-  systemConfigPath = getSystemCodexConfigTomlPath()
+  run: () => Promise<T>
 ): Promise<T> {
   return runExclusivelyForCodexTrustConfig(getCodexConfigTomlPath(runtimeHomePath), () =>
-    runExclusivelyForCodexTrustConfig(systemConfigPath, run)
+    runExclusivelyForCodexTrustConfig(getSystemCodexConfigTomlPath(), run)
   )
 }

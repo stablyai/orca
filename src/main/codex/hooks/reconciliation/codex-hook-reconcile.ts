@@ -7,12 +7,12 @@ import {
   startCodexHookHashLookup
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
-import { reconcileCodexHookEntriesInHome } from './codex-hook-reconciliation-files'
+import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
 type ReconcileConfig = {
   isEnabled: () => boolean
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
-  resolveLaunchHome: () => string | null | Promise<string | null>
+  resolveLaunchHome: () => string | null
 }
 
 type ReconcileRequest = {
@@ -98,22 +98,22 @@ export function reconcileCodexHooksForLaunch(): Promise<void> {
 }
 
 /** Status follows the next native pane's home; CLI processes default to ~/.codex. */
-export function resolveCodexHookStatusHome(): Promise<CodexHookHomeChoice> {
+export function resolveCodexHookStatusHome(): CodexHookHomeChoice {
   return resolveHome(config)
 }
 
-export type CodexHookHomeChoice =
+type CodexHookHomeChoice =
   | { kind: 'real' }
   | { kind: 'managed'; path: string }
   | { kind: 'unknown' }
 
 // Status and reconciliation must agree on the active home.
-async function resolveHome(current: ReconcileConfig | null): Promise<CodexHookHomeChoice> {
+function resolveHome(current: ReconcileConfig | null): CodexHookHomeChoice {
   if (!current) {
     return { kind: 'real' }
   }
   try {
-    const path = await current.resolveLaunchHome()
+    const path = current.resolveLaunchHome()
     return path === null ? { kind: 'real' } : { kind: 'managed', path }
   } catch {
     return { kind: 'unknown' }
@@ -140,7 +140,7 @@ async function runUntilSettled(): Promise<void> {
 
 async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   const current = config
-  if (!current?.isEnabled() || !(realHomeLaunch || (await resolveHome(current)).kind === 'real')) {
+  if (!current?.isEnabled() || !(realHomeLaunch || resolveHome(current).kind === 'real')) {
     return
   }
   findingCodexAnswer = true
@@ -155,7 +155,7 @@ async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   }
   const convertOlderForms = convertRequested
   convertRequested = false
-  await reconcileCodexHookEntriesInHome(null, {
+  await reconcileRealHomeCodexHookEntries({
     hashes: answer?.kind === 'hashes' ? answer.hashes : null,
     isEnabled: () => current.isEnabled(),
     convertOlderForms

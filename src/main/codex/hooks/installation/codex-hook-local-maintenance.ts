@@ -1,19 +1,17 @@
-import { access } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getConfigPath } from '../definitions/codex-hook-definition'
-import { runCodexHookFileTaskOffMain } from '../../trust/project-trust/codex-project-trust-worker-client'
-import {
-  cleanupLegacyManagedHookRepresentations,
-  removeRealHomeCodexHookForOptOut
-} from '../reconciliation/codex-hook-reconciliation-files'
+import { stripCodexManagedHooksFromHome } from './codex-hook-managed-strip'
+import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparation'
+import { removeRealHomeCodexHookForOptOut } from '../reconciliation/codex-real-home-hook-install'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
-import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
 export async function refreshCodexRuntimeUserHooksExclusively(
   runtimeHomePath: string,
-  getStatus: (runtimeHomePath: string) => Promise<AgentHookInstallStatus>,
+  getStatus: (runtimeHomePath: string) => AgentHookInstallStatus,
   onComplete?: () => void,
   configPreparation?: CodexLaunchConfigPreparation
 ): Promise<AgentHookInstallStatus> {
@@ -26,23 +24,15 @@ export async function refreshCodexRuntimeUserHooksExclusively(
 
 export async function removeCodexHooksExclusively(
   codexHashes: readonly CodexHookHashes[],
-  getStatus: () => Promise<AgentHookInstallStatus>
+  getStatus: () => AgentHookInstallStatus
 ): Promise<AgentHookInstallStatus> {
-  const homePath = resolveOrcaManagedCodexHomePath()
-  const configPath = getConfigPath(homePath)
-  if (
-    await access(configPath).then(
-      () => true,
-      () => false
-    )
-  ) {
+  const configPath = getConfigPath()
+  if (existsSync(configPath)) {
     // Rebuild first to move user approvals back from slots shifted by Orca's group.
-    await refreshCodexRuntimeUserHooksExclusively(homePath, getStatus)
+    await refreshCodexRuntimeUserHooksExclusively(getOrcaManagedCodexHomePath(), getStatus)
   }
   // Rebuild leaves runtime hooks untouched when system hooks are unreadable, so strip them here too.
-  if (
-    !(await runCodexHookFileTaskOffMain({ kind: 'stripManaged', homePath, hashes: codexHashes }))
-  ) {
+  if (!stripCodexManagedHooksFromHome(getOrcaManagedCodexHomePath(), codexHashes)) {
     // A malformed runtime file must not strand real-home or legacy hooks after disabling.
     await removeRealHomeCodexHookForOptOut(codexHashes)
     await cleanupLegacyManagedHookRepresentations()

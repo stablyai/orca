@@ -3,6 +3,7 @@ import {
   observedExistsSync as existsSync,
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
+import { join } from 'node:path'
 import {
   hookDefinitionHasManagedCommand,
   removeManagedCommands
@@ -17,26 +18,39 @@ import { writeTomlConfigAtomically as writeConfigAtomically } from '../../config
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
 import {
   getConfigPath,
-  getLegacyCodexProfileTomlPath,
   getSystemCodexConfigTomlPath,
   getSystemConfigPath
 } from '../definitions/codex-hook-definition'
 import { isRetiredCodexHookCommand } from './codex-hook-retired-commands'
-import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   collectManagedTrustEntries,
   removeSelfComputedMatchingTrustEntries
 } from '../../trust/hooks/codex-hook-trust-cleanup'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { getRealHomeHookKeySourcePaths } from './codex-real-home-hooks-json'
 import { mutateRealHomeHooksPreservingUserTrust } from '../../trust/hooks/codex-user-hook-trust-moves'
 
+const LEGACY_ORCA_PROFILE_NAME = 'orca-agent-status'
 const LEGACY_ORCA_PROFILE_BLOCK_START = '# BEGIN ORCA AGENT STATUS HOOKS'
 const LEGACY_ORCA_PROFILE_BLOCK_END = '# END ORCA AGENT STATUS HOOKS'
 
+export function getLegacyCodexProfileTomlPath(): string {
+  return join(getSystemCodexHomePath(), `${LEGACY_ORCA_PROFILE_NAME}.config.toml`)
+}
+
+export function cleanupLegacySystemManagedHooks(): Promise<void> {
+  // Serialize with reconciliation: both write real-home hooks and trust.
+  return runExclusivelyForCodexTrustConfig(
+    getSystemCodexConfigTomlPath(),
+    sweepLegacySystemManagedHooks
+  )
+}
+
 // Current hooks are shared across builds; remove them only on explicit opt-out.
-function sweepLegacySystemManagedHooks(): void {
+async function sweepLegacySystemManagedHooks(): Promise<void> {
   const legacyConfigPath = getSystemConfigPath()
-  const runtimeConfigPath = getConfigPath(getOrcaManagedCodexHomePath())
+  const runtimeConfigPath = getConfigPath()
   if (legacyConfigPath === runtimeConfigPath) {
     return
   }
@@ -153,7 +167,13 @@ function cleanupLegacyCodexProfileHooks(): void {
   observeFilePublication(profilePath, null)
 }
 
-export function cleanupLegacyManagedHookRepresentations(): void {
-  sweepLegacySystemManagedHooks()
-  cleanupLegacyCodexProfileHooks()
+export async function cleanupLegacyManagedHookRepresentations(): Promise<boolean> {
+  try {
+    await cleanupLegacySystemManagedHooks()
+    cleanupLegacyCodexProfileHooks()
+    return true
+  } catch (error) {
+    console.warn('[codex-hook-service] failed to clean legacy Codex hooks', error)
+    return false
+  }
 }
