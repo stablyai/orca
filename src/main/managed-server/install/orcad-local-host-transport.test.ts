@@ -13,6 +13,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  forceTerminateProcessTree,
+  type forceTerminateProcessTree as ForceTerminate
+} from '@orca/process-host/process-tree-termination'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -20,6 +24,11 @@ import { withOrcadActivationLock } from '../activation/orcad-activation-lock'
 import { orcadActivationFenceLockDir } from '../activation/orcad-activation-transaction'
 import { isLocalOrcadHostTarget } from './orcad-host-transport'
 import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
+
+vi.mock('@orca/process-host/process-tree-termination', async (importOriginal) => {
+  const api = await importOriginal<{ forceTerminateProcessTree: typeof ForceTerminate }>()
+  return { ...api, forceTerminateProcessTree: vi.fn(api.forceTerminateProcessTree) }
+})
 
 const tempDirs: string[] = []
 
@@ -122,11 +131,32 @@ describe.skipIf(process.platform === 'win32')('createLocalOrcadHostTransport', (
       `${quotePosixShell(process.execPath)} -e ${quotePosixShell(script)} </dev/null >/dev/null 2>&1 & wait`
     )
     const closed = new Promise<void>((resolve) => channel.once('close', () => resolve()))
+    const joined = Promise.withResolvers<void>()
+    const permitClose = Promise.withResolvers<void>()
+    const processTree = await vi.importActual<{ forceTerminateProcessTree: typeof ForceTerminate }>(
+      '@orca/process-host/process-tree-termination'
+    )
+    vi.mocked(forceTerminateProcessTree).mockImplementationOnce(async (child) => {
+      const quiet = await processTree.forceTerminateProcessTree(child)
+      joined.resolve()
+      await permitClose.promise
+      return quiet
+    })
     let childPid: number
     try {
       childPid = await vi.waitFor(async () => Number(await readFile(ready, 'utf8')))
     } finally {
       channel.close()
+      try {
+        await Promise.race([
+          joined.promise,
+          closed.then(() => {
+            throw new Error('Channel closed before process-group quiescence')
+          })
+        ])
+      } finally {
+        permitClose.resolve()
+      }
       await closed
     }
     // A Linux container's init may keep an exited orphan as a zombie.

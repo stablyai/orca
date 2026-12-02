@@ -4,6 +4,10 @@ import { dirname } from 'node:path'
 import { Duplex } from 'node:stream'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import {
+  forceTerminateProcessTree,
+  signalProcessTree
+} from '@orca/process-host/process-tree-termination'
 import { copyPath } from '../../../shared/copy-path'
 import {
   createSshOperationAbortError,
@@ -14,35 +18,6 @@ import { combineInstallSignals, type RemoteCommandChannel } from './remote-insta
 
 const LOCAL_CHANNEL_CLOSE_GRACE_MS = 2_000
 const USE_DETACHED_PROCESS_GROUP = process.platform !== 'win32'
-
-function signalLocalProcessTree(
-  child: ChildProcessWithoutNullStreams,
-  signal: NodeJS.Signals
-): boolean {
-  if (USE_DETACHED_PROCESS_GROUP && typeof child.pid === 'number' && child.pid > 0) {
-    try {
-      process.kill(-child.pid, signal)
-      return true
-    } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 'ESRCH'
-      ) {
-        return false
-      }
-    }
-  }
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return false
-  }
-  try {
-    return child.kill(signal)
-  } catch {
-    return false
-  }
-}
 
 const DEFAULT_LOCAL_TARGET: LocalOrcadHostTarget = {
   kind: 'local',
@@ -80,19 +55,37 @@ function wrapLocalCommandProcess(child: ChildProcessWithoutNullStreams): RemoteC
     duplex.emit('exit', code, signal)
   }
   const onClose = (code: number | null, signal: NodeJS.Signals | null): void => {
+    const interrupted = closeRequested
     closeRequested = true
-    // A descendant with redirected stdio can outlive the shell's close event.
-    if (killTimer) {
-      signalLocalProcessTree(child, 'SIGKILL')
-    }
     cleanup()
-    duplex.emit('close', exitCode ?? code, signal)
+    const finish = (): void => {
+      duplex.emit('close', exitCode ?? code, signal)
+    }
+    if (!interrupted) {
+      finish()
+      return
+    }
+    // The shell can close its pipes before a descendant finishes a pending write.
+    void forceGroup().then((quiet) => {
+      if (quiet) {
+        finish()
+      } else {
+        duplex.destroy(
+          Object.assign(new Error('The local command group did not stop.'), {
+            sshChannelCloseConfirmed: false
+          })
+        )
+      }
+    })
   }
   const onError = (error: Error): void => {
     duplex.destroy(error)
   }
   const ignoreStreamError = (): void => {}
   let closeRequested = false
+  let termination: Promise<boolean> | undefined
+  const forceGroup = (): Promise<boolean> =>
+    (termination ??= forceTerminateProcessTree(child).catch(() => false))
   let killTimer: ReturnType<typeof setTimeout> | null = null
   const clearKillTimer = (): void => {
     if (killTimer) {
@@ -125,12 +118,10 @@ function wrapLocalCommandProcess(child: ChildProcessWithoutNullStreams): RemoteC
       }
       closeRequested = true
       child.stdin.end()
-      if (!signalLocalProcessTree(child, 'SIGTERM')) {
-        return
-      }
+      void signalProcessTree(child, 'SIGTERM')
       killTimer = setTimeout(() => {
         killTimer = null
-        signalLocalProcessTree(child, 'SIGKILL')
+        void forceGroup()
       }, LOCAL_CHANNEL_CLOSE_GRACE_MS)
       killTimer.unref?.()
     }
@@ -168,7 +159,7 @@ export function createLocalOrcadHostTransport(
       channel.on('error', ignoreEarlyChannelError)
       channel.once('close', () => channel.off('error', ignoreEarlyChannelError))
       if (activeSignal?.aborted) {
-        const closed = once(child, 'close')
+        const closed = once(channel, 'close')
         channel.close()
         await closed
         throw createSshOperationAbortError()
@@ -178,7 +169,7 @@ export function createLocalOrcadHostTransport(
         channel.destroy(createSshOperationAbortError())
       }
       activeSignal?.addEventListener('abort', endOnAbort, { once: true })
-      channel.once('close', () => activeSignal?.removeEventListener('abort', endOnAbort))
+      child.once('close', () => activeSignal?.removeEventListener('abort', endOnAbort))
       if (closeStdin) {
         child.stdin.end()
       }
