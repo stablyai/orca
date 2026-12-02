@@ -290,7 +290,9 @@ export function WorkerDockRoster(props: {
             expanded={props.expanded}
             listId={id}
             onToggle={(by) => {
-              hover.press(by)
+              if (!hover.press(by)) {
+                return
+              }
               // Opening under a pointer already on the dock holds the order at once; closing keeps
               // it until the rows are gone.
               if (!props.expanded) {
