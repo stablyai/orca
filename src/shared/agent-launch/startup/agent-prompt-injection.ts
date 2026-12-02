@@ -105,6 +105,11 @@ const HELD_PROMPT_TEXT_MIN_CHARS = 32
 const OPENCODE_PASTED_LINES_PLACEHOLDER = /^\[Pasted ~(\d+) lines\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
+// dsh-tui 0.20 folds a paste of 6+ lines or 600+ chars into `▸ N lines・M chars・<first line>・hover
+// to peek` (zh `N 行・M 字`); String.raw keeps the orcad bundle ASCII.
+const DSH_PASTE_FOLD_CHIP = new RegExp(
+  String.raw`^\u25B8 (\d+) (?:lines|\u884C)\u30FB(\d+) (?:chars|\u5B57)\u30FB[^\n]*$`
+)
 
 /** The text OpenCode measures a paste of `prompt` by. */
 function openCodePasteText(prompt: string): string {
@@ -130,8 +135,8 @@ export function isCompleteAgentPromptDraft(
   return !!draft && lineEndings(draft) === lineEndings(sanitizeAgentPromptText(prompt))
 }
 
-/** Whether a composer draft is `prompt` still held, as Codex's or OpenCode's paste placeholders or
- *  as text; `absorbedEnters` is how many Enters may have joined the paste as newlines. */
+/** Whether a composer draft is `prompt` still held, as Codex's or OpenCode's paste placeholders,
+ *  dsh's `▸ N lines・M chars` fold chip or as text; `absorbedEnters` is how many Enters may have joined the paste as newlines. */
 export function isHeldAgentPromptDraft(
   draft: string | undefined,
   prompt: string,
@@ -145,6 +150,15 @@ export function isHeldAgentPromptDraft(
     return Number(openCodeLines) === countAgentTuiInputLines(openCodePasteText(prompt))
   }
   const expected = sanitizeAgentPromptText(prompt).replace(/\r\n?/g, '\n')
+  const dshFold = DSH_PASTE_FOLD_CHIP.exec(draft.trim())
+  if (dshFold) {
+    // Why 8 spaces: dsh expands a pasted tab; it counts UTF-16 units, as String#length does.
+    const pasted = expected.replace(/\t/g, '        ')
+    return (
+      Number(dshFold[1]) === pasted.split('\n').length &&
+      Math.abs(Number(dshFold[2]) - pasted.length) <= HELD_PROMPT_COUNT_SLACK_CHARS
+    )
+  }
   let pastedChars = 0
   const literal = draft.replace(PASTED_CONTENT_PLACEHOLDER, (_match, count: string) => {
     pastedChars += Number(count)
