@@ -92,11 +92,11 @@ async function runCodexAppServerSessionOnce<T>(
   invocation.signal?.throwIfAborted()
   // Strip CODEX_HOME after the overlay so default-home grants target the real ~/.codex.
   const childEnv = resolveProviderChildEnv(invocation, processEnvWithoutAgentSession())
-  const { cliPath } = invocation
   const pairedEnv =
-    typeof cliPath === 'function'
-      ? await cliPath(childEnv)
-      : (cliPath && withCliRuntimeOnPath(cliPath, childEnv)) || childEnv
+    typeof invocation.cliPath === 'function'
+      ? await invocation.cliPath(childEnv)
+      : (invocation.cliPath && withCliRuntimeOnPath(invocation.cliPath, childEnv)) || childEnv
+  invocation.signal?.throwIfAborted()
   const managed = spawnManagedProviderProcess(
     { command: invocation.command, args: invocation.args, cwd: invocation.cwd },
     {

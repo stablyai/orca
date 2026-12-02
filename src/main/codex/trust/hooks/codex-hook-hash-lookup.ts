@@ -1,4 +1,5 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
 import {
   resolveCodexCommand,
@@ -138,7 +139,10 @@ export async function resolveCodexHookAnswer(
 }
 
 function resolveCodexCommandForHookLookup(): Promise<string> {
-  return resolveCodexCommandAsync({ skipWindowsAppExecutionAliases: true })
+  // Keep orcad's cached Windows-copy verdict when native WSL discovery misses.
+  return process.env[ORCAD_WSL_HOST_ENV] === '1'
+    ? Promise.resolve(resolveCodexCommand())
+    : resolveCodexCommandAsync({ skipWindowsAppExecutionAliases: true })
 }
 
 /** Same-turn status read for launch validation and synchronous status callers. */
@@ -175,9 +179,9 @@ export async function readKnownCodexHookAnswerAsync(
     return current
   }
   const memoized = await readMemoizedCodexHookAnswer(codexPath, command, fingerprint)
-  // A derivation may have completed while the memo was being read.
+  // A newly completed derivation can supersede an already-opened memo snapshot.
   const latest = readCurrentAnswer(codexPath, command, fingerprint)
-  return latest?.kind === 'hashes'
+  return latest && latest !== current && latest.kind !== 'pending'
     ? latest
     : (memoized ?? (derivations.has(fingerprint) ? CODEX_ANSWER_AWAITED : latest))
 }

@@ -335,7 +335,7 @@
 3 src/main/codex/trust/grants/codex-trust-grant-host.ts
 6 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
 7 src/main/codex/trust/hooks/codex-hook-approval-first-write.ts
-12 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
+13 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
 11 src/main/codex/trust/hooks/codex-hook-orca-approvals.ts
 11 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
 3 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts

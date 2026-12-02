@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -15,6 +15,27 @@ import { fingerprintCodexSync } from './codex-hook-trust-derivation'
 import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
 import { getManagedScriptPath } from '../../hooks/definitions/codex-hook-definition'
 
+const memoRead = vi.hoisted(() => ({
+  hold: undefined as { path: string; pause: () => Promise<void> } | undefined
+}))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof fs>()
+  return {
+    ...original,
+    readFile: async (...args: Parameters<typeof original.readFile>) => {
+      const contents = await original.readFile(...args)
+      const hold = memoRead.hold
+      if (hold && hold.path === args[0]) {
+        memoRead.hold = undefined
+        await hold.pause()
+      }
+      return contents
+    }
+  }
+})
+
+const { mkdtemp, mkdir, readFile, rm, writeFile } = fs
 const hashes = { session_start: 'fixture-session-start' }
 const windows = process.platform === 'win32'
 const noMaintenance = new Promise<void>(() => {})
@@ -39,6 +60,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   _internals.resetForTesting()
+  memoRead.hold = undefined
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
@@ -112,4 +134,38 @@ it('keeps both concurrent version answers and preserves zero-wait launch before 
   )
   expect(await resolveCodexHookAnswerForLaunch(0)).toEqual(await firstResult)
   expect(await readKnownCodexHookAnswerAsync(first)).toEqual(await firstResult)
+})
+
+it('uses a newly completed refusal over an older memo snapshot', async () => {
+  const previousVersion = 'codex-cli previous-fixture'
+  const codexVersion = 'codex-cli updated-fixture'
+  const shim = await writeProbe('codex', codexVersion)
+  const other = await writeProbe('other-codex', codexVersion)
+  const refusal = { kind: 'refused', codexVersion, failure: 'fixture refusal' } as const
+  memoizeCodexHookAnswer(shim, fingerprintCodexSync(shim)!, command, {
+    kind: 'hashes',
+    codexVersion: previousVersion,
+    hashes
+  })
+  memoizeCodexHookAnswer(other, fingerprintCodexSync(other)!, command, refusal)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const captured = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  memoRead.hold = {
+    path: getCodexHookTrustMemoPath(),
+    pause: () => {
+      captured.resolve()
+      return resume.promise
+    }
+  }
+  const lookup = readKnownCodexHookAnswerAsync(shim)
+  try {
+    await captured.promise
+    expect(await resolveCodexHookAnswer(shim)).toEqual(refusal)
+  } finally {
+    resume.resolve()
+    await lookup.catch(() => undefined)
+  }
+  expect(await lookup).toEqual(refusal)
 })
