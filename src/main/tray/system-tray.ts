@@ -1,11 +1,23 @@
-import { Menu, Tray, nativeImage, nativeTheme, type NativeImage } from 'electron'
-import menuBarIconPath from '../../../resources/tray/orca-menu-barTemplate.png?asset&asarUnpack'
-import menuBarIconRetinaPath from '../../../resources/tray/orca-menu-barTemplate@2x.png?asset&asarUnpack'
-import { deferAppKitSceneMutation } from '../appkit-scene-mutation'
-import { createAppIconImage } from '../app-icon'
+import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
+import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
+import { createAppIconImage } from '../window/desktop-integration/app-icon'
 import { translateMain } from '../i18n/main-i18n'
+import { quitAndStopAllSessionsMenuText } from '../menu/app-menu-quit-item'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
-import { stampTrayDevBadge } from './tray-dev-badge'
+import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
+import { MacMenuBarTray, waitForMacMenuBarRetirement, type TrayMenuItem } from './mac-menu-bar-tray'
+
+import type { MenuBarQACommand } from './mac-menu-bar-protocol'
+import {
+  awaitMacIconShown,
+  inProcessMenuBarHost,
+  launchMacMenuBarHost,
+  markMacIconShown,
+  markMacMenuBarHelperUnavailable,
+  reportMenuBarHost
+} from './mac-menu-bar-host'
+
+export type SystemTray = Tray | MacMenuBarTray
 
 export type SystemTrayOptions = {
   /** App icon id from settings; the tray reuses the app icon image. */
@@ -20,31 +32,31 @@ export type SystemTrayOptions = {
   onOpenSettings: () => void
   /** Run the existing user-initiated update check. */
   onCheckForUpdates: () => void
-  /** Quit Orca for real (caller must set the quitting latch before quitting). */
+  /** Caller must mark quit intent; serve-mode user Quit may close only desktop windows. */
   onQuit: () => void
+  /** Confirm, then quit with every terminal session stopped; omitted where the item must not show (serve mode). */
+  onQuitAndStopAllSessions?: () => void
+  /** Buckets the macOS menu-bar helper rollout. */
+  installId: string | null
+  onCreated?: () => void
 }
 
-// Why: Electron's Tray is GC-collected and its icon vanishes if no live
-// reference is kept, so hold it at module scope for the app's lifetime.
-let tray: Tray | null = null
+// Keep a live reference or Electron GC removes the tray icon.
+let tray: SystemTray | null = null
+let trayOptions: SystemTrayOptions | null = null
 
-// Why: hold the plain (dot-free) icon so we can toggle the attention dot on and
-// off with tray.setImage without rebuilding the icon from the app-icon PNG.
+// Cache the plain icon so attention changes do not reload the app PNG.
 let baseTrayImage: NativeImage | null = null
 
-// Why: an attention event can fire while the tray is still being created
-// (creation is deferred ~ready-to-show); remember the desired state so a
-// freshly created tray reflects it immediately.
+// Remember attention before deferred tray creation so its first image is current.
 let attentionActive = false
 
-// Why: dev instances share the production template glyph, so remember dev-ness
-// at module scope; tooltip rebuilds (attention on/off) must keep the marker.
+// Keep dev identity across attention-triggered tooltip rebuilds.
 let devIndicator: { label: string | null } | null = null
 
 let nativeThemeUpdatedListener: (() => void) | null = null
 
-// Why: multiple dev instances can run side by side (one per worktree); the
-// tooltip carries the worktree/branch label so hovering tells them apart.
+// Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
   if (!devIndicator) {
     return 'Orca'
@@ -52,12 +64,9 @@ function baseTooltip(): string {
   return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
 }
 
-// Why: on Windows the notification area expects a 16px icon; the app icon PNG
-// is larger, so downscale to avoid a cropped/blurry tray glyph.
+// Downscale the app image for Windows' 16px notification-area slot.
 const TRAY_ICON_SIZE = 16
 
-// Why: centralize which image the tray shows so both creation and attention
-// toggling stay in sync. No-ops safely when the tray or base image is missing.
 function applyTrayImage(): void {
   if (!tray || tray.isDestroyed() || !baseTrayImage) {
     return
@@ -66,15 +75,13 @@ function applyTrayImage(): void {
   if (process.platform === 'darwin') {
     if (attentionActive) {
       try {
-        // Why: disabling template tinting makes the amber dot possible, but the
-        // glyph then needs literal pixels chosen for the current menu-bar theme.
+        // Disabling template tint enables amber attention but requires theme-appropriate literal glyph pixels.
         const useLightGlyph = nativeTheme.shouldUseDarkColors
         const attentionImage = composeTrayAttentionIcon(
           tintTrayTemplateForAttention(baseTrayImage, useLightGlyph)
         )
         if (baseTrayImage.getScaleFactors().includes(2)) {
-          // Why: toBitmap reads only the 1x pixels, so rebuild the @2x
-          // representation or the glyph blurs on Retina during attention.
+          // toBitmap reads 1x only; explicitly rebuild the 2x representation for Retina.
           const retinaAttentionImage = composeTrayAttentionIcon(
             tintTrayTemplateForAttention(baseTrayImage, useLightGlyph, 2)
           )
@@ -92,9 +99,7 @@ function applyTrayImage(): void {
         )
         return
       } catch (error) {
-        // Why: this path runs inside unguarded callbacks (nativeTheme 'updated',
-        // the notification bell), so a NativeImage failure must degrade to the
-        // plain template icon rather than throw an uncaught exception into them.
+        // Native theme/bell callbacks are not guarded; image failures must fall back rather than escape into main.
         console.warn('[system-tray] macOS attention icon failed; showing plain icon', error)
       }
     }
@@ -108,12 +113,10 @@ function applyTrayImage(): void {
   tray.setImage(attentionActive ? composeTrayAttentionIcon(baseTrayImage) : baseTrayImage)
 }
 
-// Why: collapse bursts (rapid show/hide) into one repaint; the deferred pass reads
-// current module state, so a dropped schedule can never land a stale icon.
+// Coalesce repaint bursts and read current state in the deferred turn so dropped schedules cannot apply stale icons.
 let trayImageRepaintPending = false
 
-// Why: tray.setImage/setToolTip drive an NSStatusItem scene update, which deadlocks
-// the main thread when sent from inside an AppKit callout; run it on a fresh turn.
+// NSStatusItem scene writes inside AppKit callouts deadlock main; defer them to a fresh turn.
 function scheduleTrayImage(): void {
   if (trayImageRepaintPending) {
     return
@@ -125,72 +128,13 @@ function scheduleTrayImage(): void {
   })
 }
 
-function createMacMenuBarImage(): NativeImage | null {
-  const image = nativeImage.createFromPath(menuBarIconPath)
-  const { width, height } = image.getSize()
-  if (width <= 0 || height <= 0) {
-    console.warn('[system-tray] macOS menu bar icon could not be loaded')
-    return null
-  }
-
-  const retinaImage = nativeImage.createFromPath(menuBarIconRetinaPath)
-  const retinaSize = retinaImage.getSize()
-  if (retinaSize.width > 0 && retinaSize.height > 0) {
-    try {
-      // Why: importing the @2x asset guarantees it is packaged; adding the
-      // representation explicitly avoids relying on bundler-renamed siblings.
-      image.addRepresentation({
-        scaleFactor: 2,
-        dataURL: retinaImage.toDataURL()
-      })
-    } catch (error) {
-      // Why: a bad @2x representation must not abort tray creation; the 1x image
-      // still renders (just blurrier on Retina).
-      console.warn('[system-tray] macOS retina menu bar icon could not be added', error)
-    }
-  } else {
-    // Why: surface the silently-degraded (non-Retina) icon so a blurry menu-bar
-    // glyph on a modern display is diagnosable, matching the base-image warning.
-    console.warn('[system-tray] macOS retina menu bar icon could not be loaded')
-  }
-  image.setTemplateImage(true)
-  return image
-}
-
-// Why: dev builds reuse the production template glyph, so without a marker a
-// dev status item is indistinguishable from the installed app's. Stamping the
-// badge into the template (instead of tray.setTitle) keeps the status item at
-// the exact production width, and the attention tint path inherits it since it
-// reads these same pixels.
-function stampMacDevBadge(base: NativeImage): NativeImage {
-  try {
-    const stamped = stampTrayDevBadge(base)
-    if (base.getScaleFactors().includes(2)) {
-      // Why: createFromBitmap starts from 1x pixels only, so the @2x
-      // representation must be rebuilt or the badge blurs on Retina.
-      const retinaStamped = stampTrayDevBadge(base, 2)
-      stamped.addRepresentation({
-        scaleFactor: 2,
-        dataURL: retinaStamped.toDataURL()
-      })
-    }
-    stamped.setTemplateImage(true)
-    return stamped
-  } catch (error) {
-    // Why: the badge is diagnostics-only chrome; a NativeImage failure must
-    // degrade to the plain icon, not abort tray creation.
-    console.warn('[system-tray] dev badge could not be stamped; showing plain icon', error)
-    return base
-  }
-}
-
 function watchMacAppearance(): void {
   if (nativeThemeUpdatedListener) {
     return
   }
   nativeThemeUpdatedListener = () => {
     if (attentionActive) {
-      // Why: 'updated' fires from AppKit's appearance-change dispatch.
+      // Appearance callbacks originate inside AppKit; defer native writes.
       scheduleTrayImage()
     }
   }
@@ -205,9 +149,7 @@ function stopWatchingMacAppearance(): void {
   nativeThemeUpdatedListener = null
 }
 
-// Why: Electron Menu/Tray click callbacks are plain event listeners (not
-// promise-wrapped like ipcMain.handle), so an uncaught throw here is fatal to
-// the main process; contain it to a logged, failed menu action instead.
+// Tray/menu listeners lack IPC promise guards; contain action failures rather than throw fatally into main.
 function safeMenuAction(action: () => void): () => void {
   return () => {
     try {
@@ -218,16 +160,19 @@ function safeMenuAction(action: () => void): () => void {
   }
 }
 
-/**
- * Creates the Windows notification icon or macOS menu bar status item. No-op
- * on Linux. Idempotent: repeated calls never stack duplicate icons.
- */
-export function createSystemTray(opts: SystemTrayOptions): Tray | null {
+/** Create at most one Windows/macOS tray; Linux has none. */
+export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
   if (process.platform !== 'win32' && process.platform !== 'darwin') {
     return null
   }
+  if (process.platform === 'darwin') {
+    awaitMacIconShown(opts.onCreated)
+  }
   if (tray && !tray.isDestroyed()) {
     return tray
+  }
+  if (process.platform === 'darwin' && launchMacMenuBarHost(opts.installId) === 'off') {
+    return null
   }
 
   devIndicator = opts.isDevInstance ? { label: opts.devInstanceLabel } : null
@@ -247,91 +192,179 @@ export function createSystemTray(opts: SystemTrayOptions): Tray | null {
     })
   }
 
-  tray = new Tray(baseTrayImage)
-  // Why: reflect any attention event that fired before the tray existed.
+  // The helper owns NSStatusItem so AppKit scene deadlocks cannot freeze main.
+  if (process.platform === 'darwin' && launchMacMenuBarHost(opts.installId) === 'helper') {
+    const helperTray: MacMenuBarTray = new MacMenuBarTray(baseTrayImage, {
+      onCreated: () => markMacIconShown(true),
+      onOwnerChange: (owned) => reportMenuBarHost(owned ? 'helper' : null),
+      onUnavailable: (reason) => {
+        // Recorded now so a toggle before the deferred swap can't relaunch the helper with fresh strikes.
+        markMacMenuBarHelperUnavailable(reason === 'fallback' ? 'in-process' : 'off')
+        deferAppKitSceneMutation(() => replaceFailedHelperTray(helperTray, reason))
+      }
+    })
+    tray = helperTray
+  } else {
+    tray = createNativeTray(baseTrayImage, opts)
+  }
   applyTrayImage()
-
-  const menu = Menu.buildFromTemplate([
-    ...(devIndicator
-      ? ([
-          // Why: several dev instances (one per worktree) can show trays at
-          // once; the disabled header ties this one to its worktree/branch.
-          { label: baseTooltip(), enabled: false },
-          { type: 'separator' }
-        ] as Electron.MenuItemConstructorOptions[])
-      : []),
-    {
-      label: translateMain('tray.openOrca', 'Open Orca'),
-      click: safeMenuAction(() => opts.onOpen())
-    },
-    { type: 'separator' },
-    // Why: reuse the app menu's keys so the two entry points never drift.
-    ...(process.platform === 'darwin'
-      ? ([
-          {
-            label: translateMain('menu.settings', 'Settings'),
-            click: safeMenuAction(() => opts.onOpenSettings())
-          },
-          {
-            label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
-            click: safeMenuAction(() => opts.onCheckForUpdates())
-          },
-          { type: 'separator' }
-        ] as Electron.MenuItemConstructorOptions[])
-      : []),
-    { label: translateMain('tray.quit', 'Quit'), click: safeMenuAction(() => opts.onQuit()) }
-  ])
-  tray.setContextMenu(menu)
+  trayOptions = opts
+  setTrayMenu(opts)
   if (process.platform === 'win32') {
     tray.setToolTip(baseTooltip())
-    // Why: a left-click on the tray icon is the conventional Windows gesture to
-    // restore a minimized-to-tray app; macOS opens the attached menu instead.
-    tray.on(
-      'click',
-      safeMenuAction(() => opts.onOpen())
-    )
   } else {
     watchMacAppearance()
   }
   return tray
 }
 
+function createNativeTray(image: NativeImage, opts: SystemTrayOptions): Tray {
+  if (process.platform !== 'win32') {
+    // Tagged before creation, which can itself hit the AppKit deadlock.
+    reportMenuBarHost(inProcessMenuBarHost())
+  }
+  const nativeTray = new Tray(image)
+  if (process.platform === 'win32') {
+    // Windows left-click restores the app; macOS uses its attached menu.
+    nativeTray.on(
+      'click',
+      safeMenuAction(() => opts.onOpen())
+    )
+  } else {
+    markMacIconShown(true)
+  }
+  return nativeTray
+}
+
+// A helper that can't start falls back to the in-process icon; one that starts and keeps hanging
+// would hang main the same way in-process, so the icon stays off for this launch instead.
+function replaceFailedHelperTray(failed: MacMenuBarTray, reason: 'fallback' | 'off'): void {
+  if (tray !== failed || !trayOptions || !baseTrayImage) {
+    return
+  }
+  void failed.destroy()
+  if (reason === 'off') {
+    // Nothing shows an icon for the rest of this launch; also stops the appearance watch that fed it.
+    void destroySystemTray()
+    return
+  }
+  tray = createNativeTray(baseTrayImage, trayOptions)
+  setTrayMenu(trayOptions)
+  applyTrayImage()
+}
+
+function setTrayMenu(opts: SystemTrayOptions): void {
+  const menu = buildTrayMenu(opts)
+  if (tray instanceof MacMenuBarTray) {
+    tray.setMenu(menu)
+  } else {
+    tray?.setContextMenu(Menu.buildFromTemplate(menu))
+  }
+}
+
+function buildTrayMenu(opts: SystemTrayOptions): TrayMenuItem[] {
+  return [
+    ...(devIndicator
+      ? ([
+          // Label dev trays by worktree/branch to distinguish concurrent instances.
+          { label: baseTooltip(), enabled: false },
+          { type: 'separator' }
+        ] satisfies TrayMenuItem[])
+      : []),
+    {
+      id: 'open',
+      label: translateMain('tray.openOrca', 'Open Orca'),
+      click: safeMenuAction(() => opts.onOpen())
+    },
+    { type: 'separator' },
+    // Share app-menu translation keys so tray labels cannot drift.
+    ...(process.platform === 'darwin'
+      ? ([
+          {
+            id: 'settings',
+            label: translateMain('menu.settings', 'Settings'),
+            click: safeMenuAction(() => opts.onOpenSettings())
+          },
+          {
+            id: 'updates',
+            label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
+            click: safeMenuAction(() => opts.onCheckForUpdates())
+          },
+          { type: 'separator' }
+        ] satisfies TrayMenuItem[])
+      : []),
+    ...(opts.onQuitAndStopAllSessions
+      ? ([
+          {
+            id: 'quit-completely',
+            ...quitAndStopAllSessionsMenuText(),
+            click: safeMenuAction(opts.onQuitAndStopAllSessions)
+          }
+        ] satisfies TrayMenuItem[])
+      : []),
+    {
+      id: 'quit',
+      label: translateMain('tray.quit', 'Quit'),
+      click: safeMenuAction(() => opts.onQuit())
+    }
+  ]
+}
+
+/** Refreshes translated labels without recreating the tray or its actions. */
+export function rebuildSystemTrayMenu(): void {
+  // Native tray writes must run outside AppKit callbacks.
+  deferAppKitSceneMutation(() => {
+    if (!tray || tray.isDestroyed() || !trayOptions) {
+      return
+    }
+    setTrayMenu(trayOptions)
+    applyTrayImage()
+  })
+}
+
 /** Applies the persisted macOS visibility preference without affecting Windows. */
-export function setMacMenuBarIconVisible(visible: boolean, opts: SystemTrayOptions): Tray | null {
+export function setMacMenuBarIconVisible(
+  visible: boolean,
+  opts: SystemTrayOptions
+): SystemTray | null {
   if (process.platform !== 'darwin') {
     return null
   }
   if (!visible) {
-    destroySystemTray()
+    void destroySystemTray()
     return null
   }
   return createSystemTray(opts)
 }
 
-/**
- * Shows or hides a red/amber attention dot on the tray icon. Call with `true`
- * when a terminal bell or agent completion fires while the window is
- * minimized/hidden, and `false` once the window is shown again. Safe to call
- * before the tray is created or on Linux where no tray is available.
- */
+/** Bell/completion attention survives pre-creation calls; notification/visibility flow clears it on reveal. Safe without a tray. */
 export function setTrayAttention(active: boolean): void {
   if (attentionActive === active) {
     return
   }
-  // Why: the dedup latch must settle synchronously or rapid show/hide mis-dedupes;
-  // only the native scene mutation moves off the caller's (AppKit) stack.
+  // Set dedup state synchronously; defer only native scene writes or rapid show/hide races mis-dedupe.
   attentionActive = active
   scheduleTrayImage()
 }
 
-/** Destroys the tray icon if present. Safe to call repeatedly or with no tray. */
-export function destroySystemTray(): void {
+export function destroySystemTray(): Promise<void> {
   stopWatchingMacAppearance()
+  if (tray) {
+    reportMenuBarHost(null)
+    markMacIconShown(false)
+  }
   if (tray && !tray.isDestroyed()) {
-    tray.destroy()
+    void tray.destroy()
   }
   tray = null
+  trayOptions = null
   baseTrayImage = null
-  // Why: attention is owned by the notification/visibility flow, and must
-  // survive the macOS hide/show toggle so a re-shown icon keeps its dot.
+  // Notification/visibility flow owns attention; preserve its dot across menu-bar icon hide/show.
+  return waitForMacMenuBarRetirement()
+}
+
+export function inspectSystemTrayForQA(command: MenuBarQACommand): Promise<unknown> {
+  return tray instanceof MacMenuBarTray
+    ? tray.inspectForQA(command)
+    : Promise.reject(new Error('Native menu bar helper unavailable'))
 }

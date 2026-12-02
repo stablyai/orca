@@ -1,5 +1,3 @@
-/* ── Markdown Preview ────────────────────────────────── */
-
 .markdown-preview {
   position: relative;
   padding: 24px 32px;
@@ -7,6 +5,8 @@
   line-height: 1.7;
   min-width: 0;
   flex: 1;
+  /* Why: the reading column and rail follow the document width, which excludes the TOC panel. */
+  container: markdown-doc / inline-size;
 }
 
 .markdown-preview-shell {
@@ -16,6 +16,24 @@
   height: 100%;
   min-width: 0;
   container-type: inline-size;
+}
+
+/* Why: padding, not max-width, keeps the body full width so annotated blocks can hang their rail into it. */
+.markdown-preview > .markdown-body {
+  --md-measure: calc(var(--markdown-reading-measure-em) * 1em);
+  --md-rail-space: 0px;
+  /* Why: main's min(28cqw, 300px) of the shell, measured against the scroller's 64px-narrower content box. */
+  --md-rail-width: clamp(220px, calc(28cqw + 17.92px), 300px);
+  --md-pad-start: max(
+    0px,
+    min((100% - var(--md-measure)) / 2, 100% - var(--md-measure) - var(--md-rail-space))
+  );
+  padding-left: var(--md-pad-start);
+  padding-right: max(var(--md-rail-space), 100% - var(--md-measure) - var(--md-pad-start));
+}
+
+.markdown-preview.has-markdown-review-rail > .markdown-body {
+  --md-rail-space: calc(32px + var(--md-rail-width));
 }
 
 .markdown-preview:focus-visible {
@@ -237,9 +255,7 @@
   }
 }
 
-/* Why: search hits are painted with the CSS Custom Highlight API (Ranges, no
-   DOM mutation) instead of injected <mark> elements — see markdown-preview-search.ts.
-   ::highlight() supports color/background only, not border-radius/padding. */
+/* CSS highlights paint search Ranges without DOM mutation; only color/background are supported (markdown-preview-search.ts). */
 ::highlight(markdown-preview-search-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match) 50%, transparent);
   color: inherit;
@@ -256,23 +272,20 @@
   display: flex;
   width: fit-content;
   max-width: 100%;
+  /* Room for the 28px send button, so the document does not shift when it appears. */
+  min-height: 28px;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   margin-left: auto;
   margin-bottom: 8px;
-  padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--background) 94%, var(--editor-surface));
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 12%, transparent);
 }
 
-.markdown-review-toolbar-button,
-.markdown-review-icon-button {
+.markdown-review-toolbar-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 0;
+  white-space: nowrap;
   height: 26px;
   border: 1px solid transparent;
   border-radius: 5px;
@@ -281,21 +294,17 @@
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
-}
-
-.markdown-review-toolbar-button {
   gap: 6px;
   padding: 0 8px;
 }
 
-.markdown-review-icon-button {
-  width: 26px;
-  padding: 0;
+.markdown-review-toolbar-button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.markdown-review-toolbar-button:hover:not(:disabled),
-.markdown-review-toolbar-button[aria-expanded='true'],
-.markdown-review-icon-button:hover:not(:disabled) {
+.markdown-review-toolbar-button:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--border) 82%, transparent);
   background: var(--accent);
   color: var(--foreground);
@@ -306,32 +315,30 @@
   opacity: 0.48;
 }
 
-.markdown-review-icon-button:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-.markdown-review-count {
-  display: inline-flex;
-  min-width: 18px;
-  height: 18px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  color: var(--muted-foreground);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
 .markdown-annotation-block,
 .markdown-annotation-list-block {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, min(28cqw, 300px));
+  grid-template-columns: minmax(0, 1fr) var(--md-rail-width);
+  /* Why: must equal the 32px in --md-rail-space so the rail fills the body's right padding exactly. */
   column-gap: 32px;
   align-items: start;
+  margin-right: calc(-1 * var(--md-rail-space));
+}
+
+/* Why: a nested block's rail stays inside its parent's text column, as before. */
+:is(.markdown-annotation-block, .markdown-annotation-list-block)
+  :is(.markdown-annotation-block, .markdown-annotation-list-block) {
+  margin-right: 0;
+}
+
+/* Why: an empty nested rail would squeeze quote text; the kept gap still holds the add button. */
+:is(.markdown-annotation-block, .markdown-annotation-list-block)
+  :is(.markdown-annotation-block, .markdown-annotation-list-block):not(
+    .has-review-notes,
+    .is-adding-note
+  ) {
+  grid-template-columns: minmax(0, 1fr) 0px;
 }
 
 .markdown-annotation-block > :not(.markdown-annotation-controls),
@@ -355,8 +362,7 @@
 }
 
 .markdown-annotation-controls {
-  /* Why: note cards must share the document scroll with their source block;
-     laying the rail into each block avoids a separate right-side viewport. */
+  /* Keep note cards inside source blocks so they share document scrolling. */
   position: relative;
   grid-column: 2;
   grid-row: 1;
@@ -452,10 +458,16 @@
   box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 12%, transparent);
 }
 
-@container (max-width: 760px) {
+/* Why: 696px of document content is main's 760px shell minus the scroller's 64px side padding. */
+@container markdown-doc (max-width: 696px) {
+  .markdown-preview.has-markdown-review-rail > .markdown-body {
+    --md-rail-space: 0px;
+  }
+
   .markdown-annotation-block,
   .markdown-annotation-list-block {
     display: block;
+    margin-right: 0;
   }
 
   .markdown-annotation-controls {
@@ -524,25 +536,42 @@
   position: relative;
   list-style: none;
   min-height: 1.6em;
-  padding-left: 1.35em;
   cursor: pointer;
   font-weight: 600;
   line-height: 1.35;
 }
 
-.markdown-body details.orca-details > summary::before {
-  position: absolute;
-  top: 0.12em;
-  left: 0;
+.markdown-body details.orca-details > summary > :is(h1, h2, h3, h4, h5, h6) {
+  display: inline;
+  margin: 0;
+}
+
+.markdown-body details.orca-details > summary::after {
+  display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
+  margin-inline-start: 0.35em;
   color: var(--muted-foreground);
   content: '\203A';
+  content: '\203A' / '';
   font-size: 1.25em;
   line-height: 1;
   transition: transform 120ms ease;
 }
 
-.markdown-body details.orca-details[open] > summary::before {
+.markdown-body details.orca-details > summary:dir(rtl)::after {
+  margin-inline-start: 0;
+  margin-right: 0.35em;
+  transform: scaleX(-1);
+}
+
+.markdown-body details.orca-details[open] > summary::after {
   transform: rotate(90deg);
+}
+
+.markdown-body details.orca-details > summary::marker {
+  content: '';
+  display: none;
 }
 
 .markdown-body details.orca-details > summary::-webkit-details-marker {
@@ -582,13 +611,12 @@
   margin-left: 0.15em;
 }
 
-/* Links use a proper blue instead of --primary (which is near-black/white and
-   visually indistinguishable from body text). */
+/* Use a link hue; --primary is near body black/white. */
 .markdown-body a {
   cursor: pointer !important;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-  text-underline-offset: 2px;
+  text-underline-offset: 0.25em;
   transition: text-decoration-color 150ms;
 }
 
@@ -607,11 +635,11 @@
 }
 
 .markdown-light .markdown-body a {
-  color: #0969da;
+  color: var(--text-link, #0969da);
 }
 
 .markdown-dark .markdown-body a {
-  color: #58a6ff;
+  color: var(--text-link, #58a6ff);
 }
 
 .markdown-light .markdown-body .markdown-doc-link-broken,
@@ -623,7 +651,7 @@
   padding: 0.2em 0.4em;
   border-radius: 5px;
   font-size: 0.88em;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
 }
 
 .markdown-dark .markdown-body code {
@@ -660,7 +688,6 @@
   border-radius: 0;
 }
 
-/* Code copy button — appears on hover over code blocks in preview mode */
 .code-block-wrapper {
   position: relative;
 }
@@ -680,6 +707,11 @@
   align-items: center;
   justify-content: center;
 }
+/* Sit left of the diagram's own expand button instead of over it. */
+.code-block-wrapper-diagram > .code-block-copy-btn {
+  top: 0;
+  right: 28px;
+}
 .code-block-wrapper:hover .code-block-copy-btn {
   opacity: 1;
 }
@@ -687,7 +719,6 @@
   background: var(--accent);
   color: var(--foreground);
 }
-/* Always show on touch devices that lack hover */
 @media (hover: none) {
   .code-block-copy-btn {
     opacity: 1;
@@ -700,19 +731,25 @@
   font-family: var(--font-sans, sans-serif);
 }
 
-/* Mermaid diagram container */
 .mermaid-block svg {
   max-width: 100%;
   height: auto;
+}
+/* Mermaid measures labels off-page, so host wrap rules must not reach them; inherit keeps Mermaid's own inline wrap styles. */
+.mermaid-block svg foreignObject {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.mermaid-block svg foreignObject * {
+  overflow-wrap: inherit;
+  word-break: inherit;
 }
 .mermaid-error {
   color: var(--color-warning, #d29922);
   font-size: 0.85em;
   margin-bottom: 0.5em;
 }
-/* Full-file mermaid diagram viewer — used when opening .mmd/.mermaid files
-   in diagram mode. Centers the rendered SVG and adds padding so diagrams
-   don't press against viewport edges. */
+/* Center full-file mermaid SVG with padding from the viewport edges. */
 .mermaid-viewer {
   background: var(--color-background, transparent);
 }
@@ -737,9 +774,7 @@
   padding-left: 1.5em;
 }
 
-/* Restore list markers inside markdown preview because the app-wide reset removes
-   them for navigation UI. Markdown content needs native list semantics to match
-   source documents, so this override should stay scoped to the preview surface. */
+/* Restore native markdown list markers removed by the navigation reset; scope to preview. */
 .markdown-body ul {
   list-style: disc;
 }
@@ -756,8 +791,7 @@
   list-style: square;
 }
 
-/* GFM task lists already render an explicit checkbox input, so keeping the
-   browser marker here would show both a bullet and a checkbox for one item. */
+/* GFM supplies checkbox inputs; suppress duplicate browser markers. */
 .markdown-body ul.contains-task-list,
 .markdown-body li.task-list-item {
   list-style: none;
@@ -766,12 +800,9 @@
   margin: 0.25em 0;
 }
 
-/* Why: native checkbox rendering has poor contrast against the dark
-   preview background (the default Electron/WebKit look is a faded gray on
-   gray). Render our own checkbox using theme tokens so both the unchecked
-   border and the checked fill remain legible in light and dark themes,
-   matching the rich editor's task list. */
-.markdown-body li > input[type='checkbox'] {
+/* Use themed checkbox rendering for contrast in both schemes, matching the rich editor. */
+.markdown-body li > input[type='checkbox'],
+.markdown-body .markdown-annotation-list-content > input[type='checkbox'] {
   appearance: none;
   width: 16px;
   height: 16px;
@@ -780,26 +811,25 @@
   border-radius: 4px;
   background: transparent;
   position: relative;
-  /* Why: nudge the box down so it aligns with the text baseline of the
-     adjacent list-item text (remark-gfm renders the checkbox inline, not
-     in a flex container, so we can't rely on align-items here). */
+  /* GFM checkboxes are inline rather than flex; offset to the adjacent text baseline. */
   vertical-align: -2px;
 }
 
-.markdown-body li > input[type='checkbox']:checked {
+.markdown-body li > input[type='checkbox']:checked,
+.markdown-body .markdown-annotation-list-content > input[type='checkbox']:checked {
   background: var(--primary);
   border-color: var(--primary);
 }
 
-.markdown-body li > input[type='checkbox']:checked::after {
+.markdown-body li > input[type='checkbox']:checked::after,
+.markdown-body .markdown-annotation-list-content > input[type='checkbox']:checked::after {
   content: '';
   position: absolute;
   left: 4px;
   top: 1px;
   width: 5px;
   height: 9px;
-  /* Why: use primary-foreground so the tick contrasts against --primary in
-     both themes (white-on-dark in light mode, dark-on-light in dark mode). */
+  /* Pair primary-foreground with primary so checkbox ticks contrast in both themes. */
   border: solid var(--primary-foreground);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
@@ -822,6 +852,14 @@
   color: rgba(0, 0, 0, 0.6);
 }
 
+/* Border and title colors come from the callout component. */
+.markdown-body [data-callout] {
+  margin: 0.75em 0;
+  padding: 0.25em 1em;
+  border-left-width: 3px;
+  border-left-style: solid;
+}
+
 .markdown-body table {
   margin: 1em 0;
   border-collapse: collapse;
@@ -834,6 +872,13 @@
   padding: 8px 14px;
   border: 1px solid var(--border);
   text-align: left;
+}
+
+/* Why: --border is ~7% white in dark mode, so table grid lines are nearly invisible;
+   mix in foreground (~15% total) while keeping the border token role. */
+.dark .markdown-body th,
+.dark .markdown-body td {
+  border-color: color-mix(in srgb, var(--foreground) 8%, var(--border));
 }
 
 .markdown-body th {
@@ -851,11 +896,13 @@
   background: rgba(0, 0, 0, 0.04);
 }
 
-.markdown-dark .markdown-body tr:nth-child(even) td {
+.markdown-dark .markdown-body tr:nth-child(even):not([data-preview-table-row-even='false']) td,
+.markdown-dark .markdown-body tr[data-preview-table-row-even='true'] td {
   background: rgba(255, 255, 255, 0.02);
 }
 
-.markdown-light .markdown-body tr:nth-child(even) td {
+.markdown-light .markdown-body tr:nth-child(even):not([data-preview-table-row-even='false']) td,
+.markdown-light .markdown-body tr[data-preview-table-row-even='true'] td {
   background: rgba(0, 0, 0, 0.015);
 }
 
@@ -869,8 +916,6 @@
   max-width: 100%;
   border-radius: 6px;
 }
-
-/* ── Syntax Highlighting (GitHub-inspired) ────────── */
 
 .markdown-light .hljs {
   color: #24292f;
@@ -1028,4 +1073,16 @@
 }
 .markdown-dark .hljs-strong {
   font-weight: 700;
+}
+
+.markdown-preview table[data-preview-table-start] {
+  overflow-wrap: anywhere;
+}
+
+.markdown-preview table[data-preview-table-start='false'] {
+  margin-top: 0;
+}
+
+.markdown-preview table[data-preview-table-end='false'] {
+  margin-bottom: 0;
 }

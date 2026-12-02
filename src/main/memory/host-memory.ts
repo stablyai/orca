@@ -1,14 +1,23 @@
-import { execFile } from 'node:child_process'
+import { runProcess } from '@orca/process-host'
+import type { ProcessResult } from '@orca/process-host/process-spec'
 import { readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import type { HostAvailableMemorySource, HostMemory } from '../../shared/types'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import type {
+  HostAvailableMemorySource,
+  HostMemory
+} from '../../shared/diagnostics/process-stats-types'
 
 const MEMORY_PRESSURE_TIMEOUT_MS = 1_000
 const MEMORY_PRESSURE_MAX_BUFFER = 64 * 1024
+const MEMORY_PRESSURE_RETRY_BASE_MS = 30_000
+const MEMORY_PRESSURE_RETRY_MAX_MS = 5 * 60_000
 const KIB = 1024
 
 let darwinAvailabilitySupported = true
+let darwinRetryAt = 0
+let darwinRetryDelayMs = 0
 let linuxAvailabilitySupported = true
 
 export async function collectHostMemory(): Promise<HostMemory> {
@@ -68,7 +77,7 @@ async function readAvailableMemory(
   platform: NodeJS.Platform,
   total: number
 ): Promise<{ bytes: number; source: HostAvailableMemorySource } | null> {
-  if (platform === 'darwin' && darwinAvailabilitySupported) {
+  if (platform === 'darwin' && darwinAvailabilitySupported && performance.now() >= darwinRetryAt) {
     const bytes = await readDarwinAvailableMemory(total)
     if (bytes !== null) {
       return { bytes, source: 'memory-pressure' }
@@ -84,53 +93,52 @@ async function readAvailableMemory(
 }
 
 async function readDarwinAvailableMemory(total: number): Promise<number | null> {
+  let result: ProcessResult
   try {
-    const stdout = await execFileText('/usr/bin/memory_pressure', ['-Q'])
-    const available = parseDarwinAvailableMemory(stdout, total)
-    if (available !== null) {
-      return available
-    }
-  } catch {
-    // The built-in command is unavailable on older or restricted hosts.
+    result = await runProcess({
+      program: '/usr/bin/memory_pressure',
+      args: ['-Q'],
+      env: { ...process.env, LC_ALL: 'C', LANG: 'C' },
+      maxOutputBytes: MEMORY_PRESSURE_MAX_BUFFER,
+      timeoutMs: MEMORY_PRESSURE_TIMEOUT_MS
+    })
+  } catch (error) {
+    // Why: only a missing command is permanent; spawn failures under memory pressure are not.
+    darwinAvailabilitySupported = !isDefinitiveAbsence(error)
+    return deferDarwinProbe()
   }
-  darwinAvailabilitySupported = false
+  // Why: a probe that was slow or killed under memory pressure says nothing about support.
+  if (result.timedOut || result.signal !== null) {
+    return deferDarwinProbe()
+  }
+  const available = result.code === 0 ? parseDarwinAvailableMemory(result.stdout, total) : null
+  darwinAvailabilitySupported = available !== null
+  darwinRetryDelayMs = 0
+  return available
+}
+
+// Why: under sustained pressure every probe times out; back off instead of spawning one per poll.
+function deferDarwinProbe(): null {
+  darwinRetryDelayMs = Math.min(
+    MEMORY_PRESSURE_RETRY_MAX_MS,
+    darwinRetryDelayMs * 2 || MEMORY_PRESSURE_RETRY_BASE_MS
+  )
+  darwinRetryAt = performance.now() + darwinRetryDelayMs
   return null
 }
 
 async function readLinuxAvailableMemory(): Promise<number | null> {
+  let meminfo: string
   try {
-    const meminfo = await readFile(path.join(path.sep, 'proc', 'meminfo'), 'utf8')
-    const available = parseLinuxAvailableMemory(meminfo)
-    if (available !== null) {
-      return available
-    }
-  } catch {
-    // Non-procfs Linux environments fall back to Node's host value.
+    meminfo = await readFile(path.join(path.sep, 'proc', 'meminfo'), 'utf8')
+  } catch (error) {
+    // Non-procfs Linux hosts use Node's memory value; other read errors are transient.
+    linuxAvailabilitySupported = !isDefinitiveAbsence(error)
+    return null
   }
-  linuxAvailabilitySupported = false
-  return null
-}
-
-function execFileText(file: string, args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      file,
-      args,
-      {
-        encoding: 'utf8',
-        env: { ...process.env, LC_ALL: 'C', LANG: 'C' },
-        maxBuffer: MEMORY_PRESSURE_MAX_BUFFER,
-        timeout: MEMORY_PRESSURE_TIMEOUT_MS
-      },
-      (error, stdout) => {
-        if (error) {
-          reject(error)
-          return
-        }
-        resolve(String(stdout))
-      }
-    )
-  })
+  const available = parseLinuxAvailableMemory(meminfo)
+  linuxAvailabilitySupported = available !== null
+  return available
 }
 
 function nonNegativeNumber(value: unknown): number {

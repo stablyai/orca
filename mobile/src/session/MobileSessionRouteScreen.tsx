@@ -1,0 +1,30 @@
+import { MobileSessionSurface } from './MobileSessionSurface'
+import { useMobileSessionController } from './use-mobile-session-controller'
+import { View } from 'react-native'
+import { MobileStateView } from '../components/feedback/MobileStateView'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { stylesSheet } from './mobile-session-styles'
+import { useThemedStyles } from '../theme/themed-styles'
+
+// Keep the screen importable by the page; native route modules mount the shell.
+export function MobileSessionRouteScreen() {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const controller = useMobileSessionController()
+  // Readiness stays true on refocus so returning from Settings preserves mounted panes.
+  if (
+    !controller.terminalPreferencesReady ||
+    !controller.accessoryPreferencesReady ||
+    !controller.nativeChatController.sessionViewReady
+  ) {
+    return (
+      <View style={styles.container}>
+        <MobileStateView
+          loading
+          title={t('session.routeScreen.openingWorkspace', 'Opening workspace')}
+        />
+      </View>
+    )
+  }
+  return <MobileSessionSurface controller={controller} />
+}

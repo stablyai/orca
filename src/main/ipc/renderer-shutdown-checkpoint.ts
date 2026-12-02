@@ -1,30 +1,24 @@
 import { ipcMain } from 'electron'
-import type { ExecutionHostId } from '../../shared/execution-host'
-import type { PersistedUIState, WorkspaceSessionState } from '../../shared/types'
-import type { Store } from '../persistence'
+import type {
+  RendererShutdownCapture,
+  RendererShutdownCheckpointService,
+  ShutdownCheckpointResult
+} from '../core-desktop/renderer-shutdown-checkpoint-service'
 
-type StageBeforeUnloadSyncArgs = {
-  sessions: { state: WorkspaceSessionState; hostId?: ExecutionHostId }[]
-  ui: Partial<PersistedUIState>
-}
+export function registerRendererShutdownCheckpointHandler(
+  checkpoints: RendererShutdownCheckpointService
+): void {
+  // beforeunload cannot await; sync reply confirms staging while navigation paths separately join durability.
+  let pendingCheckpoint: Promise<ShutdownCheckpointResult> = Promise.resolve({ ok: true })
 
-export function registerRendererShutdownCheckpointHandler(store: Store): void {
-  ipcMain.on('app:stage-before-unload-sync', (event, args: StageBeforeUnloadSyncArgs) => {
-    let ok = true
-    try {
-      for (const { state, hostId } of args.sessions) {
-        store.stageWorkspaceSessionBeforeUnload(state, hostId)
-      }
-      store.updateUI(args.ui)
-    } catch (error) {
-      console.error('[app] Failed to stage renderer state before unload:', error)
-      ok = false
-    }
-    if (ok) {
-      void store.flushPendingAsync().catch((error) => {
-        console.error('[app] Failed to persist staged renderer state:', error)
-      })
-    }
-    event.returnValue = { ok }
+  ipcMain.on('app:stage-before-unload-sync', (event, args: RendererShutdownCapture) => {
+    const result = checkpoints.stage(args)
+    pendingCheckpoint = result.durable
+    event.returnValue = result.staged
   })
+
+  ipcMain.handle(
+    'app:await-before-unload-checkpoint',
+    (): Promise<ShutdownCheckpointResult> => pendingCheckpoint
+  )
 }

@@ -1,0 +1,216 @@
+import { isProjectGroupHookTrustKey } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { normalizeExplorerDisplayRootByWorktree } from '../../../../../shared/file-listing/file-explorer-display-root'
+import type { AppState } from '../../types'
+import type { PersistedTrustedOrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import type {
+  TopLevelView,
+  VisibleWorkspaceHostIds
+} from '../../../../../shared/ui-chrome/ui-chrome-types'
+
+import {
+  type WorkspaceCleanupDismissal,
+  WORKSPACE_CLEANUP_CLASSIFIER_VERSION
+} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import { isTopLevelView } from '../../../../../shared/ui-chrome/top-level-view'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-view/workspace-host-visibility'
+import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
+import '../../../../../shared/orca-profiles/constants'
+import type { UISlice } from './ui-slice-contract'
+import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
+
+export {
+  sanitizeActivityBarArrangement,
+  sanitizeActivityBarPosition
+} from './ui-slice-hydration-activity-bar'
+export { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
+
+const MIN_SIDEBAR_WIDTH = 220
+
+export function isPlainPersistedRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+export { isSafePersistedRecordKey }
+
+export function sanitizePersistedRepoIds(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value.filter((repoId): repoId is string => typeof repoId === 'string')
+}
+
+export function sanitizeTrustedOrcaHooks(trust: unknown): PersistedTrustedOrcaHooks {
+  if (!isPlainPersistedRecord(trust)) {
+    return {}
+  }
+  const next: PersistedTrustedOrcaHooks = {}
+  for (const [repoId, entry] of Object.entries(trust)) {
+    if (!isSafePersistedRecordKey(repoId) || !isPlainPersistedRecord(entry)) {
+      continue
+    }
+    next[repoId] = entry as PersistedTrustedOrcaHooks[string]
+  }
+  return next
+}
+
+export function hydrateTrustedOrcaHooks(
+  trust: unknown,
+  validRepoIds: Set<string>
+): PersistedTrustedOrcaHooks {
+  const sanitized = sanitizeTrustedOrcaHooks(trust)
+  if (validRepoIds.size === 0) {
+    return sanitized
+  }
+  const next: PersistedTrustedOrcaHooks = {}
+  for (const [repoId, entry] of Object.entries(sanitized)) {
+    if (validRepoIds.has(repoId) || isProjectGroupHookTrustKey(repoId)) {
+      next[repoId] = entry
+    }
+  }
+  return next
+}
+
+export function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return {}
+  }
+  const out: Record<string, boolean> = {}
+  for (const [worktreeId, showDotfiles] of Object.entries(value as Record<string, unknown>)) {
+    if (!worktreeId || !isSafePersistedRecordKey(worktreeId) || typeof showDotfiles !== 'boolean') {
+      continue
+    }
+    out[worktreeId] = showDotfiles
+  }
+  return out
+}
+
+export function sanitizePersistedSidebarWidth(
+  width: unknown,
+  fallback: number,
+  maxWidth: number
+): number {
+  if (typeof width !== 'number' || !Number.isFinite(width)) {
+    return fallback
+  }
+  return Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, width))
+}
+
+export function sanitizeWorkspaceCleanupDismissals(
+  value: unknown
+): Record<string, WorkspaceCleanupDismissal> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return {}
+  }
+  const out: Record<string, WorkspaceCleanupDismissal> = {}
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (
+      !isSafePersistedRecordKey(key) ||
+      raw === null ||
+      typeof raw !== 'object' ||
+      Array.isArray(raw)
+    ) {
+      continue
+    }
+    const input = raw as Record<string, unknown>
+    if (
+      typeof input.worktreeId !== 'string' ||
+      typeof input.dismissedAt !== 'number' ||
+      !Number.isFinite(input.dismissedAt) ||
+      typeof input.fingerprint !== 'string' ||
+      input.classifierVersion !== WORKSPACE_CLEANUP_CLASSIFIER_VERSION
+    ) {
+      continue
+    }
+    out[key] = {
+      worktreeId: input.worktreeId,
+      dismissedAt: input.dismissedAt,
+      fingerprint: input.fingerprint,
+      classifierVersion: input.classifierVersion
+    }
+  }
+  return out
+}
+
+export function sanitizeHydratedActiveView(
+  value: PersistedUIState['activeView'],
+  webClient = isWebClientLocation()
+): TopLevelView {
+  // Why: older data (pre-activeView) or a view a different build doesn't have falls back to terminal rather than rendering nothing.
+  if (!isTopLevelView(value)) {
+    return 'terminal'
+  }
+  // Why: a paired web client reads the desktop's last view, but plugins run only in the desktop app.
+  if (value === 'plugins' && webClient) {
+    return 'terminal'
+  }
+  return value
+}
+
+/**
+ * Swaps each hydrated value that equals state's for state's own reference. Every write echoes the
+ * whole UI back, so unchanged fields must not wake their readers. Run it before capturing the
+ * write baseline so the writer's identity and JSON comparisons see kept fields as saved.
+ */
+export function keepUnchangedHydratedFields(state: AppState, hydrated: Partial<UISlice>): void {
+  const fields = hydrated as Record<string, unknown>
+  for (const [key, value] of Object.entries(fields)) {
+    const current = state[key as keyof AppState]
+    if (!Object.is(current, value) && persistedUIValuesEqual(current, value)) {
+      fields[key] = current
+    }
+  }
+}
+
+export function hydratedFieldsAreState(state: AppState, hydrated: Partial<UISlice>): boolean {
+  return Object.entries(hydrated).every(([key, value]) =>
+    Object.is(state[key as keyof AppState], value)
+  )
+}
+
+export function normalizeHydratedVisibleWorkspaceHostIds(
+  ui: PersistedUIState
+): VisibleWorkspaceHostIds {
+  return resolveVisibleWorkspaceHostIds(ui.visibleWorkspaceHostIds, ui.workspaceHostScope)
+}
+
+export function clampPetSize(
+  size: number,
+  defaults: { min: number; max: number; fallback: number }
+): number {
+  if (!Number.isFinite(size)) {
+    return defaults.fallback
+  }
+  return Math.max(defaults.min, Math.min(defaults.max, Math.round(size)))
+}
+
+export function hydrateUnexpectedSignoutDismissal(
+  state: Pick<UISlice, 'unexpectedSignoutDismissedVersions'>,
+  version: string | null | undefined
+): Pick<UISlice, 'dismissedUnexpectedSignoutVersion' | 'unexpectedSignoutDismissedVersions'> {
+  const observed = state.unexpectedSignoutDismissedVersions
+  return {
+    dismissedUnexpectedSignoutVersion: version ?? null,
+    // A later sync must never undo any dismissal observed in this session.
+    unexpectedSignoutDismissedVersions:
+      typeof version === 'string' && !observed.includes(version) ? [...observed, version] : observed
+  }
+}
+
+/** Normalizes persisted per-worktree explorer and notification records before hydration, including malformed or absent legacy values. */
+export function sanitizePerWorktreePreferences(
+  ui: PersistedUIState
+): Pick<
+  AppState,
+  'explorerDisplayRootByWorktree' | 'showDotfilesByWorktree' | 'notificationsMutedByWorktree'
+> {
+  return {
+    explorerDisplayRootByWorktree: normalizeExplorerDisplayRootByWorktree(
+      ui.explorerDisplayRootByWorktree
+    ),
+    showDotfilesByWorktree: sanitizeShowDotfilesByWorktree(ui.showDotfilesByWorktree),
+    // Same persisted shape as the dotfile map: a per-worktree boolean opt-in record.
+    notificationsMutedByWorktree: sanitizeShowDotfilesByWorktree(ui.notificationsMutedByWorktree)
+  }
+}

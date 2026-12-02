@@ -1,22 +1,6 @@
 name: Cut Release
 
-# Why: single entry point for manually cutting releases.
-# Replaces the old local `pnpm release:*` scripts and the standalone scheduled
-# RC workflow so releases are always reproducible from CI and can never be
-# accidentally tagged against an uncommitted or non-main working tree.
-#
-# Flow:
-#   1. Resolve `ref` to a SHA.
-#   2. Read the latest stable release from GitHub.
-#   3. Compute the next version from `kind` (rc | patch | minor | major).
-#   4. For stable kinds, REFUSE if the new version is <= the latest stable.
-#      This is the only guard electron-updater actually needs — it compares
-#      semver within a channel, so a regressing "latest" is the one thing
-#      that breaks auto-update for fresh installs.
-#   5. Write package.json, commit (detached), tag, push tag.
-#   6. If ref was the tip of origin/main, fast-forward main to include the
-#      version-bump commit so developers see the right version locally.
-#   7. Build and publish artifacts from the tag.
+# Resolve ref/latest stable, compute next kind, reject stable version regression, commit/tag detached and build/publish from tag. Fast-forward main’s version only when source was its tip and policy permits; PR-only rules leave main unchanged. CI replaces local/scheduled release paths to avoid accidental working-tree releases.
 
 on:
   workflow_dispatch:
@@ -37,7 +21,7 @@ on:
         type: string
         default: main
       dry_run:
-        description: Validate an RC release cut without creating a tag
+        description: Validate a cut without pushing anything. Builds and verifies a placeholder release commit on ref, and from main also mints the release App token and checks its access read-only.
         required: false
         default: false
         type: boolean
@@ -53,187 +37,73 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-cut
   cancel-in-progress: false
 
 jobs:
-  cut:
-    # Why: this job bumps package.json and fast-forwards main. On a fork with
-    # Actions enabled, the scheduled cut would run against the fork's main and
-    # diverge it (version line) every slot, conflicting every PR back upstream.
-    # Gate to the canonical repo so the workflow no-ops on forks.
+  # Runs no release-source code. It pins the source commit, publishes complete RC drafts and computes the version with
+  # the workflow commit's own scripts, so prepare runs source code with a read-only token and no say in the version.
+  resolve:
+    # Limit version/tag mutations to canonical repo; fork schedules must not diverge their main and conflict upstream.
     if: github.repository == 'stablyai/orca'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
     outputs:
-      tag: ${{ steps.tag.outputs.tag || steps.version.outputs.recovered_tag }}
-      should_release: ${{ steps.tag.outputs.tag != '' || steps.version.outputs.recovered_tag != '' }}
+      sha: ${{ steps.source.outputs.sha }}
       latest_published_rc_tag: ${{ steps.publish_drafts.outputs.latest_published_tag }}
-      # Why: downstream SignPath Slack pings need the cut source (not only the
-      # new tag) so approvers know what they're signing and who cut it.
-      source_ref: ${{ steps.resolve.outputs.ref }}
-      source_sha: ${{ steps.resolve.outputs.sha }}
-      source_short_sha: ${{ steps.resolve.outputs.short_sha }}
+      version: ${{ steps.version.outputs.version || steps.dry-run-version.outputs.version }}
+      recovered_tag: ${{ steps.version.outputs.recovered_tag }}
+      slot: ${{ steps.slot.outputs.value }}
     steps:
-      # Why inlined (not m-s-abeer/update-gha-summary-with-workflow-inputs):
-      # this job runs with contents:write and secret scope, so avoid executing
-      # any external (mutable @v1) action here. Surfaces every
-      # workflow_dispatch input as a table for audit; the resolved commit /
-      # branch / tag enrichment is written later in "Resolve ref SHA".
-      # Inputs are passed as JSON via env and parsed by jq as data — never
-      # interpolated into the shell — to avoid injection from dispatch values.
-      - name: Summarize workflow inputs
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          INPUTS_JSON: ${{ toJSON(inputs) }}
+      # Only main may enter the release environment that pushes tags; fail before drafts or tagging, not at cut.
+      - name: Require main for a real cut
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && github.ref != 'refs/heads/main' }}
         run: |
-          {
-            echo "## Workflow inputs"
-            echo ""
-            echo "| Input | Value |"
-            echo "| --- | --- |"
-            # Values are data from env JSON; wrap in backticks for readability.
-            # Newlines collapsed so a multi-line input cannot break the table.
-            jq -r '(. // {}) | to_entries[] | "| `\(.key)` | `\(.value | tostring | gsub("\n"; " "))` |"' <<<"$INPUTS_JSON"
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::A real cut must be dispatched from main (only main may push release tags). Dispatch Cut Release from main and pass this branch or commit as ref."
+          exit 1
 
+      # Same ref resolution the cut always used; the draft publisher also reads this checkout's HEAD and tags.
       - name: Checkout ref
         uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'schedule' && 'main' || inputs.ref }}
           fetch-depth: 0
+          filter: blob:none
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Resolve the source commit
+        id: source
+        run: |
+          git config core.hooksPath /dev/null
+          echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+
+      # Version math and draft publishing run the workflow commit's scripts over the source checkout as data.
+      - name: Restore release scripts from the workflow ref
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          # No --depth: a shallow graft would hide tag parents from the publisher's built-from-this-ref check.
+          git fetch -q --no-tags origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- \
+            config/scripts/release/publication/publish-complete-draft-releases.mjs \
+            config/scripts/release/publication/verify-release-required-assets.mjs \
+            config/scripts/release/versioning/latest-stable-release.mjs \
+            config/scripts/release/versioning/release-rc-history.mjs
 
       - name: Setup Node.js
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-
-      - name: Configure git author
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Resolve ref SHA
-        id: resolve
-        env:
-          # Why: keep the caller's ref as data (env) so we can label it in the
-          # summary without shell-interpolating a dispatch-controlled string
-          # into the script body.
-          INPUT_REF: ${{ github.event_name == 'schedule' && 'main' || inputs.ref }}
-          REPO: ${{ github.repository }}
-          SERVER_URL: ${{ github.server_url }}
-        run: |
-          set -euo pipefail
-          input_ref="${INPUT_REF:-main}"
-          sha="$(git rev-parse HEAD)"
-          short_sha="$(git rev-parse --short=12 HEAD)"
-          echo "ref=$input_ref" >>"$GITHUB_OUTPUT"
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
-          echo "short_sha=$short_sha" >>"$GITHUB_OUTPUT"
-
-          # Why: only push the version-bump commit back to main when the
-          # caller is releasing the exact tip of main. For any older or
-          # off-main ref we leave main alone and only publish the tag.
-          git fetch origin main --quiet
-          main_sha="$(git rev-parse origin/main)"
-          if [[ "$sha" == "$main_sha" ]]; then
-            echo "push_main=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "push_main=false" >>"$GITHUB_OUTPUT"
-          fi
-
-          # Always surface the resolved commit in the job summary, plus any
-          # branches/tags that currently point at it (clickable). The raw
-          # `ref` input alone is ambiguous (branch vs tag vs SHA); for SHA
-          # inputs it also hides the human-readable names operators need
-          # when auditing RC cuts.
-          repo_url="${SERVER_URL}/${REPO}"
-
-          branches="$(
-            git for-each-ref --format='%(refname:short)' --points-at="$sha" 'refs/remotes/origin/*' \
-              | sed 's|^origin/||' \
-              | grep -vx 'HEAD' \
-              | sort -u \
-              || true
-          )"
-          tags="$(
-            git for-each-ref --format='%(refname:short)' --points-at="$sha" 'refs/tags/*' \
-              | sort -u \
-              || true
-          )"
-
-          # Build comma-separated markdown links. Branch/tag names go in the
-          # URL path as-is (slashes must stay literal for GitHub tree URLs).
-          linkify_names() {
-            local url_kind="$1"
-            local names="$2"
-            if [[ -z "${names//[$'\t\r\n']/}" ]]; then
-              printf '_none_'
-              return
-            fi
-            local first=1
-            while IFS= read -r name; do
-              [[ -z "$name" ]] && continue
-              local path_name url
-              path_name="${name// /%20}"
-              case "$url_kind" in
-                branch) url="${repo_url}/tree/${path_name}" ;;
-                tag) url="${repo_url}/releases/tag/${path_name}" ;;
-                *) url="${repo_url}" ;;
-              esac
-              if [[ "$first" -eq 1 ]]; then
-                first=0
-              else
-                printf ', '
-              fi
-              printf '[`%s`](%s)' "$name" "$url"
-            done <<<"$names"
-          }
-
-          branch_md="$(linkify_names branch "$branches")"
-          tag_md="$(linkify_names tag "$tags")"
-
-          # When no branch tip matches (historical SHA cuts), fall back to
-          # name-rev so the summary still shows something like `main~3`.
-          contains_md="_none_"
-          if [[ "$branch_md" == "_none_" ]]; then
-            approx="$(git name-rev --name-only --no-undefined --refs='refs/remotes/origin/*' "$sha" 2>/dev/null || true)"
-            if [[ -n "$approx" ]]; then
-              # name-rev prints remotes/origin/<branch>[~N]; strip to branch[~N].
-              approx="${approx#remotes/origin/}"
-              approx="${approx#origin/}"
-              contains_md="\`${approx}\`"
-            fi
-          fi
-
-          input_kind="ref"
-          if git rev-parse -q --verify "refs/remotes/origin/${input_ref}" >/dev/null 2>&1; then
-            input_kind="branch"
-          elif git rev-parse -q --verify "refs/tags/${input_ref}" >/dev/null 2>&1; then
-            input_kind="tag"
-          elif [[ "$input_ref" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
-            input_kind="sha"
-          fi
-
-          {
-            echo "## Resolved source"
-            echo ""
-            echo "Every cut resolves to a commit. Branch/tag rows list refs whose tip is that commit."
-            echo ""
-            echo "| Field | Value |"
-            echo "| --- | --- |"
-            echo "| Input ref | \`${input_ref}\` (${input_kind}) |"
-            echo "| Commit | [\`${short_sha}\`](${repo_url}/commit/${sha}) |"
-            echo "| Branches at commit | ${branch_md} |"
-            echo "| Tags at commit | ${tag_md} |"
-            if [[ "$branch_md" == "_none_" ]]; then
-              echo "| Also on | ${contains_md} |"
-            fi
-            echo ""
-          } >> "$GITHUB_STEP_SUMMARY"
+          check-latest: true
 
       - name: Compute RC slot
         id: slot
@@ -255,8 +125,7 @@ jobs:
           pt_hour=$(TZ=America/Los_Angeles date '+%H')
           pt_minute=$(TZ=America/Los_Angeles date '+%M')
 
-          # Why: GitHub may deliver a scheduled event long after the intended
-          # time, so delayed 4:16 AM runs must not cut the 3:00 AM release.
+          # Delayed schedule delivery (e.g. 4:16 AM) must not cut the 3:00 AM slot.
           if [[ "$pt_hour" == "03" || "$pt_hour" == "15" ]]; then
             echo "allowed=true" >>"$GITHUB_OUTPUT"
             echo "reason=target_hour:${pt_hour}:${pt_minute}" >>"$GITHUB_OUTPUT"
@@ -270,15 +139,13 @@ jobs:
         id: existing
         if: github.event_name == 'schedule' && steps.window.outputs.allowed == 'true'
         run: |
-          # Why: scheduled runs retry inside each target hour, so make the
-          # schedule idempotent by embedding a slot marker in the release commit.
+          # Repeated target-hour schedules deduplicate via a slot marker in the release commit.
           if git log origin/main --grep="\\[rc-slot:${{ steps.slot.outputs.value }}\\]" -n 1 --format=%H | grep -q .; then
             echo "already_ran=true" >>"$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # Why: this preserves dedupe across the older scheduled workflow's
-          # first runs, before all RC cuts shared release-cut's slot marker.
+          # Preserve dedupe for older scheduled workflows that predate the shared slot marker.
           latest_rc_tag="$(git for-each-ref --sort=-creatordate --format='%(refname:short) %(creatordate:iso-strict)' 'refs/tags/v*-rc.*' | head -n 1)"
           if [[ -n "$latest_rc_tag" ]]; then
             latest_rc_tag_name="${latest_rc_tag%% *}"
@@ -315,18 +182,15 @@ jobs:
 
       - name: Publish complete release-cut RC drafts from prior runs
         id: publish_drafts
-        # Why: a manual RC dispatch should unstick any complete RC draft before
-        # deciding whether to cut another tag.
+        # Recover complete RC drafts before deciding whether manual dispatch needs another tag.
         if: steps.window.outputs.allowed == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node config/scripts/publish-complete-draft-releases.mjs
+        run: node config/scripts/release/publication/publish-complete-draft-releases.mjs
 
       - name: Compute next version
         id: version
-        # Why: if an RC run only had complete drafts to publish, stop there
-        # instead of immediately cutting another RC after the recovered one.
-        # Stable dispatches should still cut the requested stable release.
+        # Stop after RC-only draft recovery; stable dispatch still cuts its requested version.
         if: steps.window.outputs.allowed == 'true' && steps.existing.outputs.already_ran != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && !((github.event_name == 'schedule' || inputs.kind == 'rc') && steps.publish_drafts.outputs.published_count != '0' && steps.publish_drafts.outputs.skipped_count == '0')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -336,35 +200,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Latest stable release tag, picked by *tag shape* and semver max:
-          #   - must start with `v<digit>` (desktop convention, e.g. v1.3.32)
-          #   - must NOT contain `-rc.` (not a prerelease)
-          #
-          # Why not the GitHub `isPrerelease` flag: electron-builder's publish
-          # step has flipped that flag back to `false` on RC releases before
-          # (v1.3.22-rc.2 on 2026-04-27 briefly became "latest" on GitHub and
-          # poisoned the math here). Tag format is authoritative.
-          #
-          # Why the `^v[0-9]` prefix: other products shipped from this repo
-          # use their own prefixes (e.g. `mobile-v0.0.1`). Without the prefix
-          # gate the latest mobile release would be selected as "latest
-          # stable", then `strip_pre()` would reduce `mobile-v0.0.1` to
-          # `mobile`, `Number("mobile")` → NaN → 0, and a patch-bump would
-          # produce `0.0.1` — exactly the wedge on 2026-05-04 (run
-          # 25304336767). Any non-desktop tag shape must be excluded here.
-          #
-          # Why not `gh release list` order: GitHub can list a newer published
-          # stable after older releases. On 2026-06-04, v1.4.44 existed but
-          # the list returned v1.4.42 first, causing a manual RC cut to reopen
-          # the already-shipped 1.4.43 series as v1.4.43-rc.0.
-          latest_stable="$(node config/scripts/latest-stable-release.mjs)"
+          # Use desktop v<digit> tag shape and numeric semver max, excluding RC/mobile tags.
+          # Builder flipped v1.3.22-rc.2’s prerelease flag on 2026-04-27; that flag cannot authorize stable math.
+          # 2026-05-04/run25304336767: mobile-v0.0.1 collapsed through NaN to 0.0.1 without the desktop prefix.
+          # 2026-06-04: release-list order put v1.4.42 before v1.4.44 and reopened 1.4.43 as rc.0.
+          latest_stable="$(node config/scripts/release/versioning/latest-stable-release.mjs)"
           latest_stable="${latest_stable#v}"
           echo "Latest stable: ${latest_stable:-<none>}"
 
-          # Strip any prerelease suffix before numeric math. Without this,
-          # `Number("1-rc")` returns NaN and `(NaN||0)+1` silently collapses
-          # to 1 — exactly the path that produced v1.3.1-rc.4 on 2026-04-27
-          # when latest_stable was misread as a prerelease tag.
+          # Strip prerelease suffixes before numeric math: Number("1-rc") becomes NaN and silently collapsed
+          # to 1, producing v1.3.1-rc.4 on 2026-04-27 when latest_stable was misclassified.
           strip_pre() { echo "${1%%-*}"; }
 
           semver_gt() {
@@ -392,20 +237,12 @@ jobs:
           }
 
           highest_rc_for_base() {
-            node config/scripts/release-rc-history.mjs "$1"
+            node config/scripts/release/versioning/release-rc-history.mjs "$1"
           }
 
           require_valid_version_suffix() {
-            # Why a dot-appended identifier (rc.N.perf): it sorts just
-            # above its own base rc.N but BELOW rc.N+1, so suffixed side-
-            # branch builds never outrank the main RC series and cannot
-            # hijack the update channel; clients find them by matching the
-            # identifier ("perf") in the prerelease components.
-            # Why the numeric alternation rather than plain [0-9A-Za-z]+:
-            # semver forbids a leading zero on an all-digit identifier, and
-            # `npm version` silently renormalizes rc.4.01 to rc.4.1 while the
-            # tag step keeps the literal input — so the shipped package.json
-            # version and its own release tag would name different releases.
+            # Append rc.N.<identifier> so side builds sort above rc.N but below rc.N+1; clients match the suffix.
+            # Reject leading-zero numeric identifiers: npm normalizes rc.4.01 to rc.4.1 while tagging keeps the input.
             if [[ ! "$1" =~ ^(0|[1-9][0-9]*|[0-9A-Za-z]*[A-Za-z][0-9A-Za-z]*)$ ]]; then
               echo "::error::version_suffix (or the trailing .identifier in version) must be alphanumeric with no leading zero on an all-digit identifier, got: $1" >&2
               exit 1
@@ -483,18 +320,10 @@ jobs:
 
           package_stable="$(current_package_stable)"
           if [[ -n "$package_stable" ]]; then
-            # Why: if a stable release is deleted after its version-bump commit
-            # reached main, GitHub's release list regresses. package.json is the
-            # floor for the current ref so the next cut cannot reuse an older
-            # stable number just because the public release was nuked.
+            # Deleted releases can regress GitHub’s version list after their bump reached main; package.json floors the current ref.
             if semver_gt "$package_stable" "$latest_stable"; then
-              # Skip floor-tag recovery when an explicit version is requested:
-              # recover_unpublished_tag can exit 0, which would recover the
-              # package-floor tag instead of cutting the requested version —
-              # defeating the very rollback scenario the override exists for.
-              # We still raise latest_stable to the floor below so the explicit
-              # version is gated against it; the collision recovery for the
-              # requested tag runs later.
+              # Explicit versions must skip floor-tag recovery (which can exit successfully with the wrong tag).
+              # Still enforce the package floor; recover collisions for the requested tag later.
               if [[ "$KIND" != "rc" && -z "${EXPLICIT_VERSION:-}" ]]; then
                 package_tag="v$package_stable"
                 if git rev-parse "$package_tag" >/dev/null 2>&1; then
@@ -507,84 +336,44 @@ jobs:
             fi
           fi
 
-          # Explicit version override (manual dispatch only).
-          #
-          # Why: kind-based math derives the next number from the latest
-          # *published* stable. When a shipped stable is deleted (e.g. a
-          # rolled-back 1.4.154), the release list regresses to the prior
-          # stable, so a kind cut recomputes a number at or below the nuked one
-          # and strands every client that already installed the deleted build.
-          # The package.json floor above only recovers this when the deleted
-          # version's bump commit is on the ref being cut, which a hotfix cut
-          # from an older RC ref does not carry. An explicit version lets a
-          # human assert the exact target (e.g. leapfrog to 1.4.155); the
-          # updater-safety gate and tag-collision recovery below still apply.
+          # Manual explicit versions let hotfixes from older refs leapfrog deleted shipped versions (e.g. 1.4.154 → 1.4.155)
+          # when published-release math regresses and the ref lacks the newer package floor. Keep updater/tag-collision gates.
           new=""
           if [[ -n "${EXPLICIT_VERSION:-}" ]]; then
             explicit="${EXPLICIT_VERSION#v}"
-            # Why the optional trailing identifier: it lets an operator name a
-            # suffixed side-branch RC (X.Y.Z-rc.N.perf) directly, the same shape
-            # the rc path cuts. Note this only ever admits one *above* the
-            # series head — the gate below refuses a suffixed rc at or below it
-            # just like a bare one, so this is a second spelling of
-            # `version=X.Y.Z-rc.N` + `version_suffix`, not a way back into a
-            # series that already shipped.
-            # Why rc.(0|[1-9][0-9]{0,8}): the `-le` below compares with bash's
-            # machine-width integers, so both ends of that range fall *open* on
-            # exactly the RCs this gate must catch. A leading zero (rc.08) is an
-            # invalid octal literal, and the failed test makes the `if` false.
-            # Past INTMAX the literal wraps two's-complement, so whether it
-            # reads as above or below the published rc depends on the value:
-            # rc.99999999999999999999 wraps to 7766279631452241919 and sails
-            # through. The cut then lands a tag that pins highest_rc_for_base
-            # at 1e20 forever, and every later cut wraps to a *lower* rc that
-            # sorts below it, so the fleet never updates again. Nine digits is
-            # far above any real series and exact in bash math either way.
+            # Accept one optional side-branch RC identifier, still strictly above the series head; it grants no rollback exception.
+            # Bound rc ordinals to nine digits without leading zeros: Bash -le misreads rc.08 as octal and wraps INTMAX,
+            # letting rc.99999999999999999999 pass as 7766279631452241919 and pin highest_rc_for_base at 1e20 forever.
             if [[ ! "$explicit" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.(0|[1-9][0-9]{0,8})(\.[0-9A-Za-z]+)?)?$ ]]; then
               echo "::error::version must be X.Y.Z, X.Y.Z-rc.N, or X.Y.Z-rc.N.suffix, got: $EXPLICIT_VERSION" >&2
               exit 1
             fi
-            # Why route the embedded identifier through the same validator the
-            # kind path uses: the regex above only checks shape, and rc.4.01
-            # is a shape-valid identifier that is not valid semver.
+            # Reuse identifier validation: rc.4.01 matches shape but is invalid semver.
             if [[ "$explicit" == *-rc.*.* ]]; then
               require_valid_version_suffix "${explicit##*.}"
             fi
-            # Same updater-safety gate the kind path enforces: stable line must
-            # strictly increase over the latest published stable (prerelease
-            # identifiers ignored for the comparison).
+            # Explicit stable lines must strictly exceed published stable, ignoring prerelease identifiers.
             if ! semver_gt "$explicit" "$latest_stable"; then
               echo "::error::Refusing explicit version $explicit: not greater than latest stable $latest_stable." >&2
               exit 1
             fi
-            # Why a second gate for prereleases: semver_gt compares through
-            # strip_pre(), so the stable-line check reads 1.4.156-rc.0 as
-            # 1.4.156 and waves it past a 1.4.155 stable even when rc.0..rc.3
-            # already shipped — republishing an RC *below* what clients run,
-            # the same regression class as the rc.4 cut that orphaned live
-            # daemons. Anchor on the same rc history the kind path uses so the
-            # override can only ever advance the series it targets.
+            # Stable-line comparison alone admits rc.0 after rc.3 shipped. Require the override to advance its
+            # own series too, avoiding the rc.4 regression that orphaned live daemons.
             if [[ "$explicit" == *-rc.* ]]; then
               explicit_base="${explicit%%-*}"
               explicit_rc="${explicit#*-rc.}"
               explicit_rc="${explicit_rc%%.*}"
               highest_explicit_rc="$(highest_rc_for_base "$explicit_base")"
               if [[ -n "$highest_explicit_rc" && "$explicit_rc" -le "$highest_explicit_rc" ]]; then
-                # Why the remedy is spelled this narrowly: kind=rc derives its
-                # base from bump(latest_stable, patch), so it can only resume a
-                # series on that base. A minor/major series (1.5.0-rc.N) exists
-                # only because this override created it, and pointing an
-                # operator at kind=rc there would cut an unrelated release.
+                # kind=rc resumes only latest stable’s next patch; minor/major RC series require explicit overrides,
+                # or the suggested remedy would cut an unrelated release.
                 echo "::error::Refusing explicit version $explicit: rc.$explicit_rc is not above rc.$highest_explicit_rc, the highest already cut for $explicit_base. Request rc.$((highest_explicit_rc + 1)) or higher. If you are resuming an unpublished tag and $explicit_base is the next patch after latest stable $latest_stable, dispatch kind=rc instead, which recovers that tag when it was cut from the ref you dispatch; otherwise cut rc.$((highest_explicit_rc + 1)) and leave the unpublished tag alone." >&2
                 exit 1
               fi
             fi
             new="$explicit"
-            # Why here too: the suffix append below lives in the kind path the
-            # override skips, so an operator passing both inputs used to get
-            # their suffix silently dropped. Only a bare rc can take one — a
-            # stable X.Y.Z.perf is not valid semver, and re-suffixing an
-            # already-suffixed rc would produce rc.N.perf.perf.
+            # The override bypasses kind-path suffixing: append here too, only to bare RCs, avoiding invalid
+            # stable X.Y.Z.perf or repeated rc.N.perf.perf suffixes.
             if [[ -n "${VERSION_SUFFIX:-}" ]]; then
               # Same bounded rc pattern as the shape check above, so the two
               # cannot drift apart under a later edit.
@@ -601,23 +390,15 @@ jobs:
           if [[ -z "$new" ]]; then
           case "$KIND" in
             rc)
-              # Why: RCs always stabilize the *next* patch after whatever
-              # is currently published as stable. Earlier logic tried to
-              # "continue the current series" by reading the highest git
-              # tag, which silently reopened a series that had already
-              # shipped (e.g. cutting v1.3.21-rc.7 after v1.3.21 stable
-              # was out). Anchoring to latest_stable + patch eliminates
-              # that class of bug; minor/major RCs are cut by running
-              # that stable kind first.
+              # RCs target published stable + next patch. Highest-tag continuation reopened shipped series
+              # (v1.3.21-rc.7 after v1.3.21 stable); cut minor/major stable first to start those RC bases.
               base="$(bump "$latest_stable" patch)"
               highest_rc="$(highest_rc_for_base "$base")"
               if [[ -z "$highest_rc" ]]; then
                 new="${base}-rc.0"
               else
                 existing_rc_tag="v${base}-rc.${highest_rc}"
-                # Why: a failed or GitHub-stuck run can leave the highest RC
-                # tag attached to a draft/missing release. Resume only when it
-                # was cut from this ref; stale attempts advance to rc.N+1.
+                # Resume highest draft/missing RC only when cut from this ref; stale attempts advance to rc.N+1.
                 if git rev-parse "$existing_rc_tag" >/dev/null 2>&1; then
                   recover_unpublished_tag "$existing_rc_tag" "latest RC in series" || true
                 fi
@@ -636,10 +417,7 @@ jobs:
                 exit 1
               fi
 
-              # Why: a stale orphan stable tag can exist from an older release
-              # ref after main has moved on. If it cannot be recovered for the
-              # current ref, advance to the next stable version instead of
-              # wedging every future patch cut on the same collision.
+              # If an old orphan stable tag cannot be recovered for this ref, advance rather than wedge future patch cuts.
               for _ in {1..100}; do
                 candidate_tag="v$new"
                 if ! git rev-parse "$candidate_tag" >/dev/null 2>&1; then
@@ -670,29 +448,9 @@ jobs:
           esac
           fi
 
-          # Orphan-tag recovery.
-          #
-          # Why: if a previous cut pushed the tag but was cancelled (or the
-          # dependent release build jobs otherwise failed to start) before the
-          # GitHub Release was published, the tag now exists on the remote
-          # but "latest stable" still points at the prior version. Every
-          # subsequent patch cut then recomputes the same version and dies
-          # on "Tag already exists." This exact sequence wedged the cut
-          # pipeline on 2026-05-01 when v1.3.26 was pushed by a cancelled
-          # run (25237882049) — every patch cut after that rehit the same
-          # tag for hours until the orphan release was dispatched by hand.
-          #
-          # Recovery policy: if the tag exists AND no GitHub release has
-          # been published for it (draft-or-absent both count as "not
-          # shipped"), treat this as a resumable state: emit the existing
-          # tag as the job output so the downstream release build jobs run
-          # against it and finishes what the earlier attempt started. The
-          # bump/commit/push steps are skipped in that case — there is
-          # nothing to bump; the tag is already on the remote.
-          #
-          # Refuse collisions only when the tag *and* a published release
-          # already exist — that's a real conflict (someone tagged manually
-          # over a shipped version) and needs human attention.
+          # Recover existing draft/absent releases by emitting the pushed tag and rerunning builds without bump/commit/push.
+          # 2026-05-01/run25237882049: cancellation after pushing v1.3.26 wedged every patch cut on that orphan tag
+          # until manual release dispatch. A tag plus published release is a real collision requiring operator attention.
           if git rev-parse "v$new" >/dev/null 2>&1; then
             recover_unpublished_tag "v$new" "tag collision" || {
               echo "::error::Tag v$new already exists and cannot be recovered for this ref. Refusing to re-cut over an existing version." >&2
@@ -703,78 +461,263 @@ jobs:
           echo "version=$new" >>"$GITHUB_OUTPUT"
           echo "Next version: $new"
 
-      - name: Bump package.json and tag
-        id: tag
-        if: steps.version.outputs.version != '' && steps.version.outputs.recovered != 'true'
+      # Dry runs build and verify a local-only placeholder release commit; nothing is pushed.
+      - name: Pick the dry-run placeholder version
+        id: dry-run-version
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: echo "version=0.0.0-rc.0" >>"$GITHUB_OUTPUT"
+
+  # Runs release-source code with a read-only token, so it only builds the tag locally; cut verifies and pushes it.
+  prepare:
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      new_tag: ${{ steps.tag.outputs.tag }}
+      release_sha: ${{ steps.release-commit.outputs.sha }}
+      # Why: downstream SignPath Slack pings need the cut source (not only the
+      # new tag) so approvers know what they're signing and who cut it.
+      source_ref: ${{ steps.resolve.outputs.ref }}
+      source_sha: ${{ steps.resolve.outputs.sha }}
+      source_short_sha: ${{ steps.resolve.outputs.short_sha }}
+      ships_orcad_template: ${{ steps.orcad-template-support.outputs.ships }}
+    steps:
+      # Render dispatch audit summary locally rather than run mutable external action beside write token/secrets; parse env JSON with jq as data.
+      - name: Summarize workflow inputs
+        if: github.event_name == 'workflow_dispatch'
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          SLOT: ${{ steps.slot.outputs.value }}
-          VERSION: ${{ steps.version.outputs.version }}
+          INPUTS_JSON: ${{ toJSON(inputs) }}
         run: |
-          set -euo pipefail
-          # Why: use npm version --no-git-tag-version so we control the commit
-          # message and tag name explicitly (avoids npm's `v1.2.3` prefix
-          # assumptions and any lifecycle scripts that would run on bump).
-          npm version "$VERSION" --no-git-tag-version --allow-same-version
-          # Why: the cut is the only point where committed skill bytes become a
-          # released revision. Without this row the ledger never advances, so the
-          # next skill change rebuilds the revision this tag ships over different
-          # bytes and every install of it stops matching a known snapshot.
-          # --release is provenance-only: it fails if the content-addressed
-          # artifacts do not already match this ref and writes just the mapping
-          # row, so the version commit stays skill-independent. Node built-ins
-          # only, so this needs no install.
-          if ! node config/scripts/generate-skill-bundle-manifest.mjs --release "$VERSION"; then
-            echo "::error::Refusing to record release provenance for v$VERSION: the committed skill artifacts do not match this ref. Land a regeneration on main, then re-run the cut." >&2
+          {
+            echo "## Workflow inputs"
+            echo ""
+            echo "| Input | Value |"
+            echo "| --- | --- |"
+            # Treat env JSON as data; collapse newlines so inputs cannot break the summary table.
+            jq -r '(. // {}) | to_entries[] | "| `\(.key)` | `\(.value | tostring | gsub("\n"; " "))` |"' <<<"$INPUTS_JSON"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout ref
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+          # Version recovery needs complete history and tags, but not historical file contents.
+          filter: blob:none
+          # Fetch unpublished tags for version recovery; hidden tags can recreate/overwrite an existing version.
+          fetch-tags: true
+          # prepare pushes nothing and runs release-source code, so keep the write token out of git config.
+          persist-credentials: false
+
+      # Why: a relay-era ref (before #27215) needs the Windows relay addon this build no longer compiles.
+      - name: Refuse a ref that still ships the SSH relay
+        shell: bash
+        run: |
+          if [[ -e config/tsconfig.relay.json ]]; then
+            echo "::error::This ref predates #27215 and still ships the SSH relay; build a commit at or after 2b4b60a87e."
             exit 1
           fi
-          git add package.json resources/skills/release-mapping.json
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          check-latest: true
+
+      - name: Configure git author
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Resolve ref SHA
+        id: resolve
+        env:
+          # Keep caller ref in env data so summary labels cannot inject shell.
+          INPUT_REF: ${{ github.event_name == 'schedule' && 'main' || inputs.ref }}
+          REPO: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          input_ref="${INPUT_REF:-main}"
+          sha="$(git rev-parse HEAD)"
+          short_sha="$(git rev-parse --short=12 HEAD)"
+          echo "ref=$input_ref" >>"$GITHUB_OUTPUT"
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+          echo "short_sha=$short_sha" >>"$GITHUB_OUTPUT"
+
+          # Push the version bump to main only when cutting its exact tip; older/off-main refs publish tags only.
+          git fetch origin main --quiet
+          main_sha="$(git rev-parse origin/main)"
+          if [[ "$sha" == "$main_sha" ]]; then
+            echo "push_main=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "push_main=false" >>"$GITHUB_OUTPUT"
+          fi
+
+          # Show the immutable commit and matching ref links: raw ref input is ambiguous and bare SHAs hide operator-readable names.
+          repo_url="${SERVER_URL}/${REPO}"
+
+          branches="$(
+            git for-each-ref --format='%(refname:short)' --points-at="$sha" 'refs/remotes/origin/*' \
+              | sed 's|^origin/||' \
+              | grep -vx 'HEAD' \
+              | sort -u \
+              || true
+          )"
+          tags="$(
+            git for-each-ref --format='%(refname:short)' --points-at="$sha" 'refs/tags/*' \
+              | sort -u \
+              || true
+          )"
+
+          # Preserve literal slashes in branch/tag tree URLs.
+          linkify_names() {
+            local url_kind="$1"
+            local names="$2"
+            if [[ -z "${names//[$'\t\r\n']/}" ]]; then
+              printf '_none_'
+              return
+            fi
+            local first=1
+            while IFS= read -r name; do
+              [[ -z "$name" ]] && continue
+              local path_name url
+              path_name="${name// /%20}"
+              case "$url_kind" in
+                branch) url="${repo_url}/tree/${path_name}" ;;
+                tag) url="${repo_url}/releases/tag/${path_name}" ;;
+                *) url="${repo_url}" ;;
+              esac
+              if [[ "$first" -eq 1 ]]; then
+                first=0
+              else
+                printf ', '
+              fi
+              printf '[`%s`](%s)' "$name" "$url"
+            done <<<"$names"
+          }
+
+          branch_md="$(linkify_names branch "$branches")"
+          tag_md="$(linkify_names tag "$tags")"
+
+          # Historical SHAs may lack a matching branch tip; name-rev supplies an auditable main~N label.
+          contains_md="_none_"
+          if [[ "$branch_md" == "_none_" ]]; then
+            approx="$(git name-rev --name-only --no-undefined --refs='refs/remotes/origin/*' "$sha" 2>/dev/null || true)"
+            if [[ -n "$approx" ]]; then
+              # name-rev prints remotes/origin/<branch>[~N]; strip to branch[~N].
+              approx="${approx#remotes/origin/}"
+              approx="${approx#origin/}"
+              contains_md="\`${approx}\`"
+            fi
+          fi
+
+          input_kind="ref"
+          if git rev-parse -q --verify "refs/remotes/origin/${input_ref}" >/dev/null 2>&1; then
+            input_kind="branch"
+          elif git rev-parse -q --verify "refs/tags/${input_ref}" >/dev/null 2>&1; then
+            input_kind="tag"
+          elif [[ "$input_ref" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            input_kind="sha"
+          fi
+
+          {
+            echo "## Resolved source"
+            echo ""
+            echo "Every cut resolves to a commit. Branch/tag rows list refs whose tip is that commit."
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Input ref | \`${input_ref}\` (${input_kind}) |"
+            echo "| Commit | [\`${short_sha}\`](${repo_url}/commit/${sha}) |"
+            echo "| Branches at commit | ${branch_md} |"
+            echo "| Tags at commit | ${tag_md} |"
+            if [[ "$branch_md" == "_none_" ]]; then
+              echo "| Also on | ${contains_md} |"
+            fi
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Bump package.json and tag
+        id: tag
+        if: needs.resolve.outputs.version != '' && needs.resolve.outputs.recovered_tag == ''
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SLOT: ${{ needs.resolve.outputs.slot }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Update package.json directly with Node rather than invoking npm version on a blobless checkout.
+          node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version=process.env.VERSION;fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
+          # Tags must describe their bundled skill bytes; verify freshness with Node built-ins before install.
+          if ! node config/scripts/skills/bundle-generation/generate-skill-bundle-manifest.mjs; then
+            echo "::error::Refusing to tag v$VERSION: the committed skill manifest does not match skills/. Land a regeneration on main, then re-run the cut." >&2
+            exit 1
+          fi
+          git add package.json
           commit_message="release: v$VERSION"
           if [[ "$EVENT_NAME" == "schedule" ]]; then
             commit_message="$commit_message [rc-slot:$SLOT]"
           fi
           if git diff --cached --quiet; then
-            # Why: a failed cut can push the version bump to main before the
-            # release is published. Re-cutting then needs a fresh taggable
-            # release commit even though package.json is already at VERSION.
+            # A failed cut may already have bumped main; re-cut still needs a fresh taggable commit.
             git commit --allow-empty -m "$commit_message"
           else
             git commit -m "$commit_message"
           fi
-          # Why: a lint that greps this file cannot see a path built from an env
-          # var, a composite action, or concatenation, and `git commit` has forms
-          # (-a, -i, --only, a pathspec) that commit the working tree rather than
-          # the index. Assert what the commit actually carries, so the tag can
-          # only ever ship the version bump and the provenance row, no matter
-          # which step staged what or how the commit was spelled.
-          # -F because the allowlist is literal: unanchored, `.` would match any
-          # character and quietly admit a path like `packageXjson`.
-          # -m --first-parent: plain diff-tree prints NOTHING for a merge commit,
-          # which would make this guard pass silently rather than fail closed.
+          # Validate the committed tree, not staged intent: git commit -a/-i/--only/pathspec can bypass the index.
+          # Literal -F matching cannot accidentally admit packageXjson; -m --first-parent makes merge commits visible
+          # to diff-tree so the allowlist cannot silently pass an empty merge diff.
           committed="$(git diff-tree --no-commit-id --name-only -r -m --first-parent HEAD |
-            grep -vxF -e 'package.json' -e 'resources/skills/release-mapping.json' || true)"
+            grep -vxF -e 'package.json' || true)"
           if [[ -n "$committed" ]]; then
-            echo "::error::Release commit carries unexpected paths: $(echo "$committed" | tr '\n' ' ')Only package.json and the skill release-mapping row may ship in a version commit." >&2
+            echo "::error::Release commit carries unexpected paths: $(echo "$committed" | tr '\n' ' ')Only package.json may ship in a version commit." >&2
             exit 1
           fi
           git tag -a "v$VERSION" -m "v$VERSION"
           echo "tag=v$VERSION" >>"$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
-      - name: Push tag
+      # A bundle holds only git objects, so the keyed cut job can verify and push it without running source code.
+      - name: Bundle release commit and tag
         if: steps.tag.outputs.tag != ''
         env:
-          PUSH_MAIN: ${{ steps.resolve.outputs.push_main }}
+          SOURCE_SHA: ${{ steps.resolve.outputs.sha }}
           TAG: ${{ steps.tag.outputs.tag }}
+        run: git bundle create "$RUNNER_TEMP/release-tag.bundle" "refs/tags/$TAG" "^$SOURCE_SHA"
+
+      - name: Upload release tag bundle
+        if: steps.tag.outputs.tag != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-tag-bundle
+          path: ${{ runner.temp }}/release-tag.bundle
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Record release commit
+        id: release-commit
+        if: steps.tag.outputs.tag != '' || needs.resolve.outputs.recovered_tag != ''
+        env:
+          TAG: ${{ steps.tag.outputs.tag || needs.resolve.outputs.recovered_tag }}
+        run: echo "sha=$(git rev-parse --verify "refs/tags/${TAG}^{commit}")" >>"$GITHUB_OUTPUT"
+
+      # Why: a patch cut from a base older than #24155 has no orcad template to build or ship.
+      - name: Detect whether the tag ships the orcad template
+        id: orcad-template-support
+        if: steps.tag.outputs.tag != '' || needs.resolve.outputs.recovered_tag != ''
+        env:
+          TAG: ${{ steps.tag.outputs.tag || needs.resolve.outputs.recovered_tag }}
         run: |
           set -euo pipefail
-          if [[ "$PUSH_MAIN" == "true" ]]; then
-            # Fast-forward main to include the version-bump commit.
-            git push origin "HEAD:refs/heads/main"
-            git push origin "$TAG"
+          if git cat-file -e "refs/tags/${TAG}^{commit}:config/scripts/orcad-distribution/template/packaged-orcad-template.cjs" 2>/dev/null || git cat-file -e "refs/tags/${TAG}^{commit}:config/scripts/packaged-orcad-template.cjs" 2>/dev/null; then
+            echo "ships=true" >>"$GITHUB_OUTPUT"
           else
-            # Off-main release — only the tag is published; main is untouched.
-            git push origin "$TAG"
+            echo "ships=false" >>"$GITHUB_OUTPUT"
+            echo "::notice::$TAG predates the orcad template; skipping its build and download."
           fi
 
       - name: Release E2E signal summary
@@ -783,12 +726,196 @@ jobs:
           {
             echo "## Release E2E Signal"
             echo ""
-            echo "- Terminal rendering golden is release-blocking."
+            echo "- Platform golden E2E is release-blocking: terminal rendering, restrictive-umask profile writes, source control, and agent TUI launch on Linux/macOS."
+            echo "- Exception: every golden except terminal rendering runs with \`--if-present\`, so it is skipped (not failed) on older tags that predate its script."
             echo "- Full E2E runs separately after publication and cannot change the release result."
             echo "- Terminal rendering release evidence is diagnostic/non-blocking."
             echo ""
             echo "Publishing behavior is controlled by the existing job dependencies; this summary does not change release gating."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Only job that can read the release App key. It runs no release-source code (no working tree, no Node, hooks off)
+  # and binds what it pushes to the dispatch inputs and GitHub itself, not to prepare's word: prepare runs source code.
+  # Why the App: GITHUB_TOKEN can't push a tag whose commit carries .github/workflows changes versus main.
+  cut:
+    needs:
+      - resolve
+      - prepare
+    # Dry runs from other branches stop at prepare: only main may enter the release environment.
+    if: (needs.resolve.outputs.version != '' || needs.resolve.outputs.recovered_tag != '') && (!(github.event_name == 'workflow_dispatch' && inputs.dry_run) || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ needs.resolve.outputs.recovered_tag || format('v{0}', needs.resolve.outputs.version) }}
+      should_release: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+      release_sha: ${{ steps.remote-tag.outputs.sha }}
+      source_ref: ${{ needs.prepare.outputs.source_ref }}
+      source_sha: ${{ needs.resolve.outputs.sha }}
+      source_short_sha: ${{ needs.prepare.outputs.source_short_sha }}
+      ships_orcad_template: ${{ needs.prepare.outputs.ships_orcad_template }}
+    env:
+      SOURCE_SHA: ${{ needs.resolve.outputs.sha }}
+      PREPARED_SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+      RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+      TAG: ${{ needs.resolve.outputs.recovered_tag || format('v{0}', needs.resolve.outputs.version) }}
+      RECOVERED: ${{ needs.resolve.outputs.recovered_tag != '' }}
+    defaults:
+      run:
+        working-directory: release
+    steps:
+      - name: Fetch release source as data only
+        working-directory: .
+        run: |
+          set -euo pipefail
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ || "$PREPARED_SOURCE_SHA" != "$SOURCE_SHA" ]]; then
+            echo "::error::prepare built from '$PREPARED_SOURCE_SHA', not the resolved source $SOURCE_SHA."
+            exit 1
+          fi
+          git init -q release
+          cd release
+          git config core.hooksPath /dev/null
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --no-tags --depth=1 origin "$SOURCE_SHA"
+
+      - name: Download release tag bundle
+        if: needs.resolve.outputs.recovered_tag == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tag-bundle
+          path: ${{ runner.temp }}/bundle
+
+      # Runs for recovered tags too: an existing tag is held to the same content rules as a new one.
+      - name: Verify the tag is only a version bump of the source
+        env:
+          NEW_TAG: ${{ needs.prepare.outputs.new_tag }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          SLOT_SUFFIX: ${{ github.event_name == 'schedule' && format(' [rc-slot:{0}]', needs.resolve.outputs.slot) || '' }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::Refusing $TAG: $1" >&2; exit 1; }
+          n='(0|[1-9][0-9]*)'
+          [[ "${TAG#v}" =~ ^$n\.$n\.$n(-rc\.$n(\.[0-9A-Za-z]+)?)?$ ]] || fail "not a release version tag"
+          if [[ "$RECOVERED" != true ]]; then
+            # resolve chose the version; prepare only built the commit and tag for it.
+            [[ "$NEW_TAG" == "$TAG" && "$TAG" == "v$VERSION" ]] || fail "prepare built '$NEW_TAG', not resolve's v$VERSION"
+            bundle="$RUNNER_TEMP/bundle/release-tag.bundle"
+            git bundle verify -q "$bundle"
+            git -c transfer.fsckObjects=true fetch -q --no-tags "$bundle" "refs/tags/$TAG:refs/tags/$TAG"
+            [[ "$(git cat-file -t "refs/tags/$TAG")" == tag ]] || fail "not an annotated tag"
+            [[ "$(git cat-file -p "refs/tags/$TAG" | sed '1,/^$/d')" == "$TAG" ]] || fail "tag message is not $TAG"
+          else
+            [[ -z "$NEW_TAG" ]] || fail "prepare built a new tag for a recovered release"
+            VERSION="${TAG#v}"
+            git -c transfer.fsckObjects=true fetch -q --no-tags --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+          fi
+          commit="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          [[ "$commit" == "$RELEASE_SHA" ]] || fail "tag commit $commit is not prepare's $RELEASE_SHA"
+          if [[ "$RECOVERED" == true && "$commit" == "$SOURCE_SHA" ]]; then
+            echo "Recovered tag $TAG is the source commit itself."
+            exit 0
+          fi
+          # Raw header and two-tree reads: a depth-1 fetch grafts away parents, and the message must not count.
+          [[ "$(git cat-file -p "$commit" | sed '/^$/q' | awk '/^parent /{ print $2 }')" == "$SOURCE_SHA" ]] || fail "release commit is not a single-parent child of $SOURCE_SHA"
+          # Later version math reads release subjects, so the message is exactly what the bump step writes.
+          message="$(git cat-file -p "$commit" | sed '1,/^$/d')"
+          if [[ "$RECOVERED" != true ]]; then
+            [[ "$message" == "release: $TAG$SLOT_SUFFIX" ]] || fail "release commit message is not 'release: $TAG$SLOT_SUFFIX'"
+          else
+            [[ "$message" =~ ^release:\ ${TAG//./\\.}(\ \[rc-slot:[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}\])?$ ]] || fail "release commit message is not 'release: $TAG'"
+          fi
+          changed="$(git diff-tree --name-only -r "$SOURCE_SHA" "$commit")"
+          [[ -z "$changed" || "$changed" == package.json ]] || fail "release commit changes more than package.json"
+          [[ "$(git ls-tree "$commit" package.json | cut -d' ' -f1-2)" == "$(git ls-tree "$SOURCE_SHA" package.json | cut -d' ' -f1-2)" ]] ||
+            fail "package.json changed its file mode or type"
+          # Byte-for-byte: the source package.json with only its version line replaced.
+          cmp -s <(git show "$commit:package.json") <(git show "$SOURCE_SHA:package.json" |
+            awk -v v="$VERSION" '!done && /^  "version": "[^"]*",$/ { print "  \"version\": \"" v "\","; done = 1; next } { print }') ||
+            fail "package.json differs from the source beyond its version"
+
+      # Mint before moving main, so a key or App problem fails the cut before anything is pushed.
+      - name: Mint release App token
+        id: app-token
+        if: needs.resolve.outputs.recovered_tag == ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
+      # Read-only proof of the token: repo scope, plus a write-access handshake that sends no refs or objects.
+      - name: Check release App token access (dry run)
+        if: (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          repos="$(gh api installation/repositories --jq '[.repositories[].full_name] | join(",")')"
+          if [[ "$repos" != "$GITHUB_REPOSITORY" ]]; then
+            echo "::error::Release App token reaches '$repos'; expected exactly $GITHUB_REPOSITORY."
+            exit 1
+          fi
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git push --dry-run origin "refs/tags/$TAG:refs/tags/$TAG"
+          echo "Dry run: the release App token can reach $GITHUB_REPOSITORY with push access; nothing was pushed."
+
+      # Main moves only when the source is still its exact tip, checked here rather than taken from prepare.
+      - name: Fast-forward main to the release commit
+        if: needs.resolve.outputs.recovered_tag == '' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          main_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$main_sha" != "$SOURCE_SHA" ]]; then
+            echo "Source is not main's tip; publishing only $TAG."
+            exit 0
+          fi
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          push_log="$RUNNER_TEMP/release-push-main.log"
+          if GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+              git push origin "$RELEASE_SHA:refs/heads/main" >"$push_log" 2>&1; then
+            cat "$push_log"
+          elif grep -Fq 'GH013' "$push_log" && grep -Fq 'Changes must be made through a pull request.' "$push_log"; then
+            cat "$push_log"
+            echo "::notice::Main requires pull requests; leaving its version unchanged and publishing only $TAG."
+          else
+            cat "$push_log"
+            exit 1
+          fi
+
+      - name: Push release tag with the release App
+        if: needs.resolve.outputs.recovered_tag == '' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          if ! GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+              git push origin "refs/tags/$TAG:refs/tags/$TAG"; then
+            echo "::error::App push of $TAG failed. Manual fallback: download this run's release-tag-bundle artifact, run 'git fetch release-tag.bundle refs/tags/$TAG:refs/tags/$TAG && git push origin refs/tags/$TAG', then re-dispatch Cut Release with the same kind and ref; it recovers the pushed tag."
+            exit 1
+          fi
+
+      - name: Confirm the remote tag resolves to the release commit
+        id: remote-tag
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: |
+          set -euo pipefail
+          git fetch -q --no-tags --depth=1 origin "+refs/tags/$TAG:refs/remotes/origin-tags/$TAG"
+          remote_sha="$(git rev-parse "refs/remotes/origin-tags/$TAG^{commit}")"
+          if [[ ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ || "$remote_sha" != "$RELEASE_SHA" ]]; then
+            echo "::error::Remote tag $TAG resolves to $remote_sha, not the verified release commit $RELEASE_SHA."
+            exit 1
+          fi
+          echo "sha=$RELEASE_SHA" >>"$GITHUB_OUTPUT"
 
   create-release:
     needs: cut
@@ -796,28 +923,45 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag_object: ${{ steps.draft.outputs.tag_object }}
+      release_sha: ${{ steps.draft.outputs.release_sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          ref: refs/tags/${{ needs.cut.outputs.tag }}
+          ref: ${{ needs.cut.outputs.release_sha }}
+
+      - name: Restore draft-release scripts from the workflow ref
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- \
+            config/scripts/release/publication/create-draft-release.mjs \
+            config/scripts/release/publication/assert-github-release-is-draft.mjs
 
       - name: Create draft release with bounded generated notes
+        id: draft
         env:
+          SOURCE_SHA: ${{ needs.cut.outputs.source_sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.cut.outputs.tag }}
-        run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists."
-            exit 0
-          fi
+        run: node config/scripts/release/publication/create-draft-release.mjs "$TAG"
 
-          node config/scripts/create-draft-release.mjs "$TAG"
+  dependency-security:
+    needs: cut
+    if: needs.cut.outputs.should_release == 'true' && !contains(needs.cut.outputs.tag, '-')
+    uses: ./.github/workflows/dependency-security.yml
+    with:
+      ref: ${{ needs.cut.outputs.release_sha }}
+      runner: ubuntu-latest
 
   terminal-rendering-golden:
     needs: cut
     if: needs.cut.outputs.should_release == 'true'
-    name: terminal rendering golden ${{ matrix.platform }}
+    name: golden e2e ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -830,30 +974,40 @@ jobs:
             platform: linux
           - os: macos-15
             platform: mac
-          # Why: Windows terminal rendering golden is temporarily disabled on
-          # CI while its flaky runner-only failures are investigated.
-          # - os: windows-latest
-          #   platform: windows
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          ref: refs/tags/${{ needs.cut.outputs.tag }}
+          ref: ${{ needs.cut.outputs.release_sha }}
+
+      - name: Restore golden test harness from the workflow ref
+        shell: bash
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- \
+            tests/e2e/golden-journeys/golden-source-control-open-diff.spec.ts \
+            tests/e2e/golden-journeys/golden-worktree-create-switch.spec.ts \
+            tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile.ts
 
       - name: Install native build tools
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y build-essential python3 xvfb
 
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          run_install: false
+          check-latest: true
+          cache: pnpm
 
       # Why: Linux terminal golden E2E uses the same native install path as
       # release CI, which needs pnpm to bypass its non-executable gyp_main.py.
@@ -863,220 +1017,7 @@ jobs:
           npm install -g node-gyp@11.5.0
           echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build Electron app for terminal rendering golden
-        run: npx electron-vite build --mode e2e
-
-      - name: Run terminal rendering golden on Linux
-        if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run test:e2e:terminal-rendering-golden
-
-      - name: Run terminal rendering golden on macOS
-        if: runner.os == 'macOS'
-        run: env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run test:e2e:terminal-rendering-golden
-
-      - name: Upload Playwright traces
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: terminal-rendering-golden-${{ matrix.platform }}-playwright-traces
-          path: test-results/
-          retention-days: 7
-          if-no-files-found: ignore
-
-  # Why: these broader terminal rendering repros are useful release evidence,
-  # but they include heavier app-like flows and must not block publishing.
-  terminal-rendering-release-evidence:
-    needs: cut
-    if: needs.cut.outputs.should_release == 'true'
-    continue-on-error: true
-    name: terminal rendering release evidence ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
-    env:
-      NODE_OPTIONS: --max-old-space-size=4096
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux
-          - os: macos-15
-            platform: mac
-          # Why: Windows release evidence currently fails on CI runner PTY
-          # readiness before reaching the rendering assertions.
-          # - os: windows-latest
-          #   platform: windows
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          ref: refs/tags/${{ needs.cut.outputs.tag }}
-
-      - name: Install native build tools
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential python3 xvfb
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: package.json
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          run_install: false
-
-      # Why: keep the non-blocking evidence lane on the same Linux native
-      # install path as the blocking golden and release build jobs.
-      - name: Use external node-gyp to avoid pnpm's bundled copy (Linux only)
-        if: runner.os == 'Linux'
-        run: |
-          npm install -g node-gyp@11.5.0
-          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build Electron app for terminal rendering evidence
-        run: npx electron-vite build --mode e2e
-
-      - name: Run terminal rendering evidence on Linux
-        if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run test:e2e:terminal-rendering-release-evidence
-
-      - name: Run terminal rendering evidence on macOS
-        if: runner.os == 'macOS'
-        run: env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run test:e2e:terminal-rendering-release-evidence
-
-      - name: Run terminal rendering evidence on Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $env:SKIP_BUILD = '1'
-          $env:ORCA_E2E_FORWARD_APP_LOGS = '1'
-          pnpm run test:e2e:terminal-rendering-release-evidence
-
-      - name: Upload Playwright traces
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: terminal-rendering-release-evidence-${{ matrix.platform }}-playwright-traces
-          path: test-results/
-          retention-days: 7
-          if-no-files-found: ignore
-
-  build:
-    needs:
-      - cut
-      - create-release
-    if: needs.cut.outputs.should_release == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Why: windows-latest moved to the Windows 2025 / VS 2026 image before
-          # node-gyp could detect VS 18, breaking native dependency install.
-          - os: windows-2022
-            platform: win
-            release_command: 'node config/scripts/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never'
-            eb_cache_path: |
-              ~\AppData\Local\electron\Cache
-              ~\AppData\Local\electron-builder\Cache
-          - os: ubuntu-latest
-            platform: linux-x64
-            release_command: node config/scripts/ensure-native-runtime.mjs --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --x64 --publish always
-            eb_cache_path: |
-              ~/.cache/electron
-              ~/.cache/electron-builder
-          - os: ubuntu-24.04-arm
-            platform: linux-arm64
-            release_command: node config/scripts/ensure-native-runtime.mjs --runtime=electron && ORCA_LINUX_ARM64_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --arm64 --publish always
-            eb_cache_path: |
-              ~/.cache/electron
-              ~/.cache/electron-builder
-
-    runs-on: ${{ matrix.os }}
-    # Why: hosted runners hard-cap jobs at 6h; the Windows SignPath waits
-    # (1h inner + 4h installer) are budgeted to fit under this with the
-    # build itself, so a slow approval can't kill the job mid-flow.
-    timeout-minutes: 360
-
-    permissions:
-      actions: read
-      contents: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          ref: refs/tags/${{ needs.cut.outputs.tag }}
-
-      # Why: `uses: ./…` resolves from the checked-out tag, not from the workflow
-      # ref, so cutting from an older/off-main ref whose tree predates a composite
-      # action would fail the step with "Can't find 'action.yml'". Restore the
-      # actions directory from the commit this workflow file itself came from.
-      - name: Restore composite actions from the workflow ref
-        if: matrix.platform == 'win'
-        shell: bash
-        env:
-          WORKFLOW_SHA: ${{ github.workflow_sha }}
-        run: |
-          set -euo pipefail
-          action_path=".github/actions/install-signpath-module/action.yml"
-          if [ -f "$action_path" ]; then
-            echo "Composite actions already present at the cut ref."
-            exit 0
-          fi
-          echo "Cut ref predates $action_path; restoring it from $WORKFLOW_SHA."
-          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- .github/actions
-          test -f "$action_path"
-
-      # pnpm must be on PATH before setup-node so setup-node can locate the store for caching.
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          run_install: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: package.json
-          cache: pnpm
-
-      # Why: release builds hit the same native-module postinstall path as
-      # PR CI, so keep the pinned node-gyp override here too instead of
-      # relying on pnpm's bundled copy. Scoped to Linux via runner.os (not
-      # a specific matrix image) because the failing postinstall has only
-      # been observed on Linux runners — see run 25081763129. The macOS
-      # and Windows release jobs exercise the same pnpm install path and
-      # have not reproduced it, so keep the gate narrow until we know why.
-      # Using runner.os instead of matrix.os == 'ubuntu-latest' means the
-      # gate still works if another Linux matrix entry is added later.
-      - name: Use external node-gyp to avoid pnpm's bundled copy (Linux only)
-        if: runner.os == 'Linux'
-        run: |
-          npm install -g node-gyp@11.5.0
-          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
-
-      # Cache the Electron binary + electron-builder tool downloads
-      # (winCodeSign, nsis, squirrel, AppImage). Saves ~30-90s per job.
-      - name: Cache electron-builder downloads
-        uses: actions/cache@v5
-        with:
-          path: ${{ matrix.eb_cache_path }}
-          key: electron-builder-${{ matrix.platform }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            electron-builder-${{ matrix.platform }}-
-
-      # Why: pnpm install triggers electron's postinstall, which downloads the
-      # Electron binary from GitHub release assets. GitHub's download CDN
-      # occasionally returns 504s that fail the whole release. Retry on
-      # failure so transient network errors don't require a manual re-run.
+      # Retry node-gyp header fetch ECONNRESET so transient install failures cannot fail the whole release.
       - name: Install dependencies
         uses: nick-fields/retry@v4
         with:
@@ -1085,24 +1026,468 @@ jobs:
           retry_wait_seconds: 30
           command: pnpm install --frozen-lockfile
 
-      # Why: `pnpm build:release` verifies the Linux computer-use provider by
-      # importing AT-SPI bindings, which are runtime package deps but are not
-      # present on stock GitHub Ubuntu release runners.
-      # Why: `rpm` is needed by electron-builder's fpm backend to produce the
-      # .rpm artifact. Stock Ubuntu runners do not ship it.
-      - name: Install Linux computer-use provider dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+      - name: Build Electron app for platform golden
+        run: npx electron-vite build --mode e2e
 
-      # Why: telemetry's transport gate (`src/main/telemetry/client.ts:IS_OFFICIAL_BUILD`)
-      # requires the build identity to be the literal string `stable` or `rc`,
-      # substituted by electron-vite's `define` block at build time. Derive
-      # that identity from the release tag here — `stable` for plain semver
-      # (`vX.Y.Z`), `rc` for prerelease (`vX.Y.Z-rc.N`). The strict regex is
-      # a safety net: this workflow only fires on cut-tags that already match
-      # one of those shapes, but if a future change ever loosens that, we
-      # refuse to ship rather than let an unclassified build go out with
-      # `BUILD_IDENTITY = null`.
+      # Use --if-present for golden scripts absent from older hotfix/cut tags, despite newer dispatch YAML.
+      - name: Run terminal rendering golden on Linux
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run --auto-servernum env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run --if-present test:e2e:workspace-session-golden
+          xvfb-run --auto-servernum env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run --if-present test:e2e:posix-profile-index-golden
+
+      - name: Run source-control golden on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run --if-present test:e2e:source-control-golden
+
+      - name: Run terminal rendering golden on macOS
+        if: runner.os == 'macOS'
+        run: |
+          env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run --if-present test:e2e:workspace-session-golden
+          env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run --if-present test:e2e:posix-profile-index-golden
+
+      - name: Run agent TUI golden on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run --if-present test:e2e:agent-tui-golden
+
+      - name: Run agent TUI golden on macOS
+        if: runner.os == 'macOS'
+        run: env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run --if-present test:e2e:agent-tui-golden
+
+      - name: Run source-control golden on macOS
+        if: runner.os == 'macOS'
+        run: env SKIP_BUILD=1 ORCA_E2E_FORWARD_APP_LOGS=1 pnpm run --if-present test:e2e:source-control-golden
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-e2e-${{ matrix.platform }}-playwright-traces
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  skill-sharing-release-gate:
+    needs: cut
+    if: needs.cut.outputs.should_release == 'true'
+    name: skill sharing release gate ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    # The full suite is release-blocking on macOS. Windows still produces the
+    # same evidence, but intermittent filesystem contention cannot block signing.
+    continue-on-error: ${{ matrix.platform == 'windows' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: mac
+          - os: windows-2022
+            platform: windows
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.cut.outputs.release_sha }}
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+
+      - name: Install Electron package binary for tests
+        # Why: the Windows leg would otherwise run this POSIX fallback in PowerShell.
+        shell: bash
+        run: |
+          ELECTRON_INSTALL_SCRIPT=config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
+          if [ ! -f "$ELECTRON_INSTALL_SCRIPT" ]; then
+            ELECTRON_INSTALL_SCRIPT=config/scripts/install-electron-package-binary.mjs
+          fi
+          node "$ELECTRON_INSTALL_SCRIPT"
+
+      - name: Run skill package, transaction, and compatibility suites
+        env:
+          ORCA_VITEST_ISOLATE_EVERY_FILE: '1'
+          ORCA_REAL_PROCESS_SKILL_TEST: '1'
+          ORCA_REAL_WINDOWS_SKILL_TEST: ${{ runner.os == 'Windows' && '1' || '0' }}
+        run: pnpm test:skill-sharing:release --reporter=json --outputFile=skill-sharing-release-results.json
+
+      - name: Archive bounded skill-sharing results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: skill-sharing-release-${{ matrix.platform }}
+          path: skill-sharing-release-results.json
+          retention-days: 14
+          if-no-files-found: error
+
+  skill-sharing-linux-floor-release-gate:
+    needs: cut
+    if: needs.cut.outputs.should_release == 'true'
+    name: skill sharing release gate linux-glibc-2.31
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: ubuntu:20.04
+
+    steps:
+      # Why: public archive.ubuntu.com/security.ubuntu.com intermittently refuse connections from GitHub x64 runners.
+      - name: Install Ubuntu 20.04 prerequisites
+        run: |
+          sed -i 's|http://archive.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list
+          apt-get update && apt-get install -y build-essential ca-certificates git python3 unzip
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.cut.outputs.release_sha }}
+
+      - name: Trust the checked-out workspace in the job container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+
+      - name: Install Electron package binary for tests
+        run: |
+          ELECTRON_INSTALL_SCRIPT=config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
+          if [ ! -f "$ELECTRON_INSTALL_SCRIPT" ]; then
+            ELECTRON_INSTALL_SCRIPT=config/scripts/install-electron-package-binary.mjs
+          fi
+          node "$ELECTRON_INSTALL_SCRIPT"
+
+      - name: Run skill package, transaction, and compatibility suites
+        env:
+          ORCA_VITEST_ISOLATE_EVERY_FILE: '1'
+          ORCA_REAL_PROCESS_SKILL_TEST: '1'
+        run: pnpm test:skill-sharing:release --reporter=json --outputFile=skill-sharing-release-results.json
+
+      - name: Archive bounded skill-sharing results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: skill-sharing-release-linux-glibc-2.31
+          path: skill-sharing-release-results.json
+          retention-days: 14
+          if-no-files-found: error
+
+  # Why: these broader terminal rendering repros are useful release evidence,
+  # but they include heavier app-like flows and must not block publishing.
+  orcad-template:
+    needs: cut
+    if: needs.cut.outputs.should_release == 'true' && needs.cut.outputs.ships_orcad_template == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/qualified-orcad-template.yml
+    with:
+      ref: ${{ needs.cut.outputs.release_sha }}
+
+  # Server-only Linux tarballs from the same qualified template. Nothing depends on this job, so a
+  # failure here never holds the desktop release.
+  orca-server-artifact:
+    needs:
+      - cut
+      - orcad-template
+    if: ${{ !cancelled() && needs.cut.outputs.should_release == 'true' && needs.orcad-template.result == 'success' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/orca-server-artifact.yml
+    with:
+      ref: ${{ needs.cut.outputs.release_sha }}
+      template_artifact: orcad-template
+
+  # Gate SignPath artifact requests behind blocking tests to avoid approvals for unpublishable builds.
+  release-preflight:
+    needs:
+      - cut
+      - terminal-rendering-golden
+      - skill-sharing-release-gate
+      - skill-sharing-linux-floor-release-gate
+    if: >-
+      always() &&
+      needs.cut.outputs.should_release == 'true' &&
+      needs.terminal-rendering-golden.result == 'success' &&
+      needs.skill-sharing-release-gate.result == 'success' &&
+      needs.skill-sharing-linux-floor-release-gate.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Confirm blocking release gates passed
+        run: echo "All blocking release gates passed; artifact builds may start."
+
+  # Compilation can overlap the release gates; signing remains behind release-preflight.
+  release-javascript:
+    needs: cut
+    if: needs.cut.outputs.should_release == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ needs.cut.outputs.release_sha }}
+      runner: ubuntu-latest
+    secrets:
+      ORCA_POSTHOG_WRITE_KEY: ${{ secrets.ORCA_POSTHOG_WRITE_KEY }}
+
+  build:
+    needs:
+      - cut
+      - create-release
+      - release-javascript
+      - build-mac
+    if: >-
+      !cancelled() &&
+      needs.cut.result == 'success' &&
+      needs.cut.outputs.should_release == 'true' &&
+      needs.create-release.result == 'success' &&
+      needs.release-javascript.result == 'success' &&
+      needs.build-mac.result == 'success'
+    env:
+      # beforePack and afterPack fail the package when the template is absent.
+      ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+      JOBS: ${{ startsWith(matrix.platform, 'win') && 'max' || '' }}
+      # Empty outside win-arm64, which the packaging config treats as an x64 build.
+      ORCA_WINDOWS_ARM64_BUILD: ${{ matrix.windows_arm64_build }}
+      WIN_UNPACKED_DIR: ${{ matrix.win_unpacked_dir }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Why: windows-latest moved to the Windows 2025 / VS 2026 image before
+          # node-gyp could detect VS 18, breaking native dependency install.
+          - os: windows-2022
+            platform: win
+            release_command: 'node $(if (Test-Path config/scripts/native-build/node-addons/ensure-native-runtime.mjs) { "config/scripts/native-build/node-addons/ensure-native-runtime.mjs" } else { "config/scripts/ensure-native-runtime.mjs" }) --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never'
+            win_arch: x64
+            win_unpacked_dir: dist/win-unpacked
+            win_update_manifest: latest.yml
+            eb_cache_path: |
+              ~\AppData\Local\electron\Cache
+              ~\AppData\Local\electron-builder\Cache
+          # Native ARM64 build staged for batched signing with x64 in sign-and-publish-windows.
+          - os: windows-11-arm
+            platform: win-arm64
+            release_command: 'node $(if (Test-Path config/scripts/native-build/node-addons/ensure-native-runtime.mjs) { "config/scripts/native-build/node-addons/ensure-native-runtime.mjs" } else { "config/scripts/ensure-native-runtime.mjs" }) --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --arm64 --publish never'
+            windows_arm64_build: '1'
+            win_arch: arm64
+            win_unpacked_dir: dist/win-arm64-unpacked
+            win_update_manifest: latest-arm64.yml
+            eb_cache_path: |
+              ~\AppData\Local\electron\Cache
+              ~\AppData\Local\electron-builder\Cache
+          # Why: ubuntu-latest moved to the amd64v3 Ubuntu 26.04 image, whose GCC
+          # defaults to -march=x86-64-v3 and ships AVX in node-pty (#41637).
+          - os: ubuntu-24.04
+            platform: linux-x64
+            release_command: node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --x64 --publish always -c.publish.releaseType=draft
+            unpacked_dir: dist/linux-unpacked
+            eb_cache_path: |
+              ~/.cache/electron
+              ~/.cache/electron-builder
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            release_command: node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && ORCA_LINUX_ARM64_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage deb rpm --arm64 --publish always -c.publish.releaseType=draft
+            unpacked_dir: dist/linux-arm64-unpacked
+            eb_cache_path: |
+              ~/.cache/electron
+              ~/.cache/electron-builder
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Enable parallel Windows checkout
+        if: startsWith(matrix.platform, 'win')
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.cut.outputs.release_sha }}
+
+      # GitHub reruns also resume jobs skipped behind a failed gate. Never
+      # recreate Windows signing requests on a rerun; reuse the assets from the
+      # original attempt and require a fresh dispatch if they are missing.
+      - name: Skip Windows artifact rebuild on rerun
+        if: startsWith(matrix.platform, 'win') && github.run_attempt != 1
+        shell: bash
+        run: |
+          echo "Windows artifact/signing steps are disabled on reruns (attempt $GITHUB_RUN_ATTEMPT)."
+          echo "Existing signed release assets must be reused; dispatch a fresh release only when a rebuild is required." >> "$GITHUB_STEP_SUMMARY"
+
+      # Restore composite actions from workflow commit: uses:./ resolves checked-out tag, which may predate mobile/dependency actions.
+      - name: Restore draft-publish scripts from the workflow ref
+        # Restore current workflow helper scripts when old cut tags still publish live and lack re-draft support.
+        shell: bash
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs
+
+      - name: Restore composite actions from the workflow ref
+        shell: bash
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          required=(.github/actions/install-mobile-dependencies/action.yml)
+          always_restore=()
+          if [[ "$PLATFORM" == win* ]]; then
+            required+=(.github/actions/prepare-native-runtime/action.yml)
+          fi
+          if [ "$PLATFORM" = linux-x64 ] || [ "$PLATFORM" = linux-arm64 ]; then
+            required+=(.github/actions/prepare-wayland-clipboard/action.yml)
+          fi
+          missing=()
+          for action_path in "${required[@]}"; do
+            [ -f "$action_path" ] || missing+=("$action_path")
+          done
+          if [ "${#missing[@]}" -eq 0 ] && [ "${#always_restore[@]}" -eq 0 ]; then
+            echo "Composite actions already present at the cut ref."
+            exit 0
+          fi
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Cut ref predates ${missing[*]}; restoring from $WORKFLOW_SHA."
+            git checkout "$WORKFLOW_SHA" -- .github/actions
+          fi
+          if [ "${#always_restore[@]}" -gt 0 ]; then
+            echo "Restoring ${always_restore[*]} from $WORKFLOW_SHA."
+            git checkout "$WORKFLOW_SHA" -- "${always_restore[@]}"
+          fi
+          for action_path in "${required[@]}"; do
+            test -f "$action_path"
+          done
+
+      # Install AT-SPI runtime bindings for Linux provider verification and rpm for builder’s fpm backend; overlap with Node/dep install.
+      - name: Install Linux computer-use provider dependencies
+        id: linux-apt-deps
+        background: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" != Linux ]; then exit 0; fi
+          sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+
+      # Require cargo before builder invokes the packaged Rust launcher hook; overlap with dep install.
+      - name: Ensure the Rust toolchain for the Windows CLI launcher
+        id: win-rust-toolchain
+        background: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" != Windows ]; then exit 0; fi
+          if ! command -v cargo >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          cargo --version
+
+      # pnpm must be on PATH before setup-node so setup-node can locate the store for caching.
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      # Override non-executable pnpm node-gyp only on Linux (run 25081763129); runner.os keeps future Linux entries covered.
+      - name: Use external node-gyp to avoid pnpm's bundled copy (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          npm install -g node-gyp@11.5.0
+          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+
+      # Electron and builder releases fix what this downloads; the lockfile churns far more often.
+      - name: Resolve electron-builder download versions
+        id: eb-versions
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      # Cache Electron and builder downloads (winCodeSign/NSIS/Squirrel/AppImage), saving ~30–90s per job.
+      - name: Cache electron-builder downloads
+        uses: actions/cache@v5
+        with:
+          path: ${{ matrix.eb_cache_path }}
+          key: electron-builder-${{ matrix.platform }}-${{ steps.eb-versions.outputs.versions }}
+          restore-keys: |
+            electron-builder-${{ matrix.platform }}-
+
+      # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
+      - name: Prune stale Electron downloads
+        shell: bash
+        run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
+
+      # PRs cache tools separately from Electron; identical paths preserve their cache version.
+      - name: Seed shared Linux packaging downloads
+        if: matrix.platform == 'linux-x64' && github.ref == 'refs/heads/main'
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/electron-builder
+          key: electron-builder-linux-${{ steps.eb-versions.outputs.versions }}
+          # The release cache above restores the same tools, so this only needs to save on a miss.
+          lookup-only: true
+
+      # Retry transient Electron CDN 504s during install; keep host-scoped native dependencies for this platform’s package.
+      - name: Install dependencies
+        if: "!startsWith(matrix.platform, 'win')"
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 20
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile
+
+      # Windows skips unconditional postinstall MSVC rebuilds and reuses the compact (~15MB) prepare-native-runtime cache.
+      - name: Install dependencies (Windows)
+        if: startsWith(matrix.platform, 'win')
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages (Windows)
+        if: startsWith(matrix.platform, 'win')
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        if: startsWith(matrix.platform, 'win')
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+
+      # Build required out/mobile-web only when shared release JavaScript is not restored.
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: needs.release-javascript.outputs.supported != 'true'
+
+      # Derive literal stable/rc telemetry identity from strict tag shape; refuse unclassified builds rather than ship silent null identity (#1385 follow-up).
       - name: Classify release tag for telemetry build identity
         id: tag-classify
         shell: bash
@@ -1110,9 +1495,7 @@ jobs:
           TAG: ${{ needs.cut.outputs.tag }}
         run: |
           set -euo pipefail
-          # Why the optional trailing identifier: suffixed side-branch RCs
-          # (vX.Y.Z-rc.N.perf) are rc-channel prerelease builds — same telemetry
-          # identity as plain RCs.
+          # Suffixed vX.Y.Z-rc.N.perf builds keep the same rc-channel telemetry identity.
           if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+(\.[0-9A-Za-z]+)?$ ]]; then
             identity=rc
           elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -1124,42 +1507,134 @@ jobs:
           echo "identity=$identity" >>"$GITHUB_OUTPUT"
           echo "Classified $TAG as $identity"
 
-      # Why ORCA_POSTHOG_WRITE_KEY here: this is the only build that
-      # produces a published binary, so this is the only place the secret
-      # needs to be in scope. The key is a PostHog *project* API key, not
-      # a server secret — it ships in every official binary's app.asar
-      # and is therefore extractable from any release. We still keep it
-      # in GitHub Actions secrets so the literal stays out of the repo
-      # (and out of fork CI runs / log scrapers / casual greps).
-      # Why ORCA_BUILD_IDENTITY here (not in env at the job level): the
-      # value comes from the per-tag classification above and electron-vite
-      # reads it from `process.env` during `pnpm build:release` only.
-      # Why ORCA_DIAGNOSTICS_TOKEN_URL here: official builds pin crash
-      # diagnostic uploads to Orca's endpoint at compile time, matching the
-      # telemetry gate's "official binary only" behavior.
+      # Consumers verify the same official build configuration before restoring the bundle.
+      - name: Download release JavaScript
+        if: needs.release-javascript.outputs.supported == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: release-javascript
+          path: .build/release-javascript
+
+      # Reuse validated Ubuntu 20.04 Wayland/provider/journal native helpers instead of rebuilding Docker toolchain (~3-6m).
+      - uses: ./.github/actions/prepare-wayland-clipboard
+        if: runner.os == 'Linux'
+        with:
+          save-cache: 'true'
+
+      - wait: [linux-apt-deps, win-rust-toolchain]
+
       - name: Build app
-        run: pnpm build:release
+        shell: bash
+        run: |
+          if [ "$SHARED_JAVASCRIPT" = true ]; then
+            RELEASE_JAVASCRIPT_ARTIFACT='config/scripts/release/javascript-artifacts/release-javascript-artifact.mjs'
+            if [ ! -f "$RELEASE_JAVASCRIPT_ARTIFACT" ]; then
+              RELEASE_JAVASCRIPT_ARTIFACT='config/scripts/release-javascript-artifact.mjs'
+            fi
+            node "$RELEASE_JAVASCRIPT_ARTIFACT" restore
+            pnpm run build:release:host
+          else
+            pnpm run build:release
+          fi
         env:
           # Why: Vite's web build crossed Node's default old-space ceiling on
           # the macOS release runner, leaving v1.4.2-rc.8 as an incomplete draft.
           NODE_OPTIONS: --max-old-space-size=4096
           ORCA_BUILD_IDENTITY: ${{ steps.tag-classify.outputs.identity }}
-          ORCA_DIAGNOSTICS_TOKEN_URL: https://www.onorca.dev/diagnostics/token
+          SHARED_JAVASCRIPT: ${{ needs.release-javascript.outputs.supported }}
+          ORCA_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.source_sha }}
+          ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
           ORCA_POSTHOG_WRITE_KEY: ${{ secrets.ORCA_POSTHOG_WRITE_KEY }}
+
+      # Overlap checkout/install/build with release-preflight and orcad-template; gate here before packaging/signing.
+      - name: Wait for release preflight and orcad template
+        uses: actions/github-script@v8
+        env:
+          SHIPS_ORCAD_TEMPLATE: ${{ needs.cut.outputs.ships_orcad_template }}
+        with:
+          script: |
+            const needTemplate = process.env.SHIPS_ORCAD_TEMPLATE === 'true'
+            const deadline = Date.now() + 30 * 60_000
+            const badConclusions = ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure']
+            while (Date.now() < deadline) {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+              })
+              const preflight = jobs.find(job => job.name === 'release-preflight')
+              if (preflight && preflight.status === 'completed' && preflight.conclusion !== 'success') {
+                throw new Error(`release-preflight failed (${preflight.conclusion})`)
+              }
+              const gateFail = jobs.find(job =>
+                (job.name.startsWith('golden e2e ') || job.name.startsWith('skill sharing release gate ')) &&
+                job.status === 'completed' && badConclusions.includes(job.conclusion)
+              )
+              if (gateFail) throw new Error(`Release gate failed: ${gateFail.name} (${gateFail.conclusion})`)
+              const preflightReady = Boolean(preflight && preflight.status === 'completed' && preflight.conclusion === 'success')
+
+              let templateReady = !needTemplate
+              if (needTemplate) {
+                const lanes = jobs.filter(job => job.name.startsWith('orcad-template / '))
+                const failed = lanes.find(job => job.status === 'completed' && badConclusions.includes(job.conclusion))
+                if (failed) throw new Error(`Template qualification failed: ${failed.name} (${failed.conclusion})`)
+                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                  ...context.repo, run_id: context.runId, per_page: 100
+                })
+                templateReady = artifacts.some(artifact => artifact.name === 'orcad-template' && !artifact.expired)
+              }
+              if (preflightReady && templateReady) return
+              await new Promise(resolve => setTimeout(resolve, 15_000))
+            }
+            throw new Error('Timed out waiting for release-preflight and orcad-template.')
+
+      # After the app build so nothing that cleans out/ can drop it; electron-builder ships it.
+      - name: Download the orcad deployment template
+        if: needs.cut.outputs.ships_orcad_template == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-template
+          path: out/orcad-template
 
       - name: Gate runtime file-watcher process isolation
         if: runner.os == 'Linux'
         run: |
-          # Why: #8212 is a native-process crash contract. Prove both the Node
-          # host and the exact Electron runtime survive SIGSEGV before packaging.
-          node config/scripts/runtime-file-watcher-fault-harness.mjs
-          ELECTRON_RUN_AS_NODE=1 pnpm exec electron config/scripts/runtime-file-watcher-fault-harness.mjs
+          # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
+          node config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
+          ELECTRON_RUN_AS_NODE=1 pnpm exec electron config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
 
-      - name: Gate SSH relay watcher process isolation
+      # Publish hidden main sourcemaps separately because app.asar drops maps; one platform suffices for platform-independent main bundle.
+      - name: Bundle main-process source maps
+        id: bundle-main-sourcemaps
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        env:
+          TAG: ${{ needs.cut.outputs.tag }}
         run: |
-          # Why: the remote native watcher shares a daemon with live PTYs.
-          # Kill only its child and require both PTY and watch recovery before packaging.
-          node config/scripts/relay-watcher-fault-harness.mjs
+          set -euo pipefail
+          if [ -z "$(find out/main -name '*.js.map' -print -quit)" ]; then
+            # Old valid cut tags predate hidden sourcemaps and have no bundle to publish.
+            if grep -Eq "sourcemap:[[:space:]]*['\"]hidden['\"]" electron.vite.config.ts; then
+              echo "::error::No main-process source maps in out/main despite build.sourcemap='hidden'."
+              exit 1
+            fi
+            echo "has_maps=false" >>"$GITHUB_OUTPUT"
+            echo "::notice::Cut ref predates hidden main-process source maps; skipping map publication."
+            exit 0
+          fi
+          echo "has_maps=true" >>"$GITHUB_OUTPUT"
+          # All-negation builder files prepend **/*; stage outside checkout to avoid packing maps into app.asar.
+          find out/main -name '*.js.map' -print | sort | zip -q -X "$RUNNER_TEMP/orca-sourcemaps-$TAG.zip" -@
+          ls -l "$RUNNER_TEMP/orca-sourcemaps-$TAG.zip"
+
+      - name: Publish main-process source maps
+        if: matrix.platform == 'linux-x64' && steps.bundle-main-sourcemaps.outputs.has_maps == 'true'
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "${{ runner.temp }}/orca-sourcemaps-${{ needs.cut.outputs.tag }}.zip" --clobber --repo "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish release artifacts (Linux)
         if: matrix.platform == 'linux-x64' || matrix.platform == 'linux-arm64'
@@ -1171,11 +1646,27 @@ jobs:
           command: ${{ matrix.release_command }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+
+      - name: Load packaged node-pty on the Linux floor
+        if: matrix.platform == 'linux-x64' || matrix.platform == 'linux-arm64'
+        uses: nick-fields/retry@v4
+        with:
+          # Why: backstop only; the smoke's per-phase limits fail a stall in about a minute.
+          timeout_minutes: 8
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: >-
+            node config/scripts/desktop-distribution/runtime-verification/run-linux-packaged-node-pty-floor-smoke.mjs
+            --app-dir ${{ matrix.unpacked_dir }}
+        env:
+          # Why: the public Ubuntu archive stalls apt-get update on x64 runners; ports.ubuntu.com (arm64) is fine.
+          ORCA_NODE_PTY_FLOOR_APT_MIRROR: ${{ matrix.platform == 'linux-x64' && 'http://azure.archive.ubuntu.com/ubuntu' || '' }}
 
       # Why: SignPath signs GitHub workflow artifacts, so Windows builds must
       # upload only after the production-signed installer has been returned.
       - name: Build Windows release artifacts
-        if: matrix.platform == 'win'
+        if: startsWith(matrix.platform, 'win') && github.run_attempt == 1
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 30
@@ -1184,12 +1675,16 @@ jobs:
           command: ${{ matrix.release_command }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The release command prepares and verifies this host's Electron native modules first.
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          # Capture NSIS uninstaller in sign hook before builder embeds/deletes it, including it in inner-binary signing. Keep capture under runner.temp: all-negation files includes checkout leftovers, and retry would pack unsigned uninstaller into app.asar.
+          ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
 
       - name: Verify Windows node-pty ConPTY runtime
-        if: matrix.platform == 'win'
+        if: startsWith(matrix.platform, 'win') && github.run_attempt == 1
         shell: pwsh
         run: |
-          $runtimeDir = 'dist/win-unpacked/resources/node_modules/node-pty/build/Release'
+          $runtimeDir = "$env:WIN_UNPACKED_DIR/resources/node_modules/node-pty/build/Release"
           $requiredFiles = @(
             "$runtimeDir/conpty.node",
             "$runtimeDir/conpty/conpty.dll",
@@ -1202,29 +1697,15 @@ jobs:
             Get-Item -LiteralPath $file
           }
 
-      - name: Install SignPath PowerShell module
-        if: matrix.platform == 'win'
-        uses: ./.github/actions/install-signpath-module
+      # #7785/#23383: sign inner PE zip, including captured NSIS uninstaller, then rebuild/sign installer; SignPath cannot deep-sign inside NSIS and this avoids a third approval.
 
-      # ── Windows inner-binary signing (issue #7785) ─────────────────────
-      # Why: SignPath cannot deep-sign inside NSIS installers, so inner PE
-      # files (Orca.exe, node-pty *.node, DLLs) are signed via a separate zip
-      # request, then the installer is rebuilt from the signed tree before the
-      # existing installer signing request below. Every step in this chain is
-      # fail-open (continue-on-error + outcome gating): any failure ships the
-      # original installer with unsigned inner binaries, exactly like releases
-      # did before this chain existed. Rehearsed end to end in run 28988432001
-      # (.github/workflows/windows-signing-rehearsal.yml).
-
-      # Why: only unsigned PE files go to SignPath. Files that already carry a
-      # valid signature (Microsoft's OpenConsole.exe) must keep their signer.
+      # Stage only unsigned PE files; preserve existing vendor signatures such as Microsoft OpenConsole.
       - name: Stage unsigned inner PE files for signing
         id: stage-inner
-        if: matrix.platform == 'win'
-        continue-on-error: true
+        if: startsWith(matrix.platform, 'win') && github.run_attempt == 1
         shell: pwsh
         run: |
-          $root = Resolve-Path 'dist/win-unpacked'
+          $root = Resolve-Path $env:WIN_UNPACKED_DIR
           $stage = New-Item -ItemType Directory -Force -Path 'signing-stage'
           $list = New-Object System.Collections.Generic.List[string]
           $skipped = New-Object System.Collections.Generic.List[string]
@@ -1233,6 +1714,11 @@ jobs:
             Where-Object { $_.Extension -in '.exe', '.dll', '.node' } |
             ForEach-Object {
               $relative = [System.IO.Path]::GetRelativePath($root, $_.FullName)
+              # The orcad template's Linux/macOS addons are data for SSH hosts, not PE files.
+              if ($relative -match '^resources[\\/]orcad-template[\\/]targets[\\/](?!win32-)') {
+                $skipped.Add("$relative  <non-Windows orcad template payload>")
+                return
+              }
               $signature = Get-AuthenticodeSignature -FilePath $_.FullName
               if ($signature.Status -eq 'Valid') {
                 $skipped.Add("$relative  <already signed: $($signature.SignerCertificate.Subject)>")
@@ -1257,20 +1743,295 @@ jobs:
           Write-Host "Skipped $($skipped.Count) already-signed files:"
           $skipped | ForEach-Object { Write-Host "  $_" }
 
-      - name: Upload unsigned inner binaries for SignPath
+          # Include MDE-flagged old-uninstaller.exe/Uninstall Orca.exe in this approval without another wait.
+          # Exclude it from win-unpacked’s copy-back list; the sign hook re-injects it during rebuild.
+          $exportedUninstaller = Join-Path $env:RUNNER_TEMP 'uninstaller-signing\unsigned\orca-uninstaller.exe'
+          if (-not (Test-Path -LiteralPath $exportedUninstaller)) {
+            throw "No exported NSIS uninstaller at $exportedUninstaller."
+          }
+          $uninstallerStagePath = Join-Path $stage.FullName 'uninstaller\orca-uninstaller.exe'
+          New-Item -ItemType Directory -Force -Path (Split-Path $uninstallerStagePath) -ErrorAction Stop | Out-Null
+          Copy-Item -LiteralPath $exportedUninstaller -Destination $uninstallerStagePath -Force -ErrorAction Stop
+          Write-Host 'Staged the NSIS uninstaller for signing: uninstaller\orca-uninstaller.exe'
+
+      - name: Upload Windows unsigned inner binaries for batched signing
+        if: startsWith(matrix.platform, 'win') && github.run_attempt == 1 && steps.stage-inner.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-${{ matrix.win_arch }}
+          path: |
+            signing-stage/**
+            inner-signing-list.txt
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+      # include-hidden-files preserves dotfiles like resources/orcad-template/native-chat-visuals/.claude-plugin/plugin.json.
+      - name: Upload Windows unpacked app for batched installer repack
+        if: startsWith(matrix.platform, 'win') && github.run_attempt == 1 && steps.stage-inner.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-${{ matrix.win_arch }}
+          path: |
+            ${{ matrix.win_unpacked_dir }}/**
+            dist/${{ matrix.win_update_manifest }}
+          include-hidden-files: true
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Verify release remains draft after artifact upload
+        # Re-draft immediately if publish:always exposed a partial release, then fail so latest cannot keep missing Windows assets. Use bash for $TAG expansion.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+        run: node config/scripts/release/publication/assert-github-release-is-draft.mjs "${{ needs.cut.outputs.tag }}"
+
+      # Check telemetry after pack; Windows reruns skip rebuilding dist/ so guard them.
+      - name: Verify telemetry constants present in app.asar
+        if: "!startsWith(matrix.platform, 'win') || github.run_attempt == 1"
+        run: node config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs
+
+  # Batch x64 + ARM64 Windows signing into 2 total SignPath approvals (1 inner-binaries zip + 1 installers zip) instead of 4.
+  sign-and-publish-windows:
+    needs:
+      - cut
+      - create-release
+      - build
+      - build-mac
+    if: >-
+      !cancelled() &&
+      needs.cut.result == 'success' &&
+      needs.create-release.result == 'success' &&
+      needs.build.result == 'success' &&
+      needs.build-mac.result == 'success'
+    runs-on: windows-2022
+    # Fit 1h inner+4h installer SignPath waits and repack under hosted runner’s 6h cap.
+    timeout-minutes: 360
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Enable parallel Windows checkout
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.cut.outputs.release_sha }}
+
+      # Distinguish three rerun states (STA-19731):
+      # 1. All 6 signed Windows assets already exist on the draft -> reuse them (run_signing=false).
+      # 2. A prior attempt already submitted signing artifacts -> refuse duplicate SignPath requests.
+      # 3. Signing was skipped on attempt 1 (e.g. a Linux matrix failure) -> run signing now using attempt 1's staged Windows artifacts.
+      - name: Decide whether Windows signing should run
+        id: rerun-gate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_RUN_ATTEMPT" = "1" ]; then
+            echo "run_signing=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          required=(
+            orca-windows-setup.exe
+            orca-windows-setup.exe.blockmap
+            latest.yml
+            orca-windows-setup-arm64.exe
+            orca-windows-setup-arm64.exe.blockmap
+            latest-arm64.yml
+          )
+          release_assets="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.size > 0 and (.state == null or .state == \"uploaded\")) | .name")"
+          missing=()
+          for asset in "${required[@]}"; do
+            if ! grep -Fxq "$asset" <<<"$release_assets"; then
+              missing+=("$asset")
+            fi
+          done
+
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "All 6 signed Windows assets are already uploaded on draft $TAG; reusing them on attempt $GITHUB_RUN_ATTEMPT."
+            echo "Windows signing skipped on rerun (attempt $GITHUB_RUN_ATTEMPT): all 6 signed Windows assets are already present on draft $TAG." >> "$GITHUB_STEP_SUMMARY"
+            echo "run_signing=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          prior_signing="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and (.name == \"orca-windows-inner-unsigned-$TAG\" or .name == \"orca-windows-unsigned-$TAG\")) | .name")"
+          if [ -n "$prior_signing" ]; then
+            echo "::error::Windows signing already submitted artifacts on a prior attempt ($prior_signing), but draft $TAG is still missing: ${missing[*]}. Dispatch a fresh release rather than rerunning to avoid duplicate SignPath requests."
+            exit 1
+          fi
+
+          echo "Windows signing did not run on attempt 1 (missing: ${missing[*]}). Running signing now on attempt $GITHUB_RUN_ATTEMPT."
+          echo "run_signing=true" >> "$GITHUB_OUTPUT"
+
+      - name: Restore release scripts and composite actions from the workflow ref
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        shell: bash
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
+
+      - name: Setup pnpm
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - name: Resolve electron-builder download versions
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        id: eb-versions
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      - name: Cache electron-builder downloads
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+          restore-keys: |
+            electron-builder-win-
+
+      - name: Install dependencies for repack and verification
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 15
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Download staged Windows x64 inner binaries
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-x64
+          path: inner-in/x64
+
+      - name: Download staged Windows ARM64 inner binaries
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-arm64
+          path: inner-in/arm64
+
+      - name: Restore SignPath-signed Windows PE cache
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ~\AppData\Local\orca-signpath-pe-cache
+          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            signpath-signed-pe-v1-
+
+      - name: Combine unsigned inner binaries for single SignPath approval
+        id: stage-inner
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath 'combined-inner-stage') {
+            Remove-Item -LiteralPath 'combined-inner-stage' -Recurse -Force
+          }
+          $peCacheDir = Join-Path $env:LOCALAPPDATA 'orca-signpath-pe-cache'
+          New-Item -ItemType Directory -Force -Path $peCacheDir | Out-Null
+          $evicted = 0
+          foreach ($cachedFile in Get-ChildItem -LiteralPath $peCacheDir -File -ErrorAction SilentlyContinue) {
+            $sig = Get-AuthenticodeSignature -FilePath $cachedFile.FullName
+            if (
+              $null -eq $sig.SignerCertificate -or
+              $sig.Status -ne 'Valid' -or
+              $sig.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*' -or
+              $null -eq $sig.TimeStamperCertificate
+            ) {
+              Remove-Item -LiteralPath $cachedFile.FullName -Force
+              $evicted += 1
+            }
+          }
+          if ($evicted -gt 0) {
+            Write-Host "Evicted $evicted unverified or non-timestamped file(s) from signed PE cache."
+          }
+          node config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs combine inner-in combined-inner-stage inner-signing-manifest.json . $peCacheDir
+          if ($LASTEXITCODE -ne 0) {
+            throw "Combining unsigned inner binaries failed with exit code $LASTEXITCODE."
+          }
+          foreach ($required in @('inner-signing-manifest.json', 'combined-inner-stage/x64/Orca.exe', 'combined-inner-stage/arm64/Orca.exe', 'combined-inner-stage/x64/uninstaller/orca-uninstaller.exe', 'combined-inner-stage/arm64/uninstaller/orca-uninstaller.exe')) {
+            if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+              throw "Expected combined inner signing output missing: $required"
+            }
+          }
+          $stagedNodeCount = @(Get-ChildItem -Path 'combined-inner-stage' -Recurse -File -Filter '*.node').Count
+          if ($stagedNodeCount -lt 1) {
+            throw 'combined-inner-stage contains no .node files; SignPath windows-inner-binaries-zip requires at least 1 **/*.node match.'
+          }
+
+      - name: Upload combined unsigned inner binaries for SignPath
         id: upload-unsigned-inner
-        if: matrix.platform == 'win' && steps.stage-inner.outcome == 'success'
-        continue-on-error: true
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.stage-inner.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: orca-windows-inner-unsigned-${{ needs.cut.outputs.tag }}
-          path: signing-stage/**
+          path: combined-inner-stage/**
           if-no-files-found: error
 
-      - name: Submit inner binaries signing request
+      # Unsigned packaging overlaps macOS; only successful macOS builds may consume signing quota.
+      - name: Require macOS success before Windows signing
+        id: mac-signing-gate
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        shell: bash
+        run: node config/scripts/release/operations/run-release-mac-build-workflow.mjs wait
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
+          RELEASE_MAC_BUILD_RELEASE_RUN_ID: ${{ github.run_id }}
+          RELEASE_MAC_BUILD_RUN_ID: ${{ needs.build-mac.outputs.run_id }}
+          RELEASE_MAC_BUILD_WORKFLOW_SHA: ${{ needs.build-mac.outputs.workflow_sha }}
+          RELEASE_MAC_BUILD_RUN_ATTEMPT: ${{ needs.build-mac.outputs.run_attempt }}
+          RELEASE_MAC_BUILD_WAIT_DEADLINE_MS: ${{ needs.build-mac.outputs.wait_deadline_ms }}
+          RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
+          RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
+
+      - name: Install SignPath PowerShell module
+        id: install-signpath
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        uses: ./.github/actions/install-signpath-module
+
+      # Why: SignPath rejects an artifact GitHub has finalized but not listed yet (v1.4.267).
+      - name: Wait for unsigned inner binaries to be listed
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-inner.outcome == 'success'
+        uses: ./.github/actions/wait-for-run-artifact
+        with:
+          artifact-id: ${{ steps.upload-unsigned-inner.outputs.artifact-id }}
+
+      - name: Submit inner binaries signing request (x64 + ARM64)
         id: submit-inner-signing
-        if: matrix.platform == 'win' && steps.upload-unsigned-inner.outcome == 'success'
-        continue-on-error: true
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-inner.outcome == 'success'
         uses: signpath/github-action-submit-signing-request@v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -1283,8 +2044,8 @@ jobs:
 
       - name: Notify Slack that inner-binary signing is waiting for approval
         id: notify-inner-signing
-        if: matrix.platform == 'win' && steps.submit-inner-signing.outcome == 'success'
         continue-on-error: true
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-inner-signing.outcome == 'success'
         shell: pwsh
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -1328,7 +2089,7 @@ jobs:
           } else {
             'unknown'
           }
-          $message = "Orca Windows release ``$($env:TAG)`` inner-binaries signing request (1 of 2) is ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$requestUrl|Open SignPath signing request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
+          $message = "Orca Windows (x64 + ARM64) release ``$($env:TAG)`` inner-binaries signing request (1 of 2) is ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$requestUrl|Open SignPath signing request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
           $payload = @{
             text = $message
             blocks = @(
@@ -1344,15 +2105,10 @@ jobs:
 
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
 
-      # Why gate on the notify outcome too: if nobody was told to approve,
-      # don't hold the release for the approval window — fall through and
-      # ship like today instead. The 1h wait (vs the installer's 4h) keeps
-      # both waits plus the build inside the 360-minute job cap; missing it
-      # falls through to today's unsigned-inner flow rather than blocking.
+      # Approval remains required even when the notification service is unavailable.
       - name: Download signed inner binaries from SignPath
         id: download-signed-inner
-        if: matrix.platform == 'win' && steps.submit-inner-signing.outcome == 'success' && steps.notify-inner-signing.outcome == 'success'
-        continue-on-error: true
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-inner-signing.outcome == 'success'
         shell: pwsh
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -1369,119 +2125,223 @@ jobs:
           New-Item -ItemType Directory -Path signed-inner -Force
           Expand-Archive -Path signed-inner.zip -DestinationPath signed-inner -Force
 
-      # Why: copy back strictly by the staged list so a layout mismatch in the
-      # returned artifact fails loudly (into fail-open) instead of silently
-      # shipping a mix of signed and unsigned binaries.
-      - name: Restore signed inner binaries into unpacked app
-        id: restore-signed-inner
-        if: matrix.platform == 'win' && steps.download-signed-inner.outcome == 'success'
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $root = Resolve-Path 'dist/win-unpacked'
-          $failures = New-Object System.Collections.Generic.List[string]
-          foreach ($relative in Get-Content 'inner-signing-list.txt') {
-            $signed = Get-ChildItem -Path signed-inner -Recurse -File |
-              Where-Object { [System.IO.Path]::GetRelativePath((Resolve-Path 'signed-inner'), $_.FullName).TrimStart('\', '/') -like "*$relative" } |
-              Select-Object -First 1
-            if ($null -eq $signed) {
-              $failures.Add("missing from signed artifact: $relative")
-              continue
-            }
-            $signature = Get-AuthenticodeSignature -FilePath $signed.FullName
-            if ($null -eq $signature.SignerCertificate) {
-              $failures.Add("returned without a signature: $relative")
-              continue
-            }
-            Copy-Item -Path $signed.FullName -Destination (Join-Path $root $relative) -Force
-            Write-Host ("{0,-14} {1}  <{2}>" -f $signature.Status, $relative, $signature.SignerCertificate.Subject)
-          }
-          if ($failures.Count -gt 0) {
-            $failures | ForEach-Object { Write-Host "::error::$_" }
-            throw "Signed inner artifact did not round-trip cleanly ($($failures.Count) failures)."
-          }
+      # Why path: dist + merge-multiple: upload-artifact strips the shared dist/ prefix from dist/win*-unpacked/** and dist/latest*.yml; pattern downloads x64 and ARM64 in parallel.
+      - name: Download unpacked Windows apps (x64 + ARM64)
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-signed-inner.outcome == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-*
+          path: dist
+          merge-multiple: true
 
-      # Why this step exists: electron-builder's CopyElevateHelper re-copies a
-      # pristine elevate.exe from its download cache over resources\elevate.exe
-      # on EVERY nsis pack — including the --prepackaged rebuild below — which
-      # clobbered the SignPath signature in v1.4.129-rc.4. There is no supported
-      # way to disable just the copy, so we overwrite the cache's copy with our
-      # signed one (identical bytes plus signature) so the clobber becomes a
-      # no-op. Known quirk: the cache persists across releases via actions/cache,
-      # so later runs may see elevate.exe as already signed and skip staging it —
-      # that is fine (the signature is timestamped) and the evidence gate checks
-      # elevate.exe in the shipped installer unconditionally. If this ever causes
-      # trouble, delete this step; the only effect is elevate.exe shipping
-      # unsigned again, which the evidence gate will flag.
-      - name: Replace cached elevate.exe with the signed copy
-        id: sign-elevate-cache
-        if: matrix.platform == 'win' && steps.restore-signed-inner.outcome == 'success'
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $signed = 'dist/win-unpacked/resources/elevate.exe'
-          if (-not (Test-Path $signed)) {
-            Write-Host '::warning::No elevate.exe in win-unpacked resources; nothing to protect from the rebuild clobber.'
-            exit 0
-          }
-          $signature = Get-AuthenticodeSignature -FilePath $signed
-          $subject = if ($null -eq $signature.SignerCertificate) { '<none>' } else { $signature.SignerCertificate.Subject }
-          if ($signature.Status -ne 'Valid' -or $subject -notlike '*CN=SignPath Foundation*') {
-            Write-Host "::warning::win-unpacked elevate.exe is not SignPath-signed ($($signature.Status), $subject); skipping cache swap."
-            exit 0
-          }
-          $cached = @(Get-ChildItem "$env:LOCALAPPDATA\electron-builder\Cache\nsis" -Recurse -Filter elevate.exe -ErrorAction SilentlyContinue)
-          if ($cached.Count -eq 0) {
-            Write-Host '::warning::No cached elevate.exe found (electron-builder cache layout changed?); the rebuild will pack the unsigned copy and the evidence gate will flag it.'
-            exit 0
-          }
-          foreach ($file in $cached) {
-            Copy-Item -Path $signed -Destination $file.FullName -Force
-            Write-Host "Replaced $($file.FullName) with the SignPath-signed copy."
-          }
-
-      - name: Rebuild NSIS installer from signed unpacked app
+      # Copy back staged paths, reseal orcad-template, restore signed uninstaller, swap cached elevate.exe, and rebuild both NSIS installers.
+      - name: Restore signed inner binaries and rebuild NSIS installers (x64 + ARM64)
         id: rebuild-nsis-signed
-        if: matrix.platform == 'win' && steps.restore-signed-inner.outcome == 'success'
-        continue-on-error: true
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-signed-inner.outcome == 'success'
         shell: pwsh
+        env:
+          SIGNING_POLICY: release-signing
+          SHIPS_ORCAD_TEMPLATE: ${{ needs.cut.outputs.ships_orcad_template }}
         run: |
-          # Why: keep the pre-rebuild artifacts so a failed rebuild can fall
-          # back to shipping them unchanged (fail-open).
-          New-Item -ItemType Directory -Path prepack-backup -Force | Out-Null
-          Copy-Item 'dist/orca-windows-setup.exe' 'prepack-backup/orca-windows-setup.exe' -Force
-          Copy-Item 'dist/latest.yml' 'prepack-backup/latest.yml' -Force
+          $requireValid = $env:SIGNING_POLICY -ne 'test-signing'
+          New-Item -ItemType Directory -Force -Path 'unsigned-installers' | Out-Null
 
-          pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never --prepackaged "$env:GITHUB_WORKSPACE\dist\win-unpacked"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path 'dist/orca-windows-setup.exe')) {
-            throw 'electron-builder --prepackaged did not produce dist/orca-windows-setup.exe'
+          foreach ($expected in @('dist/win-unpacked/Orca.exe', 'dist/latest.yml', 'dist/win-arm64-unpacked/Orca.exe', 'dist/latest-arm64.yml')) {
+            if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
+              throw "Expected downloaded Windows artifact file missing: $expected"
+            }
           }
 
-      - name: Roll back to original installer after failed rebuild
-        if: matrix.platform == 'win' && steps.rebuild-nsis-signed.outcome == 'failure'
-        shell: pwsh
-        run: |
-          if (Test-Path 'prepack-backup/orca-windows-setup.exe') {
-            Copy-Item 'prepack-backup/orca-windows-setup.exe' 'dist/orca-windows-setup.exe' -Force
-            Copy-Item 'prepack-backup/latest.yml' 'dist/latest.yml' -Force
-            Write-Warning 'Restored pre-rebuild installer; this release ships with unsigned inner binaries.'
+          $innerManifest = Get-Content -LiteralPath 'inner-signing-manifest.json' -Raw | ConvertFrom-Json -AsHashtable
+          if ($null -eq $innerManifest -or $null -eq $innerManifest.entries) {
+            throw 'Missing or invalid inner-signing-manifest.json.'
           }
-      # ── End Windows inner-binary signing ───────────────────────────────
-      - name: Upload unsigned Windows installer for SignPath
-        if: matrix.platform == 'win'
+          $peCacheDir = Join-Path $env:LOCALAPPDATA 'orca-signpath-pe-cache'
+          New-Item -ItemType Directory -Force -Path $peCacheDir | Out-Null
+
+          $targets = @(
+            @{ Arch = 'x64'; Unpacked = 'dist/win-unpacked'; Installer = 'orca-windows-setup.exe'; Arm64Env = ''; BuilderArgs = @() },
+            @{ Arch = 'arm64'; Unpacked = 'dist/win-arm64-unpacked'; Installer = 'orca-windows-setup-arm64.exe'; Arm64Env = '1'; BuilderArgs = @('--arm64') }
+          )
+
+          foreach ($t in $targets) {
+            $arch = $t.Arch
+            Write-Host "=== Restoring signed inner binaries and rebuilding NSIS for Windows $arch ==="
+            $root = Resolve-Path $t.Unpacked
+            $listFile = "inner-signing-list-$arch.txt"
+            $archEntries = $innerManifest.entries[$arch]
+            if ($null -eq $archEntries) {
+              throw "Missing inner-signing-manifest.json entries for $arch."
+            }
+            $failures = New-Object System.Collections.Generic.List[string]
+
+            foreach ($relative in Get-Content $listFile) {
+              $normalizedRel = $relative.Trim() -replace '\\', '/'
+              if ([string]::IsNullOrWhiteSpace($normalizedRel)) { continue }
+              $entry = $archEntries[$normalizedRel]
+              if ($null -eq $entry) {
+                $failures.Add("[$arch] missing inner-signing-manifest mapping for: $relative")
+                continue
+              }
+              if ($entry.source -eq 'cache') {
+                $cachedPath = Join-Path $peCacheDir $entry.cacheFile
+                if (-not (Test-Path -LiteralPath $cachedPath -PathType Leaf)) {
+                  $failures.Add("[$arch] missing cached signed PE: $relative (cache: $($entry.cacheFile))")
+                  continue
+                }
+                $signed = Get-Item -LiteralPath $cachedPath
+              } else {
+                $stagedPath = $entry.stagedPath
+                if ([string]::IsNullOrWhiteSpace($stagedPath)) {
+                  $failures.Add("[$arch] missing stagedPath in manifest for: $relative")
+                  continue
+                }
+                $candidates = @(
+                  (Join-Path 'signed-inner' $stagedPath),
+                  (Join-Path 'signed-inner/combined-inner-stage' $stagedPath)
+                ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+                if (@($candidates).Count -ne 1) {
+                  $failures.Add("[$arch] missing or ambiguous signed artifact path: $relative (staged: $stagedPath)")
+                  continue
+                }
+                $signed = Get-Item -LiteralPath @($candidates)[0]
+              }
+              $signature = Get-AuthenticodeSignature -FilePath $signed.FullName
+              if ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*'))) {
+                $failures.Add("[$arch] returned without a valid SignPath signature: $relative")
+                continue
+              }
+              if ($entry.source -eq 'signed' -and -not [string]::IsNullOrWhiteSpace($entry.cacheFile) -and $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -like '*CN=SignPath Foundation*' -and $null -ne $signature.TimeStamperCertificate) {
+                Copy-Item -LiteralPath $signed.FullName -Destination (Join-Path $peCacheDir $entry.cacheFile) -Force
+              }
+              Copy-Item -Path $signed.FullName -Destination (Join-Path $root $relative) -Force
+              Write-Host ("[{0}] {1,-14} ({2}) {3}  <{4}>" -f $arch, $signature.Status, $entry.source, $relative, $signature.SignerCertificate.Subject)
+            }
+            if ($failures.Count -gt 0) {
+              $failures | ForEach-Object { Write-Host "::error::$_" }
+              throw "Signed inner artifact for $arch did not round-trip cleanly ($($failures.Count) failures)."
+            }
+
+            if ($env:SHIPS_ORCAD_TEMPLATE -eq 'true') {
+              $resealScript = if (Test-Path config/scripts/orcad-distribution/template/packaged-orcad-template.cjs) {
+                'config/scripts/orcad-distribution/template/packaged-orcad-template.cjs'
+              } else {
+                'config/scripts/packaged-orcad-template.cjs'
+              }
+              node $resealScript --reseal-signed $t.Unpacked $listFile
+              if ($LASTEXITCODE -ne 0) { throw "Resealing orcad template for $arch failed with exit code $LASTEXITCODE" }
+            }
+
+            $uEntry = $archEntries['uninstaller/orca-uninstaller.exe']
+            $uStagedPath = if ($null -ne $uEntry) { $uEntry.stagedPath } else { $null }
+            if ([string]::IsNullOrWhiteSpace($uStagedPath)) {
+              throw "Missing inner-signing-manifest mapping for $arch uninstaller/orca-uninstaller.exe."
+            }
+            $uninstallerCandidates = @(
+              (Join-Path 'signed-inner' $uStagedPath),
+              (Join-Path 'signed-inner/combined-inner-stage' $uStagedPath)
+            ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+            if (@($uninstallerCandidates).Count -ne 1) {
+              throw "Missing or ambiguous $arch/uninstaller/orca-uninstaller.exe in the signed artifact; check the windows-inner-binaries-zip configuration."
+            }
+            $signedUninstaller = Get-Item -LiteralPath @($uninstallerCandidates)[0]
+            $uSig = Get-AuthenticodeSignature -FilePath $signedUninstaller.FullName
+            if ($null -eq $uSig.SignerCertificate -or ($requireValid -and ($uSig.Status -ne 'Valid' -or $uSig.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*'))) {
+              throw "The returned $arch NSIS uninstaller carries no valid SignPath signature."
+            }
+            $signedDir = Join-Path $env:RUNNER_TEMP "uninstaller-signing\signed\$arch"
+            New-Item -ItemType Directory -Force -Path $signedDir | Out-Null
+            $stagedUninstaller = Join-Path $signedDir 'orca-uninstaller.exe'
+            Copy-Item -LiteralPath $signedUninstaller.FullName -Destination $stagedUninstaller -Force
+            Write-Host ("[{0}] {1,-14} uninstaller  <{2}>" -f $arch, $uSig.Status, $uSig.SignerCertificate.Subject)
+
+            $signedElevate = "$($t.Unpacked)/resources/elevate.exe"
+            if (-not (Test-Path $signedElevate)) {
+              throw "No elevate.exe in $($t.Unpacked) resources."
+            }
+            $eSig = Get-AuthenticodeSignature -FilePath $signedElevate
+            $eSubj = if ($null -eq $eSig.SignerCertificate) { '<none>' } else { $eSig.SignerCertificate.Subject }
+            if ($eSig.Status -ne 'Valid' -or $eSubj -notlike '*CN=SignPath Foundation*') {
+              throw "$($t.Unpacked) elevate.exe is not SignPath-signed ($($eSig.Status), $eSubj)."
+            }
+            node config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs $signedElevate
+            if ($LASTEXITCODE -ne 0) {
+              $message = "Cached elevate.exe swap for $arch found nothing to replace; the rebuilt installer ships an unsigned UAC elevation helper (issue #7785)."
+              if ($env:GITHUB_STEP_SUMMARY) {
+                try { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "**Windows $arch elevate.exe cache swap:** FAILED — $message" -ErrorAction Stop } catch {}
+              }
+              throw $message
+            }
+
+            $env:ORCA_WINDOWS_ARM64_BUILD = $t.Arm64Env
+            $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $stagedUninstaller
+            $prepackagedDir = Join-Path $env:GITHUB_WORKSPACE $t.Unpacked
+            $ebArgs = @('exec', 'electron-builder', '--config', 'config/electron-builder.config.cjs', '--win') + $t.BuilderArgs + @('--publish', 'never', '--prepackaged', $prepackagedDir)
+            & pnpm @ebArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $builtInstaller = "dist/$($t.Installer)"
+            if (-not (Test-Path -LiteralPath $builtInstaller -PathType Leaf)) {
+              throw "electron-builder --prepackaged did not produce $builtInstaller"
+            }
+            # SignPath's github-actions-windows-installer config only signs files named orca-windows-setup.exe.
+            # Stage each arch in its own directory under that name; Authenticode signs PE bytes, not the filename.
+            $stageInstallerDir = "unsigned-installers/$arch"
+            New-Item -ItemType Directory -Force -Path $stageInstallerDir | Out-Null
+            Copy-Item -LiteralPath $builtInstaller -Destination "$stageInstallerDir/orca-windows-setup.exe" -Force
+          }
+
+          node config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs prune-cache inner-signing-manifest.json $peCacheDir
+          if ($LASTEXITCODE -ne 0) {
+            throw "Pruning signed PE cache failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Save SignPath-signed Windows PE cache
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
+        uses: actions/cache/save@v5
+        with:
+          path: ~\AppData\Local\orca-signpath-pe-cache
+          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # SignPath's windows-inner-binaries-zip requires **/*.node (min-matches="1"), so installer-only zips
+      # cannot use it. Submit each arch's orca-windows-setup.exe to github-actions-windows-installer in parallel
+      # with one combined Slack notification (3 total approvals).
+      - name: Upload unsigned Windows x64 installer for SignPath
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
         id: upload-unsigned-windows-installer
         uses: actions/upload-artifact@v7
         with:
           name: orca-windows-unsigned-${{ needs.cut.outputs.tag }}
-          path: dist/orca-windows-setup.exe
+          path: unsigned-installers/x64/orca-windows-setup.exe
+          compression-level: 0
           if-no-files-found: error
 
-      # Why: SignPath Foundation production certificates require manual review,
-      # so the release job waits while the signing request is approved in UI.
-      - name: Submit Windows installer signing request
+      - name: Upload unsigned Windows ARM64 installer for SignPath
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
+        id: upload-unsigned-windows-installer-arm64
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-windows-unsigned-arm64-${{ needs.cut.outputs.tag }}
+          path: unsigned-installers/arm64/orca-windows-setup.exe
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Wait for unsigned Windows x64 installer to be listed
+        id: wait-installer-listed
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer.outcome == 'success'
+        uses: ./.github/actions/wait-for-run-artifact
+        with:
+          artifact-id: ${{ steps.upload-unsigned-windows-installer.outputs.artifact-id }}
+
+      - name: Wait for unsigned Windows ARM64 installer to be listed
+        id: wait-installer-arm64-listed
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer-arm64.outcome == 'success'
+        uses: ./.github/actions/wait-for-run-artifact
+        with:
+          artifact-id: ${{ steps.upload-unsigned-windows-installer-arm64.outputs.artifact-id }}
+
+      - name: Submit Windows x64 installer signing request
         id: submit-signing-request
-        if: matrix.platform == 'win'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer.outcome == 'success'
         uses: signpath/github-action-submit-signing-request@v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -1492,14 +2352,29 @@ jobs:
           github-artifact-id: ${{ steps.upload-unsigned-windows-installer.outputs.artifact-id }}
           wait-for-completion: false
 
+      - name: Submit Windows ARM64 installer signing request
+        id: submit-signing-request-arm64
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer-arm64.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: c37aa192-a27a-4377-9c90-5d6c95912dc0
+          project-slug: orca
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: github-actions-windows-installer
+          github-artifact-id: ${{ steps.upload-unsigned-windows-installer-arm64.outputs.artifact-id }}
+          wait-for-completion: false
+
       - name: Notify Slack that Windows signing is waiting for approval
-        if: matrix.platform == 'win'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && steps.submit-signing-request-arm64.outcome == 'success'
         shell: pwsh
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           SIGNPATH_ORGANIZATION_ID: c37aa192-a27a-4377-9c90-5d6c95912dc0
           SIGNPATH_REQUEST_ID: ${{ steps.submit-signing-request.outputs.signing-request-id }}
           SIGNPATH_REQUEST_URL: ${{ steps.submit-signing-request.outputs.signing-request-web-url }}
+          SIGNPATH_ARM64_REQUEST_ID: ${{ steps.submit-signing-request-arm64.outputs.signing-request-id }}
+          SIGNPATH_ARM64_REQUEST_URL: ${{ steps.submit-signing-request-arm64.outputs.signing-request-web-url }}
           TAG: ${{ needs.cut.outputs.tag }}
           SOURCE_REF: ${{ needs.cut.outputs.source_ref }}
           SOURCE_SHA: ${{ needs.cut.outputs.source_sha }}
@@ -1514,14 +2389,16 @@ jobs:
             throw 'SLACK_WEBHOOK_URL secret is required so release approvers know when SignPath is waiting.'
           }
 
-          $requestUrl = $env:SIGNPATH_REQUEST_URL
-          if ([string]::IsNullOrWhiteSpace($requestUrl)) {
-            $requestUrl = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_REQUEST_ID"
+          $x64Url = $env:SIGNPATH_REQUEST_URL
+          if ([string]::IsNullOrWhiteSpace($x64Url)) {
+            $x64Url = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_REQUEST_ID"
+          }
+          $arm64Url = $env:SIGNPATH_ARM64_REQUEST_URL
+          if ([string]::IsNullOrWhiteSpace($arm64Url)) {
+            $arm64Url = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_ARM64_REQUEST_ID"
           }
 
-          # Why: releases where inner signing fell through have only this one request.
-          $stage = if ($env:INNER_SIGNING_SUBMITTED -eq 'true') { 'installer signing request (2 of 2)' } else { 'signing request' }
-          # Why: approvers need tag + source ref/commit + who cut, not only the tag.
+          $stage = if ($env:INNER_SIGNING_SUBMITTED -eq 'true') { 'installer signing requests (x64 + ARM64)' } else { 'signing requests' }
           $sourceRef = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_REF)) { $env:SOURCE_REF } else { 'unknown' }
           $shortSha = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHORT_SHA)) {
             $env:SOURCE_SHORT_SHA
@@ -1540,7 +2417,7 @@ jobs:
           } else {
             'unknown'
           }
-          $message = "Orca Windows release ``$($env:TAG)`` $stage is ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$requestUrl|Open SignPath signing request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
+          $message = "Orca Windows release ``$($env:TAG)`` $stage are ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$x64Url|Open x64 installer SignPath request> · <$arm64Url|Open ARM64 installer SignPath request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
           $payload = @{
             text = $message
             blocks = @(
@@ -1556,310 +2433,387 @@ jobs:
 
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
 
-      - name: Download signed Windows installer from SignPath
-        if: matrix.platform == 'win'
+      - name: Download signed Windows installers from SignPath
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && steps.submit-signing-request-arm64.outcome == 'success'
         shell: pwsh
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
           SIGNPATH_REQUEST_ID: ${{ steps.submit-signing-request.outputs.signing-request-id }}
+          SIGNPATH_ARM64_REQUEST_ID: ${{ steps.submit-signing-request-arm64.outputs.signing-request-id }}
         run: |
-          Get-SignedArtifact `
-            -OrganizationId c37aa192-a27a-4377-9c90-5d6c95912dc0 `
-            -ApiToken $env:SIGNPATH_API_TOKEN `
-            -SigningRequestId $env:SIGNPATH_REQUEST_ID `
-            -OutputArtifactPath signed-windows.zip `
-            -Force `
-            -WaitForCompletionTimeoutInSeconds 14400
+          foreach ($req in @(
+            @{ Arch = 'x64'; Id = $env:SIGNPATH_REQUEST_ID },
+            @{ Arch = 'arm64'; Id = $env:SIGNPATH_ARM64_REQUEST_ID }
+          )) {
+            $zipPath = "signed-windows-$($req.Arch).zip"
+            $outDir = "signed-windows/$($req.Arch)"
+            Get-SignedArtifact `
+              -OrganizationId c37aa192-a27a-4377-9c90-5d6c95912dc0 `
+              -ApiToken $env:SIGNPATH_API_TOKEN `
+              -SigningRequestId $req.Id `
+              -OutputArtifactPath $zipPath `
+              -Force `
+              -WaitForCompletionTimeoutInSeconds 14400
 
-          New-Item -ItemType Directory -Path signed-windows -Force
-          Expand-Archive -Path signed-windows.zip -DestinationPath signed-windows -Force
-
-      - name: Stage signed Windows release assets
-        if: matrix.platform == 'win'
-        shell: pwsh
-        run: |
-          $signedInstaller = Get-ChildItem -Path signed-windows -Recurse -File -Filter 'orca-windows-setup.exe' | Select-Object -First 1
-          if ($null -eq $signedInstaller) {
-            throw 'Signed Windows installer was not returned by SignPath.'
+            New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+            Expand-Archive -Path $zipPath -DestinationPath $outDir -Force
           }
 
-          Copy-Item -Path $signedInstaller.FullName -Destination 'dist/orca-windows-setup.exe' -Force
-          node config/scripts/generate-windows-blockmap.mjs 'dist/orca-windows-setup.exe' 'dist/orca-windows-setup.exe.blockmap'
-          if ($LASTEXITCODE -ne 0) { throw "blockmap generation failed with exit code $LASTEXITCODE" }
+      - name: Stage and verify signed Windows release assets (x64 + ARM64)
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && steps.submit-signing-request-arm64.outcome == 'success'
+        shell: pwsh
+        run: |
+          $targets = @(
+            @{ Arch = 'x64'; Installer = 'orca-windows-setup.exe'; Manifest = 'latest.yml' },
+            @{ Arch = 'arm64'; Installer = 'orca-windows-setup-arm64.exe'; Manifest = 'latest-arm64.yml' }
+          )
 
-          $installer = Get-Item 'dist/orca-windows-setup.exe'
-          $blockmap = Get-Item 'dist/orca-windows-setup.exe.blockmap'
-          $stream = [System.IO.File]::OpenRead($installer.FullName)
-          try {
-            $sha512 = [System.Security.Cryptography.SHA512]::Create()
-            $hash = [Convert]::ToBase64String($sha512.ComputeHash($stream))
-          } finally {
-            if ($null -ne $sha512) {
-              $sha512.Dispose()
+          foreach ($t in $targets) {
+            $signedInstaller = Get-ChildItem -Path "signed-windows/$($t.Arch)" -Recurse -File -Filter 'orca-windows-setup.exe' | Select-Object -First 1
+            if ($null -eq $signedInstaller) {
+              throw "Signed Windows $($t.Arch) installer was not returned by SignPath."
             }
-            $stream.Dispose()
+
+            $installerPath = "dist/$($t.Installer)"
+            $blockmapPath = "$installerPath.blockmap"
+            $manifestPath = "dist/$($t.Manifest)"
+
+            Copy-Item -Path $signedInstaller.FullName -Destination $installerPath -Force
+            node config/scripts/desktop-distribution/windows/generate-windows-blockmap.mjs $installerPath $blockmapPath
+            if ($LASTEXITCODE -ne 0) { throw "blockmap generation for $($t.Arch) failed with exit code $LASTEXITCODE" }
+
+            $installer = Get-Item $installerPath
+            $blockmap = Get-Item $blockmapPath
+            $stream = [System.IO.File]::OpenRead($installer.FullName)
+            try {
+              $sha512 = [System.Security.Cryptography.SHA512]::Create()
+              $hash = [Convert]::ToBase64String($sha512.ComputeHash($stream))
+            } finally {
+              if ($null -ne $sha512) {
+                $sha512.Dispose()
+              }
+              $stream.Dispose()
+            }
+
+            $latestYml = Get-Content -Path $manifestPath -Raw
+            $latestYml = [regex]::Replace($latestYml, '(?m)^(\s*)sha512: .+$', {
+              param($match)
+              "$($match.Groups[1].Value)sha512: $hash"
+            })
+            $latestYml = $latestYml -replace '(?m)^    size: \d+$', "    size: $($installer.Length)"
+            $latestYml = $latestYml -replace '(?m)^    blockMapSize: \d+$', "    blockMapSize: $($blockmap.Length)"
+            Set-Content -Path $manifestPath -Value $latestYml -NoNewline
+
+            $signature = Get-AuthenticodeSignature -FilePath $installerPath
+            if ($signature.Status -ne 'Valid') {
+              throw ($signature | Format-List * | Out-String)
+            }
+            if ($signature.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*') {
+              throw "Unexpected Windows signer for $($t.Installer): $($signature.SignerCertificate.Subject)"
+            }
+            Get-Item $installerPath, $blockmapPath, $manifestPath
+            $signature.SignerCertificate | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint
           }
 
-          $latestYml = Get-Content -Path 'dist/latest.yml' -Raw
-          $latestYml = [regex]::Replace($latestYml, '(?m)^(\s*)sha512: .+$', {
-            param($match)
-            "$($match.Groups[1].Value)sha512: $hash"
-          })
-          $latestYml = $latestYml -replace '(?m)^    size: \d+$', "    size: $($installer.Length)"
-          $latestYml = $latestYml -replace '(?m)^    blockMapSize: \d+$', "    blockMapSize: $($blockmap.Length)"
-          Set-Content -Path 'dist/latest.yml' -Value $latestYml -NoNewline
-
-          Get-Item 'dist/orca-windows-setup.exe', 'dist/orca-windows-setup.exe.blockmap', 'dist/latest.yml'
-
-      - name: Verify signed Windows installer
-        if: matrix.platform == 'win'
-        shell: pwsh
-        run: |
-          $signature = Get-AuthenticodeSignature -FilePath 'dist/orca-windows-setup.exe'
-          if ($signature.Status -ne 'Valid') {
-            throw ($signature | Format-List * | Out-String)
-          }
-          if ($signature.SignerCertificate.Subject -notlike '*CN=SignPath Foundation*') {
-            throw "Unexpected Windows signer: $($signature.SignerCertificate.Subject)"
-          }
-          $signature.SignerCertificate | Format-List Subject,Issuer,NotBefore,NotAfter,Thumbprint
-
-      # Why: evidence gate for inner-binary signing (issue #7785, supersedes
-      # PR #7170's Orca.exe-only gate — this covers every staged .exe/.dll/.node
-      # by extracting the shipped installer). Warn-only until the flow has been
-      # proven on a real release, then flip ORCA_WINDOWS_INNER_SIGNATURE_REQUIRED
-      # to 'true' so unsigned inner binaries block the release.
-      - name: Verify Windows inner binary signatures
-        if: matrix.platform == 'win'
+      # #7785 evidence extracts every staged exe/dll/node from both shipped installers; unsigned assets block publish.
+      - name: Verify Windows inner binary signatures (x64 + ARM64)
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         shell: pwsh
         env:
-          ORCA_WINDOWS_INNER_SIGNATURE_REQUIRED: 'false'
+          ORCA_WINDOWS_INNER_SIGNATURE_REQUIRED: 'true'
           INNER_SIGNING_COMPLETED: ${{ steps.rebuild-nsis-signed.outcome == 'success' }}
         run: |
           $required = $env:ORCA_WINDOWS_INNER_SIGNATURE_REQUIRED -eq 'true'
 
-          # Why: a fail-open gate that writes nothing is indistinguishable from a
-          # gate that passed. Always leave a verdict in the evidence artifact and
-          # the job summary so a silent degradation is visible (#6487).
-          # Why best-effort: while warn-only, a disk-full or permission error
-          # writing the verdict must not become the thing that fails the release.
-          function Add-GateEvidence([string]$line) {
-            try {
-              Add-Content -Path 'inner-signing-evidence.txt' -Value "`n$line" -ErrorAction Stop
-            } catch {
-              Write-Host "::warning::Could not append to the inner-signing evidence file: $_"
+          $7zaOutput = node config/scripts/archives/seven-zip/resolve-7za-path.mjs
+          if ($LASTEXITCODE -ne 0) {
+            throw "The 7za resolver exited with code $LASTEXITCODE for the inner-binary evidence gate."
+          }
+          $7za = ($7zaOutput | Out-String).Trim()
+          if ([string]::IsNullOrWhiteSpace($7za) -or -not (Test-Path -LiteralPath $7za -PathType Leaf)) {
+            throw "The 7za resolver returned an invalid path for the inner-binary evidence gate: $7za"
+          }
+
+          $archTargets = @(
+            @{ Arch = 'x64'; Installer = 'orca-windows-setup.exe' },
+            @{ Arch = 'arm64'; Installer = 'orca-windows-setup-arm64.exe' }
+          )
+
+          $anyPolicyFailure = $null
+          foreach ($t in $archTargets) {
+            $arch = $t.Arch
+            $evidenceFile = "inner-signing-evidence-$arch.txt"
+            $listFile = "inner-signing-list-$arch.txt"
+            $extractDir = "inner-evidence-extract-$arch"
+
+            function Add-GateSummary([string]$verdict) {
+              if (-not $env:GITHUB_STEP_SUMMARY) { return }
+              try { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "**Windows $arch inner-binary signing:** $verdict" -ErrorAction Stop } catch {}
             }
-          }
 
-          function Add-GateSummary([string]$verdict) {
-            if (-not $env:GITHUB_STEP_SUMMARY) { return }
-            try {
-              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "**Windows inner-binary signing:** $verdict" -ErrorAction Stop
-            } catch {
-              Write-Host "::warning::Could not write inner-signing verdict to the job summary: $_"
+            if ($env:INNER_SIGNING_COMPLETED -ne 'true') {
+              $message = "Windows $arch inner-binary signing did not complete; publication is blocked."
+              Set-Content -Path $evidenceFile -Value "NOT VERIFIED — $message"
+              Add-GateSummary "NOT VERIFIED — $message"
+              if ($required) { $anyPolicyFailure = $message }
+              continue
             }
-          }
 
-          function Write-GateVerdict([string]$verdict) {
-            try {
-              Set-Content -Path 'inner-signing-evidence.txt' -Value $verdict -ErrorAction Stop
-            } catch {
-              Write-Host "::warning::Could not persist inner-signing verdict: $_"
-            }
-            Add-GateSummary $verdict
-          }
-
-          if ($env:INNER_SIGNING_COMPLETED -ne 'true') {
-            $message = 'Windows inner-binary signing did not complete; this release ships unsigned inner binaries (fail-open, issue #7785).'
-            Write-GateVerdict "NOT VERIFIED — $message"
-            if ($required) { throw $message }
-            Write-Host "::warning::$message"
-            exit 0
-          }
-
-          # Why try/catch: while the gate is warn-only, even an unexpected
-          # script error (extraction hiccup, missing file) must not block
-          # the release — only the flip to required makes failures fatal.
-          # Why tracked separately: a required-mode signature failure must not be
-          # rewritten as ERRORED by the catch below, which would replace the
-          # per-file report with an exception string and lose the diagnostics.
-          $policyFailure = $null
-
-          try {
             $report = New-Object System.Collections.Generic.List[string]
             $failures = New-Object System.Collections.Generic.List[string]
 
-            # Why: verify the files a user actually gets on disk, not the build
-            # tree — 7z parses the NSIS exe directly as its embedded payload.
-            # Resolve 7za via app-builder-lib; electron-builder 26.9+ dropped the
-            # bundled 7zip-bin package the old hardcoded path relied on (#6487).
-            $7zaOutput = node config/scripts/resolve-7za-path.mjs
-            $7zaExitCode = $LASTEXITCODE
-            if ($7zaExitCode -ne 0) {
-              throw "The 7za resolver exited with code $7zaExitCode for the inner-binary evidence gate."
-            }
-            $7za = ($7zaOutput | Out-String).Trim()
-            if ([string]::IsNullOrWhiteSpace($7za) -or -not (Test-Path -LiteralPath $7za -PathType Leaf)) {
-              throw "The 7za resolver returned an invalid path for the inner-binary evidence gate: $7za"
-            }
-            New-Item -ItemType Directory -Path inner-evidence-extract -Force | Out-Null
-            & $7za x 'dist/orca-windows-setup.exe' '-oinner-evidence-extract' -y | Out-Null
+            New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+            & $7za x "dist/$($t.Installer)" "-o$extractDir" -y | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not extract shipped $arch installer payload." }
 
-            $root = Resolve-Path 'inner-evidence-extract'
-            # Why elevate.exe is always appended: staging skips already-signed
-            # files, and the persisted electron-builder cache can carry a
-            # previously signed elevate.exe — so it may be absent from the list
-            # in some runs, yet it is the file most at risk of losing its
-            # signature in the NSIS rebuild. Verify it in every release.
-            $targets = @(Get-Content 'inner-signing-list.txt')
-            if ($targets -notcontains 'resources\elevate.exe') {
-              $targets += 'resources\elevate.exe'
+            $root = Resolve-Path $extractDir
+            $targets = @(Get-Content $listFile)
+            foreach ($requiredTarget in @('Orca.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe', 'resources\elevate.exe')) {
+              if ($targets -notcontains $requiredTarget) { $targets += $requiredTarget }
             }
+
+            $signedUninstaller = Join-Path $env:RUNNER_TEMP "uninstaller-signing\signed\$arch\orca-uninstaller.exe"
+            $receipt = "$signedUninstaller.embedded-sha256"
+            if (-not (Test-Path -LiteralPath $receipt)) {
+              $failures.Add("[$arch] the sign hook did not embed the signed uninstaller into the rebuilt installer")
+            } else {
+              $embedded = (Get-Content -LiteralPath $receipt -Raw).Trim()
+              $actual = (Get-FileHash -LiteralPath $signedUninstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+              $signature = Get-AuthenticodeSignature -FilePath $signedUninstaller
+              $subject = if ($null -eq $signature.SignerCertificate) { '<none>' } else { $signature.SignerCertificate.Subject }
+              $line = "[{0}] {1,-14} {2}  <{3}>" -f $arch, $signature.Status, 'Uninstall Orca.exe (embedded)', $subject
+              $report.Add($line)
+              Write-Host $line
+              if ($embedded -ne $actual) {
+                $failures.Add("[$arch] the rebuilt installer embedded different uninstaller bytes than the signed one ($embedded vs $actual)")
+              } elseif ($signature.Status -ne 'Valid' -or $subject -notlike '*CN=SignPath Foundation*') {
+                $failures.Add("[$arch] not signed by SignPath Foundation: Uninstall Orca.exe ($($signature.Status), $subject)")
+              }
+            }
+
             foreach ($relative in $targets) {
               $path = Join-Path $root $relative
               if (-not (Test-Path $path)) {
-                $failures.Add("missing from installer payload: $relative")
+                $failures.Add("[$arch] missing from installer payload: $relative")
                 continue
               }
               $signature = Get-AuthenticodeSignature -FilePath $path
               $subject = if ($null -eq $signature.SignerCertificate) { '<none>' } else { $signature.SignerCertificate.Subject }
-              $line = "{0,-14} {1}  <{2}>" -f $signature.Status, $relative, $subject
+              $line = "[{0}] {1,-14} {2}  <{3}>" -f $arch, $signature.Status, $relative, $subject
               $report.Add($line)
               Write-Host $line
               if ($signature.Status -ne 'Valid' -or $subject -notlike '*CN=SignPath Foundation*') {
-                $failures.Add("not signed by SignPath Foundation: $relative ($($signature.Status), $subject)")
+                $failures.Add("[$arch] not signed by SignPath Foundation: $relative ($($signature.Status), $subject)")
               }
             }
 
-            Set-Content -Path 'inner-signing-evidence.txt' -Value ($report -join "`n")
+            $payloadSummaryPath = Join-Path $env:RUNNER_TEMP "payload-signatures-summary-$arch.json"
+            $payloadStderrPath = Join-Path $env:RUNNER_TEMP "payload-signatures-stderr-$arch.txt"
+            Remove-Item -LiteralPath $payloadSummaryPath, $payloadStderrPath -Force -ErrorAction SilentlyContinue
+            $payloadOutput = @(node config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs $root --summary $payloadSummaryPath 2> $payloadStderrPath)
+            $payloadExitCode = $LASTEXITCODE
+            $global:LASTEXITCODE = 0
+            $payloadOutput | ForEach-Object { $report.Add($_); Write-Host $_ }
+            if ($payloadExitCode -eq 1) {
+              $failures.Add("[$arch] the installer payload ships Windows binaries without a SignPath or Microsoft signature")
+            } elseif ($payloadExitCode -ne 0) {
+              $payloadStderr = if (Test-Path -LiteralPath $payloadStderrPath) { (Get-Content -LiteralPath $payloadStderrPath -Raw).Trim() } else { '' }
+              throw "The whole-payload signature check for $arch could not run (exit code $payloadExitCode): $payloadStderr"
+            }
+            $payloadChecked = (Get-Content -LiteralPath $payloadSummaryPath -Raw | ConvertFrom-Json).checked
+
+            Set-Content -Path $evidenceFile -Value ($report -join "`n")
             if ($failures.Count -gt 0) {
               $failures | ForEach-Object { Write-Host "::warning::$_" }
-              $message = "Windows inner-binary evidence gate found $($failures.Count) problems."
-              # Why assigned before any I/O: a write that throws here would reach
-              # the catch with $policyFailure still null, so a required-mode
-              # signature failure would be re-reported as ERRORED and the per-file
-              # report overwritten — the exact masking the hoist exists to prevent.
-              if ($required) {
-                $policyFailure = $message
-              } else {
-                Write-Host "::warning::$message Fail-open until ORCA_WINDOWS_INNER_SIGNATURE_REQUIRED is 'true'."
-              }
-              Add-GateEvidence "VERDICT: FAILED — $message"
+              $message = "Windows $arch inner-binary evidence gate found $($failures.Count) problems."
+              Add-Content -Path $evidenceFile -Value "`nVERDICT: FAILED — $message"
               Add-GateSummary "FAILED — $message"
+              if ($required) { $anyPolicyFailure = $message }
             } else {
-              $ok = "All $($targets.Count) inner binaries in the shipped installer are signed by SignPath Foundation."
-              Add-GateEvidence "VERDICT: PASSED — $ok"
+              $ok = "All $($payloadChecked + 1) checked Windows $arch binaries carry a trusted signature."
+              Add-Content -Path $evidenceFile -Value "`nVERDICT: PASSED — $ok"
               Add-GateSummary "PASSED — $ok"
               Write-Host $ok
             }
-          } catch {
-            Write-GateVerdict "ERRORED — $_"
-            if ($required) { throw }
-            Write-Host "::warning::Windows inner-binary evidence gate errored: $_ (fail-open, issue #7785)."
           }
 
-          # Outside the catch so the FAILED evidence report survives intact.
-          if ($policyFailure) { throw $policyFailure }
+          if ($anyPolicyFailure) { throw $anyPolicyFailure }
+
+      - name: Notify Slack when Windows signing fails
+        if: failure() && steps.rerun-gate.outputs.run_signing == 'true' && steps.install-signpath.outcome != '' && steps.install-signpath.outcome != 'skipped'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          INNER_REQUEST_ID: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
+          INSTALLER_REQUEST_ID: ${{ steps.submit-signing-request.outputs.signing-request-id }}
+          INSTALLER_SUBMISSION_OUTCOME: ${{ steps.submit-signing-request.outcome }}
+          INSTALLER_LISTING_OUTCOME: ${{ steps.wait-installer-listed.outcome }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
+            throw 'SLACK_WEBHOOK_URL is missing; cannot notify release approvers of the signing failure.'
+          }
+          $stage = 'inner-binary signing or installer rebuild'
+          if ($env:INSTALLER_SUBMISSION_OUTCOME -in @('success', 'failure') -or $env:INSTALLER_LISTING_OUTCOME -eq 'failure') {
+            $stage = 'installer signing or final signature verification'
+          }
+          $message = "Orca Windows (x64 + ARM64) release ``$($env:TAG)`` failed during $stage (including approval timeouts). Publication is blocked.`n<$($env:GITHUB_RUN_URL)|Open failed GitHub Actions run>"
+          foreach ($request in @(
+            @{ Id = $env:INNER_REQUEST_ID; Label = 'Inner-binary signing request' },
+            @{ Id = $env:INSTALLER_REQUEST_ID; Label = 'Installer signing request' }
+          )) {
+            if (-not [string]::IsNullOrWhiteSpace($request.Id)) {
+              $message += "`n<https://app.signpath.io/Web/c37aa192-a27a-4377-9c90-5d6c95912dc0/SigningRequests/$($request.Id)|$($request.Label)>"
+            }
+          }
+          $message += "`nCheck the failed step before retrying. Late SignPath approval does not resume this run; missing Windows assets require a fresh release dispatch, not Re-run failed jobs."
+          $payload = @{ text = $message } | ConvertTo-Json
+          Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
 
       - name: Upload Windows inner signing evidence
-        if: always() && matrix.platform == 'win'
+        if: always() && steps.rerun-gate.outputs.run_signing == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: orca-windows-inner-signing-evidence-${{ needs.cut.outputs.tag }}
           path: |
-            inner-signing-evidence.txt
-            inner-signing-list.txt
+            inner-signing-evidence-x64.txt
+            inner-signing-list-x64.txt
+            inner-signing-evidence-arm64.txt
+            inner-signing-list-arm64.txt
           if-no-files-found: ignore
           retention-days: 30
 
-      - name: Publish signed Windows release artifacts
-        if: matrix.platform == 'win'
+      - name: Publish signed Windows release artifacts (x64 + ARM64)
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/orca-windows-setup.exe" "dist/orca-windows-setup.exe.blockmap" "dist/latest.yml" --clobber --repo "${{ github.repository }}"
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/orca-windows-setup.exe" "dist/orca-windows-setup.exe.blockmap" "dist/latest.yml" "dist/orca-windows-setup-arm64.exe" "dist/orca-windows-setup-arm64.exe.blockmap" "dist/latest-arm64.yml" --clobber --repo "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify release remains draft after artifact upload
-        # Why: the build matrix must never be the actor that exposes a partial
-        # release. If an uploader or GitHub transition flips draft early, fail
-        # this platform leg and leave the diagnostic monitor artifact behind.
+        if: steps.rerun-gate.outputs.run_signing == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.cut.outputs.tag }}
-        run: |
-          set -euo pipefail
-          releases_json="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")"
-          # Why: release upload must validate the draft before it is publicly visible.
-          draft="$(jq -e -r --arg tag "$TAG" '
-            map(select(.tag_name == $tag))
-            | if length == 1 and (.[0].draft | type) == "boolean" then (.[0].draft | tostring) else empty end
-          ' <<<"$releases_json")" || {
-            echo "::error::Release $TAG was not found in the draft-aware releases list, or its draft state was missing."
-            exit 1
-          }
-          if [[ "$draft" != "true" ]]; then
-            echo "::error::Release $TAG was published during the ${{ matrix.platform }} artifact upload."
-            exit 1
-          fi
-
-      # Why post-publish for Linux: electron-builder packs and uploads in a
-      # single `--publish always` invocation, so there is no cheap insertion
-      # point between pack and upload without splitting those steps. Running
-      # verify last still blocks the bad release: the binary is uploaded to the
-      # draft, but a failed matrix job blocks `publish-release` from flipping
-      # the release from draft → published, so users never see it. A human then
-      # deletes the draft and re-cuts.
-      #
-      # Why this guards against: a misconfigured CI run where
-      # `ORCA_POSTHOG_WRITE_KEY` is unset or the tag fails to classify
-      # would otherwise produce a binary with `BUILD_IDENTITY = null` and
-      # `WRITE_KEY = null`, which silently disables transport
-      # (`IS_OFFICIAL_BUILD === false`) — the exact failure mode flagged
-      # in PR #1385's deferred follow-up.
-      - name: Verify telemetry constants present in app.asar
-        run: node config/scripts/verify-telemetry-constants.mjs
+        run: node config/scripts/release/publication/assert-github-release-is-draft.mjs "${{ needs.cut.outputs.tag }}"
 
   build-mac:
     needs:
       - cut
       - create-release
-    if: needs.cut.outputs.should_release == 'true'
-    # Why: SignPath requires every job in this signing workflow to be
-    # GitHub-hosted. The actual mac build runs in release-mac-build.yml so
-    # Blacksmith stays outside Windows artifact provenance.
+      - release-javascript
+    if: >-
+      !cancelled() &&
+      needs.cut.result == 'success' &&
+      needs.cut.outputs.should_release == 'true' &&
+      needs.create-release.result == 'success' &&
+      needs.release-javascript.result == 'success'
+    # Keep every SignPath workflow job GitHub-hosted; separate release-mac-build allows Blacksmith outside Windows provenance.
     runs-on: ubuntu-latest
     permissions:
       actions: write
+      contents: read
+    outputs:
+      run_id: ${{ steps.dispatch.outputs.run_id }}
+      workflow_sha: ${{ steps.dispatch.outputs.workflow_sha }}
+      run_attempt: ${{ steps.dispatch.outputs.run_attempt }}
+      wait_deadline_ms: ${{ steps.dispatch.outputs.wait_deadline_ms }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          check-latest: true
+
+      - name: Run isolated macOS release build
+        id: dispatch
+        run: node config/scripts/release/operations/run-release-mac-build-workflow.mjs dispatch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
+          RELEASE_MAC_BUILD_RELEASE_RUN_ID: ${{ github.run_id }}
+          RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+          RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
+          RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
+
+  verify-mac-build:
+    needs:
+      - cut
+      - build-mac
+      - build
+    # Qualify macOS even when a sibling build fails; publication still requires every build.
+    if: >-
+      !cancelled() &&
+      needs.cut.result == 'success' &&
+      needs.cut.outputs.should_release == 'true' &&
+      needs.build-mac.result == 'success'
+    runs-on: ubuntu-latest
+    # Outlast the 110m dispatch deadline so the script, not the runner, reports a late build.
+    timeout-minutes: 120
+    permissions:
+      actions: read
       contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
+          check-latest: true
 
-      - name: Run isolated macOS release build
-        run: node config/scripts/run-release-mac-build-workflow.mjs
+      - name: Require the exact isolated macOS release build to succeed
+        run: node config/scripts/release/operations/run-release-mac-build-workflow.mjs wait
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
           RELEASE_MAC_BUILD_RELEASE_RUN_ID: ${{ github.run_id }}
+          RELEASE_MAC_BUILD_RUN_ID: ${{ needs.build-mac.outputs.run_id }}
+          RELEASE_MAC_BUILD_WORKFLOW_SHA: ${{ needs.build-mac.outputs.workflow_sha }}
+          RELEASE_MAC_BUILD_RUN_ATTEMPT: ${{ needs.build-mac.outputs.run_attempt }}
+          RELEASE_MAC_BUILD_WAIT_DEADLINE_MS: ${{ needs.build-mac.outputs.wait_deadline_ms }}
           RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
           RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
 
   publish-release:
     needs:
       - cut
+      - create-release
+      - orcad-template
       - build
+      - sign-and-publish-windows
       - build-mac
+      - verify-mac-build
+      - skill-sharing-linux-floor-release-gate
+      - skill-sharing-release-gate
       - terminal-rendering-golden
+    # Why explicit: a skipped orcad-template (tags that predate it) would skip every job after it.
+    if: >-
+      !cancelled() &&
+      needs.cut.result == 'success' &&
+      needs.create-release.result == 'success' &&
+      (needs.orcad-template.result == 'success' ||
+        (needs.orcad-template.result == 'skipped' && needs.cut.outputs.ships_orcad_template == 'false')) &&
+      needs.build.result == 'success' &&
+      needs.sign-and-publish-windows.result == 'success' &&
+      needs.build-mac.result == 'success' &&
+      needs.verify-mac-build.result == 'success' &&
+      needs.skill-sharing-linux-floor-release-gate.result == 'success' &&
+      needs.skill-sharing-release-gate.result == 'success' &&
+      needs.terminal-rendering-golden.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -1868,9 +2822,11 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node.js
+        id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
+          check-latest: true
 
       - name: Verify release is still draft
         env:
@@ -1893,22 +2849,41 @@ jobs:
           fi
 
       - name: Verify release assets complete
-        # Why: publish-release is the only intended draft -> published
-        # transition. Refuse to un-draft until every updater manifest and
-        # referenced installer asset is present on GitHub.
+        # Only undraft after every updater manifest and referenced installer exists.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.cut.outputs.tag }}
-        run: node config/scripts/verify-release-required-assets.mjs "$TAG"
+        run: node config/scripts/release/publication/verify-release-required-assets.mjs "$TAG"
+
+      - name: Verify release tag still matches the drafted source
+        # Why: the draft targets default-branch metadata, so undrafting after a moved or deleted tag would publish
+        # these assets under the wrong commit. Fail unless the tag is still the object create-release verified.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          TAG_OBJECT: ${{ needs.create-release.outputs.tag_object }}
+          RELEASE_SHA: ${{ needs.create-release.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG_OBJECT" =~ ^[0-9a-f]{40}$ || ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::create-release did not record the verified tag object and release commit for $TAG."
+            exit 1
+          fi
+          ref_json="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")"
+          ref="$(jq -r '.ref' <<<"$ref_json")"
+          object="$(jq -r '.object.sha' <<<"$ref_json")"
+          type="$(jq -r '.object.type' <<<"$ref_json")"
+          commit="$object"
+          if [[ "$type" == "tag" ]]; then
+            commit="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" | jq -r 'select(.object.type == "commit") | .object.sha')"
+          fi
+          if [[ "$ref" != "refs/tags/$TAG" || "$object" != "$TAG_OBJECT" || "$commit" != "$RELEASE_SHA" ]]; then
+            echo "::error::Remote tag $TAG no longer resolves to verified object $TAG_OBJECT (commit $RELEASE_SHA); refusing to publish."
+            exit 1
+          fi
 
       - name: Publish release
-        # Why: derive `--prerelease` from the tag shape (not from whatever
-        # electron-builder left the release flagged as). On 2026-04-27,
-        # electron-builder's publish step flipped `prerelease` back to
-        # `false` on -rc.N releases, which caused an RC to be marked as
-        # GitHub's "latest" release and broke release-cut.yml's math.
-        # Re-asserting here means the final release state is determined
-        # by the tag — a ground truth electron-builder can't rewrite.
+        # Reassert prerelease from tag: on 2026-04-27 builder flipped RC to false/latest and broke release math; builder output is not authoritative.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.cut.outputs.tag }}
@@ -1924,11 +2899,45 @@ jobs:
             --prerelease="$prerelease" \
             --repo "$GITHUB_REPOSITORY"
 
+  # After publish: the draft's asset checks and undraft never see these, and a failure here only
+  # leaves the server tarballs missing from an already published release.
+  publish-orca-server-artifact:
+    needs:
+      - cut
+      - publish-release
+      - orca-server-artifact
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' && needs.orca-server-artifact.result == 'success' && needs.orca-server-artifact.outputs.packed == 'true' && needs.cut.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: orca-server-linux-*
+          path: orca-server
+          merge-multiple: true
+      - name: Write the checksum manifest and upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+        working-directory: orca-server
+        run: |
+          set -euo pipefail
+          cat orca-server-linux-x64.tar.gz.sha256 orca-server-linux-arm64.tar.gz.sha256 > orca-server-sha256sums.txt
+          sha256sum -c orca-server-sha256sums.txt
+          gh release upload "$TAG" \
+            orca-server-linux-x64.tar.gz \
+            orca-server-linux-arm64.tar.gz \
+            orca-server-sha256sums.txt \
+            --clobber --repo "$GITHUB_REPOSITORY"
+
   post-release-e2e:
     needs:
       - cut
       - publish-release
-    if: ${{ needs.cut.outputs.tag != '' }}
+    # Why explicit: a skipped orcad-template (tags that predate it) would skip every job after it.
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' && needs.cut.outputs.tag != '' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -1950,22 +2959,71 @@ jobs:
           done
           echo "::warning::Failed to dispatch post-release E2E for $TAG after 3 attempts."
 
-  homebrew-bump-published-rc-draft:
+  docs-production-dispatch:
     needs:
       - cut
+      - publish-release
+    # A release created with GITHUB_TOKEN does not reliably emit a release
+    # event to other workflows. Dispatch the trusted default-branch workflow;
+    # it validates and checks out the released tag before deploying.
+    # Why explicit: a skipped orcad-template (tags that predate it) would skip every job after it.
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' && needs.cut.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch docs deployment for stable desktop tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Skipping docs deployment for non-stable tag $TAG."
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            if gh workflow run docs.yml \
+              --repo "$GITHUB_REPOSITORY" \
+              --ref "$DEFAULT_BRANCH" \
+              --field "tag=$TAG"; then
+              echo "Dispatched docs deployment for $TAG."
+              exit 0
+            fi
+            [[ "$attempt" -eq 3 ]] || sleep "$((attempt * 5))"
+          done
+          echo "::error::Failed to dispatch docs deployment for $TAG after 3 attempts."
+          exit 1
+
+  release-mirror-r2:
+    needs:
+      - cut
+      - publish-release
+    # Why stable-only: orca.dev's mirror link tracks GitHub's latest release, which skips RCs.
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' && needs.cut.outputs.tag != '' && !contains(needs.cut.outputs.tag, '-rc.') && startsWith(needs.cut.outputs.tag, 'v') }}
+    uses: ./.github/workflows/release-mirror-r2.yml
+    with:
+      tag: ${{ needs.cut.outputs.tag }}
+    secrets: inherit
+
+  homebrew-bump-published-rc-draft:
+    needs:
+      - resolve
     # Why: publish-complete-draft-releases can expose a recovered RC without
     # running the build/publish jobs; still advance the RC cask to that tag.
-    if: ${{ needs.cut.outputs.latest_published_rc_tag != '' }}
+    if: ${{ needs.resolve.outputs.latest_published_rc_tag != '' }}
     uses: ./.github/workflows/homebrew-bump.yml
     with:
-      tag: ${{ needs.cut.outputs.latest_published_rc_tag }}
+      tag: ${{ needs.resolve.outputs.latest_published_rc_tag }}
     secrets: inherit
 
   homebrew-bump:
     needs:
       - cut
       - publish-release
-    if: ${{ needs.cut.outputs.tag != '' && startsWith(needs.cut.outputs.tag, 'v') }}
+    # Why explicit: a skipped orcad-template (tags that predate it) would skip every job after it.
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' && needs.cut.outputs.tag != '' && startsWith(needs.cut.outputs.tag, 'v') }}
     uses: ./.github/workflows/homebrew-bump.yml
     with:
       tag: ${{ needs.cut.outputs.tag }}

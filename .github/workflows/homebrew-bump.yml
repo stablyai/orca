@@ -1,22 +1,6 @@
 name: Homebrew Cask Bump
 
-# Why: keep the stablyai/homebrew-orca tap in sync with GitHub Releases.
-# Triggers:
-#   - workflow_call → release-cut.yml finished publishing a stable tag
-#   - workflow_dispatch → manual backfill for a specific tag
-#
-# The job computes the sha256 of orca-macos-arm64.dmg + orca-macos-x64.dmg
-# from the release, templates the channel-specific cask in this repo with the
-# new version and hashes, then PRs the result into stablyai/homebrew-orca.
-# Stable tags update Casks/orca.rb; RC tags update Casks/orca@rc.rb.
-#
-# Why no `release.published` trigger: other products shipped from this repo
-# (e.g. mobile under `mobile-v*`) also publish GitHub Releases. A blanket
-# `release.published` trigger would fire this workflow for any of them and
-# attempt to download `orca-macos-*.dmg` from a non-desktop release, at
-# best 404ing and at worst (if the filter were weaker) rewriting the cask
-# to a non-desktop version. The tap is only ever bumped by the desktop
-# release pipeline calling this workflow directly.
+# Update desktop stable/RC casks in stablyai/homebrew-orca with release DMG hashes through release-cut workflow_call or manual backfill. Avoid release.published because mobile/non-desktop releases lack those DMGs and must never rewrite casks.
 
 on:
   workflow_call:
@@ -34,6 +18,9 @@ on:
 
 jobs:
   bump-cask:
+    concurrency:
+      group: homebrew-cask-${{ inputs.tag }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # Why: only desktop tags have the macOS DMGs this workflow downloads.
     # A mobile tag such as `mobile-v0.0.1` must never rewrite either cask.
@@ -121,22 +108,26 @@ jobs:
           import os, re, pathlib
           p = pathlib.Path(os.environ["CASK_PATH"])
           src = p.read_text()
-          src = re.sub(r'version "[^"]+"',
-                       f'version "{os.environ["VERSION"]}"', src, count=1)
-          src = re.sub(r'sha256 arm:\s*"[0-9a-f]+",\s*\n\s*intel:\s*"[0-9a-f]+"',
-                       'sha256 arm:   "{arm}",\n         intel: "{intel}"'.format(
-                           arm=os.environ["ARM_SHA"],
-                           intel=os.environ["INTEL_SHA"]),
-                       src, count=1)
+          for directive in ("version", "sha256"):
+              declarations = re.findall(rf"(?m)^[ \t]*{directive}\b", src)
+              if len(declarations) != 1:
+                  raise SystemExit(f"Expected one {directive} declaration in {p}")
+          src, versions = re.subn(
+              r'(?m)^  version "[^"]+"$', f'  version "{os.environ["VERSION"]}"', src
+          )
+          src, checksums = re.subn(
+              r'sha256 arm:\s*"[0-9a-f]+",\s*\n\s*intel:\s*"[0-9a-f]+"',
+              f'sha256 arm:   "{os.environ["ARM_SHA"]}",\n         intel: "{os.environ["INTEL_SHA"]}"',
+              src,
+          )
+          if versions != 1 or checksums != 1:
+              raise SystemExit(f"Expected one version and one architecture checksum pair in {p}")
           p.write_text(src)
           print(src)
           PY
+          ruby -c "$CASK_PATH"
 
-      # Why: reuse the existing buf0-bot GitHub App (also used by
-      # track-community-prs.yaml) instead of minting a new PAT. The app is
-      # installed org-wide, so it has access to stablyai/homebrew-orca
-      # automatically. GITHUB_TOKEN cannot push cross-repo; a short-lived
-      # installation token can.
+      # Use org-installed buf0-bot’s short-lived App token for cross-repo pushes; GITHUB_TOKEN is repo-scoped.
       - name: Generate buf0-bot token
         id: app-token
         uses: actions/create-github-app-token@v3
@@ -167,8 +158,7 @@ jobs:
           cp "$CASK_PATH" "tap/$CASK_PATH"
 
           cd tap
-          # Why: commit author must match the buf0-bot app so commits are
-          # attributed to the bot in the tap's history / PR UI.
+          # Match the buf0-bot App’s commit author for tap history/PR attribution.
           git config user.name  "buf0-bot[bot]"
           git config user.email "252831055+buf0-bot[bot]@users.noreply.github.com"
 
@@ -181,19 +171,16 @@ jobs:
           git checkout -b "$branch"
           git add "$CASK_PATH"
           git commit -m "$TITLE"
+          head_sha=$(git rev-parse HEAD)
           git push -u origin "$branch" --force
 
-          # Why: repeated backfills can race an existing PR branch, so edit
-          # the PR title if creation reports that one already exists.
-          gh pr create \
-            --title "$TITLE" \
-            --body "Automated bump of $CASK_PATH from stablyai/orca release $TAG." \
-            --base main \
-            --head "$branch" \
-            || gh pr edit "$branch" --title "$TITLE"
+          body="$RUNNER_TEMP/tap-pr.md"
+          printf 'Automated bump of %s from %s release %s.\n\nValidated revision: %s\nArtifact checksums and Ruby syntax: %s/%s/actions/runs/%s/attempts/%s\n' \
+            "$CASK_PATH" "$GITHUB_REPOSITORY" "$TAG" "$head_sha" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$body"
 
-          # Why: squash-merge immediately rather than --auto. The tap has no
-          # required checks or branch protection, and `gh pr merge --auto`
-          # only activates when there's something to wait on — on a repo
-          # with no gates it silently no-ops, leaving the PR open forever.
-          gh pr merge "$branch" --squash --delete-branch
+          # A backfill can update an existing PR; keep its evidence tied to this revision.
+          gh pr create --title "$TITLE" --body-file "$body" --base main --head "$branch" \
+            || gh pr edit "$branch" --title "$TITLE" --body-file "$body"
+
+          gh pr merge "$branch" --squash --delete-branch --match-head-commit "$head_sha"

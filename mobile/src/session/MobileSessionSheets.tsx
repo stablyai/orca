@@ -1,0 +1,209 @@
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+import { useClipboardWriter } from '../platform/clipboard/clipboard'
+import { Copy } from 'lucide-react-native'
+import { MobileSessionTerminalLayoutSheet } from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
+import { QuickCommandsSheet } from '../terminal/quick-commands/QuickCommandsSheet'
+import { triggerError } from '../platform/haptics/haptics'
+import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
+import { MobileSessionTabRenameModal } from './tabs/MobileSessionTabRenameModal'
+import { ConfirmModal } from '../components/sheets/ConfirmModal'
+import { CustomKeyModal } from '../terminal/shortcuts/settings/CustomKeyModal'
+import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
+import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
+import type { MobileSessionController } from './use-mobile-session-controller'
+import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
+import { MobileSessionLeaveDraftsSheet } from './MobileSessionLeaveDraftsSheet'
+import { MobileNewTabSheet } from './tabs/MobileNewTabSheet'
+import { MobileNewHomeChatConfirm } from './MobileNewHomeChatConfirm'
+import {
+  MobileBrowserProfilePicker,
+  useMobileNewBrowserProfile
+} from './tabs/MobileBrowserProfilePicker'
+import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobile-windows-shell-choices'
+
+export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
+  const t = useMobileTranslation()
+  const {
+    worktreeId,
+    isFolderWorkspaceRoute,
+    isFloatingWorkspaceRoute,
+    client,
+    worktreeName,
+    pendingDiffNotesDelivery,
+    setPendingDiffNotesDelivery,
+    showCreateTabDrawer,
+    setShowCreateTabDrawer,
+    showQuickCommands,
+    setShowQuickCommands,
+    showTerminalLayout,
+    setShowTerminalLayout,
+    discardMarkdownTarget,
+    setDiscardMarkdownTarget,
+    setCustomKeys,
+    showCustomKeyModal,
+    setShowCustomKeyModal,
+    deleteKeyTarget,
+    setDeleteKeyTarget,
+    showDictationSetup,
+    closeDictationSetup,
+    browserScreencastSupported,
+    quickCommandsSupported,
+    showToast,
+    confirmDiscardMarkdown,
+    handleDeleteCustomKey,
+    handleCreateTerminal,
+    launchQuickCommand,
+    handleCreateMarkdownNote,
+    handleCreateBrowser,
+    bulkCloseConfirm,
+    createTabAgentStatusRow,
+    createTabAgentOptions,
+    createTabAgentSurfaceChoice,
+    sendDiffNotesAgentActions
+  } = controller
+  const clipboard = useClipboardWriter()
+  const onPairedHost = useWorkspaceOnPairedHost()
+  // The host owns which shells it would start here, as desktop's menu does for its own projects.
+  const terminalShells = useMobileWindowsShellChoices({
+    client,
+    sheetOpen: showCreateTabDrawer,
+    worktreeId
+  })
+  const browserProfile = useMobileNewBrowserProfile(
+    client,
+    showCreateTabDrawer && !isFloatingWorkspaceRoute && browserScreencastSupported === true
+  )
+  return (
+    <>
+      <MobileSessionBotItemsHost controller={controller} />
+      <MobileSessionTerminalLayoutSheet
+        controller={controller}
+        visible={showTerminalLayout}
+        onClose={() => setShowTerminalLayout(false)}
+      />
+      <QuickCommandsSheet
+        visible={showQuickCommands && quickCommandsSupported === true}
+        onClose={() => setShowQuickCommands(false)}
+        client={client}
+        repoId={
+          isFolderWorkspaceRoute || isFloatingWorkspaceRoute
+            ? null
+            : getRepoIdFromWorktreeId(worktreeId) || null
+        }
+        repoName={worktreeName || null}
+        agentPromptMaxLength={controller.quickCommandAgentPromptMaxLength}
+        onLaunch={launchQuickCommand}
+      />
+      <MobileNewHomeChatConfirm controller={controller} />
+      <MobileNewTabSheet
+        visible={showCreateTabDrawer}
+        workspaceName={worktreeName}
+        agentOptions={createTabAgentOptions}
+        surfaceChoice={createTabAgentSurfaceChoice}
+        agentStatusRow={createTabAgentStatusRow}
+        bot={controller.botNewTabActions}
+        // Why: browser/markdown creation resolve a real worktree on the host
+        // (browser.tabCreate, files.createFile); the floating sentinel is
+        // terminal-only over RPC, so those options hide there.
+        canCreateBrowser={!isFloatingWorkspaceRoute}
+        browserProfileLabel={browserProfile.newTabLabel}
+        onChooseBrowserProfile={() => browserProfile.setPickerOpen(true)}
+        canCreateMarkdownNote={!isFloatingWorkspaceRoute && onPairedHost}
+        onClose={() => setShowCreateTabDrawer(false)}
+        onCreateAgent={(agent, nativeChatDefault) =>
+          void handleCreateTerminal(agent, undefined, nativeChatDefault)
+        }
+        terminalShells={terminalShells}
+        onCreateTerminal={(shell) =>
+          void handleCreateTerminal(undefined, shell ? { shell } : undefined)
+        }
+        // A blank tab opens with its address field focused, so there's no URL to ask for first.
+        onCreateBrowser={() =>
+          void handleCreateBrowser(undefined, browserProfile.profileId ?? undefined)
+        }
+        onCreateMarkdownNote={() => void handleCreateMarkdownNote()}
+      />
+      <ActionSheetModal
+        visible={pendingDiffNotesDelivery !== null}
+        centeredTitle
+        title={t('session.sheets.sendReviewNotes', 'Send review notes')}
+        message={t('session.sheets.notesHint', 'Choose an agent session for the current notes.')}
+        actions={[
+          ...sendDiffNotesAgentActions,
+          {
+            id: 'copyNotes',
+            label: t('session.sheets.copyNotes', 'Copy notes'),
+            icon: Copy,
+            onPress: () => {
+              const delivery = pendingDiffNotesDelivery
+              setPendingDiffNotesDelivery(null)
+              if (!delivery) {
+                return
+              }
+              void clipboard
+                .writeText(delivery.prompt)
+                .then(() => showToast(t('session.sheets.notesCopied', 'Notes copied')))
+                .catch(() => {
+                  triggerError()
+                  showToast(t('session.sheets.copyNotesFailed', "Couldn't copy notes"), 1500)
+                })
+            }
+          }
+        ]}
+        onClose={() => setPendingDiffNotesDelivery(null)}
+      />
+      <MobileBrowserProfilePicker
+        choice={browserProfile}
+        // Back to the new-tab sheet, where the chosen profile now shows.
+        onAfterClose={() => setShowCreateTabDrawer(true)}
+      />
+      <MobileSessionLeaveDraftsSheet controller={controller} />
+      <ConfirmModal
+        visible={discardMarkdownTarget != null}
+        title={t('session.sheets.discardChanges', 'Discard changes')}
+        message={t(
+          'session.sheets.discardMessage',
+          'Replace the phone draft with the latest desktop file?'
+        )}
+        confirmLabel={t('session.sheets.discard', 'Discard')}
+        destructive
+        onConfirm={confirmDiscardMarkdown}
+        onCancel={() => setDiscardMarkdownTarget(null)}
+      />
+      <ConfirmModal {...bulkCloseConfirm} />
+      <MobileSessionTabRenameModal controller={controller} />
+      <CustomKeyModal
+        visible={showCustomKeyModal}
+        onClose={() => setShowCustomKeyModal(false)}
+        onKeysChanged={setCustomKeys}
+      />
+      <MobileDictationSetupSheet
+        visible={showDictationSetup}
+        client={client}
+        onClose={closeDictationSetup}
+        onReady={closeDictationSetup}
+      />
+      <ActionSheetModal
+        visible={deleteKeyTarget != null}
+        centeredTitle
+        title={deleteKeyTarget?.label ?? t('session.sheets.shortcut', 'Shortcut')}
+        message={t('session.sheets.removeShortcutMessage', 'Remove this custom shortcut?')}
+        actions={[
+          {
+            id: 'remove',
+            label: t('common.remove', 'Remove'),
+            destructive: true,
+            onPress: () => {
+              if (deleteKeyTarget) {
+                void handleDeleteCustomKey(deleteKeyTarget)
+              }
+              setDeleteKeyTarget(null)
+            }
+          }
+        ]}
+        onClose={() => setDeleteKeyTarget(null)}
+      />
+    </>
+  )
+}
