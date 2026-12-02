@@ -3,6 +3,7 @@
 // that can't be read counts toward telling, so a question is never held silently; at worst the
 // asker hears once and the answer still lands later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { outgoingLocalBotRequestHold } from '../../db/bot-requests/bot-request-open-holds'
 import { selectOrchestrationPointerBatch } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 
@@ -21,6 +22,12 @@ export type QuestionPartyFacts = {
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
 export type QuestionNotice = { messageId: string; taker: string; kind: QuestionKind }
+export type AwaitingQuestionEntry = {
+  messageId: string
+  kind: QuestionKind
+  sequence: number | null
+  isHandoff?: boolean
+}
 
 /** The question tables, worker asks first: telling one can wake a worker started for another. */
 const QUESTION_TABLE: Record<QuestionKind, string> = {
@@ -29,6 +36,7 @@ const QUESTION_TABLE: Record<QuestionKind, string> = {
   bot: 'bot_requests'
 }
 const QUESTION_KINDS: readonly QuestionKind[] = ['worker-ask', 'remote-ask', 'bot']
+const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
 
 /** Writes the notice and the question's outcome, inside the decision's transaction. 'unverified'
  *  leaves the question awaiting: its asker can't be resolved yet, so a later edge tries again.
@@ -80,38 +88,52 @@ function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId
   })
 }
 
-function openChildSequence(db: OrchestrationDb, taker: string): number | null {
-  return taker.startsWith('session:')
-    ? db.latestOpenOutgoingLocalBotRequestSequence(taker.slice('session:'.length))
-    : null
+function hasActiveSessionDispatch(db: OrchestrationDb, taker: string): boolean {
+  if (!taker.startsWith('session:')) {
+    return false
+  }
+  return db
+    .listDispatchIdsCreatedBySession(taker.slice('session:'.length), 50)
+    .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
+}
+
+function sequenceBounds(entries: readonly AwaitingQuestionEntry[]): [number, number] | null {
+  let min: number | null = null
+  let max: number | null = null
+  for (const { sequence } of entries) {
+    if (sequence !== null) {
+      min = min === null || sequence < min ? sequence : min
+      max = max === null || sequence > max ? sequence : max
+    }
+  }
+  return min !== null && max !== null ? [min, max] : null
 }
 
 /** Questions this taker holds whose asker may still be owed a notice, worker asks first. */
-export function awaitingQuestions(
-  db: OrchestrationDb,
-  taker: string
-): { messageId: string; kind: QuestionKind; sequence: number | null }[] {
-  return QUESTION_KINDS.flatMap((kind) =>
-    db.db
+export function awaitingQuestions(db: OrchestrationDb, taker: string): AwaitingQuestionEntry[] {
+  return QUESTION_KINDS.flatMap((kind) => {
+    const extra = kind === 'bot' ? ', q.purpose' : ''
+    return db.db
       .prepare(
-        `SELECT q.message_id, m.sequence
+        `SELECT q.message_id, m.sequence${extra}
            FROM ${QUESTION_TABLE[kind]} q
            LEFT JOIN messages m ON m.id = q.message_id
           WHERE q.awaiting = 1 AND q.taken_by = ?`
       )
       .all(taker)
-      .flatMap(({ message_id, sequence }) =>
+      .flatMap(({ message_id, sequence, purpose }) =>
         typeof message_id === 'string'
           ? [
               {
                 messageId: message_id,
                 kind,
-                sequence: typeof sequence === 'number' ? sequence : null
+                sequence: typeof sequence === 'number' ? sequence : null,
+                ...(kind === 'bot' && purpose === 'handoff' ? { isHandoff: true } : {})
               }
             ]
           : []
       )
-  )
+  })
 }
 
 /** Every taker still holding a question whose asker may be owed a notice. */
@@ -157,32 +179,45 @@ export function takersLinkedTo(db: OrchestrationDb, dispatchId: string): string[
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
-/** Decides each question `taker` holds, and tells the askers owed a notice now. */
-export function reconcileQuestions(
+/** Reconciles `candidates` for `taker`, returning told notices and entries still awaiting. */
+export function reconcileQuestionBatch(
   db: OrchestrationDb,
   facts: QuestionPartyFacts,
   write: QuestionNoticeWriter,
-  taker: string
-): QuestionNotice[] {
-  const candidates = awaitingQuestions(db, taker)
+  taker: string,
+  candidates: readonly AwaitingQuestionEntry[]
+): { told: QuestionNotice[]; remaining: AwaitingQuestionEntry[] } {
   if (candidates.length === 0 || busy(db, facts, taker)) {
-    return []
+    return { told: [], remaining: [...candidates] }
   }
-  const openChildSeq = openChildSequence(db, taker)
+  const sessionId = taker.startsWith('session:') ? taker.slice('session:'.length) : null
+  const bounds = sessionId ? sequenceBounds(candidates) : null
+  const outerHoldSeq =
+    sessionId && bounds
+      ? outgoingLocalBotRequestHold(db, sessionId, bounds[0], bounds[1]).holdSeq
+      : null
   const told: QuestionNotice[] = []
-  for (const { messageId, kind, sequence } of candidates) {
-    if (openChildSeq !== null && sequence !== null && sequence < openChildSeq) {
+  const remaining: AwaitingQuestionEntry[] = []
+  for (const entry of candidates) {
+    const { messageId, kind, sequence, isHandoff } = entry
+    if (outerHoldSeq !== null && sequence !== null && sequence < outerHoldSeq) {
+      remaining.push(entry)
       continue
     }
     const table = QUESTION_TABLE[kind]
+    let status: 'told' | 'held' | 'already-settled' = 'held'
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
-      const currentChildSeq = sequence !== null ? openChildSequence(db, taker) : null
+      const currentHoldSeq =
+        sessionId && sequence !== null
+          ? outgoingLocalBotRequestHold(db, sessionId, sequence).holdSeq
+          : null
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
-        (currentChildSeq !== null && sequence !== null && sequence < currentChildSeq)
+        (isHandoff && hasActiveSessionDispatch(db, taker)) ||
+        (currentHoldSeq !== null && sequence !== null && sequence < currentHoldSeq)
       ) {
         return null
       }
@@ -190,6 +225,7 @@ export function reconcileQuestions(
         .prepare(`SELECT 1 FROM ${table} WHERE message_id = ? AND awaiting = 1`)
         .get(messageId)
       if (!still) {
+        status = 'already-settled'
         return null
       }
       const decided: QuestionNotice = { messageId, taker, kind }
@@ -198,11 +234,24 @@ export function reconcileQuestions(
       }
       // Every outcome writer clears it; a question with no record to tell ends here too.
       db.db.prepare(`UPDATE ${table} SET awaiting = NULL WHERE message_id = ?`).run(messageId)
+      status = 'told'
       return decided
     })
     if (notice) {
       told.push(notice)
+    } else if (status === 'held') {
+      remaining.push(entry)
     }
   }
-  return told
+  return { told, remaining }
+}
+
+/** Decides each question `taker` holds, and tells the askers owed a notice now. */
+export function reconcileQuestions(
+  db: OrchestrationDb,
+  facts: QuestionPartyFacts,
+  write: QuestionNoticeWriter,
+  taker: string
+): QuestionNotice[] {
+  return reconcileQuestionBatch(db, facts, write, taker, awaitingQuestions(db, taker)).told
 }

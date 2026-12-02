@@ -20,6 +20,8 @@ import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-req
 import { noteBotQuestionFailure } from './bot-question-notices'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
+  mailTakerKey,
+  sessionMailTaker,
   stampQuestionTakes,
   type MailTaker
 } from '../../../../orchestration/db/messages/mail-taker'
@@ -326,12 +328,9 @@ export async function dropUnreadBotRequests(
       request.purpose !== 'question' ? [message] : []
     )
     // A deleted or replaced chat can never wake up to answer read handoffs it held on children.
+    const takenBy = onlyTo ? mailTakerKey(sessionMailTaker(onlyTo)) : undefined
     const abandoned =
-      why === 'paused'
-        ? []
-        : db
-            .listOpenReadBotHandoffs(botId)
-            .flatMap(({ message }) => (matchesTarget(message.to_handle) ? [message] : []))
+      why === 'paused' ? [] : db.listOpenReadBotHandoffs(botId, takenBy).map((r) => r.message)
     await ensureSenderRecords(runtime, [...dropped, ...abandoned])
     for (const message of dropped) {
       // Read in the same write as its outcome and notice, so the drop is never half done.

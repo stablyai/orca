@@ -10,11 +10,8 @@ import {
   clearOpenBotRequestsFromSession,
   hasOpenOutgoingLocalBotRequest,
   latestOpenOutgoingLocalBotRequestSequence,
-  latestOutgoingLocalBotRequestHoldSequence,
-  repairOpenBotRequestHolds
+  latestOutgoingLocalBotRequestHoldSequence
 } from './bot-request-open-holds'
-
-export { repairOpenBotRequestHolds }
 
 export const BOT_REQUEST_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_requests (

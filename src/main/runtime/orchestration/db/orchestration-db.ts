@@ -18,7 +18,6 @@ import {
 import { createTables } from './schema/create-tables'
 import { createPeerRunQueueTriggers } from './peer-runs/peer-run-queue-sql'
 import { migrate } from './schema/migrate'
-import { repairOpenBotRequestHolds } from './bot-requests/bot-request-store'
 import { backfillStructuredWorkerOrcaSessionIds } from './schema/structured-worker-orca-session-backfill'
 import { reconcileSettledWorkerDispatches } from './worker-dispatch/worker-dispatch-settlement'
 import { installWorkerStatusNotice, type DispatchRowChange } from './worker-status-notice'
@@ -94,7 +93,6 @@ class OrchestrationDbCore {
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
     const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
     migrate.call(this as unknown as OrchestrationDb)
-    repairOpenBotRequestHolds(this as unknown as OrchestrationDb)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
     installWorkerDockSchema.call(this as unknown as OrchestrationDb)
     this.workerDockSources = new WorkerDockSourcePresence(this.db)

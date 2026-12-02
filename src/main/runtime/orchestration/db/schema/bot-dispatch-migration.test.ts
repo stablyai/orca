@@ -18,6 +18,7 @@ const NEW_INDEXES = [
   'idx_dispatch_contexts_for_message',
   'idx_peer_questions_out_awaiting',
   'idx_bot_requests_open_from_session',
+  'idx_bot_requests_open_from_bot',
   'idx_bot_requests_open_handoff_to_bot'
 ]
 const TAKE_COLUMNS = [
@@ -154,6 +155,7 @@ describe('v47-v48 bot dispatch migrations', () => {
     const taskId = seedWithDispatch(path)
     const raw = new Database(path)
     raw.exec('DROP INDEX idx_bot_requests_open_from_session')
+    raw.exec('DROP INDEX idx_bot_requests_open_from_bot')
     raw.exec('DROP INDEX idx_bot_requests_open_handoff_to_bot')
     raw.exec('ALTER TABLE bot_requests DROP COLUMN open_from_session')
     raw.exec('ALTER TABLE bot_requests DROP COLUMN open_sequence')

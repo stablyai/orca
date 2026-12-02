@@ -20,8 +20,12 @@ export function migrateV53(this: OrchestrationDb, current: number): void {
     CREATE INDEX IF NOT EXISTS idx_bot_requests_open_from_session
       ON bot_requests(open_from_session, open_sequence DESC)
       WHERE open_from_session IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_bot_requests_open_from_bot
+      ON bot_requests(from_bot_id)
+      WHERE open_from_session IS NOT NULL;
+    DROP INDEX IF EXISTS idx_bot_requests_open_handoff_to_bot;
     CREATE INDEX IF NOT EXISTS idx_bot_requests_open_handoff_to_bot
-      ON bot_requests(open_handoff_to_bot)
+      ON bot_requests(open_handoff_to_bot, taken_by)
       WHERE open_handoff_to_bot IS NOT NULL;
   `)
 }

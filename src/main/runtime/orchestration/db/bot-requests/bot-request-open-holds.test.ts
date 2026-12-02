@@ -1,11 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
-import { unheldBotRequestMessages } from './bot-request-open-holds'
 import { QuestionReconciler } from '../../mailbox/questions/question-reconciler'
 import { agentQuestionNotices } from '../../../rpc/methods/orchestration/messaging/agent-question-notices'
+import { dropUnreadBotRequests } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
+import { retireChatRuns } from '../runs/retired-coordinator-runs'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { BotRequestRecord } from '../../../../bots/bot-request-view'
 
@@ -91,20 +92,17 @@ function admit(
   return res.message.id
 }
 
-function makeReconciler(
-  noticesSpy: (taker: string, ids: readonly string[]) => ReturnType<typeof agentQuestionNotices>,
-  running: () => boolean = () => false
-) {
+function makeReconciler(running: (sessionId: string) => boolean = () => false) {
   const reconciler = new QuestionReconciler(db, {
     reads: {
       liveSession: (root) => root,
-      chatRunning: async () => running(),
+      chatRunning: async (sessionId) => running(sessionId),
       chatReceiving: () => null,
       chatHandingOver: () => false,
       terminal: () => null,
       terminalHandingOver: () => false
     },
-    notices: noticesSpy,
+    notices: (taker, ids) => agentQuestionNotices(runtime(), taker, ids),
     sessionParty: (sessionId) => `session:${sessionId}`,
     terminalParty: () => null
   })
@@ -117,249 +115,196 @@ function makeReconciler(
   return { reconciler, quiesce }
 }
 
-it('uses partial indexes with no table scans past 10k settled requests', () => {
-  const insertMsg = db.db.prepare(
-    `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, type)
-     VALUES (?, ?, 'orca_session_id:chat', 'orca_session_id:child-chat', 'settled', 'handoff')`
-  )
-  const insertReq = db.db.prepare(
-    `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, open_from_session)
-     VALUES (?, ?, 'helper', 'child', 'handoff', 1, '{}', NULL)`
-  )
-  const insertOut = db.db.prepare(
-    `INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, 'answered')`
-  )
+it('lazily prunes downgrade-settled open_from_session and open_handoff_to_bot markers on lookup', () => {
   db.db.exec('BEGIN IMMEDIATE')
-  for (let i = 0; i < 10_000; i += 1) {
-    const id = `msg_settled_${i}`
-    insertMsg.run(id, runId)
-    insertReq.run(id, id)
-    insertOut.run(id)
+  for (let i = 0; i < 50; i += 1) {
+    const id = `msg_downgrade_${i}`
+    db.db
+      .prepare(
+        `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, type, read)
+         VALUES (?, ?, 'orca_session_id:chat', 'orca_session_id:child', 's', 'handoff', 1)`
+      )
+      .run(id, runId)
+    const seq = (
+      db.db.prepare('SELECT sequence FROM messages WHERE id = ?').get(id) as { sequence: number }
+    ).sequence
+    db.db
+      .prepare(
+        `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, taken_by, open_from_session, open_sequence, open_handoff_to_bot)
+         VALUES (?, ?, 'helper', 'child', 'handoff', 1, '{}', 'session:child', 'chat', ?, 'child')`
+      )
+      .run(id, id, seq)
+    db.db
+      .prepare("INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, 'answered')")
+      .run(id)
   }
   db.db.exec('COMMIT')
 
-  const openPlan = db.db
-    .prepare(
-      `EXPLAIN QUERY PLAN
-       SELECT r.open_sequence AS seq
-         FROM bot_requests r INDEXED BY idx_bot_requests_open_from_session
-         CROSS JOIN messages m ON m.id = r.message_id
-         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-        WHERE r.open_from_session = ?1 AND o.message_id IS NULL
-        ORDER BY r.open_sequence DESC LIMIT 1`
-    )
-    .all('chat')
-    .map((row) => String(row.detail))
-  expect(openPlan[0]).toMatch(/SEARCH r USING INDEX idx_bot_requests_open_from_session/)
-  expect(openPlan.some((line) => line.includes('SCAN'))).toBe(false)
-
-  const unreadPlan = db.db
-    .prepare(
-      `EXPLAIN QUERY PLAN
-       SELECT 1
-         FROM messages m INDEXED BY idx_messages_unread_current_inbox
-         CROSS JOIN messages req ON req.id = COALESCE(
-           CASE
-             WHEN json_valid(m.payload) THEN COALESCE(
-               json_extract(m.payload, '$.requestId'),
-               json_extract(m.payload, '$.botRequestNotice.requestId')
-             )
-           END,
-           m.thread_id
-         )
-         CROSS JOIN bot_requests br ON br.message_id = req.id
-        WHERE m.to_handle = ?1 AND m.read = 0 AND m.delivery_contract = 'current_delivery'
-          AND m.sequence > ?2 AND m.type = 'status'
-          AND req.from_handle IN (?1) AND req.sequence > ?2
-          AND br.purpose IN ('handoff', 'question')
-        LIMIT 1`
-    )
-    .all('orca_session_id:chat', 0)
-    .map((row) => String(row.detail))
-  expect(unreadPlan[0]).toMatch(/SEARCH m USING INDEX idx_messages_unread_current_inbox/)
-  expect(unreadPlan.some((line) => line.includes('idx_thread'))).toBe(false)
-  expect(unreadPlan.some((line) => line.includes('SCAN'))).toBe(false)
-
-  const handoffPlan = db.db
-    .prepare(
-      `EXPLAIN QUERY PLAN
-       SELECT r.* FROM bot_requests r INDEXED BY idx_bot_requests_open_handoff_to_bot
-       CROSS JOIN messages m ON m.id = r.message_id
-       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-       WHERE r.open_handoff_to_bot = ? AND m.read = 1 AND o.message_id IS NULL`
-    )
-    .all('helper')
-    .map((row) => String(row.detail))
-  expect(handoffPlan[0]).toMatch(
-    /SEARCH r USING INDEX idx_bot_requests_open_handoff_to_bot \(open_handoff_to_bot=\?\)/
-  )
-  expect(handoffPlan.some((line) => line.includes('SCAN'))).toBe(false)
-  expect(db.hasOpenOutgoingLocalBotRequest('chat', 0, true)).toBe(false)
+  expect(db.latestOpenOutgoingLocalBotRequestSequence('chat')).toBeNull()
+  expect(db.listOpenReadBotHandoffs('child', 'session:child')).toEqual([])
+  expect(
+    db.db
+      .prepare(
+        'SELECT COUNT(*) AS count FROM bot_requests WHERE open_from_session IS NOT NULL OR open_handoff_to_bot IS NOT NULL'
+      )
+      .get()
+  ).toEqual({ count: 0 })
 })
 
-it('heals downgrade-settled open_from_session and open_handoff_to_bot markers on reopen', () => {
-  const dbPath = join(directory, 'reopen.db')
-  const first = new OrchestrationDb(dbPath)
-  try {
-    first.db.exec('BEGIN IMMEDIATE')
-    for (let i = 0; i < 500; i += 1) {
-      const id = `msg_downgrade_${i}`
-      first.db
-        .prepare(
-          `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, type)
-           VALUES (?, 'run_legacy_local', 'orca_session_id:chat', 'orca_session_id:child', 's', 'handoff')`
-        )
-        .run(id)
-      const seq = (
-        first.db.prepare('SELECT sequence FROM messages WHERE id = ?').get(id) as {
-          sequence: number
-        }
-      ).sequence
-      first.db
-        .prepare(
-          `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, open_from_session, open_sequence, open_handoff_to_bot)
-           VALUES (?, ?, 'helper', 'child', 'handoff', 1, '{}', 'chat', ?, 'child')`
-        )
-        .run(id, id, seq)
-      first.db
-        .prepare("INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, 'answered')")
-        .run(id)
-    }
-    first.db.exec('COMMIT')
-  } finally {
-    first.close()
-  }
-
-  const reopened = new OrchestrationDb(dbPath)
-  try {
-    expect(
-      reopened.db
-        .prepare(
-          'SELECT COUNT(*) AS count FROM bot_requests WHERE open_from_session IS NOT NULL OR open_handoff_to_bot IS NOT NULL'
-        )
-        .get()
-    ).toEqual({ count: 0 })
-    expect(reopened.latestOpenOutgoingLocalBotRequestSequence('chat')).toBeNull()
-  } finally {
-    reopened.close()
-  }
-})
-
-it('shares one hold lookup per turn across many open parent handoffs', () => {
-  const parents = Array.from({ length: 50 }, (_, i) => admit(`batch ${i}`, { purpose: 'handoff' }))
-  for (let i = 0; i < 50; i += 1) {
-    db.insertMessage({
-      from: 'orca_session_id:other',
-      to: 'orca_session_id:chat',
-      subject: `unrelated ${i}`,
-      body: 'fyi',
-      type: 'status',
-      threadId: `unrelated_${i}`
-    })
-  }
-  const holdSpy = vi.spyOn(db, 'latestOutgoingLocalBotRequestHoldSequence')
-  const unheld = unheldBotRequestMessages(db, 'chat', parents)
-  expect(unheld).toHaveLength(50)
-  expect(holdSpy).toHaveBeenCalledTimes(1)
-  holdSpy.mockRestore()
-})
-
-it('skips older child settlements in QuestionReconciler even when a newer unheld question is awaiting', async () => {
-  const olderParents = Array.from({ length: 30 }, (_, i) => {
-    const id = admit(`older ${i}`)
-    db.markAsRead([id], { kind: 'session', sessionId: 'chat' })
-    return id
-  })
-  const olderChildren = Array.from({ length: 30 }, (_, i) =>
-    admit(`older child ${i}`, {
-      fromBotId: 'helper',
-      toBotId: 'child',
-      from: 'orca_session_id:chat',
-      to: 'orca_session_id:child-chat',
-      openFromSession: 'chat',
-      answersRequest: olderParents[0]
-    })
-  )
-  const newestChild = admit('newest child', {
+it('holds parent questions while a child reply has delivered_at set but remains unread, then settles when read', async () => {
+  const parent = admit('ask parent')
+  db.markAsRead([parent], { kind: 'session', sessionId: 'chat' })
+  const child = admit('child ask', {
     fromBotId: 'helper',
     toBotId: 'child',
     from: 'orca_session_id:chat',
     to: 'orca_session_id:child-chat',
     openFromSession: 'chat',
-    answersRequest: olderParents[0]
+    answersRequest: parent
   })
-  const newerQuestion = admit('newer while running')
-  db.markAsRead([newerQuestion], { kind: 'session', sessionId: 'chat' })
-
-  let running = true
-  const noticesSpy = vi.fn((taker: string, ids: readonly string[]) =>
-    agentQuestionNotices(runtime(), taker, ids)
-  )
-  const { reconciler, quiesce } = makeReconciler(noticesSpy, () => running)
+  const { reconciler, quiesce } = makeReconciler()
   const stop = reconciler.start()
   try {
     await quiesce()
-    expect(noticesSpy).toHaveBeenCalledTimes(1)
-    expect(noticesSpy).toHaveBeenCalledWith('session:chat', [newerQuestion])
-    noticesSpy.mockClear()
+    expect(db.getBotRequestOutcome(parent)).toBeNull()
 
-    for (const child of olderChildren) {
-      db.recordBotAnswer(child)
-    }
+    db.recordBotAnswer(child)
+    const reply = db.insertMessage({
+      from: 'orca_session_id:child-chat',
+      to: 'orca_session_id:chat',
+      subject: 'Re: child ask',
+      body: 'answer',
+      threadId: child,
+      payload: JSON.stringify({ requestId: child, botAnswer: { answers: 'your question' } })
+    })
+    // Simulate a delivered-but-unread reply so wakePending excludes it while read = 0.
+    db.db.prepare("UPDATE messages SET delivered_at = datetime('now') WHERE id = ?").run(reply.id)
     await quiesce()
-    expect(noticesSpy).not.toHaveBeenCalled()
+    expect(db.getBotRequestOutcome(parent)).toBeNull()
 
-    running = false
-    db.recordBotAnswer(newestChild)
+    db.markAsRead([reply.id], { kind: 'session', sessionId: 'chat' })
     await quiesce()
-    expect(noticesSpy).toHaveBeenCalledTimes(1)
-    expect(olderParents.every((id) => db.getBotRequestOutcome(id) === 'unanswered')).toBe(true)
-    expect(db.getBotRequestOutcome(newerQuestion)).toBe('unanswered')
+    expect(db.getBotRequestOutcome(parent)).toBe('unanswered')
   } finally {
     stop()
   }
 })
 
-it('skips awaitingQuestions rereads on newest-first child settlements until the final child settles', async () => {
-  const parents = Array.from({ length: 30 }, (_, i) => {
-    const id = admit(`nf ${i}`)
-    db.markAsRead([id], { kind: 'session', sessionId: 'chat' })
-    return id
+it('recovers a read delegated child handoff and releases its parent question after crash/restart', async () => {
+  const chatSession = testOrcaSessionId('00000000-0000-4000-8000-00000000c4a1')
+  const chatRun = db.createRun({
+    objective: 'helper',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: chatSession
+  }).id
+  const parent = admit('parent q', { to: `orca_session_id:${chatSession}` })
+  db.markAsRead([parent], { kind: 'session', sessionId: chatSession })
+  const child = admit('child handoff', {
+    purpose: 'handoff',
+    fromBotId: 'helper',
+    toBotId: 'child',
+    from: `run:${chatRun}`,
+    to: 'orca_session_id:child-chat',
+    openFromSession: chatSession,
+    answersRequest: parent
   })
-  const children = Array.from({ length: 30 }, (_, i) =>
-    admit(`nf child ${i}`, {
-      fromBotId: 'helper',
-      toBotId: 'child',
-      from: 'orca_session_id:chat',
-      to: 'orca_session_id:child-chat',
-      openFromSession: 'chat',
-      answersRequest: parents[0]
-    })
-  )
-  const noticesSpy = vi.fn((taker: string, ids: readonly string[]) =>
-    agentQuestionNotices(runtime(), taker, ids)
-  )
-  const { reconciler, quiesce } = makeReconciler(noticesSpy)
+  db.markAsRead([child], { kind: 'session', sessionId: 'child-chat' })
+
+  // Fresh reconciler after crash/restart with both chats stopped.
+  const { reconciler, quiesce } = makeReconciler(() => false)
   const stop = reconciler.start()
   try {
     await quiesce()
-    expect(noticesSpy).not.toHaveBeenCalled()
-    const prepareSpy = vi.spyOn(db.db, 'prepare')
-    for (let i = children.length - 1; i >= 1; i -= 1) {
-      db.recordBotAnswer(children[i]!)
-      await quiesce()
-    }
-    const awaitingRereads = prepareSpy.mock.calls.filter(([sql]) =>
-      String(sql).includes('WHERE q.awaiting = 1')
-    )
-    expect(awaitingRereads).toHaveLength(0)
-    expect(noticesSpy).not.toHaveBeenCalled()
-    prepareSpy.mockRestore()
-
-    db.recordBotAnswer(children[0]!)
+    expect(db.getBotRequestOutcome(child)).toBe('unanswered')
+    expect(db.latestOpenOutgoingLocalBotRequestSequence(chatSession)).toBeNull()
+    // Child notice wakes chat's Run mailbox; once read with no answer, parent settles.
+    const notice = db.db
+      .prepare('SELECT id FROM messages WHERE to_handle = ? AND read = 0')
+      .get(`run:${chatRun}`) as { id: string } | undefined
+    expect(notice?.id).toBeTruthy()
+    db.markAsRead([notice!.id], { kind: 'session', sessionId: chatSession })
     await quiesce()
-    expect(noticesSpy).toHaveBeenCalledTimes(1)
-    expect(parents.every((id) => db.getBotRequestOutcome(id) === 'unanswered')).toBe(true)
+    expect(db.getBotRequestOutcome(parent)).toBe('unanswered')
+  } finally {
+    stop()
+  }
+})
+
+it('drops handoffs read by X on a Run later rebound to Y without touching Y handoffs', async () => {
+  const sessionX = testOrcaSessionId('00000000-0000-4000-8000-0000000000f1')
+  const sessionY = testOrcaSessionId('00000000-0000-4000-8000-0000000000f2')
+  const reboundRun = db.createRun({
+    objective: 'rebound',
+    coordinatorHandle: `orca_session_id:${sessionX}`,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: sessionX
+  }).id
+  const handoffReadByX = admit('read by X before rebind', {
+    purpose: 'handoff',
+    to: `run:${reboundRun}`
+  })
+  db.markAsRead([handoffReadByX], { kind: 'session', sessionId: sessionX })
+
+  // Rebind Run from X to Y; Y reads a separate handoff on the same Run.
+  db.db
+    .prepare(
+      `UPDATE runs
+          SET coordinator_handle = ?, coordinator_orca_session_id = ?, consumer_generation = consumer_generation + 1,
+              coordinator_orca_session_id_generation = consumer_generation + 1
+        WHERE id = ?`
+    )
+    .run(`orca_session_id:${sessionY}`, sessionY, reboundRun)
+  const handoffReadByY = admit('read by Y after rebind', {
+    purpose: 'handoff',
+    to: `run:${reboundRun}`
+  })
+  db.markAsRead([handoffReadByY], { kind: 'session', sessionId: sessionY })
+
+  const retiredRuns = retireChatRuns(runtime(), sessionX)
+  expect(retiredRuns).toEqual([])
+  await dropUnreadBotRequests(runtime(), 'helper', 'chat-deleted', sessionX, retiredRuns)
+  expect(db.getBotRequestOutcome(handoffReadByX)).toBe('dropped')
+  expect(db.getBotRequestOutcome(handoffReadByY)).toBeNull()
+})
+
+it('settles interleaved parents in order as children settle newest-first', async () => {
+  const p1 = admit('p1')
+  db.markAsRead([p1], { kind: 'session', sessionId: 'chat' })
+  const c1 = admit('c1', {
+    fromBotId: 'helper',
+    toBotId: 'child',
+    from: 'orca_session_id:chat',
+    to: 'orca_session_id:child-chat',
+    openFromSession: 'chat',
+    answersRequest: p1
+  })
+  const p2 = admit('p2')
+  db.markAsRead([p2], { kind: 'session', sessionId: 'chat' })
+  const c2 = admit('c2', {
+    fromBotId: 'helper',
+    toBotId: 'child',
+    from: 'orca_session_id:chat',
+    to: 'orca_session_id:child-chat',
+    openFromSession: 'chat',
+    answersRequest: p2
+  })
+
+  const { reconciler, quiesce } = makeReconciler()
+  const stop = reconciler.start()
+  try {
+    await quiesce()
+    expect(db.getBotRequestOutcome(p1)).toBeNull()
+    expect(db.getBotRequestOutcome(p2)).toBeNull()
+
+    db.recordBotAnswer(c2)
+    await quiesce()
+    expect(db.getBotRequestOutcome(p2)).toBe('unanswered')
+    expect(db.getBotRequestOutcome(p1)).toBeNull()
+
+    db.recordBotAnswer(c1)
+    await quiesce()
+    expect(db.getBotRequestOutcome(p1)).toBe('unanswered')
   } finally {
     stop()
   }

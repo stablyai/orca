@@ -118,26 +118,49 @@ export function listUnreadBotRequests(
   })
 }
 
-/** Read handoffs to a bot (local or paired) that still have no outcome; indexed directly by bot. */
+/** Read handoffs to a bot (optionally narrowed to one taker key) with no outcome; indexed directly. */
 export function listOpenReadBotHandoffs(
   this: OrchestrationDb,
-  toBotId: string
+  toBotId: string,
+  takenBy?: string
 ): { request: BotRequestRow; message: MessageRow }[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them.
+  const byTaker = takenBy !== undefined
+  const whereTaker = byTaker ? ' AND r.taken_by = ?2' : ''
+  const args = byTaker ? [toBotId, takenBy] : [toBotId]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects BotRequestRow columns plus optional settled flag.
   const rows = this.db
     .prepare(
-      `SELECT r.* FROM bot_requests r INDEXED BY idx_bot_requests_open_handoff_to_bot
-       CROSS JOIN messages m ON m.id = r.message_id
-       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-       WHERE r.open_handoff_to_bot = ?
-         AND m.read = 1
-         AND o.message_id IS NULL`
+      `SELECT r.*, o.message_id AS _settled
+         FROM bot_requests r INDEXED BY idx_bot_requests_open_handoff_to_bot
+         CROSS JOIN messages m ON m.id = r.message_id
+         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+        WHERE r.open_handoff_to_bot = ?1${whereTaker}
+          AND m.read = 1`
     )
-    .all(toBotId) as BotRequestRow[]
-  return rows.flatMap((request) => {
+    .all(...args) as (BotRequestRow & { _settled: string | null })[]
+  let sawSettled = false
+  const open: { request: BotRequestRow; message: MessageRow }[] = []
+  for (const { _settled, ...request } of rows) {
+    if (_settled !== null) {
+      sawSettled = true
+      continue
+    }
     const message = this.getMessageById(request.message_id)
-    return message ? [{ request, message }] : []
-  })
+    if (message) {
+      open.push({ request, message })
+    }
+  }
+  if (sawSettled) {
+    this.db
+      .prepare(
+        `UPDATE bot_requests INDEXED BY idx_bot_requests_open_handoff_to_bot
+            SET open_handoff_to_bot = NULL
+          WHERE open_handoff_to_bot = ?1${byTaker ? ' AND taken_by = ?2' : ''}
+            AND EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = bot_requests.message_id)`
+      )
+      .run(...args)
+  }
+  return open
 }
 
 export type BotRequestOutcomeMethods = {

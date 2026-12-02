@@ -79,11 +79,14 @@ export function stampQuestionTakes(
 ): void {
   const key = mailTakerKey(taker)
   const placeholders = ids.map(() => '?').join(',')
+  const withdrawn = taker.kind === 'dropped' && taker.why === 'withdrawn'
   let taken = false
   for (const [table, scope, awaiting] of QUESTION_TAKE_TABLES) {
     const effectiveScope =
-      table === 'bot_requests' && taker.kind === 'dropped' && taker.why === 'withdrawn'
-        ? "purpose IN ('question', 'handoff') AND "
+      table === 'bot_requests'
+        ? withdrawn
+          ? "purpose IN ('question', 'handoff') AND "
+          : "(purpose = 'question' OR (purpose = 'handoff' AND open_from_session IS NOT NULL)) AND "
         : scope
     const changes = db.db
       .prepare(
@@ -93,6 +96,16 @@ export function stampQuestionTakes(
       )
       .run(key, ...ids).changes
     taken ||= changes > 0
+  }
+  if (!withdrawn) {
+    // Record who took a top-level handoff without enrolling it in question reconciliation.
+    db.db
+      .prepare(
+        `UPDATE bot_requests SET taken_by = ?
+          WHERE purpose = 'handoff' AND open_from_session IS NULL AND taken_by IS NULL
+            AND message_id IN (SELECT id FROM messages WHERE id IN (${placeholders}) AND read = 0)`
+      )
+      .run(key, ...ids)
   }
   if (taken) {
     noteQuestionEdge({ kind: 'take', taker: key })

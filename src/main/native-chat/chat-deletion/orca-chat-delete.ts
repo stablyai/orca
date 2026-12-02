@@ -241,6 +241,15 @@ export async function deleteOrcaChat(
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
   }
+  try {
+    const db = runtime.getOrchestrationDb()
+    for (const record of chat.records) {
+      // Any chat (bot or non-bot) that is deleted can no longer wait on outgoing local bot requests.
+      db.clearOpenBotRequestsFromSession(record.sessionId)
+    }
+  } catch {
+    // No orchestration DB in this runtime (e.g. unit test without orchestration).
+  }
   if (bot) {
     for (const record of chat.records) {
       // Mail it never read (and read handoffs held on children) goes unanswered, and senders hear so.
@@ -252,6 +261,8 @@ export async function deleteOrcaChat(
         retiredRuns.get(record.sessionId)
       )
     }
+  } else {
+    runtime.questionReconciler?.decideAll()
   }
   return { outcome: 'deleted' }
 }
