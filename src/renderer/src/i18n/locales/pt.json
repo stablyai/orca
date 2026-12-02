@@ -3201,6 +3201,7 @@
       "unsupported": "Os servidores MCP não estão disponíveis em {{host}}.",
       "title": "Servidores MCP",
       "description": "Servidores que seus agentes podem usar. As alterações valem para novas sessões.",
+      "retry": "Tentar novamente",
       "repo": {
         "on": "Ativado neste repositório",
         "add": "Adicionar um servidor para este repositório",

@@ -1508,6 +1508,7 @@
       "unsupported": "{{host}} 上无法使用 MCP 服务器",
       "title": "MCP 服务器",
       "description": "你的智能体可以使用的服务器。更改将应用于新会话",
+      "retry": "重试",
       "repo": {
         "on": "在此仓库中已开启",
         "add": "为此仓库添加服务器",

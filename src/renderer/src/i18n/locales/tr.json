@@ -2276,6 +2276,7 @@
       "unsupported": "MCP sunucuları {{host}} üzerinde kullanılamıyor.",
       "title": "MCP sunucuları",
       "description": "Ajanlarınızın kullanabileceği sunucular. Değişiklikler yeni oturumlarda geçerli olur.",
+      "retry": "Yeniden dene",
       "repo": {
         "on": "Bu repoda açık",
         "add": "Bu repo için sunucu ekle",
