@@ -1,6 +1,8 @@
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-controller'
+import type { RuntimeAccountsStreamSnapshot } from './runtime-account-snapshot'
+import type { AccountStreamUsage } from '../../../rate-limits/service/service-state'
 import {
   applyAccountUsageUpdates,
   setAccountUsageUpdate,
@@ -11,23 +13,23 @@ import {
 export function subscribeRuntimeAccountChanges(
   services: RuntimeAccountServices,
   snapshots: {
-    stream: () => Promise<AccountsSnapshot>
+    stream: () => Promise<RuntimeAccountsStreamSnapshot>
     dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
   },
-  listener: (snapshot: AccountsSnapshot) => void,
-  onUsage?: (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[]) => void
+  listener: (snapshot: RuntimeAccountsStreamSnapshot) => void,
+  onUsage?: (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[], revision: number) => void
 ): () => void {
   let active = true
   let revision = 0
   type SnapshotRead = {
     revision: number
     generations: readonly [number, number]
-    usage?: AccountsSnapshot['rateLimits']
-    laterUsage: Map<string, AccountUsageUpdate>
+    usage?: AccountStreamUsage
+    laterUsage: Map<string, AccountUsageUpdate & { revision: number }>
   }
   let reading: SnapshotRead | undefined
   let pending: SnapshotRead | undefined
-  const publish = (usage?: AccountsSnapshot['rateLimits']) => {
+  const publish = (usage?: AccountStreamUsage) => {
     if (!active) {
       return
     }
@@ -51,32 +53,39 @@ export function subscribeRuntimeAccountChanges(
           pending = undefined
           reading = change
           try {
-            const snapshot = change.usage
+            const read = change.usage
               ? {
-                  ...snapshots.dataAccounts(),
-                  claude: services.claudeAccounts.listAccounts(),
-                  codex: await services.codexAccounts.listAccounts(),
-                  rateLimits: change.usage
+                  snapshot: {
+                    ...snapshots.dataAccounts(),
+                    claude: services.claudeAccounts.listAccounts(),
+                    codex: await services.codexAccounts.listAccounts(),
+                    rateLimits: change.usage.rateLimits
+                  },
+                  generations: change.generations,
+                  usageRevision: change.usage.usageRevision
                 }
               : await snapshots.stream()
             const currentGenerations = services.rateLimits.getAccountRefreshGenerations()
             if (
               active &&
               revision === change.revision &&
-              change.generations.every(
+              read.generations.every(
                 (generation, index) => generation === currentGenerations[index]
               )
             ) {
-              listener(
-                change.laterUsage.size > 0
-                  ? {
-                      ...snapshot,
-                      rateLimits: applyAccountUsageUpdates(snapshot.rateLimits, [
-                        ...change.laterUsage.values()
-                      ])
-                    }
-                  : snapshot
+              const laterUsage = [...change.laterUsage.values()].filter(
+                (update) => update.revision > read.usageRevision
               )
+              if (laterUsage.length) {
+                read.snapshot.rateLimits = applyAccountUsageUpdates(
+                  read.snapshot.rateLimits,
+                  laterUsage
+                )
+                for (const update of laterUsage) {
+                  read.usageRevision = Math.max(read.usageRevision, update.revision)
+                }
+              }
+              listener(read)
             }
           } catch (error) {
             console.warn('[accounts] Failed to publish account snapshot', error)
@@ -92,16 +101,19 @@ export function subscribeRuntimeAccountChanges(
     : () => {}
   const unsubscribeUsage = services.rateLimits.onStateChange(publish)
   const unsubscribeLiveUsage = onUsage
-    ? services.rateLimits.onUsageChange((updates, legacy) => {
-        for (const update of updates) {
-          if (reading?.usage) {
-            setAccountUsageUpdate(reading.laterUsage, update)
-          }
-          if (pending?.usage) {
-            setAccountUsageUpdate(pending.laterUsage, update)
+    ? services.rateLimits.onUsageChange((updates, legacy, usageRevision) => {
+        if (reading || pending) {
+          for (const update of updates) {
+            const buffered = { ...update, revision: usageRevision }
+            if (reading) {
+              setAccountUsageUpdate(reading.laterUsage, buffered)
+            }
+            if (pending) {
+              setAccountUsageUpdate(pending.laterUsage, buffered)
+            }
           }
         }
-        onUsage(updates, legacy)
+        onUsage(updates, legacy, usageRevision)
       })
     : undefined
   // A rename changes no usage, so without this other clients would show the old name.

@@ -29,6 +29,8 @@ import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { AccountUsagePublication } from './account-usage-publication'
 
+export type AccountStreamUsage = { rateLimits: RateLimitState; usageRevision: number }
+
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
     claude: null,
@@ -161,7 +163,7 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
-  protected stateListeners = new Set<(state: RateLimitState) => void>()
+  protected stateListeners = new Set<(state: AccountStreamUsage) => void>()
   protected readonly usagePublication = new AccountUsagePublication()
 
   private publicationPending = false
@@ -170,20 +172,19 @@ export abstract class RateLimitServiceState {
 
   constructor() {}
 
-  onStateChange(listener: (state: RateLimitState) => void): () => void {
+  onStateChange(listener: (state: AccountStreamUsage) => void): () => void {
     this.stateListeners.add(listener)
     return () => {
       this.stateListeners.delete(listener)
     }
   }
 
-  onUsageChange(
-    listener: (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[]) => void
-  ): () => void {
+  onUsageChange(listener: Parameters<AccountUsagePublication['subscribe']>[0]): () => void {
     return this.usagePublication.subscribe(listener)
   }
 
   protected abstract getState(): Promise<RateLimitState>
+  protected abstract getStateForAccountStream(): Promise<AccountStreamUsage>
 
   protected buildInactiveArray(
     cache: Map<string, ProviderRateLimits>,
@@ -285,9 +286,9 @@ export abstract class RateLimitServiceState {
         }
         const claudeGeneration = this.claudeFetchGeneration
         const codexGeneration = this.codexFetchGeneration
-        let state: RateLimitState
+        let state: AccountStreamUsage
         try {
-          state = await this.getState()
+          state = await this.getStateForAccountStream()
         } catch (error) {
           if (this.publicationPending && !this.publicationStopped) {
             continue
@@ -310,7 +311,7 @@ export abstract class RateLimitServiceState {
           }
         }
         if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-          this.mainWindow.webContents.send('rateLimits:update', state)
+          this.mainWindow.webContents.send('rateLimits:update', state.rateLimits)
         }
       }
     } finally {

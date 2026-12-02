@@ -23,9 +23,9 @@ type UsageRow<T> = {
   isFetching: boolean
 }
 
-export function setAccountUsageUpdate<T>(
-  pending: Map<string, AccountUsageUpdate<T>>,
-  update: AccountUsageUpdate<T>
+export function setAccountUsageUpdate<T extends Pick<AccountUsageUpdate, 'provider' | 'accountId'>>(
+  pending: Map<string, T>,
+  update: T
 ): void {
   pending.set(JSON.stringify([update.provider, update.accountId]), update)
 }

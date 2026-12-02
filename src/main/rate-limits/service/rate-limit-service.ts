@@ -32,6 +32,7 @@ import {
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { AccountStreamUsage } from './service-state'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
@@ -277,30 +278,37 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   async getState(): Promise<RateLimitState> {
+    return (await this.getStateForAccountStream()).rateLimits
+  }
+
+  async getStateForAccountStream(): Promise<AccountStreamUsage> {
     const [minimaxCookieConfigured, minimaxApiKeyConfigured, zcodePlanApiKeyConfigured] =
       await Promise.all([hasMiniMaxSessionCookie(), hasMiniMaxApiKey(), hasZcodePlanApiKey()])
     this.pruneInactiveClaudeState()
     this.pruneInactiveCodexState()
     return {
-      ...this.state,
-      // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
-      minimaxCookieConfigured,
-      minimaxApiKeyConfigured,
-      zcodePlanApiKeyConfigured,
-      opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
-      grokAuthConfigured: this.grokAuthConfigured,
-      cursorAuthConfigured: this.cursorAuthConfigured,
-      claudeTarget: this.claudeFetchTarget,
-      codexTarget: this.codexFetchTarget,
-      inactiveClaudeAccounts: this.buildInactiveArray(
-        this.inactiveClaudeCache,
-        this.inactiveClaudeFetching
-      ),
-      inactiveCodexAccounts: this.buildInactiveArray(
-        this.inactiveCodexCache,
-        this.inactiveCodexFetching
-      ),
-      antigravityAccounts: []
+      usageRevision: this.usagePublication.revision,
+      rateLimits: {
+        ...this.state,
+        // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
+        minimaxCookieConfigured,
+        minimaxApiKeyConfigured,
+        zcodePlanApiKeyConfigured,
+        opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
+        grokAuthConfigured: this.grokAuthConfigured,
+        cursorAuthConfigured: this.cursorAuthConfigured,
+        claudeTarget: this.claudeFetchTarget,
+        codexTarget: this.codexFetchTarget,
+        inactiveClaudeAccounts: this.buildInactiveArray(
+          this.inactiveClaudeCache,
+          this.inactiveClaudeFetching
+        ),
+        inactiveCodexAccounts: this.buildInactiveArray(
+          this.inactiveCodexCache,
+          this.inactiveCodexFetching
+        ),
+        antigravityAccounts: []
+      }
     }
   }
 }

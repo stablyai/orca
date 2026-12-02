@@ -96,12 +96,16 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
     const controller = new RuntimeAccountController()
     const listClaude = vi.fn(() => ({ accounts, activeAccountId: null }))
     const listCodex = vi.fn(async () => ({ accounts, activeAccountId: null }))
+    const renames = new EventEmitter()
     controller.setServices({
       rateLimits: service,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshots use only listAccounts and onAccountRenamed.
       claudeAccounts: {
         listAccounts: listClaude,
-        onAccountRenamed: () => () => {}
+        onAccountRenamed: (listener: () => void) => {
+          renames.on('rename', listener)
+          return () => renames.off('rename', listener)
+        }
       } as unknown as Parameters<typeof controller.setServices>[0]['claudeAccounts'],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshots use only listAccounts and onAccountRenamed.
       codexAccounts: {
@@ -202,10 +206,35 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
       type: 'snapshot',
       snapshot: { rateLimits: { claude: { session: { usedPercent: 73 } } } }
     })
+
+    const readCaptured = Promise.withResolvers<void>()
+    const resumeRead = Promise.withResolvers<void>()
+    const capture = service.getStateForAccountStream.bind(service)
+    vi.spyOn(service, 'getStateForAccountStream').mockImplementationOnce(async () => {
+      const read = await capture()
+      readCaptured.resolve()
+      await resumeRead.promise
+      return read
+    })
+    renames.emit('rename')
+    await readCaptured.promise
+    service.ingestLiveClaudeRateLimits({
+      configDir,
+      fiveHour: { used_percentage: 75, resets_at: resetsAt / 1_000 },
+      sevenDay: null
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    resumeRead.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(paired.mock.calls.at(-1)?.[0]).toMatchObject({
+      type: 'snapshot',
+      snapshot: { rateLimits: { claude: { session: { usedPercent: 75 } } } }
+    })
   } finally {
     abort.abort()
     await Promise.all(streams)
     service.stop()
+    vi.restoreAllMocks()
     vi.useRealTimers()
   }
 })

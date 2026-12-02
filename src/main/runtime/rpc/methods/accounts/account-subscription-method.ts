@@ -1,5 +1,6 @@
 import { defineStreamingMethod } from '../../core'
 import type { AccountsSnapshot } from '../../../agent-session/environment/runtime-account-controller'
+import type { RuntimeAccountsStreamSnapshot } from '../../../agent-session/environment/runtime-account-snapshot'
 import {
   ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY,
   applyAccountUsageUpdates,
@@ -24,25 +25,30 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     let ready = false
     let rosterRevision = 0
     let latest: AccountsSnapshot | undefined
-    const startupUpdates = new Map<string, AccountUsageUpdate>()
+    let startupBase: RuntimeAccountsStreamSnapshot | undefined
+    const startupUpdates = new Map<string, AccountUsageUpdate & { revision: number }>()
     const rateLimits = runtime.getUsageRateLimits()
     let startupGeneration: string | undefined
     const selectionGeneration = () => rateLimits?.getAccountRefreshGenerations().join(':')
     let latestGeneration: string | undefined
+    let latestUsageRevision = -1
     const sendsUpdates = clientCapabilities?.includes(ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY)
     const rosterVersion = () => (sendsUpdates ? { rosterRevision: ++rosterRevision } : {})
     const unsubscribe = runtime.onAccountsChanged(
-      (snapshot) => {
-        startupUpdates.clear()
-        latestGeneration = selectionGeneration()
-        if (!ready || !sendsUpdates) {
+      (base) => {
+        const { snapshot } = base
+        if (!ready) {
+          startupBase = base
+          return
+        }
+        latestGeneration = base.generations.join(':')
+        latestUsageRevision = base.usageRevision
+        if (!sendsUpdates) {
           latest = snapshot
         }
-        if (ready) {
-          emit({ type: 'snapshot', snapshot, ...rosterVersion() })
-        }
+        emit({ type: 'snapshot', snapshot, ...rosterVersion() })
       },
-      (updates, legacy) => {
+      (updates, legacy, usageRevision) => {
         const delivered = sendsUpdates ? updates : legacy
         if (!delivered.length) {
           return
@@ -54,16 +60,19 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
             startupUpdates.clear()
           }
           for (const update of delivered) {
-            setAccountUsageUpdate(startupUpdates, update)
+            setAccountUsageUpdate(startupUpdates, { ...update, revision: usageRevision })
           }
-        } else if (generation !== latestGeneration) {
-          // The pending full snapshot publishes the new selection before its deltas.
-          return
-        } else if (sendsUpdates) {
-          emit({ type: 'usageDelta', rosterRevision, updates: delivered })
-        } else if (latest) {
-          latest = { ...latest, rateLimits: applyAccountUsageUpdates(latest.rateLimits, delivered) }
-          emit({ type: 'snapshot', snapshot: latest })
+        } else if (generation === latestGeneration && usageRevision > latestUsageRevision) {
+          latestUsageRevision = usageRevision
+          if (sendsUpdates) {
+            emit({ type: 'usageDelta', rosterRevision, updates: delivered })
+          } else if (latest) {
+            latest = {
+              ...latest,
+              rateLimits: applyAccountUsageUpdates(latest.rateLimits, delivered)
+            }
+            emit({ type: 'snapshot', snapshot: latest })
+          }
         }
       }
     )
@@ -93,19 +102,27 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
       } else {
         signal?.addEventListener('abort', release, { once: true })
         // Publish a snapshot immediately, then refresh stale data; reconnect must not force repeated provider fetches.
-        const snapshot = await runtime.getAccountsStreamSnapshot()
+        const initial = await runtime.getAccountsStreamSnapshot()
         if (active && !signal?.aborted) {
           const generation = selectionGeneration()
-          if (!latest || latestGeneration !== generation) {
-            latest = snapshot
-          }
-          latestGeneration = generation
-          if (startupUpdates.size > 0 && startupGeneration === generation) {
+          const base =
+            startupBase?.generations.join(':') === generation && startupBase ? startupBase : initial
+          latestGeneration = base.generations.join(':')
+          latestUsageRevision = base.usageRevision
+          latest = base.snapshot
+          if (startupGeneration === latestGeneration) {
+            const laterUsage = [...startupUpdates.values()].filter(
+              (update) => update.revision > base.usageRevision
+            )
             latest = {
               ...latest,
-              rateLimits: applyAccountUsageUpdates(latest.rateLimits, [...startupUpdates.values()])
+              rateLimits: applyAccountUsageUpdates(latest.rateLimits, laterUsage)
+            }
+            for (const update of laterUsage) {
+              latestUsageRevision = Math.max(latestUsageRevision, update.revision)
             }
           }
+          startupBase = undefined
           startupUpdates.clear()
           emit({ type: 'ready', subscriptionId, snapshot: latest, ...rosterVersion() })
           ready = true

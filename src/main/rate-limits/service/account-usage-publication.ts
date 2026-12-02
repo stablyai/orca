@@ -4,9 +4,14 @@ import {
   type AccountUsageUpdate
 } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 
-type Listener = (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[]) => void
+type Listener = (
+  updates: AccountUsageUpdate[],
+  legacy: AccountUsageUpdate[],
+  revision: number
+) => void
 
 export class AccountUsagePublication {
+  revision = 0
   private readonly listeners = new Set<Listener>()
   private readonly updates = new Map<string, AccountUsageUpdate>()
   private readonly legacy = new Map<string, AccountUsageUpdate>()
@@ -28,6 +33,7 @@ export class AccountUsagePublication {
   }
 
   queue(update: AccountUsageUpdate, includeLegacyStream: boolean): void {
+    this.revision++
     setAccountUsageUpdate(this.updates, update)
     if (includeLegacyStream) {
       setAccountUsageUpdate(this.legacy, update)
@@ -45,13 +51,14 @@ export class AccountUsagePublication {
   }
 
   publish(window: BrowserWindow | null): void {
+    const revision = this.revision
     const updates = [...this.updates.values()]
     const legacy = [...this.legacy.values()]
     this.updates.clear()
     this.legacy.clear()
     for (const listener of this.listeners) {
       try {
-        listener(updates, legacy)
+        listener(updates, legacy, revision)
       } catch {
         // One failing listener must not interrupt delivery.
       }
