@@ -1,8 +1,3 @@
-import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type {
-  CodexStructuredLaunch,
-  CodexStructuredSessionAdapterDeps
-} from '../session-lifecycle/codex-structured-session-state'
 import {
   agentSessionFailureFact,
   providerDiagnostic
@@ -12,17 +7,14 @@ import {
   type AgentSessionUsageLimit,
   type AgentSessionUsageLimitWindow
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import {
-  CODEX_ACCOUNT_RATE_LIMITS_UPDATED,
-  readCodexAccountRateLimits,
-  type CodexAccountRateLimits
-} from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
+import type { CodexRateLimitWindowsSnapshot } from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
   readCodexErrorMessage
 } from '../../app-server/codex-structured-thread-facts'
 
+const RATE_LIMITS_UPDATED = 'notification:account/rateLimits/updated'
 /** The last report can trail a rejection by the request that went over, so a window this full counts as the spent one. */
 const NEARLY_SPENT_PERCENT = 90
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -62,6 +54,15 @@ export function codexUsageLimitResetFromText(text: string, now: number): number 
   return reset > now ? usageLimitResetsAt(reset, now) : undefined
 }
 
+type CodexAccountRateLimits = CodexRateLimitWindowsSnapshot & {
+  rateLimitReachedType?: unknown
+  planType?: unknown
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : null
+}
+
 export class CodexUsageLimits {
   private snapshot: CodexAccountRateLimits = {}
 
@@ -73,11 +74,12 @@ export class CodexUsageLimits {
 
   /** Consume usage reports without journaling them as generic frames. */
   observe(kind: string, payload: unknown): boolean {
-    if (kind !== `notification:${CODEX_ACCOUNT_RATE_LIMITS_UPDATED}`) {
+    if (kind !== RATE_LIMITS_UPDATED) {
       return false
     }
-    const update = readCodexAccountRateLimits(payload)
-    if (update) {
+    const update = record(record(payload)?.rateLimits)
+    // Model-specific buckets do not describe the account's session or weekly limits.
+    if (update && (update.limitId == null || update.limitId === 'codex')) {
       // Reports may omit unchanged fields.
       this.snapshot = {
         ...this.snapshot,
@@ -160,23 +162,4 @@ export class CodexUsageLimits {
       ? { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
       : null
   }
-}
-
-export function codexLaunchAccountRateLimits(
-  launch: CodexStructuredLaunch,
-  input: StructuredAgentSessionAcquireInput,
-  deps: Pick<CodexStructuredSessionAdapterDeps, 'bindAccountRateLimits'>
-): ((params: unknown) => void) | undefined {
-  const env = launch.env
-  const location = input.launch?.location
-  return location?.executionHostId === 'local' &&
-    location.wslDistro === null &&
-    launch.codexHome &&
-    env?.CODEX_HOME === launch.codexHome &&
-    !launch.customCommand &&
-    !env.CODEX_API_KEY?.trim() &&
-    !env.OPENAI_API_KEY?.trim() &&
-    !env.OPENAI_BASE_URL?.trim()
-    ? deps.bindAccountRateLimits?.(launch.codexHome)
-    : undefined
 }

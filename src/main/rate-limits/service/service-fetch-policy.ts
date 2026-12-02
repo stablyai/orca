@@ -68,12 +68,6 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     })
   }
 
-  bindCodexRateLimits(home: string): ((event: unknown) => void) | undefined {
-    return this.bindUsage<unknown>('codex', home, (event, slot) => {
-      this.acceptLiveCodexRateLimits(event, slot)
-    })
-  }
-
   protected isClaudeOAuthUsageEnabled(): boolean {
     return this.claudeOAuthUsageEnabledResolver?.() ?? true
   }

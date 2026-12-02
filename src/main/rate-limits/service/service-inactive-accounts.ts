@@ -58,7 +58,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           if (isCancelled()) {
             break
           }
-          const before = this.inactiveClaudeCache.get(account.id) ?? null
           const fresh = await fetchInactiveClaudeAccountUsage(account, {
             allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
             networkProxySettings: this.networkProxySettingsResolver?.(),
@@ -71,10 +70,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           }
           if (this.isCurrentInactiveClaudeAccount(account.id)) {
             const cached = this.inactiveClaudeCache.get(account.id) ?? null
-            this.inactiveClaudeCache.set(
-              account.id,
-              this.applyFetchAlongsideLive(fresh, before, cached)
-            )
+            this.inactiveClaudeCache.set(account.id, this.applyStalePolicy(fresh, cached))
           } else {
             this.inactiveClaudeCache.delete(account.id)
           }
@@ -179,7 +175,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         return
       }
       // Read the managed home directly; do not materialize credentials in the shared runtime.
-      const before = this.inactiveCodexCache.get(account.id) ?? null
       const fresh = await fetchCodexRateLimits({
         codexHomePath: home.managedHomePath,
         readingAccount: account.readingAccount,
@@ -195,7 +190,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         return
       }
       const cached = this.inactiveCodexCache.get(account.id) ?? null
-      this.inactiveCodexCache.set(account.id, this.applyFetchAlongsideLive(fresh, before, cached))
+      this.inactiveCodexCache.set(account.id, this.applyStalePolicy(fresh, cached))
     } catch {
       // Isolate per-account failures so sibling previews continue.
     } finally {

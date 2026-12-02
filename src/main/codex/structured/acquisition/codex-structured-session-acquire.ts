@@ -1,4 +1,3 @@
-import { codexLaunchAccountRateLimits } from '../catalog/codex-usage-limits'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { codexLaunchedAccountHome } from '../launch/codex-structured-launch-resolution'
 import {
@@ -160,7 +159,6 @@ export async function acquireCodexStructuredSession(input: {
           deliver: input.deliver,
           now: deps.now ?? Date.now
         }),
-        onAccountRateLimits: codexLaunchAccountRateLimits(launch, acquireInput, deps),
         onServerRequest: (request) =>
           input.deliver(
             acquisition,

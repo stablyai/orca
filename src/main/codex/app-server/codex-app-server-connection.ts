@@ -1,4 +1,3 @@
-import { codexAccountRateLimitNotifications } from '../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import { spawnProcess } from '@orca/process-host'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
@@ -79,7 +78,7 @@ async function connectCodexAppServer(
   }
 
   const dispatcher = createCodexAppServerRecordDispatcher({
-    handlers: reattached ? handlers : codexAccountRateLimitNotifications(handlers),
+    handlers,
     writeResponse,
     previousAppRequestsThrough: requestFloor,
     onProtocolFailure: (error) => {

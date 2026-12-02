@@ -66,7 +66,6 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
   return new CodexStructuredSessionAdapter({
     providerInvocation,
     resolveAccountKind: deps.resolveCodexAccountKind,
-    ...(deps.bindCodexRateLimits ? { bindAccountRateLimits: deps.bindCodexRateLimits } : {}),
     atRestCommands: createCodexAtRestSkillCatalog({
       ...providerInvocation,
       ...(deps.prepareCodexCatalogProbeHome

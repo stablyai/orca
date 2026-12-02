@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
 import { RateLimitServiceFetchTargets } from './service-fetch-targets'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
@@ -18,15 +17,12 @@ import {
   type ClaudeLiveUsageWindowKind
 } from '../providers/claude/claude-live-usage-session-reports'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   liveUsageHomeKey,
   type LiveUsageAccountResolver,
   type LiveUsageProvider
 } from '../../providers/accounts/provider-live-usage-accounts'
-import { readCodexAccountRateLimits } from '../providers/codex/codex-rate-limit-window-classification'
-import { mapCodexRpcRateLimits } from '../providers/codex/codex-rpc-rate-limit-mapper'
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
@@ -209,82 +205,6 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       'claude',
       cacheId,
       !slot
-    )
-  }
-
-  protected acceptLiveCodexRateLimits(payload: unknown, slot: LiveUsageAccount): void {
-    const rateLimits = readCodexAccountRateLimits(payload)
-    if (!rateLimits) {
-      return
-    }
-    if (slot.selectedOnHost && this.codexFetchTarget.runtime !== 'host') {
-      return
-    }
-    const fresh = mapCodexRpcRateLimits({ rateLimits })
-    const cacheId = slot.selectedOnHost ? null : slot.account.accountId
-    const cached = cacheId ? this.inactiveCodexCache.get(cacheId) : this.state.codex
-    const previous = isSameUsageSlot(
-      cached?.usageMetadata?.readingAccount ?? cached?.usageMetadata?.attemptedAccount,
-      slot.account
-    )
-      ? (cached ?? null)
-      : null
-    const keepIfNewer = (
-      incoming: RateLimitWindow | null | undefined,
-      current: RateLimitWindow | null | undefined
-    ): RateLimitWindow | null => {
-      const now = fresh.updatedAt
-      const live = current && (current.resetsAt === null || current.resetsAt > now) ? current : null
-      if (
-        !incoming ||
-        (incoming.resetsAt !== null && incoming.resetsAt <= now) ||
-        (live &&
-          ((live.resetsAt !== null &&
-            (incoming.resetsAt === null || incoming.resetsAt < live.resetsAt)) ||
-            (incoming.resetsAt === live.resetsAt && incoming.usedPercent < live.usedPercent)))
-      ) {
-        return live
-      }
-      return live?.resetsAt === incoming.resetsAt && live.usedPercent === incoming.usedPercent
-        ? live
-        : incoming
-    }
-    const session = keepIfNewer(fresh.session, previous?.session)
-    const weekly = keepIfNewer(fresh.weekly, previous?.weekly)
-    const monthly = session || weekly ? null : keepIfNewer(fresh.monthly, previous?.monthly)
-    const planType =
-      fresh.planType && fresh.planType !== 'unknown' ? fresh.planType : previous?.planType
-    const extraUsage =
-      rateLimits.credits === undefined ? previous?.extraUsage : (fresh.extraUsage ?? null)
-    if (!session && !weekly && !monthly && rateLimits.credits === undefined && !fresh.planType) {
-      return
-    }
-    if (
-      previous?.status === 'ok' &&
-      session === previous.session &&
-      weekly === previous.weekly &&
-      monthly === (previous.monthly ?? null) &&
-      planType === previous.planType &&
-      isDeepStrictEqual(extraUsage, previous.extraUsage)
-    ) {
-      return
-    }
-    this.applyLiveUsage(
-      withUsageReadingAccount(
-        {
-          ...previous,
-          ...fresh,
-          planType,
-          extraUsage,
-          session,
-          weekly,
-          monthly,
-          usageMetadata: { source: 'live-session', lastSuccessfulSource: 'live-session' }
-        },
-        slot.account
-      ),
-      'codex',
-      cacheId
     )
   }
 

@@ -70,7 +70,12 @@ export function providerLiveUsageAccounts(
                   'claude',
                   currentRouter.accountHome(account.id),
                   account.id,
-                  account.lastAuthenticatedAt
+                  JSON.stringify([
+                    account.lastAuthenticatedAt,
+                    account.email,
+                    account.organizationUuid,
+                    account.organizationName
+                  ])
                 )
               } catch {
                 // An invalid legacy profile id must not block observations from other accounts.
