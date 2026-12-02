@@ -2,6 +2,7 @@ import type { TaskPageJiraSummaryGenerationModel } from './jira/creation/use-tas
 import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { useTaskPagePreflightRetry } from './use-task-page-preflight-retry'
 
 function isTextEntryTarget(target: HTMLElement): boolean {
   return (
@@ -30,6 +31,7 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     linearStatusContextKey,
     checkLinearConnection,
     refreshPreflightStatus,
+    preflightStatusLoading,
     expectedPreflightContextKey,
     jiraStatusContextKey,
     checkJiraConnection,
@@ -112,6 +114,13 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     // The host owns freshness. Reopening Tasks can pick up an external install or sign-in.
     void refreshPreflightStatus()
   }, [expectedPreflightContextKey, refreshPreflightStatus])
+  useTaskPagePreflightRetry(
+    model.taskSourceHostAvailability,
+    model.runtimeTaskSourceHostIds,
+    preflightStatusLoading,
+    refreshPreflightStatus,
+    model.retryRuntimePreflight
+  )
   useEffect(() => {
     if (!linearStatusReady) {
       void checkLinearConnection()

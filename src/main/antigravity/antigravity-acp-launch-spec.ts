@@ -166,7 +166,12 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   ],
   // agy has no full-access mode; its flag skips most checks and Orca answers the rest in full access.
   permissionModeConfig: {
-    values: { ask: 'default', 'accept-edits': 'accept-edits', 'full-access': 'default' },
+    values: {
+      ask: 'default',
+      'accept-edits': 'accept-edits',
+      auto: 'auto',
+      'full-access': 'default'
+    },
     fullAccessAtLaunch: true,
     fullAccessAnswersRequests: true
   },

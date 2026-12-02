@@ -23,6 +23,7 @@ import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
 import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
+import { isCliSelectionStale } from '../ipc/command-path/command-path-resolver'
 import {
   findRunnableLocalCommand,
   isCommandAvailable
@@ -178,7 +179,8 @@ async function readProviderCliStatus(
   context: PreflightRuntimeContext | undefined,
   previous: ProviderCliStatus | undefined
 ): Promise<{ status: ProviderCliStatus; absent?: boolean }> {
-  if (previous?.authenticated) {
+  // A refreshed PATH can invalidate the selected executable for a signed-in CLI.
+  if (previous?.authenticated && (process.platform === 'win32' || !isCliSelectionStale(command))) {
     return { status: previous }
   }
   const probe = await detectCommandRuntime(command, context)
@@ -299,7 +301,10 @@ async function executePreflightCheck(
   if (process.platform === 'win32' && !wslTarget) {
     await mergePersistedWindowsPathAsync(process.env, { forceRefresh: force })
   } else if (process.platform !== 'win32') {
-    await hydrateShellPathForAgentDetection(context, force)
+    // A CLI installer may have added its directory to the login shell since the last probe.
+    const retryUnavailableCli =
+      previousLocalStatus?.gh.installed === false || previousLocalStatus?.glab?.installed === false
+    await hydrateShellPathForAgentDetection(context, force || (retryUnavailableCli && 'if-idle'))
   }
 
   if (force) {
@@ -311,7 +316,7 @@ async function executePreflightCheck(
     ? cachedByWslDistro.get(preflightCacheKey(wslTarget))?.result.gh.authenticated
     : cachedLocal?.result.gh.authenticated
 
-  // Retrying a missing CLI should not recheck unrelated integrations or a ready CLI.
+  // Preserve unrelated integration results on an automatic retry.
   const [git, gh, glab, bitbucket, azureDevOps, gitea] = await Promise.all([
     previousLocalStatus?.git ?? detectCommandRuntime('git', context),
     readProviderCliStatus(

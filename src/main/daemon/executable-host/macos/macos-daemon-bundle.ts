@@ -145,6 +145,22 @@ export type MacRustDaemonBundle = {
   execPath: string
 }
 
+/** Packaged macOS Electron must run the signed `Orca Terminal Host.app` for stable TCC attribution;
+ * the standalone Bun orcad runs outside any .app bundle and ships `bin/orca-terminal-host` beside its executable. */
+export function requiresMacSignedTerminalHostBundle(input: {
+  platform: NodeJS.Platform
+  terminalHostBinOverride: string | undefined
+  bunCompiledExecutable: boolean
+  packaged: boolean
+}): boolean {
+  return (
+    input.platform === 'darwin' &&
+    !input.terminalHostBinOverride &&
+    !input.bunCompiledExecutable &&
+    input.packaged
+  )
+}
+
 /** Clones and verifies `Orca Terminal Host.app` against the running app's designated requirement so launchd preserves Orca's TCC grants. */
 export async function materializeMacRustDaemonBundle(
   root: string,
