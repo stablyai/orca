@@ -86,23 +86,23 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'a reconnect failing before a refused hand-off settles: the lost exit comes first, and the run is kept',
+  'a reconnect failing while a refused hand-off flushes ends nothing as lost, and the run is kept',
   async () => {
     const chat = await leaving()
     await dropRelayWithFlushHeld(chat)
     chat.relay.detachFails = new Error('the daemon no longer knows this relay')
-    const calls = chat.relay.durable.calls
+    // The hand-off's flush waits on the held ack.
     const handing = handBack(chat.server)
-    await vi.waitFor(() => expect(chat.relay.durable.calls).toBeGreaterThan(calls))
+    await settleTurns()
     chat.relay.connect.reject(new Error('another daemon start answered'))
     await settleTurns()
     chat.relay.durable.hold!.resolve()
     // The refused detach request is swallowed: the stream drop already detached it daemon-side.
     expect(await handing).toBe(true)
     await chat.finishRelease()
-    expect(chat.relay.child.outcomeLost).toBe(true)
-    expectExits(chat, [true, false])
-    expect(chat.exits.mock.calls[1]![0].message).toBe(HANDED_BACK)
+    expect(chat.relay.child.outcomeLost).toBeUndefined()
+    expectExits(chat, [false, false])
+    expect(chat.exits.mock.calls[0]![0].message).toBe(HANDED_BACK)
     chat.expectRunKept()
   }
 )
@@ -142,7 +142,8 @@ it.skipIf(process.platform === 'win32')(
     await settleTurns()
     vi.useRealTimers()
     await chat.finishRelease()
-    expectExits(chat, [true, false])
+    expectExits(chat, [false, false])
+    expect(chat.exits.mock.calls[0]![0].message).toBe(HANDED_BACK)
     chat.expectRunKept()
   }
 )
