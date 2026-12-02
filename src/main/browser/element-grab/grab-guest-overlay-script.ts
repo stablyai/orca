@@ -5,6 +5,8 @@ import {
 } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 
 import { GRAB_GUEST_LABEL_PLACEMENT_SCRIPT } from './grab-guest-overlay-helpers-script'
+import { GRAB_GUEST_WHEEL_SCROLL_SCRIPT } from './grab-guest-wheel-scroll-script'
+import { GRAB_GUEST_HOVER_TRACKING_SCRIPT } from './grab-guest-hover-tracking-script'
 
 export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('div');
   host.id = '__orca-grab-host';
@@ -64,7 +66,6 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
     hoverLabel.style.top = place.top + 'px';
   }
 
-  var lastPointer = null;
   var hoverMarked = null;
   function hitAt(x, y) {
     // Exclude the overlay from hit testing to find the page element underneath.
@@ -84,21 +85,17 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
     }
     return el;
   }
-  // The outline follows a frame later; a pick or hover read hit-tests now, like the preload's trusted pointer.
-  function settleHover() {
-    if (!lastPointer) return;
-    var el = hitAt(lastPointer.x, lastPointer.y);
-    if (el) updateHighlight(el);
-  }
 
-  function onPointerMove(e) {
+${GRAB_GUEST_HOVER_TRACKING_SCRIPT}
+  function onWheel(e) {
+    if (!e.isTrusted || !e.cancelable || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+    // The host shields clicks (including over iframes), so its wheel target has no page scroller ancestors.
     lastPointer = { x: e.clientX, y: e.clientY };
-    var el = hitAt(e.clientX, e.clientY);
-    if (el) {
-      requestAnimationFrame(function() { updateHighlight(el); });
-    }
+    scheduleHover();
+    scrollNestedWheelTarget(e, hitAt(e.clientX, e.clientY));
   }
 
+${GRAB_GUEST_WHEEL_SCROLL_SCRIPT}
   // Later top-layer content stacks above the outline until it is shown again.
   function raiseOverlay(e) {
     if (e.type === 'toggle' && e.newState !== 'open') return;
@@ -117,14 +114,16 @@ ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
   }
 
   function stopPointerInput() {
-    window.removeEventListener('mousemove', onPointerMove, true);
+    stopHoverTracking();
+    host.removeEventListener('wheel', onWheel);
     PRESS_EVENTS.forEach(function(type) { window.removeEventListener(type, onPress, true); });
   }
 
   overlay.showPopover();
   window.addEventListener('toggle', raiseOverlay, true);
   window.addEventListener('fullscreenchange', raiseOverlay, true);
-  window.addEventListener('mousemove', onPointerMove, true);
+  startHoverTracking();
+  host.addEventListener('wheel', onWheel, { passive: false });
   PRESS_EVENTS.forEach(function(type) { window.addEventListener(type, onPress, true); });
 
   var selectedAttribute = ${JSON.stringify(BROWSER_GRAB_SELECTED_ATTRIBUTE)};
