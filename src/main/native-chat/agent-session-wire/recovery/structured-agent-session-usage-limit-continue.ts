@@ -1,4 +1,3 @@
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type {
   UsageLimitContinueDeps,
   UsageLimitContinueEnded
@@ -14,13 +13,10 @@ import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-a
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
-  isUsageLimitChatOpen,
+  createUsageLimitContinueReads,
   openUsageLimitChats,
   readCleanupUsageLimitWaitForController,
-  resolvePublishedUsageLimitState,
-  usageLimitCutContinuable,
-  usageLimitCutDisposition,
-  type UsageLimitCutDisposition
+  usageLimitCutContinuable
 } from './structured-agent-session-usage-limit-disposition'
 
 /** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
@@ -46,6 +42,9 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly cold: UsageLimitColdCuts
   private shown = new Set<string>()
   private readonly told = new Set<(sessionId?: string) => void>()
+  readonly readState
+  readonly disposition
+  readonly readTurn
 
   /** A chat's (or, with none named, every chat's) continue may have ended without a status publish:
    *  the setting turned, or the chat closed. */
@@ -58,6 +57,17 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork)
     const switchReset = (id: string, cut: HostUsageLimitCut) => this.holds.withSwitchReset(id, cut)
     this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
+    const reads = createUsageLimitContinueReads({
+      deps,
+      cold: this.cold,
+      holds: this.holds,
+      attempts: this.attempts,
+      enabled: this.enabled,
+      continuable: this.continuable
+    })
+    this.readState = reads.readState
+    this.disposition = reads.disposition
+    this.readTurn = reads.readTurn
   }
 
   start(): void {
@@ -122,25 +132,6 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds.retain(shown)
   }
 
-  readState = (
-    id: string,
-    read: HostUsageLimitCut | null
-  ): AgentSessionStatusSummary['usageLimitContinue'] => {
-    const cut = read && this.holds.withSwitchReset(id, read)
-    const now = this.deps.now()
-    // A cut Orca can never continue shows only the manual actions, whatever the setting.
-    if (!cut || !this.holds.schedulable(id, cut, now)) {
-      return undefined
-    }
-    return resolvePublishedUsageLimitState({
-      cut,
-      hold: this.holds.verdict(id, cut, now),
-      cancel: this.deps.host.store.getRecord(id)?.usageLimitContinueCancel,
-      attempt: this.attempts.get(id),
-      isEligible: () => this.continuable(id, cut)
-    })
-  }
-
   isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
 
   readCleanupUsageLimitWait = (id: string, options?: { signal?: AbortSignal }) =>
@@ -154,36 +145,6 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.readState,
       this.eligible
     )
-
-  /** See usageLimitCutDisposition; the cut read as the journal stands now. */
-  disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
-    this.cutDisposition(id, turnItemId, await this.cold.read(id, true))
-
-  /** Read the cut once and decide from live settings and attempts when the caller records it. */
-  readTurn = async (id: string, turnItemId: string) => {
-    const cut = await this.cold.read(id, true)
-    return () => ({
-      disposition: this.cutDisposition(id, turnItemId, cut),
-      state: cut?.turnItemId === turnItemId ? this.readState(id, cut) : undefined
-    })
-  }
-
-  private cutDisposition(id: string, turnItemId: string, cut: HostUsageLimitCut | null) {
-    const record = this.deps.host.store.getRecord(id)
-    const attempt = this.attempts.get(id)
-    return usageLimitCutDisposition({
-      cut,
-      turnItemId,
-      continuable:
-        cut !== null &&
-        this.enabled() &&
-        this.holds.schedulable(id, cut, this.deps.now()) &&
-        record?.location.executionHostId === this.deps.host.store.hostId &&
-        isUsageLimitChatOpen(this.deps.host.store, id),
-      cancel: record?.usageLimitContinueCancel,
-      attempt: cut && attempt?.identity === attemptIdentity(cut) ? attempt : undefined
-    })
-  }
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is Cut =>
     this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())

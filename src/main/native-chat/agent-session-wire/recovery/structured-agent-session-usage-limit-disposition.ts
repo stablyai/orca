@@ -125,6 +125,73 @@ export function resolvePublishedUsageLimitState(args: {
   return publishedUsageLimitContinue(cut, hold, state)
 }
 
+export function createUsageLimitContinueReads({
+  deps,
+  cold,
+  holds,
+  attempts,
+  enabled,
+  continuable
+}: {
+  deps: UsageLimitContinueDeps
+  cold: UsageLimitColdCuts
+  holds: UsageLimitAccountHolds
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
+  enabled: () => boolean
+  continuable: (id: string, cut: HostUsageLimitCut) => boolean
+}) {
+  const readState = (
+    id: string,
+    read: HostUsageLimitCut | null
+  ): AgentSessionStatusSummary['usageLimitContinue'] => {
+    const cut = read && holds.withSwitchReset(id, read)
+    const now = deps.now()
+    // If Orca can never continue this cut, the chat shows only the manual actions.
+    if (!cut || !holds.schedulable(id, cut, now)) {
+      return undefined
+    }
+    return resolvePublishedUsageLimitState({
+      cut,
+      hold: holds.verdict(id, cut, now),
+      cancel: deps.host.store.getRecord(id)?.usageLimitContinueCancel,
+      attempt: attempts.get(id),
+      isEligible: () => continuable(id, cut)
+    })
+  }
+
+  const cutDisposition = (id: string, turnItemId: string, cut: HostUsageLimitCut | null) => {
+    const { store } = deps.host
+    const record = store.getRecord(id)
+    const attempt = attempts.get(id)
+    return usageLimitCutDisposition({
+      cut,
+      turnItemId,
+      continuable:
+        cut !== null &&
+        enabled() &&
+        holds.schedulable(id, cut, deps.now()) &&
+        record?.location.executionHostId === store.hostId &&
+        isUsageLimitChatOpen(store, id),
+      cancel: record?.usageLimitContinueCancel,
+      attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined
+    })
+  }
+
+  return {
+    readState,
+    disposition: async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
+      cutDisposition(id, turnItemId, await cold.read(id, true)),
+    // Read the cut once and decide from live settings and attempts when the report is recorded.
+    readTurn: async (id: string, turnItemId: string) => {
+      const cut = await cold.read(id, true)
+      return () => ({
+        disposition: cutDisposition(id, turnItemId, cut),
+        state: cut?.turnItemId === turnItemId ? readState(id, cut) : undefined
+      })
+    }
+  }
+}
+
 export async function readCleanupUsageLimitWaitForController(
   id: string,
   options: { signal?: AbortSignal } | undefined,
