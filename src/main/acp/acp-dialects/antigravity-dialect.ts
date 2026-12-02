@@ -286,6 +286,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     reported.filter(({ name }) => name === command.name).length === 1,
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
+  // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
+  promptSteers: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
   familyEfforts: antigravityFamilyEfforts,

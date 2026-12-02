@@ -100,8 +100,19 @@ it("answers a live Antigravity chat's saved level id as the family row and level
 })
 
 it('narrows live steering from declared capability and never widens it', async () => {
+  const queueOnly = optionRefreshHost({
+    provider: 'antigravity',
+    options: {},
+    definition: acpStructuredAgentDefinition({ ...ANTIGRAVITY_LAUNCH_SPEC, dialect: {} })
+  })
+  queueOnly.live = { models: [], current: {}, steering: 'inject' }
+  expect((await queueOnly.read()).steering).toBe('queue')
+
+  // Antigravity steers with a concurrent session/prompt.
   const agy = antigravityHost({})
   agy.live = { models: [], current: {}, steering: 'inject' }
+  expect((await agy.read()).steering).toBe('inject')
+  agy.live = { models: [], current: {}, steering: 'queue' }
   expect((await agy.read()).steering).toBe('queue')
 
   const omp = optionRefreshHost({
