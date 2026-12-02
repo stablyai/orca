@@ -31,6 +31,8 @@ import { insertCommandReceiptIfAbsent } from './writing/command-receipt-table'
 import { CommandReceiptExistsError } from './writing/command-receipt-transaction'
 import type { JournalRow } from './durable-rows/journal-row-schema'
 import type { AgentSessionPromptResult } from '../../../shared/agent-session/agent-session-wire'
+import { writeJournalWorkerTurnRecovery } from './journal-sql-worker-turn-recovery'
+import type { JournalWorkerTurnRecoveryWrite } from './journal-worker-turn-recovery'
 
 export type JournalWriterCoordinate = {
   kind: JournalRow['kind']
@@ -42,6 +44,7 @@ export type JournalWriterCoordinate = {
 
 export type JournalWriterEffect =
   | { kind: 'pr-watch'; operation: PRWatchEffect }
+  | { kind: 'worker-turn-recovery'; operation: JournalWorkerTurnRecoveryWrite }
   | {
       kind: 'store'
       mutation: {
@@ -106,6 +109,8 @@ export function applyJournalWriterEffect(
   switch (effect.kind) {
     case 'pr-watch':
       return { prWatch: applyPRWatchStorage(db, effect.operation) }
+    case 'worker-turn-recovery':
+      return writeJournalWorkerTurnRecovery(db, effect.operation)
     case 'store':
       return applyJournalWriterStoreEffect(db, effect, rows)
     case 'receipt': {

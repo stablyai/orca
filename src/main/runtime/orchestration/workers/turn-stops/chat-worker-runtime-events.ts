@@ -91,7 +91,9 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
         chatWorkerSettledRun(sessionId) !== null &&
         getStructuredAgentSessionHost()?.agentRunning(sessionId) === false
     })
-    this.botSessions.requestFailed(failure)
+    if (!failure.recovery) {
+      this.botSessions.requestFailed(failure)
+    }
   }
 
   /** A chat worker whose provider died between turns tells the Run that dispatched it. */

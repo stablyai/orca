@@ -2,6 +2,7 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { ResetParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { listLiveRemoteRunLinkEnvironments } from '../../../../orchestration/db/remote-owned/remote-run-links'
+import { cancelChatWorkerTurnRecovery } from '../../../../orchestration/workers/turn-stops/chat-worker-turn-failure-recovery'
 
 export const ORCHESTRATION_RESET_METHODS = [
   defineOrchestrationMethod({
@@ -21,12 +22,14 @@ export const ORCHESTRATION_RESET_METHODS = [
       if (params.all) {
         runtime.stopOrchestrationFederationRelay()
         db.resetAll()
+        cancelChatWorkerTurnRecovery(db)
         resumeOwedCancels(runtime)
         return resetting({ reset: 'all' })
       }
       if (params.tasks) {
         runtime.stopOrchestrationFederationRelay()
         const removed = db.resetTasks()
+        cancelChatWorkerTurnRecovery(db)
         resumeOwedCancels(runtime)
         return resetting(removed ? { reset: 'tasks', removed } : { reset: 'tasks' })
       }

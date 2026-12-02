@@ -4,12 +4,12 @@ import { readWorkerPresence } from '../../db/worker-presence/worker-presence-sto
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import {
-  relayWorkerMail,
   stopReportId,
   workerTurnStopDispatchId,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
+import { relayWorkerMail } from './worker-relay-mail'
 import { redactFailure } from './worker-turn-stop-wording'
 import { recordWorkerModelWaitStall } from './worker-model-wait-stalls'
 

@@ -1,6 +1,7 @@
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
+import { isTransientSqliteContention } from '../../../../sqlite/sqlite-read-failure'
 
 export type WorkerFailureEscalation = {
   /** The worker's own handle: the escalation is from it. */
@@ -14,6 +15,8 @@ export type WorkerFailureEscalation = {
   id?: string
   /** News that needs no action (a prompt that closed): normal status mail, not a high escalation. */
   notice?: true
+  /** The caller owns retrying the transaction if the write is contended. */
+  retryOnContention?: true
 }
 
 /** Escalate terminal/chat failures through one coordinator-mail path; mail failure must never break worker failure handling. */
@@ -65,6 +68,9 @@ export function escalateWorkerFailure(
     notify(message.to_handle, message.type)
     return message
   } catch (error) {
+    if (escalation.retryOnContention && isTransientSqliteContention(error)) {
+      throw error
+    }
     console.warn('[orchestration] failed to escalate worker failure', {
       dispatchId: dispatch.id,
       runId: dispatch.run_id,

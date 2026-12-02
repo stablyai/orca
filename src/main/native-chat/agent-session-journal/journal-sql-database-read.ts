@@ -35,6 +35,8 @@ import {
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
 import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
+import { readJournalWorkerTurnRecoveries } from './journal-sql-worker-turn-recovery'
+import type { JournalWorkerTurnRecoveryRead } from './journal-worker-turn-recovery'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
@@ -52,6 +54,7 @@ export type JournalRetiredHead = { sessionId: string; epoch: string | null; gene
 
 export type JournalSqlDatabaseRead =
   | { kind: 'pr-watch'; operation: PRWatchRead }
+  | { kind: 'worker-turn-recovery'; operation: JournalWorkerTurnRecoveryRead }
   | { kind: 'records'; unreconciled?: true }
   | { kind: 'receipt'; scope: CommandReceiptScope; operationId: string }
   | { kind: 'epoch'; sessionId: string }
@@ -77,6 +80,7 @@ export type JournalSqlDatabaseRead =
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
+  | { kind: 'worker-turn-recovery'; page: ReturnType<typeof readJournalWorkerTurnRecoveries> }
   | { kind: 'records'; records: JournalSqlStoredRecords }
   | { kind: 'receipt'; receipt: ReturnType<typeof readCommandReceipt> }
   | { kind: 'epoch'; epoch: string | null }
@@ -120,6 +124,11 @@ function read(
   switch (operation.kind) {
     case 'pr-watch':
       return { kind: 'pr-watch', value: readPRWatchStorage(db, operation.operation) }
+    case 'worker-turn-recovery':
+      return {
+        kind: 'worker-turn-recovery',
+        page: readJournalWorkerTurnRecoveries(db, operation.operation)
+      }
     case 'records': {
       const records = loadAgentSessionStoreRows(db, operation.unreconciled)
       return {

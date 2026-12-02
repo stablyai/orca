@@ -14,7 +14,21 @@ import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
-import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import {
+  presenceReportId,
+  workerTurnStopDispatchId,
+  type WorkerRequestError,
+  type WorkerTurnStopDispatch,
+  type WorkerTurnStopReportDeps
+} from './worker-turn-stop-report'
+import { endsWorkerAttempt } from './worker-turn-failure-settlement'
+import { PROVIDER_TURN_FAILURE_KIND } from '../../db/dispatch-context/dispatch-worker-result'
+import { settleCurrentChatWorkerTurn } from './chat-worker-turn-failure-recovery'
+import {
+  REQUEST_FENCE,
+  chatWorkerRemoteAttachment,
+  reportRemoteChatWorkerError
+} from './remote-chat-worker-error'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
@@ -22,6 +36,11 @@ import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mail
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
+
+function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | undefined): boolean {
+  const now = readWorkerPresence(db, dispatchId)
+  return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
+}
 
 /** The open Dispatch this session works, as a chat assignee or as a structured worker. */
 export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): ChatWorkerDispatch[] {
@@ -48,15 +67,6 @@ function escalationId(dispatchId: string, request: StructuredAgentSessionRequest
     .update(JSON.stringify([dispatchId, request.sessionId, request.kind, request.id]))
     .digest('hex')
     .slice(0, 24)}`
-}
-
-const REQUEST_FENCE = 'request:'
-
-/** Its worker began another turn, or rested after one, since the failure: other failed requests'
- *  reports aside, that is the newer news. */
-function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | undefined): boolean {
-  const now = readWorkerPresence(db, dispatchId)
-  return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
 
 /** This Dispatch's latest mail to its coordinator is its usage-limit escalation, and the worker
@@ -132,25 +142,44 @@ export async function escalateChatWorkerError(
   const failedRun = restart?.settledRun(request.sessionId) ?? null
   try {
     const db = deps.getDb()
-    const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
-    if (!db || targets.length === 0) {
+    const recovery = request.recovery
+    const targets =
+      db && recovery?.target !== 'remote'
+        ? chatWorkerDispatches(request.sessionId, db).filter(
+            ({ dispatch }) => !recovery || dispatch.id === recovery.dispatchId
+          )
+        : []
+    const remote =
+      db && targets.length === 0 && recovery?.target !== 'local'
+        ? chatWorkerRemoteAttachment(request.sessionId, db)
+        : null
+    if (!db) {
+      return
+    }
+    if (
+      (targets.length === 0 && !remote) ||
+      (recovery && remote && workerTurnStopDispatchId(remote.target) !== recovery.dispatchId)
+    ) {
+      if (recovery) {
+        await request.turn?.writeRecovery({ remove: recovery.id })
+      }
       return
     }
     // What the worker did next is the newer fact: a retry it started meanwhile is not stopped.
-    const seen = new Map(
-      targets.map(({ dispatch }) => [dispatch.id, readWorkerPresence(db, dispatch.id)?.generation])
-    )
-    const error = await readChatRequestError(request).catch((error: unknown) => {
-      if (error instanceof AgentSessionJournalError && error.code === 'journal_closed') {
-        return null
-      }
-      if (!request.death?.rootGone) {
-        throw error
-      }
-      // Committed journal details can be unavailable even though the host proved this exit.
-      return unrecordedChatRequestError(request)
-    })
-    if (!error || isSenderOwnRejection(error)) {
+    const seen = targets.map(({ dispatch }) => readWorkerPresence(db, dispatch.id)?.generation)
+    const error = recovery
+      ? { kind: PROVIDER_TURN_FAILURE_KIND, text: recovery.text, detail: recovery.detail }
+      : await readChatRequestError(request).catch((error: unknown) => {
+          if (error instanceof AgentSessionJournalError && error.code === 'journal_closed') {
+            return null
+          }
+          if (!request.death?.rootGone) {
+            throw error
+          }
+          // Committed journal details can be unavailable even though the host proved this exit.
+          return unrecordedChatRequestError(request)
+        })
+    if (!error || (!recovery && isSenderOwnRejection(error))) {
       return
     }
     const { kind } = error
@@ -160,6 +189,43 @@ export async function escalateChatWorkerError(
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)
         : null
+    const requestError: WorkerRequestError = {
+      text,
+      ...(detail ? { detail } : {}),
+      ...(kind ? { kind } : {}),
+      ...(limit ? { usageLimit: limit } : {}),
+      facts: {
+        sessionId: request.sessionId,
+        agent: request.agent,
+        turnOutcome: request.outcome,
+        requestId: request.id,
+        ...(kind ? { failureKind: kind } : {}),
+        error: text,
+        ...(detail ? { detail } : {}),
+        ...(limit?.resetsAt !== undefined
+          ? { resetsAt: new Date(limit.resetsAt).toISOString() }
+          : {}),
+        ...(limit?.continuesAt !== undefined
+          ? { continuesAt: new Date(limit.continuesAt).toISOString() }
+          : {}),
+        ...(limit?.continues ? { orcaContinues: true } : {})
+      }
+    }
+    // The turn ended on a failure its provider's own retries could not recover: the attempt is over.
+    const turnFailure =
+      request.kind === 'turn' && request.outcome === 'failure' && endsWorkerAttempt(requestError)
+        ? { turnKey: `${request.sessionId}:${request.id}`, requestError }
+        : null
+    if (recovery && !turnFailure) {
+      await request.turn?.writeRecovery({ remove: recovery.id })
+      return
+    }
+    if (remote) {
+      if (turnFailure) {
+        await reportRemoteChatWorkerError(db, request, remote, turnFailure, deps)
+      }
+      return
+    }
     // A worker an earlier Orca started that can't come back after the restart: nothing runs it, and each
     // mail would only fail the same restart again, so the Dispatch fails once and its Task can start
     // again. Unknown liveness is no proof, and a worker of this Orca, or a chat assigned a Task directly
@@ -175,13 +241,14 @@ export async function escalateChatWorkerError(
       targets.every(({ dispatch }) => startedEarlier(dispatch.id))
         ? (await restart.runLiveness(request.sessionId).catch(() => 'unverifiable')) === 'exited'
         : false
-    for (const { dispatch, from } of targets) {
+    const settlements: Promise<void>[] = []
+    for (const [index, { dispatch, from }] of targets.entries()) {
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       const current = db.getDispatchContextById(dispatch.id)
       if (
         (current?.status !== 'pending' && current?.status !== 'dispatched') ||
         current.assignee_handle !== dispatch.assignee_handle ||
-        movedOnSince(db, dispatch.id, seen.get(dispatch.id))
+        (!turnFailure && movedOnSince(db, dispatch.id, seen[index]))
       ) {
         continue
       }
@@ -213,53 +280,49 @@ export async function escalateChatWorkerError(
         )
         continue
       }
-      observeWorker(
-        db,
-        { kind: 'local', dispatch },
-        {
-          presence: 'at-rest',
-          fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
-          legacyStopKey: `request:${request.kind}:${request.id}`,
-          legacyReportId: escalationId(dispatch.id, request),
-          // The limit was the worker's last news and Orca still continues it: no news. Safe for any
-          // turn because coordinator mail waits behind a usage-limited turn (readFailedTurnHold).
-          ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
-            ? { unreported: true as const }
-            : {}),
-          rest: {
-            from,
-            reason: 'errored',
-            lastOutput: undefined,
-            requestError: {
-              text,
-              ...(detail ? { detail } : {}),
-              ...(kind ? { kind } : {}),
-              ...(limit ? { usageLimit: limit } : {}),
-              facts: {
-                sessionId: request.sessionId,
-                agent: request.agent,
-                turnOutcome: request.outcome,
-                requestId: request.id,
-                ...(kind ? { failureKind: kind } : {}),
-                error: text,
-                ...(detail ? { detail } : {}),
-                ...(limit?.resetsAt !== undefined
-                  ? { resetsAt: new Date(limit.resetsAt).toISOString() }
-                  : {}),
-                ...(limit?.continuesAt !== undefined
-                  ? { continuesAt: new Date(limit.continuesAt).toISOString() }
-                  : {}),
-                ...(limit?.continues ? { orcaContinues: true } : {})
-              }
-            }
-          }
-        },
-        deps
-      )
+      const report = (target: WorkerTurnStopDispatch) =>
+        observeWorker(
+          db,
+          target,
+          {
+            presence: 'at-rest',
+            fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+            legacyStopKey: `request:${request.kind}:${request.id}`,
+            legacyReportId: escalationId(dispatch.id, request),
+            // The limit was the worker's last news and Orca still continues it: no news. Safe for any
+            // turn because coordinator mail waits behind a usage-limited turn (readFailedTurnHold).
+            ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
+              ? { unreported: true as const }
+              : {}),
+            rest: { from, reason: 'errored', lastOutput: undefined, requestError }
+          },
+          deps
+        )
+      if (turnFailure) {
+        settlements.push(
+          settleCurrentChatWorkerTurn(
+            db,
+            request,
+            { kind: 'local', dispatch: current },
+            { ...turnFailure, from },
+            deps,
+            () => {
+              const active = chatWorkerDispatches(request.sessionId, db).find(
+                (candidate) => candidate.dispatch.id === dispatch.id && candidate.from === from
+              )
+              return active && { kind: 'local', dispatch: active.dispatch }
+            },
+            report
+          )
+        )
+        continue
+      }
+      report({ kind: 'local', dispatch })
       if (limit?.continues) {
         deps.usageLimitStall?.arm(dispatch.id)
       }
     }
+    await Promise.all(settlements)
   } catch (error) {
     console.warn('[orchestration] chat worker error escalation failed', request.sessionId, error)
   }

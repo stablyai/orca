@@ -12,6 +12,7 @@ import { committedHandBackTypes, type MailHandBack } from './messages/helper-mai
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
+import { cancelChatWorkerTurnRecovery } from '../workers/turn-stops/chat-worker-turn-failure-recovery'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
@@ -133,6 +134,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.restoredMailRedrive.stop()
     const db = this._orchestrationDb
+    cancelChatWorkerTurnRecovery(db)
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }
     }
@@ -173,6 +175,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   setOrchestrationDb(db: OrchestrationDb): void {
+    cancelChatWorkerTurnRecovery(this._orchestrationDb)
     this.releaseUsageLimitStalls()
     void this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined

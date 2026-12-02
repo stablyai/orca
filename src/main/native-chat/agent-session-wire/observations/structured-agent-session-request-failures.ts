@@ -5,6 +5,14 @@ import type { JournalRequestOutcome } from '../../agent-session-journal/journal-
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type {
+  JournalWorkerTurnRecovery,
+  JournalWorkerTurnRecoveryWrite
+} from '../../agent-session-journal/journal-worker-turn-recovery'
+import {
+  recoveredWorkerTurnFailures,
+  workerTurnAuthority
+} from './structured-agent-session-worker-turns'
 
 export type StructuredAgentSessionRequestFailure = {
   sessionId: string
@@ -12,6 +20,14 @@ export type StructuredAgentSessionRequestFailure = {
   kind: 'turn' | 'refused-send'
   id: string
   outcome: 'failure' | 'interruption'
+  /** Ordered with this session's journal writes; the callback runs only while this turn is current. */
+  turn?: {
+    epoch: string
+    superseded: AbortSignal
+    runIfCurrent: (run: () => void) => Promise<void>
+    writeRecovery: (operation: JournalWorkerTurnRecoveryWrite) => Promise<boolean>
+  }
+  recovery?: JournalWorkerTurnRecovery
   capturePendingOutput?: () => (() => boolean) | undefined
   death?: NonNullable<StructuredAgentSessionHostSession['lastEndedChild']> &
     AgentSessionFailureWordsContext
@@ -41,6 +57,8 @@ type Source = {
   ended: StructuredAgentSessionHostSession['lastEndedChild']
   death?: Death
   recoveredExitRequest?: { fence: number; key: string }
+  latestTurn?: string
+  turnLifetime?: AbortController
 }
 
 /** The writer supplies outcome edges; the host attaches live authority and deduplicates delivery. */
@@ -61,9 +79,14 @@ export class StructuredAgentSessionRequestFailures {
   ) {}
 
   forget = (sessionId: string): void => {
+    this.sources.get(sessionId)?.turnLifetime?.abort()
     this.sources.delete(sessionId)
   }
-  clear = (): void => this.sources.clear()
+  clear = (): void => {
+    for (const sessionId of this.sources.keys()) {
+      this.forget(sessionId)
+    }
+  }
 
   observe = (
     sessionId: string,
@@ -72,7 +95,8 @@ export class StructuredAgentSessionRequestFailures {
   ): void => {
     const epoch = journal.cursor().epoch
     let source = this.sources.get(sessionId)
-    if (!commit || !source || source.journal !== journal || source.epoch !== epoch) {
+    if (!source || source.journal !== journal || source.epoch !== epoch) {
+      this.forget(sessionId)
       source = {
         journal,
         epoch,
@@ -80,6 +104,13 @@ export class StructuredAgentSessionRequestFailures {
         ended: this.deps.sessions.get(sessionId)?.lastEndedChild
       }
       this.sources.set(sessionId, source)
+      const owner = source
+      recoveredWorkerTurnFailures(
+        journal,
+        owner,
+        () => this.current(sessionId, owner),
+        this.deps.onFailure
+      )
     }
     if (!commit) {
       return
@@ -91,6 +122,14 @@ export class StructuredAgentSessionRequestFailures {
       }
       if (event.cleared) {
         source.counted.clear()
+        source.turnLifetime?.abort()
+        source.turnLifetime = undefined
+        source.latestTurn = undefined
+      }
+      for (const id of event.startedTurns) {
+        source.turnLifetime?.abort()
+        source.turnLifetime = undefined
+        source.latestTurn = id
       }
       for (const outcome of event.outcomes) {
         this.forward(sessionId, source, outcome, ended)
@@ -219,6 +258,10 @@ export class StructuredAgentSessionRequestFailures {
     const generation = child?.fence === request.fence ? child.generation : undefined
     const clientMessageId = request.clientMessageId
     const death = outcome === 'interruption' && ended ? { ...ended } : undefined
+    const turn =
+      request.kind === 'turn' && outcome === 'failure'
+        ? workerTurnAuthority(source, request.id, () => this.current(sessionId, source))
+        : undefined
     let words:
       | AgentSessionFailureWordsContext
       | Promise<AgentSessionFailureWordsContext>
@@ -229,6 +272,7 @@ export class StructuredAgentSessionRequestFailures {
       kind: request.kind,
       id: request.id,
       outcome,
+      turn,
       death,
       capturePendingOutput: () =>
         clientMessageId && generation

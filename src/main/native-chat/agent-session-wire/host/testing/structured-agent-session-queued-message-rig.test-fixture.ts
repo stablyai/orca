@@ -69,7 +69,7 @@ export async function createQueuedMessageTestRig(
     () => host
   )
   const { adapter, proveOpen } = provider
-  const journalDatabase = await openTestAgentSessionDatabase(root)
+  let journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexDeclared(),
@@ -257,8 +257,13 @@ export async function createQueuedMessageTestRig(
     host = makeHost()
   }
 
-  async function quitRestartHostProcess(): Promise<void> {
+  async function quitRestartHostProcess(fromDisk = false): Promise<void> {
     await host.flushAllStreamedEvents()
+    if (fromDisk) {
+      await closeTestJournalHostDatabase(root)
+      journalDatabase = await openTestAgentSessionDatabase(root)
+      store = await openTestAgentSessionRecordStore(root)
+    }
     crashRestartHostProcess()
   }
 
