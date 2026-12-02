@@ -20,12 +20,11 @@ beforeAll(() => {
   mkdirSync(hooks)
   execFileSync('git', ['init', '--initial-branch=Feature', repoPath], { stdio: 'pipe' })
   execFileSync('git', ['init', '--bare', remotePath], { stdio: 'pipe' })
+  execFileSync('git', ['-C', remotePath, 'config', 'core.hooksPath', hooks], { stdio: 'pipe' })
   const git = (...args: string[]): void => {
-    execFileSync('git', ['-c', `core.hooksPath=${hooks}`, ...args], {
-      cwd: repoPath,
-      stdio: 'pipe'
-    })
+    execFileSync('git', args, { cwd: repoPath, stdio: 'pipe' })
   }
+  git('config', 'core.hooksPath', hooks)
   git(
     '-c',
     'user.name=Fixture',
