@@ -3,8 +3,10 @@ import { throwIfSignalAborted, abortSignalReason } from '../../concurrency/abort
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
-import { formatRemoteRuntimeCloseMessage } from '../remote-runtime-client-handshake'
-import { ignoreSettledRemoteRuntimeSocketError } from '../remote-runtime-client-handshake'
+import {
+  formatRemoteRuntimeCloseMessage,
+  ignoreSettledRemoteRuntimeSocketError
+} from '../remote-runtime-client-handshake'
 import {
   clearRemoteRuntimeHostAes256GcmSupport,
   createRemoteRuntimeClientHandshake
@@ -30,10 +32,7 @@ import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
 } from './remote-runtime-subscription-contract'
-import {
-  refuseRelayOnlyHostWithoutLink,
-  remoteRuntimeOneLinkFor
-} from '../control/remote-runtime-one-link'
+import * as oneLinks from '../control/remote-runtime-one-link'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 
 export async function subscribeRemoteRuntimeTransport<TResult>(
@@ -45,7 +44,7 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
   options?: RemoteRuntimeSubscriptionOptions
 ): Promise<RemoteRuntimeTransportSubscription> {
   throwIfSignalAborted(options?.signal)
-  const oneLink = remoteRuntimeOneLinkFor(connection)
+  const oneLink = oneLinks.remoteRuntimeOneLinkFor(connection)
   if (oneLink) {
     return await oneLink.subscribe(method, params, timeoutMs, callbacks, options?.signal, {
       binaryChannel: true,
@@ -53,7 +52,7 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       idlePassive: options?.idlePassive
     })
   }
-  refuseRelayOnlyHostWithoutLink(connection)
+  oneLinks.refuseRelayOnlyHostWithoutLink(connection)
   const requestId = randomUUID()
   const serializedRequest = serializeRemoteRuntimeRpcRequest({
     requestId,

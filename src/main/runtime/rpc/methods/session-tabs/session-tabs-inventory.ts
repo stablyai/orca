@@ -1,7 +1,9 @@
 import { projectSessionTabsForInventoryStream } from './session-tabs-client-projection'
 export { projectSessionTabsForClient } from './session-tabs-client-projection'
-import { collectSessionTabsInventory } from './session-tabs-inventory-collection'
-import { clientUnderstandsAuthoritativeInventory } from './session-tabs-inventory-collection'
+import {
+  collectSessionTabsInventory,
+  clientUnderstandsAuthoritativeInventory
+} from './session-tabs-inventory-collection'
 export { listSessionTabsInventory } from './session-tabs-inventory-collection'
 import { isDeepStrictEqual } from 'node:util'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
@@ -13,10 +15,8 @@ import { MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES } from './session-tabs-mo
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
 import { openTeammateTabStream } from '../../../../bots/team-share/teammate-workspace-view'
 import { createSessionTabsTabDeltaEncoder } from '../../../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
-import {
-  createSessionTabsInventoryCoalescer,
-  type SessionTabsInventoryChange as SessionTabsChange
-} from './session-tabs-inventory-coalescer'
+import { createSessionTabsInventoryCoalescer } from './session-tabs-inventory-coalescer'
+import type { SessionTabsInventoryChange as SessionTabsChange } from './session-tabs-inventory-coalescer'
 import { createSessionTabsCensusBuffer } from './session-tabs-inventory-census-buffer'
 import {
   canSkipChatScopeProjection,
