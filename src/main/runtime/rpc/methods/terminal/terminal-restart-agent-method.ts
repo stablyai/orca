@@ -45,7 +45,9 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
         return { restart: { ok: false, reason: 'pane_unavailable' } }
       }
       // After an Orca restart the chat may know no session: the watchdog's saved one and its recipe stand in.
-      const saved = params.mode === 'resume' ? runtime.chatAgentResumeRecord(params.terminal) : null
+      const record =
+        params.mode === 'resume' ? runtime.chatAgentResumeRecord(params.terminal) : null
+      const saved = record?.agent === params.agent ? record : null
       const sessionId = params.sessionId ?? saved?.sessionId ?? null
       const request = {
         mode: params.mode,
