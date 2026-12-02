@@ -51,3 +51,11 @@ export function pairedRuntimeConnectionIdentity(connection: PairedRuntimeConnect
     ? connection.credential.deviceToken
     : `device-key:${connection.credential.deviceId}`
 }
+
+/** What names this connection among the pairing's: a teammate view's connection is its own, beside
+ *  the pairing's plain one and any other view's (teammate-view-auth.ts). */
+export function pairedRuntimeConnectionViewIdentity(connection: PairedRuntimeConnection): string {
+  const view = connection.credential.teammateView
+  const identity = pairedRuntimeConnectionIdentity(connection)
+  return view ? `${identity}\nview:${view.botId ?? ''}:${view.accountId}` : identity
+}

@@ -28,3 +28,17 @@ it('over Relay, takes capabilities on token auth from a paired computer only, ne
   })
   expect(auth('mobile')).toEqual({ ok: false, code: 'bad_auth' })
 })
+
+it('never signs a legacy auth naming a teammate view in as the plain device', () => {
+  const auth = (extra: Record<string, unknown>) =>
+    authenticateMobileE2EE({
+      plaintext: JSON.stringify({ type: 'e2ee_auth', deviceToken: 'token', ...extra }),
+      v2Session: null,
+      resolveDevice: () => ({ deviceToken: 'token', scope: 'runtime' })
+    })
+  expect(auth({})).toMatchObject({ ok: true })
+  expect(auth({ teammateView: { accountId: 'acct-maya', botId: 'ivy' } })).toEqual({
+    ok: false,
+    code: 'bad_auth'
+  })
+})

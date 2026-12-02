@@ -453,6 +453,11 @@ describe('device-key authentication (host)', () => {
       expect(signedIn.socket?.device.teammateView).toEqual(bobs)
       // Not without naming the agent.
       expect(connect(byToken(laptop.token, { accountId: 'acct-bob' })).reply).toEqual(refused)
+      // A phone the owner paired to the host himself is one of his devices too.
+      const ownPhone = registry.addDevice('Phone', 'mobile')
+      expect(connect(byToken(ownPhone.token, bobs)).reply).toMatchObject({
+        type: 'e2ee_authenticated'
+      })
       // Not a phone paired through the laptop.
       const [phone] = registry.upsertDelegatedMobileDevices(laptop, [
         { phoneKey: 'phone-1', name: 'Phone' }

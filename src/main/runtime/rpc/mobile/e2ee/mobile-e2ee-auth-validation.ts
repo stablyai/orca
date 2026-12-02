@@ -56,9 +56,11 @@ export function classifyE2EEAuth(
     return { kind: 'invalid' }
   }
   if (!v2Session) {
-    // Why: legacy framing keeps today's token shape; key auth exists only inside a v2 transcript.
+    // Why: legacy framing keeps today's token shape; key auth and a teammate view exist only
+    // inside a v2 transcript, so a legacy auth naming a view never signs in as the plain device.
     return typeof auth.deviceToken === 'string' &&
       auth.deviceToken &&
+      !('teammateView' in auth) &&
       auth.v === undefined &&
       auth.transcriptHashB64 === undefined &&
       auth.deviceId === undefined &&
