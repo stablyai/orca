@@ -33,8 +33,8 @@ function showRoomTab(workspace: string, tabId: string): void {
 }
 
 /** Opens the group's home and focuses its room tab there, adding the tab the first time. */
-export function openBotGroup(group: BotGroup): Promise<void> {
-  return openBotGroupRoom(group, group.id, group.name)
+export async function openBotGroup(group: BotGroup): Promise<void> {
+  await openBotGroupRoom(group, group.id, group.name)
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
@@ -64,7 +64,7 @@ export async function openBotGroupRoom(
   roomId: string,
   label: string,
   current?: () => boolean
-): Promise<void> {
+): Promise<boolean> {
   try {
     await useAppStore
       .getState()
@@ -75,7 +75,7 @@ export async function openBotGroupRoom(
     }
   }
   if (current?.() === false) {
-    return
+    return false
   }
   // Group homes are not sidebar rows, so there is nothing to reveal.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
@@ -100,7 +100,7 @@ export async function openBotGroupRoom(
   const existing = roomTab(state, group, roomId)
   if (existing) {
     showRoomTab(workspace, existing.id)
-    return
+    return true
   }
   const drawHere = (tabId?: string): string =>
     state.createUnifiedTab(workspace, 'room', {
@@ -123,10 +123,11 @@ export async function openBotGroupRoom(
       drawHere: () => drawHere(tabId)
     })
     if (sent) {
-      return
+      return true
     }
   }
   showRoomTab(workspace, drawHere())
+  return true
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */

@@ -31,7 +31,7 @@ import {
 import { pairedBotThreadRecovery, revealedChat } from './paired-bot-thread-recovery'
 import { nextReceivedSessionTabsFrame } from '@/runtime/web-session-tabs-sync/state'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
-import { watchChatOpenIntent, type ChatOpenIntent } from './chat-open-intent'
+import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
 
 export type StructuredSessionOpenAdapterDeps = {
   activate: typeof activateStructuredAgentSessionById
@@ -64,10 +64,11 @@ const defaultDeps: StructuredSessionOpenAdapterDeps = {
     })
     return tab ? [{ id: tab.id, sessionId: tab.entityId, agent: tab.agentSessionAgent }] : []
   },
-  refresh: ({ worktreeId, sessionId }, owner, options) =>
-    owner.kind === 'environment'
+  refresh: async ({ worktreeId, sessionId }, owner, options) => {
+    await (owner.kind === 'environment'
       ? refreshPairedStructuredSessionTab(owner.environmentId, worktreeId, sessionId, options)
-      : withStructuredSessionRestoreTimeout(refreshLocalStructuredSessionWorktreeTabs(worktreeId)),
+      : withStructuredSessionRestoreTimeout(refreshLocalStructuredSessionWorktreeTabs(worktreeId)))
+  },
   reveal: revealStructuredSession
 }
 
@@ -163,24 +164,25 @@ export async function openDesktopStructuredSessionInteraction(
     options.onError?.()
     throw error
   }
-  const key =
-    source.kind === 'history' && !options.deps?.signal
-      ? `${executionHostIdForStructuredTarget(owner)}\0${source.structuredSession.workspaceId}\0${source.structuredSession.sessionId}`
-      : undefined
+  const key = options.deps?.signal
+    ? undefined
+    : historyChatOpenKey(source, executionHostIdForStructuredTarget(owner))
+  const intent = options.current ? undefined : watchChatOpenIntent(key)
   const pending = key === undefined ? undefined : activationsInFlight.get(key)
   if (pending?.current()) {
+    intent?.stop()
     return pending.result
   }
   const deps = options.deps ?? defaultDeps
-  let intent: ChatOpenIntent | undefined
   const current = () =>
     options.current?.() !== false && deps.current?.() !== false && !intent?.moved()
   let initialized = true
   const execute = async (): Promise<StructuredSessionOpenResult> => {
-    initialized = options.initialize?.() !== false
-    if (initialized && !options.current) {
-      // Automation opens its starting workspace in initialize; only later navigation supersedes it.
-      intent = watchChatOpenIntent()
+    if (!current()) {
+      return { kind: 'superseded' }
+    }
+    if (options.initialize) {
+      initialized = (intent ? intent.navigate(options.initialize) : options.initialize()) !== false
     }
     return initialized
       ? executeDesktopStructuredSession(source, owner, { ...deps, current }, options.locate)

@@ -1,60 +1,90 @@
 import { useAppStore } from '@/store'
+import type { StructuredSessionOpenSource } from '../../../../../shared/agent-session/view/open-structured-agent-session'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { botThreadOpenRevision } from './bot-thread-open-lifecycle'
 
-/** Whether the user moved to another workspace, view or host, picked a workspace still being
- *  created, or opened a bot thread link, since a chat open was asked for. */
 export type ChatOpenIntent = {
-  /** True once any such move happened, even if the window later came back. */
   moved: () => boolean
-  /** True once a thread link began opening since the ask. Still read after `stop`, which ends only
-   *  the selection watch: the open's own Home switch must not count, but a newer link always wins. */
   linkOpened: () => boolean
+  navigate: <T>(action: () => T) => T
   stop: () => void
 }
 
-type WorkspaceSelection = {
-  activeView: string
-  activeWorkspaceKey: string | null
-  activeWorktreeId: string | null
-  activeWorkspaceExecutionHostId: string | null
-  /** A pending-creation row shows its own panel over the workspace selection, which stays put. */
-  activePendingCreationId: string | null
+type OpenWatch = {
+  key?: string
+  links: number
+  users: number
+  navigating: boolean
+  unsubscribe?: () => void
 }
 
-/**
- * Starts at the user's click and watches only workspace-level selection: a server's tab frames
- * change tabs inside a workspace, never which workspace is shown, so they can't count as a move.
- */
-export function watchChatOpenIntent(
-  store: {
-    subscribe: (
-      listener: (state: WorkspaceSelection, previous: WorkspaceSelection) => void
-    ) => () => void
-  } = useAppStore
-): ChatOpenIntent {
+let active: OpenWatch | undefined
+
+export function historyChatOpenKey(
+  source: StructuredSessionOpenSource,
+  hostId: ExecutionHostId
+): string | undefined {
+  return source.kind === 'history'
+    ? `${hostId}\0${source.structuredSession.workspaceId}\0${source.structuredSession.sessionId}`
+    : undefined
+}
+
+function retire(watch: OpenWatch): void {
+  if (active === watch) {
+    active = undefined
+    watch.unsubscribe?.()
+  }
+}
+
+export function cancelPendingChatOpen(): void {
+  if (active) {
+    retire(active)
+  }
+}
+
+/** A newer open or workspace navigation replaces the current intent. Duplicate opens share it. */
+export function watchChatOpenIntent(key?: string): ChatOpenIntent {
   const links = botThreadOpenRevision()
+  if (active && (key === undefined || active.key !== key || active.links !== links)) {
+    cancelPendingChatOpen()
+  }
+  const watch = (active ??= { key, links, users: 0, navigating: false })
+  if (!watch.unsubscribe) {
+    watch.unsubscribe = useAppStore.subscribe((state, previous) => {
+      if (
+        !watch.navigating &&
+        (state.activeView !== previous.activeView ||
+          state.activeWorktreeId !== previous.activeWorktreeId ||
+          (state.activeWorkspaceKey ?? state.activeWorktreeId) !==
+            (previous.activeWorkspaceKey ?? previous.activeWorktreeId) ||
+          state.activeWorkspaceExecutionHostId !== previous.activeWorkspaceExecutionHostId ||
+          state.activePendingCreationId !== previous.activePendingCreationId)
+      ) {
+        retire(watch)
+      }
+    })
+  }
+  watch.users++
+  let stopped = false
   const linkOpened = (): boolean => botThreadOpenRevision() !== links
-  let moved = false
-  let unsubscribe: (() => void) | null = store.subscribe((state, previous) => {
-    if (
-      state.activeView !== previous.activeView ||
-      state.activeWorktreeId !== previous.activeWorktreeId ||
-      (state.activeWorkspaceKey ?? state.activeWorktreeId) !==
-        (previous.activeWorkspaceKey ?? previous.activeWorktreeId) ||
-      state.activeWorkspaceExecutionHostId !== previous.activeWorkspaceExecutionHostId ||
-      state.activePendingCreationId !== previous.activePendingCreationId
-    ) {
-      moved = true
-      unsubscribe?.()
-      unsubscribe = null
-    }
-  })
   return {
-    moved: () => moved || linkOpened(),
+    moved: () => active !== watch || linkOpened(),
     linkOpened,
+    navigate: (action) => {
+      watch.navigating = true
+      try {
+        return action()
+      } finally {
+        watch.navigating = false
+      }
+    },
     stop: () => {
-      unsubscribe?.()
-      unsubscribe = null
+      if (!stopped) {
+        stopped = true
+        if (--watch.users === 0) {
+          retire(watch)
+        }
+      }
     }
   }
 }

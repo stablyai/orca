@@ -16,6 +16,13 @@ import {
 let watchers = 0
 const requests = new Map<ExecutionHostId, Promise<void>>()
 const BOT_GROUP_OPEN_READ_TIMEOUT_MS = 5_000
+const openReads = new Map<
+  ExecutionHostId,
+  {
+    result: Promise<readonly BotGroup[] | undefined>
+    finish: () => void
+  }
+>()
 
 /** Re-reads one host's groups; a slower earlier read never undoes a later one. */
 export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSignal): Promise<void> {
@@ -39,6 +46,7 @@ export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSign
     .finally(() => {
       if (requests.get(hostId) === read) {
         requests.delete(hostId)
+        openReads.get(hostId)?.finish()
       }
     })
   requests.set(hostId, read)
@@ -53,25 +61,30 @@ export async function refreshBotGroups(joinPending = false): Promise<void> {
 }
 
 /** Resolve the room against the host's list, joining any read already in flight. */
-export async function readBotGroupsForOpen(
+export function readBotGroupsForOpen(
   hostId: ExecutionHostId
 ): Promise<readonly BotGroup[] | undefined> {
-  const pending = requests.get(hostId)
+  const opening = openReads.get(hostId)
+  if (opening) {
+    return opening.result
+  }
+  const pending = requests.has(hostId)
   const cached = readBotGroupsOnHost(hostId)
   if (!pending && cached) {
-    return cached
+    return Promise.resolve(cached)
   }
   const signal = AbortSignal.timeout(BOT_GROUP_OPEN_READ_TIMEOUT_MS)
-  let read = pending ?? refreshBotHostGroups(hostId, signal)
-  while (!signal.aborted) {
-    await waitForPromiseWithSignal(read, signal).catch(() => undefined)
-    const newer = requests.get(hostId)
-    if (!newer || newer === read) {
-      break
-    }
-    read = newer
+  // The newest read can settle before the request that was pending when the user clicked.
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const result = waitForPromiseWithSignal(promise, signal)
+    .catch(() => undefined)
+    .then(() => readBotGroupsOnHost(hostId))
+    .finally(() => openReads.delete(hostId))
+  openReads.set(hostId, { result, finish: resolve })
+  if (!pending) {
+    void refreshBotHostGroups(hostId, signal).catch(() => undefined)
   }
-  return readBotGroupsOnHost(hostId)
+  return result
 }
 
 let stopListening: (() => void) | null = null

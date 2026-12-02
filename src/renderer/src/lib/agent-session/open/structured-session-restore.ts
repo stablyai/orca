@@ -1,6 +1,7 @@
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure,
+  type StructuredSessionOpenSource,
   type StructuredSessionOpenTarget
 } from '../../../../../shared/agent-session/view/open-structured-agent-session'
 import { unreachableOpenFailure } from '../../../../../shared/agent-session/view/structured-session-open-failure-detail'
@@ -17,6 +18,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
 
@@ -33,6 +35,18 @@ export type StructuredSessionRevealOutcome =
   | 'gone'
   | 'host-cannot-open'
   | 'unreachable'
+
+/** The chat an open is for, when the source names one before the host answers. */
+export function openingSessionId(source: StructuredSessionOpenSource): string | undefined {
+  return source.kind === 'history'
+    ? source.structuredSession.sessionId
+    : source.kind === 'notification'
+      ? source.sessionId
+      : (source.party.orcaSessionId ??
+        source.fallback?.sessionId ??
+        parseOrcaSessionAddress(source.party.address) ??
+        undefined)
+}
 
 export function callStructuredSessionParty(
   owner: RuntimeClientTarget,

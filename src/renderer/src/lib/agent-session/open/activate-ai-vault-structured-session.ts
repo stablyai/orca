@@ -23,11 +23,12 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { nativeChatRestartStillStarting } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
 import { showChatOpenUnavailable, type ChatOpenUnavailable } from './chat-open-failure-toast'
 import { openOnPairedServer, pairedServerToAsk } from './paired-server-open'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { openingSessionId } from './structured-session-restore'
 import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
-import { watchChatOpenIntent } from './chat-open-intent'
+import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { openBotGroupMemberRoom } from './open-bot-group-member-room'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
   StructuredSessionOpenFeedback
@@ -73,9 +74,12 @@ export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
   hostCannotOpen: () => toast.error(structuredSessionOpenFeedbackText.hostCannotOpen())
 }
 
-/** Read only structuredSession so history clicks and drag payloads follow the same reveal path. */
+/** History clicks and drag payloads follow the same reveal path. */
 export async function activateAiVaultStructuredSession(
-  session: Pick<AiVaultSession, 'structuredSession'> & { agent?: string },
+  session: Pick<AiVaultSession, 'structuredSession'> & {
+    agent?: string
+    executionHostId?: ExecutionHostId
+  },
   /** `retry`: what Retry repeats, so a caller with a prerequisite step repeats it too. */
   options?: {
     deps?: StructuredSessionActivationDeps
@@ -90,37 +94,37 @@ export async function activateAiVaultStructuredSession(
   if (!options?.deps?.signal) {
     cancelPendingBotThreadOpen()
   }
-  const intent = watchChatOpenIntent()
-  const current = () => !intent.moved()
+  const owner = target ?? ipcOrRuntimeTargetForHostId(session.executionHostId) ?? undefined
   const retry =
-    options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, target))
+    options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, owner))
   const source = {
     kind: 'history',
     structuredSession: session.structuredSession,
     agent: session.agent
   } as const
+  const host = openingPairedHostId(source, owner) ?? LOCAL_EXECUTION_HOST_ID
+  const intent = watchChatOpenIntent(
+    options?.deps?.signal ? undefined : historyChatOpenKey(source, host)
+  )
+  const current = () => !intent.moved()
   try {
-    if (
-      isBotGroupMemberSession(session.structuredSession.sessionId) &&
-      (await openBotGroupMemberRoom(
-        session,
-        openingPairedHostId(source, target) ?? LOCAL_EXECUTION_HOST_ID,
-        {
-          current: () => current() && options?.deps?.current?.() !== false,
-          feedback: options?.deps ?? structuredSessionOpenFeedback,
-          requireRoom: options?.requireBotGroupRoom,
-          retry
-        }
-      ))
-    ) {
-      return true
+    if (isBotGroupMemberSession(session.structuredSession.sessionId)) {
+      const room = await openBotGroupMemberRoom(session, host, {
+        current: () => current() && options?.deps?.current?.() !== false,
+        feedback: options?.deps ?? structuredSessionOpenFeedback,
+        requireRoom: options?.requireBotGroupRoom,
+        retry
+      })
+      if (room !== 'missing') {
+        return room === 'handled'
+      }
     }
-    await openDesktopStructuredSessionWhileCurrent(
+    const result = await openDesktopStructuredSessionWhileCurrent(
       source,
-      { target, deps: options?.deps, retry },
+      { target: owner, deps: options?.deps, retry },
       current
     )
-    return true
+    return result.kind !== 'superseded'
   } finally {
     intent.stop()
   }
@@ -141,7 +145,10 @@ export async function openDesktopStructuredSession(
   if (!options.deps?.signal) {
     cancelPendingBotThreadOpen()
   }
-  const intent = watchChatOpenIntent()
+  const host = openingPairedHostId(source, options.target) ?? LOCAL_EXECUTION_HOST_ID
+  const intent = watchChatOpenIntent(
+    options.deps?.signal ? undefined : historyChatOpenKey(source, host)
+  )
   return openDesktopStructuredSessionWhileCurrent(source, options, () => !intent.moved()).finally(
     intent.stop
   )
@@ -175,8 +182,8 @@ async function openDesktopStructuredSessionWhileCurrent(
       }
     }
   })
-  if (!pairedServer) {
-    return result
+  if (!pairedServer || !current()) {
+    return pairedServer ? { kind: 'superseded' } : result
   }
   // This computer started it on a paired server, which alone knows where it runs: ask there, as
   // `worker-show --environment` does.
@@ -189,18 +196,6 @@ async function openDesktopStructuredSessionWhileCurrent(
       current
     )
   )
-}
-
-/** The chat an open is for, when the source names one before the host answers. */
-function openingSessionId(source: StructuredSessionOpenSource): string | undefined {
-  return source.kind === 'history'
-    ? source.structuredSession.sessionId
-    : source.kind === 'notification'
-      ? source.sessionId
-      : (source.party.orcaSessionId ??
-        source.fallback?.sessionId ??
-        parseOrcaSessionAddress(source.party.address) ??
-        undefined)
 }
 
 /** The host an open targets, so its same-id workspace is selected, never a twin on another host. */
