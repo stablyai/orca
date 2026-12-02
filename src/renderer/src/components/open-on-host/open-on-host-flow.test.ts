@@ -220,6 +220,26 @@ describe('runOpenOnHost', () => {
     expect(createWorktree).not.toHaveBeenCalled()
   })
 
+  it('creates nothing on the host when the push is rejected for a clone location', async () => {
+    setupProjectClone.mockResolvedValue({ repo: hostRepo })
+    pushBranch.mockRejectedValue(
+      new Error('! [rejected] feature/x -> feature/x (non-fast-forward)')
+    )
+    const request: OpenOnHostRequest = {
+      ...pushRequest,
+      target: cloneTarget,
+      location: {
+        kind: 'clone',
+        url: 'https://github.com/o/orca.git',
+        destination: '/home/me',
+        folderName: 'orca'
+      }
+    }
+    expect(await runOpenOnHost(request)).toBeNull()
+    expect(setupProjectClone).not.toHaveBeenCalled()
+    expect(createWorktree).not.toHaveBeenCalled()
+  })
+
   it('tells the dialog not to clone again when a step after the clone fails', async () => {
     setupProjectClone.mockResolvedValue({ repo: hostRepo })
     fetch.mockRejectedValue(new Error('network down'))

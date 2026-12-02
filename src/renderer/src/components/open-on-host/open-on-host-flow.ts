@@ -80,11 +80,16 @@ export type OpenOnHostRequest = {
 
 type OpenOnHostResult = { worktreeId: string; notice: string | null }
 
-/** Null after a failure it has already toasted; 'failed-after-clone' when a retry must not clone again. */
+/** Null after a failure it has already toasted (a workspace refusal creates nothing on the host); 'failed-after-clone' when a retry must not clone again. */
 export async function runOpenOnHost(
   request: OpenOnHostRequest
 ): Promise<OpenOnHostResult | 'failed-after-clone' | null> {
   const { projectId, displayName, target, location, workspace } = request
+  // Why: a refused push or branch check must not leave a new clone on the host, so the source side runs first.
+  const remoteBranch = workspace ? await prepareSourceBranch(workspace, target) : null
+  if (workspace && !remoteBranch) {
+    return null
+  }
   const state = useAppStore.getState()
   // setupProjectExistingFolder and setupProjectClone toast their own failures.
   const existingRepoId = location.kind === 'existing' ? location.repoId : null
@@ -128,60 +133,6 @@ export async function runOpenOnHost(
   }
   const failed = location.kind === 'clone' ? 'failed-after-clone' : null
   try {
-    let remoteBranch: { remoteName: string; branchName: string } | null = null
-    if (workspace) {
-      const { worktree, plan } = workspace
-      const ctx = resolveDeleteTargetGitContext(worktree, useAppStore.getState().repos)
-      if (!ctx) {
-        throw new Error(
-          translate('openOnHost.sourceUnavailable', "Can't reach the host of this workspace")
-        )
-      }
-      if (plan.sync !== 'none') {
-        // Why: push sends HEAD to the snapshot's branch name, so a checkout switched since the dialog opened would push the wrong commits.
-        const live = await getRuntimeGitStatus(ctx, { includeLineStats: false })
-        if (branchDisplayName(live.branch ?? '') !== branchDisplayName(worktree.branch)) {
-          throw new Error(
-            translate(
-              'openOnHost.branchChanged',
-              'This workspace is no longer on {{branch}}. Reopen this dialog',
-              { branch: branchDisplayName(worktree.branch) }
-            )
-          )
-        }
-        try {
-          await useAppStore
-            .getState()
-            .pushBranch(
-              worktree.id,
-              worktree.path,
-              plan.sync === 'publish',
-              ctx.connectionId,
-              worktree.pushTarget,
-              { runtimeTarget: ctx.target }
-            )
-        } catch {
-          // Why: pushBranch already toasted git's reason (e.g. a rejected diverged push); never open a stale tip.
-          return failed
-        }
-      }
-      remoteBranch = resolveHostRemoteBranch(
-        await getRuntimeGitUpstreamStatus(ctx, worktree.pushTarget),
-        branchDisplayName(worktree.branch),
-        worktree.pushTarget
-      )
-      if (!remoteBranch) {
-        throw new Error(
-          translate(
-            'openOnHost.noRemoteBranch',
-            'This branch has no remote branch {{host}} can open',
-            {
-              host: target.label
-            }
-          )
-        )
-      }
-    }
     await fetchHostRemote(hostRepo, target, remoteBranch)
     // Project open: no base branch, so the host uses its default base (normally origin/<default>).
     const result = await useAppStore
@@ -228,10 +179,77 @@ export async function runOpenOnHost(
   }
 }
 
+type RemoteBranch = { remoteName: string; branchName: string }
+
+/** Pushes and resolves the source branch; null after a failure it has already toasted. */
+async function prepareSourceBranch(
+  { worktree, plan }: NonNullable<OpenOnHostRequest['workspace']>,
+  target: OpenOnHostTarget
+): Promise<RemoteBranch | null> {
+  try {
+    const ctx = resolveDeleteTargetGitContext(worktree, useAppStore.getState().repos)
+    if (!ctx) {
+      throw new Error(
+        translate('openOnHost.sourceUnavailable', "Can't reach the host of this workspace")
+      )
+    }
+    if (plan.sync !== 'none') {
+      // Why: push sends HEAD to the snapshot's branch name, so a checkout switched since the dialog opened would push the wrong commits.
+      const live = await getRuntimeGitStatus(ctx, { includeLineStats: false })
+      if (branchDisplayName(live.branch ?? '') !== branchDisplayName(worktree.branch)) {
+        throw new Error(
+          translate(
+            'openOnHost.branchChanged',
+            'This workspace is no longer on {{branch}}. Reopen this dialog',
+            { branch: branchDisplayName(worktree.branch) }
+          )
+        )
+      }
+      try {
+        await useAppStore
+          .getState()
+          .pushBranch(
+            worktree.id,
+            worktree.path,
+            plan.sync === 'publish',
+            ctx.connectionId,
+            worktree.pushTarget,
+            { runtimeTarget: ctx.target }
+          )
+      } catch {
+        // Why: pushBranch already toasted git's reason (e.g. a rejected diverged push); never open a stale tip.
+        return null
+      }
+    }
+    const remoteBranch = resolveHostRemoteBranch(
+      await getRuntimeGitUpstreamStatus(ctx, worktree.pushTarget),
+      branchDisplayName(worktree.branch),
+      worktree.pushTarget
+    )
+    if (!remoteBranch) {
+      throw new Error(
+        translate(
+          'openOnHost.noRemoteBranch',
+          'This branch has no remote branch {{host}} can open',
+          {
+            host: target.label
+          }
+        )
+      )
+    }
+    return remoteBranch
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : String(error), {
+      duration: ERROR_TOAST_DURATION
+    })
+    return null
+  }
+}
+
 async function fetchHostRemote(
   hostRepo: Repo,
   target: OpenOnHostTarget,
-  remoteBranch: { remoteName: string; branchName: string } | null
+  remoteBranch: RemoteBranch | null
 ): Promise<void> {
   try {
     await fetchRuntimeGit(
