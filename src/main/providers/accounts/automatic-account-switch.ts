@@ -12,7 +12,6 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
 import { normalizeCodexRuntimeSelection } from '../../codex-accounts/account-management/runtime-selection'
@@ -36,7 +35,7 @@ export type AutomaticAccountSwitchRequest = {
   commitAtCut: (cut: AutomaticAccountSwitchCut, run: () => Promise<void>) => Promise<void>
 }
 type Deps = {
-  settings: RuntimeStore['getSettings']
+  settings: () => Partial<GlobalSettings>
   saveHistory: (history: GlobalSettings['automaticAccountSwitchHistory']) => void
   rateLimits: Pick<RateLimitService, 'usageReading' | 'cachedAccountUsage'>
   launchEnv: () => NodeJS.ProcessEnv

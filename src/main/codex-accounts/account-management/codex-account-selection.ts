@@ -11,10 +11,7 @@ import type { RateLimitService } from '../../rate-limits/service/rate-limit-serv
 import type { CodexRuntimeHomeService } from '../runtime-home-service'
 import type { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
-import {
-  codexAuthIdentityContradictsAccount,
-  readCodexAuthIdentity
-} from '../credentials/codex-auth-identity'
+import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-identity'
 import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
@@ -46,9 +43,9 @@ type CodexAccountSelectionDependencies = {
   /** Host homes only: `list` reads them synchronously, and never a WSL home. */
   readIdentityFromHostHome: (
     managedHomePath: string,
-    expectedAccountId: string
+    expectedAccountId: string,
+    validate?: (auth: string) => boolean
   ) => ResolvedCodexIdentity
-  readHostAuth: (path: string, accountId: string) => string | null | undefined
   removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
   discardResetAttempts: (accountId: string) => Promise<void>
 }
@@ -174,12 +171,14 @@ export class CodexAccountSelection {
         throw new Error('That Codex account belongs to a different runtime.')
       }
       if (beforeCommit) {
-        const auth = this.dependencies.readHostAuth(account.managedHomePath, account.id)
-        const identity =
-          auth && hasStoredCodexSubscription(auth) ? readCodexAuthIdentity(auth) : null
+        const identity = this.dependencies.readIdentityFromHostHome(
+          account.managedHomePath,
+          account.id,
+          hasStoredCodexSubscription
+        )
         const matches = account.providerAccountId
-          ? identity?.providerAccountId === account.providerAccountId
-          : identity?.email?.toLowerCase() === account.email.toLowerCase()
+          ? identity.providerAccountId === account.providerAccountId
+          : identity.email?.toLowerCase() === account.email.toLowerCase()
         if (!matches) {
           throw new Error('The selected Codex account no longer has a subscription sign-in.')
         }
