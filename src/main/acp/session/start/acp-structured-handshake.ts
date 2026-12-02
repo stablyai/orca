@@ -176,7 +176,8 @@ export async function initializeAcpStructuredSession(
       signal: input.signal,
       now,
       warn: (fields) => deps.logger?.warn(ACP_REOPEN_FAILED, { ...fields, sessionId }),
-      reopenIn
+      reopenIn,
+      catchUpOnRestoreFailure: Boolean(backend)
     })
     if ('reopened' in outcome) {
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)

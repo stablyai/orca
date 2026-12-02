@@ -43,8 +43,8 @@ describe('the editor document, from markdown and back', () => {
     const markdown = [
       '- Parent',
       '  1. Ordered child',
-      '    - [x] Done task',
-      '    - [ ] Open task',
+      '     - [x] Done task',
+      '     - [ ] Open task',
       '- Sibling'
     ].join('\n')
 
@@ -56,6 +56,25 @@ describe('the editor document, from markdown and back', () => {
     expect(html).toContain('<ul data-type="taskList">')
     expect(html).toContain('<li><p>Sibling</p></li></ul>')
     expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps a list saved two spaces under a numbered item nested and moves it to the content column', () => {
+    const { scope } = surface(['10. Ten', '  - Detail', '11. Eleven'].join('\n'))
+
+    expect(currentMarkdown(scope)).toBe(['10. Ten', '    - Detail', '11. Eleven'].join('\n'))
+  })
+
+  it('round-trips a code block inside a child of a numbered item', () => {
+    const markdown = ['1. A', '   - B', '     ```', '     x', '     ```', '2. C'].join('\n')
+
+    expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
+  })
+
+  it('keeps a quoted list saved two spaces under a numbered item as a list', () => {
+    const { scope, editor } = surface(['> 1. A', '>   - B', '> 2. C'].join('\n'))
+
+    expect(editor.querySelector('blockquote > ol > li > ul')?.textContent).toBe('B')
+    expect(currentMarkdown(scope)).toBe(['> 1. A', '>    - B', '> 2. C'].join('\n'))
   })
 
   it('serializes a numbered list the engine nested inside a paragraph', () => {
@@ -113,6 +132,22 @@ describe('the editor document, from markdown and back', () => {
     expect(surface('__x_ and _y__').html).toBe('<p>_<em>x</em> and <em>y</em>_</p>')
   })
 
+  it('keeps underscores with a space inside their edge as text', () => {
+    for (const markdown of [
+      'Name: ___ Date: ___',
+      '_ a_ and _b _',
+      'x _ y_',
+      '- [ ] sign here: __ / __'
+    ]) {
+      const { scope, html } = surface(markdown)
+      expect(html, markdown).not.toMatch(/<(em|strong)>/)
+      expect(currentMarkdown(scope), markdown).toBe(markdown)
+    }
+    const { scope, html } = surface('_ a _b_ and __c d__')
+    expect(html).toBe('<p>_ a <em>b</em> and <strong>c d</strong></p>')
+    expect(currentMarkdown(scope)).toBe('_ a *b* and **c d**')
+  })
+
   it('reads a fence whose info string has spaces as one code block and saves it unchanged', () => {
     const markdown = [
       'Before',
@@ -129,6 +164,38 @@ describe('the editor document, from markdown and back', () => {
       '<p>Before</p>\n<pre data-language="js title=&quot;app.js&quot;"><code>const __name__ = 1</code></pre>\n<p>After</p>'
     )
     expect(currentMarkdown(scope)).toBe(markdown.join('\n'))
+  })
+
+  it('keeps a code block in a quote as a code block, losing no line of a lazy list beside it', () => {
+    const { scope, editor } = surface(
+      [
+        '> Run this first:',
+        '> * a',
+        '> lazy',
+        '> ```sh',
+        '> pnpm install',
+        '> pnpm dev',
+        '> ```'
+      ].join('\n')
+    )
+
+    const code = editor.querySelector('blockquote > pre')
+    expect(code?.getAttribute('data-language')).toBe('sh')
+    expect(code?.textContent).toBe('pnpm install\npnpm dev')
+    expect(currentMarkdown(scope)).toBe(
+      [
+        '> Run this first:',
+        '>',
+        '> - a',
+        '>',
+        '> lazy',
+        '>',
+        '> ```sh',
+        '> pnpm install',
+        '> pnpm dev',
+        '> ```'
+      ].join('\n')
+    )
   })
 
   it('reads a rule with spaces between its marks as a rule, ending a list above it', () => {
@@ -167,7 +234,7 @@ describe('the editor document, from markdown and back', () => {
     const editor = document.getElementById('editor')!
     editor.innerHTML = '<ol start="8"><li><p>Pasted step</p></li><li><p>Inserted step</p></li></ol>'
 
-    expect(listMarkdown(editor.firstElementChild!, 0)).toBe(
+    expect(listMarkdown(editor.firstElementChild!)).toBe(
       ['8. Pasted step', '9. Inserted step'].join('\n')
     )
   })
@@ -197,9 +264,46 @@ describe('the editor document, from markdown and back', () => {
     const markdown = ['| a \\| b | c\\\\d |', '| --- | --- |', '| 1 \\| 2 | 3 |'].join('\n')
     const { scope, html } = surface(markdown)
 
-    expect(html).toContain('<th>a | b</th><th>c\\d</th>')
+    expect(html).toContain('<th>a | b</th><th>c\\\\d</th>')
     expect(html).toContain('<td>1 | 2</td><td>3</td>')
     expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('saves the backslashes of a table cell as they were written', () => {
+    const markdown = [
+      '| Option | Default |',
+      '| --- | --- |',
+      '| `--exe-path` | `%LOCALAPPDATA%\\Programs\\Orca` |',
+      '| digits | `\\d+` or \\d |',
+      '| escaped | snake\\_case and C:\\\\dir |'
+    ].join('\n')
+    const { scope, editor } = surface(markdown)
+
+    expect(Array.from(editor.querySelectorAll('td code'), (code) => code.textContent)).toEqual([
+      '--exe-path',
+      '%LOCALAPPDATA%\\Programs\\Orca',
+      '\\d+'
+    ])
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('still tells a typed backslash before a pipe from the pipe it would hide', () => {
+    const { scope, editor } = surface(['| a |', '| --- |', '| b |'].join('\n'))
+    editor.querySelector('td')!.textContent = 'x\\|y and z\\'
+    const saved = currentMarkdown(scope)
+
+    expect(saved).toBe(['| a |', '| --- |', '| x\\\\\\|y and z\\ |'].join('\n'))
+    expect(surface(saved).editor.querySelector('td')?.textContent).toBe('x\\|y and z\\')
+  })
+
+  it('keeps a body cell past the header row, at top level and in a quote beside a code block', () => {
+    const table = ['| key |', '| --- |', '| keep | DO_NOT_DROP |']
+    const quoted = [...table, '```sh', 'pnpm dev', '```'].map((line) => `> ${line}`)
+    const quotedSaved = [...quoted.slice(0, 3), '>', ...quoted.slice(3)]
+
+    expect(currentMarkdown(surface(table.join('\n')).scope)).toBe(table.join('\n'))
+    expect(currentMarkdown(surface(quotedSaved.join('\n')).scope)).toBe(quotedSaved.join('\n'))
+    expect(currentMarkdown(surface(quoted.join('\n')).scope)).toBe(quotedSaved.join('\n'))
   })
 
   it('writes a bare URL back as it was read, not as a link to itself', () => {

@@ -1,5 +1,7 @@
 import { defineMethod } from '../../../core'
+import { hostQualifiedRepoSelector } from '../../../../workspaces/catalog/runtime-repo-selector'
 import {
+  GitHubRepoIssueSource,
   RepoSelector,
   RepoWithGitHubAccountExpectation
 } from '../../../../../../shared/rpc-contract/github/github-repo-target-params'
@@ -25,6 +27,16 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     permission: 'workspace',
     params: RepoSelector,
     handler: async (params, { runtime }) => runtime.getRepoUpstream(params.repo)
+  }),
+  defineMethod({
+    name: 'github.repoIssueSource',
+    permission: 'workspace',
+    params: GitHubRepoIssueSource,
+    handler: async (params, { runtime }) =>
+      runtime.getRepoIssueSource(
+        hostQualifiedRepoSelector(params.repo, params.repoHostId),
+        params.preference
+      )
   }),
   defineMethod({
     name: 'github.rateLimit',

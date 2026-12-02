@@ -144,10 +144,7 @@ export function BotItemQuestionLines({
           }
           return (
             // A decision's question is unique within its ask.
-            <div
-              key={decision.question}
-              className={open && actions ? BOT_ITEM_OPEN_QUESTION_BLOCK : undefined}
-            >
+            <div key={decision.question}>
               <div
                 className={cn(
                   open
@@ -160,22 +157,24 @@ export function BotItemQuestionLines({
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <BotItemQuickReplyRows
-                  key={askId}
-                  question={decision.question}
-                  quickReplies={decision.replies}
-                  multi={decision.multi === true}
-                  onPick={(reply, edit) => {
-                    const text = botItemQuickReplyText(shape, decision, reply)
-                    if (edit) {
-                      actions.edit(text)
-                    } else {
-                      actions.send(text)
-                    }
-                  }}
-                  onOther={actions.send}
-                  onAnswerInBox={(words) => actions.type(words)}
-                />
+                <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
+                  <BotItemQuickReplyRows
+                    key={askId}
+                    question={decision.question}
+                    quickReplies={decision.replies}
+                    multi={decision.multi === true}
+                    onPick={(reply, edit) => {
+                      const text = botItemQuickReplyText(shape, decision, reply)
+                      if (edit) {
+                        actions.edit(text)
+                      } else {
+                        actions.send(text)
+                      }
+                    }}
+                    onOther={actions.send}
+                    onAnswerInBox={(words) => actions.type(words)}
+                  />
+                </div>
               ) : null}
             </div>
           )

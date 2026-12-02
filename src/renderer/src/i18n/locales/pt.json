@@ -29583,7 +29583,7 @@
         "notSent": "Não enviado.",
         "retry": "Tentar de novo",
         "discard": "Descartar",
-        "reopened": "reabriu isto",
+        "reopenedTo": "reabriu isto em",
         "workerFailed": "Worker parou:",
         "workerFinished": "Worker concluiu:",
         "workerStarted": "Worker iniciou:",

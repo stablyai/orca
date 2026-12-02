@@ -19,19 +19,25 @@ const withoutTrailingSpaces = (markdown: string) =>
     .map((line) => line.trimEnd())
     .join('\n')
     .trim()
+const unquote = (markdown: string) => withoutTrailingSpaces(markdown.replace(/^> ?/gm, ''))
+const unindented = (markdown: string) => markdown.replace(/^[> ]+/gm, '')
 
-// Use quote blocks only when they save the source or what the literal paragraph saves; the list reader drops continuation and lazy lines.
+// Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves; the list reader drops continuation and lazy lines.
+// A code block always keeps the quote blocks: the literal paragraph reads its fences as inline code and joins the code onto one line.
 function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
   const literal = `<p>${renderInline(quote.join('\n').trim()).replace(/\n/g, '<br />')}</p>`
-  if (structured === literal) {
+  if (structured === literal || structured.includes('<pre')) {
     return structured
   }
   const element = probe()
   element.innerHTML = structured
   const structuredMarkdown = blockMarkdown(element)
+  const saved = unquote(structuredMarkdown)
+  const source = withoutTrailingSpaces(quote.join('\n'))
   if (
-    withoutTrailingSpaces(structuredMarkdown.replace(/^> ?/gm, '')) ===
-    withoutTrailingSpaces(quote.join('\n'))
+    saved === source ||
+    // Only an indent-only difference can be older builds' list indent, so skip that serialization otherwise.
+    (unindented(saved) === unindented(source) && unquote(blockMarkdown(element, true)) === source)
   ) {
     return structured
   }
@@ -113,11 +119,13 @@ export function markdownToHtml(
         index += 1
       }
       const head = headers.map((cell) => `<th>${renderInline(cell, true)}</th>`).join('')
+      // Short rows pad to the header width; wider rows keep every cell so none of their text drops on save.
       const body = rows
-        .map(
-          (row) =>
-            `<tr>${headers.map((_, cellIndex) => `<td>${renderInline(row[cellIndex] ?? '', true)}</td>`).join('')}</tr>`
-        )
+        .map((row) => {
+          const cells =
+            row.length < headers.length ? headers.map((_, cellIndex) => row[cellIndex] ?? '') : row
+          return `<tr>${cells.map((cell) => `<td>${renderInline(cell, true)}</td>`).join('')}</tr>`
+        })
         .join('')
       html.push(`<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`)
       continue

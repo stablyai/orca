@@ -301,7 +301,7 @@ impl PtySession {
             .map_err(|err| format!("openpty failed: {err}"))?;
 
         let wsl_distro = resolve_wsl_distro(req);
-        let (shell, shell_args) = resolve_shell(req, wsl_distro.as_deref());
+        let (shell, shell_args, shell_fell_back) = resolve_shell(req, wsl_distro.as_deref());
         let mut cmd = CommandBuilder::new(&shell);
         for arg in &shell_args {
             cmd.arg(arg);
@@ -328,6 +328,9 @@ impl PtySession {
                 }
                 cmd.env(k, v);
             }
+        }
+        if shell_fell_back {
+            cmd.env("SHELL", &shell);
         }
 
         let mut child = pair
@@ -1668,7 +1671,11 @@ fn resolve_windows_shell_command_args(
     (chosen, args)
 }
 
-fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (String, Vec<String>) {
+/// Returns the program, its args, and whether a missing Unix shell was replaced by a fallback.
+fn resolve_shell(
+    req: &CreateOrAttachPayload,
+    wsl_distro: Option<&str>,
+) -> (String, Vec<String>, bool) {
     #[cfg(windows)]
     {
         let default_shell = req
@@ -1689,43 +1696,57 @@ fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (Stri
             .or_else(|| std::env::var("ORCA_TERMINAL_WINDOWS_SHELL").ok())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "powershell.exe".to_string());
-        resolve_windows_shell_command_args(
+        let (shell, args) = resolve_windows_shell_command_args(
             &default_shell,
             req.command.as_deref(),
             req.terminal_shell_args.as_deref(),
             wsl_distro,
             req.cwd.as_deref(),
             req.terminal_windows_power_shell_implementation.as_deref(),
-        )
+        );
+        (shell, args, false)
     }
     #[cfg(unix)]
     {
         let _ = wsl_distro;
-        if let Some(ref command) = req.command {
-            if !command.is_empty() {
-                let sh = req
-                    .shell_override
-                    .clone()
-                    .or_else(|| std::env::var("SHELL").ok())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "/bin/sh".to_string());
-                return (sh, vec!["-c".into(), command.clone()]);
-            }
-        }
-        if let Some(ref override_shell) = req.shell_override {
-            if !override_shell.is_empty() {
-                return (
-                    override_shell.clone(),
-                    req.terminal_shell_args.clone().unwrap_or_default(),
-                );
-            }
-        }
-        let sh = std::env::var("SHELL")
-            .ok()
+        let requested = req
+            .shell_override
+            .clone()
+            .filter(|s| !s.is_empty())
+            .or_else(|| std::env::var("SHELL").ok())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "/bin/sh".to_string());
-        (sh, req.terminal_shell_args.clone().unwrap_or_default())
+        let sh = resolve_unix_shell_path(&requested);
+        let fell_back = sh != requested;
+        let args = match req.command.as_deref().filter(|c| !c.is_empty()) {
+            Some(command) => vec!["-c".into(), command.to_string()],
+            // Configured args target the missing shell and could make the fallback exit.
+            None if fell_back => Vec::new(),
+            None => req.terminal_shell_args.clone().unwrap_or_default(),
+        };
+        (sh, args, fell_back)
     }
+}
+
+/// Node's resolveUnixShellPath selection; keeps the input when no fallback is runnable.
+#[cfg(unix)]
+fn resolve_unix_shell_path(shell: &str) -> String {
+    let runnable = |path: &str| {
+        let Ok(c_path) = std::ffi::CString::new(path) else {
+            return false;
+        };
+        // SAFETY: c_path is a valid NUL-terminated C string that outlives the call.
+        let executable = unsafe { libc::access(c_path.as_ptr(), libc::X_OK) } == 0;
+        executable && std::fs::metadata(path).is_ok_and(|m| m.is_file())
+    };
+    if !std::path::Path::new(shell).is_absolute() || runnable(shell) {
+        return shell.to_string();
+    }
+    ["/bin/zsh", "/bin/bash", "/bin/sh"]
+        .into_iter()
+        .find(|candidate| runnable(candidate))
+        .unwrap_or(shell)
+        .to_string()
 }
 
 #[cfg(test)]
@@ -1893,5 +1914,44 @@ mod tests {
         );
         assert!(super::is_wsl_shell_name(Some("wsl.exe")));
         assert!(!super::is_wsl_shell_name(Some("powershell.exe")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_shell_falls_back_when_requested_absolute_shell_is_missing() {
+        let payload =
+            |shell: &str, command: Option<&str>| -> crate::protocol::CreateOrAttachPayload {
+                serde_json::from_value(serde_json::json!({
+                    "sessionId": "s",
+                    "cols": 80,
+                    "rows": 24,
+                    "shellOverride": shell,
+                    "terminalShellArgs": ["-l"],
+                    "command": command,
+                }))
+                .unwrap()
+            };
+        let first_installed = ["/bin/zsh", "/bin/bash", "/bin/sh"]
+            .into_iter()
+            .find(|p| std::path::Path::new(p).exists())
+            .unwrap();
+        let missing = "/nonexistent/orca-missing-shell";
+
+        let resolved = super::resolve_shell(&payload(missing, None), None);
+        assert_eq!(resolved, (first_installed.to_string(), Vec::new(), true));
+
+        let resolved = super::resolve_shell(&payload(missing, Some("echo hi")), None);
+        assert_eq!(resolved.0, first_installed);
+        assert_eq!(resolved.1, vec!["-c", "echo hi"]);
+
+        let resolved = super::resolve_shell(&payload("/bin/sh", None), None);
+        assert_eq!(
+            resolved,
+            ("/bin/sh".to_string(), vec!["-l".to_string()], false)
+        );
+
+        let resolved = super::resolve_shell(&payload("orca-missing-shell", None), None);
+        assert_eq!(resolved.0, "orca-missing-shell");
+        assert!(!resolved.2);
     }
 }
