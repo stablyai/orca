@@ -8,7 +8,8 @@ import {
   detectMarkdownTextDirection,
   MarkdownList,
   MarkdownListItem,
-  markdownNodeDirection
+  markdownNodeDirection,
+  rehypeTaskCheckboxGap
 } from './markdown-text-direction'
 
 const el = (
@@ -121,7 +122,12 @@ describe('markdown-text-direction', () => {
   })
 
   it('keeps the task checkbox and the space after it outside the isolate, in either list direction', () => {
-    for (const props of [{}, { growing: true, fadeFrom: 0 }] satisfies Props[]) {
+    // fadeFrom 12 opens the fade window mid-item, on the first Arabic word.
+    for (const props of [
+      {},
+      { growing: true, fadeFrom: 0 },
+      { growing: true, fadeFrom: 12 }
+    ] satisfies Props[]) {
       const [task] = renderItems(
         list(
           `[ ] ${AR}`,
@@ -167,12 +173,11 @@ describe('markdown-text-direction', () => {
     expect(isolates(fallback)).toEqual(['rtl: مرحبا شعار بالعالم في التطبيق'])
 
     const linked = '[**![شعار](https://example.com/logo.png)**](https://example.com/docs)'
-    const [nestedImage] = renderItems(list(`${linked} ${AR}`), {
-      variant: 'document',
-      onLinkClick: () => {}
-    })
-    expect(isolates(nestedImage)).toEqual([`rtl: ${AR}`])
-    expect(nestedImage.querySelector('span[dir] > a strong img')).not.toBeNull()
+    for (const props of [{}, { onLinkClick: () => {} }] satisfies Props[]) {
+      const [nestedImage] = renderItems(list(`${linked} ${AR}`), { variant: 'document', ...props })
+      expect(isolates(nestedImage)).toEqual([`rtl: ${AR}`])
+      expect(nestedImage.querySelector('span[dir] > a strong img')).not.toBeNull()
+    }
 
     const [blockImage] = renderItems(list(`![شعار](https://example.com/logo.png) ${AR}`), {
       variant: 'document'
@@ -203,6 +208,7 @@ describe('markdown-text-direction', () => {
     )
     const [before] = topItems(view.container)
     const word = before.querySelector('[data-word]')
+    expect(word).not.toBeNull()
     expect(isolates(before)).toEqual([])
 
     view.rerender(
@@ -242,5 +248,39 @@ describe('markdown-text-direction', () => {
     )
     expect(mismatched.children).toHaveLength(0)
     expect(mismatched.textContent).toBe('مرحبا بالعالم في التطبيق')
+  })
+
+  it('splits the gap after every list item checkbox, positioned only when it stays on one line', () => {
+    const at = (offset: number) => ({ line: 1, column: offset + 1, offset })
+    const checkbox = (): Element => el('input', [], { type: 'checkbox' })
+    const item = el('li', [
+      el('input', [], { type: 'text' }),
+      txt(' typed'),
+      checkbox(),
+      { type: 'text', value: ' done', position: { start: at(20), end: at(25) } },
+      checkbox(),
+      txt('\n  next')
+    ])
+    const loose = el('p', [checkbox(), txt(' loose')])
+    const fencedItem = el('li', [checkbox(), txt(' code')])
+    rehypeTaskCheckboxGap()({ type: 'root', children: [item, loose, el('pre', [fencedItem])] })
+    expect(
+      item.children.map((child) =>
+        child.type === 'text'
+          ? [child.value, child.position?.start.offset, child.position?.end.offset]
+          : child.type === 'element' && child.properties.type
+      )
+    ).toEqual([
+      'text',
+      [' typed', undefined, undefined],
+      'checkbox',
+      [' ', 20, 21],
+      ['done', 21, 25],
+      'checkbox',
+      ['\n  ', undefined, undefined],
+      ['next', undefined, undefined]
+    ])
+    expect(loose.children).toHaveLength(2)
+    expect(fencedItem.children).toHaveLength(2)
   })
 })

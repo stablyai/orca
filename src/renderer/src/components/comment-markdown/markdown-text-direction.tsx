@@ -188,7 +188,9 @@ const BLOCK_TAGS = new Set([
   'figure'
 ])
 
-/** Stays outside a run: blocks, display math and the task checkbox, plus <br> so each line isolates. */
+/** Stays outside a run: blocks, display math and the task checkbox, plus <br> so each line isolates.
+ *  Known limit: a block inside a phrasing element (raw HTML such as `<a><div>`) stays in the run and
+ *  takes the item's direction from it. */
 function endsInlineRun(child: Element): boolean {
   const className = child.properties.className
   return (
@@ -207,40 +209,48 @@ function isBlank(child: ElementContent): boolean {
   return child.type === 'element' && child.tagName === 'span' && child.children.every(isBlank)
 }
 
+function isCheckbox(node: ElementContent | undefined): boolean {
+  return node?.type === 'element' && node.tagName === 'input' && node.properties.type === 'checkbox'
+}
+
 function splitCheckboxGap(node: Root | Element): void {
   for (const child of node.children) {
-    if (child.type === 'element') {
+    if (child.type === 'element' && child.tagName !== 'code' && child.tagName !== 'pre') {
       splitCheckboxGap(child)
     }
   }
-  if (node.type !== 'element') {
+  if (node.type !== 'element' || node.tagName !== 'li') {
     return
   }
-  const index = node.children.findIndex((child, at) => {
-    const prior = node.children[at - 1]
-    return child.type === 'text' && prior?.type === 'element' && prior.tagName === 'input'
-  })
-  const text = node.children[index]
-  const gap = text?.type === 'text' ? /^\s+/.exec(text.value)?.[0] : undefined
-  if (text?.type !== 'text' || !gap || gap.length === text.value.length) {
-    return
-  }
-  const { start, end } = text.position ?? {}
-  // Word fade reads only offsets, and the gap is literal source text.
-  const at =
-    start?.offset === undefined
-      ? undefined
-      : { ...start, column: start.column + gap.length, offset: start.offset + gap.length }
-  node.children.splice(
-    index,
-    1,
-    { type: 'text', value: gap, ...(start && at ? { position: { start, end: at } } : {}) },
-    {
-      type: 'text',
-      value: text.value.slice(gap.length),
-      ...(at && end ? { position: { start: at, end } } : {})
+  for (let index = node.children.length - 1; index > 0; index--) {
+    const text = node.children[index]
+    const gap = text.type === 'text' ? /^\s+/.exec(text.value)?.[0] : undefined
+    if (
+      text.type !== 'text' ||
+      !gap ||
+      gap.length === text.value.length ||
+      !isCheckbox(node.children[index - 1])
+    ) {
+      continue
     }
-  )
+    // Why: a markdown task's gap is synthetic and its text arrives unpositioned; only raw HTML text
+    // has a start, and only a space/tab gap keeps its line and column when shifted.
+    const { start, end } = text.position ?? {}
+    const at =
+      start?.offset === undefined || end === undefined || !/^[ \t]+$/.test(gap)
+        ? undefined
+        : { ...start, column: start.column + gap.length, offset: start.offset + gap.length }
+    node.children.splice(
+      index,
+      1,
+      { type: 'text', value: gap, ...(start && at ? { position: { start, end: at } } : {}) },
+      {
+        type: 'text',
+        value: text.value.slice(gap.length),
+        ...(at && end ? { position: { start: at, end } } : {})
+      }
+    )
+  }
 }
 
 /** Gives the space after a task checkbox its own text node (also before words fade), so it stays in
@@ -251,7 +261,9 @@ export function rehypeTaskCheckboxGap(): (tree: Root) => void {
 
 /** Groups each run of inline children in a span, isolated in `dir` when the item opposes its list.
  *  Why always a span: a streamed sibling can flip the list's direction, and a span that only gains
- *  or loses `dir` keeps its words mounted, so their fade does not replay and a selection holds. */
+ *  or loses `dir` keeps its words mounted, so their fade does not replay and a selection holds.
+ *  Known limit: the span takes `:first-child`, so a block after text (`- Intro\n  ## Next`) keeps
+ *  the top margin it would have dropped. */
 function inlineRuns(
   node: Element,
   children: React.ReactNode,
