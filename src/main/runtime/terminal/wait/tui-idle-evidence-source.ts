@@ -9,6 +9,13 @@ import {
   isQuietReadyScreenBody
 } from './terminal-wait-detection'
 import { readScreenInputVeto, type RuledScreen } from './screen-input-veto'
+import { screenClearsBlockedTail } from './blocked-tail-screen-clear'
+import {
+  findAntigravityAnnouncementBannerIndex,
+  hasAntigravityAnnouncementBanner,
+  isAntigravitySigningInScreen,
+  isAntigravitySigningInTail
+} from './antigravity-readiness-screen'
 import { isProgramSignInWaitScreen } from './program-sign-in-screen'
 import {
   evaluateAgentStateRules,
@@ -46,6 +53,8 @@ export type TuiIdleEvidenceSource = {
   /** The painted grid on the PTY's own size, which only agents whose rules read the trusted
    *  screen, and screen vetoes, use. Absent, they have no trustworthy screen. */
   readRuledScreen?(ptyId: string | null | undefined): RuledScreen | null
+  /** Same ruled grid only once it has applied every PTY chunk; clears in-place dismissed banners immediately. */
+  readCaughtUpRuledScreen?(ptyId: string): RuledScreen | null
   /** The PTY's quiet clock: its last output, else when main began receiving its silent stream. */
   getOutputClockAt?(ptyId: string | null | undefined): number | null
   /** Whether mail delivery would type into this pane now (drafts, prompts and overlays hold it). */
@@ -214,9 +223,29 @@ export function ptyTuiIdleEvidence(
   return {
     record,
     readTailBlockedReason: () => {
-      const reason = detectTerminalWaitBlockedReason(tailText())
+      const tail = tailText()
+      const reason = detectTerminalWaitBlockedReason(tail)
       if (reason === null) {
-        return null
+        // Cursor-addressed banner updates can keep agy's dismiss card on screen without rewriting the tail.
+        const isAntigravity =
+          agent === 'antigravity' ||
+          (agent === null &&
+            record.lastOscTitle != null &&
+            resolveTerminalTitlePolicyAgentType(record.lastOscTitle) === 'antigravity')
+        const screen = isAntigravity ? readScreen() : null
+        return screen && hasAntigravityAnnouncementBanner(screen)
+          ? 'agent-startup-menu-prompt'
+          : null
+      }
+      const bannerOnly =
+        reason === 'agent-startup-menu-prompt' &&
+        findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) !== null
+      if (bannerOnly) {
+        const caughtUp = source.readCaughtUpRuledScreen?.(pty.ptyId)
+        if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
+          clearingScreenText = caughtUp.lines.join('\n')
+          return null
+        }
       }
       clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
       return clearingScreenText === null ? reason : null
@@ -255,6 +284,16 @@ export function ptyTuiIdleEvidence(
           ) === true
       : undefined,
     readProgramSignInWaitScreen: () => isProgramSignInWaitScreen(waitText()),
+    readProgramSigningIn: () => {
+      // Why scoped: another agent's transcript, or a shell left after agy quit, can quote the splash.
+      if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
+        return false
+      }
+      const screen = readScreen()
+      return screen !== null
+        ? isAntigravitySigningInScreen(screen)
+        : isAntigravitySigningInTail(waitText())
+    },
     titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
     agent,
     firstPartyStatus:

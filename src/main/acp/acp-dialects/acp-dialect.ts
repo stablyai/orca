@@ -105,6 +105,7 @@ export type AcpChildSessionReport = {
   parentAgentId?: string
   label?: string
   state?: NativeChatSubagentState
+  tokens?: number
   /** The child began an execution. */
   started?: true
   /** Why a failed child failed. */

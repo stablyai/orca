@@ -11,7 +11,7 @@ import { providerTimelineSink } from '../../native-chat/agent-session-timeline/p
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
-import type { AcpSessionEvent } from '../protocol/acp-session-events'
+import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { keptAcpStartTime } from '../process/acp-kept-agent'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
@@ -20,12 +20,12 @@ import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { acpLaneChildWorkDelivery } from '../journal/acp-lane-child-work-delivery'
 import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
 import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
+import { AcpSessionLaneSlot } from './acp-session-lane-slot'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
-import { AcpLoadHistory } from '../history/acp-history-replay'
 import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
@@ -80,25 +80,13 @@ export async function acquireAcpStructuredSession(input: {
   const { spec } = launch
   let session: childState.AcpStructuredChild | null = null
   // Use a slot so closure writes do not conflict with control-flow narrowing.
-  const slot: {
-    lane: AcpStructuredLane | null
-    reattaching: boolean
-    history: AcpLoadHistory | null
-  } = { lane: null, reattaching: false, history: null }
+  const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
-  const early: (() => void)[] = []
-  const whenLane = (deliver: () => void): void => {
-    if (slot.lane) {
-      deliver()
-    } else if (early.length < 2_048) {
-      // Frames before the lane exists, bounded.
-      early.push(deliver)
-    }
-  }
+  const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
   const { connection, relayed, sharedTools, launchPermission, releaseSpawnWindow } =
     await spawnAcpStructuredConnection({
       deps,
@@ -128,6 +116,12 @@ export async function acquireAcpStructuredSession(input: {
           slot.history?.keep('session/update', update)
         }
         routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
+        if (event.kind === 'known') {
+          const isReplay =
+            acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
+            true
+          slot.observeChildUpdate(event.notification.update, isReplay)
+        }
         if (
           event.kind === 'known' &&
           event.notification.update.sessionUpdate === 'available_commands_update'
@@ -171,23 +165,19 @@ export async function acquireAcpStructuredSession(input: {
           `Orca stopped ${agentName} after its chat journal refused a write (${reason})`
         )
     })
-    slot.lane = lane
-    slot.reattaching = attaching
-    // What the agent replays is kept for catch-up, never written as it arrives.
-    slot.history =
-      attaching && spec.historyCatchUp
-        ? new AcpLoadHistory(providerSessionId, () =>
-            logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
-              scope: 'acp-history-catch-up',
-              sessionId,
-              reason: 'replay-too-large'
-            })
-          )
-        : null
-    if (attaching) {
-      lane.translator.beginLoad()
-    }
-    early.splice(0).forEach((deliver) => deliver())
+    slot.open({
+      launch,
+      lane,
+      providerSessionId,
+      attaching,
+      now,
+      onReplayOverflow: () =>
+        logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
+          scope: 'acp-history-catch-up',
+          sessionId,
+          reason: 'replay-too-large'
+        })
+    })
     return lane
   }
   await connection.spawned
@@ -232,16 +222,8 @@ export async function acquireAcpStructuredSession(input: {
         abandoned: () => signal.aborted,
         lanes: {
           create: makeLane,
-          clear: () => {
-            slot.lane = null
-            slot.history = null
-          },
-          finishLoad: () => {
-            slot.reattaching = false
-            const replayed = slot.history?.frames() ?? null
-            slot.history = null
-            return replayed
-          }
+          clear: () => slot.clear(),
+          finishLoad: () => slot.finishLoad()
         },
         onSettled: input.onSettled,
         onSessionLost: (error) => input.onConnectionLost(child, error),
@@ -260,8 +242,7 @@ export async function acquireAcpStructuredSession(input: {
     dispose: () => {
       disposeAcpPermissionMode(child)
       child.historyCatchUp?.abort()
-      slot.lane?.dispose()
-      early.length = 0
+      slot.dispose()
     }
   }
   session = child
