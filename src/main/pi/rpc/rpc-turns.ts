@@ -6,8 +6,8 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
-import type { JsonlRpcRequestOptions } from '../../jsonl-rpc/peer-oversized-record'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import type { PiRpcConnection } from './rpc-session-contracts'
 import { PiRpcCompaction } from './rpc-compaction'
 import { PiRpcContextUsage } from './rpc-context-usage'
 import { PiRpcMessages, piRpcSkippedEventNotice } from './rpc-messages'
@@ -20,11 +20,7 @@ export type PiRpcTurnDeps = {
   lane: JsonlRpcTimelineLane
   generation: string
   send: (frame: JsonlRpcRecord) => Promise<void>
-  request: (
-    command: string,
-    params?: Record<string, unknown>,
-    options?: JsonlRpcRequestOptions
-  ) => Promise<unknown>
+  request: PiRpcConnection['request']
   settled: (id: string, outcome: AgentSessionDispatchOutcome) => void
   /** Pi took this send, before it opens a turn for it; while one runs, it steers it into that turn.
    *  `opener`: the send that starts a run from idle, which joined no turn. */
@@ -32,7 +28,6 @@ export type PiRpcTurnDeps = {
   idle: () => void
   /** Called after the timeline accepts the turn end. */
   turnEnded?: () => void
-  /** Resolve Pi's authoritative leaf entry ID once idle; return null on failure without blocking settlement. */
   resolveTurnLeaf?: (sessionFile: string) => Promise<string | null>
   failed: (error: Error) => void
   diagnostic?: (error: unknown) => void
@@ -49,7 +44,6 @@ export class PiRpcTurns {
   private turn = 0
   private active?: string
   private settling = false
-  private resolvingLeafRevision?: number
   readonly compaction = new PiRpcCompaction(this.context)
   private stopped = false
   private ended = false
@@ -61,32 +55,13 @@ export class PiRpcTurns {
     this.idleCheck = new PiRpcIdleCheck({
       request: () => deps.request('get_state'),
       prepareObservation: deps.prepareStateObservation,
-      current: (revision) => this.isCurrentSettlement(revision),
-      settled: (state, revision) => {
+      current: (revision) =>
+        !this.ended && this.settling && !this.compaction.running && revision === this.revision,
+      resolveTurnLeaf: deps.resolveTurnLeaf,
+      diagnostic: deps.diagnostic,
+      settled: (state, providerTurnId) => {
         this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()))
-        if (!this.deps.resolveTurnLeaf) {
-          this.finish()
-          return
-        }
-        if (this.resolvingLeafRevision === revision) {
-          return
-        }
-        this.resolvingLeafRevision = revision
-        void this.deps
-          .resolveTurnLeaf(state.sessionFile)
-          .catch((error: unknown) => {
-            this.deps.diagnostic?.(error)
-            return null
-          })
-          .then((leafId) => {
-            if (this.resolvingLeafRevision === revision) {
-              this.resolvingLeafRevision = undefined
-            }
-            if (!this.isCurrentSettlement(revision)) {
-              return
-            }
-            this.finish(leafId ?? undefined)
-          })
+        this.finish(providerTurnId)
       },
       failed: deps.failed
     })
@@ -280,14 +255,9 @@ export class PiRpcTurns {
   end(): void {
     this.ended = true
     this.revision++
-    this.resolvingLeafRevision = undefined
     this.idleCheck.dispose()
     this.delivery.end()
     this.compaction.release()
-  }
-
-  private isCurrentSettlement(revision: number): boolean {
-    return !this.ended && this.settling && !this.compaction.running && revision === this.revision
   }
 
   private awaitingRunTrigger = false
@@ -333,7 +303,6 @@ export class PiRpcTurns {
     this.deps.lane.apply(events)
     this.active = undefined
     this.settling = false
-    this.resolvingLeafRevision = undefined
     this.messages.reset()
     this.deps.idle()
     this.deps.turnEnded?.()
@@ -352,6 +321,5 @@ export class PiRpcTurns {
   private touch(): void {
     this.revision++
     this.settling = false
-    this.resolvingLeafRevision = undefined
   }
 }

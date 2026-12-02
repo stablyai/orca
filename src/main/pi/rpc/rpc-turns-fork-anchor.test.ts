@@ -94,7 +94,9 @@ describe('Pi checkpoint fork capability, turn leaf anchor, and adapter wiring', 
     expect(diagnostic).toHaveBeenCalledTimes(1)
     const endEvent = events.find((event) => event.type === 'turn.end')
     expect(endEvent).toMatchObject({ type: 'turn.end', state: 'completed', outcome: 'success' })
-    expect(endEvent && 'providerTurnId' in endEvent ? endEvent.providerTurnId : undefined).toBeUndefined()
+    expect(
+      endEvent && 'providerTurnId' in endEvent ? endEvent.providerTurnId : undefined
+    ).toBeUndefined()
   })
 
   it('aborts settlement if new activity arrives while resolveTurnLeaf is in flight', async () => {

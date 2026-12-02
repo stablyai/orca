@@ -17,11 +17,14 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-async function makeTempSession(lines: unknown[], fileName = '2026-12-01T10-00-00-000Z_11111111-1111-4111-8111-111111111111.jsonl') {
+async function makeTempSession(
+  lines: unknown[],
+  fileName = '2026-12-01T10-00-00-000Z_11111111-1111-4111-8111-111111111111.jsonl'
+) {
   const dir = await mkdtemp(join(tmpdir(), 'orca-pi-copy-'))
   tempDirs.push(dir)
   const sourcePath = join(dir, fileName)
-  const content = lines.map((line) => (typeof line === 'string' ? line : JSON.stringify(line))).join('\n') + '\n'
+  const content = `${lines.map((line) => (typeof line === 'string' ? line : JSON.stringify(line))).join('\n')}\n`
   await writeFile(sourcePath, content, 'utf8')
   return { dir, sourcePath, content }
 }
@@ -66,10 +69,42 @@ describe('copyPiConversation', () => {
   it('cuts a historical live checkpoint using providerTurnId and keeps the source file untouched', async () => {
     const { sourcePath, content: originalContent } = await makeTempSession([
       baseHeader(),
-      { type: 'message', id: 'u1', parentId: null, timestamp: '2026-12-01T10:00:01.000Z', message: { role: 'user', content: 'turn 1' } },
-      { type: 'message', id: 'a1', parentId: 'u1', timestamp: '2026-12-01T10:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'reply 1' }], stopReason: 'stop' } },
-      { type: 'message', id: 'u2', parentId: 'a1', timestamp: '2026-12-01T10:00:03.000Z', message: { role: 'user', content: 'turn 2' } },
-      { type: 'message', id: 'a2', parentId: 'u2', timestamp: '2026-12-01T10:00:04.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'reply 2' }], stopReason: 'stop' } }
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'turn 1' }
+      },
+      {
+        type: 'message',
+        id: 'a1',
+        parentId: 'u1',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'reply 1' }],
+          stopReason: 'stop'
+        }
+      },
+      {
+        type: 'message',
+        id: 'u2',
+        parentId: 'a1',
+        timestamp: '2026-12-01T10:00:03.000Z',
+        message: { role: 'user', content: 'turn 2' }
+      },
+      {
+        type: 'message',
+        id: 'a2',
+        parentId: 'u2',
+        timestamp: '2026-12-01T10:00:04.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'reply 2' }],
+          stopReason: 'stop'
+        }
+      }
     ])
 
     const copied = await copyPiConversation(
@@ -114,12 +149,60 @@ describe('copyPiConversation', () => {
   it('expands an imported legacy assistant entry to the end of its containing root turn', async () => {
     const { sourcePath } = await makeTempSession([
       baseHeader(),
-      { type: 'message', id: 'u1', parentId: null, timestamp: '2026-12-01T10:00:01.000Z', message: { role: 'user', content: 'run tool' } },
-      { type: 'message', id: 'a1a', parentId: 'u1', timestamp: '2026-12-01T10:00:02.000Z', message: { role: 'assistant', content: [{ type: 'toolCall', id: 'tc1', name: 'bash', arguments: {} }], stopReason: 'toolUse' } },
-      { type: 'message', id: 'tr1', parentId: 'a1a', timestamp: '2026-12-01T10:00:03.000Z', message: { role: 'toolResult', toolCallId: 'tc1', content: [{ type: 'text', text: 'ok' }] } },
-      { type: 'message', id: 'a1b', parentId: 'tr1', timestamp: '2026-12-01T10:00:04.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'done' }], stopReason: 'stop' } },
-      { type: 'message', id: 'u2', parentId: 'a1b', timestamp: '2026-12-01T10:00:05.000Z', message: { role: 'user', content: 'next turn' } },
-      { type: 'message', id: 'a2', parentId: 'u2', timestamp: '2026-12-01T10:00:06.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'next reply' }], stopReason: 'stop' } }
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'run tool' }
+      },
+      {
+        type: 'message',
+        id: 'a1a',
+        parentId: 'u1',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'tc1', name: 'bash', arguments: {} }],
+          stopReason: 'toolUse'
+        }
+      },
+      {
+        type: 'message',
+        id: 'tr1',
+        parentId: 'a1a',
+        timestamp: '2026-12-01T10:00:03.000Z',
+        message: { role: 'toolResult', toolCallId: 'tc1', content: [{ type: 'text', text: 'ok' }] }
+      },
+      {
+        type: 'message',
+        id: 'a1b',
+        parentId: 'tr1',
+        timestamp: '2026-12-01T10:00:04.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'done' }],
+          stopReason: 'stop'
+        }
+      },
+      {
+        type: 'message',
+        id: 'u2',
+        parentId: 'a1b',
+        timestamp: '2026-12-01T10:00:05.000Z',
+        message: { role: 'user', content: 'next turn' }
+      },
+      {
+        type: 'message',
+        id: 'a2',
+        parentId: 'u2',
+        timestamp: '2026-12-01T10:00:06.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'next reply' }],
+          stopReason: 'stop'
+        }
+      }
     ])
 
     const copied = await copyPiConversation(
@@ -139,16 +222,80 @@ describe('copyPiConversation', () => {
   it('prunes abandoned branches, re-chains labels, and remaps compaction.firstKeptEntryId', async () => {
     const { sourcePath } = await makeTempSession([
       baseHeader(),
-      { type: 'message', id: 'u1', parentId: null, timestamp: '2026-12-01T10:00:01.000Z', message: { role: 'user', content: 'root' } },
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'root' }
+      },
       // Abandoned branch
-      { type: 'message', id: 'abandoned', parentId: 'u1', timestamp: '2026-12-01T10:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'dead end' }], stopReason: 'stop' } },
-      { type: 'label', id: 'lbl_abandoned', parentId: 'abandoned', timestamp: '2026-12-01T10:00:02.500Z', targetId: 'abandoned', label: 'dead' },
+      {
+        type: 'message',
+        id: 'abandoned',
+        parentId: 'u1',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'dead end' }],
+          stopReason: 'stop'
+        }
+      },
+      {
+        type: 'label',
+        id: 'lbl_abandoned',
+        parentId: 'abandoned',
+        timestamp: '2026-12-01T10:00:02.500Z',
+        targetId: 'abandoned',
+        label: 'dead'
+      },
       // Active branch with label sitting between u1 and a1, targeted by compaction.firstKeptEntryId
-      { type: 'label', id: 'lbl_u1', parentId: 'u1', timestamp: '2026-12-01T10:00:03.000Z', targetId: 'u1', label: 'bookmark-1' },
-      { type: 'message', id: 'a1', parentId: 'lbl_u1', timestamp: '2026-12-01T10:00:04.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'kept reply' }], stopReason: 'stop' } },
-      { type: 'compaction', id: 'cmp1', parentId: 'a1', timestamp: '2026-12-01T10:00:05.000Z', summary: 'compact summary', firstKeptEntryId: 'lbl_u1', tokensBefore: 500 },
-      { type: 'message', id: 'u2', parentId: 'cmp1', timestamp: '2026-12-01T10:00:06.000Z', message: { role: 'user', content: 'after compact' } },
-      { type: 'message', id: 'a2', parentId: 'u2', timestamp: '2026-12-01T10:00:07.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'final' }], stopReason: 'stop' } }
+      {
+        type: 'label',
+        id: 'lbl_u1',
+        parentId: 'u1',
+        timestamp: '2026-12-01T10:00:03.000Z',
+        targetId: 'u1',
+        label: 'bookmark-1'
+      },
+      {
+        type: 'message',
+        id: 'a1',
+        parentId: 'lbl_u1',
+        timestamp: '2026-12-01T10:00:04.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'kept reply' }],
+          stopReason: 'stop'
+        }
+      },
+      {
+        type: 'compaction',
+        id: 'cmp1',
+        parentId: 'a1',
+        timestamp: '2026-12-01T10:00:05.000Z',
+        summary: 'compact summary',
+        firstKeptEntryId: 'lbl_u1',
+        tokensBefore: 500
+      },
+      {
+        type: 'message',
+        id: 'u2',
+        parentId: 'cmp1',
+        timestamp: '2026-12-01T10:00:06.000Z',
+        message: { role: 'user', content: 'after compact' }
+      },
+      {
+        type: 'message',
+        id: 'a2',
+        parentId: 'u2',
+        timestamp: '2026-12-01T10:00:07.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'final' }],
+          stopReason: 'stop'
+        }
+      }
     ])
 
     const copied = await copyPiConversation(
@@ -181,11 +328,35 @@ describe('copyPiConversation', () => {
 
   it('migrates legacy v1 linear files and v2 hookMessage roles to v3', async () => {
     const { sourcePath } = await makeTempSession([
-      { type: 'session', version: 1, id: '11111111-1111-4111-8111-111111111111', timestamp: '2026-12-01T10:00:00.000Z', cwd: '/tmp/v1' },
-      { type: 'message', timestamp: '2026-12-01T10:00:01.000Z', message: { role: 'user', content: 'hi' } },
-      { type: 'message', timestamp: '2026-12-01T10:00:02.000Z', message: { role: 'hookMessage', content: 'from hook' } },
-      { type: 'compaction', timestamp: '2026-12-01T10:00:03.000Z', summary: 's', firstKeptEntryIndex: 1, tokensBefore: 100 },
-      { type: 'message', timestamp: '2026-12-01T10:00:04.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'yo' }], stopReason: 'stop' } }
+      {
+        type: 'session',
+        version: 1,
+        id: '11111111-1111-4111-8111-111111111111',
+        timestamp: '2026-12-01T10:00:00.000Z',
+        cwd: '/tmp/v1'
+      },
+      {
+        type: 'message',
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'hi' }
+      },
+      {
+        type: 'message',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: { role: 'hookMessage', content: 'from hook' }
+      },
+      {
+        type: 'compaction',
+        timestamp: '2026-12-01T10:00:03.000Z',
+        summary: 's',
+        firstKeptEntryIndex: 1,
+        tokensBefore: 100
+      },
+      {
+        type: 'message',
+        timestamp: '2026-12-01T10:00:04.000Z',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'yo' }], stopReason: 'stop' }
+      }
     ])
 
     const copied = await copyPiConversation(makeInput(sourcePath))
@@ -203,10 +374,34 @@ describe('copyPiConversation', () => {
   it('falls back to active leaf for pre-upgrade latest live turn and fails closed for non-latest unanchored turns', async () => {
     const { sourcePath } = await makeTempSession([
       baseHeader(),
-      { type: 'message', id: 'u1', parentId: null, timestamp: '2026-12-01T10:00:01.000Z', message: { role: 'user', content: 'one' } },
-      { type: 'message', id: 'a1', parentId: 'u1', timestamp: '2026-12-01T10:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'r1' }], stopReason: 'stop' } },
-      { type: 'message', id: 'u2', parentId: 'a1', timestamp: '2026-12-01T10:00:03.000Z', message: { role: 'user', content: 'two' } },
-      { type: 'message', id: 'a2', parentId: 'u2', timestamp: '2026-12-01T10:00:04.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'r2' }], stopReason: 'stop' } }
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'one' }
+      },
+      {
+        type: 'message',
+        id: 'a1',
+        parentId: 'u1',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'r1' }], stopReason: 'stop' }
+      },
+      {
+        type: 'message',
+        id: 'u2',
+        parentId: 'a1',
+        timestamp: '2026-12-01T10:00:03.000Z',
+        message: { role: 'user', content: 'two' }
+      },
+      {
+        type: 'message',
+        id: 'a2',
+        parentId: 'u2',
+        timestamp: '2026-12-01T10:00:04.000Z',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'r2' }], stopReason: 'stop' }
+      }
     ])
 
     const latestCopy = await copyPiConversation(
@@ -241,8 +436,24 @@ describe('copyPiConversation', () => {
   it('refuses unsettled latest turns when the transcript is mid-turn', async () => {
     const { sourcePath } = await makeTempSession([
       baseHeader(),
-      { type: 'message', id: 'u1', parentId: null, timestamp: '2026-12-01T10:00:01.000Z', message: { role: 'user', content: 'run tool' } },
-      { type: 'message', id: 'a1', parentId: 'u1', timestamp: '2026-12-01T10:00:02.000Z', message: { role: 'assistant', content: [{ type: 'toolCall', id: 'tc1', name: 'bash', arguments: {} }], stopReason: 'toolUse' } }
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'run tool' }
+      },
+      {
+        type: 'message',
+        id: 'a1',
+        parentId: 'u1',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'tc1', name: 'bash', arguments: {} }],
+          stopReason: 'toolUse'
+        }
+      }
     ])
 
     await expect(
@@ -260,9 +471,9 @@ describe('copyPiConversation', () => {
   })
 
   it('rejects missing, empty, or cyclic source transcripts without leaving temp files behind', async () => {
-    await expect(copyPiConversation(makeInput('/tmp/nonexistent-pi-session-12345.jsonl'))).rejects.toBeInstanceOf(
-      AgentConversationCopyError
-    )
+    await expect(
+      copyPiConversation(makeInput('/tmp/nonexistent-pi-session-12345.jsonl'))
+    ).rejects.toBeInstanceOf(AgentConversationCopyError)
 
     const { dir: emptyDir, sourcePath: emptyPath } = await makeTempSession([baseHeader()])
     await expect(copyPiConversation(makeInput(emptyPath))).rejects.toBeInstanceOf(
@@ -272,8 +483,24 @@ describe('copyPiConversation', () => {
 
     const { dir: cycleDir, sourcePath: cyclePath } = await makeTempSession([
       baseHeader(),
-      { type: 'message', id: 'e1', parentId: 'e2', timestamp: '2026-12-01T10:00:01.000Z', message: { role: 'user', content: 'loop' } },
-      { type: 'message', id: 'e2', parentId: 'e1', timestamp: '2026-12-01T10:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'loop' }], stopReason: 'stop' } }
+      {
+        type: 'message',
+        id: 'e1',
+        parentId: 'e2',
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'loop' }
+      },
+      {
+        type: 'message',
+        id: 'e2',
+        parentId: 'e1',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'loop' }],
+          stopReason: 'stop'
+        }
+      }
     ])
     await expect(copyPiConversation(makeInput(cyclePath))).rejects.toBeInstanceOf(
       AgentConversationCopyError
@@ -300,7 +527,7 @@ describe('copyPiConversation', () => {
           getSessionId(): string
           getHeader(): { parentSession?: string; version?: number } | null
           getSessionName(): string | undefined
-          buildSessionContext(): { messages: Array<{ role: string }> }
+          buildSessionContext(): { messages: { role: string }[] }
         }
       }
     }
@@ -309,11 +536,50 @@ describe('copyPiConversation', () => {
     }
     const { dir, sourcePath } = await makeTempSession([
       baseHeader('/tmp/real-pi-cwd'),
-      { type: 'message', id: 'u1', parentId: null, timestamp: '2026-12-01T10:00:01.000Z', message: { role: 'user', content: 'first prompt' } },
-      { type: 'label', id: 'l1', parentId: 'u1', timestamp: '2026-12-01T10:00:01.500Z', targetId: 'u1', label: 'checkpoint-1' },
-      { type: 'message', id: 'a1', parentId: 'l1', timestamp: '2026-12-01T10:00:02.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'first answer' }], stopReason: 'stop' } },
-      { type: 'message', id: 'u2', parentId: 'a1', timestamp: '2026-12-01T10:00:03.000Z', message: { role: 'user', content: 'second prompt' } },
-      { type: 'message', id: 'a2', parentId: 'u2', timestamp: '2026-12-01T10:00:04.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'second answer' }], stopReason: 'stop' } }
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        timestamp: '2026-12-01T10:00:01.000Z',
+        message: { role: 'user', content: 'first prompt' }
+      },
+      {
+        type: 'label',
+        id: 'l1',
+        parentId: 'u1',
+        timestamp: '2026-12-01T10:00:01.500Z',
+        targetId: 'u1',
+        label: 'checkpoint-1'
+      },
+      {
+        type: 'message',
+        id: 'a1',
+        parentId: 'l1',
+        timestamp: '2026-12-01T10:00:02.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'first answer' }],
+          stopReason: 'stop'
+        }
+      },
+      {
+        type: 'message',
+        id: 'u2',
+        parentId: 'a1',
+        timestamp: '2026-12-01T10:00:03.000Z',
+        message: { role: 'user', content: 'second prompt' }
+      },
+      {
+        type: 'message',
+        id: 'a2',
+        parentId: 'u2',
+        timestamp: '2026-12-01T10:00:04.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'second answer' }],
+          stopReason: 'stop'
+        }
+      }
     ])
 
     const copied = await copyPiConversation(

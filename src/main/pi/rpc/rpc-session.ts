@@ -295,14 +295,11 @@ export class PiRpcSession {
         return answer.leafId
       }
     } catch (error) {
-      this.deps.logger.warn(
-        'Pi turn leaf lookup via RPC failed; falling back to transcript tail',
-        {
-          scope: 'pi-turn-leaf',
-          sessionId: this.input.identity.sessionId,
-          error
-        }
-      )
+      this.deps.logger.warn('Pi turn leaf lookup via RPC failed; falling back to transcript tail', {
+        scope: 'pi-turn-leaf',
+        sessionId: this.input.identity.sessionId,
+        error
+      })
     }
     return readPiSessionLastEntryId(sessionFile).catch(() => null)
   }

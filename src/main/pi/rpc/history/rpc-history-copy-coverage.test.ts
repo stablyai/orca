@@ -7,7 +7,7 @@ import { catchUpPiSession } from './rpc-history-catch-up'
 function makeFakeJournal(options: {
   sessionFile: string
   coveredIds: string[]
-  items?: Array<{ itemId: string; sequence: number; body: Record<string, unknown> }>
+  items?: { itemId: string; sequence: number; body: Record<string, unknown> }[]
 }): StructuredAgentSessionHistoryJournal {
   const cursor = { epoch: 'epoch-1', sequence: 5 }
   const handle = { kind: 'opaque' as const, agent: 'pi', value: options.sessionFile }
@@ -89,7 +89,12 @@ describe('Pi history catch-up native copy coverage', () => {
           leafId: 'a1',
           entries: [
             { id: 'u1', parentId: null, type: 'message', message: { role: 'user', content: 'hi' } },
-            { id: 'a1', parentId: 'u1', type: 'message', message: { role: 'assistant', content: [{ type: 'text', text: 'yo' }] } }
+            {
+              id: 'a1',
+              parentId: 'u1',
+              type: 'message',
+              message: { role: 'assistant', content: [{ type: 'text', text: 'yo' }] }
+            }
           ]
         })
       },
