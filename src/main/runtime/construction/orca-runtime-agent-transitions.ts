@@ -68,6 +68,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     readWorkspaceLabels: (worktreeId, paneKey) =>
       this.readTerminalAgentWorkspaceLabels(worktreeId, paneKey),
     isWorkspaceMuted: (worktreeId) => this.isWorkspaceNotificationMuted(worktreeId),
+    readBotWorkspacePlace: (id, host) => this.readBotWorkspacePlace(id, host),
     readOrchestration: (paneKey) => this.getAgentStatusOrchestrationContextForPaneKey(paneKey),
     readTerminalTitle: (paneKey) => this.getPtyRecordForPaneKey(paneKey)?.lastOscTitle ?? null,
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
@@ -196,14 +197,14 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       cloud?.cloudFeatures()?.has('triggers.people' satisfies ConnectorCloudFeature)
         ? cloudTriggerPeopleSearch(botsCloudClient(cloud), bot)
         : null
+    const takes = (feature: ConnectorCloudFeature) => cloud?.cloudFeatures()?.has(feature) ?? false
     this.automation.cloudTriggers = () => ({
-      own: cloud?.cloudFeatures()?.has('triggers.own' satisfies ConnectorCloudFeature) ?? false,
-      github2:
-        cloud?.cloudFeatures()?.has('triggers.github2' satisfies ConnectorCloudFeature) ?? false,
-      workflows:
-        cloud?.cloudFeatures()?.has('triggers.workflows' satisfies ConnectorCloudFeature) ?? false,
-      ciFinished:
-        cloud?.cloudFeatures()?.has('triggers.ci_finished' satisfies ConnectorCloudFeature) ?? false
+      own: takes('triggers.own'),
+      github2: takes('triggers.github2'),
+      workflows: takes('triggers.workflows'),
+      ciFinished: takes('triggers.ci_finished'),
+      except: takes('triggers.except'),
+      project: takes('triggers.project')
     })
   }
 

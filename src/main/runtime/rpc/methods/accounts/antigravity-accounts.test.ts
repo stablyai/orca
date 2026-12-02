@@ -8,6 +8,8 @@ import {
 import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-fingerprint'
 import { agentModelCatalogStore as store } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { parseAgyModelListing } from '../../../../antigravity/antigravity-model-listing'
+import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
+import { AgentModelCatalogUnavailableError } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 
 const agy = vi.hoisted(() => new Map<string, unknown>())
 const login = vi.hoisted(() => {
@@ -203,4 +205,25 @@ it("a Refresh started after a switch lists the new account, even as the launch H
   login.launchStore = undefined
   expect(store.get(shellHome)?.models.map((model) => model.id)).toEqual(['gemini-5-b-high'])
   expect(probes).toBe(1)
+})
+
+it('selecting another host account clears stale notSignedIn catalog failures and bumps sign-in revision', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const [hostAgy] = antigravityHostCatalogFingerprints()
+  store.probeFailed(
+    hostAgy!,
+    'antigravity',
+    new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
+  )
+  antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
+  const before = antigravityChatSignIn.get()
+  if ('stream' in select) {
+    throw new Error('select streams')
+  }
+  await select.handler({ target: { runtime: 'host' }, accountId: host.b }, context)
+  expect(store.failure(hostAgy!)).toBeNull()
+  const after = antigravityChatSignIn.get()
+  expect(after.revision).toBeGreaterThan(before.revision)
+  expect(after.value.auth).not.toBe('signedOut')
 })

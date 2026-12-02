@@ -4,8 +4,7 @@ import { useTabStripDragScrollHandlers } from './strip/tab-strip-drag-scroll'
 import type { TabBarProps } from './tab-bar-props'
 import type { TabBarItem } from './model/tab-bar-item-model'
 import { useTabBarRuntimeModel } from './model/use-tab-bar-runtime-model'
-import { useTabBarCreateMenuController } from './create-menu/use-tab-bar-create-menu-controller'
-import { usePluginNewFileMenuOptions } from './create-menu/use-plugin-new-file-menu-options'
+import { useTabBarCreateMenuShell } from './create-menu/use-tab-bar-create-menu-shell'
 import { useTabBarItemProjection } from './model/use-tab-bar-item-projection'
 import { renderTabBarSurface } from './strip/tab-bar-surface'
 import { useTabBarItemActions } from './model/use-tab-bar-item-actions'
@@ -53,52 +52,10 @@ function useTabBarSurfaceRef(
 
 function TabBarInner(props: TabBarProps): React.JSX.Element {
   const t = useTranslate()
-  const {
-    worktreeId,
-    groupId,
-    terminalOnly = false,
-    onNewTerminalTab,
-    onNewTerminalWithShell,
-    onNewBrowserTab,
-    onNewSimulatorTab,
-    onNewFileTab,
-    onOpenFileTab,
-    onPinFile
-  } = props
+  const { worktreeId, groupId, onPinFile } = props
   const runtime = useTabBarRuntimeModel({ worktreeId, groupId })
   const botGroup = useBotGroupForWorkspace(worktreeId)
-  const baseCreateMenu = useTabBarCreateMenuController({
-    worktreeId,
-    resolvedGroupId: runtime.resolvedGroupId,
-    showAgentLaunchItems: props.showAgentLaunchItems,
-    terminalOnly,
-    mobileEmulatorEnabled: runtime.mobileEmulatorEnabled,
-    managedBrowserCreationEnabled: runtime.managedBrowserCreationEnabled,
-    mobileEmulatorCreationEnabled: runtime.mobileEmulatorCreationEnabled,
-    workspaceHasSimulatorTab: runtime.workspaceHasSimulatorTab,
-    showWindowsShellMenu: runtime.showWindowsShellMenu,
-    projectRuntimeShellMenuMode: runtime.projectRuntimeShellMenuMode,
-    defaultWindowsShell: runtime.defaultWindowsShell,
-    defaultWindowsPowerShellImplementation: runtime.defaultWindowsPowerShellImplementation,
-    agentDetectionTarget: runtime.agentDetectionTarget,
-    windowsTerminalCapabilities: runtime.windowsTerminalCapabilities,
-    onNewTerminalTab,
-    onNewTerminalWithShell,
-    onNewBrowserTab,
-    onNewSimulatorTab,
-    onNewFileTab,
-    onOpenFileTab
-  })
-  const pluginCreateMenu = usePluginNewFileMenuOptions(
-    baseCreateMenu.createMenuOptions,
-    baseCreateMenu.handleSelectCreateMenuOption,
-    runtime.resolvedGroupId
-  )
-  const createMenu = {
-    ...baseCreateMenu,
-    createMenuOptions: pluginCreateMenu.menuOptions,
-    handleSelectCreateMenuOption: pluginCreateMenu.onSelectMenuOption
-  }
+  const createMenu = useTabBarCreateMenuShell()
   const projectedItems = useTabBarItemProjection({
     props,
     resolvedGroupId: runtime.resolvedGroupId,

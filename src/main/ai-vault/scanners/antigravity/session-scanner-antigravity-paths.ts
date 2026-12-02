@@ -23,6 +23,14 @@ export function isAntigravityTranscriptPath(filePath: string): boolean {
   return antigravityConversationIdFromTranscriptPath(filePath) !== null
 }
 
+export function antigravitySiblingTranscriptPath(filePath: string): string | null {
+  return isAntigravityTranscriptPath(filePath)
+    ? filePath.replace(/(?:transcript_full|transcript)\.jsonl$/, (name) =>
+        name === 'transcript_full.jsonl' ? ANTIGRAVITY_TRANSCRIPT_FILE : 'transcript_full.jsonl'
+      )
+    : null
+}
+
 export function shouldDescendAntigravityBrainDirectory(name: string, depth: number): boolean {
   // Follow only the transcript chain; brain entries also contain large artifact trees.
   if (depth === 0) {

@@ -37,3 +37,18 @@ export function agyGoogleSignInEnv(
     )
   )
 }
+
+export function agyOpensHostBrowser(
+  env: Readonly<Record<string, string | undefined>>,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (['SSH_CLIENT', 'SSH_TTY', 'SSH_CONNECTION'].some((name) => envValue(env, name, platform))) {
+    return false
+  }
+  return (
+    platform === 'darwin' ||
+    platform === 'win32' ||
+    (platform === 'linux' &&
+      ['DISPLAY', 'WAYLAND_DISPLAY'].some((name) => envValue(env, name, platform)?.trim()))
+  )
+}

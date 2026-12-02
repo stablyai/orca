@@ -1,7 +1,5 @@
-import {
-  StructuredAgentSessionInputNotAdmitted,
-  type StructuredAgentSessionInputAdmission
-} from './structured-agent-session-input-admission'
+import { createFreshInputAdmission } from './structured-agent-session-fresh-input-admission'
+import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -84,43 +82,18 @@ export async function beginStructuredAgentSessionInputHandover(
       failureTextContext: failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
+      ...(deps.clearProviderHandoff
+        ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
+        : {}),
 
-      admitFreshInput: async (enqueue, signal, prepare, kind = 'fresh') => {
-        let admission: StructuredAgentSessionInputAdmission | undefined
-        const invoked = deps.serialize(sessionId, async () => {
-          await validate(signal)
-          const body = kind === 'fresh' ? await prepare(binding.fence) : undefined
-          await validate(signal)
-          const mode = deps.immediatePermission?.(sessionId)
-          if (
-            mode &&
-            (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
-              mode !== binding.permissionMode)
-          ) {
-            return { kind: 'acquire' as const, reason: 'permission' as const }
-          }
-          // A new turn after Orca changed the bot's tools starts a child that has them; a send that
-          // joins work still owed goes to this child with the tools it has.
-          // Pending too: an outgrown kept child gets no input until it can be replaced.
-          if ((await toolsRefresh()) !== 'not-due') {
-            return { kind: 'acquire' as const, reason: 'tools' as const }
-          }
-          const retained = await deps.retainedWork?.(sessionId, next.clientMessageId)
-          await validate(signal)
-          admission = enqueue(mode ?? 'own', retained === true, body)
-          return admission
-        })
-        try {
-          return await waitForPromiseWithSignal(invoked, signal)
-        } catch (error) {
-          // Enqueue is synchronous; Promise delivery must not turn an actual write into a withdrawal.
-          if (admission?.kind === 'sent') {
-            return admission
-          }
-          await validate(signal)
-          throw error
-        }
-      },
+      admitFreshInput: createFreshInputAdmission(
+        deps,
+        sessionId,
+        next,
+        () => binding,
+        validate,
+        toolsRefresh
+      ),
       continueInput: async (signal, rebind, reason = 'auto') => {
         const failed = (
           cause: StartFailure['cause'],

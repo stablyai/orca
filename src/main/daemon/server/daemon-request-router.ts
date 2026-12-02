@@ -1,6 +1,10 @@
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
-import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
+import {
+  answerExportSessions,
+  answerShutdown,
+  answerShutdownIfIdle
+} from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
 import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
@@ -20,6 +24,7 @@ import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { SessionNotFoundError } from '../protocol/daemon-errors'
 import { HOST_LOST_EXIT_CAUSE } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { DaemonRequest, GetSnapshotRequest } from '../protocol/daemon-rpc-contract'
+import { DaemonProcessInspections } from './daemon-process-inspections'
 
 export type DaemonRequestRouterOptions = {
   host: TerminalHost
@@ -38,9 +43,12 @@ export type DaemonRequestRouterOptions = {
 
 export class DaemonRequestRouter {
   private readonly health: DaemonHealthRequests
+  private readonly processInspections: DaemonProcessInspections
+  private handoverExporting = false
 
   constructor(private readonly options: DaemonRequestRouterOptions) {
     this.health = new DaemonHealthRequests(options.ptySpawnHealthCheck, options.log)
+    this.processInspections = new DaemonProcessInspections(options.host)
   }
 
   async route(clientId: string, request: DaemonRequest): Promise<unknown> {
@@ -85,6 +93,9 @@ export class DaemonRequestRouter {
         this.options.historySeedTransfers.abort(clientId, request.payload.transferId)
         return {}
       case 'createOrAttach':
+        if (this.handoverExporting) {
+          throw new Error('Daemon is retiring for live handover; retry')
+        }
         return this.options.admission.createOrAttach(clientId, request)
       case 'cancelCreateOrAttach':
         return {
@@ -126,6 +137,7 @@ export class DaemonRequestRouter {
         if (
           request.payload.expectedIncarnationId !== undefined ||
           request.payload.requireNoAgentOwner !== undefined ||
+          request.payload.requireIdle !== undefined ||
           request.payload.requireUnattached !== undefined
         ) {
           return handleDaemonFencedTermination(request.payload, this.options)
@@ -144,20 +156,11 @@ export class DaemonRequestRouter {
         return {
           foregroundProcess: this.options.host.getForegroundProcess(request.payload.sessionId)
         }
-      case 'inspectProcess': {
-        const options = {
-          ...(request.payload.foregroundOnly === true ? { foregroundOnly: true } : {}),
-          ...(request.payload.expectedIncarnationId
-            ? { expectedIncarnationId: request.payload.expectedIncarnationId }
-            : {}),
-          ...(request.payload.steadyState === true ? { steadyState: true } : {}),
-          ...(request.payload.jobMembershipOnly === true ? { jobMembershipOnly: true } : {}),
-          ...(request.payload.ignoreDetached === true ? { ignoreDetached: true } : {})
-        }
-        return Object.keys(options).length > 0
-          ? this.options.host.inspectProcess(request.payload.sessionId, options)
-          : this.options.host.inspectProcess(request.payload.sessionId)
-      }
+      case 'inspectProcess':
+        return this.processInspections.inspect(client?.controlSocket, request)
+      case 'cancelProcessInspection':
+        this.processInspections.cancel(client?.controlSocket, request.payload.requestId)
+        return {}
       case 'confirmForegroundProcess':
         return {
           foregroundProcess: await this.options.host.confirmForegroundProcess(
@@ -209,6 +212,28 @@ export class DaemonRequestRouter {
       case 'ptySpawnHealth':
       case 'asyncIoHealth':
         return this.health.handle(request)
+      case 'exportSessions': {
+        if (this.handoverExporting) {
+          throw new Error('Daemon handover export already in progress')
+        }
+        this.handoverExporting = true
+        let retiring = false
+        try {
+          const result = await answerExportSessions(
+            this.options,
+            clientId,
+            request.id,
+            request.payload,
+            (sock, tok, bin) => this.options.host.exportSessions(sock, tok, bin)
+          )
+          retiring = result.retiring === true
+          return result
+        } finally {
+          if (!retiring) {
+            this.handoverExporting = false
+          }
+        }
+      }
       case 'shutdown':
         return answerShutdown(this.options, clientId, request.id, request.payload.killSessions)
     }
