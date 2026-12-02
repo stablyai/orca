@@ -22,7 +22,6 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
-  createStructuredAgentEnvironmentResolvers,
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
@@ -30,6 +29,7 @@ import { usageLimitAccountSources } from './usage-limit-account-usage'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/automatic-account-switching'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
+import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 function withSavedAccounts(
@@ -91,6 +91,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
     const settings = () => this.requireStore().getSettings()
+    const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
     const sources = usageLimitAccountSources({
       rateLimits: () => this.accounts.usageRateLimits(),
       settings,
@@ -106,8 +107,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
       automaticSwitchAfter: (provider) => {
         const after = automaticAccountSwitchAfter(settings(), provider)
-        if (!Number.isFinite(after)) {
-          return after
+        if (
+          !Number.isFinite(after) ||
+          !this.accounts.hostAccountSelection(provider)?.accountMutationIdle()
+        ) {
+          return Infinity
         }
         const reading = this.accounts.usageRateLimits()?.usageReading(provider) ?? null
         const now = Date.now()
@@ -118,11 +122,12 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           : Number.POSITIVE_INFINITY
       },
       switchAccountAfterLimit: async (input) => {
+        const { provider } = input
+        const selection = this.accounts.hostAccountSelection(provider)
         const rateLimits = this.accounts.usageRateLimits()
-        if (!rateLimits) {
+        if (!rateLimits || !selection?.accountMutationIdle()) {
           return
         }
-        const { provider } = input
         const [{ switchAccountAfterLimit }, { structuredSessionRecoveryOptions }] =
           await Promise.all([
             import('../../../providers/accounts/automatic-account-switch'),
@@ -134,28 +139,26 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
             this.requireStore().updateSettings?.({ automaticAccountSwitchHistory }),
           rateLimits,
           now: Date.now,
-          launchEnv: () => {
-            const value = settings()
-            return createStructuredAgentEnvironmentResolvers({
-              prewarm: false,
-              resolveEnvironment: () => hostShellEnvironment(true),
-              resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(value),
-              resolveAgentLaunchEnv: () => this.structuredAgentLaunchEnv(provider, value)
-            }).resolveAgentEnvironment(provider)
-          },
+          launchEnv: () => ({
+            ...process.env,
+            ...this.structuredAgentLaunchEnv(provider, settings())
+          }),
           launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
           accountUsage: (home) => sources.accountUsage(provider, home),
-          transcript: async (record, env) =>
-            (
+          transcript: async (record, env) => {
+            const cache = transcripts.get(record) ?? {}
+            transcripts.set(record, cache)
+            return (
               await structuredSessionRecoveryOptions(record, env, {
-                cache: {},
+                cache,
                 resolveWorkspacePath: async (id) =>
                   (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
                 transcriptOnly: true
               })
-            ).transcriptPath,
-          select: (id, beforeCommit) =>
-            this.accounts.selectHostAccountIfIdle(provider, id, beforeCommit)
+            ).transcriptPath
+          },
+          canPrepare: selection.accountMutationIdle,
+          select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
         })
       },
       readAccountRecovery: async (input) => {

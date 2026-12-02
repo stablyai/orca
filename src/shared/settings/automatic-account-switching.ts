@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
 import type { AccountOrderAdvance } from '../agent-accounts/next-account-in-order'
+import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
 
 const acceptance = z.strictObject({ acceptedAt: z.number().int().positive() }).nullable()
 
@@ -10,14 +11,23 @@ export const AutomaticAccountSwitchingSchema = z.strictObject({
 })
 
 export type AutomaticAccountSwitching = z.output<typeof AutomaticAccountSwitchingSchema>
+export type AutomaticAccountAdvance = AccountOrderAdvance & { exhaustedAt: number }
 
 export type AutomaticAccountSwitchHistory = Partial<
-  Record<OrderedAccountProvider, { through: number; advances: AccountOrderAdvance[] }>
+  Record<OrderedAccountProvider, { through: number; advances: AutomaticAccountAdvance[] }>
 >
 
 export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitching?: AutomaticAccountSwitching
   automaticAccountSwitchHistory?: AutomaticAccountSwitchHistory
+}
+
+export function hasIncludedUsageReading(reading: ProviderRateLimits | null): boolean {
+  return (
+    reading?.status === 'ok' &&
+    !reading.extraUsage?.enabled &&
+    Boolean(reading.session || reading.weekly || reading.monthly)
+  )
 }
 
 export function automaticAccountSwitchAcceptedAt(

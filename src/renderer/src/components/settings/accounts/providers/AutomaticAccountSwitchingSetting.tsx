@@ -1,4 +1,4 @@
-import { useId, useState, useTransition } from 'react'
+import { useEffect, useId, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -12,13 +12,15 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
+import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { OrderedAccountProvider } from '../../../../../../shared/agent-accounts/provider-account-order'
 import { automaticAccountSwitchAcceptedAt } from '../../../../../../shared/settings/automatic-account-switching'
 import { readHostOwnedSetting } from '../../../../../../shared/settings/host-owned-settings'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 const readSetting = (settings: HostSettingsReply) =>
@@ -32,10 +34,8 @@ export function AutomaticAccountSwitchingSetting({
   model: Pick<AccountsPaneSectionModel, 'accountOwner' | 'settings' | 'updateSettingsOrThrow'>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const id = useId()
   const acceptanceId = useId()
-  const [open, setOpen] = useState(false)
-  const [accepted, setAccepted] = useState(false)
+  const [accepted, setAccepted] = useState<boolean | null>(null)
   const [saving, startTransition] = useTransition()
   const environmentId =
     model.accountOwner.kind === 'environment' ? model.accountOwner.environmentId : null
@@ -44,19 +44,22 @@ export function AutomaticAccountSwitchingSetting({
     'Could not save automatic account switching'
   )
   const remote = useServerSettingValue({ environmentId, read: readSetting, updateFailedMessage })
-  if (environmentId && remote.setting.state !== 'ready') {
+  const { retry } = remote
+  useEffect(
+    () =>
+      environmentId
+        ? onAutomaticAccountSwitchChanged(retry, toRuntimeExecutionHostId(environmentId))
+        : undefined,
+    [environmentId, retry]
+  )
+  const remoteValue = remote.setting.state === 'ready' ? remote.setting.value : undefined
+  if (environmentId && !remoteValue) {
     return null
   }
-  const value = environmentId
-    ? remote.setting.state === 'ready' && remote.setting.value
-    : model.settings.automaticAccountSwitching
-  const enabled = automaticAccountSwitchAcceptedAt(value || undefined, provider) !== undefined
+  const value = environmentId ? remoteValue : model.settings.automaticAccountSwitching
+  const enabled = automaticAccountSwitchAcceptedAt(value, provider) !== undefined
   const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
   const providerName = provider === 'claude' ? 'Claude' : 'Codex'
-  const setDialogOpen = (next: boolean) => {
-    setAccepted(false)
-    setOpen(next)
-  }
   const save = (on: boolean) => {
     const patch = {
       automaticAccountSwitching: { [provider]: on ? { acceptedAt: Date.now() } : null }
@@ -71,20 +74,15 @@ export function AutomaticAccountSwitchingSetting({
   }
   return (
     <>
-      <SearchableSetting
-        title={title}
-        keywords={[providerName, 'rate limit']}
-        className="flex items-center justify-between gap-4 py-3"
-      >
-        <Label htmlFor={id}>{title}</Label>
-        <Switch
-          id={id}
+      <SearchableSetting title={title} keywords={[providerName, 'rate limit']}>
+        <SettingsSwitchRow
+          label={title}
           checked={enabled}
           disabled={saving}
-          onCheckedChange={(checked) => (checked ? setDialogOpen(true) : save(false))}
+          onChange={() => (enabled ? save(false) : setAccepted(false))}
         />
       </SearchableSetting>
-      <Dialog open={open} onOpenChange={setDialogOpen}>
+      <Dialog open={accepted !== null} onOpenChange={(open) => setAccepted(open ? false : null)}>
         <DialogContent size="confirm" surface="security" initialFocus="cancel">
           <DialogHeader>
             <DialogTitle>
@@ -96,24 +94,16 @@ export function AutomaticAccountSwitchingSetting({
             </DialogTitle>
             <DialogDescription>
               {t(
-                'accounts.automaticSwitch.dialogScope',
-                'When the active account reaches its usage limit, Orca can select the next eligible account in your order on this host.'
-              )}{' '}
-              {provider === 'claude'
-                ? t(
-                    'accounts.automaticSwitch.claudeRisk',
-                    'Anthropic may restrict or suspend your Claude accounts if it treats automatic switching as bypassing usage limits.'
-                  )
-                : t(
-                    'accounts.automaticSwitch.codexRisk',
-                    'OpenAI’s terms prohibit circumventing rate limits. OpenAI may restrict or suspend your Codex accounts if it treats automatic switching this way.'
-                  )}
+                'accounts.automaticSwitch.risk',
+                'When the active account runs out, Orca can pick the next eligible account in your order on this host. {{company}} may restrict or suspend your accounts if it treats automatic switching as bypassing usage limits.',
+                { company: provider === 'claude' ? 'Anthropic' : 'OpenAI' }
+              )}
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-center gap-2">
             <Checkbox
               id={acceptanceId}
-              checked={accepted}
+              checked={accepted === true}
               onCheckedChange={(checked) => setAccepted(checked === true)}
             />
             <Label htmlFor={acceptanceId}>
@@ -126,7 +116,7 @@ export function AutomaticAccountSwitchingSetting({
               size="sm"
               disabled={!accepted || saving}
               onClick={() => {
-                setDialogOpen(false)
+                setAccepted(null)
                 save(true)
               }}
             >

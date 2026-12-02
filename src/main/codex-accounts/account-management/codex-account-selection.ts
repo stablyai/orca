@@ -31,6 +31,7 @@ import {
   type CodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import { hasCodexSubscription } from '../../providers/accounts/next-account-sign-in'
 
 type CodexAccountSelectionDependencies = {
   store: Store
@@ -157,7 +158,8 @@ export class CodexAccountSelection {
   ): Promise<CodexRateLimitAccountsState> {
     let effectiveTarget = target
     if (accountId !== null) {
-      const accountTarget = getCodexSelectionTargetForAccount(this.requireAccount(accountId))
+      const account = this.requireAccount(accountId)
+      const accountTarget = getCodexSelectionTargetForAccount(account)
       const requestedTarget = normalizeCodexAccountSelectionTarget(target ?? accountTarget)
       const normalizedAccountTarget = normalizeCodexAccountSelectionTarget(accountTarget)
       if (
@@ -166,6 +168,9 @@ export class CodexAccountSelection {
           requestedTarget.wslDistro !== normalizedAccountTarget.wslDistro)
       ) {
         throw new Error('That Codex account belongs to a different runtime.')
+      }
+      if (beforeCommit && !(await hasCodexSubscription(account))) {
+        throw new Error('The selected Codex account no longer has a subscription sign-in.')
       }
       effectiveTarget = accountTarget
     }

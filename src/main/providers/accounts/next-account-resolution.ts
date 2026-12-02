@@ -19,6 +19,7 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { hasIncludedUsageReading } from '../../../shared/settings/automatic-account-switching'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAccountHomePath } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -42,7 +43,7 @@ export type AccountRecoveryRead = {
 }
 type LimitedChat = Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>
 
-type RecoverySettings = Partial<
+export type RecoverySettings = Partial<
   Pick<
     GlobalSettings,
     | 'claudeManagedAccounts'
@@ -182,7 +183,7 @@ async function readAccountCandidates(input: {
       current ??= { id: account.id, label, spentUntil }
       continue
     }
-    if (input.subscriptionOnly && reading?.extraUsage?.enabled) {
+    if (input.subscriptionOnly && !hasIncludedUsageReading(reading)) {
       continue
     }
     const failure = reading?.usageMetadata?.failureKind

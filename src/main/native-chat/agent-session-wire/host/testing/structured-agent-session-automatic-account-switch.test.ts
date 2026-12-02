@@ -62,6 +62,8 @@ it('requires recorded acceptance and spends a settled limit event only once', as
     { accountId: 'next', rateLimits: reading('next', 20) }
   ])
   const switches: string[] = []
+  let accountQueueIdle = false
+  let transcriptReads = 0
   let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
   try {
     await mkdir(projects, { recursive: true })
@@ -99,13 +101,17 @@ it('requires recorded acceptance and spends a settled limit event only once', as
               settings = { ...settings, automaticAccountSwitchHistory }
             },
             rateLimits: { usageReading: () => exhausted, cachedAccountUsage: () => observations },
-            launchEnv: async () => ({}),
+            launchEnv: () => ({}),
             launchHome: async () => home,
             accountUsage: async () => ({
               scope: home.path,
               account: { key: home.path, read: () => exhausted, refresh: () => false }
             }),
-            transcript: async () => transcriptPath,
+            transcript: async () => {
+              transcriptReads += 1
+              return transcriptPath
+            },
+            canPrepare: () => accountQueueIdle,
             select: async (id, beforeCommit) => {
               beforeCommit(() => true)
               switches.push(id)
@@ -131,12 +137,16 @@ it('requires recorded acceptance and spends a settled limit event only once', as
 
     settings = { ...settings, automaticAccountSwitching: { claude: { acceptedAt: NOW - 1 } } }
     await host.usageLimitContinue.tick()
+    expect(transcriptReads).toBe(0)
+    accountQueueIdle = true
+    await host.usageLimitContinue.tick()
     // The selected source remains A here: a later sweep cannot spend the same cut again.
     await host.usageLimitContinue.tick()
     expect(switches).toEqual(['next'])
+    expect(transcriptReads).toBe(1)
     expect(settings.automaticAccountSwitchHistory?.claude).toEqual({
       through: NOW,
-      advances: [{ accountId: 'current', spentUntil: RESET }]
+      advances: [{ accountId: 'current', spentUntil: RESET, exhaustedAt: NOW }]
     })
   } finally {
     await rig?.dispose()

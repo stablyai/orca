@@ -28,6 +28,8 @@ type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
 
 export class ClaudeAccountService {
   private readonly mutationQueue = createGuardedOperationQueue()
+  private readonly serializeMutation = this.mutationQueue.run
+  readonly accountMutationIdle = this.mutationQueue.isIdle
   private readonly renameListeners = new Set<() => void>()
   private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
   /** Bumped whenever the saved selection settles: taken effect, or failed and restored. */
@@ -100,7 +102,7 @@ export class ClaudeAccountService {
     accountId?: string
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutationQueue.run(() =>
+    return this.serializeMutation(() =>
       this.registration.signIn(accountId ? { accountId } : { runtime: 'host' }, (folder) =>
         runClaudePastedCodeLogin(folder, this.runProxiedLoginCommand, channel, (cancel) => {
           this.cancelPendingClaudeLogin = cancel
@@ -123,23 +125,23 @@ export class ClaudeAccountService {
   }
 
   beginSignIn(request: ClaudeSignInRequest = {}): Promise<ClaudeAccountSignIn> {
-    return this.mutationQueue.run(() => this.registration.begin(request))
+    return this.serializeMutation(() => this.registration.begin(request))
   }
 
   finishSignIn(
     signIn: Omit<ClaudeAccountSignIn, 'configDir'>
   ): Promise<ClaudeRateLimitAccountsState> {
-    return this.mutationQueue.run(() => this.registration.finish(signIn))
+    return this.serializeMutation(() => this.registration.finish(signIn))
   }
 
   /** Preserve saved accounts when cancelling sign-in. */
   cancelSignIn(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
-    return this.mutationQueue.run(() => this.registration.cancel(signIn))
+    return this.serializeMutation(() => this.registration.cancel(signIn))
   }
 
   removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutationQueue.run(() => this.trackSelection(() => this.selection.remove(accountId)))
+    return this.serializeMutation(() => this.trackSelection(() => this.selection.remove(accountId)))
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
@@ -166,7 +168,7 @@ export class ClaudeAccountService {
 
   selectAccount(accountId: string | null): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutationQueue.run(() => this.trackSelection(() => this.selection.select(accountId)))
+    return this.serializeMutation(() => this.trackSelection(() => this.selection.select(accountId)))
   }
 
   selectAccountForTarget(
@@ -174,7 +176,7 @@ export class ClaudeAccountService {
     target?: ClaudeAccountSelectionTarget
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutationQueue.run(() =>
+    return this.serializeMutation(() =>
       this.trackSelection(() => this.selection.select(accountId, target))
     )
   }
@@ -257,7 +259,7 @@ export class ClaudeAccountService {
     // Expose the link promise before queueing so the renderer can request it immediately.
     const signInLink = copyLink ? Promise.withResolvers<string | null>() : null
     this.pendingSignInLink = signInLink?.promise ?? null
-    return this.mutationQueue.run(async () => {
+    return this.serializeMutation(async () => {
       try {
         return await this.registration.signIn(request, (folder) =>
           runClaudeLoginSession(

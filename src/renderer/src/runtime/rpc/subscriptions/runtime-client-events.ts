@@ -11,7 +11,11 @@ import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-en
 import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { hostWindowEvent } from '@/lib/host-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+
+const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
+export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
 
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
@@ -92,6 +96,9 @@ function handleRuntimeClientEventResponse(
     }
     if (Array.isArray(message.keys) && message.keys.includes('providerAccountOrder')) {
       emitProviderAccountOrderChanged(toRuntimeExecutionHostId(environmentId))
+    }
+    if (Array.isArray(message.keys) && message.keys.includes('automaticAccountSwitching')) {
+      automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
     }
     return
   }

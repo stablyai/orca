@@ -240,13 +240,8 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.selectAccount(accountId)
   }
 
-  selectHostAccountIfIdle(
-    provider: 'claude' | 'codex',
-    ...args: Parameters<ClaudeAccountService['selectHostAccountIfIdle']>
-  ) {
-    const service =
-      provider === 'claude' ? this.services?.claudeAccounts : this.services?.codexAccounts
-    return service?.selectHostAccountIfIdle(...args)
+  hostAccountSelection(provider: 'claude' | 'codex') {
+    return provider === 'claude' ? this.services?.claudeAccounts : this.services?.codexAccounts
   }
 
   selectCodexForTarget(

@@ -26,6 +26,8 @@ function beginAccountSwitch(
   readCut: (id: string) => Promise<HostUsageLimitCut | null>
 ): NonNullable<UsageLimitContinueDeps['beginAccountSwitch']> {
   const { store, usageLimitAutoContinue: auto, logger } = context.deps
+  const warn = (error: unknown) =>
+    logger.warn('automatic account switch failed', { scope: 'usage-limit-continue', error })
   return (active) => {
     if (!auto?.automaticSwitchAfter || !auto.switchAccountAfterLimit) {
       return
@@ -86,23 +88,13 @@ function beginAccountSwitch(
             commitAtCut: (trigger, run) =>
               context.serialize(trigger.id, async () => {
                 const read = await readCut(trigger.id)
-                if (
-                  read &&
-                  read.turnItemId === trigger.cut.turnItemId &&
+                return read?.turnItemId === trigger.cut.turnItemId &&
                   read.fence === trigger.cut.fence &&
-                  read.turnEndedAt === trigger.cut.turnEndedAt &&
                   isCurrent(trigger)
-                ) {
-                  return run()
-                }
-                return undefined
+                  ? run()
+                  : undefined
               })
-          }).catch((error: unknown) =>
-            logger.warn('automatic account switch failed', {
-              scope: 'usage-limit-continue',
-              error
-            })
-          )
+          }).catch(warn)
           if (!moved) {
             continue
           }
@@ -114,17 +106,11 @@ function beginAccountSwitch(
                 `automatic-account-switch:${cut.turnItemId}`,
                 {
                   kind: 'status',
-                  text: `Switched this computer from ${moved.from} to ${moved.to} automatically.`,
+                  text: `Switched this computer to ${moved.to} automatically.`,
                   tone: 'notice',
                   presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
                 }
-              ).catch((error: unknown) =>
-                logger.warn('writing automatic account switch notice failed', {
-                  scope: 'usage-limit-continue',
-                  sessionId: id,
-                  error
-                })
-              )
+              ).catch(warn)
             }
           }
         }

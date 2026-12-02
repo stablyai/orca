@@ -32,6 +32,7 @@ export function getKeyedSerializedQueueTail(
 export function createGuardedOperationQueue(): {
   run: <T>(operation: () => Promise<T>) => Promise<T>
   runIfIdle: <T>(operation: (stillIdle: () => boolean) => Promise<T>) => Promise<T | undefined>
+  isIdle: () => boolean
 } {
   const queues = new Map<string, Promise<void>>()
   const key = 'operations'
@@ -39,6 +40,7 @@ export function createGuardedOperationQueue(): {
     runKeyedSerializedOperation(queues, key, operation)
   return {
     run,
+    isIdle: () => !queues.has(key),
     runIfIdle: (operation) => {
       if (queues.has(key)) {
         return Promise.resolve(undefined)

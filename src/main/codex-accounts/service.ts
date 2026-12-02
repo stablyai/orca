@@ -65,6 +65,8 @@ function killLoginProcessTree(
 export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
   private readonly mutationQueue = createGuardedOperationQueue()
+  private readonly serializeMutation = this.mutationQueue.run
+  readonly accountMutationIdle = this.mutationQueue.isIdle
   private readonly renameListeners = new Set<() => void>()
   private cancelPendingCodexLogin: (() => boolean) | null = null
   private pendingLoginUrl: string | null = null
@@ -97,7 +99,7 @@ export class CodexAccountService {
       rateLimits,
       runtimeHome,
       managedHomePaths: this.managedHomePaths,
-      serializeMutation: (operation) => this.mutationQueue.run(operation),
+      serializeMutation: (operation) => this.serializeMutation(operation),
       getSnapshot: () => this.selection.snapshot(),
       toSummary: (account) =>
         toCodexManagedAccountSummary(account, store.getSettings().managedAccountDisplayNames)
@@ -143,7 +145,7 @@ export class CodexAccountService {
 
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutationQueue.run(() => this.registration.add(target))
+    return this.serializeMutation(() => this.registration.add(target))
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a device code opened on another device. */
@@ -153,7 +155,7 @@ export class CodexAccountService {
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
     const login = (home: string): Promise<void> => this.runCodexLogin(home, channel)
-    return this.mutationQueue.run(() =>
+    return this.serializeMutation(() =>
       accountId
         ? this.registration.reauthenticate(accountId, undefined, login)
         : this.registration.add({ runtime: 'host' }, login)
@@ -203,7 +205,7 @@ export class CodexAccountService {
     sourceHome: string,
     target?: CodexAccountAddTarget
   ): Promise<CodexRateLimitAccountsState> {
-    return this.mutationQueue.run(() => this.registration.addFromHome(sourceHome, target))
+    return this.serializeMutation(() => this.registration.addFromHome(sourceHome, target))
   }
 
   async reauthenticateAccount(
@@ -211,12 +213,12 @@ export class CodexAccountService {
     options?: CodexAccountReauthenticateOptions
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutationQueue.run(() => this.registration.reauthenticate(accountId, options))
+    return this.serializeMutation(() => this.registration.reauthenticate(accountId, options))
   }
 
   async removeAccount(accountId: string): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutationQueue.run(() => this.selection.remove(accountId))
+    return this.serializeMutation(() => this.selection.remove(accountId))
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
@@ -246,7 +248,7 @@ export class CodexAccountService {
 
   async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutationQueue.run(() => this.selection.select(accountId))
+    return this.serializeMutation(() => this.selection.select(accountId))
   }
 
   async selectAccountForTarget(
@@ -254,7 +256,7 @@ export class CodexAccountService {
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutationQueue.run(() => this.selection.select(accountId, target))
+    return this.serializeMutation(() => this.selection.select(accountId, target))
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
