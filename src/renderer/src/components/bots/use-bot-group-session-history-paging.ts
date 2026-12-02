@@ -130,11 +130,11 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
       paging.settledKey = null
     }
     if (
-      paging.targetSequence !== null &&
+      paging.earlierOperation !== null &&
       oldestSequence !== null &&
-      oldestSequence <= paging.targetSequence
+      oldestSequence <= paging.earlierOperation.sequence
     ) {
-      paging.targetSequence = null
+      paging.earlierOperation = null
     }
     if (!visible || !readCurrent) {
       activeRunRef.current += 1
@@ -177,7 +177,11 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
 
     const runLoadOlder = (): void => {
       paging.inFlight = true
-      void loadOlder().then(
+      const earlierOperation = paging.earlierOperation
+      const bound = earlierOperation?.supportsFromSequence
+        ? { fromSequence: earlierOperation.sequence, generation: olderHistoryGeneration }
+        : undefined
+      void loadOlder(bound).then(
         (result) => {
           if (!isCurrent()) {
             return
@@ -195,7 +199,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
             scheduleFailureRetry()
             return
           }
-          paging.targetSequence = null
+          paging.earlierOperation = null
           paging.settledKey = boundaryKey
         },
         () => {
@@ -211,7 +215,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     const startedMissingKey = missingState.missingKey
 
     if (
-      (paging.targetSequence !== null && oldestSequence > paging.targetSequence) ||
+      paging.earlierOperation !== null ||
       missingState.admittedOnPage ||
       paging.legacyHostKey === hostKey
     ) {
@@ -228,20 +232,20 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
       epoch,
       isCurrent
     }).then(
-      (earliestSequence) => {
+      (earlierOperation) => {
         if (!isCurrent()) {
           return
         }
         paging.inFlight = false
-        if (earliestSequence !== null && earliestSequence < oldestSequence) {
+        if (earlierOperation !== null) {
           paging.failedAttempts = 0
-          paging.targetSequence = earliestSequence
+          paging.earlierOperation = earlierOperation
           runLoadOlder()
         } else if (missingKeyRef.current !== startedMissingKey) {
-          paging.targetSequence = null
+          paging.earlierOperation = null
           setPagingTick((tick) => tick + 1)
         } else {
-          paging.targetSequence = null
+          paging.earlierOperation = null
           paging.settledKey = boundaryKey
         }
       },

@@ -4,10 +4,13 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { MAX_EARLIER_OPERATIONS_QUERY } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
+import {
+  MAX_EARLIER_OPERATIONS_QUERY,
+  type EarlierOperationsResult
+} from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { NativeChatOlderPageResult } from '../native-chat/viewport/history/native-chat-pagination'
+import type { StructuredAgentSessionLoadOlder } from '../native-chat/session/structured/read/structured-agent-session-read-owner-contract'
 
 export type BotGroupHistoryPagingOptions = {
   target: RuntimeClientTarget
@@ -23,7 +26,7 @@ export type BotGroupHistoryPagingOptions = {
   submissions: readonly AgentJournalSubmission[]
   turnAnchors: ReadonlyMap<string, string>
   holdsQueuedMessage: (operationId: string) => boolean
-  loadOlder: () => Promise<NativeChatOlderPageResult>
+  loadOlder: StructuredAgentSessionLoadOlder
   retainHistory: () => () => void
   trimHistory: () => void
 }
@@ -38,10 +41,15 @@ export const EMPTY_BOT_GROUP_MISSING_OPERATIONS: BotGroupMissingOperations = {
   admittedOnPage: false
 }
 
+type BotGroupEarlierOperation = {
+  sequence: number
+  supportsFromSequence: boolean
+}
+
 export type BotGroupPagingTracker = {
   sessionKey: string
   lastOldestSequence: number | null
-  targetSequence: number | null
+  earlierOperation: BotGroupEarlierOperation | null
   settledKey: string | null
   failedAttempts: number
   inFlight: boolean
@@ -52,7 +60,7 @@ export function createBotGroupPagingTracker(): BotGroupPagingTracker {
   return {
     sessionKey: '',
     lastOldestSequence: null,
-    targetSequence: null,
+    earlierOperation: null,
     settledKey: null,
     failedAttempts: 0,
     inFlight: false,
@@ -67,7 +75,7 @@ export function resetBotGroupPagingTracker(
 ): void {
   paging.sessionKey = sessionKey
   paging.lastOldestSequence = oldestSequence
-  paging.targetSequence = null
+  paging.earlierOperation = null
   paging.settledKey = null
   paging.failedAttempts = 0
   paging.inFlight = false
@@ -159,14 +167,15 @@ export async function queryEarliestEarlierOperation(params: {
   beforeSequence: number
   epoch: string | null
   isCurrent: () => boolean
-}): Promise<number | null> {
+}): Promise<BotGroupEarlierOperation | null> {
   const { operationIds } = params
   let earliest: number | null = null
+  let supportsFromSequence = true
   for (let offset = 0; offset < operationIds.length; offset += MAX_EARLIER_OPERATIONS_QUERY) {
     if (!params.isCurrent()) {
       return null
     }
-    const result = await callStructuredAgentSession<{ earliestSequence: number | null }>(
+    const result = await callStructuredAgentSession<EarlierOperationsResult>(
       params.target,
       'agentSession.earlierOperations',
       {
@@ -179,10 +188,16 @@ export async function queryEarliestEarlierOperation(params: {
     if (!params.isCurrent()) {
       return null
     }
+    supportsFromSequence &&= result?.supportsFromSequence === true
     const seq = result?.earliestSequence
-    if (typeof seq === 'number' && seq < params.beforeSequence) {
+    if (
+      typeof seq === 'number' &&
+      Number.isSafeInteger(seq) &&
+      seq > 0 &&
+      seq < params.beforeSequence
+    ) {
       earliest = earliest === null ? seq : Math.min(earliest, seq)
     }
   }
-  return earliest
+  return earliest === null ? null : { sequence: earliest, supportsFromSequence }
 }

@@ -274,6 +274,39 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
     }
   })
 
+  it('bounds a sparse before page at its inclusive sequence and leaves older history pageable', () => {
+    const db = buildToolHeavyJournal(4, 2)
+    try {
+      const page = readJournalDomainHistoryPage(db, {
+        sessionId: 'chat',
+        direction: 'before',
+        cursor: { epoch: 'epoch', sequence: 24 },
+        fromSequence: 13
+      })
+      expect(page.ok).toBe(true)
+      if (!page.ok) {
+        return
+      }
+      expect(page.page.items.map((item) => item.sequence)).toEqual([
+        13, 15, 16, 17, 18, 19, 21, 22, 23
+      ])
+      expect(page.page.hasOlder).toBe(true)
+      expect(page.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 13 })
+
+      const earlier = readJournalDomainHistoryPage(db, {
+        sessionId: 'chat',
+        direction: 'before',
+        cursor: page.page.window.nextCursor
+      })
+      expect(earlier).toMatchObject({
+        ok: true,
+        page: { hasOlder: false, window: { oldest: { sequence: 1 }, newest: { sequence: 12 } } }
+      })
+    } finally {
+      db.close()
+    }
+  })
+
   it('finds earlier accepted operations by index with constant examined rows at N and 10N', () => {
     const small = buildToolHeavyJournal(20, 2)
     const large = buildToolHeavyJournal(200, 2)
