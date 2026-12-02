@@ -72,13 +72,3 @@ export const lstatWithoutArchiveLock = (path: string): Promise<nodeFs.Stats> =>
   pathProbeFs().lstat(path)
 export const realpathWithoutArchiveLock = (path: string): Promise<string> =>
   pathProbeFs().realpath(path)
-=======
-export const rm: typeof nodeFs.rm = (path, options) => nativeFs().rm(path, options)
-export const readdir = (path: string): Promise<string[]> => nativeFs().readdir(path)
-export const unlink = (path: string): Promise<void> => nativeFs().unlink(path)
-export const rmdir = (path: string): Promise<void> => nativeFs().rmdir(path)
-export const lstat = (path: string) => nativeFs().lstat(path)
-export const stat = (path: string) => nativeFs().stat(path)
-export const lstatBigInt = (path: string) => nativeFs().lstat(path, { bigint: true })
-export const readUtf8File = (path: string): Promise<string> => nativeFs().readFile(path, 'utf8')
->>>>>>> 64766100f7e (Fix QwenWork discovery and model switching on Windows)
