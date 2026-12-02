@@ -20,12 +20,23 @@ const focusSearch = (from: Element) => {
   return Boolean(target)
 }
 
-// A rail that opens scrolled shows the browsed agent; later moves are the user's own scrolling.
+// The browsed agent stays in view as the menu settles its height; the user's own scrolling is left alone.
 const revealSelectedAgent = (rail: HTMLElement | null) => {
-  const selected = rail?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-  if (rail && selected && selected.offsetTop + selected.offsetHeight > rail.clientHeight) {
-    rail.scrollTop = selected.offsetTop + selected.offsetHeight - rail.clientHeight
+  if (!rail) {
+    return
   }
+  const reveal = () => {
+    const selected = rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    const bottom = selected ? selected.offsetTop + selected.offsetHeight : 0
+    if (selected && bottom > rail.scrollTop + rail.clientHeight) {
+      rail.scrollTop = bottom - rail.clientHeight
+    } else if (selected && selected.offsetTop < rail.scrollTop) {
+      rail.scrollTop = selected.offsetTop
+    }
+  }
+  const observer = new ResizeObserver(reveal)
+  observer.observe(rail)
+  return () => observer.disconnect()
 }
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
