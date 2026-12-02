@@ -14,10 +14,8 @@ export function assertAntigravityAutoOffered(
   requested: string
 ): void {
   const selector = options.find((option) => option.id === configId)
-  if (
-    selector?.type === 'select' &&
-    !acpSelectChoices(selector).some((item) => item.value === requested)
-  ) {
+  const choices = selector?.type === 'select' ? acpSelectChoices(selector) : []
+  if (choices.length > 0 && !choices.some((item) => item.value === requested)) {
     throw new AgentSessionAcquisitionRefusal(
       `Antigravity did not offer ${requested}`,
       'autoPermissionUnavailable'
