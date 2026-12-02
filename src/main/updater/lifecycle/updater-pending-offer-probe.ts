@@ -9,7 +9,7 @@ import { releaseSelectionPolicy } from '../releases/updater-release-policy'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { PENDING_OFFER_PROBE_INTERVAL_MS, PENDING_OFFER_PROBE_RETRY_MS } from './updater-state'
-import { UpdaterScheduling } from './updater-scheduling'
+import { UpdaterPendingOfferRefresh } from './updater-pending-offer-refresh'
 
 type ProbeableOffer = Extract<UpdateStatus, { state: 'available' }>
 
@@ -17,9 +17,9 @@ type ProbeableOffer = Extract<UpdateStatus, { state: 'available' }>
  * Keeps an unacted release offer current. A daily check can leave a superseded version on the
  * card, and Update downloads exactly what that check found. The probe reads only the release
  * feed, so a failure or an unchanged feed leaves the card, its context and the daily timer alone;
- * a full check runs only once a strictly newer ready release exists.
+ * a silent refresh runs only once a ready release strictly newer than the offer exists.
  */
-export abstract class UpdaterPendingOfferProbe extends UpdaterScheduling {
+export abstract class UpdaterPendingOfferProbe extends UpdaterPendingOfferRefresh {
   protected isProbeablePendingOffer(status: UpdateStatus): status is ProbeableOffer {
     return (
       status.state === 'available' &&
@@ -27,7 +27,8 @@ export abstract class UpdaterPendingOfferProbe extends UpdaterScheduling {
       !status.externallyManaged &&
       !status.requiredByTeam &&
       this.activeUpdateSource === 'release' &&
-      !this.isPinnedBuildActive
+      !this.isPinnedBuildActive &&
+      !this.exactReleaseTargetActive
     )
   }
 
@@ -80,6 +81,7 @@ export abstract class UpdaterPendingOfferProbe extends UpdaterScheduling {
   private isUpdaterBusyForPendingOfferProbe(): boolean {
     return (
       this.activeUpdateCheckAttemptId !== null ||
+      this.pendingOfferRefresh !== null ||
       this.backgroundCheckLaunchPending ||
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||
@@ -95,6 +97,8 @@ export abstract class UpdaterPendingOfferProbe extends UpdaterScheduling {
     const offer = this.currentStatus
     if (
       this.pendingOfferProbeInFlight ||
+      // The refresh this probe launched re-arms the probe when it settles.
+      this.pendingOfferRefresh !== null ||
       !this.isProbeablePendingOffer(offer) ||
       offer.version !== this.pendingOfferProbeVersion ||
       !this.areBackgroundUpdateChecksEnabled() ||
@@ -121,27 +125,40 @@ export abstract class UpdaterPendingOfferProbe extends UpdaterScheduling {
       return
     }
     if (newerReadyTag === undefined) {
-      // Offline wake must not wait a full interval once the network returns.
-      const backoffMs = PENDING_OFFER_PROBE_RETRY_MS * 2 ** this.pendingOfferProbeFailures
-      this.pendingOfferProbeFailures += 1
-      this.armPendingOfferProbe(Math.min(backoffMs, PENDING_OFFER_PROBE_INTERVAL_MS))
+      this.backOffPendingOfferProbe()
       return
     }
     this.pendingOfferProbeFailures = 0
-    // Armed before launch so a held or deferred check still leaves the offer probed later.
     this.armPendingOfferProbe(PENDING_OFFER_PROBE_INTERVAL_MS)
-    if (newerReadyTag === null || this.isUpdaterBusyForPendingOfferProbe()) {
+    if (newerReadyTag === null) {
+      return
+    }
+    if (this.isUpdaterBusyForPendingOfferProbe()) {
+      this.armPendingOfferProbe(PENDING_OFFER_PROBE_RETRY_MS)
       return
     }
     console.info(
       `[updater] pending offer ${offer.version} superseded by ${newerReadyTag}; refreshing offer`
     )
-    this.runBackgroundUpdateCheck()
+    const outcome = await this.refreshPendingOffer(offer.version, newerReadyTag)
+    // A replaced offer re-arms through its status change; a failed refresh keeps the offer and retries.
+    if (outcome === 'failed' && generation === this.pendingOfferProbeGeneration) {
+      this.backOffPendingOfferProbe()
+    }
+  }
+
+  private backOffPendingOfferProbe(): void {
+    // Offline wake must not wait a full interval once the network returns.
+    const backoffMs = PENDING_OFFER_PROBE_RETRY_MS * 2 ** this.pendingOfferProbeFailures
+    this.pendingOfferProbeFailures += 1
+    this.armPendingOfferProbe(Math.min(backoffMs, PENDING_OFFER_PROBE_INTERVAL_MS))
   }
 
   /**
    * Mirrors a background check's release selection (channel, delay, team minimum) without its
-   * side effects: no feed pin, no delayed-update or delay-bypass state changes.
+   * side effects: no feed pin, no delayed-update or delay-bypass state changes. Delay, minimum and
+   * daemon-protocol decisions use the running version exactly as a real check does; readiness is
+   * probed only for releases strictly newer than the offer, since nothing else can replace it.
    * Returns null when nothing newer is ready, and throws when the feed cannot answer.
    */
   private async findNewerReadyReleaseTag(offeredVersion: string): Promise<string | null> {
@@ -160,7 +177,8 @@ export abstract class UpdaterPendingOfferProbe extends UpdaterScheduling {
       includePrerelease,
       ...(isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
       ...(minimumVersion ? { minimumVersion } : {}),
-      ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays) } : {})
+      ...(delayDays > 0 ? { minReleaseAgeMs: updateDelayDaysToMs(delayDays) } : {}),
+      minExclusiveVersion: offeredVersion
     })
     if (result.state === 'unavailable' || (delayDays > 0 && !result.releaseDelay)) {
       throw new Error('Release feed unavailable')

@@ -117,6 +117,8 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     variant: UpdateCheckVariant = 'default'
   ): Promise<'ready' | 'not-available'> {
     const attemptId = this.activeUpdateCheckAttemptId
+    // A routine pin replaces any paired client's exact-tag target.
+    this.exactReleaseTargetActive = false
     // Pin the concrete tag because latest/download can move between check and download; stable checks exclude prereleases.
     const currentVersion = app.getVersion()
     const team = this.getTeamUpdatePolicy?.()
@@ -282,6 +284,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       `[updater] prerelease manifest missing for ${primaryTag}; retrying once against ${url}`
     )
     const autoUpdater = this.getAutoUpdater()
+    this.releaseFeedUrl = url
     autoUpdater.setFeedURL(getGenericUpdateFeedOptions(url))
     this.userInitiatedCheck = Boolean(userInitiated)
     this.backgroundCheckLaunchPending = !userInitiated

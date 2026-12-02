@@ -181,6 +181,13 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   }
 
   protected downloadUpdate(automatic = false): void {
+    if (this.pendingOfferRefresh) {
+      // Native may be caching a newer release; download whichever offer the refresh leaves.
+      if (!automatic) {
+        this.pendingOfferRefresh.downloadQueued = true
+      }
+      return
+    }
     if (
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||

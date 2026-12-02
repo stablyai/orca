@@ -24,6 +24,11 @@ export abstract class UpdaterMenuChecks extends UpdaterPendingOfferProbe {
     ) {
       return
     }
+    if (this.pendingOfferRefresh) {
+      // electron-updater shares one in-flight check; run this one once the offer refresh settles.
+      this.pendingOfferRefresh.queuedMenuCheck = { options }
+      return
+    }
     if (!app.isPackaged) {
       this.sendStatus({ state: 'not-available', userInitiated: true })
       return
@@ -205,6 +210,7 @@ export abstract class UpdaterMenuChecks extends UpdaterPendingOfferProbe {
     console.info(
       `[updater] remote pinned target feed: current=${currentVersion} tag=${result.tag} → ${url}`
     )
+    this.exactReleaseTargetActive = true
     this.pinTeamApprovedReleaseFeed(url, team, [result.tag])
     return 'ready'
   }

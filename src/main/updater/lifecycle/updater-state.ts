@@ -44,6 +44,17 @@ export type PreQuitCleanupFailureMode = 'continue' | 'abort'
 /** 'manual' is the local window's preload, which checkpoints the renderer before invoking; every other trigger needs main to. */
 export type UpdateInstallTrigger = 'manual' | 'remote' | 'automatic' | 'team-policy'
 
+/** A silent refresh of an unacted release offer; the offer stays authoritative until a newer one is confirmed. */
+export type PendingOfferRefresh = {
+  offeredVersion: string
+  // The feed and approval the offer was found on; restored unless the refresh replaces the offer.
+  priorFeedUrl: string | null
+  priorApproval: TeamUpdateApproval | null
+  // User actions that arrived mid-refresh run once it settles, against whichever offer survived.
+  downloadQueued: boolean
+  queuedMenuCheck: { options?: UpdateCheckOptions } | null
+}
+
 export function isPendingTeamRestart(status: UpdateStatus): boolean {
   return (
     status.state === 'downloaded' &&
@@ -93,6 +104,11 @@ export abstract class UpdaterState {
   // Bumped whenever tracking resets so a probe that resolves late cannot act on a replaced offer.
   protected pendingOfferProbeGeneration = 0
   protected pendingOfferProbeInFlight = false
+  protected pendingOfferRefresh: PendingOfferRefresh | null = null
+  // The concrete release feed the last release pin chose (the offer's download source).
+  protected releaseFeedUrl: string | null = null
+  // A paired client's exact release tag owns the offer; it must not be superseded by a newer release.
+  protected exactReleaseTargetActive = false
   protected pendingQuitAndInstallTimer: ReturnType<typeof setTimeout> | null = null
   protected macInstallerStagingVersion: string | null = null
   protected macDeferredStagingTimer: ReturnType<typeof setTimeout> | null = null

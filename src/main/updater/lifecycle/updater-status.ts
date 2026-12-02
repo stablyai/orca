@@ -74,6 +74,7 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
     this.closeLocalBuildFeed()
     this.activeUpdateSource = 'release'
     this.isPinnedBuildActive = false
+    this.exactReleaseTargetActive = false
     if (this.autoUpdater) {
       this.autoUpdater.allowDowngrade = false
       this.autoUpdater.disableDifferentialDownload = false

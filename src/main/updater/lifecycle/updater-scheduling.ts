@@ -68,6 +68,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||
       this.backgroundCheckLaunchPending ||
+      this.pendingOfferRefresh !== null ||
       this.currentStatus.state === 'checking' ||
       this.macInstallerStagingVersion !== null ||
       this.currentStatus.state === 'downloading' ||

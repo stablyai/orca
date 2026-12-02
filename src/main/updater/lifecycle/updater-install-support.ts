@@ -50,6 +50,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     tags: readonly string[]
   ): void {
     this.teamUpdateApproval = { policy, tags }
+    this.releaseFeedUrl = url
     this.getAutoUpdater().setFeedURL(getGenericUpdateFeedOptions(url))
   }
 
