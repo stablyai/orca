@@ -1,3 +1,4 @@
+import type { Office } from '../../../../../shared/offices/office-record'
 import type { AgentTaskGroupsByWorkspace } from '../../../../../shared/agent-task-groups/agent-task-groups'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -34,6 +35,7 @@ export type PersistedUIWriteBaseline = {
   showDotfilesByWorktree: Record<string, boolean>
   notificationsMutedByWorktree: Record<string, boolean>
   agentTaskGroupsByWorkspace: AgentTaskGroupsByWorkspace
+  offices: Office[]
   filterRepoIds: readonly string[]
   acknowledgedAgentsByPaneKey: Record<string, number>
   activityClearedAtByPaneKey: Record<string, number>
@@ -71,6 +73,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   showDotfilesByWorktree: true,
   notificationsMutedByWorktree: true,
   agentTaskGroupsByWorkspace: true,
+  offices: true,
   filterRepoIds: true,
   acknowledgedAgentsByPaneKey: true,
   activityClearedAtByPaneKey: true,

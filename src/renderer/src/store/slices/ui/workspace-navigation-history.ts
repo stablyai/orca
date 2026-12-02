@@ -1,20 +1,9 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { findFirstIndexedWorktree } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import {
-  getTaskSourceCacheScope,
-  type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
+import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import {
-  automationsPageLocationKey,
-  isAutomationsHistoryEntry,
-  type AutomationsPageLocation
-} from './automations-page-location'
+import { automationsPageLocationKey, isAutomationsHistoryEntry } from './automations-page-location'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -24,49 +13,25 @@ import {
 const MAX_HISTORY = 50
 
 // Why: entries may be page sentinels, not just worktree IDs; names keep the "worktree" prefix for call-site stability.
-export type WorktreeNavHistorySimpleViewEntry = 'tasks' | 'automations' | 'artifacts' | 'skills'
 const SIMPLE_VIEW_ENTRIES: readonly WorktreeNavHistorySimpleViewEntry[] = [
   'tasks',
   'automations',
   'artifacts',
   'skills'
 ]
-export type WorktreeNavHistoryTaskDetailEntry =
-  | {
-      kind: 'task-detail'
-      source: 'github'
-      workItem: GitHubWorkItem
-      sourceContext?: TaskSourceContext | null
-      initialTab?: 'conversation' | 'checks' | 'files'
-    }
-  | {
-      kind: 'task-detail'
-      source: 'linear'
-      issue: LinearIssue
-      sourceContext?: TaskSourceContext | null
-    }
-  | {
-      kind: 'task-detail'
-      source: 'gitlab'
-      workItem: GitLabWorkItem
-      sourceContext?: TaskSourceContext | null
-    }
-  | {
-      kind: 'task-detail'
-      source: 'jira'
-      issue: JiraIssue
-      sourceContext?: TaskSourceContext | null
-    }
-/** One Automations sub-page, so titlebar Back steps through them like any other page. */
-export type WorktreeNavHistoryAutomationsPageEntry = {
-  kind: 'automations-page'
-  location: AutomationsPageLocation
-}
-export type WorktreeNavHistoryViewEntry =
-  | WorktreeNavHistorySimpleViewEntry
-  | WorktreeNavHistoryTaskDetailEntry
-  | WorktreeNavHistoryAutomationsPageEntry
-export type WorktreeNavHistoryEntry = (string & {}) | WorktreeNavHistoryViewEntry
+import type {
+  WorktreeNavHistoryEntry,
+  WorktreeNavHistorySimpleViewEntry,
+  WorktreeNavHistoryViewEntry
+} from './workspace-navigation-history-entries'
+export type {
+  WorktreeNavHistorySimpleViewEntry,
+  WorktreeNavHistoryAutomationsPageEntry,
+  WorktreeNavHistoryEntry,
+  WorktreeNavHistoryOfficeEntry,
+  WorktreeNavHistoryTaskDetailEntry,
+  WorktreeNavHistoryViewEntry
+} from './workspace-navigation-history-entries'
 
 export type WorktreeNavHistorySlice = {
   // Linear history, oldest -> newest.
@@ -122,6 +87,9 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   }
   if (entry.kind === 'automations-page') {
     return `view:automations-page:${automationsPageLocationKey(entry.location)}`
+  }
+  if (entry.kind === 'office') {
+    return `view:office:${entry.officeId}`
   }
   if (entry.source === 'github') {
     const sourceScope =
@@ -240,11 +208,15 @@ export function findNextLiveWorktreeHistoryIndex(state: AppState): number | null
 /** Index to park on after closing `view`'s page: the nearest live prior entry, or the current index when there is none. */
 export function rewindHistoryIndexPastView(
   state: AppState,
-  view: WorktreeNavHistorySimpleViewEntry
+  view: WorktreeNavHistorySimpleViewEntry | 'office'
 ): number {
-  // Why: Automations records one entry per sub-page; closing the page leaves all of them behind.
+  // Why: Automations records one entry per sub-page, Office one per office; closing leaves all of them behind.
   const isView = (entry?: WorktreeNavHistoryEntry): boolean =>
-    view === 'automations' ? isAutomationsHistoryEntry(entry) : entry === view
+    view === 'automations'
+      ? isAutomationsHistoryEntry(entry)
+      : view === 'office'
+        ? typeof entry === 'object' && entry.kind === 'office'
+        : entry === view
   if (!isView(state.worktreeNavHistory[state.worktreeNavHistoryIndex])) {
     return state.worktreeNavHistoryIndex
   }

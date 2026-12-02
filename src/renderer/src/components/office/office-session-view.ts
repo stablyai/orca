@@ -1,0 +1,114 @@
+import { useCallback } from 'react'
+import { useAppStore } from '@/store/index'
+import { useNow } from '@/lib/window-activity/use-now'
+import type { AppState } from '@/store/types'
+import { useAgentPresentation } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
+import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { activateStructuredAgentSessionById } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
+import type { OfficeSession } from '../../../../shared/offices/office-record'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+
+export type OfficeSessionStatus = 'starting' | 'working' | 'needs-you' | 'done' | 'idle' | 'closed'
+
+export type OfficeSessionView = {
+  status: OfficeSessionStatus
+  title: string
+  /** The agent's latest words, when its status feed carried them. */
+  reply: string
+}
+
+/** A session with no status yet reads as starting for this long after it was started. */
+const STARTING_WINDOW_MS = 2 * 60_000
+const SEPARATOR = '\u0001'
+
+function sessionTab(state: AppState, session: OfficeSession): Tab | null {
+  return (
+    (state.unifiedTabsByWorktree[session.worktreeId] ?? []).find((tab) =>
+      session.terminalTabId
+        ? tab.id === session.terminalTabId
+        : tab.contentType === 'agent-session' && tab.entityId === session.sessionId
+    ) ?? null
+  )
+}
+
+/** Live status, name and latest reply of one session an office started. */
+export function useOfficeSessionView(session: OfficeSession): OfficeSessionView {
+  const now = useNow(15_000)
+  const tab = useAppStore((s) => sessionTab(s, session))
+  const title = useAppStore((s) =>
+    tab
+      ? session.terminalTabId
+        ? tab.customLabel || tab.label
+        : readStructuredChatTabName(tab, s)
+      : ''
+  )
+  const paneKey = tab && !session.terminalTabId ? chatPaneKey(session.sessionId) : ''
+  const read = useCallback(
+    (projection: AppState['agentStatusByPaneKey']['projection']): string => {
+      const entry = paneKey ? projection.row(paneKey)?.entry : undefined
+      if (!entry) {
+        return ''
+      }
+      const reply = entry.lastAssistantMessageIsToolOutput
+        ? (entry.lastCompletedAssistantMessage ?? '')
+        : entry.lastAssistantMessage || entry.lastCompletedAssistantMessage || ''
+      return `${entry.state}${SEPARATOR}${reply}`
+    },
+    [paneKey]
+  )
+  const rowFacts = useAgentPresentation(`row\0${paneKey}`, read, paneKey !== '')
+  // Status pings reach the status channel; reading it too keeps the reply current mid-turn.
+  const statusFacts = useAgentPresentation(`status\0${paneKey}`, read, paneKey !== '')
+  const facts = statusFacts || rowFacts
+  const [state = '', reply = ''] = facts ? facts.split(SEPARATOR) : []
+  const status: OfficeSessionStatus = !tab
+    ? 'closed'
+    : state === 'working'
+      ? 'working'
+      : state === 'blocked' || state === 'waiting'
+        ? 'needs-you'
+        : state === 'done'
+          ? 'done'
+          : now - session.startedAt < STARTING_WINDOW_MS
+            ? 'starting'
+            : 'idle'
+  return { status, title, reply }
+}
+
+/** Leaves the office for the session's workspace and brings the session to the front, reopening a closed chat. */
+export async function openOfficeSession(session: OfficeSession): Promise<boolean> {
+  const state = useAppStore.getState()
+  const executionHostId = findFirstIndexedWorktree(
+    selectWorktreesByRepo(state) ?? {},
+    session.worktreeId
+  )?.hostId
+  state.setActiveView('terminal')
+  await activateWorktreeFromSidebar(session.worktreeId, executionHostId)
+  if (session.terminalTabId) {
+    const tab = sessionTab(useAppStore.getState(), session)
+    if (!tab) {
+      return false
+    }
+    useAppStore.getState().activateTab(tab.id, { worktreeId: session.worktreeId })
+    return true
+  }
+  if (
+    activateStructuredAgentSessionById({
+      worktreeId: session.worktreeId,
+      sessionId: session.sessionId
+    })
+  ) {
+    return true
+  }
+  const result = await openDesktopStructuredSession({
+    kind: 'history',
+    structuredSession: { sessionId: session.sessionId, workspaceId: session.worktreeId },
+    agent: session.agent
+  })
+  return result.kind === 'opened'
+}

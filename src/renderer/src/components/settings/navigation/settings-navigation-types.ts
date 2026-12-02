@@ -51,6 +51,7 @@ const SETTINGS_NAV_TARGETS = [
   'share-skills',
   'shared-links',
   'automations',
+  'office',
   'bots',
   'orca-account',
   'linear',

@@ -3572,6 +3572,22 @@
     "unhide": "Show All",
     "zoom": "Zoom"
   },
+  "office": {
+    "row": {
+      "membersWithBot_one": "{{count}} agent · Orca Bot {{mode}}",
+      "membersWithBot_other": "{{count}} agents · Orca Bot {{mode}}",
+      "members_one": "{{count}} agent",
+      "members_other": "{{count}} agents"
+    },
+    "section": {
+      "summary_one": "{{action}}, {{count}} office",
+      "summary_other": "{{action}}, {{count}} offices"
+    },
+    "settings": {
+      "openDescription_one": "{{count}} office on this computer.",
+      "openDescription_other": "{{count}} offices on this computer."
+    }
+  },
   "perfNotices": {
     "hiddenTabs": {
       "descriptionOneHour_one": "You have {{count}} tab you haven't viewed in over an hour. Turn on Memory Saver to free up its memory.",

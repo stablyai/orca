@@ -1,3 +1,4 @@
+import { normalizeOffices } from '../../../../shared/offices/office-record'
 import { normalizeAgentTaskGroupsByWorkspace } from '../../../../shared/agent-task-groups/agent-task-groups'
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
@@ -240,6 +241,7 @@ export function normalizeLoadedUiState(
     agentTaskGroupsByWorkspace: normalizeAgentTaskGroupsByWorkspace(
       parsed.ui?.agentTaskGroupsByWorkspace
     ),
+    offices: normalizeOffices(parsed.ui?.offices),
     workspaceStatuses,
     _workspaceStatusesDefaultOrderMigrated: true,
     _workspaceStatusesReorderedDefaultRepaired: true,

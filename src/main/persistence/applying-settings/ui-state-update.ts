@@ -1,3 +1,5 @@
+import { normalizeSidebarOfficeIndex } from '../../../shared/sidebar-section-order'
+import { normalizeOffices } from '../../../shared/offices/office-record'
 import { normalizeAgentTaskGroupsByWorkspace } from '../../../shared/agent-task-groups/agent-task-groups'
 import { normalizeGitGraphFilters } from '../../../shared/git/history/git-graph-filters'
 import { normalizeExplorerDisplayRootByWorktree } from '../../../shared/file-listing/file-explorer-display-root'
@@ -154,6 +156,16 @@ export function updatePersistedUI(
       ) ?? undefined,
     sidebarProjectsFirst:
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
+    sidebarOfficeHeight: normalizeSidebarBotsHeight(
+      sanitizedUpdates.sidebarOfficeHeight !== undefined
+        ? sanitizedUpdates.sidebarOfficeHeight
+        : operations.state.ui?.sidebarOfficeHeight
+    ),
+    sidebarOfficeIndex: normalizeSidebarOfficeIndex(
+      sanitizedUpdates.sidebarOfficeIndex !== undefined
+        ? sanitizedUpdates.sidebarOfficeIndex
+        : operations.state.ui?.sidebarOfficeIndex
+    ),
     syncTaskStatusFromWorkspaceBoard:
       sanitizedUpdates.syncTaskStatusFromWorkspaceBoard !== undefined
         ? sanitizedUpdates.syncTaskStatusFromWorkspaceBoard === true
@@ -221,6 +233,11 @@ export function updatePersistedUI(
       sanitizedUpdates.agentTaskGroupsByWorkspace !== undefined
         ? sanitizedUpdates.agentTaskGroupsByWorkspace
         : operations.state.ui?.agentTaskGroupsByWorkspace
+    ),
+    offices: normalizeOffices(
+      sanitizedUpdates.offices !== undefined
+        ? sanitizedUpdates.offices
+        : operations.state.ui?.offices
     ),
     // Union dismissals so stale clients cannot revive one-time tips.
     featureTipsSeenIds:

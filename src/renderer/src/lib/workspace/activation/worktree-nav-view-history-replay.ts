@@ -11,6 +11,11 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     useAppStore.getState().setActiveView(entry)
     return
   }
+  if (typeof entry === 'object' && entry.kind === 'office') {
+    // A deleted office reopens as the Office page's empty state, which offers a new one.
+    useAppStore.setState({ activeView: 'office', activeOfficeId: entry.officeId })
+    return
+  }
   if (typeof entry === 'object' && entry.kind === 'automations-page') {
     // Why: the page owns its sub-page state; it applies this request and clears it.
     useAppStore.setState({

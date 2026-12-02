@@ -169,6 +169,12 @@ export type UISlicePreferences = {
   setSidebarBotsHeight: (height: number | null) => void
   sidebarProjectsFirst: boolean
   setSidebarProjectsFirst: (projectsFirst: boolean) => void
+  /** Dragged cap on the sidebar Office section; null keeps the default cap. */
+  sidebarOfficeHeight: number | null
+  setSidebarOfficeHeight: (height: number | null) => void
+  /** Office's place among Bots, Office and Projects; null keeps it right above Projects. */
+  sidebarOfficeIndex: number | null
+  setSidebarOfficeIndex: (index: number | null) => void
   syncTaskStatusFromWorkspaceBoard: boolean
   setSyncTaskStatusFromWorkspaceBoard: (enabled: boolean) => void
   /** Transient: the in-window Agent Dashboard companion drawer is open. Not persisted. */
