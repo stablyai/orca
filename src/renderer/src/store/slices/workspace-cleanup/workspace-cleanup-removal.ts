@@ -18,6 +18,7 @@ import {
   type WorkspaceCleanupRemovalTarget
 } from './workspace-cleanup-removal-targets'
 import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
+import { translate } from '@/i18n/i18n'
 import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
 import { assertWorkspaceCleanupAgentStopApproved } from './workspace-cleanup-agent-evidence'
 
@@ -162,7 +163,12 @@ export async function removeWorkspaceCleanupCandidates(
         worktreeId: candidate.worktreeId,
         ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
         displayName: candidate.displayName,
-        message: result.ok ? 'A new checkout now uses this folder, so it was kept' : result.error
+        message: result.ok
+          ? translate(
+              'workspaceCleanup.removal.replacementCheckoutKept',
+              'A new checkout now uses this folder, so it was kept'
+            )
+          : result.error
       })
     }
   }
