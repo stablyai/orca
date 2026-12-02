@@ -86,7 +86,6 @@ export function resolveRunMailboxAudienceReader(args: {
       return
     }
     const pendingIds = [...cache.pendingRoutedIds]
-    cache.pendingRoutedIds.clear()
     for (let offset = 0; offset < pendingIds.length; offset += ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
       const slice = pendingIds.slice(offset, offset + ORCHESTRATION_DELIVERY_BATCH_LIMIT)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AUDIENCE_META_COLUMNS lists every column of AudienceMetaRow.
@@ -99,6 +98,9 @@ export function resolveRunMailboxAudienceReader(args: {
         )
         .all(args.runId, mailboxHandle, ...slice) as AudienceMetaRow[]
       recordRows(cache, rows)
+      for (const id of slice) {
+        cache.pendingRoutedIds.delete(id)
+      }
     }
   }
 
@@ -121,8 +123,8 @@ export function resolveRunMailboxAudienceReader(args: {
     if (page.length === 0) {
       return false
     }
-    cache.scannedThroughSequence = page.at(-1)!.sequence
     recordRows(cache, page)
+    cache.scannedThroughSequence = page.at(-1)!.sequence
     return page.length >= ORCHESTRATION_DELIVERY_BATCH_LIMIT
   }
 
@@ -164,12 +166,12 @@ export function resolveRunMailboxAudienceReader(args: {
         if (page.length === 0) {
           break
         }
+        recordRows(cache, page)
         cursor = page.at(-1)!.sequence
         cache.typedScannedThrough.set(type, cursor)
         if (cursor > cache.scannedThroughSequence) {
           cache.hasTypedAhead = true
         }
-        recordRows(cache, page)
         if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
           break
         }

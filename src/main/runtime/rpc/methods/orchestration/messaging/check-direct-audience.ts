@@ -101,9 +101,9 @@ export function readAudienceFilteredDirectMessages(args: {
         if (page.length === 0) {
           break
         }
+        recordPage(page)
         cursor = page.at(-1)!.sequence
         cache.typedScannedThrough.set(type, cursor)
-        recordPage(page)
         if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
           break
         }
@@ -117,19 +117,21 @@ export function readAudienceFilteredDirectMessages(args: {
          AND sequence > ?
        ORDER BY sequence ASC LIMIT ?`
     )
+    let cursor = cache.scannedThroughSequence
     for (;;) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AUDIENCE_META_COLUMNS lists every column of AudienceMetaRow.
       const page = stmt.all(
         args.handle,
         ...extraParams,
-        cache.scannedThroughSequence,
+        cursor,
         ORCHESTRATION_DELIVERY_BATCH_LIMIT
       ) as AudienceMetaRow[]
       if (page.length === 0) {
         break
       }
-      cache.scannedThroughSequence = page.at(-1)!.sequence
       recordPage(page)
+      cursor = page.at(-1)!.sequence
+      cache.scannedThroughSequence = cursor
       if (page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
         break
       }
