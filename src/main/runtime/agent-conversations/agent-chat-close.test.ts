@@ -174,6 +174,7 @@ it('protects a chat the user once focused, since its composer draft leaves no ot
     })
     const protection = (lastFocusedAt?: number) => {
       vi.spyOn(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
         runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
         'getWorkspaceSessionForWorktree'
       ).mockReturnValue({ unifiedTabs: { [workspaceId]: [tab(lastFocusedAt)] } })
