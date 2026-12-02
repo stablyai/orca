@@ -18,8 +18,7 @@ export const JOURNAL_WORKER_LATEST_TURN = `SELECT item_id, lifecycle_state, queu
     AND turn_id IS NOT NULL AND queue_command_turn = 0 AND sequence > ?
   ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`
 
-export function ensureWorkerTurnRecoveryTable(db: Database.Database): void {
-  db.exec(`
+export const JOURNAL_WORKER_TURN_RECOVERY_SCHEMA = `
     CREATE TABLE IF NOT EXISTS journal_worker_turn_recovery (
       id TEXT PRIMARY KEY NOT NULL,
       session_id TEXT NOT NULL REFERENCES agent_session_records(session_id) ON DELETE CASCADE,
@@ -44,8 +43,7 @@ export function ensureWorkerTurnRecoveryTable(db: Database.Database): void {
         AND NEW.lifecycle_state = 'running'
         AND (OLD.lifecycle_state IS NOT NEW.lifecycle_state OR OLD.hidden <> 0 OR OLD.root <> 1)
       BEGIN DELETE FROM journal_worker_turn_recovery WHERE session_id = NEW.session_id; END;
-  `)
-}
+  `
 
 function isCurrentFailedTurn(db: Database.Database, record: JournalWorkerTurnRecovery): boolean {
   const head = db

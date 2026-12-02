@@ -5,7 +5,6 @@ import { ensureJournalConnectorRepliesSchema } from '../connector-replies/journa
 import { ensureJournalRetirePending } from './journal-retire-pending'
 import { ensureJournalTextTailTable } from './journal-text-tail-schema'
 import { ensureJournalLookupIndexes } from './journal-submission-window-indexes'
-import { ensureWorkerTurnRecoveryTable } from '../journal-sql-worker-turn-recovery'
 
 export const JOURNAL_DOMAIN_SCHEMA_VERSION = 2
 
@@ -30,7 +29,6 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
   ensureJournalLookupIndexes(db)
   ensureJournalConnectorRepliesSchema(db)
   ensureJournalRetirePending(db, (run) => runJournalTransaction(db, run))
-  ensureWorkerTurnRecoveryTable(db)
 }
 
 const ADDITIVE_COLUMNS = [
