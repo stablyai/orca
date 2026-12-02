@@ -284,6 +284,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
           reportLateWorkspaceCleanupResult(result, onLateResult, pending, canReportFailure)
       })
     )
+    blockerIndex.clear()
     const result: WorkspaceCleanupRemoveResult = {
       removedIds,
       removedIdentities,
@@ -299,6 +300,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
     showWorkspaceCleanupRemovalResultToasts(result, pendingSettlementFailures, canReportFailure)
   })().catch((error: unknown) => {
     detachAllLateResultReconcilers()
+    blockerIndex.clear()
     onError?.(error)
     toast.error(
       translate(

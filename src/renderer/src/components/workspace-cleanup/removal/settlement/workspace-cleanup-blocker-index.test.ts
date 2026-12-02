@@ -73,6 +73,101 @@ function buildRandomizedCandidates(seed: number): WorkspaceCleanupCandidate[] {
 }
 
 describe('WorkspaceCleanupBlockerIndex', () => {
+  it('matches hardcoded cross-platform, Unicode, UNC, WSL, and host-isolated expectations', () => {
+    const index = new WorkspaceCleanupBlockerIndex()
+    const posixChild = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'posix-child',
+      path: '/Users/caf\u00e9/repo/wt'
+    })
+    const sshSiblingHost = makeCandidate({
+      executionHostId: 'ssh:alpha',
+      worktreeId: 'ssh-child',
+      path: '/Users/caf\u00e9/repo/wt'
+    })
+    const winChild = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'win-child',
+      path: 'C:\\Work\\Repo\\wt'
+    })
+    const uncChild = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'unc-child',
+      path: '\\\\SERVER\\Share\\dir\\wt'
+    })
+    const wslChild = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'wsl-child',
+      path: '\\\\wsl$\\UBUNTU\\home\\dev\\wt'
+    })
+
+    for (const child of [posixChild, sshSiblingHost, winChild, uncChild, wslChild]) {
+      index.add(child)
+    }
+
+    const idsFor = (candidate: WorkspaceCleanupCandidate): string[] =>
+      index.findBlockingDescendants(candidate).map((c) => c.worktreeId)
+
+    // NFD parent matches NFC child on same host, never cross-host.
+    expect(
+      idsFor(
+        makeCandidate({
+          executionHostId: 'local',
+          worktreeId: 'q1',
+          path: '/Users/cafe\u0301/repo/'
+        })
+      )
+    ).toEqual(['posix-child'])
+    // Legacy connectionId matches explicit ssh:<id>.
+    expect(
+      idsFor(
+        makeCandidate({
+          connectionId: 'alpha',
+          worktreeId: 'q2',
+          path: '/Users/caf\u00e9'
+        })
+      )
+    ).toEqual(['ssh-child'])
+    // Windows drive root and case-insensitive subpath.
+    expect(
+      idsFor(makeCandidate({ executionHostId: 'local', worktreeId: 'q3', path: 'c:\\' }))
+    ).toEqual(['win-child'])
+    expect(
+      idsFor(makeCandidate({ executionHostId: 'local', worktreeId: 'q4', path: 'c:/work' }))
+    ).toEqual(['win-child'])
+    // Windows UNC case-insensitive match.
+    expect(
+      idsFor(
+        makeCandidate({
+          executionHostId: 'local',
+          worktreeId: 'q5',
+          path: '\\\\server\\share\\DIR'
+        })
+      )
+    ).toEqual(['unc-child'])
+    // WSL UNC alias folds distro/server case but keeps Linux tail case-sensitive.
+    expect(
+      idsFor(
+        makeCandidate({
+          executionHostId: 'local',
+          worktreeId: 'q6',
+          path: '\\\\wsl.localhost\\Ubuntu\\home\\dev'
+        })
+      )
+    ).toEqual(['wsl-child'])
+    expect(
+      idsFor(
+        makeCandidate({
+          executionHostId: 'local',
+          worktreeId: 'q7',
+          path: '\\\\wsl.localhost\\Ubuntu\\home\\DEV'
+        })
+      )
+    ).toEqual([])
+    // Equal path is not a strict descendant.
+    expect(idsFor(posixChild)).toEqual([])
+  })
+
   it('matches the legacy descendant filter across randomized nested paths and multiple hosts', () => {
     const rand = createMulberry32(21370)
     const candidates = buildRandomizedCandidates(21370)
@@ -111,18 +206,24 @@ describe('startWorkspaceCleanupBackgroundRemoval provisional ancestor settlement
   })
 
   it('unblocks and retries a chain of provisionally blocked ancestors when the timed-out child succeeds in-batch', async () => {
-    const outer = makeCandidate({ executionHostId: 'local', worktreeId: 'wt-a', path: '/a' })
-    const middle = makeCandidate({ executionHostId: 'local', worktreeId: 'wt-ab', path: '/a/b' })
-    const inner = makeCandidate({ executionHostId: 'local', worktreeId: 'wt-abc', path: '/a/b/c' })
+    // Queue sorts by descending path length: /aa/bb/cc -> /aa/bb -> /aa -> /z, so both ancestors skip before /z starts.
+    const outer = makeCandidate({ executionHostId: 'local', worktreeId: 'wt-a', path: '/aa' })
+    const middle = makeCandidate({ executionHostId: 'local', worktreeId: 'wt-ab', path: '/aa/bb' })
+    const inner = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'wt-abc',
+      path: '/aa/bb/cc'
+    })
     const other = makeCandidate({
       executionHostId: 'local',
       worktreeId: 'wt-other',
-      path: '/other'
+      path: '/z'
     })
 
     const innerDeferred = Promise.withResolvers<WorkspaceCleanupRemoveResult>()
     const otherDeferred = Promise.withResolvers<WorkspaceCleanupRemoveResult>()
     const attempted: string[] = []
+    const rowFailures: [string, boolean | undefined][] = []
     let finalResult: WorkspaceCleanupRemoveResult | null = null
 
     startWorkspaceCleanupBackgroundRemoval({
@@ -144,15 +245,23 @@ describe('startWorkspaceCleanupBackgroundRemoval provisional ancestor settlement
           failures: []
         })
       },
+      onRowFailed: (failure) => {
+        rowFailures.push([failure.worktreeId, failure.provisional])
+      },
       onProgress: () => {},
       onResult: (result) => {
         finalResult = result
       }
     })
 
-    // Timeout inner so middle and outer are provisionally skipped, then hold on other.
+    // Timeout inner so middle and outer are provisionally skipped, then hold on /z.
     await vi.advanceTimersByTimeAsync(150)
     expect(attempted).toEqual([inner.worktreeId, other.worktreeId])
+    expect(rowFailures).toEqual([
+      [inner.worktreeId, true],
+      [middle.worktreeId, true],
+      [outer.worktreeId, true]
+    ])
 
     // Late success of inner must unblock both middle and outer without stranding outer.
     innerDeferred.resolve({

@@ -110,7 +110,7 @@ export function hasStrictWorkspaceCleanupAncestorIn(
   return false
 }
 
-/** Host-qualified ancestor index: O(depth) add/remove and O(1) descendant lookup instead of scanning all failed rows. */
+/** Host-qualified ancestor index: O(depth) add/remove and O(path length + matching descendants) lookup instead of scanning all failed rows. */
 export class WorkspaceCleanupBlockerIndex {
   private readonly keysByCandidate = new Map<WorkspaceCleanupCandidate, readonly string[]>()
   private readonly descendantsByAncestor = new Map<string, Set<WorkspaceCleanupCandidate>>()
