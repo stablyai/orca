@@ -136,11 +136,16 @@ export async function probeThenWatchWslOrcadBridges(
 /**
  * The connector's bridge events: the guest ending the last bridge (the filtered exit, never a
  * normal one-shot or WebSocket close) is the first sign the distro may have stopped (E9), so later
- * dials and reachability re-read rather than trust a cached "running".
+ * dials and reachability re-read unless explicit stop owns the server exit.
  */
 export function wslHostBridgeEvents(
   activity: WslOrcadBridgeActivity,
-  bridge: { environmentId: string; distro: string }
+  bridge: { environmentId: string; distro: string },
+  expectedServerExit: () => boolean = () => false
 ): WslOrcadBridgeChannelEvents {
-  return activity.events(bridge.environmentId, () => noteWslDistroMayHaveStopped(bridge.distro))
+  return activity.events(bridge.environmentId, () => {
+    if (!expectedServerExit()) {
+      noteWslDistroMayHaveStopped(bridge.distro)
+    }
+  })
 }

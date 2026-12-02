@@ -43,6 +43,13 @@ import {
   openWslConnectStopFence
 } from '../orcad/wsl-orcad-connect-stop-fence'
 
+const STOP_IN_PROGRESS = {
+  stopped: false,
+  verdict: 'unverifiable',
+  reason: 'This WSL host is already stopping.',
+  kept: true
+} as const
+
 function targetFor(distro: string): WslOrcadHostTarget {
   return { kind: 'wsl', id: defaultWslOrcadEnvironmentId(distro), distro, label: distro }
 }
@@ -80,12 +87,15 @@ export function createWslHostConnector(options: {
   const pairingRecovery = createWslOrcadPairingRecovery(options.userDataPath)
   // The desktop's own bridged sockets double as the liveness watch; no bridge is held for it.
   const bridgeActivity = new WslOrcadBridgeActivity()
+  const stoppingServers = new Set<string>()
   const manager = new WslOrcadConnectionManager({
     holder,
     listen: (transport, listenOptions) =>
       listenWslOrcadStdioBridge(transport, {
         ...listenOptions,
-        events: wslHostBridgeEvents(bridgeActivity, listenOptions)
+        events: wslHostBridgeEvents(bridgeActivity, listenOptions, () =>
+          stoppingServers.has(listenOptions.environmentId)
+        )
       }),
     pairingRecovery,
     getPairingOffer: async (environmentId) =>
@@ -222,6 +232,9 @@ export function createWslHostConnector(options: {
         : coldReachability(distro, environmentId),
     disconnect: (distro) => liveness.stop(distro),
     stopServer: async (distro, environmentId) => {
+      if (stoppingServers.has(environmentId)) {
+        return STOP_IN_PROGRESS
+      }
       const reachability = await coldReachability(distro, environmentId)
       if (reachability === 'unavailable') {
         return {
@@ -238,6 +251,10 @@ export function createWslHostConnector(options: {
       }
       const target = targetFor(distro)
       const bridge = manager.get(distro)
+      if (stoppingServers.has(environmentId)) {
+        return STOP_IN_PROGRESS
+      }
+      stoppingServers.add(environmentId)
       await liveness.stop(distro, false)
       const fence = openWslConnectStopFence(distro)
       const transport = createWslOrcadHostTransport({ target })
@@ -274,8 +291,14 @@ export function createWslHostConnector(options: {
       } finally {
         fence.dispose()
         transport.dispose()
-        if (bridge && current()) {
-          await (keepBridge ? liveness.armRecovery(bridge).catch(() => {}) : liveness.stop(distro))
+        try {
+          if (bridge && current()) {
+            await (keepBridge
+              ? liveness.armRecovery(bridge).catch(() => {})
+              : liveness.stop(distro))
+          }
+        } finally {
+          stoppingServers.delete(environmentId)
         }
       }
     },
