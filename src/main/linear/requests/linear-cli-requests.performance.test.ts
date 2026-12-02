@@ -9,13 +9,14 @@ import type { RpcMethod } from '../../runtime/rpc/core'
 import { withLinearRpcCaller } from './linear-request-caller'
 import { createLinearClient } from './linear-sdk'
 
-const { workspace, loadCredential, callRuntime } = vi.hoisted(() => ({
+const { workspace, readWorkspaces, loadCredential, callRuntime } = vi.hoisted(() => ({
   workspace: {
     id: 'workspace',
     organizationName: 'Example',
     organizationUrlKey: 'example',
     email: ''
   },
+  readWorkspaces: vi.fn(),
   loadCredential: vi.fn(),
   callRuntime: vi.fn()
 }))
@@ -31,8 +32,8 @@ vi.mock('../accounts/linear-token-store', () => ({
   getWorkspaceTokenProtection: async () => null
 }))
 vi.mock('../accounts/linear-workspace-registry', () => ({
-  getWorkspaceState: async () => ({ workspaces: [workspace] }),
-  resolveWorkspaceId: async () => workspace.id,
+  getWorkspaceState: async () => ({ workspaces: readWorkspaces() }),
+  resolveWorkspaceId: async (id?: string | null) => id ?? workspace.id,
   getCredentialError: async () => undefined
 }))
 
@@ -57,6 +58,7 @@ function neverCalled(): never {
 
 function fixture(apiKey: string) {
   workspace.email = `${apiKey}@example.invalid`
+  readWorkspaces.mockReturnValue([workspace])
   loadCredential.mockResolvedValue({ apiKey })
   vi.stubEnv('ORCA_AGENT_SESSION_TOOL_TOKEN', undefined)
   vi.stubEnv('ORCA_TERMINAL_HANDLE', undefined)
@@ -330,7 +332,7 @@ it('keeps both cached and in-flight viewer reads scoped to the credential that a
 })
 
 it('shares a connected account cooldown across keys while keeping their successful reads separate', async () => {
-  const { fetch, invoke, run } = fixture('first-key')
+  const { fetch, invoke, run, runtime } = fixture('first-key')
   vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2, 11, 13))
   expect(await run('issue', 'ENG-123', '--json')).toEqual(['OrcaAgentLinearIssue'])
   loadCredential.mockResolvedValue({ apiKey: 'second-key' })
@@ -339,11 +341,39 @@ it('shares a connected account cooldown across keys while keeping their successf
     new Response('Slow down', { status: 429, headers: { 'retry-after': '60' } })
   )
   await invoke('team', 'states', '--team', 'ENG', '--json')
+  await expect(runtime.linearConnect('second-key')).resolves.toMatchObject({
+    ok: false,
+    error: 'Linear rate limit, retry after 11:14 UTC'
+  })
 
   loadCredential.mockResolvedValue({ apiKey: 'first-key' })
   const blocked = await invoke('issue', 'ENG-123', '--json')
   expect(JSON.parse(blocked.stdout).error.code).toBe('linear_rate_limited')
   expect(fetch).toHaveBeenCalledTimes(3)
+})
+
+it('lists healthy workspaces while a different workspace is cooling down', async () => {
+  const { fetch, invoke, runtime } = fixture('limited-workspace')
+  readWorkspaces.mockReturnValue([workspace, { ...workspace, id: 'healthy-workspace' }])
+  loadCredential.mockImplementation(async (id: string) => ({ apiKey: id }))
+  fetch.mockResolvedValueOnce(
+    new Response('Slow down', { status: 429, headers: { 'retry-after': '60' } })
+  )
+
+  const limited = await invoke(
+    'team',
+    'states',
+    '--team',
+    'ENG',
+    '--workspace',
+    workspace.id,
+    '--json'
+  )
+  expect(JSON.parse(limited.stdout).error.code).toBe('linear_rate_limited')
+  await expect(runtime.linearListTeams('all')).resolves.toMatchObject([
+    { workspaceId: 'healthy-workspace', key: 'ENG' }
+  ])
+  expect(fetch).toHaveBeenCalledTimes(2)
 })
 
 it.each([35, 350])(

@@ -10,7 +10,7 @@ import type {
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
-import { findLinearRateLimitError } from '../requests/linear-rate-limit'
+import { findLinearRateLimitError, type LinearRateLimitError } from '../requests/linear-rate-limit'
 import {
   fetchAllTeamLabels,
   fetchAllTeamMembers,
@@ -26,16 +26,23 @@ export async function listTeams(
     return []
   }
 
+  let completed = false
+  let rateLimit: LinearRateLimitError | undefined
   const results = await Promise.all(
     entries.map(async (entry) => {
       await acquire()
       try {
-        return await fetchAllTeamsForWorkspace(entry)
+        const teams = await fetchAllTeamsForWorkspace(entry)
+        completed = true
+        return teams
       } catch (error) {
-        if (findLinearRateLimitError(error)) {
-          throw error
-        }
-        if (isAuthError(error)) {
+        const throttle = findLinearRateLimitError(error)
+        if (throttle) {
+          if (workspaceId !== 'all') {
+            throw throttle
+          }
+          rateLimit ??= throttle
+        } else if (isAuthError(error)) {
           await clearToken(entry.workspace.id)
           if (workspaceId !== 'all') {
             throw error
@@ -49,6 +56,9 @@ export async function listTeams(
       }
     })
   )
+  if (!completed && rateLimit) {
+    throw rateLimit
+  }
   return results.flat().sort((a, b) => a.name.localeCompare(b.name))
 }
 

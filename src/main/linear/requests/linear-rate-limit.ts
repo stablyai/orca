@@ -26,13 +26,22 @@ export function findLinearRateLimitError(error: unknown): LinearRateLimitError |
   return undefined
 }
 
-export function checkLinearRateLimit(scope: string): void {
+function activeReset(scope: string, now: number): number {
   const retryAt = blockedUntil.get(scope)
-  if (retryAt !== undefined) {
-    if (retryAt > Date.now()) {
-      throw new LinearRateLimitError(retryAt)
-    }
+  if (retryAt !== undefined && retryAt <= now) {
     blockedUntil.delete(scope)
+  }
+  return retryAt ?? 0
+}
+
+export function checkLinearRateLimit(scope: string, accountScope?: string): void {
+  const now = Date.now()
+  const retryAt = Math.max(
+    activeReset(scope, now),
+    accountScope ? activeReset(accountScope, now) : 0
+  )
+  if (retryAt > now) {
+    throw new LinearRateLimitError(retryAt)
   }
 }
 
@@ -40,7 +49,8 @@ const RESET_BUCKETS = ['requests', 'complexity', 'endpoint-requests']
 
 export function recordLinearRateLimit(
   scope: string,
-  error: LinearError
+  error: LinearError,
+  accountScope?: string
 ): LinearRateLimitError | null {
   const response = error.raw?.response
   const rateLimited =
@@ -69,10 +79,14 @@ export function recordLinearRateLimit(
   })
   const retryAt = Math.max(
     blockedUntil.peek(scope) ?? 0,
+    accountScope ? (blockedUntil.peek(accountScope) ?? 0) : 0,
     retryAfter !== null || resets.length > 0
       ? Math.max(now + (retryAfter ?? 0), ...resets)
       : now + FALLBACK_BLOCK_MS
   )
   blockedUntil.set(scope, retryAt)
+  if (accountScope) {
+    blockedUntil.set(accountScope, retryAt)
+  }
   return new LinearRateLimitError(retryAt)
 }

@@ -73,11 +73,11 @@ export function createLinearClient({
       ))
 
   const invoke = async <T>(requestScope: string, run: () => Promise<T>): Promise<T> => {
-    checkLinearRateLimit(requestScope)
+    checkLinearRateLimit(requestScope, accountScope)
     try {
       return await run()
     } catch (error) {
-      throw recordLinearRateLimit(requestScope, sdk.parseLinearError(error)) ?? error
+      throw recordLinearRateLimit(requestScope, sdk.parseLinearError(error), accountScope) ?? error
     }
   }
 
@@ -110,8 +110,8 @@ export function createLinearClient({
       return undefined
     }
     options.signal?.throwIfAborted()
-    const requestScope = accountScope ?? scope
-    checkLinearRateLimit(requestScope)
+    const requestScope = scope
+    checkLinearRateLimit(requestScope, accountScope)
     return cachedLinearRead<Data>(
       scope,
       operation,
@@ -152,8 +152,8 @@ export function createLinearClient({
 
   async function runUncached<T>(query: string, send: () => Promise<T>): Promise<T> {
     requestOptions.signal?.throwIfAborted()
-    checkLinearRateLimit(accountScope ?? scope)
-    const sendAttempt = () => invoke(accountScope ?? scope, send)
+    checkLinearRateLimit(scope, accountScope)
+    const sendAttempt = () => invoke(scope, send)
     if (
       !ownsDocument ||
       typeof query !== 'string' ||
