@@ -15,6 +15,10 @@ export const RepoWithHost = lazyZodSchema(() =>
   RepoSelector.extend({ repoHostId: OptionalExecutionHostId })
 )
 
+export const GitHubRepoIssueSource = lazyZodSchema(() =>
+  RepoWithHost.extend({ preference: z.enum(['auto', 'origin', 'upstream']).optional() })
+)
+
 /** `repo.issueCommandRead`: `wakeWslDistro` marks a launch, which may start a stopped WSL distro; older hosts drop it. */
 export const RepoIssueCommandRead = lazyZodSchema(() =>
   RepoSelector.extend({ wakeWslDistro: OptionalBoolean })

@@ -517,6 +517,7 @@ import {
   UpdatePrTitle
 } from './github/github-pull-request-update-params'
 import {
+  GitHubRepoIssueSource,
   RepoIssueCommandRead,
   RepoSelector,
   RepoWithGitHubAccountExpectation,
@@ -1802,7 +1803,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.project.workItemDetailsBySlug': ProjectWorkItemDetailsBySlug,
   'github.rateLimit': RateLimit,
   'github.removePRReviewers': RemovePrReviewers,
-  'github.repoIssueSource': RepoWithHost,
+  'github.repoIssueSource': GitHubRepoIssueSource,
   'github.repoSlug': RepoSelector,
   'github.repoUpstream': RepoSelector,
   'github.requestPRReviewers': RequestPrReviewers,
