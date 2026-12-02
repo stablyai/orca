@@ -1,0 +1,417 @@
+import { createHash } from 'node:crypto'
+import {
+  close,
+  createReadStream,
+  open,
+  read,
+  type createReadStream as CreateReadStream
+} from 'node:fs'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { pinnedNodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
+import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
+import { installOrcadBundle } from './orcad-remote-install'
+import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
+import { ORCAD_INSTALL_MODEL } from './remote-install-model'
+import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
+import {
+  ensureRemoteOrcadNodeRuntime,
+  probeRemoteNodeRuntimeCommand,
+  remoteNodeRuntimeDir
+} from './orcad-remote-node-runtime'
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<{ createReadStream: typeof CreateReadStream }>()
+  return { ...fs, createReadStream: vi.fn(fs.createReadStream) }
+})
+const { createReadStream: realCreateReadStream } = await vi.importActual<{
+  createReadStream: typeof CreateReadStream
+}>('node:fs')
+
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+function blockFirstFileRead(): Promise<() => void> {
+  const blocked = Promise.withResolvers<() => void>()
+  vi.mocked(createReadStream).mockImplementationOnce((path) => {
+    let first = true
+    return realCreateReadStream(path, {
+      fs: {
+        open,
+        close,
+        read(fd, buffer, offset, length, position, callback) {
+          const resume = () => read(fd, buffer, offset, length, position, callback)
+          if (first) {
+            first = false
+            blocked.resolve(resume)
+          } else {
+            resume()
+          }
+        }
+      }
+    })
+  })
+  return blocked.promise
+}
+
+const host = getRemoteHostPlatform('linux-x64')
+const target = 'linux-x64-glibc'
+const version = '0.1.0+111111111111'
+const executableName = orcadStandaloneExecutable(target)
+
+async function stagedSources(standalone = true) {
+  const root = await makeTempDir('orca-local-install-')
+  const source = join(root, 'source')
+  const slot = join(root, '.orca-remote', `orcad-${version}`)
+  const conn = createLocalOrcadHostTransport({ signal: new AbortController().signal })
+  await mkdir(source)
+  if (standalone) {
+    await writeFile(join(source, executableName), 'original', { mode: 0o755 })
+  }
+  return {
+    root,
+    source,
+    slot,
+    options: {
+      conn,
+      host,
+      target,
+      localOrcadDir: source,
+      nodeRuntimeArchive: () => Promise.reject(new Error('unexpected archive acquisition')),
+      skipExecutableChmod: true,
+      requiredArtifacts: ['.version', executableName]
+    } as const
+  }
+}
+
+describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
+  it('promotes a cross-version bundled Node binary under the store lock and rejects hash mismatches', async () => {
+    const root = await makeTempDir('orca-bundled-node-')
+    const transport = createLocalOrcadHostTransport()
+    const host = getRemoteHostPlatform('linux-x64')
+    const slotDir = join(root, '.orca-remote', 'orcad-0.1.0+111111111111')
+    const fakeVersion = '24.99.1'
+    const bundledNode = join(root, 'bundled-node')
+    const script = `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "v${fakeVersion}"; exit 0; fi\nexit 1\n`
+    await writeFile(bundledNode, script)
+    await chmod(bundledNode, 0o755)
+    const expectedSha256 = createHash('sha256').update(script).digest('hex')
+
+    const promoted = await ensureRemoteOrcadNodeRuntime({
+      conn: transport,
+      host,
+      slotDir,
+      target: 'linux-x64-glibc',
+      archivePath: () => Promise.reject(new Error('should not download upstream Node')),
+      bundledNodeExecutablePath: bundledNode,
+      expectedNodeSha256: expectedSha256,
+      expectedNodeVersion: fakeVersion
+    })
+    expect(promoted.transfer).toBe('uploaded')
+
+    const runtimeDir = remoteNodeRuntimeDir(host, slotDir, 'linux-x64-glibc', expectedSha256)
+    const probe = await execCommand(
+      transport,
+      probeRemoteNodeRuntimeCommand(host, runtimeDir, 'linux-x64-glibc', expectedSha256)
+    )
+    expect(probe.trim()).toBe('ORCA_NODE_RUNTIME_READY')
+
+    // Second call reuses the cached verified runtime without re-promoting.
+    const cached = await ensureRemoteOrcadNodeRuntime({
+      conn: transport,
+      host,
+      slotDir,
+      target: 'linux-x64-glibc',
+      archivePath: () => Promise.reject(new Error('should not download upstream Node')),
+      bundledNodeExecutablePath: bundledNode,
+      expectedNodeSha256: expectedSha256,
+      expectedNodeVersion: fakeVersion
+    })
+    expect(cached.transfer).toBe('cached')
+
+    await expect(
+      ensureRemoteOrcadNodeRuntime({
+        conn: transport,
+        host,
+        slotDir,
+        target: 'linux-x64-glibc',
+        archivePath: () => Promise.reject(new Error('unexpected archive acquisition')),
+        bundledNodeExecutablePath: bundledNode,
+        expectedNodeSha256: expectedSha256,
+        expectedNodeVersion: '24.99.2'
+      })
+    ).rejects.toThrow()
+
+    // Mismatched expected SHA-256 fails closed.
+    const badSha = 'f'.repeat(64)
+    await expect(
+      ensureRemoteOrcadNodeRuntime({
+        conn: transport,
+        host,
+        slotDir,
+        target: 'linux-x64-glibc',
+        archivePath: () => Promise.reject(new Error('should not download upstream Node')),
+        bundledNodeExecutablePath: bundledNode,
+        expectedNodeSha256: badSha,
+        expectedNodeVersion: fakeVersion
+      })
+    ).rejects.toThrow('ORCA_NODE_RUNTIME_HASH_MISMATCH')
+    await expect(
+      stat(remoteNodeRuntimeDir(host, slotDir, 'linux-x64-glibc', badSha))
+    ).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+  })
+
+  it.skipIf(process.platform !== 'linux')(
+    'refuses publication by a stale installer after its successor completes',
+    async () => {
+      const { root, slot, options } = await stagedSources()
+      const resumeRead = blockFirstFileRead()
+      const first = installOrcadBundle(options, version, slot)
+      const outcome = first.catch((error: unknown) => error)
+      const release = await Promise.race([
+        resumeRead,
+        first.then(() => {
+          throw new Error('Copy did not block')
+        })
+      ])
+      try {
+        const aged = new Date(Date.now() - 30 * 60 * 1000)
+        await utimes(join(slot, RELAY_INSTALL_LOCK_NAME), aged, aged)
+        const successor = join(root, 'successor')
+        await mkdir(successor)
+        await writeFile(join(successor, executableName), 'successor', { mode: 0o755 })
+        await expect(
+          installOrcadBundle(
+            {
+              ...options,
+              conn: createLocalOrcadHostTransport(),
+              localOrcadDir: successor
+            },
+            version,
+            slot
+          )
+        ).resolves.toBe('uploaded')
+      } finally {
+        release()
+        await outcome
+      }
+      expect(await outcome).toMatchObject({ name: 'OrcadInstallTakenOverError' })
+      expect(await readFile(join(slot, executableName), 'utf8')).toBe('successor')
+      expect((await stat(join(slot, '.install-complete'))).isFile()).toBe(true)
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'pins a bundled runtime before the copy can stall and GC can run',
+    async () => {
+      const { root, source, slot, options } = await stagedSources(false)
+      const bundled = join(root, 'bundled-node')
+      const body = '#!/bin/sh\necho v24.99.1\n'
+      const digest = createHash('sha256').update(body).digest('hex')
+      await writeFile(bundled, body, { mode: 0o755 })
+      await writeFile(join(source, '.runtime-node'), `${digest}\n`)
+      const resumeRead = blockFirstFileRead()
+      const first = installOrcadBundle(
+        {
+          ...options,
+          bundledNodeExecutablePath: bundled,
+          expectedNodeSha256: digest,
+          expectedNodeVersion: '24.99.1',
+          requiredArtifacts: ['.runtime-node', '.version']
+        },
+        version,
+        slot
+      )
+      const release = await Promise.race([
+        resumeRead,
+        first.then(() => {
+          throw new Error('Copy did not block')
+        })
+      ])
+      try {
+        const generic = createLocalOrcadHostTransport()
+        const installed = remoteNodeRuntimeDir(host, slot, target, digest)
+        const newer = remoteNodeRuntimeDir(host, slot, target, 'f'.repeat(64))
+        const unused = remoteNodeRuntimeDir(host, slot, target, 'a'.repeat(64))
+        for (const dir of [newer, unused]) {
+          await mkdir(dir)
+          await writeFile(join(dir, '.verified'), '')
+        }
+        const aged = new Date(Date.now() - 60_000)
+        await utimes(join(installed, '.verified'), aged, aged)
+        await utimes(join(unused, '.verified'), aged, aged)
+        await gcRemoteNodeRuntimeStore(generic, host, root, { currentPins: [] })
+        await expect(lstat(unused)).rejects.toMatchObject({ code: 'ENOENT' })
+        expect((await stat(join(installed, 'bin', 'node'))).isFile()).toBe(true)
+      } finally {
+        release()
+        await first
+      }
+      expect(await first).toBe('uploaded')
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'checks the requested artifacts even when the recorded default probe is warm',
+    async () => {
+      const { source, slot, options } = await stagedSources()
+      const conn = createLocalOrcadHostTransport()
+      for (const artifact of [
+        ...ORCAD_INSTALL_MODEL.requiredArtifacts(host),
+        '.install-complete'
+      ]) {
+        const path = join(slot, artifact)
+        await mkdir(join(path, '..'), { recursive: true })
+        await writeFile(path, '')
+      }
+      const runtime = remoteNodeRuntimeDir(host, slot, target)
+      const node = join(runtime, 'bin', 'node')
+      await mkdir(join(runtime, 'bin'), { recursive: true })
+      await writeFile(node, 'fixture', { mode: 0o755 })
+      await writeFile(join(runtime, '.verified'), '')
+      const signature = (
+        await execCommand(conn, `stat -L -c '%d:%i:%s:%y:%z' ${quotePosixShell(node)}`)
+      ).trim()
+      await writeFile(
+        join(runtime, '.verified-stat'),
+        `${pinnedNodeRuntimeAsset(target).executableSha256}:${signature}\n`
+      )
+      expect(await cachedOrcadSlotInstalled({ conn, host, target }, slot)).toBe(true)
+
+      await writeFile(join(source, 'required.js'), 'candidate')
+      await expect(
+        installOrcadBundle(
+          {
+            ...options,
+            conn,
+            recordedNodeRuntimeProbe: true,
+            requiredArtifacts: ['required.js']
+          },
+          version,
+          slot
+        )
+      ).resolves.toBe('uploaded')
+      expect(await readFile(join(slot, 'required.js'), 'utf8')).toBe('candidate')
+    }
+  )
+
+  it('releases the runtime-store lock and stage after aborting a running bundled Node self-test', async () => {
+    const root = await makeTempDir('orca-node-promotion-abort-')
+    const controller = new AbortController()
+    const host = getRemoteHostPlatform('linux-x64')
+    const slotDir = join(root, '.orca-remote', 'orcad-0.1.0+111111111111')
+    const bundledNode = join(root, 'bundled-node')
+    const entered = join(root, 'self-test-entered')
+    const script = `#!/bin/sh\nprintf started > ${quotePosixShell(entered)}\nexec sleep 30\n`
+    await writeFile(bundledNode, script)
+    const promoting = ensureRemoteOrcadNodeRuntime({
+      conn: createLocalOrcadHostTransport({ signal: controller.signal }),
+      host,
+      slotDir,
+      target: 'linux-x64-glibc',
+      archivePath: () => Promise.reject(new Error('should not download upstream Node')),
+      bundledNodeExecutablePath: bundledNode,
+      expectedNodeSha256: createHash('sha256').update(script).digest('hex'),
+      expectedNodeVersion: '24.99.1'
+    })
+    const rejected = expect(promoting).rejects.toMatchObject({ name: 'AbortError' })
+    const storeDir = join(root, '.orca-remote', 'runtimes')
+    try {
+      await vi.waitFor(async () => expect(await readFile(entered, 'utf8')).toBe('started'))
+      expect(await readdir(storeDir)).toContain('.store-lock')
+    } finally {
+      controller.abort()
+      await rejected
+    }
+    expect(await readdir(storeDir)).toEqual([])
+  })
+
+  it.skipIf(process.platform !== 'linux')(
+    'holds the install lock until an interrupted file copy closes and can then retry',
+    async () => {
+      const root = await makeTempDir('orca-local-install-abort-')
+      const source = join(root, 'source')
+      const slot = join(root, '.orca-remote', 'orcad-0.1.0+111111111111')
+      const target = 'linux-x64-glibc'
+      await mkdir(source)
+      // A standalone fixture avoids the unrelated Node archive acquisition path.
+      await writeFile(join(source, orcadStandaloneExecutable(target)), 'fixture', { mode: 0o755 })
+      const marker = join(slot, '.install-complete')
+      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
+      await mkdir(slot, { recursive: true })
+      await writeFile(marker, '') // Stale marker for the incomplete slot.
+
+      const controller = new AbortController()
+      const options = {
+        conn: createLocalOrcadHostTransport({ signal: controller.signal }),
+        host: getRemoteHostPlatform('linux-x64'),
+        localOrcadDir: source,
+        target,
+        nodeRuntimeArchive: () => Promise.reject(new Error('unexpected Node archive request')),
+        requiredArtifacts: ['.version', orcadStandaloneExecutable(target)],
+        skipExecutableChmod: true
+      } as const
+      const version = '0.1.0+111111111111'
+      const blocked = blockFirstFileRead()
+      const install = installOrcadBundle(options, version, slot)
+      const release = await Promise.race([
+        blocked,
+        install.then(() => {
+          throw new Error('Install completed without joining the file copy')
+        })
+      ])
+      const rejection = expect(install).rejects.toMatchObject({ name: 'AbortError' })
+      try {
+        controller.abort()
+        await expect(lstat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+        expect((await stat(lock)).isDirectory()).toBe(true)
+      } finally {
+        release()
+        await rejection
+      }
+      await expect(lstat(lock)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(lstat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      const retry = { ...options, conn: createLocalOrcadHostTransport() }
+      await expect(
+        installOrcadBundle({ ...retry, requiredArtifacts: ['missing.js'] }, version, slot)
+      ).rejects.toThrow('missing required artifacts')
+      await expect(lstat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(installOrcadBundle(retry, version, slot)).resolves.toBe('uploaded')
+      expect(await readFile(join(slot, orcadStandaloneExecutable(target)), 'utf8')).toBe('fixture')
+      expect((await stat(marker)).isFile()).toBe(true)
+    }
+  )
+})

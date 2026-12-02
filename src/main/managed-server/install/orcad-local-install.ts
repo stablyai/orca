@@ -1,0 +1,146 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import {
+  execCommand,
+  isUnconfirmedSshCommandTermination
+} from '../../ssh/remote-exec/remote-exec-command'
+import { remoteDirname, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import {
+  clearLocalInstallMarker,
+  executablePermissionsCommand,
+  verifyLocalInstallArtifacts
+} from './orcad-install-artifacts'
+import type { OrcadHostTransport } from './orcad-host-transport'
+import { remoteNodeRuntimeDir } from './orcad-remote-node-runtime-commands'
+import type { InstallLockOwnerFile } from './remote-install-lock-commands'
+import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
+import type { RemoteInstallModel } from './remote-install-model'
+import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
+import { withRuntimeStoreLock } from './remote-node-runtime-store-lock'
+
+export async function fenceLocalInstall(
+  conn: OrcadHostTransport,
+  host: RemoteHostPlatform,
+  slot: string,
+  owner: InstallLockOwnerFile,
+  signal?: AbortSignal
+) {
+  const root = remoteDirname(slot, host)
+  const gateFile = quotePosixShell(join(root, '.local-install-fence'))
+  await execCommand(conn, `command -v flock >/dev/null && mkdir -p -- ${quotePosixShell(root)}`, {
+    signal
+  })
+  // The gate file stays in the store, outside every replaceable slot generation.
+  const gate = `command exec 8>>${gateFile} && flock -x 8 || exit 1;`
+  const ownerFile = quotePosixShell(join(slot, RELAY_INSTALL_LOCK_NAME, owner.fileName))
+  const check = `[ "$(cat ${ownerFile} 2>/dev/null)" = ${quotePosixShell(owner.token)} ] || exit ${INSTALL_LOCK_FENCE_EXIT_CODE};`
+  if (!conn.withCommandFence) {
+    throw new Error('The local install transport cannot fence publication.')
+  }
+  return {
+    gate,
+    forLock: conn.withCommandFence(gate),
+    forOwner: conn.withCommandFence(`${gate} ${check}`)
+  }
+}
+
+export async function referenceLocalNodeRuntime(options: {
+  conn: OrcadHostTransport
+  ownerConn: OrcadHostTransport
+  host: RemoteHostPlatform
+  source: string
+  slot: string
+  target: NodeRuntimeTarget
+  sha256: string
+  token: string
+  completionMarker: string
+  signal?: AbortSignal
+}): Promise<void> {
+  const { conn, ownerConn, host, source, slot, target, sha256, token, signal } = options
+  const runtime = remoteNodeRuntimeDir(host, slot, target, sha256)
+  const marker = ORCAD_NODE_RUNTIME_MARKER_FILENAME
+  if ((await readFile(join(source, marker), 'utf8')).trim() !== sha256) {
+    throw new Error('The local Orca bundle runtime reference does not match its Node digest.')
+  }
+  const reference = quotePosixShell(join(slot, marker))
+  const temporary = quotePosixShell(join(slot, `${marker}.${token}`))
+  const complete = quotePosixShell(join(slot, options.completionMarker))
+  const digest = quotePosixShell(sha256)
+  await withRuntimeStoreLock(
+    conn,
+    host,
+    remoteDirname(runtime, host),
+    async () => {
+      // The existing runtime inventory reads references even in incomplete slots.
+      await execCommand(
+        ownerConn,
+        [
+          `if [ -f ${complete} ] && [ "$(cat ${reference} 2>/dev/null)" != ${digest} ]; then exit 1; fi;`,
+          `umask 077; printf '%s\\n' ${digest} > ${temporary} && mv -fT -- ${temporary} ${reference}`
+        ].join(' '),
+        { signal }
+      )
+    },
+    signal
+  )
+}
+
+export async function publishLocalOrcadInstall(options: {
+  conn: OrcadHostTransport
+  host: RemoteHostPlatform
+  source: string
+  slot: string
+  target: NodeRuntimeTarget
+  model: RemoteInstallModel
+  version: string
+  standalone: boolean
+  skipExecutableChmod?: boolean
+  pinnedNode: boolean
+  signal?: AbortSignal
+}): Promise<void> {
+  const { conn, host, source, slot, target, model, version, standalone, pinnedNode, signal } =
+    options
+  await clearLocalInstallMarker(conn, host, source, slot, model.installCompleteFilename, signal)
+  const stage = await mkdtemp(join(slot, '.local-upload-'))
+  let unconfirmed = false
+  try {
+    // A displaced generation can finish its private writes, but cannot publish them.
+    await uploadRemoteInstallDirectory(conn, source, stage, host, { signal })
+    if (!options.skipExecutableChmod) {
+      await execCommand(conn, executablePermissionsCommand(host, stage, target, standalone), {
+        signal
+      })
+    }
+    await writeRemoteInstallFile(conn, host, join(stage, model.versionFilename), version, {
+      signal
+    })
+    await verifyLocalInstallArtifacts(conn, host, stage, model, signal)
+    const runtimeMarker = quotePosixShell(ORCAD_NODE_RUNTIME_MARKER_FILENAME)
+    await execCommand(
+      conn,
+      [
+        `stage=${quotePosixShell(stage)}; slot=${quotePosixShell(slot)};`,
+        `[ ! -e "$stage"/${RELAY_INSTALL_LOCK_NAME} ] && [ ! -L "$stage"/${RELAY_INSTALL_LOCK_NAME} ] || exit 1;`,
+        ...(pinnedNode ? [`rm -- "$stage"/${runtimeMarker} || exit 1;`] : []),
+        'for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do',
+        '  [ -e "$entry" ] || [ -L "$entry" ] || continue;',
+        '  name=${entry##*/}; case "$name" in .local-upload-*) exit 1;; esac;',
+        '  rm -rf -- "$slot/$name" && mv -T -- "$entry" "$slot/$name" || exit 1;',
+        'done;',
+        `: > "$slot"/${quotePosixShell(model.installCompleteFilename)}`
+      ].join(' '),
+      { signal }
+    )
+  } catch (error) {
+    unconfirmed = isUnconfirmedSshCommandTermination(error)
+    throw error
+  } finally {
+    if (!unconfirmed) {
+      await rm(stage, { recursive: true, force: true })
+    }
+  }
+}
