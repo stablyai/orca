@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RuntimeClient } from '../runtime/client'
 import { main } from '../index'
+import { SSH_TARGET_ENSURE_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/ssh/ssh-target-management'
 
 describe('orca host add', () => {
   const callMock = vi.fn()
@@ -32,7 +33,7 @@ describe('orca host add', () => {
     async ({ portArgs, expectedPort }) => {
       callMock.mockResolvedValueOnce({
         ok: true,
-        result: { capabilities: ['ssh.target-management.v1'] }
+        result: { capabilities: [SSH_TARGET_ENSURE_RUNTIME_CAPABILITY] }
       })
       callMock.mockResolvedValueOnce({
         id: 'add-1',
@@ -46,7 +47,7 @@ describe('orca host add', () => {
             identityFile: '/keys/build',
             proxyCommand: 'ssh gateway -W %h:%p'
           },
-          repoReadoptions: []
+          created: true
         },
         _meta: { runtimeId: 'desktop' }
       })
@@ -70,7 +71,7 @@ describe('orca host add', () => {
         '--json'
       ])
 
-      expect(callMock).toHaveBeenCalledWith('ssh.addTarget', {
+      expect(callMock).toHaveBeenCalledWith('ssh.ensureTarget', {
         target: {
           label: 'Build box',
           host: '192.0.2.10',
@@ -145,7 +146,10 @@ describe('orca host add', () => {
 
   it('refuses an older selected runtime without registering on another machine', async () => {
     vi.stubEnv('ORCA_ENVIRONMENT', 'office')
-    callMock.mockResolvedValueOnce({ ok: true, result: { capabilities: [] } })
+    callMock.mockResolvedValueOnce({
+      ok: true,
+      result: { capabilities: ['ssh.target-management.v1'] }
+    })
 
     await main([
       'host',
@@ -164,5 +168,6 @@ describe('orca host add', () => {
       error: { code: 'incompatible_runtime' }
     })
     expect(callMock).not.toHaveBeenCalledWith('ssh.addTarget', expect.anything())
+    expect(callMock).not.toHaveBeenCalledWith('ssh.ensureTarget', expect.anything())
   })
 })

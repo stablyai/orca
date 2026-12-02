@@ -7,9 +7,9 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { printResult } from '../output/command-result-output'
 import {
-  SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY,
-  type SshEditableTargetAddResult,
-  type SshEditableTargetInput
+  SSH_TARGET_ENSURE_RUNTIME_CAPABILITY,
+  type SshEditableTargetInput,
+  type SshTargetEnsureResult
 } from '../../shared/remote-runtime/ssh/ssh-target-management'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
@@ -29,14 +29,14 @@ export const SSH_HOST_ADD_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', '--port must be between 1 and 65535')
     }
     const status = await client.call<RuntimeStatus>('status.get')
-    if (!status.result.capabilities?.includes(SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY)) {
+    if (!status.result.capabilities?.includes(SSH_TARGET_ENSURE_RUNTIME_CAPABILITY)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'Update Orca on the selected runtime to add SSH hosts from the CLI.'
       )
     }
-    const response = await client.call<SshEditableTargetAddResult>('ssh.addTarget', { target })
-    const saved = response.result.target
+    const response = await client.call<SshTargetEnsureResult>('ssh.ensureTarget', { target })
+    const { target: saved, created } = response.result
     const host = {
       kind: 'ssh' as const,
       name: saved.label,
@@ -46,7 +46,8 @@ export const SSH_HOST_ADD_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       { ...response, result: { host } },
       json,
-      ({ host: added }) => `Added SSH target ${added.name} (${added.id}). Use ${added.selector}.`
+      ({ host: savedHost }) =>
+        `${created ? 'Added' : 'Reusing'} SSH target ${savedHost.name} (${savedHost.id}). Use ${savedHost.selector}.`
     )
   }
 }

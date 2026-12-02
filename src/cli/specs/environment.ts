@@ -22,7 +22,8 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
       'Saves a manual SSH target, as Settings does. The default port is 22. Each invocation creates a new target.',
       'Only registers the target: it does not connect, accept host keys, or store passwords or key passphrases. Connect from Settings to complete any prompts.',
       'With --environment or --pairing-code, saves on that Orca runtime. SSH keys, paths, jump hosts and proxy commands are interpreted on that runtime, not on the calling machine.',
-      'A runtime without SSH target management is refused; there is no fallback to local registration. Headless runtimes without an SSH stack report that management is unavailable.',
+      'Repeating the same registration returns the existing selector. A saved target with the same hostname, port and user but different settings causes a conflict.',
+      'The selected runtime must support idempotent SSH registration. Headless runtimes without an SSH stack report that management is unavailable.',
       'Returns the saved id and --host ssh:<id> selector. host list and host rm operate on the local Orca runtime; run them on the selected machine when registering remotely.'
     ],
     examples: [
