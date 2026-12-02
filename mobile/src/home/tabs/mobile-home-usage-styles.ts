@@ -3,7 +3,7 @@ import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 const TILE_SIZE = 28
-const METER_LABEL_WIDTH = 26
+const METER_LABEL_WIDTH = 32
 const METER_GAP = 10
 
 export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
@@ -31,7 +31,10 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
   },
   badgeText: { fontSize: 12, color: colors.accentBlue },
   meter: { flexDirection: 'row', alignItems: 'center', gap: METER_GAP, marginTop: 6 },
+  meterStacked: { marginTop: 6, gap: 4 },
+  meterTrackRow: { flexDirection: 'row', alignItems: 'center', gap: METER_GAP },
   meterLabel: { width: METER_LABEL_WIDTH, fontSize: 13, color: colors.textSecondary },
+  meterLabelWide: { fontSize: 13, color: colors.textSecondary },
   track: {
     flex: 1,
     height: 6,
@@ -52,5 +55,13 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     marginTop: 2,
     marginLeft: METER_LABEL_WIDTH + METER_GAP
+  },
+  resetWide: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 2
+  },
+  statusNote: {
+    marginTop: spacing.xs
   }
 }))
