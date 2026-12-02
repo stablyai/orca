@@ -27,6 +27,7 @@ export type ParsedPiSessionTranscript = {
   activeLeafId: string | null
   labelsById: Map<string, string>
   labelTimestampsById: Map<string, string>
+  v1FileIndexToId?: Map<string, string>
 }
 
 export function generatePiShortId(usedIds: Set<string>): string {
@@ -45,6 +46,7 @@ export function generatePiShortId(usedIds: Set<string>): string {
 function normalizeEntriesToV3(records: Record<string, unknown>[]): {
   header: PiSessionHeader
   entries: PiSessionTreeEntry[]
+  v1FileIndexToId?: Map<string, string>
 } {
   const rawHeader = records.find((record) => record.type === 'session')
   if (
@@ -57,10 +59,12 @@ function normalizeEntriesToV3(records: Record<string, unknown>[]): {
   }
   const version = typeof rawHeader.version === 'number' ? rawHeader.version : 1
   const cloned = records.map((record) => ({ ...record }))
+  let v1FileIndexToId: Map<string, string> | undefined
   if (version < 2) {
+    v1FileIndexToId = new Map()
     const usedIds = new Set<string>()
     let previousId: string | null = null
-    for (const entry of cloned) {
+    for (const [fileIndex, entry] of cloned.entries()) {
       if (entry.type === 'session') {
         entry.version = 2
         continue
@@ -69,6 +73,7 @@ function normalizeEntriesToV3(records: Record<string, unknown>[]): {
       entry.id = id
       entry.parentId = previousId
       previousId = id
+      v1FileIndexToId.set(`#${fileIndex}`, id)
       if (entry.type === 'compaction' && typeof entry.firstKeptEntryIndex === 'number') {
         const target = cloned[entry.firstKeptEntryIndex]
         if (target && target.type !== 'session' && typeof target.id === 'string') {
@@ -119,7 +124,8 @@ function normalizeEntriesToV3(records: Record<string, unknown>[]): {
         ? { parentSession: rawHeader.parentSession }
         : {})
     },
-    entries
+    entries,
+    ...(v1FileIndexToId ? { v1FileIndexToId } : {})
   }
 }
 
@@ -134,7 +140,7 @@ export function parsePiSessionTranscript(content: string): ParsedPiSessionTransc
       records.push(record)
     }
   }
-  const { header, entries } = normalizeEntriesToV3(records)
+  const { header, entries, v1FileIndexToId } = normalizeEntriesToV3(records)
   const entriesById = new Map<string, PiSessionTreeEntry>()
   const labelsById = new Map<string, string>()
   const labelTimestampsById = new Map<string, string>()
@@ -157,7 +163,14 @@ export function parsePiSessionTranscript(content: string): ParsedPiSessionTransc
       }
     }
   }
-  return { header, entriesById, activeLeafId, labelsById, labelTimestampsById }
+  return {
+    header,
+    entriesById,
+    activeLeafId,
+    labelsById,
+    labelTimestampsById,
+    ...(v1FileIndexToId ? { v1FileIndexToId } : {})
+  }
 }
 
 export function walkPiBranch(

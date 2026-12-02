@@ -326,7 +326,7 @@ describe('copyPiConversation', () => {
     })
   })
 
-  it('migrates legacy v1 linear files and v2 hookMessage roles to v3', async () => {
+  it('migrates legacy v1 linear files, v2 hookMessage roles, and supports v1 #fileIndex checkpoints', async () => {
     const { sourcePath } = await makeTempSession([
       {
         type: 'session',
@@ -356,10 +356,32 @@ describe('copyPiConversation', () => {
         type: 'message',
         timestamp: '2026-12-01T10:00:04.000Z',
         message: { role: 'assistant', content: [{ type: 'text', text: 'yo' }], stopReason: 'stop' }
+      },
+      {
+        type: 'message',
+        timestamp: '2026-12-01T10:00:05.000Z',
+        message: { role: 'user', content: 'later turn' }
+      },
+      {
+        type: 'message',
+        timestamp: '2026-12-01T10:00:06.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'later reply' }],
+          stopReason: 'stop'
+        }
       }
     ])
 
-    const copied = await copyPiConversation(makeInput(sourcePath))
+    const copied = await copyPiConversation(
+      makeInput(sourcePath, {
+        checkpoint: {
+          selectedItemId: `legacy:pi:${sourcePath}:#4`,
+          settled: true,
+          latest: false
+        }
+      })
+    )
     const entries = parseJsonl(await readFile(copied.filePath!, 'utf8'))
     expect(entries[0]).toMatchObject({ type: 'session', version: 3 })
     const nonHeader = entries.slice(1)
@@ -508,97 +530,94 @@ describe('copyPiConversation', () => {
     expect((await readdir(cycleDir)).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 
-  it('produces a session file that real Pi SessionManager opens and reconstructs cleanly', async () => {
-    const nodeLibDir = resolve(dirname(process.execPath), '..', 'lib', 'node_modules')
-    const candidates = [
-      join(nodeLibDir, '@earendil-works', 'pi-coding-agent', 'dist', 'core', 'session-manager.js'),
-      join(nodeLibDir, '@mariozechner', 'pi-coding-agent', 'dist', 'core', 'session-manager.js')
-    ]
-    const piSessionManagerPath = candidates.find((candidate) => existsSync(candidate))
-    if (!piSessionManagerPath) {
-      return
-    }
-    const mod = (await import(pathToFileURL(piSessionManagerPath).href)) as {
-      SessionManager?: {
-        open: (
-          path: string,
-          sessionDir?: string
-        ) => {
-          getSessionId(): string
-          getHeader(): { parentSession?: string; version?: number } | null
-          getSessionName(): string | undefined
-          buildSessionContext(): { messages: { role: string }[] }
+  const nodeLibDir = resolve(dirname(process.execPath), '..', 'lib', 'node_modules')
+  const piSessionManagerPath = [
+    join(nodeLibDir, '@earendil-works', 'pi-coding-agent', 'dist', 'core', 'session-manager.js'),
+    join(nodeLibDir, '@mariozechner', 'pi-coding-agent', 'dist', 'core', 'session-manager.js')
+  ].find((candidate) => existsSync(candidate))
+
+  it.skipIf(!piSessionManagerPath)(
+    'produces a session file that real Pi SessionManager opens and reconstructs cleanly',
+    async () => {
+      const mod = (await import(pathToFileURL(piSessionManagerPath!).href)) as {
+        SessionManager: {
+          open: (
+            path: string,
+            sessionDir?: string
+          ) => {
+            getSessionId(): string
+            getHeader(): { parentSession?: string; version?: number } | null
+            getSessionName(): string | undefined
+            buildSessionContext(): { messages: { role: string }[] }
+          }
         }
       }
-    }
-    if (!mod.SessionManager) {
-      return
-    }
-    const { dir, sourcePath } = await makeTempSession([
-      baseHeader('/tmp/real-pi-cwd'),
-      {
-        type: 'message',
-        id: 'u1',
-        parentId: null,
-        timestamp: '2026-12-01T10:00:01.000Z',
-        message: { role: 'user', content: 'first prompt' }
-      },
-      {
-        type: 'label',
-        id: 'l1',
-        parentId: 'u1',
-        timestamp: '2026-12-01T10:00:01.500Z',
-        targetId: 'u1',
-        label: 'checkpoint-1'
-      },
-      {
-        type: 'message',
-        id: 'a1',
-        parentId: 'l1',
-        timestamp: '2026-12-01T10:00:02.000Z',
-        message: {
-          role: 'assistant',
-          content: [{ type: 'text', text: 'first answer' }],
-          stopReason: 'stop'
+      const { dir, sourcePath } = await makeTempSession([
+        baseHeader('/tmp/real-pi-cwd'),
+        {
+          type: 'message',
+          id: 'u1',
+          parentId: null,
+          timestamp: '2026-12-01T10:00:01.000Z',
+          message: { role: 'user', content: 'first prompt' }
+        },
+        {
+          type: 'label',
+          id: 'l1',
+          parentId: 'u1',
+          timestamp: '2026-12-01T10:00:01.500Z',
+          targetId: 'u1',
+          label: 'checkpoint-1'
+        },
+        {
+          type: 'message',
+          id: 'a1',
+          parentId: 'l1',
+          timestamp: '2026-12-01T10:00:02.000Z',
+          message: {
+            role: 'assistant',
+            content: [{ type: 'text', text: 'first answer' }],
+            stopReason: 'stop'
+          }
+        },
+        {
+          type: 'message',
+          id: 'u2',
+          parentId: 'a1',
+          timestamp: '2026-12-01T10:00:03.000Z',
+          message: { role: 'user', content: 'second prompt' }
+        },
+        {
+          type: 'message',
+          id: 'a2',
+          parentId: 'u2',
+          timestamp: '2026-12-01T10:00:04.000Z',
+          message: {
+            role: 'assistant',
+            content: [{ type: 'text', text: 'second answer' }],
+            stopReason: 'stop'
+          }
         }
-      },
-      {
-        type: 'message',
-        id: 'u2',
-        parentId: 'a1',
-        timestamp: '2026-12-01T10:00:03.000Z',
-        message: { role: 'user', content: 'second prompt' }
-      },
-      {
-        type: 'message',
-        id: 'a2',
-        parentId: 'u2',
-        timestamp: '2026-12-01T10:00:04.000Z',
-        message: {
-          role: 'assistant',
-          content: [{ type: 'text', text: 'second answer' }],
-          stopReason: 'stop'
-        }
-      }
-    ])
+      ])
 
-    const copied = await copyPiConversation(
-      makeInput(sourcePath, {
-        title: 'Pi Checkpoint Verified',
-        checkpoint: {
-          selectedItemId: 'pi:orca-chat-1:a1',
-          settled: true,
-          latest: false,
-          turnId: 'a1'
-        }
-      })
-    )
+      const copied = await copyPiConversation(
+        makeInput(sourcePath, {
+          title: 'Pi Checkpoint Verified',
+          checkpoint: {
+            selectedItemId: 'pi:orca-chat-1:a1',
+            settled: true,
+            latest: false,
+            turnId: 'a1'
+          }
+        })
+      )
 
-    const manager = mod.SessionManager.open(copied.filePath!, dir)
-    expect(manager.getSessionId()).toBe(copied.sessionId)
-    expect(manager.getHeader()).toMatchObject({ version: 3, parentSession: sourcePath })
-    expect(manager.getSessionName()).toBe('Pi Checkpoint Verified')
-    const ctx = manager.buildSessionContext()
-    expect(ctx.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
-  })
+      const manager = mod.SessionManager.open(copied.filePath!, dir)
+      expect(manager.getSessionId()).toBe(copied.sessionId)
+      expect(manager.getHeader()).toMatchObject({ version: 3, parentSession: sourcePath })
+      expect(manager.getSessionName()).toBe('Pi Checkpoint Verified')
+      const ctx = manager.buildSessionContext()
+      expect(ctx.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    }
+  )
 })

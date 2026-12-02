@@ -65,7 +65,8 @@ export function resolvePiCheckpointLeaf(
   }
   const parsedKey = parseAgentJournalItemKey(checkpoint.selectedItemId)
   if (parsedKey?.provider === 'legacy' && parsedKey.agent === 'pi') {
-    const startIndex = activeBranch.findIndex((entry) => entry.id === parsedKey.recordId)
+    const resolvedId = parsed.v1FileIndexToId?.get(parsedKey.recordId) ?? parsedKey.recordId
+    const startIndex = activeBranch.findIndex((entry) => entry.id === resolvedId)
     if (startIndex === -1) {
       throw new AgentConversationCopyError(
         'Pi could not locate this imported response on the active session branch.'

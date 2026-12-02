@@ -20,6 +20,7 @@ import type { PiRpcConnection } from '../rpc-session'
 import { readPiSessionLastEntryId } from './rpc-session-file-tail'
 
 export const PI_HISTORY_CATCH_UP_TIMEOUT_MS = 30_000
+const PI_TURN_LEAF_TIMEOUT_MS = 2_000
 
 /** A claim at Pi's current leaf permits ongoing capture; a carried claim does not. */
 export type PiHistoryCatchUp = { claim: PiHistoryClaim | null; current: boolean }
@@ -152,4 +153,36 @@ async function currentLeaf(
   const last = await readPiSessionLastEntryId(sessionFile).catch(() => null)
   const hinted = last === null ? null : await readSince(read, last)
   return (hinted ?? (await read(null))).leafId
+}
+
+/** Resolve Pi's authoritative leaf at turn end; fall back to the transcript tail without blocking settlement. */
+export async function resolvePiTurnLeaf(input: {
+  connection: Pick<PiRpcConnection, 'request'>
+  sessionId: string
+  sessionFile: string
+  since: string | null
+  logger: StructuredAgentSessionLogger
+}): Promise<string | null> {
+  try {
+    const answer = await readPiEntries(input.connection, input.since, PI_TURN_LEAF_TIMEOUT_MS)
+    if (answer.leafId) {
+      return answer.leafId
+    }
+  } catch (error) {
+    input.logger.warn('Pi turn leaf lookup via RPC failed; falling back to transcript tail', {
+      scope: 'pi-turn-leaf',
+      sessionId: input.sessionId,
+      error
+    })
+  }
+  const tailId = await readPiSessionLastEntryId(input.sessionFile).catch(() => null)
+  if (tailId && tailId !== input.since) {
+    const hinted = await readPiEntries(input.connection, tailId, PI_TURN_LEAF_TIMEOUT_MS).catch(
+      () => null
+    )
+    if (hinted?.leafId) {
+      return hinted.leafId
+    }
+  }
+  return tailId
 }
