@@ -66,7 +66,6 @@ export function emptyTurnRetry(deps: {
   settled: (sessionId: string) => void
 }): EmptyTurnRetry {
   const sending = new Set<string>()
-  const trackingStartedAt = Date.now()
   // With no known start, no post can be pinned to this turn: an earlier turn's never counts.
   const posted = (turn: PostWindow, conversation?: string) => {
     const from = turn.turnStartedAt ?? turn.postsSince
@@ -78,7 +77,11 @@ export function emptyTurnRetry(deps: {
     posted,
     hasPostHistory: (turn) => {
       const from = turn.turnStartedAt ?? turn.postsSince
-      return from !== undefined && from > trackingStartedAt && deps.historyCovers?.(from) !== false
+      return (
+        from !== undefined &&
+        (turn.postsUntil ?? from) >= from &&
+        deps.historyCovers?.(from) !== false
+      )
     },
     sending: (row) => sending.has(keyOf(row)),
     hold: async (turn, own) => {

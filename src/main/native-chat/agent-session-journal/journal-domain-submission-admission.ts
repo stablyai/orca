@@ -133,6 +133,7 @@ export function applyJournalDomainSubmission(
     submittedAt: savedAt,
     resolvedAt: null,
     submittedSequence: sequence,
+    ...(facts.admissionLaunchId ? { admissionLaunchId: facts.admissionLaunchId } : {}),
     ...(input.handoverRecorded ? { handoverRecorded: true, acceptedSequence: sequence } : {}),
     ...(familyId !== undefined ? { queuedMessageId: familyId } : {}),
     ...(input.origin !== undefined ? { origin: input.origin } : {}),

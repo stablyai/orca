@@ -284,3 +284,34 @@ it('keeps a possible same-thread reaction when a pasted Slack link loses its res
   })
   expect(reacted()).toBe(true)
 })
+
+it('tracks an explicit Slack post before dispatch only when it targets the reply thread', async () => {
+  const sessionId = '99999999-9999-4999-8999-999999999999'
+  const posted = () =>
+    connectorPostAttempts.since(chatPaneKey(sessionId), 0, Infinity, 'T1:C1:1712.1:UBOT')
+  const post = (ref: string) =>
+    CONNECTOR_ACT_METHOD.handler(
+      { sessionId, verb: 'post', ref, args: { text: 'The report.' } },
+      context()
+    )
+  runningTurn(fromDana, false)
+  postConnectorAction.mockResolvedValueOnce({ ok: true, value: { ok: true, result: {} } })
+  await post('slack:T1:C1:1713.1')
+  expect(posted()).toBe(false)
+
+  postConnectorAction.mockImplementationOnce(async () => {
+    expect(posted()).toBe(true)
+    return { ok: true, value: { ok: false, refusal: 'invalid_args', message: 'Rejected.' } }
+  })
+  await post('https://app.slack.com/client/T1/C1/thread/C1-1712.1')
+  expect(posted()).toBe(false)
+
+  postConnectorAction.mockImplementationOnce(async () => {
+    expect(posted()).toBe(true)
+    return { ok: false, status: null, error: null }
+  })
+  await expect(post('slack:T1:C1:1712.1')).rejects.toMatchObject({
+    code: 'connector_post_unknown'
+  })
+  expect(posted()).toBe(true)
+})

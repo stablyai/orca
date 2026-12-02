@@ -2,7 +2,7 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
-import { extendTaskTeardown, type TaskTeardownStep } from './turn-reply-task-teardown'
+import { extendTaskTeardown, type TaskTeardownSuffix } from './turn-reply-task-teardown'
 import { addressedBotWords, isQuietBotResult } from '../../bot-quiet-result'
 
 /** A message that is only the quiet marker, however dressed: it says nothing to anyone. */
@@ -26,7 +26,7 @@ export function structuredAgentSessionTurnReply(
   const answer: string[] = []
   let quiet = ''
   let answered = false
-  let teardown: TaskTeardownStep | undefined
+  let teardown: TaskTeardownSuffix | undefined
   let seen = false
   let toolsRan = false
   for (let index = items.length - 1; index >= 0; index -= 1) {

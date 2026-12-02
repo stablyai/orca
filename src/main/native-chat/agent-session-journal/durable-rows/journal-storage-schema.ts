@@ -274,6 +274,7 @@ export const storedSubmission = lazyZodSchema(() =>
   AgentJournalSubmissionSchema.extend({
     rejection: storedFailureFact.optional(),
     acceptedSequence: count,
+    admissionLaunchId: z.string().optional(),
     origin: z.enum(['client', 'host']).optional()
   })
 )

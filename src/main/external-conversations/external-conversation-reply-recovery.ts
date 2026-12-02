@@ -17,7 +17,6 @@ import type {
   ConnectorReplyJournal
 } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
-import type { ConversationChat } from './external-conversation-chat'
 import { fillRecoveredTurn } from './external-conversation-reply-turn-fill'
 import { heldHeads } from './external-conversation-reply-empty-retry'
 import {
@@ -37,7 +36,8 @@ const OPEN_AT_ONCE = 2
 // A watched chat's journal moves with every streamed token; it is settled once it pauses.
 const SETTLE_AFTER_MS = 2_000
 
-export type ReplyRecoveryChat = Pick<ConversationChat, 'conversation'> & {
+export type ReplyRecoveryChat = {
+  conversation(sessionId: string): Promise<unknown>
   journalReads(
     sessionId: string
   ): Promise<Pick<JournalSqlReads, 'canonicalItemIds' | 'operationWindow'>>

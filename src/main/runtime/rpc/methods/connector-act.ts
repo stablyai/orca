@@ -23,7 +23,7 @@ import { botTurnFor } from '../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
-import { trackSlackReaction } from '../../../connector-cloud/connector-reaction-thread'
+import { trackSlackThreadAction } from '../../../connector-cloud/connector-slack-action-thread'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import {
   hostNotSignedIn,
@@ -251,17 +251,23 @@ export async function actAsBot(
   // and a staged file or scheduled post hasn't posted yet.
   const staging = args.upload !== undefined || args.stage === true
   const scheduled = verb === 'post' && args.postAt !== undefined
-  const reaction =
-    verb === 'react' && !staging
-      ? trackSlackReaction(chatPaneKey(sessionId), conversation, ref, wakingThread)
+  const posting = verb === 'post' || verb === 'attach'
+  const explicit =
+    !staging && !scheduled && (verb === 'react' || (posting && ref && !args.title))
+      ? trackSlackThreadAction({
+          paneKey: chatPaneKey(sessionId),
+          conversation,
+          ref,
+          posting,
+          postId: posting ? args.postId : undefined,
+          wakingThread
+        })
       : undefined
   const intoThread =
-    !staging &&
-    !scheduled &&
-    (verb === 'reply' || ((verb === 'post' || verb === 'attach') && !ref && conversation !== null))
+    !staging && !scheduled && (verb === 'reply' || (posting && !ref && conversation !== null))
   const refused = intoThread
     ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
-    : reaction?.refused
+    : explicit?.refused
   const answer = await postConnectorAction(
     cloud,
     {
@@ -279,7 +285,10 @@ export async function actAsBot(
   // may have, so it stays counted.
   const certain = answer.ok
     ? !answer.value.ok && answer.value.refusal !== 'post_uncertain'
-    : answer.status !== null && answer.status < 500 && answer.error !== 'post_uncertain'
+    : answer.status !== null &&
+      answer.status < 500 &&
+      answer.status !== 429 &&
+      answer.error !== 'post_uncertain'
   if (certain) {
     refused?.()
   }
@@ -290,7 +299,7 @@ export async function actAsBot(
     })
   }
   if (answer.value.ok) {
-    reaction?.settled(answer.value.result.target)
+    explicit?.settled(answer.value.result.target)
   }
   if (verb === 'post' && !scheduled && answer.value.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.

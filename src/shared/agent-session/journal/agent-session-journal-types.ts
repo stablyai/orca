@@ -423,6 +423,8 @@ export type AgentJournalSubmission = {
    *  only on a send accepted for later handover. The snapshot still carries it, but the submission
    *  schema omits it; no released client reads it, and clients read `submittedSequence` instead. */
   acceptedSequence?: number
+  /** Host-only launch identity of the process that admitted this send. */
+  admissionLaunchId?: string
   /** The queued draft this submission hands off; absent for a direct send. Read this, never
    *  a draft id compared with `clientMessageId`. */
   queuedMessageId?: string

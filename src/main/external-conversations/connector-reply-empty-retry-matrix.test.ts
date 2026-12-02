@@ -10,6 +10,8 @@ import { journalItemHasSideEffects } from '../../shared/agent-session/requests/t
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
 import { AcpItemOwnership } from '../acp/timeline/acp-item-ownership'
 import { AcpToolTimeline } from '../acp/timeline/acp-tool-timeline'
+import { getMainProcessLifecycleIdentity } from '../crash-reporting/process-exits/main-process-lifecycle-identity'
+import { readJournalDomainSubmissionAttempt } from '../native-chat/agent-session-journal/journal-domain-submission-records'
 import { codexImageItemBody } from '../codex/structured/items/codex-image-item-translation'
 
 import type { EmptyRetrySend } from './external-conversation-reply-empty-retry'
@@ -23,7 +25,7 @@ import {
   asked,
   start,
   stampOf,
-  submissionOf
+  target
 } from './connector-reply-matrix.test-fixture'
 
 // The empty-turn retry over the restart matrix's real journal, fill and recovery.
@@ -247,6 +249,7 @@ describe('an empty turn is asked once more, from its live end only', () => {
   it.each([
     'live after posting',
     'same-process recovery',
+    'journal reopened in the same process',
     'restart after posting',
     'restart after posting with a rolled-back clock'
   ] as const)('uses the ACP teardown answer only with enough action history (%s)', async (mode) => {
@@ -277,9 +280,12 @@ describe('an empty turn is asked once more, from its live end only', () => {
       })
       return process
     }
-    const posted = mode !== 'same-process recovery'
+    const posted = mode === 'live after posting' || mode.startsWith('restart')
     const before = open(posted)
-    admit(before.db, 'm1', asked('d1'))
+    const launchId = mode.startsWith('restart')
+      ? 'other-process'
+      : getMainProcessLifecycleIdentity().mainProcessLaunchId
+    admit(before.db, 'm1', asked('d1'), undefined, launchId)
     const [answer, marker, terminal] = before.turn(key, 'm1', 'completed', [
       'The report.\nNO_REPLY',
       'NO_REPLY'
@@ -292,12 +298,14 @@ describe('an empty turn is asked once more, from its live end only', () => {
       { ...terminal!, sequence: 80 }
     ]
     let p = before
-    if (mode.startsWith('restart')) {
+    if (mode.startsWith('restart') || mode === 'journal reopened in the same process') {
       before.db.close()
-      vi.setSystemTime(mode === 'restart after posting' ? NOW + 1 : NOW - 2)
+      if (mode.startsWith('restart')) {
+        vi.setSystemTime(mode === 'restart after posting' ? NOW + 1 : NOW - 2)
+      }
       p = open(false)
     }
-    p.show(items, [submissionOf('m1', { submittedSequence: items[0]!.sequence })])
+    p.show(items, [readJournalDomainSubmissionAttempt(p.db, target, 'm1')!.submission])
     const reply = structuredAgentSessionTurnReply(items, key)
     await (mode === 'live after posting'
       ? p.fillTurn({

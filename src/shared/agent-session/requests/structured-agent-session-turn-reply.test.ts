@@ -84,6 +84,14 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
   })
   const kill = tool('Manage task', { Action: 'kill', TaskId: 'task-36' })
   const status = tool('Task status', { action: 'status', task_id: 'task-36' })
+  it('keeps the reply across grouped status checks for two stopped tasks', () => {
+    const secondKill = tool('Manage task', { Action: 'kill', TaskId: 'task-37' })
+    const secondStatus = tool('Task status', { action: 'status', task_id: 'task-37' })
+    const replyWith = (...stops: AgentJournalItemBody[]) =>
+      turnReply([say('The report.'), ...stops, say('NO_REPLY')]).beforeTeardownProse
+    expect(replyWith(kill, secondKill, status, secondStatus)).toBe('The report.')
+    expect(replyWith(kill, status, secondStatus)).toBeUndefined()
+  })
   it.each(
     [
       [

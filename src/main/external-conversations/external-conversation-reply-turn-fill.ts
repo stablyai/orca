@@ -15,14 +15,14 @@ import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { turnVerdictOf } from './external-conversation-reply-evidence'
 import {
-  openerAdmittedAfterOpen,
+  openerAdmittedInThisLaunch,
   readEndedChatTurnOpener
 } from './external-conversation-turn-opener'
 
 /** Fills the rows a turn with a verdict answered; returns those one without a verdict claims
  *  (unresolved), or a cut turn's (cut). */
 export async function fillRecoveredTurn(
-  chat: Pick<ReplyRecoveryChat, 'journalReads' | 'conversation'>,
+  chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
   snapshot: AgentJournalSnapshot,
   turn: AgentJournalRenderItem,
@@ -55,7 +55,7 @@ export async function fillRecoveredTurn(
     if (
       reply.bot &&
       reply.beforeTeardownProse &&
-      !(await openerAdmittedAfterOpen(chat, opener, snapshot))
+      !openerAdmittedInThisLaunch(opener, snapshot.submissions)
     ) {
       delete reply.beforeTeardownProse
     }

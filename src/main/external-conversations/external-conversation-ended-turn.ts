@@ -18,7 +18,7 @@ import type { ConversationChat } from './external-conversation-chat'
 import {
   endedChatTurnRow,
   latestTurnOpener,
-  openerAdmittedAfterOpen,
+  openerAdmittedInThisLaunch,
   readEndedChatTurnOpener
 } from './external-conversation-turn-opener'
 import { journalTurnAnsweredMessages } from '../../shared/agent-session/journal/journal-turn-answered-messages'
@@ -85,16 +85,12 @@ export async function endedTurn(
   const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, turnId)
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
-  const outbox = outboxTurn(items, journal.submissions, opener, turnId)
-  if (outbox.turnBeforeTeardownProse && !(await openerAdmittedAfterOpen(chat, opener, journal))) {
-    delete outbox.turnBeforeTeardownProse
-  }
   return {
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(failure ? { failure } : {}),
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
-    ...outbox
+    ...outboxTurn(items, journal.submissions, opener, turnId)
   }
 }
 
@@ -162,7 +158,9 @@ function outboxTurn(
     stamps: connectorReplyStampsOf(opener, answered),
     turnProse: prose,
     turnBotProse: botProse,
-    ...(beforeTeardownProse ? { turnBeforeTeardownProse: beforeTeardownProse } : {}),
+    ...(beforeTeardownProse && openerAdmittedInThisLaunch(opener, submissions)
+      ? { turnBeforeTeardownProse: beforeTeardownProse }
+      : {}),
     turnToolsRan: toolsRan,
     turnAnsweredOthers: answered.length > 1,
     ...(answered.some(typedOnAnotherDevice) ? { typedByAnother: true as const } : {})

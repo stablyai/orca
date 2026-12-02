@@ -17,6 +17,7 @@ import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
+import { getMainProcessLifecycleIdentity } from '../../crash-reporting/process-exits/main-process-lifecycle-identity'
 import {
   journalStoredOutputWritesForLaunch,
   loadJournalStoredOutputRollout,
@@ -144,6 +145,19 @@ export class JournalSqlOwner {
   }
 
   async write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
+    const { kind } = command.operation
+    if (
+      command.facts &&
+      (kind === 'submission' || kind === 'send-admission' || kind === 'automatic-submission')
+    ) {
+      command = {
+        ...command,
+        facts: {
+          ...command.facts,
+          admissionLaunchId: getMainProcessLifecycleIdentity().mainProcessLaunchId
+        }
+      }
+    }
     const response = await this.request({ type: 'write', command })
     if (response.type !== 'committed') {
       throw new Error('journal writer returned no commit')

@@ -1,9 +1,18 @@
 import type { AgentJournalToolCallItem } from '../journal/agent-session-journal-types'
 
-export type TaskTeardownStep =
+type TaskTeardownStep =
   | { family: 'task'; kind: 'kill'; taskId: string }
   | { family: 'task'; kind: 'lookup'; taskId?: string }
   | { family: 'subagent' | 'stop'; kind: 'kill' | 'lookup'; taskId?: never }
+
+type TaskTeardown = {
+  family: 'task'
+  kind: 'kill' | 'lookup'
+  killed: Set<string>
+  awaitingKill: Set<string>
+}
+
+export type TaskTeardownSuffix = TaskTeardown | Exclude<TaskTeardownStep, { family: 'task' }>
 
 const TASK_STOP = /^(?:task_?stop|kill_?shell)$/
 const MANAGE_TASK = /^(?:manage[ _-]?task|list tasks|task status|kill task(?: .+)?)$/
@@ -64,21 +73,26 @@ function taskTeardownStep(body: AgentJournalToolCallItem): TaskTeardownStep | un
 
 /** Cross lookups only when the scan finds a teardown in the same tool family. */
 export function extendTaskTeardown(
-  suffix: TaskTeardownStep | undefined,
+  suffix: TaskTeardownSuffix | undefined,
   body: AgentJournalToolCallItem
-): TaskTeardownStep | undefined {
+): TaskTeardownSuffix | undefined {
   const step = taskTeardownStep(body)
-  if (!step) {
+  if (!step || (suffix?.kind === 'lookup' && suffix.family !== step.family)) {
     return undefined
   }
-  if (suffix?.kind === 'lookup') {
-    if (
-      suffix.family !== step.family ||
-      (suffix.taskId && step.taskId && suffix.taskId !== step.taskId)
-    ) {
-      return undefined
+  if (step.family === 'task') {
+    const tasks: TaskTeardown =
+      suffix?.family === 'task'
+        ? suffix
+        : { family: 'task', kind: 'lookup', killed: new Set(), awaitingKill: new Set() }
+    if (step.kind === 'kill') {
+      tasks.killed.add(step.taskId)
+      tasks.awaitingKill.delete(step.taskId)
+      tasks.kind = tasks.awaitingKill.size === 0 ? 'kill' : 'lookup'
+    } else if (step.taskId && tasks.kind === 'lookup' && !tasks.killed.has(step.taskId)) {
+      tasks.awaitingKill.add(step.taskId)
     }
-    return step.kind === 'kill' || !suffix.taskId ? step : suffix
+    return tasks
   }
   if (step.kind === 'kill') {
     return step

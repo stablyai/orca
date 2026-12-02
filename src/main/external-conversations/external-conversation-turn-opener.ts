@@ -13,7 +13,7 @@ import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/recor
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
 import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
 import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
-import type { ConversationChat } from './external-conversation-chat'
+import { getMainProcessLifecycleIdentity } from '../crash-reporting/process-exits/main-process-lifecycle-identity'
 
 /** Resolve the completed request's persisted opener, never a newer turn or a joined delivery. */
 /** The ended turn's own row: its lifecycle record, or the item the turn id names. */
@@ -59,27 +59,18 @@ export async function readEndedChatTurnOpener(
   return rows ? endedChatTurnOpener(rows, turnId) : undefined
 }
 
-/** Compare the opener's admission, since an old turn can write its completion after reopen. */
-export async function openerAdmittedAfterOpen(
-  chat: Pick<ConversationChat, 'conversation'>,
+/** A reopened journal can still have this process's action history. */
+export function openerAdmittedInThisLaunch(
   opener: AgentJournalRenderItem | null | undefined,
-  snapshot: Pick<AgentJournalSnapshot, 'sessionId' | 'cursor' | 'submissions'>
-): Promise<boolean> {
+  submissions: AgentJournalSnapshot['submissions']
+): boolean {
   if (!opener) {
     return false
   }
-  const submission = snapshot.submissions.find(
+  const submission = submissions.find(
     ({ clientMessageId }) => agentJournalSubmissionKey(clientMessageId) === opener.itemId
   )
-  const admitted = submission?.acceptedSequence ?? submission?.submittedSequence
-  if (admitted === undefined) {
-    return false
-  }
-  const opened = await chat
-    .conversation(snapshot.sessionId)
-    .then(({ journal }) => journal.openingCursor())
-    .catch(() => null)
-  return opened !== null && opened.epoch === snapshot.cursor.epoch && admitted > opened.sequence
+  return submission?.admissionLaunchId === getMainProcessLifecycleIdentity().mainProcessLaunchId
 }
 
 /** Mail a turn opens as its conversation's own ask, as Orca proved when it delivered it: reports to

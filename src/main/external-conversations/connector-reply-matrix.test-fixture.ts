@@ -105,7 +105,8 @@ export function admit(
   messageId: string,
   body: AgentJournalMessageItem,
   /** The queued card this send hands over, as a busy chat's delivery is sent. */
-  card?: string
+  card?: string,
+  admissionLaunchId?: string
 ): void {
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -126,7 +127,7 @@ export function admit(
         },
         ...(card ? { consume: { messageId: card, expect: 'waiting' as const } } : {})
       },
-      facts,
+      { ...facts, admissionLaunchId },
       NOW
     )
     db.exec('COMMIT')
