@@ -23,10 +23,15 @@ import {
   botItemsNeedingOwnerByBot
 } from '../../../../../shared/bots/bot-item-groups'
 import {
+  botHasNewNeedingYou,
   readActivityInboxBots,
   subscribeToBotsAndSeen,
   type ActivityInboxBot
 } from './activity-inbox'
+import {
+  botsWithItemMarkedUnread,
+  type BotItemActivityMarks
+} from './activity-inbox-bot-item-marks'
 import { useLiveAccessRequests } from './use-live-access-requests'
 
 // Inbox rows show Needs you items only, never worker badges, so worker notices do not need item re-reads.
@@ -63,6 +68,31 @@ export function useActivityInboxBotSources(): ActivityInboxBotSources {
 }
 
 /**
+ * Which counted bots to read. Under Unreads (`marks` given) only a bot with something new or an item marked unread
+ * can list a row; a bot once read stays read for the visit, so a row you just read never vanishes or re-reads.
+ */
+export function createActivityInboxReaderSelector() {
+  const reading = new Set<string>()
+  return (
+    bots: readonly ActivityInboxBot[],
+    countedBotsByKey: ReadonlyMap<string, Bot>,
+    marks: BotItemActivityMarks | null
+  ): ActivityInboxBot[] => {
+    const markedUnread = marks
+      ? new Set(botsWithItemMarkedUnread(marks, new Set(countedBotsByKey.keys())))
+      : null
+    return bots.filter(({ bot }) => {
+      const key = botRefKey(bot)
+      if (!markedUnread || reading.has(key) || markedUnread.has(key) || botHasNewNeedingYou(bot)) {
+        reading.add(key)
+        return true
+      }
+      return false
+    })
+  }
+}
+
+/**
  * A bot's items in Needs you, as its Items tab groups them, and the seen mark they're told against: the bot's as
  * this visit opened, or null when its host is too old to keep one (every item is a to-do). `items` is null until
  * its list has been read.
@@ -83,14 +113,17 @@ export type BotItemsNeedingYou = {
 export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotItemsReader({
   bot,
   onItems,
-  offerRetry = true
+  offerRetry = true,
+  rereadHeld = true
 }: {
   bot: Bot
   onItems: (key: string, value: BotItemsNeedingYou | undefined) => void
   /** Off where nothing is shown, like the rail's pruner: a failed read just waits for the next notice. */
   offerRetry?: boolean
+  /** Off for the rail's pruner: a list the open inbox holds is current, so only notices re-read it. */
+  rereadHeld?: boolean
 }): React.JSX.Element | null {
-  const { read, state, landed, retry } = useBotItems(bot, INBOX_ITEMS_KINDS)
+  const { read, state, landed, retry } = useBotItems(bot, INBOX_ITEMS_KINDS, rereadHeld)
   const key = botRefKey(bot)
   const staleDays = botItemStaleDays(bot.itemsStale)
   // The list read's mark, held as this visit opened.

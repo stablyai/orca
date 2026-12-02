@@ -86,7 +86,9 @@ export function readMoreBotItems(bot: BotRef): Promise<BotItemsRead | null> {
 
 export function useBotItems(
   bot: Bot | null,
-  kinds?: readonly BotChangeKind[]
+  kinds?: readonly BotChangeKind[],
+  /** See `useBotHostRead`. */
+  rereadHeld = true
 ): {
   read: BotItemsRead | null
   state: BotHostReadState
@@ -96,7 +98,7 @@ export function useBotItems(
   landed: boolean
   retry: () => void
 } {
-  const read = useBotHostRead(itemsRead, bot, undefined, kinds)
+  const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)
   return { read, ...useBotHostReadState(itemsRead, bot) }
 }
 
