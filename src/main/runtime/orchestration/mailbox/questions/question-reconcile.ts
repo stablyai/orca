@@ -80,6 +80,21 @@ function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId
   })
 }
 
+function delegatedToLocalBotRequest(
+  db: OrchestrationDb,
+  taker: string,
+  messageId: string
+): boolean {
+  if (!taker.startsWith('session:')) {
+    return false
+  }
+  const message = db.getMessageById(messageId)
+  return (
+    message !== undefined &&
+    db.hasOpenOutgoingLocalBotRequest(taker.slice('session:'.length), message.sequence)
+  )
+}
+
 /** Questions this taker holds whose asker may still be owed a notice, worker asks first. */
 export function awaitingQuestions(
   db: OrchestrationDb,
@@ -155,7 +170,11 @@ export function reconcileQuestions(
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
-      if (busy(db, facts, taker) || linkedWorking(db, facts, messageId)) {
+      if (
+        busy(db, facts, taker) ||
+        linkedWorking(db, facts, messageId) ||
+        delegatedToLocalBotRequest(db, taker, messageId)
+      ) {
         return null
       }
       const still = db.db

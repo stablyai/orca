@@ -145,6 +145,14 @@ export class QuestionReconciler {
         if (this.watched.size > 0 || this.changing.size > 0) {
           this.mailboxesOf(edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))
         }
+        return
+      case 'bot-request-settled': {
+        const taker = `session:${edge.sessionId}`
+        this.changed(`party:${taker}`)
+        if (this.awaiting.has(taker)) {
+          this.request(taker)
+        }
+      }
     }
   }
 

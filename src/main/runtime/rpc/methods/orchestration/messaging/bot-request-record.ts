@@ -6,6 +6,9 @@ import type { PairedSender } from '../../../../../../shared/orchestration/mailbo
 import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
+import type { BotRequestPurpose } from '../../../../../bots/bot-request-policy'
+import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
+import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { ActingSender } from './bot-recipient'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
@@ -88,5 +91,25 @@ export function botRequestSender(
   return {
     fromBotId: bot?.id ?? null,
     fromBotName: bot?.name ?? null
+  }
+}
+
+/** The storage row for a local bot request, recording the sending chat while it awaits an outcome. */
+export function botRequestStorageRow<K extends { purpose: BotRequestPurpose }>(
+  key: K,
+  record: BotRequestRecord,
+  acting: Pick<ActingSender, 'sessionId' | 'worker'>,
+  paired: PairedSender | undefined
+): K & { openFromSession: string | null; fromBotId: string | null; depth: number; record: string } {
+  const openFromSession =
+    acting.sessionId && !acting.worker && !paired && awaitsAnswer(key.purpose)
+      ? createChatOrcaSessionIdResolver()(acting.sessionId)
+      : null
+  return {
+    ...key,
+    openFromSession,
+    fromBotId: record.fromBotId,
+    depth: record.depth,
+    record: JSON.stringify(record)
   }
 }

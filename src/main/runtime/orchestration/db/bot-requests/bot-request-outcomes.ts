@@ -4,6 +4,7 @@
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestRow } from './bot-request-store'
+import { noteQuestionEdge } from '../messages/question-edges'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
 export type BotRequestOutcome = (typeof BOT_REQUEST_OUTCOMES)[number]
@@ -30,11 +31,23 @@ export function recordBotRequestOutcome(
   return recorded
 }
 
-/** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
+/** Any outcome ends what its asker may still be owed and releases the sender chat's delegation hold. */
 function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: awaiting is INTEGER|NULL and open_from_session is TEXT|NULL per bot_requests schema.
+  const row = db.db
+    .prepare('SELECT awaiting, open_from_session FROM bot_requests WHERE message_id = ?')
+    .get(messageId) as { awaiting: number | null; open_from_session: string | null } | undefined
+  if (!row || (row.awaiting !== 1 && row.open_from_session === null)) {
+    return
+  }
   db.db
-    .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
+    .prepare(
+      'UPDATE bot_requests SET awaiting = NULL, open_from_session = NULL WHERE message_id = ?'
+    )
     .run(messageId)
+  if (row.open_from_session) {
+    noteQuestionEdge({ kind: 'bot-request-settled', sessionId: row.open_from_session })
+  }
 }
 
 /** Records a bot's answer by mail: the first, or the one after its post in the thread (`posted`);

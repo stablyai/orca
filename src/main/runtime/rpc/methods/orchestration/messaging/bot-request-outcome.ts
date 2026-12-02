@@ -267,11 +267,19 @@ async function settleBotRequests(
   if (open.length === 0) {
     return
   }
-  // Its workers' reports wake it again, still on these requests.
+  // Its workers' reports and local child bot requests wake it again, still on these requests.
   const working = db
     .listDispatchIdsCreatedBySession(sessionId, 50)
     .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
-  const messages = working ? [] : open.map((id) => db.getMessageById(id))
+  const messages = working
+    ? []
+    : open
+        .map((id) => db.getMessageById(id))
+        .filter(
+          (message): message is MessageRow =>
+            message !== undefined &&
+            !db.hasOpenOutgoingLocalBotRequest(sessionId, message.sequence, true)
+        )
   await ensureSenderRecords(runtime, messages)
   for (const message of messages) {
     if (message) {
