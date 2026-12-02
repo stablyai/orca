@@ -1,9 +1,8 @@
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
 import { open } from 'node:fs/promises'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { CLAUDE_MESSAGE_PROBE_BATCH } from '../../native-chat/agent-session-journal/journal-reads'
-import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
+import { visitSavedClaudeMessageProbeKeys } from './claude-saved-message-probe-keys'
 
 // Read backward to the saved leaf so catch-up costs only the appended stretch, not the whole conversation.
 
@@ -82,20 +81,15 @@ export async function readClaudeTranscriptTailFromSavedMessage(
   input: TailFile & {
     providerSessionId: string
     includeLeaf: boolean
+    maxProbes?: number
     readSavedMessageId: (itemIds: readonly string[]) => Promise<string | undefined>
   }
 ): Promise<ClaudeTranscriptTail | null> {
   const { providerSessionId } = input
-  const providerKey = agentJournalItemKey({
-    provider: 'claude',
-    sessionId: providerSessionId,
-    uuid: ''
-  })
-  const blockKey = providerKey + encodeURIComponent('block:')
   const newestFirst: TranscriptRow[] = []
   type Candidate = { key: string; index: number; through?: { id: string; end: number } }
   let pending: Candidate[] = []
-  let remaining = MAX_SAVED_MESSAGE_PROBES
+  let remaining = Math.max(0, input.maxProbes ?? MAX_SAVED_MESSAGE_PROBES)
   let groupStart = 0
   let messageId: string | undefined
   let anchor: Candidate | undefined
@@ -108,23 +102,20 @@ export async function readClaudeTranscriptTailFromSavedMessage(
       if (row.isSidechain === true || row.parent_tool_use_id != null) {
         continue
       }
-      const positioned =
-        through && typeof row.apiBlockIndex !== 'number'
-          ? { ...row, apiBlockIndex: end - index - 1 }
-          : row
-      for (const key of claudeTranscriptItemKeys(positioned, providerSessionId)) {
-        if (!key.startsWith(providerKey)) {
-          continue
+      const streamedBlockIndex = through
+        ? typeof row.apiBlockIndex === 'number'
+          ? row.apiBlockIndex
+          : end - index - 1
+        : undefined
+      visitSavedClaudeMessageProbeKeys(
+        row,
+        providerSessionId,
+        streamedBlockIndex,
+        (key, streamed) => {
+          pending.push({ key, index, ...(streamed && through ? { through } : {}) })
+          return --remaining > 0
         }
-        const streamed = key.startsWith(blockKey)
-        if (streamed && !through) {
-          continue
-        }
-        pending.push({ key, index, ...(streamed && through ? { through } : {}) })
-        if (--remaining === 0) {
-          break
-        }
-      }
+      )
     }
     groupStart = end
   }
