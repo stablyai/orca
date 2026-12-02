@@ -4187,7 +4187,8 @@
         "runCommandsNow": "Befehle jetzt ausführen",
         "skipForNow": "Vorerst überspringen",
         "skipCommands": "Befehle überspringen",
-        "connectProject": "{{name}} verbinden"
+        "connectProject": "{{name}} verbinden",
+        "manageHosts": "Hosts verwalten"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Worktree erstellen",
@@ -13549,6 +13550,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version nicht verfügbar",
+          "offlineHelp": "Orca konnte diesen Server nicht erreichen.",
+          "showDetails": "Details anzeigen",
+          "hideDetails": "Details ausblenden",
           "restartingHelp": "Es wird darauf gewartet, dass sich der Ersatzserver mit der neuen Version erneut verbindet.",
           "retry": "Erneut versuchen",
           "update": "Server aktualisieren",
@@ -17175,7 +17179,8 @@
             "browse": "Projekte durchsuchen",
             "listLabel": "Projekte",
             "noProjects": "Noch keine Projekte vorhanden.",
-            "projectDetail": "Projekt"
+            "projectDetail": "Projekt",
+            "manageProjects": "Projekte verwalten"
           },
           "RunTargetCombobox": {
             "listLabel": "Ausführungsziele",

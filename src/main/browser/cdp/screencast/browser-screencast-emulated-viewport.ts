@@ -110,11 +110,22 @@ export function createBrowserScreencastReemulateScheduler(deps: {
 export type BrowserScreencastEmulatedViewport = {
   /** A viewer asked for this viewport; the guest view limit may shrink what is emulated. */
   request: (viewport: BrowserScreencastViewport) => void
+  /** Last viewport actually applied to the page; lanes use this so unapplied resizes never relabel frames. */
+  getAppliedViewport: () => BrowserScreencastViewport
   applyDeviceMetricsOverride: () => Promise<void>
   /** True when `viewport` matches the live applied metrics at the current guest device-metrics epoch. */
   isApplied: (viewport: BrowserScreencastViewport) => boolean
   /** True while guest frames must be dropped pending re-emulation. */
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
+}
+
+function viewportsEqual(a: BrowserScreencastViewport, b: BrowserScreencastViewport): boolean {
+  return (
+    a.viewportWidth === b.viewportWidth &&
+    a.viewportHeight === b.viewportHeight &&
+    a.deviceScaleFactor === b.deviceScaleFactor &&
+    a.mobile === b.mobile
+  )
 }
 
 /** The page's one emulated viewport, which every lane of its stream shows. */
@@ -128,13 +139,16 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   const { options, deviceMetrics } = deps
   // Preserve the client request so the viewport can grow back after the guest view limit shrinks it.
   const embedderSizedGuest = isEmbedderSizedScreencastGuest(deps.webContents)
-  let requestedViewport: BrowserScreencastViewport = {
+  const initialViewport: BrowserScreencastViewport = {
     viewportWidth: options.viewportWidth,
     viewportHeight: options.viewportHeight,
     deviceScaleFactor: options.deviceScaleFactor,
     mobile: options.mobile
   }
+  let requestedViewport: BrowserScreencastViewport = { ...initialViewport }
+  let appliedViewport: BrowserScreencastViewport = { ...initialViewport }
   let guestViewSize: BrowserScreencastGuestViewSize | null = null
+  let requestVersion = 0
   let emulationGeneration = 0
   let appliedEmulationGeneration = 0
   const applyEffectiveViewport = (): boolean => {
@@ -142,7 +156,6 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     const changed =
       next.viewportWidth !== options.viewportWidth || next.viewportHeight !== options.viewportHeight
     Object.assign(options, next)
-    deps.onViewport(next)
     if (changed) {
       emulationGeneration += 1
     }
@@ -151,18 +164,37 @@ export function createBrowserScreencastEmulatedViewport(deps: {
 
   return {
     request: (viewport) => {
+      requestVersion += 1
       requestedViewport = { ...viewport }
       applyEffectiveViewport()
     },
-    applyDeviceMetricsOverride: () => {
+    getAppliedViewport: () => ({ ...appliedViewport }),
+    applyDeviceMetricsOverride: async () => {
+      const version = requestVersion
       const generation = emulationGeneration
-      const applied = deviceMetrics.apply()
-      // Advance even on failure so a rejected metrics write cannot suppress live frames forever.
-      const markApplied = (): void => {
+      const target: BrowserScreencastViewport = {
+        viewportWidth: options.viewportWidth,
+        viewportHeight: options.viewportHeight,
+        deviceScaleFactor: options.deviceScaleFactor,
+        mobile: options.mobile
+      }
+      try {
+        await deviceMetrics.apply()
+        if (!viewportsEqual(appliedViewport, target)) {
+          appliedViewport = target
+          deps.onViewport(target)
+        }
+      } catch (error) {
+        // Roll back rejected metrics unless a newer request superseded this attempt, so later snapshots cannot apply it silently.
+        if (version === requestVersion) {
+          requestedViewport = { ...appliedViewport }
+          Object.assign(options, appliedViewport)
+        }
+        throw error
+      } finally {
+        // Advance even on failure so a rejected metrics write cannot suppress live frames forever.
         appliedEmulationGeneration = Math.max(appliedEmulationGeneration, generation)
       }
-      applied.then(markApplied, markApplied)
-      return applied
     },
     isApplied: (candidate) =>
       deviceMetrics.isApplied(clampScreencastViewportToGuestView(candidate, guestViewSize)),
@@ -174,6 +206,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       if (size && (guestViewSize?.width !== size.width || guestViewSize.height !== size.height)) {
         guestViewSize = size
         if (applyEffectiveViewport()) {
+          requestVersion += 1
           void deps.reemulate().catch(() => {})
         }
       }

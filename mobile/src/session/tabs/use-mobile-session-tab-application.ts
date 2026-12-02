@@ -85,11 +85,12 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       result: SessionTabsResult,
       source?: 'list' | 'stream'
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
-      applySenderResult(result, source)
       const diagnostics = terminalDiagnosticsRef.current
       if (!acceptSessionSnapshot(result, appliedSnapshotMarkerRef.current)) {
+        applySenderResult(result, source === 'list' ? 'superseded-list' : source)
         return { accepted: false }
       }
+      applySenderResult(result, source)
       const hostTabs = keepChatsHostCannotRead(result, sessionTabsRef.current)
       const applicationRevision = ++appliedSessionTabsRevisionRef.current
       const now = Date.now()

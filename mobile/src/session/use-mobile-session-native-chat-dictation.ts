@@ -90,7 +90,9 @@ export function useMobileSessionNativeChatDictation(
   const executionHost = useWorkspaceExecutionHost()
   const paneKey = sessionTabPaneKey(activeSessionTab)
   // Its agent's Items page shows over it; an item's comment there dictates with this screen's mic.
-  const itemsInFront = useBotItemsPageInFront(botItemsPageKey(hostId, worktreeId, executionHost))
+  const itemsInFront = useBotItemsPageInFront(
+    botItemsPageKey(hostId, worktreeId, executionHost, scope.botItemsPageSlot)
+  )
   const sessionDictation = useMobileScreenDictation(
     scope,
     nativeChatController,

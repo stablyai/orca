@@ -7542,7 +7542,8 @@
         "showMore": "더 보기",
         "placeOf": "{{total}}개 중 {{index}}번째",
         "previous": "이전 항목",
-        "next": "다음 항목"
+        "next": "다음 항목",
+        "numberLabel": "항목 {{number}}"
       },
       "readFailedShort": "항목을 불러오지 못했습니다.",
       "lastRead": "마지막으로 불러온 항목을 표시합니다.",

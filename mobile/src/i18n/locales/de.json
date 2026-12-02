@@ -6664,7 +6664,8 @@
         "showMore": "Mehr anzeigen",
         "placeOf": "{{index}} von {{total}}",
         "previous": "Vorheriges Element",
-        "next": "Nächstes Element"
+        "next": "Nächstes Element",
+        "numberLabel": "Element {{number}}"
       },
       "readFailedShort": "Laden fehlgeschlagen.",
       "lastRead": "Die zuletzt geladenen Einträge werden angezeigt.",
