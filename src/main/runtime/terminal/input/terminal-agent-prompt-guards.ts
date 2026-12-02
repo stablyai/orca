@@ -7,6 +7,7 @@ import type {
 import { waitForAgentPromptPromise } from './agent-prompt-signals'
 import { OrcaRuntimeWithResubmitHeldAgentPrompt } from './terminal-agent-prompt-resubmit'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
+import { hasAntigravityAnnouncementBanner } from '../wait/antigravity-readiness-screen'
 import {
   projectTerminalVisibleLines,
   restoreProjectedComposerDraft
@@ -27,7 +28,16 @@ function readSubmitHoldOnScreen(
   const lines = holdsBrief
     ? screen.lines
     : restoreProjectedComposerDraft(screen.lines, screen.draft)
-  return detectTerminalWaitBlockedReason(lines.join('\n'))
+  const reason = detectTerminalWaitBlockedReason(lines.join('\n'))
+  // Why: if the brief is already sitting in agy's composer, an announcement card that appeared after paste won't swallow Enter.
+  if (
+    holdsBrief &&
+    reason === 'agent-startup-menu-prompt' &&
+    hasAntigravityAnnouncementBanner(lines)
+  ) {
+    return null
+  }
+  return reason
 }
 
 /** Checks a prompt write runs before it types or submits. */
