@@ -43,6 +43,11 @@ export function ShortcutStoryCard({ story }: { story: ShortcutStoryPreview }): R
     bug: t('components.native-chat.shortcutPeek.typeBug', 'Bug'),
     chore: t('components.native-chat.shortcutPeek.typeChore', 'Chore')
   }[story.storyType]
+  const prStateLabel = {
+    open: t('components.native-chat.shortcutPeek.prOpen', 'open'),
+    merged: t('components.native-chat.shortcutPeek.prMerged', 'merged'),
+    closed: t('components.native-chat.shortcutPeek.prClosed', 'closed')
+  }
   const { comment } = { comment: story.lastComment }
   return (
     <div className="flex flex-col gap-2">
@@ -110,7 +115,7 @@ export function ShortcutStoryCard({ story }: { story: ShortcutStoryPreview }): R
                       getReviewStateTone(pr.state)
                     )}
                   >
-                    {pr.state}
+                    {prStateLabel[pr.state]}
                   </span>
                   <span className="min-w-0 truncate" title={pr.title}>
                     #{pr.number} {pr.title}

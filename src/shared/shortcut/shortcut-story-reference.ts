@@ -24,7 +24,13 @@ export function parseShortcutStoryUrl(href: string | undefined): ShortcutStoryRe
   if (!match) {
     return null
   }
-  return { workspaceSlug: decodeURIComponent(match[1]).toLowerCase(), storyId: Number(match[2]) }
+  let slug: string
+  try {
+    slug = decodeURIComponent(match[1])
+  } catch {
+    return null
+  }
+  return { workspaceSlug: slug.toLowerCase(), storyId: Number(match[2]) }
 }
 
 export type ShortcutTextSegment = { text: string; storyId?: number }

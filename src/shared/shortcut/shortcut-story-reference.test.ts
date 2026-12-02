@@ -20,6 +20,7 @@ describe('parseShortcutStoryUrl', () => {
       'https://evil.test/https://app.shortcut.com/acme/story/1',
       'https://app.shortcut.com/acme/epic/1',
       'https://app.shortcut.com/acme/story/abc',
+      'https://app.shortcut.com/%E0%A4%A/story/1',
       'https://user@app.shortcut.com:444/acme/story/1x'
     ]) {
       expect(parseShortcutStoryUrl(href)).toBeNull()

@@ -1,11 +1,15 @@
 import type { ShortcutStoryPreviewResult } from '../../../../../../shared/shortcut/shortcut-story-preview'
 import type { ShortcutStoryReference } from '../../../../../../shared/shortcut/shortcut-story-reference'
+import { onShortcutTokenChange } from '@/lib/shortcut/shortcut-connection-store'
 import { createHoverPreviewCache } from './native-chat-hover-preview-cache'
 
 const previews = createHoverPreviewCache<ShortcutStoryPreviewResult>({
   freshMs: 60_000,
   maxEntries: 200
 })
+
+// A different token can see different stories, so nothing cached under the old one may paint.
+onShortcutTokenChange(() => previews.clear())
 
 export function shortcutPreviewKey(reference: ShortcutStoryReference): string {
   return `${reference.workspaceSlug ?? '*'}:${reference.storyId}`

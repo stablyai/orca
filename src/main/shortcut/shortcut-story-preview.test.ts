@@ -31,8 +31,13 @@ const story = {
   labels: [{ name: 'auth' }],
   estimate: 3,
   tasks: [{ complete: true }, { complete: false }],
+  pull_requests: [
+    { title: 'Fix', url: 'https://github.test/pr/4', number: 4, merged: true },
+    { title: 'Retry', url: 'https://github.test/pr/9', number: 9, closed: true }
+  ],
   branches: [
-    { pull_requests: [{ title: 'Fix', url: 'https://github.test/pr/4', number: 4, merged: true }] }
+    { pull_requests: [{ title: 'Fix', url: 'https://github.test/pr/4', number: 4, merged: true }] },
+    { pull_requests: [{ title: 'Add test', url: 'https://github.test/pr/11', number: 11 }] }
   ],
   comments: [
     { author_id: 'm1', text: 'old', created_at: '2026-01-01T00:00:00Z' },
@@ -85,7 +90,9 @@ describe('getShortcutStoryPreview', () => {
         estimate: 3,
         tasks: { done: 1, total: 2 },
         pullRequests: [
-          { title: 'Fix', url: 'https://github.test/pr/4', number: 4, state: 'merged' }
+          { title: 'Fix', url: 'https://github.test/pr/4', number: 4, state: 'merged' },
+          { title: 'Retry', url: 'https://github.test/pr/9', number: 9, state: 'closed' },
+          { title: 'Add test', url: 'https://github.test/pr/11', number: 11, state: 'open' }
         ],
         lastComment: {
           author: 'Ada',

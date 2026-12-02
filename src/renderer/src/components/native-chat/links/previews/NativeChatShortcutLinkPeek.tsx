@@ -1,7 +1,11 @@
 import { ShortcutIcon } from '@/components/icons/ShortcutIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useShortcutConnected } from '@/lib/shortcut/shortcut-connection-store'
+import {
+  refreshShortcutConnection,
+  useShortcutConnected,
+  useShortcutConnectionReadFailed
+} from '@/lib/shortcut/shortcut-connection-store'
 import { useAppStore } from '@/store/index'
 import { INTEGRATION_SETTING_TARGET_IDS } from '@/components/settings/integrations/integrations-search'
 import {
@@ -41,11 +45,39 @@ export function NativeChatShortcutPeekBody({
   reference: ShortcutStoryReference
 }): React.JSX.Element {
   const connected = useShortcutConnected()
+  const readFailed = useShortcutConnectionReadFailed()
+  if (connected === null && readFailed) {
+    return <ConnectionReadFailedNote reference={reference} />
+  }
   // Remounts when connection flips so a card opened before connecting asks again.
   return connected === false ? (
     <ConnectShortcutNote reference={reference} />
   ) : (
     <ShortcutPeekContent key={String(connected)} reference={reference} />
+  )
+}
+
+function ConnectionReadFailedNote({
+  reference
+}: {
+  reference: ShortcutStoryReference
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Header reference={reference} />
+      <div className="text-xs text-muted-foreground">
+        {t('components.native-chat.shortcutPeek.unavailable', 'Preview unavailable.')}
+      </div>
+      <Button
+        variant="link"
+        size="inline"
+        className="self-start"
+        onClick={refreshShortcutConnection}
+      >
+        {t('components.native-chat.githubPeek.retry', 'Retry')}
+      </Button>
+    </div>
   )
 }
 

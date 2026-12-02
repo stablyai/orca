@@ -6,8 +6,10 @@ import { Input } from '@/components/ui/input'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  refreshShortcutConnection,
   setShortcutConnected,
-  useShortcutConnected
+  useShortcutConnected,
+  useShortcutConnectionReadFailed
 } from '@/lib/shortcut/shortcut-connection-store'
 import {
   IntegrationCardDetails,
@@ -39,6 +41,7 @@ async function removeShortcutToken(): Promise<boolean> {
 export function ShortcutIntegrationCard(): React.JSX.Element {
   const t = useTranslate()
   const connected = useShortcutConnected()
+  const readFailed = useShortcutConnectionReadFailed()
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -88,14 +91,31 @@ export function ShortcutIntegrationCard(): React.JSX.Element {
         'components.integrations.shortcut.description',
         'Hover a Shortcut story link or SC-123 in chat to see its status. Read-only.'
       )}
-      checking={connected === null}
+      checking={connected === null && !readFailed}
       statusTone={connected ? 'connected' : 'attention'}
       statusLabel={
         connected
           ? t('components.integrations.shortcut.connected', 'Connected')
-          : t('components.integrations.shortcut.notConnected', 'Not connected')
+          : connected === null && readFailed
+            ? t('components.integrations.shortcut.statusFailed', 'Status unavailable')
+            : t('components.integrations.shortcut.notConnected', 'Not connected')
       }
     >
+      {connected === null && readFailed ? (
+        <IntegrationCardDetails>
+          <div className="flex items-center gap-3">
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+              {t(
+                'components.integrations.shortcut.statusFailedDetail',
+                'Could not check whether a token is saved.'
+              )}
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={refreshShortcutConnection}>
+              {t('components.integrations.shortcut.retry', 'Retry')}
+            </Button>
+          </div>
+        </IntegrationCardDetails>
+      ) : null}
       {connected !== null ? (
         <IntegrationCardDetails>
           {connected ? (

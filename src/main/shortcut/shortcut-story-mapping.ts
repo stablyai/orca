@@ -13,16 +13,17 @@ export type RawStory = {
   labels?: { name?: string }[]
   estimate?: number | null
   tasks?: { complete?: boolean }[]
-  branches?: {
-    pull_requests?: {
-      title?: string
-      url?: string
-      number?: number
-      closed?: boolean
-      merged?: boolean
-    }[]
-  }[]
+  pull_requests?: RawPullRequest[]
+  branches?: { pull_requests?: RawPullRequest[] }[]
   comments?: { author_id?: string; text?: string | null; created_at?: string; deleted?: boolean }[]
+}
+
+type RawPullRequest = {
+  title?: string
+  url?: string
+  number?: number
+  closed?: boolean
+  merged?: boolean
 }
 
 export type ShortcutStoryContext = {
@@ -86,9 +87,19 @@ export function mapShortcutStory(
   }
   const state = story.workflow_state_id ? context.states.get(story.workflow_state_id) : undefined
   const tasks = story.tasks ?? []
-  const pullRequests = (story.branches ?? [])
-    .flatMap((branch) => branch.pull_requests ?? [])
-    .filter((pr) => pr.url && typeof pr.number === 'number')
+  // Stories list linked PRs at the top level and under each branch; the same PR can be in both.
+  const seenPullRequestUrls = new Set<string>()
+  const pullRequests = [
+    ...(story.pull_requests ?? []),
+    ...(story.branches ?? []).flatMap((branch) => branch.pull_requests ?? [])
+  ]
+    .filter((pr) => {
+      if (!pr.url || typeof pr.number !== 'number' || seenPullRequestUrls.has(pr.url)) {
+        return false
+      }
+      seenPullRequestUrls.add(pr.url)
+      return true
+    })
     .map((pr) => ({
       title: pr.title ?? `#${pr.number}`,
       url: pr.url!,

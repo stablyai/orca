@@ -69,7 +69,7 @@ function ShortcutStoryId({
         <NativeChatShortcutPeekBody reference={{ storyId: Number(story), workspaceSlug: null }} />
       }
     >
-      <span {...props} className="cursor-help whitespace-nowrap">
+      <span {...props} tabIndex={0} className="cursor-help whitespace-nowrap">
         <ShortcutIcon className="mr-1 inline-block size-[1em] align-[-0.14em]" />
         <span className="underline decoration-dotted underline-offset-2">{props.children}</span>
       </span>

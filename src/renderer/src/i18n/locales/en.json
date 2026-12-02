@@ -23553,7 +23553,10 @@
         "tasksDone": "{{done}} of {{total}} done",
         "pullRequests": "PRs",
         "comment": "Comment",
-        "open": "Open in Shortcut"
+        "open": "Open in Shortcut",
+        "prOpen": "open",
+        "prMerged": "merged",
+        "prClosed": "closed"
       }
     },
     "tab": {
@@ -24646,6 +24649,14 @@
         "serverDescription": "Terminal themes used by {{host}} for phones and headless terminals.",
         "serverLoadFailed": "Couldn't load terminal themes from {{host}}.",
         "retry": "Try again"
+      },
+      "integrations": {
+        "search": {
+          "shortcutTitle": "Shortcut integration",
+          "shortcutDescription": "Connect Shortcut with an API token to preview story links and ids in chat.",
+          "shortcutKeyword": "shortcut",
+          "shortcutStoryKeyword": "story"
+        }
       }
     },
     "agentChildRow": {
@@ -25009,7 +25020,10 @@
         "tokenPlaceholder": "API token",
         "tokenLabel": "Shortcut API token",
         "connect": "Connect",
-        "getToken": "Get a token"
+        "getToken": "Get a token",
+        "statusFailed": "Status unavailable",
+        "statusFailedDetail": "Could not check whether a token is saved.",
+        "retry": "Retry"
       }
     }
   },
