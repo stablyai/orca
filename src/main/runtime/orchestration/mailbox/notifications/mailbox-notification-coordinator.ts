@@ -60,15 +60,21 @@ export class OrchestrationMailboxNotificationCoordinator<
     })
   }
 
-  deliverForTerminal(terminal: OrchestrationMailboxTerminal): void {
+  deliverForTerminal(
+    terminal: OrchestrationMailboxTerminal,
+    reservedTypes?: ReadonlySet<string>
+  ): void {
     this.notifyForwarded(this.deps.mailboxOwner.routeForeignDirectMessages(terminal))
     for (const mailboxHandle of this.deps.mailboxOwner.resolveAll(terminal)) {
-      this.deps.pointerDelivery.deliver(terminal, { mailboxHandle })
+      this.deps.pointerDelivery.deliver(terminal, { mailboxHandle, reservedTypes })
     }
   }
 
   /** Whether delivery has work for this terminal: a pointer reservation to recover, or unread, undelivered mail no waiter or held batch claims. */
-  hasDeliverableMail(terminal: OrchestrationMailboxTerminal): boolean {
+  hasDeliverableMail(
+    terminal: OrchestrationMailboxTerminal,
+    reservedTypes?: ReadonlySet<string>
+  ): boolean {
     const db = this.deps.getDb()
     return (
       !!db &&
@@ -82,7 +88,7 @@ export class OrchestrationMailboxNotificationCoordinator<
               db,
               mailboxHandle,
               waiters,
-              reservedTypes: undefined,
+              reservedTypes,
               excludeRunOwnedDirect: mailboxHandle === terminal.handle
             }).messages.length > 0)
         )

@@ -33,8 +33,8 @@ afterEach(() => {
   }
 })
 
-function composer(prompt = '>', footer = '? for shortcuts'): string {
-  return `\x1b[H\x1b[2J\x1b]0;Inspect queued mail\x07\x1b[21;1H────────────\r\n${prompt}\r\n────────────\r\n${footer}\x1b[22;2H`
+function composer(prompt = '>', footer = '? for shortcuts', title = 'Inspect queued mail'): string {
+  return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[21;1H────────────\r\n${prompt}\r\n────────────\r\n${footer}\x1b[22;2H`
 }
 
 it('only admits an Antigravity ready screen without title status', async () => {
@@ -348,6 +348,127 @@ it('discovers manually started agy in a shell while keeping plain shells unverif
         expect(pointerCount(write)).toBe(0)
         expect(runtime.readTerminalMailHold(`run:${run.id}`)?.kind).toBe('unverified')
       }
+    } finally {
+      db.close()
+    }
+  }
+})
+
+it('retries inconclusive manual agy discovery and bounds plain-shell probes', async () => {
+  vi.useFakeTimers()
+  let agyReads = 0
+  const agyDb = createDatabase('orca-agy-discovery-retry-')
+  const agyHarness = await createRuntime(agyDb, {
+    launchAgent: null,
+    foregroundProcess: async () => {
+      agyReads += 1
+      if (agyReads === 1) {
+        throw new Error('transient foreground read failure')
+      }
+      return 'agy'
+    },
+    size: { cols: 80, rows: 24 }
+  })
+  try {
+    await agyHarness.runtime.listTerminals()
+    agyHarness.runtime.onPtyData(PTY_ID, composer(), 1)
+    await agyHarness.runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const run = createBoundRun(agyDb, 'Inconclusive discovery recovery')
+    const status = insertDirectRunMessage(agyDb, run.id, 'Deliver after retry')
+    const reserved = agyDb.insertMessage({
+      from: 'term_worker',
+      to: `run:${run.id}`,
+      subject: 'Reserved question across discovery retry',
+      type: 'question',
+      runId: run.id,
+      deliveryContract: 'current_delivery'
+    })
+    agyHarness.runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE, new Set(['question']))
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    // 1 failed discovery + 1 successful discovery retry + 1 pre-write foregroundShellProbe.
+    expect(agyReads).toBe(3)
+    expect(agyDb.getMessageById(status.id)?.delivered_at).toEqual(expect.any(String))
+    expect(agyDb.getMessageById(reserved.id)).toMatchObject({ read: 0, delivered_at: null })
+    expect(pointerCount(agyHarness.write)).toBe(1)
+  } finally {
+    agyDb.close()
+  }
+
+  let shellReads = 0
+  const shellDb = createDatabase('orca-agy-discovery-bound-')
+  const shellHarness = await createRuntime(shellDb, {
+    launchAgent: null,
+    foregroundProcess: async () => {
+      shellReads += 1
+      return 'zsh'
+    },
+    size: { cols: 80, rows: 24 }
+  })
+  try {
+    await shellHarness.runtime.listTerminals()
+    shellHarness.runtime.onPtyData(PTY_ID, composer(), 1)
+    await shellHarness.runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const run = createBoundRun(shellDb, 'Plain shell discovery bound')
+    insertDirectRunMessage(shellDb, run.id, 'Never deliver to plain shell')
+    shellHarness.runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(shellReads).toBe(3)
+    expect(pointerCount(shellHarness.write)).toBe(0)
+  } finally {
+    shellDb.close()
+  }
+})
+
+it('preserves reserved mail across delayed rechecks after a draft clears', async () => {
+  for (const mode of ['statusless', 'live-idle'] as const) {
+    vi.useFakeTimers()
+    const db = createDatabase(`orca-agy-reserved-draft-${mode}-`)
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'antigravity',
+      foregroundProcess: 'agy',
+      size: { cols: 80, rows: 24 }
+    })
+    try {
+      await runtime.listTerminals()
+      const title = mode === 'live-idle' ? 'agy' : 'Inspect queued mail'
+      runtime.onPtyData(PTY_ID, composer('> draft', '? for shortcuts', title), 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+      if (mode === 'live-idle') {
+        runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'draft')
+      }
+
+      const run = createBoundRun(db, `Reserved behind draft (${mode})`)
+      const status = insertDirectRunMessage(db, run.id, 'Deliver once draft clears')
+      const reserved = db.insertMessage({
+        from: 'term_worker',
+        to: `run:${run.id}`,
+        subject: 'Reserved question held behind draft',
+        type: 'question',
+        runId: run.id,
+        deliveryContract: 'current_delivery'
+      })
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE, new Set(['question']))
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(pointerCount(write)).toBe(0)
+      expect(db.getMessageById(status.id)?.delivered_at).toBeNull()
+      expect(db.getMessageById(reserved.id)?.delivered_at).toBeNull()
+
+      // Clear the draft and let only the delayed recheck fire — reserved question must stay held.
+      runtime.onPtyData(PTY_ID, composer('>', '? for shortcuts', title), 2)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(db.getMessageById(status.id)?.delivered_at).toEqual(expect.any(String))
+      expect(db.getMessageById(reserved.id)).toMatchObject({ read: 0, delivered_at: null })
+      expect(pointerCount(write)).toBe(1)
+      expect(write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
     } finally {
       db.close()
     }
