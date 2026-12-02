@@ -25,11 +25,11 @@ it('shows an item link outside any agent chat as its words, without reading the 
 it('draws a terminal link as a link in any chat, and a malformed one as its words', () => {
   const { container } = render(
     <NativeChatMarkdown
-      content="Type it in [the prompt](orca://terminal/term_abc), not [here](orca://terminal/term_a%20b)."
+      content='Type it in [the prompt](orca://terminal/term_abc), not [here](orca://terminal/term_a%20b) or <span data-orca-terminal="term_abc?x">there</span>.'
       variant="document"
     />
   )
-  expect(container.textContent).toBe('Type it in the prompt, not here.')
+  expect(container.textContent).toBe('Type it in the prompt, not here or there.')
   expect([...container.querySelectorAll('[role="link"]')].map((link) => link.textContent)).toEqual([
     'the prompt'
   ])

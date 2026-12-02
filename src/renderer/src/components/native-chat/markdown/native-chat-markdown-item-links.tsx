@@ -118,18 +118,18 @@ export function createNativeChatItemLinkExtension(
     'data-orca-terminal'?: string
   }): React.JSX.Element {
     const number = item === undefined ? null : botItemReferenceNumber(`item:${item}`)
-    // Raw HTML can carry the attribute too, so it is checked as the link was.
+    // Raw HTML can carry the attribute too, so only a handle the link parser takes whole opens.
     const terminal =
-      terminalHandle === undefined
-        ? null
-        : parseTerminalDeepLink(formatTerminalDeepLink({ handle: terminalHandle }))
+      terminalHandle !== undefined &&
+      parseTerminalDeepLink(formatTerminalDeepLink({ handle: terminalHandle }))?.handle ===
+        terminalHandle
+        ? terminalHandle
+        : null
     if (number !== null) {
       return <ItemLink number={number}>{props.children}</ItemLink>
     }
     if (terminal) {
-      return (
-        <OrcaLink open={() => void openTerminalLink(terminal.handle)}>{props.children}</OrcaLink>
-      )
+      return <OrcaLink open={() => void openTerminalLink(terminal)}>{props.children}</OrcaLink>
     }
     return <Span {...props} />
   }

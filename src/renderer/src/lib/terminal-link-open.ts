@@ -9,5 +9,11 @@ export function openTerminalLink(handle: string): Promise<void> {
       translate('bots.deepLink.terminalMissing', "That terminal isn't open on this computer.")
     )
   }
-  return focusTerminal(handle, null, { gone: missing, lookupFailure: missing })
+  // A failed lookup proves nothing about the terminal, so it doesn't say the terminal is gone.
+  const unreachable = (): void => {
+    toast.error(
+      translate('bots.deepLink.terminalUnreachable', "Orca couldn't reach that terminal.")
+    )
+  }
+  return focusTerminal(handle, null, { gone: missing, lookupFailure: unreachable })
 }
