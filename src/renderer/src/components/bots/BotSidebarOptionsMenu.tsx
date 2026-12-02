@@ -1,11 +1,12 @@
 import React from 'react'
-import { Moon, Pause } from 'lucide-react'
+import { Moon, Pause, Users } from 'lucide-react'
 import { DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   BOT_SIDEBAR_SORT_CHOICES,
   countActiveBotSidebarFilters,
@@ -33,6 +34,8 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
   const view = useAppStore((s) => s.botSidebarView)
   const setView = useAppStore((s) => s.setBotSidebarView)
   const activeFilterCount = countActiveBotSidebarFilters(view)
+  // Only while something is shared with this account, or while it's on so it can be undone.
+  const showHideShared = useSharedBotHosts().length > 0 || view.hideSharedBots
   const title = t('bots.options.title', 'Bot options')
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
@@ -81,6 +84,14 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
         checked={view.hideSleepingWorkers}
         onChange={(hideSleepingWorkers) => setView({ hideSleepingWorkers })}
       />
+      {showHideShared ? (
+        <FilterToggleRow
+          icon={<Users className="size-3.5" />}
+          label={t('bots.options.hideShared', 'Hide shared agents')}
+          checked={view.hideSharedBots}
+          onChange={(hideSharedBots) => setView({ hideSharedBots })}
+        />
+      ) : null}
     </SidebarOptionsPopover>
   )
 }

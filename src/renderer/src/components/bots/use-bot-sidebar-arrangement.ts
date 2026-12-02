@@ -19,7 +19,14 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { botStatusNeedsAttention } from '../../../../shared/bots/bot-collapsed-preview'
-import { arrangeBotSidebarEntries } from '../../../../shared/bots/bot-sidebar-view'
+import {
+  arrangeBotSidebarEntries,
+  withoutSharedBots
+} from '../../../../shared/bots/bot-sidebar-view'
+import {
+  sharedBotHostOf,
+  useSharedBotHosts
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -80,6 +87,8 @@ export function useBotSidebarArrangement(
   homeWorkers: readonly BotHomeWorkersEntry[]
 ): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
+  // Read so a share coming or going re-arranges the list while Hide shared agents is on.
+  const anyShared = useSharedBotHosts().length > 0
   // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
   const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
   const worktreeActivityStamps = useAppStore((s) =>
@@ -90,7 +99,11 @@ export function useBotSidebarArrangement(
   )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
-    entries.map((entry, index) => ({ ...entry, index })),
+    withoutSharedBots(
+      entries.map((entry, index) => ({ ...entry, index })),
+      view,
+      (entry) => anyShared && entry.kind === 'bot' && sharedBotHostOf(entry.bot.hostId) !== null
+    ),
     view,
     ({ index, ...entry }) => {
       const { own, workers, workerStatuses } = homeWorkers[index]!
