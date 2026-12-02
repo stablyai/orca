@@ -15,6 +15,7 @@ import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { keptAcpStartTime, launchRelayedAcpAgent } from '../process/acp-kept-agent'
 import { keptAcpLaunchPermission } from '../process/acp-kept-launch-permission'
+import { withCursorLoginHeldAcrossSpawn } from '../../cursor-accounts/cursor-login-selection'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -119,68 +120,73 @@ export async function acquireAcpStructuredSession(input: {
   const fullAccess = launchPermission.permission === 'full-access'
   // The last wait before the synchronous spawn.
   const spawning = await shared.beforeSpawn(currentAcpLaunchAccount(launch, closedBeforeSpawn))
-  const connection = shared.connecting(connect)(processLaunch, {
-    ...(relayed ? { relayed } : {}),
-    clientInfo: acpClientInfo(spec),
-    // Only a chat can show a URL request's card, so other connections never advertise it.
-    clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
-    retryBusyPrompts: spec.agent === 'omp',
-    ...(spec.signIn ? { signIn: spec.signIn } : {}),
-    ...acpRunRequests(launch, () => session, prompts),
-    onExtensionNotification: (method, params) =>
-      whenLane(() => {
-        relayed?.turns.observeSessionUpdate(params)
-        if (slot.reattaching) {
-          slot.history?.keep(method, params)
-        }
-        const sent = slot.reattaching ? asReattachHistory(params) : params
-        slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
-      }),
-    onDiagnostic: (message) =>
-      deps.logger?.warn('ACP agent protocol diagnostic', {
-        scope: 'acp-diagnostic',
-        sessionId,
-        message
-      }),
-    // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
-    onClose: (error) => {
-      session?.historyCatchUp?.abort()
-      input.onConnectionLost(session, error)
-    },
-    // Read final diagnostics at process exit, which may follow stdout EOF.
-    onExit: () => {
-      sharedTools?.end()
-      session?.historyCatchUp?.abort()
-      input.onExit(session)
-    }
-  })
-  if (!spec.permissionModeConfig) {
-    options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
-  }
-  // From here, cancellation closes this connection even before exit is proven.
-  input.track(connection, spawning)
-  stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
-  connection.subscribe((event: AcpSessionEvent) =>
-    whenLane(() => {
-      const update = event.kind === 'known' ? event.notification : event.raw
-      relayed?.turns.observeSessionUpdate(update)
-      if (slot.lane) {
-        if (slot.reattaching) {
-          slot.history?.keep('session/update', update)
-        }
-        routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
-        if (
-          event.kind === 'known' &&
-          event.notification.update.sessionUpdate === 'available_commands_update'
-        ) {
-          events?.publish()
-        }
-      }
-      if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
-        reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent)
+  // Cursor reads the keychain as the child starts. Hold that login until the process exists.
+  const connection = await withCursorLoginHeldAcrossSpawn(spec.agent, sessionId, async () => {
+    const created = shared.connecting(connect)(processLaunch, {
+      ...(relayed ? { relayed } : {}),
+      clientInfo: acpClientInfo(spec),
+      // Only a chat can show a URL request's card, so other connections never advertise it.
+      clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
+      retryBusyPrompts: spec.agent === 'omp',
+      ...(spec.signIn ? { signIn: spec.signIn } : {}),
+      ...acpRunRequests(launch, () => session, prompts),
+      onExtensionNotification: (method, params) =>
+        whenLane(() => {
+          relayed?.turns.observeSessionUpdate(params)
+          if (slot.reattaching) {
+            slot.history?.keep(method, params)
+          }
+          const sent = slot.reattaching ? asReattachHistory(params) : params
+          slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
+        }),
+      onDiagnostic: (message) =>
+        deps.logger?.warn('ACP agent protocol diagnostic', {
+          scope: 'acp-diagnostic',
+          sessionId,
+          message
+        }),
+      // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
+      onClose: (error) => {
+        session?.historyCatchUp?.abort()
+        input.onConnectionLost(session, error)
+      },
+      // Read final diagnostics at process exit, which may follow stdout EOF.
+      onExit: () => {
+        sharedTools?.end()
+        session?.historyCatchUp?.abort()
+        input.onExit(session)
       }
     })
-  )
+    if (!spec.permissionModeConfig) {
+      options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
+    }
+    // From here, cancellation closes this connection even before exit is proven.
+    input.track(created, spawning)
+    stopAtToolWork(launch, created, (reason) => input.interrupt(sessionId, reason))
+    created.subscribe((event: AcpSessionEvent) =>
+      whenLane(() => {
+        const update = event.kind === 'known' ? event.notification : event.raw
+        relayed?.turns.observeSessionUpdate(update)
+        if (slot.lane) {
+          if (slot.reattaching) {
+            slot.history?.keep('session/update', update)
+          }
+          routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
+          if (
+            event.kind === 'known' &&
+            event.notification.update.sessionUpdate === 'available_commands_update'
+          ) {
+            events?.publish()
+          }
+        }
+        if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
+          reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent)
+        }
+      })
+    )
+    await created.spawned
+    return created
+  })
   const identity = providerSpawnedProcessIdentity(
     acquire,
     `${spec.agent} ACP agent`,
@@ -231,7 +237,6 @@ export async function acquireAcpStructuredSession(input: {
     early.splice(0).forEach((deliver) => deliver())
     return lane
   }
-  await connection.spawned
   const pid = connection.pid
   if (pid === undefined) {
     throw new AgentSessionPreSpawnError(

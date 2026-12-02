@@ -18,6 +18,7 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/ho
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { CURSOR_LOGIN_SELECTION } from '../../cursor-accounts/cursor-login-selection'
 import { resolveProviderUsagePolicy } from './provider-usage-policy'
 
 export type ProviderAccountServices = {
@@ -85,6 +86,22 @@ export function createProviderAccountServices(
         console.warn('[accounts] Failed to note unmoved chat after account switch:', error)
       })
   })
+  if (process.platform === 'darwin' && process.env.VITEST !== 'true') {
+    CURSOR_LOGIN_SELECTION.onChanged((committed) => {
+      void import('../../native-chat/agent-session-wire/host/structured-agent-session-saved-account-switch')
+        .then(({ moveChatsToSelectedAccount }) =>
+          moveChatsToSelectedAccount(
+            getStructuredAgentSessionHost(),
+            'cursor',
+            CURSOR_LOGIN_SELECTION,
+            committed
+          )
+        )
+        .catch((error: unknown) => {
+          console.warn('[accounts] Failed to move chats after Cursor account change:', error)
+        })
+    })
+  }
   // Background quota polls must not boot stopped distros; user-driven resets may prepare them.
   rateLimits.setCodexHomePathResolver((target) =>
     resolveCodexRateLimitHomeUnlessStopped(codexRuntimeHome, target)

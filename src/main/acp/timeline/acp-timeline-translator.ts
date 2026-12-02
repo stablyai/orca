@@ -70,7 +70,7 @@ export class AcpTimelineTranslator {
   }
 
   dispose(): void {
-    this.ownership.dispose()
+    this.ownership.dispose(this.options.sessionId)
     this.subagents.dispose()
   }
 
@@ -241,14 +241,16 @@ export class AcpTimelineTranslator {
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
     }
-    events.push(...this.failures.notification(turn, extension))
-    if (extension?.disposition === 'map' && extension.failure && standard) {
+    const failure =
+      extension ??
+      (turn ? this.dialect.replyFailure?.(this.options.sessionId, method, params) : undefined)
+    events.push(...this.failures.notification(turn, failure))
+    if (failure?.disposition === 'map' && failure.failure && standard) {
       return events
     }
-    const end = extension?.end
-    if (end && turn) {
-      if (!this.prompts.awaitsReply(turn, end)) {
-        events.push(...this.endTurn(turn, { ...end, at }))
+    if (extension?.end && turn) {
+      if (!this.prompts.awaitsReply(turn, extension.end)) {
+        events.push(...this.endTurn(turn, { ...extension.end, at }))
       }
       return events
     }

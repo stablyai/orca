@@ -16,6 +16,7 @@ import {
   type AcpRequestSettlement
 } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
+import { cursorQuotaReplyFailure } from './cursor-reply-prefix'
 import { CURSOR_CLI_MODEL_SUFFIX } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-cursor'
 
 const ASK_QUESTION = 'cursor/ask_question'
@@ -233,6 +234,7 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   detachedReplies: Object.fromEntries(REPORTS.map((method) => [method, {}])),
   normalizeToolUpdate,
   notification: (method, params) => acpReplyNoticeFailure(method, params, BILLING_NOTICE),
+  replyFailure: cursorQuotaReplyFailure,
   skillDescription: ({ description }) => {
     const untagged = description.replace(SKILL_SCOPE_TAG, '')
     return untagged === description ? null : untagged

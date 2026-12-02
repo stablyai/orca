@@ -45,7 +45,16 @@ const ZCODE_PLAN_CREDENTIALS_CHANNELS = [
 
 const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const
 
-const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
+const CURSOR_ACCOUNT_CHANNELS = [
+  'cursorAccounts:getStatus',
+  'cursorAccounts:list',
+  'cursorAccounts:reorder',
+  'cursorAccounts:logout',
+  'cursorAccounts:remove',
+  'cursorAccounts:add',
+  'cursorAccounts:cancelAdd',
+  'cursorAccounts:refresh'
+] as const
 
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {

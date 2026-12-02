@@ -13,6 +13,8 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { CursorAccountPoolCard } from './CursorAccountPoolCard'
+import { useCursorAccountPool } from './use-cursor-account-pool'
 
 const CURSOR_USAGE_DASHBOARD_URL = 'https://cursor.com/dashboard/spending'
 const SEARCH_KEYWORDS = ['cursor', 'usage', 'plan', 'spend', 'billing', 'rate limit']
@@ -42,7 +44,7 @@ function credentialSourceLabel(
   return null
 }
 
-export function CursorAccountsSection(): React.JSX.Element {
+function CursorReadOnlyAccounts(): React.JSX.Element {
   const t = useTranslate()
   const refreshCursorRateLimits = useAppStore((s) => s.refreshCursorRateLimits)
   const cursorUsage = useAppStore((s) => s.rateLimits.cursor)
@@ -272,4 +274,58 @@ export function CursorAccountsSection(): React.JSX.Element {
       </SettingsGroup>
     </div>
   )
+}
+
+export function CursorAccountsSection(): React.JSX.Element {
+  const t = useTranslate()
+  const pool = useCursorAccountPool()
+  if (pool.loading || (pool.supported && pool.state)) {
+    return (
+      <div id={ACCOUNTS_SECTION_IDS.cursor} className="scroll-mt-6">
+        <SettingsGroup
+          title={
+            <span className="flex items-center gap-2">
+              <AgentIcon agent="cursor" size={16} />
+              {t('auto.components.settings.CursorAccountsSection.title', 'Cursor')}
+            </span>
+          }
+          description={
+            pool.supported
+              ? t(
+                  'auto.components.settings.CursorAccountsSection.poolSubtitle',
+                  'Orca uses accounts from top to bottom and signs cursor-agent in as the one it is spending.'
+                )
+              : t(
+                  'auto.components.settings.CursorAccountsSection.subtitle',
+                  'Shows your Cursor plan usage from the sign-in already on this computer. Orca only reads it — it never changes your Cursor login.'
+                )
+          }
+          action={
+            <a
+              href={CURSOR_USAGE_DASHBOARD_URL}
+              target="_blank"
+              onClick={openAppHttpLinkFromAnchor}
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            >
+              {t(
+                'auto.components.settings.CursorAccountsSection.dashboardLink',
+                'Cursor dashboard'
+              )}
+              <ExternalLink className="size-3" />
+            </a>
+          }
+        >
+          {pool.loading || !pool.state ? (
+            <p className="py-3 text-xs text-muted-foreground">
+              {t('auto.components.settings.CursorAccountsSection.loading', 'Loading…')}
+            </p>
+          ) : (
+            <CursorAccountPoolCard pool={pool} />
+          )}
+        </SettingsGroup>
+      </div>
+    )
+  }
+  return <CursorReadOnlyAccounts />
 }

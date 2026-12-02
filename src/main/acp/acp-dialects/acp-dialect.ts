@@ -306,6 +306,12 @@ export type AcpDialect = {
   fastConfigId?: string
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
+  /** Inspects a reply chunk only after the translator accepts it for an active turn. */
+  replyFailure?(
+    sessionId: string,
+    method: string,
+    params: unknown
+  ): AcpDialectNotification | undefined
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
 }

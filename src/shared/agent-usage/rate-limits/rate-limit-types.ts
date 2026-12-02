@@ -96,6 +96,8 @@ export type UsageRateLimitMetadata = {
   attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
   authFailureAccount?: UsageReadingAccount & { accountId: string }
+  /** Cursor: this login reported one shared team pool, so accounts are not rotated. */
+  sharedPool?: boolean
 }
 
 export type ProviderRateLimits = {

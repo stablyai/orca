@@ -1,4 +1,4 @@
-import { ipcMain, powerMonitor, session } from 'electron'
+import { ipcMain, powerMonitor, session, shell } from 'electron'
 import { setPtyHostBindings } from '../ipc/pty/pty-host-bindings'
 import { electronRuntimeDesktopSurface } from './electron-runtime-desktop-surface'
 import { setRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
@@ -8,6 +8,7 @@ import { setMainHttpClient } from '../network/http-client'
 import { setSpeechServiceFactoriesLoader } from '../speech/speech-runtime-service'
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
+import { setCursorLoginBrowser } from '../cursor-accounts/cursor-login-browser'
 import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
 import {
   installElectronHeavyWorkerHost,
@@ -32,4 +33,5 @@ export function installElectronNativeServices(): void {
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
   installElectronJournalReaderHost()
   installElectronHeavyWorkerHost()
+  setCursorLoginBrowser((url) => shell.openExternal(url))
 }

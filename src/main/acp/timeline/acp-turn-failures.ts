@@ -44,6 +44,11 @@ export class AcpTurnFailures {
     return this.rows.has(turn)
   }
 
+  /** True once this turn's notice was a usage limit, even if the close reason was rewritten. */
+  usageLimited(turn: string): boolean {
+    return this.rows.peek(turn)?.usageLimited === true
+  }
+
   /** The agent's notice, once, that it dropped the session although its prompt then ended. */
   takeSessionLoss(): Error | undefined {
     const lost = this.lost

@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto'
 import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
+  UsageRateLimitMetadata,
   UsageRateLimitSource
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { cursorUsageSharesOnePool } from '../../../../shared/cursor-accounts/cursor-consumption'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   readCursorAuthSession,
@@ -222,7 +224,7 @@ export async function fetchCursorRateLimits(
   }
   const session = readResult.session
   const source = usageSource(session)
-  const metadata = {
+  const metadata: UsageRateLimitMetadata = {
     source,
     credentialSource: session.source,
     authProvenance: accountFingerprint(session)
@@ -233,6 +235,13 @@ export async function fetchCursorRateLimits(
     if (outcome.kind === 'result') {
       return outcome.result
     }
+    if (cursorUsageSharesOnePool(outcome.data)) {
+      metadata.sharedPool = true
+    }
+    const carrySharedPool = (value: ProviderRateLimits): ProviderRateLimits =>
+      metadata.sharedPool === true
+        ? { ...value, usageMetadata: { ...value.usageMetadata, sharedPool: true } }
+        : value
     const mapped = mapCursorUsageSummary(parseCursorUsageSummary(outcome.data))
 
     const unified = mapped.planType?.startsWith('unified_') === true
@@ -247,7 +256,7 @@ export async function fetchCursorRateLimits(
     if (unified || summaryPoolsIdle) {
       const current = await fetchCurrentPeriodUsage(session, options.signal, unified)
       if (current.kind === 'result') {
-        return current.result
+        return carrySharedPool(current.result)
       }
       if (current.kind === 'usage') {
         const period = current.usage
@@ -283,7 +292,7 @@ export async function fetchCursorRateLimits(
       options.signal
     )
     if (legacy.kind === 'result') {
-      return legacy.result
+      return carrySharedPool(legacy.result)
     }
     const legacyWindow = mapCursorLegacyRequestQuota(legacy.data)
     if (legacyWindow) {

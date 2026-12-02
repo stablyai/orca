@@ -34,6 +34,7 @@ import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
+import { watchCursorQuotaRetry } from '../../../cursor-accounts/cursor-quota-retry-watch'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
 import { bindAcpResumeCursor, buildAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
@@ -291,7 +292,9 @@ export async function initializeAcpStructuredSession(
       !child.resumed && spec.dialect.sessionLossNeedsResume?.(error) === true,
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
-    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
+    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error),
+    onPromptSettled: (send, failed) =>
+      watchCursorQuotaRetry(spec.agent, sessionId, send, reading.translator.failures, failed)
   })
   if (deferredPermission !== undefined) {
     deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
