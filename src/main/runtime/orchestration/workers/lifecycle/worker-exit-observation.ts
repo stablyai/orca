@@ -2,6 +2,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerGone } from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
+import { readUsageLimitStall } from '../turn-stops/chat-worker-usage-limit-stall-read'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
 
@@ -70,20 +71,24 @@ export function observeWorkerEnd(
     if (end.processExited) {
       db.settleWorkerStop(dispatch.id)
     }
+    deps.usageLimitStall?.release(dispatch.id)
     return
   }
   // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
   if (isWorkerStopRequested(state?.state)) {
     db.failDispatch(dispatch.id, end.error, end.options)
+    deps.usageLimitStall?.release(dispatch.id)
     return
   }
-  observeWorker(
+  const stored = observeWorker(
     db,
     { kind: 'local', dispatch },
     {
       presence: 'gone',
       fence: end.fence,
       legacyStopKey: 'gone',
+      keepUsageLimitDeadline:
+        !!deps.usageLimitStall && readUsageLimitStall(db, dispatch.id) !== null,
       gone: { from: end.from, ...end.gone },
       settle: () => {
         const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
@@ -92,6 +97,9 @@ export function observeWorkerEnd(
     },
     deps
   )
+  if (stored) {
+    deps.usageLimitStall?.release(dispatch.id)
+  }
 }
 
 /** A paired server's worker has no local Dispatch; any exit it did not report reaches the Run home through the stop relay. */

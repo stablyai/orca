@@ -12,7 +12,7 @@ import type {
   AgentModelCatalogProbe,
   AgentModelCatalogLookup
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { acpModelCatalogInputStamp } from './acp-model-catalog-input-stamp'
 import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
@@ -96,15 +96,13 @@ export function createAcpModelCatalogProbe(
     return {
       answerSignIn: spec.signIn?.answered,
       identity: { command, prefixArgs, cwd, workspace },
-      inputStamp: JSON.stringify(
-        await Promise.all(
-          [
-            ...new Set([cwd, ...(discovery.kind === 'command' && workspace ? [workspace] : [])])
-          ].map((directory) =>
-            agentModelCatalogInputStamp({ command, prefixArgs, cwd: directory, env })
-          )
-        )
-      ),
+      inputStamp: await acpModelCatalogInputStamp(accountSpec, {
+        command,
+        prefixArgs,
+        env,
+        homePath: cwd,
+        workspace
+      }),
       run: async (
         signal?: AbortSignal,
         runOperation = operation,
@@ -128,7 +126,7 @@ export function createAcpModelCatalogProbe(
         if (listing === null) {
           throw new Error(`${spec.agent} at ${command} lists its models only through its chats`)
         }
-        const gate = enterAcpListingGate(spec.launchGate, options.signal)
+        const gate = await enterAcpListingGate(spec.launchGate, options.signal, accountHome)
         let models: AgentSessionModelOption[]
         let attemptedModels: string[] | undefined
         try {
@@ -226,7 +224,7 @@ export function createAcpModelCatalogProbe(
                             demanded: publish.demanded
                           }
                         : undefined,
-                      (sessionId) => started.push(sessionId),
+                      gate.onSession(started),
                       { env, antigravityChatAuth }
                     ),
                   run
@@ -264,6 +262,7 @@ export function createAcpModelCatalogProbe(
                 const initialized = await connection.initialize()
                 assertStructuredAgentResolutionCurrent(operation)
                 observeAcpForkSupport(spec.agent, initialized)
+                gate.sessionStarted()
                 return listing.read(initialized, connection)
               },
               run
@@ -277,6 +276,7 @@ export function createAcpModelCatalogProbe(
         if (models.length === 0) {
           throw new Error(`${spec.agent} listed no models`)
         }
+        spec.onAuthObserved?.(true, { antigravityChatAuth, env, envToDelete })
         const fastModeSupport = models.some((model) => model.supportsFastMode === true)
           ? { supported: true as const }
           : undefined

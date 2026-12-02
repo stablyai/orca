@@ -213,16 +213,20 @@ function runLocalPrecheck(
     timeout = setTimeout(() => {
       timedOut = true
       killLocalPrecheckProcessTree(child)
-      // Descendants a tree kill missed can hold the pipes, so close may never come; the root's exit ends it.
-      const settleOnExit = (): void => {
-        child.stdout?.destroy()
-        child.stderr?.destroy()
-        settle(null, `Precheck timed out after ${precheck.timeoutSeconds}s.`)
-      }
-      if (childProcessHasExited(child)) {
-        settleOnExit()
-      } else {
-        child.once('exit', settleOnExit)
+      // Why: on Windows a tree kill can miss descendants (an exited shell's `start /b` orphan among them) that
+      // hold the pipes, so close may never come; the root's exit ends it. POSIX waits for close, so the group
+      // SIGKILL still reaches orphans that ignore SIGTERM.
+      if (process.platform === 'win32') {
+        const settleOnExit = (): void => {
+          child.stdout?.destroy()
+          child.stderr?.destroy()
+          settle(null, `Precheck timed out after ${precheck.timeoutSeconds}s.`)
+        }
+        if (childProcessHasExited(child)) {
+          settleOnExit()
+        } else {
+          child.once('exit', settleOnExit)
+        }
       }
     }, timeoutMs)
 

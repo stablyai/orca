@@ -54,10 +54,9 @@ export function createStructuredAgentSessionOlderPageLoader({
         return
       }
       olderPage = null
-      if (!shouldStop()) {
-        if (getSnapshot().loadingOlder) {
-          setSnapshot({ ...getSnapshot(), loadingOlder: false })
-        }
+      // Cleared even when superseded: a replaced window must not keep this page's flag.
+      if (getSnapshot().loadingOlder) {
+        setSnapshot({ ...getSnapshot(), loadingOlder: false })
       }
     })
     return page.promise

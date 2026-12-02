@@ -19,11 +19,7 @@ import {
   fileUrlToAbsolutePath,
   resolveMarkdownPreviewHref
 } from '../../markdown/link-routing/markdown-preview-links'
-import { parseMarkdownPreviewLineTarget } from './markdown-preview-editor-reveal'
-import {
-  findMarkdownPreviewOpenedEditFileId,
-  findMarkdownPreviewTargetWorktree
-} from './markdown-preview-source-routing'
+import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
   markdownPreviewLinkEditorOpener
@@ -135,8 +131,7 @@ export async function handleMarkdownPreviewLinkClick({
     openMarkdownExternalUrl(target.toString(), {
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
-      sourceOwner,
-      destination: 'orca'
+      sourceOwner
     })
     return
   }
@@ -155,7 +150,7 @@ export async function handleMarkdownPreviewLinkClick({
   const lineTarget =
     classifiedFileTarget?.line !== undefined
       ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : parseMarkdownPreviewLineTarget(target.hash)
+      : null
 
   // Why: same-file anchors need no ownership resolution.
   if (absolutePath === filePath && target.hash && !lineTarget) {
@@ -243,7 +238,7 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   if (lineTarget) {
-    openFile({
+    const targetFileId = openFile({
       filePath: absolutePath,
       relativePath,
       worktreeId: targetWorktree.id,
@@ -251,12 +246,6 @@ export async function handleMarkdownPreviewLinkClick({
       language,
       mode: 'edit'
     })
-    const openedState = useAppStore.getState()
-    const targetFileId = findMarkdownPreviewOpenedEditFileId(
-      openedState.openFiles,
-      openedState.activeFileIdByWorktree,
-      { filePath: absolutePath, worktreeId: targetWorktree.id }
-    )
     if (language === 'markdown') {
       setMarkdownViewMode(targetFileId, 'source')
     }

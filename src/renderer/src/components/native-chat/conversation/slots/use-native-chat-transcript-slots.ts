@@ -16,6 +16,12 @@ import { createNativeChatStreamedTranscript } from './native-chat-transcript-str
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-answer-context'
+import { useNativeChatAntigravityAuth } from '../../antigravity-auth/native-chat-antigravity-auth'
+import { antigravityNoticeOffersAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
+import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
+import { nativeChatUsageLimitNoticeDraws } from './native-chat-usage-limit-notice-row'
+import { useNativeChatOrcaStopView } from '../../messages/notices/native-chat-orca-stop-context'
+import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
@@ -23,14 +29,18 @@ import {
 
 /** Choose slots/activity together so reasoning shown by the activity line never also gets a transcript row. */
 
+const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
+
 const NO_ROWS: readonly NativeChatMessage[] = []
 export function useNativeChatTranscriptSlots({
   line,
   structureMessages,
+  agentName,
   ...input
-}: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers'> & {
+}: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'> & {
   /** `messages` as of their last change other than a streaming reply's text, row for row. */
   structureMessages?: readonly NativeChatMessage[]
+  agentName?: string
   line: {
     /** The row drawn under the transcript, if any. */
     tailRow: 'awaiting-input' | 'activity' | null
@@ -44,6 +54,63 @@ export function useNativeChatTranscriptSlots({
   liveLine: NativeChatLiveLine | null
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
+  const inSubagentSheet = useContext(NativeChatInSubagentSheet)
+  const antigravityAuth = useNativeChatAntigravityAuth()
+  const authDetection = antigravityAuth?.detection ?? null
+  const authKeyAndAdc = antigravityAuth?.keyAndAdc ?? false
+  const orcaStopView = useNativeChatOrcaStopView()
+  const transcriptUsageLimitTurn = nativeChatTranscriptUsageLimitTurnItemId(orcaStopView)
+  const hasStopView =
+    orcaStopView.usageLimitCut !== undefined || orcaStopView.currentTurnItemId !== undefined
+  const usageLimitCutTurnId = orcaStopView.usageLimitCut?.turnItemId
+  const {
+    usageLimitTurnItemId,
+    currentTurnItemId,
+    usageLimitContinueAt,
+    usageLimitLimitedAccount
+  } = orcaStopView
+  // Subagent sheets have no dock card of their own, so keep their usage-limit rows visible.
+  const usageLimitNoticeDraws = useMemo<((message: NativeChatMessage) => boolean) | undefined>(
+    () =>
+      inSubagentSheet
+        ? ALWAYS_DRAW_USAGE_LIMIT
+        : nativeChatUsageLimitNoticeDraws(
+            transcriptUsageLimitTurn,
+            authDetection
+              ? (block) =>
+                  antigravityNoticeOffersAuthRecovery(
+                    { detection: authDetection, keyAndAdc: authKeyAndAdc },
+                    agentName,
+                    block,
+                    hasStopView
+                      ? {
+                          usageLimitCut:
+                            usageLimitCutTurnId !== undefined
+                              ? { turnItemId: usageLimitCutTurnId }
+                              : null,
+                          usageLimitTurnItemId,
+                          currentTurnItemId,
+                          usageLimitContinueAt,
+                          usageLimitLimitedAccount
+                        }
+                      : undefined
+                  )
+              : undefined
+          ),
+    [
+      inSubagentSheet,
+      transcriptUsageLimitTurn,
+      authDetection,
+      authKeyAndAdc,
+      agentName,
+      hasStopView,
+      usageLimitCutTurnId,
+      usageLimitTurnItemId,
+      currentTurnItemId,
+      usageLimitContinueAt,
+      usageLimitLimitedAccount
+    ]
+  )
   const workers = useNativeChatWorkers()
   const botAnswers = useNativeChatBotAnswers()
   const imageSources = visualOwner
@@ -134,11 +201,13 @@ export function useNativeChatTranscriptSlots({
       forkOffer,
       workers,
       leavingTurnKeys,
-      botAnswers
+      botAnswers,
+      usageLimitNoticeDraws
     }),
     [
       botAnswers,
       leavingTurnKeys,
+      usageLimitNoticeDraws,
       workers,
       expandedTurnKeys,
       imageSources,

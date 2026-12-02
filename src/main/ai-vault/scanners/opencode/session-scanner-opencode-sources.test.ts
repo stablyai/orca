@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -95,3 +95,41 @@ test.each([
     expect(listed).toEqual(expected)
   }
 )
+
+test('a separate v2 database only hides legacy files it owns past the scan limit', async () => {
+  const dbPath = join(root, 'opencode-next.db')
+  const directory = join(root, 'workspace')
+  const storageDir = join(root, 'storage')
+  const sessionDir = join(storageDir, 'session', 'project')
+  writeOpenCodeSqliteDatabase(dbPath, [
+    { id: 'ses_migrated', directory, turns: [] },
+    {
+      id: 'ses_newer',
+      directory,
+      turns: [
+        { role: 'user', parts: ['hi'] },
+        { role: 'assistant', parts: ['hello'] }
+      ]
+    },
+    { id: 'ses_legacy', directory, turns: [] }
+  ])
+  copyOpenCodeSessionsToV2(dbPath, ['ses_migrated', 'ses_newer'])
+
+  await mkdir(directory)
+  await mkdir(sessionDir, { recursive: true })
+  const migrated = join(sessionDir, 'ses_migrated.json')
+  const legacy = join(sessionDir, 'ses_legacy.json')
+  await writeFile(migrated, JSON.stringify({ id: 'ses_migrated', directory }))
+  await writeFile(legacy, JSON.stringify({ id: 'ses_legacy', directory }))
+  await utimes(migrated, 2, 2)
+  await utimes(legacy, 1, 1)
+
+  const discoveries = await Promise.all(
+    opencodeDiscoveries({ opencodeStorageDir: storageDir, scopePaths: [directory] }, [], 1, [])
+  )
+  const v1 = discoveries.find((discovery) => discovery.agent === 'opencode')
+  const v2 = discoveries.find((discovery) => discovery.agent === 'opencode2')
+  expect(v2?.files.map((file) => file.path)).toEqual([`${dbPath}#ses_newer`])
+  expect(v1?.files).toEqual([])
+  expect(v1?.scopeFiles?.map((file) => file.path)).toEqual([legacy])
+})

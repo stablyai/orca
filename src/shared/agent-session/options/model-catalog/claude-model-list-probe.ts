@@ -32,6 +32,15 @@ export function claudeListedModelLabel(modelId: string): string {
   return withoutClaudeVendor(labelFromModelId(modelId.replace(/-\d{8}(?=$|\[)/, '')))
 }
 
+/** An alias the CLI names like a listed row (`Opus 5.5` beside claude-opus-5-5) is named from its own id (`Opus`), as the seed catalog names it. */
+export function claudeAliasLabel(
+  alias: string,
+  label: string,
+  listed: readonly { label: string }[]
+): string {
+  return listed.some((row) => row.label === label) ? claudeListedModelLabel(alias) : label
+}
+
 export type ClaudeListedModel = {
   /** Value the CLI accepts for `--model` and `/model` (e.g. `opus[1m]`). */
   id: string
@@ -155,7 +164,11 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
       const model = toListedModel(entry)
       const resolved = resolvedModelOf(entry)
       if (model && !listed.some((row) => row.id === model.id)) {
-        listed.push({ ...model, ...(resolved ? { resolvedModel: resolved } : {}) })
+        listed.push({
+          ...model,
+          label: claudeAliasLabel(model.id, model.label, listed),
+          ...(resolved ? { resolvedModel: resolved } : {})
+        })
       }
     }
     if (listed.length > 0) {

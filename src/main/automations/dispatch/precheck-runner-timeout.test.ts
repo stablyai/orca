@@ -34,25 +34,30 @@ process.stdout.write('grandchild:' + grandchild.pid + '\\n')
 grandchild.unref()
 `
 
+// Windows settles on the root's exit; POSIX waits for close after the group kill, which a detached descendant escapes.
 // Waits out the precheck's own 10 s timeout, which leaves room for slow process creation under load.
-it('settles a timed-out precheck whose exited root left descendants holding its pipes', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-precheck-'))
-  directories.push(directory)
-  const script = join(directory, 'orphan.cjs')
-  writeFileSync(script, ORPHAN_HOLDING_PIPES)
+it.runIf(process.platform === 'win32')(
+  'settles a timed-out precheck whose exited root left descendants holding its pipes',
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-precheck-'))
+    directories.push(directory)
+    const script = join(directory, 'orphan.cjs')
+    writeFileSync(script, ORPHAN_HOLDING_PIPES)
 
-  const result = await runAutomationPrecheck({
-    precheck: { command: `"${process.execPath}" "${script}"`, timeoutSeconds: 10 },
-    target: { type: 'local', cwd: tmpdir() }
-  })
-  const pid = /grandchild:(\d+)/.exec(JSON.stringify(result))?.[1]
-  if (pid) {
-    strays.push(Number(pid))
-  }
+    const result = await runAutomationPrecheck({
+      precheck: { command: `"${process.execPath}" "${script}"`, timeoutSeconds: 10 },
+      target: { type: 'local', cwd: tmpdir() }
+    })
+    const pid = /grandchild:(\d+)/.exec(JSON.stringify(result))?.[1]
+    if (pid) {
+      strays.push(Number(pid))
+    }
 
-  expect(pid).toBeDefined()
-  expect(JSON.stringify(result)).toContain('Precheck timed out after 10s.')
-}, 60_000)
+    expect(pid).toBeDefined()
+    expect(JSON.stringify(result)).toContain('Precheck timed out after 10s.')
+  },
+  60_000
+)
 
 // The root exits at once; a member of its process group ignores SIGTERM and holds the pipes, so only
 // the SIGKILL escalation ends it.

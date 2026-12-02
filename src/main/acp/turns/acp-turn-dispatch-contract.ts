@@ -23,7 +23,7 @@ export type AcpTurnSend = {
   requestedAt: number
   adopted?: true
 }
-export type AcpSteerMode = 'mail' | 'cancel'
+export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
 
 export type AcpStructuredTurnsDeps = {
   connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension'>
@@ -37,6 +37,7 @@ export type AcpStructuredTurnsDeps = {
   settle: (settlement: AcpDispatchSettlement) => void
   /** Replace the child so the next send reopens the session. */
   sessionLost: (error: Error) => void
+  keepSessionAfterLoss?: (error: Error) => boolean
   cancelGraceMs?: number
   onCancelTimeout?: (reason: string) => void
   /** The agent had no model for the prompt, which it may word like a sign-in failure. */

@@ -208,3 +208,52 @@ export const waitLines = defineFixture({
     </div>
   )
 })
+
+const answeredOwnerEvents: BotItemEvent[] = [
+  {
+    id: 'a1',
+    kind: 'commented',
+    actor: by,
+    data: {
+      text: 'Staging checks finished.\n\nApprove deploying the staging build?\n   - Approve\n   - Hold',
+      ask: {
+        context: 'Staging checks finished.',
+        questions: [
+          {
+            prompt: 'Approve deploying the staging build?',
+            options: [{ label: 'Approve' }, { label: 'Hold' }]
+          }
+        ]
+      }
+    },
+    at: minutes(1)
+  },
+  {
+    id: 'a2',
+    kind: 'commented',
+    actor: by,
+    data: {
+      text: 'Added the latest migration summary to the staging run notes.'
+    },
+    at: minutes(2)
+  },
+  {
+    id: 'a3',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: {
+      text: 'Hold off on deploying until the migration finishes.',
+      answers: 'a1'
+    },
+    at: minutes(12)
+  }
+]
+
+export const answeredOwnerReply = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={item} events={answeredOwnerEvents} />
+    </div>
+  )
+})

@@ -155,13 +155,6 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           mods.resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
-        await mods.authorizeUnregisteredWindowsRemoval(
-          !!registeredWorktree,
-          repo!.path,
-          removalTarget.path,
-          force,
-          localWorktreeGitOptions
-        )
         if (
           await this.retryFailedRemoval(
             route,
@@ -173,6 +166,13 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         ) {
           return { removing: true }
         }
+        await mods.authorizeUnregisteredWindowsRemoval(
+          !!registeredWorktree,
+          repo!.path,
+          removalTarget.path,
+          force,
+          localWorktreeGitOptions
+        )
         if (!registeredWorktree) {
           return mods.removeRuntimeUnregisteredWorktree({
             repo: repo!,
@@ -245,6 +245,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
           deleteBranch,
+          isArchive: Boolean(options.archive),
           requestedDeleteBranch: options.deleteBranch,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
           stopPtys: () =>

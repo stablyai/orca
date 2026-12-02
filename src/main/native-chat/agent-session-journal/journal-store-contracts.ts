@@ -188,6 +188,7 @@ export type JournalSubmissionInput = {
   /** Derived from consume; caller-provided values must match. */
   queuedMessageId?: string
   origin?: 'client' | 'host'
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Persist only the sender kind. */
   source?: Pick<AgentSessionMessageSource, 'kind'>
   options?: AgentSessionExecutionOptions
@@ -250,6 +251,8 @@ export type JournalStopAcceptanceInput = {
   fence: number
   /** Read the live turn when the event is written. */
   liveTurnId: () => string | null
+  /** The connector's cloud tells a message this Stop takes back with its turn (stop_covered). */
+  coversConnectorFollowUps?: true
 }
 
 export type JournalStopAcceptance = {

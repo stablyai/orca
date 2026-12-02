@@ -1,4 +1,6 @@
+import { basename } from 'node:path'
 import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isOpenCodeV2DatabaseName } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
@@ -35,7 +37,8 @@ function buildSessionListQuery(
   db: SyncDatabase,
   agent: 'opencode' | 'zcode',
   limited: boolean,
-  scoped: boolean
+  scoped: boolean,
+  importedIntoV2: boolean
 ): string {
   const parentIdPredicate = columnExists(db, 'session', 'parent_id') ? 'AND parent_id IS NULL' : ''
   const archivedPredicate = columnExists(db, 'session', 'time_archived')
@@ -52,8 +55,43 @@ function buildSessionListQuery(
   return `SELECT id, time_created, time_updated${directory}
           FROM session
           WHERE 1=1 ${parentIdPredicate} ${archivedPredicate} ${migratedToV2Predicate}
+            ${importedIntoV2 ? 'AND (time_created > ? OR time_updated > ?)' : ''}
           ORDER BY CASE WHEN time_updated > 0 THEN time_updated ELSE time_created END DESC
           ${limited ? 'LIMIT ?' : ''}`
+}
+
+/** When OpenCode 2.x finished importing V1 rows, or null if it has not (or the store predates kv). */
+function openCodeV1MigrationCompletedAt(db: SyncDatabase): number | null {
+  if (
+    !tableExists(db, 'kv') ||
+    !['key', 'value', 'time_updated'].every((column) => columnExists(db, 'kv', column))
+  ) {
+    return null
+  }
+  const row: unknown = db
+    .prepare("SELECT value, time_updated FROM kv WHERE key = 'migration.v1-v2' LIMIT 1")
+    .get()
+  if (
+    typeof row !== 'object' ||
+    row === null ||
+    !('value' in row) ||
+    typeof row.value !== 'string' ||
+    !('time_updated' in row) ||
+    typeof row.time_updated !== 'number'
+  ) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(row.value)
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      'phase' in parsed &&
+      parsed.phase === 'completed'
+      ? row.time_updated
+      : null
+  } catch {
+    return null
+  }
 }
 
 function readSessionRows(
@@ -66,12 +104,21 @@ function readSessionRows(
   if (!canReadOpenCodeSessions(db)) {
     return []
   }
+  // OpenCode 2.x imports V1 rows into session_v2 but leaves the legacy table, so deleting a V2 row
+  // would resurrect its stale V1 copy. Rows 1.x wrote after the import exist only here and stay listed.
+  const migratedAt = agent === 'opencode' ? openCodeV1MigrationCompletedAt(db) : null
   const scoped = scopePaths !== undefined && scopePaths.length > 0
   const limited = Number.isFinite(limit) && !scoped
-  const statement = db.prepare(buildSessionListQuery(db, agent, limited, scoped))
+  const statement = db.prepare(
+    buildSessionListQuery(db, agent, limited, scoped, migratedAt !== null)
+  )
+  const params = [
+    ...(migratedAt !== null ? [migratedAt, migratedAt] : []),
+    ...(limited ? [limit] : [])
+  ]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query above selects exactly these columns.
   const rows = (
-    limited ? statement.all(limit) : scoped ? statement.iterate() : statement.all()
+    scoped ? statement.iterate(...params) : statement.all(...params)
   ) as Iterable<SessionRow>
   return scoped && scopePaths
     ? scopedSessionRows(rows, scopePaths, limit, dbPath)
@@ -145,7 +192,7 @@ export async function listOpenCodeSqliteSessions(args: {
   return dedupeAndSortSqliteCandidates(candidates, agent)
 }
 
-/** The given IDs either session table holds, however far past the list limit they sit. */
+/** The given IDs the listings' session tables hold, however far past the list limit they sit. */
 export function readStoredOpenCodeSessionIds(
   dbPath: string,
   sessionIds: readonly string[]
@@ -153,10 +200,11 @@ export function readStoredOpenCodeSessionIds(
   return readOpenCodeDatabase({
     dbPath,
     read: (db) => {
-      // Only tables the listings can read. Unlike the listings, this skips the parent_id and
-      // time_archived filters, so legacy JSON for archived or child sessions is hidden too, as OpenCode hides them.
+      // Unlike the listings, this skips the parent_id and time_archived filters, so legacy JSON
+      // for archived or child sessions is hidden too, as OpenCode hides them.
+      const v2Only = isOpenCodeV2DatabaseName(basename(dbPath))
       const tables = [
-        ...(canReadOpenCodeSessions(db) ? ['session'] : []),
+        ...(!v2Only && canReadOpenCodeSessions(db) ? ['session'] : []),
         ...(canReadOpenCode2Sessions(db) ? ['session_v2'] : [])
       ]
       const stored: string[] = []

@@ -38,6 +38,10 @@ export type ExtraUsageBalance = CurrencyExtraUsageBalance | CreditExtraUsageBala
 
 export type RateLimitBucket = RateLimitWindow & {
   name: string
+  /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
+  group?: string
+  /** Window label reported by the provider when the duration is unknown. */
+  windowName?: string
 }
 
 export type UsageRateLimitSource = 'oauth' | 'cli' | 'web' | 'live-session'
@@ -66,9 +70,9 @@ export type OwnerNotSetUpPlaceholder =
   /** The host reports Claude on API-key billing and with no login alike, so it cannot say which. */
   | { kind: 'claude-unknown'; ownerLabel: string }
 
-/** The saved account and runtime slot whose credentials a successful reading used. */
+/** The account and runtime slot whose credentials a reading used; a null id is System default. */
 export type UsageReadingAccount = {
-  accountId: string
+  accountId: string | null
   runtime: 'host' | 'wsl'
   wslDistro: string | null
 }
@@ -86,10 +90,12 @@ export type UsageRateLimitMetadata = {
   unverifiableOwner?: boolean
   /** Renderer-only: set up on this device but not on the remote host that owns usage. Hosts never set it. */
   ownerNotSetUp?: OwnerNotSetUpPlaceholder
-  /** Claude/Codex: set only on a successful reading of one saved account; older hosts omit it. */
+  /** Claude/Codex: set only on a successful reading of one account slot; older hosts omit it. */
   readingAccount?: UsageReadingAccount
+  /** Claude/Codex: the slot this fetch tried, so a failure names its account like a success does. */
+  attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
-  authFailureAccount?: UsageReadingAccount
+  authFailureAccount?: UsageReadingAccount & { accountId: string }
 }
 
 export type ProviderRateLimits = {
@@ -100,6 +106,7 @@ export type ProviderRateLimits = {
     | 'kimi'
     | 'minimax'
     | 'grok'
+    | 'antigravity'
     | 'cursor'
     | 'zcode'
     | 'muse'
@@ -183,6 +190,7 @@ export type RateLimitState = {
   kimi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
+  antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null

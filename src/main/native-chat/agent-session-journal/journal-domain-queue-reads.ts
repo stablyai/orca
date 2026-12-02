@@ -38,7 +38,7 @@ export function readJournalDomainReturnedCards(
   now: number
 ): JournalReturnedCard[] {
   return db
-    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json,
+    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json, card.item_owner_json,
       EXISTS(SELECT 1 FROM journal_edit_leases AS lease
         WHERE lease.session_id=card.session_id AND lease.epoch=card.epoch
           AND lease.message_id=card.message_id AND lease.card_revision=card.revision
@@ -65,7 +65,7 @@ function owedDispatchedCards(
   owed: (submission: AgentJournalSubmission) => boolean
 ): QueuedMessageRow[] {
   return db
-    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json,
+    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json, card.item_owner_json,
       attempt.message_id AS attempt_id, attempt.payload_json AS attempt_json
     FROM journal_submission_attempts AS attempt INDEXED BY journal_submission_recovery
     JOIN journal_queue_cards AS card ON card.session_id=attempt.session_id

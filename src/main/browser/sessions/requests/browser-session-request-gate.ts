@@ -6,6 +6,7 @@ import {
 } from '../../../network/proxy-settings'
 import { onProxySessionReadinessChanged } from '../../../network/proxy-session-readiness-listeners'
 import { answerBrowserSessionBeforeRequest } from './browser-session-request-decisions'
+import { isAllowedBrowserFileRequest } from '../partition-policies/browser-session-file-protocol-guard'
 import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
 import { holdBrowserSessionWebRequest } from './browser-session-web-request-owner'
 
@@ -53,17 +54,28 @@ function listen(session: Session): () => void {
   return holdBrowserSessionWebRequest(session, 'onBeforeRequest', (details, callback) => {
     reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
     // Rechecked after every wait: a newer policy can start applying before the held request leaves.
-    const decide = (): void => {
+    const proceed = (): void => {
       const readiness = getProxySessionApplicationReadiness(session)
       if (readiness === true) {
         answerBrowserSessionBeforeRequest(session, details, callback)
       } else if (readiness === false) {
         callback({ cancel: true })
       } else {
-        void readiness.then((ready) => (ready ? decide() : callback({ cancel: true })))
+        void readiness.then((ready) => (ready ? proceed() : callback({ cancel: true })))
       }
     }
-    decide()
+    if (/^file:/i.test(details.url)) {
+      void isAllowedBrowserFileRequest({
+        url: details.url,
+        resourceType: details.resourceType,
+        pageUrl: details.webContents?.getURL?.() ?? ''
+      }).then(
+        (allowed) => (allowed ? proceed() : callback({ cancel: true })),
+        () => callback({ cancel: true })
+      )
+      return
+    }
+    proceed()
   })
 }
 
@@ -112,5 +124,54 @@ export function holdBrowserSessionRequestGate(session: Session): () => void {
       gateHoldsBySession.delete(session)
     }
     refresh(session)
+  }
+}
+
+/**
+ * Holds the session's onBeforeRequest gate only while this guest is on a file:// URL,
+ * keeping http(s):// browsing free of per-request main-process gating overhead.
+ */
+export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents): () => void {
+  let releaseHold: (() => void) | null = null
+  const acquire = (): void => {
+    if (!releaseHold && !guest.isDestroyed() && guest.session) {
+      releaseHold = holdBrowserSessionRequestGate(guest.session)
+    }
+  }
+  const release = (): void => {
+    if (releaseHold) {
+      const done = releaseHold
+      releaseHold = null
+      done()
+    }
+  }
+  if (!guest.isDestroyed() && /^file:/i.test(guest.getURL())) {
+    acquire()
+  }
+  const onStartNavigation = (
+    _event: Electron.Event,
+    url: string,
+    _isInPlace: boolean,
+    isMainFrame: boolean
+  ): void => {
+    if (isMainFrame && /^file:/i.test(url)) {
+      acquire()
+    }
+  }
+  const onNavigate = (_event: Electron.Event, url: string): void => {
+    if (/^file:/i.test(url)) {
+      acquire()
+    } else {
+      release()
+    }
+  }
+  guest.on('did-start-navigation', onStartNavigation)
+  guest.on('did-navigate', onNavigate)
+  return () => {
+    release()
+    if (!guest.isDestroyed()) {
+      guest.off('did-start-navigation', onStartNavigation)
+      guest.off('did-navigate', onNavigate)
+    }
   }
 }

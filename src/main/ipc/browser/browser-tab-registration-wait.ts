@@ -135,13 +135,15 @@ onWorkspaceDocGuestRegistered((browserPageId) => {
   resolvePendingRegistrations(pendingResolves)
 })
 
-export function resolveTabRegistrationWaiters(browserPageId: string, worktreeId: string): void {
+export function resolveTabRegistrationWaiters(browserPageId: string, worktreeId?: string): void {
   const pendingResolves = pendingTabRegistrations.get(browserPageId)
   pendingTabRegistrations.delete(browserPageId)
   resolvePendingRegistrations(pendingResolves)
-  const pendingWorktreeResolves = pendingWorktreeTabRegistrations.get(worktreeId)
-  pendingWorktreeTabRegistrations.delete(worktreeId)
-  resolvePendingRegistrations(pendingWorktreeResolves)
+  if (worktreeId) {
+    const pendingWorktreeResolves = pendingWorktreeTabRegistrations.get(worktreeId)
+    pendingWorktreeTabRegistrations.delete(worktreeId)
+    resolvePendingRegistrations(pendingWorktreeResolves)
+  }
   const pendingAnyResolves = new Set(pendingAnyTabRegistrations)
   pendingAnyTabRegistrations.clear()
   resolvePendingRegistrations(pendingAnyResolves)

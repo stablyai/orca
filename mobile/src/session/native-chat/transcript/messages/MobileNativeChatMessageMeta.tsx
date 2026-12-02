@@ -32,7 +32,7 @@ export function MobileNativeChatMessageMeta({
   }
   return (
     <View style={[styles.meta, styles.metaReply]}>
-      <View style={styles.metaActions}>
+      <View style={styles.metaReplyActions}>
         <MobileNativeChatResponseActions
           message={message}
           copyText={nativeChatMessageCopyText(message)}

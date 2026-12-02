@@ -71,10 +71,12 @@ export function readBotChatInputs(
  *  chat's origin names it. Live run state and seen marks are read fresh on every read. */
 export function botChatInputsKey(inputs: BotChatInputs): string {
   const { bot } = inputs
+  // Runs without a chat session or terminal pane never enter chats, originBySessionId, or placement.
+  const activeRuns = inputs.runs.filter((run) => Boolean(run.chatSessionId || run.terminalPaneKey))
   return JSON.stringify([
     bot.folderWorkspaceId,
     bot.chatSessionId,
-    inputs.runs.map((run) => [
+    activeRuns.map((run) => [
       run.id,
       run.automationId,
       run.chatSessionId ?? null,

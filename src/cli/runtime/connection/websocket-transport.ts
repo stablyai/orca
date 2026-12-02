@@ -49,8 +49,8 @@ export const CLI_CLIENT_CAPABILITIES = [
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
 
-// `agent read` prints chats as text the host projects, so it reads every chat agent; only that
-// request says so, leaving how other commands launch and list chats unchanged.
+// `agent read`, `send` and `wait` reach chats through the host, so they serve every chat agent;
+// only those requests say so, leaving how other commands launch and list chats unchanged.
 const AGENT_READ_CLIENT_CAPABILITIES = [
   ...CLI_CLIENT_CAPABILITIES,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -60,7 +60,9 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
 ] as const
 
 function clientCapabilitiesFor(method: string) {
-  return method === 'agent.read' ? AGENT_READ_CLIENT_CAPABILITIES : CLI_CLIENT_CAPABILITIES
+  return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
+    ? AGENT_READ_CLIENT_CAPABILITIES
+    : CLI_CLIENT_CAPABILITIES
 }
 
 export async function sendWebSocketRequest<TResult>(
@@ -68,7 +70,8 @@ export async function sendWebSocketRequest<TResult>(
   method: string,
   params: unknown,
   timeoutMs: number,
-  envelope?: RuntimeOrchestrationEnvelope
+  envelope?: RuntimeOrchestrationEnvelope,
+  signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -78,12 +81,12 @@ export async function sendWebSocketRequest<TResult>(
       timeoutMs,
       envelope,
       undefined,
-      undefined,
+      signal,
       clientCapabilitiesFor(method),
       undefined,
       undefined
     )
-    return await readStagedReply(connection, response, timeoutMs)
+    return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
@@ -99,7 +102,8 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   timeoutMs: number,
   validateStatus: (response: RuntimeRpcResponse<RuntimeStatus>) => void,
   envelope?: RuntimeOrchestrationEnvelope,
-  requestSelection?: RuntimeRequestSelection
+  requestSelection?: RuntimeRequestSelection,
+  signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -109,12 +113,12 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       timeoutMs,
       envelope,
       validateStatus,
-      undefined,
+      signal,
       clientCapabilitiesFor(method),
       requestSelection,
       undefined
     )
-    return await readStagedReply(connection, response, timeoutMs)
+    return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
@@ -127,7 +131,8 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
 async function readStagedReply<TResult>(
   connection: PairedRuntimeConnection,
   response: RuntimeRpcResponse<TResult>,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
   return await readRuntimeRpcStagedReply(response, (params) =>
     sendRemoteRuntimeRequestOnSocket<RuntimeRpcStagedReplyPart>(
@@ -137,7 +142,7 @@ async function readStagedReply<TResult>(
       timeoutMs,
       undefined,
       undefined,
-      undefined,
+      signal,
       CLI_CLIENT_CAPABILITIES
     )
   )
