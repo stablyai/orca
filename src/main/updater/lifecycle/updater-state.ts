@@ -18,6 +18,10 @@ export const TEAM_POLICY_CHECK_RETRY_MS = 15_000
 // #7576: back off persistent feed failures up to this cap; completed checks reset the cadence.
 export const MAX_AUTO_UPDATE_RETRY_INTERVAL_MS = 6 * 60 * 60 * 1000
 export const NUDGE_POLL_INTERVAL_MS = 30 * 60 * 1000
+// Releases ship about twice a day; an unacted offer re-probes the feed so it never pins a superseded build.
+export const PENDING_OFFER_PROBE_INTERVAL_MS = 60 * 60 * 1000
+// Failed probes (e.g. offline right after wake) retry from this delay, doubling up to the probe interval.
+export const PENDING_OFFER_PROBE_RETRY_MS = 5 * 60 * 1000
 export const NUDGE_ACTIVATION_COOLDOWN_MS = 5 * 60 * 1000
 export const QUIT_AND_INSTALL_DELAY_MS = 100
 export const PRE_QUIT_CLEANUP_TIMEOUT_MS = 2_500
@@ -80,6 +84,15 @@ export abstract class UpdaterState {
   protected pendingCheckFailurePromise: Promise<void> | null = null
   protected autoUpdateCheckTimer: ReturnType<typeof setTimeout> | null = null
   protected nudgeCheckTimer: ReturnType<typeof setTimeout> | null = null
+  protected pendingOfferProbeTimer: ReturnType<typeof setTimeout> | null = null
+  // Version of the unacted release offer the probe tracks; null when no offer is probeable.
+  protected pendingOfferProbeVersion: string | null = null
+  // Focus/resume probes only once this time passes; failures move it by a short backoff, not a full interval.
+  protected nextPendingOfferProbeAt: number | null = null
+  protected pendingOfferProbeFailures = 0
+  // Bumped whenever tracking resets so a probe that resolves late cannot act on a replaced offer.
+  protected pendingOfferProbeGeneration = 0
+  protected pendingOfferProbeInFlight = false
   protected pendingQuitAndInstallTimer: ReturnType<typeof setTimeout> | null = null
   protected macInstallerStagingVersion: string | null = null
   protected macDeferredStagingTimer: ReturnType<typeof setTimeout> | null = null

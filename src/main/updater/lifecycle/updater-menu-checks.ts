@@ -8,11 +8,11 @@ import { resolveHostPinnedRemoteTarget } from '../releases/updater-pinned-remote
 import { holdForDaemonProtocol } from '../releases/updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from '../releases/updater-release-readiness'
 import { UpdaterCodedError } from './updater-coded-error'
-import { UpdaterScheduling } from './updater-scheduling'
+import { UpdaterPendingOfferProbe } from './updater-pending-offer-probe'
 import { isPendingTeamRestart, ReleaseFeedPreflightError } from './updater-state'
 import type { UpdateCheckVariant } from './updater-types'
 
-export abstract class UpdaterMenuChecks extends UpdaterScheduling {
+export abstract class UpdaterMenuChecks extends UpdaterPendingOfferProbe {
   protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
     if (
       this.pendingQuitAndInstallTimer ||

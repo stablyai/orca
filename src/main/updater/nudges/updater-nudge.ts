@@ -77,6 +77,8 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
     if (!this.nudgeCheckTimer) {
       this.scheduleUpdateNudgeCheck()
     }
+    // Re-enabling checks resumes probing an offer that stayed on screen while they were off.
+    this.syncPendingOfferProbe()
     if (this.autoUpdateCheckTimer) {
       return
     }
@@ -114,7 +116,10 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
       if (msSince >= AUTO_UPDATE_CHECK_INTERVAL_MS) {
         this.runBackgroundUpdateCheck()
         this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
+        return
       }
+      // Timers can lag across sleep; an overdue unacted offer refreshes on the first focus or wake.
+      this.probePendingOfferIfDue()
     }
     powerMonitor.on('resume', checkDailyOnWake)
     app.on('browser-window-focus', checkDailyOnWake)

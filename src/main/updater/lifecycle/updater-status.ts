@@ -46,6 +46,7 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       clearTimeout(this.nudgeCheckTimer)
       this.nudgeCheckTimer = null
     }
+    this.disarmPendingOfferProbe()
   }
   protected getAutoUpdater(): ElectronAutoUpdater {
     if (!this.autoUpdater) {
@@ -235,6 +236,7 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       // Deliver forced status before a queued check starts the next cycle.
       if (options?.force) {
         this.currentStatus = decoratedStatus
+        this.syncPendingOfferProbe()
         this.sendToMainWindow('updater:status', decoratedStatus)
       }
       this.launchPendingUserInitiatedCheckAfterInFlight(pendingUserInitiatedCheckOptions)
@@ -244,10 +246,13 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       return
     }
     this.currentStatus = decoratedStatus
+    this.syncPendingOfferProbe()
     this.sendToMainWindow('updater:status', decoratedStatus)
   }
 
   protected abstract finishActiveUpdateCheckAttempt(): void
+  protected abstract syncPendingOfferProbe(): void
+  protected abstract disarmPendingOfferProbe(): void
   protected abstract isUpdateCheckResultState(state: UpdateStatus['state']): boolean
   protected abstract launchPendingUserInitiatedCheckAfterInFlight(options: UpdateCheckOptions): void
   protected abstract checkForUpdatesFromMenu(options?: UpdateCheckOptions): void
