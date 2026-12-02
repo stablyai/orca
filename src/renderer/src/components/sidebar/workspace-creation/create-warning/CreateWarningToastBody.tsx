@@ -60,7 +60,7 @@ export function CreateWarningToastBody({
         <ul
           id={listId}
           tabIndex={0}
-          className="scrollbar-sleek -mx-1.5 mt-1 flex max-h-48 flex-col gap-1.5 overflow-y-auto rounded-sm px-1.5 py-1 text-xs text-popover-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="scrollbar-sleek -mx-1.5 mt-1 flex max-h-48 flex-col gap-1.5 overflow-y-auto rounded-sm px-1.5 py-1 text-xs text-popover-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {extras.map((extra, index) => (
             // oxlint-disable-next-line react-doctor/no-array-index-as-key -- a toast's extras are fixed and never reorder.

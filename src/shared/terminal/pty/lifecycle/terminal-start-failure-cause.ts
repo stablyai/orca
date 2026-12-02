@@ -1,13 +1,10 @@
-import { redactString } from '../../../observability/redactor'
 import {
   readableWslDistroHoldText,
   wslDistroHoldMessage,
-  wslDistroHoldUserMessage,
-  type WslDistroHoldState
+  wslDistroHoldUserMessage
 } from '../../../remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import {
   CREATE_WARNING_DISTRO,
-  boundCreateWarningText,
   type CreateWarningItem,
   type CreateWarningTerminal,
   type CreateWarningTerminalCause
@@ -19,16 +16,27 @@ import {
   TERMINAL_HOST_CAP_HINT,
   TERMINAL_PROCESS_LIMIT_HINT
 } from './terminal-spawn-error-copy'
-import { TerminalHostCapError, readTerminalHostCapRefusal } from './terminal-host-cap-refusal'
+import { TERMINAL_HOST_CAP_DESCRIBED, TerminalHostCapError } from './terminal-host-cap-refusal'
 import { formatTerminalStartFailure, readTerminalStartFailure } from './terminal-start-failure'
+import { sanitizeCreateWarningDetail } from './create-warning-detail-redaction'
 
 const UNCERTAIN_START = 'agent_session_operation_unknown'
-const STACK_FRAME = /^\s*at\s/
-// The wrappers hosts put before a hint on its line: an Error's own name, and the local shell spawn.
-const HINT_WRAPPER = /^(?:Error: |Failed to spawn shell "[^"\r\n]*": )$/
-// Where the worded host-cap refusal begins; its subject sits before the fixed reason.
+// The wrappers hosts put before a hint on its line: an Error's own name, the local shell spawn
+// (local-pty-executable-spawn), and the daemon's (formatPtySpawnError). Paths may hold quotes.
+const ERROR_PREFIX = 'Error: '
+const LOCAL_SHELL_WRAPPER = 'Failed to spawn shell "'
+const DAEMON_SHELL_WRAPPER = 'Daemon failed to spawn shell "'
+const DAEMON_CWD = '" with cwd "'
+const WRAPPER_END = '": '
+// The counts TerminalHostCapError and describeTerminalHostCapRefusal put right after a claim.
+const HOST_CAP_COUNTS = / \((\d+) of (\d+) terminals in use\)/y
+// describeTerminalHostCapRefusal's sentence, read only up to its fixed "Free terminals" advice.
 const DESCRIBED_CAP_START = 'Orca refused '
-const DESCRIBED_CAP = ' because this host is at its terminal limit'
+const DESCRIBED_CAP = new RegExp(
+  `${DESCRIBED_CAP_START}[^"\`\\r\\n]{1,120}? ${TERMINAL_HOST_CAP_DESCRIBED}(?: \\((\\d+) of (\\d+) terminals in use\\))?\\. Free terminals, then try again`,
+  'y'
+)
+const DISTRO_TOKEN = /\S*/y
 
 export type TerminalStartFailureClassification = {
   cause: CreateWarningTerminalCause
@@ -50,142 +58,120 @@ function hostCapCause(inUse: unknown, limit: unknown): CreateWarningTerminalCaus
     : { kind: 'terminal_host_cap' }
 }
 
-// Hints start a line, alone or after a known wrapper, never inside other prose.
-function startsAtBoundary(text: string, index: number): boolean {
-  const lineStart = index === 0 ? 0 : text.lastIndexOf('\n', index - 1) + 1
-  const prefix = text.slice(lineStart, index)
-  return prefix === '' || HINT_WRAPPER.test(prefix)
+/** Whether a claim's line starts with nothing, or with only a known wrapper, before it. */
+function isHintPrefix(prefix: string): boolean {
+  const rest = prefix.startsWith(ERROR_PREFIX) ? prefix.slice(ERROR_PREFIX.length) : prefix
+  if (rest === '') {
+    return true
+  }
+  if (!rest.endsWith(WRAPPER_END)) {
+    return false
+  }
+  if (rest.startsWith(DAEMON_SHELL_WRAPPER)) {
+    const cwd = rest.indexOf(DAEMON_CWD, DAEMON_SHELL_WRAPPER.length)
+    return cwd !== -1 && cwd + DAEMON_CWD.length <= rest.length - WRAPPER_END.length
+  }
+  return (
+    rest.startsWith(LOCAL_SHELL_WRAPPER) &&
+    rest.length >= LOCAL_SHELL_WRAPPER.length + WRAPPER_END.length
+  )
 }
 
 function endsAtBoundary(text: string, end: number): boolean {
   return end === text.length || text[end] === '\n' || text[end] === '\r' || text[end] === ' '
 }
 
-function indexesOf(text: string, part: string): number[] {
-  const found: number[] = []
-  for (let index = text.indexOf(part); index !== -1; index = text.indexOf(part, index + 1)) {
-    found.push(index)
-  }
-  return found
-}
+/** null marks a malformed claim, which makes the whole message ambiguous. */
+type Claim = CreateWarningTerminalCause | null
 
-function hasBoundedHint(text: string, hints: readonly string[]): boolean {
-  return hints.some((hint) =>
-    indexesOf(text, hint).some(
-      (index) => startsAtBoundary(text, index) && endsAtBoundary(text, index + hint.length)
-    )
-  )
-}
+const HINT_CLAIMS: readonly [string, CreateWarningTerminalCause][] = [
+  [PTY_ALLOCATION_HINT, { kind: 'pty_allocation_limit' }],
+  [LEGACY_PTY_ALLOCATION_HINT, { kind: 'pty_allocation_limit' }],
+  [TERMINAL_PROCESS_LIMIT_HINT, { kind: 'terminal_process_limit' }],
+  [LEGACY_TERMINAL_PROCESS_LIMIT_HINT, { kind: 'terminal_process_limit' }]
+]
 
-/** Every host-cap refusal at a boundary, as the hint or its worded form, each with its own counts. */
-function hostCapCauses(text: string): CreateWarningTerminalCause[] {
-  const causes: CreateWarningTerminalCause[] = []
-  for (const index of indexesOf(text, TERMINAL_HOST_CAP_HINT)) {
-    if (startsAtBoundary(text, index)) {
-      const refusal = readTerminalHostCapRefusal(text.slice(index))
-      causes.push(hostCapCause(refusal?.inUse, refusal?.limit))
-    }
-  }
-  for (const index of indexesOf(text, DESCRIBED_CAP_START)) {
-    const lineEnd = text.indexOf('\n', index)
-    const line = text.slice(index, lineEnd === -1 ? undefined : lineEnd)
-    if (startsAtBoundary(text, index) && line.includes(DESCRIBED_CAP)) {
-      const refusal = readTerminalHostCapRefusal(line)
-      causes.push(hostCapCause(refusal?.inUse, refusal?.limit))
-    }
-  }
-  return causes
-}
+const WSL_FORMS = (['stopped', 'unverifiable'] as const).map((state) => {
+  // The sentence is built from fixed parts around the distro, so they locate it.
+  const [before, after] = wslDistroHoldUserMessage({ distro: '\0', state }).split('\0')
+  return { state, code: wslDistroHoldMessage('', state), before, after }
+})
 
-function wslHold(distro: string, state: WslDistroHoldState): CreateWarningTerminalCause | null {
+function wslHold(distro: string, state: 'stopped' | 'unverifiable'): Claim {
   return CREATE_WARNING_DISTRO.test(distro) ? { kind: 'wsl_distro_hold', distro, state } : null
 }
 
-/** Every WSL hold at a boundary, as its raw code or its readable sentence; null marks a malformed one. */
-function wslHoldCauses(text: string): (CreateWarningTerminalCause | null)[] {
-  const causes: (CreateWarningTerminalCause | null)[] = []
-  for (const state of ['stopped', 'unverifiable'] as const) {
-    const code = wslDistroHoldMessage('', state)
-    for (const index of indexesOf(text, code)) {
-      if (startsAtBoundary(text, index)) {
-        causes.push(wslHold(text.slice(index + code.length).split(/\s/)[0], state))
-      }
-    }
-    // The sentence is built from fixed parts around the distro, so they locate it.
-    const [before, after] = wslDistroHoldUserMessage({ distro: '\0', state }).split('\0')
-    for (const index of indexesOf(text, before)) {
-      const end = text.indexOf(after, index + before.length)
-      if (startsAtBoundary(text, index) && end !== -1 && endsAtBoundary(text, end + after.length)) {
-        const distro = text.slice(index + before.length, end)
-        causes.push(/\s/.test(distro) ? null : wslHold(distro, state))
-      }
-    }
-  }
-  return causes
-}
-
-function untypedCause(text: string): CreateWarningTerminalCause {
-  const matches = [
-    ...wslHoldCauses(text),
-    ...hostCapCauses(text),
-    hasBoundedHint(text, [PTY_ALLOCATION_HINT, LEGACY_PTY_ALLOCATION_HINT])
-      ? ({ kind: 'pty_allocation_limit' } as const)
-      : undefined,
-    hasBoundedHint(text, [TERMINAL_PROCESS_LIMIT_HINT, LEGACY_TERMINAL_PROCESS_LIMIT_HINT])
-      ? ({ kind: 'terminal_process_limit' } as const)
-      : undefined
-  ].filter((cause) => cause !== undefined)
-  const distinct = new Set(matches.map((cause) => JSON.stringify(cause)))
-  // Two different claims in one untyped message, or a malformed one, is ambiguous; claim neither.
-  return distinct.size === 1 && matches[0] ? matches[0] : { kind: 'unknown' }
-}
-
-function lastPathSegment(path: string): string {
-  return path.split(/[\\/]/).findLast((part) => part !== '') ?? ''
-}
-
-// Absolute POSIX, drive-letter and UNC paths: quoted ones may hold spaces, bare ones end at a delimiter.
-const QUOTED_PATH = /(["'])(?:\/|[A-Za-z]:[\\/]|\\\\)[^"'\r\n]*\1/g
-// Spawn diagnostics list `shell: <path>, cwd: <path>` unquoted, where a path may hold spaces.
-const DIAGNOSTIC_PATH = /(\b(?:shell|cwd): )(?:\/|[A-Za-z]:[\\/]|\\\\)[^,)\r\n]*/g
-// Windows paths often hold spaces ("Program Files"), so a bare one runs to the next delimiter.
-const BARE_PATH = /(^|[\s(=,:])(?:\/[^\s"'(),;]+|(?:[A-Za-z]:[\\/]|\\\\)[^"'(),;\r\n]*)/g
-
-/** Host paths other than the worktree's say who and where the user is; they become "…". */
-function withoutHostPaths(text: string): string {
-  return text
-    .replace(QUOTED_PATH, (_, quote: string) => `${quote}…${quote}`)
-    .replace(DIAGNOSTIC_PATH, (_, key: string) => `${key}…`)
-    .replace(BARE_PATH, (match: string, lead: string) => {
-      // A sentence's closing period is not part of its path.
-      const trailing = /[.:]+$/.exec(match)?.[0] ?? ''
-      return `${lead}…${trailing}`
-    })
-}
-
 /**
- * Host English made safe to send and show: no credentials, stack frames, or host paths; the
- * worktree path becomes its folder name. One line of at most three source lines.
+ * The claims on one line, text[start, end): each marker's first occurrence there, and only where
+ * the line holds nothing or a known wrapper before it. A multi-line legacy hint starts on its line.
  */
-export function sanitizeCreateWarningDetail(text: string, worktreePath: string): string {
-  let detail = redactString(text)
-    .split(/\r?\n/)
-    .filter((line) => line.trim() !== '' && !STACK_FRAME.test(line))
-    .slice(0, 3)
-    .map((line) => line.trim())
-    .join(' ')
-  const root = worktreePath.replace(/[\\/]+$/, '')
-  const base = lastPathSegment(root)
-  if (base !== '') {
-    // Literal split/join: the path may hold regex metacharacters.
-    for (const form of new Set([root, root.replaceAll('\\', '/')])) {
-      if (form.length >= 2) {
-        detail = detail.split(form).join(base)
-      }
+function lineClaims(text: string, start: number, end: number): Claim[] {
+  const line = text.slice(start, end)
+  const at = (marker: string): number => {
+    const index = line.indexOf(marker)
+    return index !== -1 && isHintPrefix(line.slice(0, index)) ? start + index : -1
+  }
+  const claims: Claim[] = []
+  for (const [hint, cause] of HINT_CLAIMS) {
+    const index = at(hint.split('\n')[0])
+    if (index !== -1 && text.startsWith(hint, index) && endsAtBoundary(text, index + hint.length)) {
+      claims.push(cause)
     }
   }
-  detail = withoutHostPaths(detail)
-  return detail === UNCERTAIN_START ? '' : boundCreateWarningText(detail)
+  const hinted = at(TERMINAL_HOST_CAP_HINT)
+  if (hinted !== -1) {
+    HOST_CAP_COUNTS.lastIndex = hinted + TERMINAL_HOST_CAP_HINT.length
+    const counts = HOST_CAP_COUNTS.exec(text)
+    const claimEnd = counts ? HOST_CAP_COUNTS.lastIndex : hinted + TERMINAL_HOST_CAP_HINT.length
+    if (endsAtBoundary(text, claimEnd)) {
+      claims.push(
+        counts ? hostCapCause(Number(counts[1]), Number(counts[2])) : hostCapCause(null, null)
+      )
+    }
+  }
+  const worded = at(DESCRIBED_CAP_START)
+  if (worded !== -1) {
+    DESCRIBED_CAP.lastIndex = worded
+    const sentence = DESCRIBED_CAP.exec(text)
+    if (sentence && DESCRIBED_CAP.lastIndex <= end) {
+      claims.push(
+        sentence[1]
+          ? hostCapCause(Number(sentence[1]), Number(sentence[2]))
+          : hostCapCause(null, null)
+      )
+    }
+  }
+  for (const { state, code, before, after } of WSL_FORMS) {
+    const coded = at(code)
+    if (coded !== -1) {
+      DISTRO_TOKEN.lastIndex = coded + code.length
+      claims.push(wslHold(DISTRO_TOKEN.exec(text)?.[0] ?? '', state))
+    }
+    const told = at(before)
+    const afterIndex = told === -1 ? -1 : line.indexOf(after, told - start + before.length)
+    if (afterIndex !== -1 && endsAtBoundary(text, start + afterIndex + after.length)) {
+      const distro = line.slice(told - start + before.length, afterIndex)
+      claims.push(/\s/.test(distro) ? null : wslHold(distro, state))
+    }
+  }
+  return claims
+}
+
+/** One linear pass over the lines; two different claims, or a malformed one, claim nothing. */
+function untypedCause(text: string): CreateWarningTerminalCause {
+  const claims: Claim[] = []
+  for (let start = 0; start <= text.length;) {
+    const newline = text.indexOf('\n', start)
+    const lineEnd = newline === -1 ? text.length : newline
+    const end = lineEnd > start && text[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd
+    claims.push(...lineClaims(text, start, end))
+    if (newline === -1) {
+      break
+    }
+    start = newline + 1
+  }
+  const distinct = new Set(claims.map((claim) => JSON.stringify(claim)))
+  return distinct.size === 1 && claims[0] ? claims[0] : { kind: 'unknown' }
 }
 
 /** Why a terminal didn't start, from typed evidence first, then host text at known boundaries. */
@@ -206,7 +192,7 @@ export function classifyTerminalStartFailure(
     unconfirmed: error instanceof Error && error.message === UNCERTAIN_START,
     // A recognized cause is the whole story, and raw host text could carry paths.
     detail:
-      cause.kind === 'unknown'
+      cause.kind === 'unknown' && message !== UNCERTAIN_START
         ? sanitizeCreateWarningDetail(legacyMessage, context.worktreePath)
         : '',
     legacyMessage

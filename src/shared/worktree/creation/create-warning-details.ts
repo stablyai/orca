@@ -60,6 +60,16 @@ export function createWarningDetailsBytes(details: CreateWarningDetails): number
   return utf8Bytes(JSON.stringify(details))
 }
 
+/** A received value's size as JSON in UTF-8 bytes; null when it can't be serialized. Never throws. */
+export function receivedJsonBytes(value: unknown): number | null {
+  try {
+    const json = JSON.stringify(value)
+    return typeof json === 'string' ? utf8Bytes(json) : null
+  } catch {
+    return null
+  }
+}
+
 /** Text cut to the per-text budget at a grapheme, ending in "…". */
 export function boundCreateWarningText(text: string): string {
   if (codePointLength(text) <= CREATE_WARNING_MAX_TEXT_CODE_POINTS) {

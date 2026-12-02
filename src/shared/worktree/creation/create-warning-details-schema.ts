@@ -7,7 +7,7 @@ import {
   CREATE_WARNING_MAX_UTF8_BYTES,
   NO_CREATE_WARNING,
   codePointLength,
-  createWarningDetailsBytes,
+  receivedJsonBytes,
   type CreateWarning,
   type CreateWarningItem,
   type CreateWarningTerminalCause
@@ -101,6 +101,12 @@ export function readCreateWarningItems(result: unknown): CreateWarningItem[] | n
   if (!details.success || details.data.boundWarning !== warning) {
     return null
   }
+  // The whole received addon, unknown fields included, before they are dropped: an oversized one
+  // must not pass as a short valid note that a later hop re-sends.
+  const bytes = receivedJsonBytes(result.warningDetails)
+  if (bytes === null || bytes > CREATE_WARNING_MAX_UTF8_BYTES) {
+    return null
+  }
   const items: CreateWarningItem[] = []
   for (const value of details.data.items) {
     const item = readItem(value)
@@ -109,9 +115,7 @@ export function readCreateWarningItems(result: unknown): CreateWarningItem[] | n
     }
     items.push(item)
   }
-  return createWarningDetailsBytes({ boundWarning: warning, items }) > CREATE_WARNING_MAX_UTF8_BYTES
-    ? null
-    : items
+  return items
 }
 
 /** Lifts a received pair: its items when bound and valid, else incomplete so no details travel on. */

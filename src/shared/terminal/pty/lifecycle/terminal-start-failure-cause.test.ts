@@ -3,10 +3,7 @@ import {
   wslDistroHoldMessage as holdCode,
   wslDistroHoldUserMessage
 } from '../../../remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
-import {
-  classifyTerminalStartFailure,
-  sanitizeCreateWarningDetail
-} from './terminal-start-failure-cause'
+import { classifyTerminalStartFailure } from './terminal-start-failure-cause'
 import {
   LEGACY_PTY_ALLOCATION_HINT,
   LEGACY_TERMINAL_PROCESS_LIMIT_HINT,
@@ -90,6 +87,57 @@ describe('classifyTerminalStartFailure', () => {
     expect(causeOf(new Error(`${capped}\n${PTY_ALLOCATION_HINT}`))).toEqual({ kind: 'unknown' })
   })
 
+  it('reads each host-cap claim and its counts at its own boundaries only', () => {
+    const worded = describeTerminalHostCapRefusal({ code: 'terminal_host_cap', inUse: 7, limit: 8 })
+    const subjects = describeTerminalHostCapRefusal(
+      { code: 'terminal_host_cap' },
+      "the worker's terminal"
+    )
+    expect(causeOf(new Error(subjects))).toEqual({ kind: 'terminal_host_cap' })
+    // Prose that quotes the reason is not the refusal.
+    expect(
+      causeOf(
+        new Error(
+          'Orca refused to say "because this host is at its terminal limit". Free terminals, then try again.'
+        )
+      )
+    ).toEqual({ kind: 'unknown' })
+    // A worded line keeps its own counts, not a later quoted hint's.
+    expect(
+      causeOf(new Error(`${worded} Logged: "${new TerminalHostCapError(1, 9).message}"`))
+    ).toEqual({ kind: 'terminal_host_cap', inUse: 7, limit: 8 })
+    expect(causeOf(new Error(`${worded}\n${new TerminalHostCapError(1, 9).message}`))).toEqual({
+      kind: 'unknown'
+    })
+    // A bare hint ends at the line end or a space; any other text glued to it is not the hint.
+    expect(causeOf(new Error(TERMINAL_HOST_CAP_HINT))).toEqual({ kind: 'terminal_host_cap' })
+    expect(causeOf(new Error(`${TERMINAL_HOST_CAP_HINT}\r\nmore`))).toEqual({
+      kind: 'terminal_host_cap'
+    })
+    expect(causeOf(new Error(`${TERMINAL_HOST_CAP_HINT}xyz`))).toEqual({ kind: 'unknown' })
+  })
+
+  it("reads a hint after the daemon's and the local shell's spawn wrappers, quotes in paths included", () => {
+    expect(
+      causeOf(
+        new Error(
+          `Daemon failed to spawn shell "C:\\Program Files\\PowerShell\\7\\pwsh.exe" with cwd "D:\\Repo": ${PTY_ALLOCATION_HINT}\nposix_openpt failed (orca: 1.2.3, arch: x64, platform: win32 10.0)`
+        )
+      )
+    ).toEqual({ kind: 'pty_allocation_limit' })
+    expect(
+      causeOf(
+        new Error(`Failed to spawn shell "/opt/my "odd" shell": ${TERMINAL_PROCESS_LIMIT_HINT}`)
+      )
+    ).toEqual({ kind: 'terminal_process_limit' })
+    expect(
+      causeOf(new Error(`Daemon failed to spawn shell "/bin/zsh": ${PTY_ALLOCATION_HINT}`))
+    ).toEqual({ kind: 'unknown' })
+    expect(causeOf(new Error(`Something failed: ${PTY_ALLOCATION_HINT}`))).toEqual({
+      kind: 'unknown'
+    })
+  })
+
   it('names a held WSL distro only from a code or sentence at a boundary, never two', () => {
     expect(causeOf(new Error(holdCode('Ubuntu-24.04', 'stopped')))).toEqual({
       kind: 'wsl_distro_hold',
@@ -118,6 +166,13 @@ describe('classifyTerminalStartFailure', () => {
     expect(
       causeOf(new Error(`${holdCode('Ubuntu', 'stopped')}\n${holdCode('Ubuntu', 'unverifiable')}`))
     ).toEqual({ kind: 'unknown' })
+
+    // A benign earlier line naming a distro never swallows a genuine hold on a later line.
+    expect(causeOf(new Error(`The WSL distro list was refreshed.\n${sentence}`))).toEqual({
+      kind: 'wsl_distro_hold',
+      distro: 'Arch',
+      state: 'stopped'
+    })
   })
 
   it('sends detail only for an unknown cause, never for a recognized one', () => {
@@ -129,67 +184,10 @@ describe('classifyTerminalStartFailure', () => {
     expect(classifyTerminalStartFailure(new Error('spawn EACCES'), { worktreePath }).detail).toBe(
       'spawn EACCES'
     )
-  })
-})
-
-describe('sanitizeCreateWarningDetail', () => {
-  it('drops credentials, stack frames and the worktree path, matching the path literally', () => {
-    const detail = sanitizeCreateWarningDetail(
-      [
-        'spawn failed in /home/u/ws/feature/src with token ghp_0123456789abcdefghijklmnopqrstuvwxyzAB',
-        '    at spawn (node:internal/child_process:420:11)',
-        'Authorization: Bearer abc.def.ghi',
-        'line three',
-        'line four'
-      ].join('\n'),
-      worktreePath
-    )
-    expect(detail).not.toContain('/home/u/ws')
-    expect(detail).toContain('feature/src')
-    expect(detail).not.toContain('ghp_0123')
-    expect(detail).not.toContain('abc.def.ghi')
-    expect(detail).not.toContain('at spawn')
-    expect(detail).not.toContain('line four')
-
+    // An uncertain start's bare code is not an explanation.
     expect(
-      sanitizeCreateWarningDetail(
-        'C:\\Users\\u\\ws\\x failed; C:/Users/u/ws/x too',
-        'C:\\Users\\u\\ws\\x\\'
-      )
-    ).toBe('x failed; x too')
-    const metaPath = '/tmp/[a](b)+.$'
-    expect(sanitizeCreateWarningDetail(`cd ${metaPath} failed`, metaPath)).toBe(
-      'cd [a](b)+.$ failed'
-    )
-    expect(sanitizeCreateWarningDetail('cd /home/u/ws/feature failed', `${worktreePath}/`)).toBe(
-      'cd feature failed'
-    )
-    expect(sanitizeCreateWarningDetail('agent_session_operation_unknown', worktreePath)).toBe('')
-    const bounded = Array.from(sanitizeCreateWarningDetail('z'.repeat(2000), worktreePath))
-    expect(bounded).toHaveLength(1024)
-    expect(bounded.at(-1)).toBe('…')
-  })
-
-  it("reduces a local shell spawn failure to one line without the host's paths", () => {
-    // The shape local-pty-executable-spawn throws when every shell fails.
-    expect(
-      sanitizeCreateWarningDetail(
-        'Failed to spawn shell "/bin/zsh": posix_spawnp failed. (shell: /bin/zsh, cwd: /home/u/ws/feature/pkg, arch: arm64, platform: darwin 25.5.0, orca: 1.2.3). If this persists, please file an issue.',
-        worktreePath
-      )
-    ).toBe(
-      'Failed to spawn shell "…": posix_spawnp failed. (shell: …, cwd: feature/pkg, arch: arm64, platform: darwin 25.5.0, orca: 1.2.3). If this persists, please file an issue.'
-    )
-    expect(
-      sanitizeCreateWarningDetail(
-        'Failed to spawn shell "C:\\Program Files\\Git\\bin\\bash.exe": spawn failed (shell: C:\\Program Files\\Git\\bin\\bash.exe, cwd: D:\\Other Repo, arch: x64, platform: win32 10.0, orca: 1.2.3).\r\nSee \\\\server\\share\\log.txt',
-        'C:\\Users\\u\\ws\\x'
-      )
-    ).toBe(
-      'Failed to spawn shell "…": spawn failed (shell: …, cwd: …, arch: x64, platform: win32 10.0, orca: 1.2.3). See …'
-    )
-    expect(sanitizeCreateWarningDetail('ratio 1 / 2 and/or 3/4', worktreePath)).toBe(
-      'ratio 1 / 2 and/or 3/4'
-    )
+      classifyTerminalStartFailure(new Error('agent_session_operation_unknown'), { worktreePath })
+        .detail
+    ).toBe('')
   })
 })

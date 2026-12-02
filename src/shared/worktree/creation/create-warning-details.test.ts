@@ -223,4 +223,44 @@ describe('create warning completeness and budget', () => {
       })
     ).toBeNull()
   })
+
+  it('measures the whole received addon, unknown fields included, before dropping them', () => {
+    const warning = 'Short.'
+    const pad = 'z'.repeat(8200)
+    const received = (warningDetails: unknown) => ({ warning, warningDetails })
+    const note = { kind: 'note', text: warning }
+    const host = {
+      kind: 'terminal_start_failed',
+      terminal: 'startup',
+      cause: { kind: 'unknown', extra: pad },
+      detail: ''
+    }
+    for (const oversized of [
+      { boundWarning: warning, items: [note], extra: pad },
+      { boundWarning: warning, items: [{ ...note, extra: pad }] },
+      { boundWarning: warning, items: [host] }
+    ]) {
+      expect(readCreateWarningItems(received(oversized))).toBeNull()
+      expect(createWarningOf(received(oversized))).toEqual({ warning, items: [], complete: false })
+    }
+
+    // The same unknown field, padded to exactly the budget on the wire, then one byte past it.
+    const atBytes = (bytes: number) => {
+      const base = Buffer.byteLength(
+        JSON.stringify({ boundWarning: warning, items: [note], extra: '' }),
+        'utf8'
+      )
+      return received({ boundWarning: warning, items: [note], extra: 'z'.repeat(bytes - base) })
+    }
+    expect(readCreateWarningItems(atBytes(8192))).toEqual([note])
+    expect(readCreateWarningItems(atBytes(8193))).toBeNull()
+
+    // Input that can't be serialized falls back without throwing.
+    const cyclic: Record<string, unknown> = { boundWarning: warning, items: [note] }
+    cyclic.self = cyclic
+    expect(readCreateWarningItems(received(cyclic))).toBeNull()
+    expect(
+      readCreateWarningItems(received({ boundWarning: warning, items: [note], big: BigInt(1) }))
+    ).toBeNull()
+  })
 })

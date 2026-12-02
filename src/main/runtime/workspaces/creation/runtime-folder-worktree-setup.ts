@@ -21,9 +21,10 @@ import {
   resolveRuntimeSetupDecision
 } from './runtime-local-worktree-setup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { sanitizeCreateWarningDetail } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure-cause'
+import { sanitizeCreateWarningDetail } from '../../../../shared/terminal/pty/lifecycle/create-warning-detail-redaction'
 import {
   NO_CREATE_WARNING,
+  boundCreateWarningText,
   createWarningFields,
   createWarningNote,
   type CreateWarning
@@ -77,10 +78,13 @@ export async function prepareFolderWorktreeSetup(args: {
     const detail = sanitizeCreateWarningDetail(message, worktree.path)
     return {
       warning: `Setup did not run for this folder workspace: ${message}`,
-      // Clients show this instead: the raw error may name host paths and arguments.
-      note: detail
-        ? `Setup did not run for this folder workspace: ${detail}`
-        : 'Setup did not run for this folder workspace.'
+      // Clients show this instead: the raw error may name host paths and arguments. Bounded
+      // whole, prefix included, so the note never overflows and drops every typed detail.
+      note: boundCreateWarningText(
+        detail
+          ? `Setup did not run for this folder workspace: ${detail}`
+          : 'Setup did not run for this folder workspace.'
+      )
     }
   }
 }
