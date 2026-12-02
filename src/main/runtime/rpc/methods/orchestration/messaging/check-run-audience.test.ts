@@ -51,12 +51,8 @@ function makeOpenerItem(
   body: AgentJournalRenderItem['body'],
   itemId: string
 ): AgentJournalRenderItem {
-  return {
-    itemId,
-    observedAt: 1,
-    body
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture only needs itemId, observedAt, and body for opener classification.
-  } as AgentJournalRenderItem
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture only needs itemId, observedAt, and body for opener classification.
+  return { itemId, observedAt: 1, body } as AgentJournalRenderItem
 }
 
 async function flushMicrotasks(): Promise<void> {
@@ -191,7 +187,7 @@ describe('orchestration.check audience isolation on bound external conversations
             message_id: message.id,
             session_id: SESSION,
             operation_id: opts.reserveOpId,
-            minted_at_ms: Date.now()
+            minted_at_ms: 1_700_000_000_000
           },
           undefined,
           false
