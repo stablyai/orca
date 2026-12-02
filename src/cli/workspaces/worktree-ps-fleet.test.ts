@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import { afterEach, expect, it, vi } from 'vitest'
+import { abortSignalReason } from '../../shared/concurrency/abort-signal-reason'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import { sendRemoteRuntimeRequestOnSocket } from '../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -98,6 +99,10 @@ it('keeps an explicit paired selector read unbounded through a slow peer', async
 it('closes the paired transport socket when its listing signal aborts', async () => {
   const controller = new AbortController()
   const close = vi.fn()
+  let resolveConnected!: () => void
+  const connected = new Promise<void>((resolve) => {
+    resolveConnected = resolve
+  })
   let resolveClosed!: () => void
   const closed = new Promise<void>((resolve) => {
     resolveClosed = resolve
@@ -108,7 +113,7 @@ it('closes the paired transport socket when its listing signal aborts', async ()
       close()
       resolveClosed()
     })
-    controller.abort()
+    resolveConnected()
   })
   await new Promise<void>((resolve) => server.once('listening', resolve))
   const address = server.address()
@@ -117,21 +122,22 @@ it('closes the paired transport socket when its listing signal aborts', async ()
   }
 
   try {
-    await expect(
-      sendRemoteRuntimeRequestOnSocket(
-        {
-          endpoint: `ws://127.0.0.1:${address.port}`,
-          hostPublicKeyB64: randomBytes(32).toString('base64'),
-          credential: { kind: 'token', deviceToken: 'test' }
-        },
-        'worktree.ps',
-        {},
-        WORKTREE_PS_PAIRED_READ_TIMEOUT_MS,
-        undefined,
-        undefined,
-        controller.signal
-      )
-    ).rejects.toThrow()
+    const pending = sendRemoteRuntimeRequestOnSocket(
+      {
+        endpoint: `ws://127.0.0.1:${address.port}`,
+        hostPublicKeyB64: randomBytes(32).toString('base64'),
+        credential: { kind: 'token', deviceToken: 'test' }
+      },
+      'worktree.ps',
+      {},
+      30_000,
+      undefined,
+      undefined,
+      controller.signal
+    )
+    await connected
+    controller.abort()
+    await expect(pending).rejects.toBe(abortSignalReason(controller.signal))
     await closed
     expect(close).toHaveBeenCalledTimes(1)
   } finally {
