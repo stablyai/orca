@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -14,6 +15,8 @@ import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-res
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { stageRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
+import { isHardLinkUnsupported } from '../../../filesystem/hard-link-unsupported-error'
+import { isPermissionError } from '../../../filesystem/permission-errors'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   observeFilePublication,
@@ -83,12 +86,27 @@ export function writeTomlConfigAtomically(
       }
       backup.commit()
     }
-    if (!renameFileWithWindowsRetry(temporaryPath, writePath, stillCurrent)) {
-      return false
+    if (computedFrom === null) {
+      // Publish a fresh config without replacing a file created after the check.
+      try {
+        linkSync(temporaryPath, writePath)
+        observeFilePublication(writePath, contents)
+        return true
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+          return false
+        }
+        if (!isHardLinkUnsupported(error) && !isPermissionError(error)) {
+          throw error
+        }
+        // Some mounts and permissions allow rename but reject hard links.
+      }
     }
-    observeFilePublication(writePath, contents)
-    renamed = true
-    return true
+    renamed = renameFileWithWindowsRetry(temporaryPath, writePath, stillCurrent)
+    if (renamed) {
+      observeFilePublication(writePath, contents)
+    }
+    return renamed
   } finally {
     if (!renamed && existsSync(temporaryPath)) {
       try {
