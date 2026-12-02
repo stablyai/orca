@@ -51,20 +51,24 @@ export function ConfirmContent({
 }: ContentProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const messages = (typeof message === 'string' ? [message] : (message ?? [])).filter(Boolean)
+  const messageStyle = [styles.message, styles.text, media ? styles.centred : null]
+  const messageLines = typeof message === 'string' || !message ? null : keyedMessageLines(message)
   return (
     <>
       <View style={styles.content}>
         {media ? <View style={styles.media}>{media}</View> : null}
         <Text style={[styles.title, styles.text, media ? styles.centred : null]}>{title}</Text>
-        {messages.map((line, index) => (
-          <Text
-            key={`line-${index}`}
-            style={[styles.message, styles.text, media ? styles.centred : null]}
-          >
-            {line}
-          </Text>
-        ))}
+        {typeof message === 'string' ? (
+          message ? (
+            <Text style={messageStyle}>{message}</Text>
+          ) : null
+        ) : (
+          messageLines?.map((entry) => (
+            <Text key={entry.key} style={messageStyle}>
+              {entry.text}
+            </Text>
+          ))
+        )}
         {details}
       </View>
       <View style={styles.buttons}>
@@ -97,6 +101,20 @@ export function ConfirmContent({
       </View>
     </>
   )
+}
+
+function keyedMessageLines(lines: readonly string[]): { key: string; text: string }[] {
+  const seen = new Map<string, number>()
+  const entries: { key: string; text: string }[] = []
+  for (const line of lines) {
+    if (!line) {
+      continue
+    }
+    const count = seen.get(line) ?? 0
+    seen.set(line, count + 1)
+    entries.push({ key: count === 0 ? line : `${line}:${count}`, text: line })
+  }
+  return entries
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
