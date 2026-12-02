@@ -3,7 +3,7 @@ import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-rec
 import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
-import { openDispatchForResend, workerDoneResendCommand } from './worker-done-resend'
+import { workerDoneRejectionReason } from './worker-done-resend'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -220,7 +220,13 @@ function reconcileWorkerDoneMessage(
 
   const outcome = payload.outcome
   if (outcome !== 'succeeded' && outcome !== 'failed') {
-    return rejectWithResendHint('invalid_outcome', '--outcome succeeded or --outcome failed')
+    return rejectLifecycleMessage(
+      db,
+      msg,
+      'invalid_outcome',
+      'worker_done requires outcome=succeeded or outcome=failed.',
+      onLog
+    )
   }
 
   // Task id alone cannot authorize completion across racing retries.
@@ -303,19 +309,6 @@ function reconcileWorkerDoneMessage(
   }
   onLog(`Task ${taskId} completed by worker report`)
   return { action: 'completed', taskId, dispatchId, autoReleaseAt }
-}
-
-// The open Dispatch is only a hint: the resent report must name its ids itself (#9650).
-function workerDoneRejectionReason(
-  db: OrchestrationDb,
-  msg: MessageRow,
-  requirement: string
-): string {
-  const open = openDispatchForResend(db, msg.from_handle, msg.sender_pane_key)
-  const command = workerDoneResendCommand(msg.from_handle, open)
-  return open
-    ? `worker_done requires ${requirement}. Your open Dispatch is ${open.id} (task ${open.task_id}). If this report is for task ${open.task_id}, resend with your Orca CLI's ${command}.`
-    : `worker_done requires ${requirement}. Resend with your Orca CLI's ${command}, using the ids from your Dispatch prompt.`
 }
 
 function rejectLifecycleMessage(
