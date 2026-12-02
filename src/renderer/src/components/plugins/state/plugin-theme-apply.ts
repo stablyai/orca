@@ -6,6 +6,10 @@ import {
   hasTerminalColorOverrides,
   TERMINAL_COLOR_OVERRIDES_SETTING
 } from '../../../../../shared/terminal-themes/terminal-color-overrides'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT
+} from '../../../../../shared/terminal-themes/terminal-theme-defaults'
 import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
 import { BUILTIN_TERMINAL_THEME_NAMES } from '@/lib/terminal/appearance/terminal-theme'
 import { disambiguatedPluginContentLabels } from '../presentation/plugin-name-disambiguation'
@@ -174,6 +178,34 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
     next.theme = dark ? 'dark' : 'light'
   }
   next = { ...next, ...(icon ? { pluginIconTheme: icon.id } : {}) }
+  const pluginOf = (list: readonly { id: string; pluginKey: string }[], id: unknown) =>
+    list.find((entry) => entry.id === id)?.pluginKey
+  for (const theme of appSlots) {
+    const slot = theme.base === 'dark' ? 'terminalThemeDark' : 'terminalThemeLight'
+    const replaced = pluginOf(
+      apps,
+      theme.base === 'dark' ? settings.pluginAppThemeDark : settings.pluginAppThemeLight
+    )
+    // Why: a pack's terminal colours follow its app theme, so they leave with it unless retuned.
+    if (
+      replaced &&
+      replaced !== pluginKey &&
+      pluginOf(terminals, settings[slot]) === replaced &&
+      !hasTerminalColorOverrides(settings, theme.base)
+    ) {
+      next = {
+        ...next,
+        ...withTerminalPluginPalettes(
+          { ...settings, ...next },
+          {
+            [slot]:
+              theme.base === 'dark' ? DEFAULT_TERMINAL_THEME_DARK : DEFAULT_TERMINAL_THEME_LIGHT
+          },
+          terminals
+        )
+      }
+    }
+  }
   for (const theme of terminalPicks) {
     next = { ...next, ...terminalThemeUpdate({ ...settings, ...next }, theme, dark, terminals) }
   }
