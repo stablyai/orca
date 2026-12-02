@@ -22267,6 +22267,7 @@
       "find": {
         "label": "Find in chat",
         "noResults": "No results",
+        "incomplete": "Chat search incomplete",
         "previousMatch": "Previous match",
         "nextMatch": "Next match",
         "close": "Close"

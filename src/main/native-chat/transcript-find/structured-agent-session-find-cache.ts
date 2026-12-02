@@ -7,7 +7,9 @@ import type {
   JournalSqlFindReads
 } from '../agent-session-journal/journal-find-reads'
 
-type TextBatch = Promise<Map<string, string>>
+type FindText = string | null
+type FindTextPage = Map<string, FindText | undefined>
+type TextBatch = Promise<FindTextPage>
 type RevisionReads = {
   controller: AbortController
   holds: number
@@ -26,8 +28,9 @@ type QueryCounts = {
 }
 
 type FindCache = {
+  sessionId: string
   epoch?: string
-  texts: BoundedMap<string, string>
+  texts: BoundedMap<string, FindText>
   counts: BoundedMap<string, QueryCounts>
   snapshot?: { key: string; rows: JournalFindRow[] }
   reading: Map<string, RevisionReads>
@@ -37,15 +40,20 @@ type FindCache = {
 
 const IDLE_MS = 60_000
 const caches = new Map<string, FindCache>()
+const recentTextCaches = new BoundedMap<string, FindCache['texts']>({
+  maxEntries: 4,
+  onEvict: (texts) => texts.clear()
+})
 
 export function holdFindCache(sessionId: string): { cache: FindCache; release: () => void } {
   let cache = caches.get(sessionId)
   if (!cache) {
     cache = {
+      sessionId,
       texts: new BoundedMap({
         maxEntries: 100_000,
         maxBytes: 32 * 2 ** 20,
-        sizeOf: (text, key) => 2 * (text.length + key.length)
+        sizeOf: (text, key) => 2 * ((text?.length ?? 0) + key.length)
       }),
       counts: new BoundedMap({ maxEntries: 4 }),
       reading: new Map(),
@@ -54,13 +62,17 @@ export function holdFindCache(sessionId: string): { cache: FindCache; release: (
     caches.set(sessionId, cache)
   }
   const held = cache
+  recentTextCaches.set(sessionId, held.texts)
   clearTimeout(held.idle)
   held.holds++
   return {
     cache: held,
     release: () => {
       if (--held.holds === 0) {
-        held.idle = setTimeout(() => caches.delete(sessionId), IDLE_MS)
+        held.idle = setTimeout(() => {
+          recentTextCaches.delete(sessionId)
+          caches.delete(sessionId)
+        }, IDLE_MS)
         unrefTimer(held.idle)
       }
     }
@@ -117,7 +129,7 @@ type FindRows = {
   epoch: string
   snapshotKey: string | undefined
   rows: JournalFindRow[]
-  readTexts: (chunk: FindChunkRow[]) => Promise<Map<string, string>>
+  readTexts: (chunk: FindChunkRow[]) => TextBatch
   release: () => void
 }
 
@@ -183,32 +195,36 @@ async function readChunkTexts(
   epoch: string,
   chunk: FindChunkRow[],
   signal?: AbortSignal
-): Promise<Map<string, string>> {
-  const texts = new Map<string, string>()
-  const batches = new Set<TextBatch>()
+): TextBatch {
+  signal?.throwIfAborted()
+  const texts: FindTextPage = new Map()
   const missing: FindChunkRow[] = []
   for (const entry of chunk) {
     const text = cache.texts.get(entry.key)
-    const pending = reading.texts.get(entry.key)
     if (text !== undefined) {
       texts.set(entry.key, text)
-    } else if (pending) {
-      batches.add(pending)
-    } else {
+    } else if (!reading.texts.has(entry.key)) {
       missing.push(entry)
     }
   }
-  if (missing.length > 0) {
-    const batch = loadChunkTexts(reads, cache, reading, epoch, missing)
+  const first = chunk[0].key
+  if (texts.has(first)) {
+    return texts
+  }
+  let batch = reading.texts.get(first)
+  if (!batch) {
+    batch = loadChunkTexts(reads, cache, reading, epoch, missing)
     for (const { key } of missing) {
       reading.texts.set(key, batch)
     }
-    batches.add(batch)
   }
-  for (const batch of await waitForPromiseWithSignal(Promise.all(batches), signal)) {
-    for (const [key, text] of batch) {
-      texts.set(key, text)
-    }
+  const page = await waitForPromiseWithSignal(batch, signal)
+  if (!page.has(first)) {
+    // The other reader's byte budget may have ended before this row.
+    return readChunkTexts(reads, cache, reading, epoch, chunk, signal)
+  }
+  for (const [key, text] of page) {
+    texts.set(key, text)
   }
   return texts
 }
@@ -227,16 +243,22 @@ async function loadChunkTexts(
       signal
     )
     signal.throwIfAborted()
-    const texts = new Map<string, string>()
-    if (result.epoch === epoch) {
-      const byId = new Map(result.texts.map((text) => [text.itemId, text]))
-      for (const { key, row } of missing) {
-        const found = byId.get(row.itemId)
-        if (found?.revision === row.revision) {
-          cache.texts.set(key, found.text)
-          texts.set(key, found.text)
-        }
+    if (result.consumed <= 0 || result.consumed > missing.length) {
+      throw new Error('Journal Find read did not advance')
+    }
+    const texts: FindTextPage = new Map()
+    const byId = new Map(result.texts.map((text) => [text.itemId, text]))
+    const cachePage =
+      result.epoch === epoch &&
+      cache.epoch === epoch &&
+      recentTextCaches.get(cache.sessionId) === cache.texts
+    for (const { key, row } of missing.slice(0, result.consumed)) {
+      const found = result.epoch === epoch ? byId.get(row.itemId) : undefined
+      const text = found?.revision === row.revision ? found.text : undefined
+      if (text !== undefined && cachePage) {
+        cache.texts.set(key, text)
       }
+      texts.set(key, text)
     }
     return texts
   } finally {

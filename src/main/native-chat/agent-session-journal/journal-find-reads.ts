@@ -24,13 +24,26 @@ export type JournalFindTextsRead = { kind: 'find-texts'; itemIds: readonly strin
 export type JournalFindTextsResult = {
   kind: 'find-texts'
   epoch: string
-  /** Each row's drawn text, case-folded. */
-  texts: { itemId: string; revision: number; text: string }[]
+  /** How many requested IDs this page covered, including IDs that no longer exist. */
+  consumed: number
+  /** Null means the text must be counted on the reader instead of sent to main. */
+  texts: { itemId: string; revision: number; text: string | null }[]
 }
+export type JournalFindTextCountRead = {
+  kind: 'find-text-count'
+  row: JournalFindRow
+  epoch: string
+  foldedQuery: string
+}
+export type JournalFindTextCountResult = { kind: 'find-text-count'; count: number | null }
 
 export type JournalSqlFindReads = {
   findRows(after?: JournalFindRow | null, signal?: AbortSignal): Promise<JournalFindRowsResult>
   findTexts(itemIds: readonly string[], signal?: AbortSignal): Promise<JournalFindTextsResult>
+  findTextCount(
+    input: Omit<JournalFindTextCountRead, 'kind'>,
+    signal?: AbortSignal
+  ): Promise<number | null>
 }
 
 /** The journal's reads plus Find's two procedures, each run on a reader worker, never on main. */
@@ -60,6 +73,16 @@ export function withJournalSqlFindReads(
         throw new Error(`journal reader answered ${result.kind} for find-texts`)
       }
       return result
+    },
+    findTextCount: async (input, signal) => {
+      const result = await readers.point(
+        { sessionId, operation: { kind: 'find-text-count', ...input } },
+        { signal }
+      )
+      if (result.kind !== 'find-text-count') {
+        throw new Error(`journal reader answered ${result.kind} for find-text-count`)
+      }
+      return result.count
     }
   }
 }

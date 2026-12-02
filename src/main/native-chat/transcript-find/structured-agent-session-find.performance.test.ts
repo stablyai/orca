@@ -67,8 +67,12 @@ it('reads only the new settled row on a repeated query in a 100k-row chat', asyn
       return {
         kind: 'find-texts',
         epoch: 'e1',
+        consumed: itemIds.length,
         texts: itemIds.map((itemId) => ({ itemId, revision: 1, text }))
       }
+    },
+    findTextCount: async () => {
+      throw new Error('Fixture has no large rows')
     }
   }
   const text = `needle ${'x'.repeat(1000)}`
