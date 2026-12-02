@@ -22,12 +22,14 @@ type HookTurnClaim = { generation: number; kind: 'hook'; value: number | null; r
 
 type TurnStartClaim = SettledTurnClaim | HookTurnClaim
 
-/** The last turn a hook start settled; a working edge is its own until a later turn's row shows. */
+/** The last turn a hook start settled; a working edge is its own until its rows show it ended without one. */
 type HookSettledTurn = {
   generation: number
   requestId: string
   workingStartedAt: number
   baselineWorkingSequence: number
+  /** Its first end came with no edge, so a later edge opens a later turn. */
+  endedWithoutEdge: boolean
 }
 
 export class AgentPromptRequestCorrelation {
@@ -110,7 +112,8 @@ export class AgentPromptRequestCorrelation {
         generation: owner.generation,
         requestId: owner.requestId,
         workingStartedAt,
-        baselineWorkingSequence: owner.baselineWorkingSequence
+        baselineWorkingSequence: owner.baselineWorkingSequence,
+        endedWithoutEdge: false
       })
     }
   }
@@ -118,9 +121,17 @@ export class AgentPromptRequestCorrelation {
   /** The rows left the turn a hook start settled: a working edge produced by then is that turn's, polled or not. */
   settleHookTurnEnd(ptyId: string, generation: number, workingSequence: number): void {
     const hookTurn = this.hookSettledTurnByPty.get(ptyId)
-    if (hookTurn && hookTurn.generation === generation) {
-      this.reserveEdgeForHookTurn(ptyId, hookTurn, workingSequence)
+    if (!hookTurn || hookTurn.generation !== generation) {
+      return
     }
+    if (hookTurn.endedWithoutEdge) {
+      return
+    }
+    if (hookTurn.baselineWorkingSequence >= workingSequence) {
+      hookTurn.endedWithoutEdge = true
+      return
+    }
+    this.reserveEdgeForHookTurn(ptyId, hookTurn, workingSequence)
   }
 
   acceptTurnStart(
@@ -175,12 +186,14 @@ export class AgentPromptRequestCorrelation {
     generation: number,
     evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>
   ): void {
-    // A working edge seen while a hook-settled turn's row is what the pane shows opens that turn, not a later request's.
+    // An edge seen while a hook-settled turn's row is what the pane shows opens that turn, not a later request's.
+    // So does one seen with no turn showing, until the rows report that turn ended without an edge.
     const hookTurn = this.hookSettledTurnByPty.get(ptyId)
     if (
       hookTurn &&
       hookTurn.generation === generation &&
-      hookTurn.workingStartedAt === evidence.hookWorkingStartedAt
+      (hookTurn.workingStartedAt === evidence.hookWorkingStartedAt ||
+        (evidence.hookWorkingStartedAt === null && !hookTurn.endedWithoutEdge))
     ) {
       this.reserveEdgeForHookTurn(ptyId, hookTurn, evidence.workingSequence)
     }

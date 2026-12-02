@@ -119,6 +119,41 @@ it('keeps a late working edge for the hook-settled turn that produced it', () =>
   expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, hook(300))).toBe(true)
 })
 
+it('keeps a hook-settled turn its working edge when no row notification reports the turn ended', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('a', null))
+  correlation.register(PTY, request('b', null))
+  // a's own observer reads its hook row; a runtime without the row subscription reports no turn end.
+  expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
+  // a's working edge lands after its hook row, and the row is idle again before b polls.
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1))).toBe(false)
+  correlation.settleHookTurnStart(PTY, 300)
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, hook(300))).toBe(true)
+})
+
+it('reserves nothing for a hook turn once its rows showed it end without an edge', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('a', null))
+  correlation.register(PTY, request('b', null))
+  correlation.settleHookTurnStart(PTY, 200)
+  expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
+  // a's turn ends with no working edge; b's turn then opens its own, and another idle row lands before b polls.
+  correlation.settleHookTurnEnd(PTY, 1, 0)
+  correlation.settleHookTurnEnd(PTY, 1, 1)
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1))).toBe(true)
+})
+
+it('keeps an edge seen under its row for a turn that ended without one', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('a', null))
+  correlation.register(PTY, request('b', null))
+  correlation.settleHookTurnStart(PTY, 200)
+  expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
+  // A row shows the turn ended before its edge; the turn's row is what the pane shows when the edge is seen.
+  correlation.settleHookTurnEnd(PTY, 1, 0)
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1, 200))).toBe(false)
+})
+
 it('keeps a request a later turn settled, however many turns follow', () => {
   const correlation = new AgentPromptRequestCorrelation()
   correlation.register(PTY, request('old', null))
