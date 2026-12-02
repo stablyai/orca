@@ -46,3 +46,12 @@ export function observeTerminalInputScreen(
   }
   void facts.observeInputScreen(ptyId, captureTerminalInputScreen(state)).catch(() => {})
 }
+
+export function registerTerminalInputScreenReader(
+  facts: TerminalRunFactsRegister,
+  terminals: {
+    get(ptyId: string): Pick<RuntimeHeadlessTerminal, 'emulator' | 'writeChain'> | undefined
+  }
+): void {
+  facts.setInputScreenReader((ptyId) => captureTerminalInputScreen(terminals.get(ptyId)))
+}
