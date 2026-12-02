@@ -90,7 +90,7 @@ it.skipIf(process.platform === 'win32')(
           try {
             process.kill(pid, 'SIGKILL')
           } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+            if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) {
               throw error
             }
           }
