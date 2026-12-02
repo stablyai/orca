@@ -113,6 +113,24 @@ describe('the editor document, from markdown and back', () => {
     expect(surface('__x_ and _y__').html).toBe('<p>_<em>x</em> and <em>y</em>_</p>')
   })
 
+  it('reads a fence whose info string has spaces as one code block and saves it unchanged', () => {
+    const markdown = [
+      'Before',
+      '',
+      '```js title="app.js"',
+      'const __name__ = 1',
+      '```',
+      '',
+      'After'
+    ]
+    const { scope, html } = surface(markdown.join('\n'))
+
+    expect(html).toBe(
+      '<p>Before</p>\n<pre data-language="js title=&quot;app.js&quot;"><code>const __name__ = 1</code></pre>\n<p>After</p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown.join('\n'))
+  })
+
   it('reads a rule with spaces between its marks as a rule, ending a list above it', () => {
     const { scope, html } = surface(['- one', '* * *', '_ _ _', '- - item'].join('\n'))
 
@@ -210,5 +228,16 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope).split('\n\n')[0]).toBe(
       'See [https://example.com/**docs**](https://example.com/docs) for more.'
     )
+  })
+
+  it('keeps a javascript: link or image as the text it was written as', () => {
+    const markdown =
+      'Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside [docs](https://example.com)'
+    const { scope, html } = surface(markdown)
+
+    expect(html).toBe(
+      '<p>Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside <a href="https://example.com">docs</a></p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown)
   })
 })
