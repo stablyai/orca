@@ -11,6 +11,7 @@ import { clearPluginOpenedTerminals } from '../workers/host-api/plugin-opened-te
 import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-bindings'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import { createPluginServiceHostCall } from './plugin-service-host-call'
+import { wslClaudeProfile } from './plugin-claude-wsl-profile.test-fixture'
 
 vi.mock(
   '../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create',
@@ -29,7 +30,7 @@ afterEach(() => {
   clearPluginOpenedTerminals(plugin)
 })
 
-function setup() {
+function setup(agent: 'codex' | 'claude' = 'codex') {
   let preferChat = false
   let approved = true
   const delivered = Promise.withResolvers<boolean>()
@@ -92,7 +93,7 @@ function setup() {
   }))
   const runtime = {
     getRuntimeId: () => 'fixture-runtime',
-    requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: preferChat } }) }),
+    requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { [agent]: preferChat } }) }),
     showTerminalWorkspaceLaunchScope: async () => ({
       id: workspaceId,
       path: '/fixture-worktree',
@@ -144,7 +145,7 @@ function setup() {
         'agent.launch',
         {
           workspaceId,
-          agent: 'codex',
+          agent,
           ...(surface ? { surface } : {}),
           ...(firstPrompt ? { prompt: firstPrompt } : {})
         },
@@ -185,6 +186,40 @@ it('launches on the user’s CLI or Chat preference and submits the prompt in ch
   )
   expect(focusLaunchedChatInHostWindow).not.toHaveBeenCalled()
 })
+
+it.each(['prompted', 'empty'] as const)(
+  'refreshes changed WSL Claude settings before provider start for %s plugin chats',
+  async (launchKind) => {
+    const fixture = setup('claude')
+    const profile = await wslClaudeProfile(sessionId)
+    const deny = { permissions: { deny: ['Read(./private.txt)'] } }
+    let settingsAtLaunch: unknown
+    try {
+      const create = fixture.createChat.getMockImplementation()
+      if (!create) {
+        throw new Error('chat creation fixture is missing')
+      }
+      await profile.changeSettings(deny)
+      fixture.createChat.mockImplementation(async (input) => {
+        if (input.firstMessage) {
+          settingsAtLaunch = await profile.start()
+        }
+        return create(input)
+      })
+      await expect(
+        fixture.launch(true, 'chat', launchKind === 'prompted' ? prompt : undefined)
+      ).resolves.toEqual({ ok: true, value: { sessionId } })
+      if (launchKind === 'empty') {
+        expect(profile.refresh).not.toHaveBeenCalled()
+        settingsAtLaunch = await profile.start()
+      }
+      expect(settingsAtLaunch).toEqual(deny)
+      expect(profile.refresh).toHaveBeenCalledOnce()
+    } finally {
+      await profile.close()
+    }
+  }
+)
 
 it('honors explicit surfaces and returns the CLI handle while its prompt waits for readiness', async () => {
   const { launch, createChat, createTerminal, deliverStartupFollowup, delivered } = setup()

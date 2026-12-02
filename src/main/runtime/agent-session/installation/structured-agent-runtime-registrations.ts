@@ -126,10 +126,12 @@ function createClaudeAdapter(
   const { deps, store, followUps, host } = context
   const overlay = claudeLaunchEnvOverlay(deps).resolveEnv
   const resolveAccountHome = deps.resolveAgentAccountHome
+  const sources = structuredAgentLaunchSources(context)
+  const prepareLaunchAccountHome = deps.prepareLaunchAccountHome
   return createStructuredClaudeRuntimeAdapter({
     store,
     namingInputs: claudeNamingInvocation(
-      structuredAgentLaunchSources(context),
+      sources,
       () => deps.resolveLaunchArgs('claude'),
       deps.resolveClaudeCommand
     ),
@@ -137,7 +139,17 @@ function createClaudeAdapter(
     ...(resolveAccountHome ? { resolveAccountHome: () => resolveAccountHome('claude') } : {}),
     resolveLaunch: composeStructuredLaunch(
       CLAUDE_STRUCTURED_AGENT,
-      structuredAgentLaunchSources(context),
+      {
+        ...sources,
+        ...(prepareLaunchAccountHome
+          ? {
+              prepareLaunch: async (record, launchDirectory) => {
+                await sources.prepareLaunch?.(record, launchDirectory)
+                await prepareLaunchAccountHome(record, launchDirectory)
+              }
+            }
+          : {})
+      },
       claudeStructuredLaunchPart({
         resolveLaunchArgs: () => deps.resolveLaunchArgs('claude'),
         ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),

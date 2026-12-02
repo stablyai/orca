@@ -156,7 +156,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         ) => AgentSessionAccountHome | Promise<AgentSessionAccountHome>)
       | null
   ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
-    const { assertActive, deferAccountPreparation } = input
+    const { assertActive } = input
     assertActive?.()
     const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent)
     assertActive?.()
@@ -169,7 +169,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         ...(support.installation ? { agentInstallation: support.installation } : {})
       })
     }
-    await this.accounts.prepareHostAgentLaunch(deferAccountPreparation ? null : input.agent)
+    // A Claude chat refreshes its WSL profile when it actually starts a provider.
+    await this.accounts.prepareHostAgentLaunch(input.agent, { refreshClaudeProfile: false })
     assertActive?.()
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
