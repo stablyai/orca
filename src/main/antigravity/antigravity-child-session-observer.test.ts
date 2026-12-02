@@ -7,6 +7,8 @@ import { AcpStructuredLane } from '../acp/journal/acp-structured-lane'
 import { AcpSessionLaneSlot } from '../acp/session/acp-session-lane-slot'
 import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
 import { emptyFileTail, readAppendedLines } from './antigravity-brain-paths'
+import { buildChildStepUpdates } from './antigravity-child-transcript-codec'
+import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../acp/acp-dialects/antigravity-child-sessions'
 import {
   createAntigravityChildSessionObserver,
   isSafeAntigravityConversationId,
@@ -649,5 +651,52 @@ describe('createAntigravityChildSessionObserver', () => {
     })
 
     slot.dispose()
+  })
+
+  it('keeps the text of two children that reach the same step index', () => {
+    const rootId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const written: string[] = []
+    const lane = new AcpStructuredLane({
+      sink: {
+        tryAppendTransition: (transition) => {
+          written.push(JSON.stringify(transition.steps))
+          transition.onPublished?.()
+          return { accepted: true as const }
+        }
+      },
+      sessionId: 'orca-session-1',
+      agent: 'antigravity',
+      agentName: 'Antigravity',
+      generation: 'gen-1',
+      providerSessionId: rootId,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      logger: { warn: () => {}, error: () => {} },
+      onInputAccepted: () => {},
+      onFailed: () => {},
+      onChildWorkEvidence: () => {}
+    })
+    const report = (params: Record<string, unknown>): void =>
+      lane.apply(
+        lane.translator.notification(
+          ANTIGRAVITY_CHILD_UPDATE_METHOD,
+          { rootSessionId: rootId, ...params },
+          1_000
+        )
+      )
+    for (const [childSessionId, content] of [
+      ['child-a', 'ALPHA'],
+      ['child-b', 'BRAVO']
+    ]) {
+      report({ type: 'status', childSessionId, state: 'working', started: true })
+      for (const update of buildChildStepUpdates(childSessionId, 0, {
+        type: 'PLANNER_RESPONSE',
+        content
+      })) {
+        report({ type: 'update', childSessionId, update })
+      }
+    }
+
+    expect(written.join('\n')).toContain('ALPHA')
+    expect(written.join('\n')).toContain('BRAVO')
   })
 })
