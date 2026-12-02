@@ -85,6 +85,22 @@ describe('CodexSilentTurnWatch', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('retries escalation after a full budget when the force-close is refused', async () => {
+    const h = harness()
+    h.forceCloseUnexpected.mockResolvedValue(false)
+    h.frame('turn/started', { turnId: 't1' })
+    await vi.advanceTimersByTimeAsync(BUDGET + CONFIRM)
+    expect(h.forceCloseUnexpected).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(1)
+    await vi.advanceTimersByTimeAsync(BUDGET - 1)
+    expect(h.request).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1 + CONFIRM)
+    expect(h.request).toHaveBeenCalledTimes(2)
+    expect(h.forceCloseUnexpected).toHaveBeenCalledTimes(2)
+    h.frame('turn/completed', { turnId: 't1' })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('lets an interrupted turn settle normally when Codex completes it', async () => {
     const h = harness()
     h.frame('turn/started', { turnId: 't1' })
@@ -173,16 +189,22 @@ describe('CodexSilentTurnWatch', () => {
   it('reattach watches a kept in-progress turn and holds its open tools', async () => {
     const h = harness({ activeTurns: ['kept'] })
     h.watch.dispose()
-    const kept = (items: { id: string; type: string; status: string }[]) => [
+    const kept = (items: { id: string; type: string; status?: string }[]) => [
       { threadId: 'thread', turnId: 'kept', status: 'inProgress', items }
     ]
     const sessions = new Map([['s', h.session]])
     const mcp = { id: 'mcp', type: 'mcpToolCall', status: 'inProgress' }
+    const sleep = { id: 'sleep', type: 'sleep' }
+    const done = { id: 'cmd', type: 'commandExecution', status: 'completed' }
     const held = watchCodexSilentTurns(h.session, sessions, 's', kept([mcp]), {})
     await vi.advanceTimersByTimeAsync(BUDGET * 2)
     expect(h.request).not.toHaveBeenCalled()
     held.dispose()
-    const watch = watchCodexSilentTurns(h.session, sessions, 's', kept([]), {})
+    const sleeping = watchCodexSilentTurns(h.session, sessions, 's', kept([sleep]), {})
+    await vi.advanceTimersByTimeAsync(BUDGET * 2)
+    expect(h.request).not.toHaveBeenCalled()
+    sleeping.dispose()
+    const watch = watchCodexSilentTurns(h.session, sessions, 's', kept([done]), {})
     await vi.advanceTimersByTimeAsync(BUDGET)
     expect(h.request).toHaveBeenCalledWith(
       'turn/interrupt',

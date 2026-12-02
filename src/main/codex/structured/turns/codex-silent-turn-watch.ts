@@ -25,6 +25,8 @@ const TEXT_ITEM_TYPES: ReadonlySet<string> = new Set([
   'plan'
 ])
 
+const TERMINAL_ITEM_STATUSES: ReadonlySet<unknown> = new Set(['completed', 'failed', 'declined'])
+
 function isToolItemType(type: unknown): boolean {
   return typeof type === 'string' && !TEXT_ITEM_TYPES.has(type)
 }
@@ -37,6 +39,7 @@ export class CodexSilentTurnWatch {
   private timer: ReturnType<typeof setTimeout> | null = null
   private recovering = false
   private recoveryAbort: AbortController | null = null
+  private retryEscalation = false
   private disposed = false
 
   constructor(
@@ -116,6 +119,7 @@ export class CodexSilentTurnWatch {
     this.recoveryAbort?.abort()
     this.recoveryAbort = null
     this.recovering = false
+    this.retryEscalation = false
     this.turnId = null
     this.openToolItemIds.clear()
   }
@@ -158,7 +162,7 @@ export class CodexSilentTurnWatch {
       turnId === null ||
       this.recovering ||
       !session.activeTurnIds?.has(turnId) ||
-      session.abortedTurnIds?.has(turnId) ||
+      (session.abortedTurnIds?.has(turnId) && !this.retryEscalation) ||
       this.isHeld()
     ) {
       return
@@ -208,13 +212,20 @@ export class CodexSilentTurnWatch {
     }
     // Interrupted and marked aborted: escalate even if work appeared meanwhile.
     if (stillCurrent()) {
-      void session.forceCloseUnexpected?.(
-        new Error('codex turn stopped responding after interrupt timed out')
-      )
+      const closed = await session
+        .forceCloseUnexpected?.(
+          new Error('codex turn stopped responding after interrupt timed out')
+        )
+        .catch(() => false)
+      // A refused close (e.g. a shared server's lease) retries after another full budget.
+      this.retryEscalation = closed === false && this.recoveryAbort === abort
     }
     if (this.recoveryAbort === abort) {
       this.recovering = false
       this.recoveryAbort = null
+      if (this.retryEscalation) {
+        this.syncHolds()
+      }
     }
   }
 }
@@ -234,7 +245,7 @@ export function watchCodexSilentTurns(
   )
   if (kept) {
     const open = kept.items.filter(
-      (item) => isToolItemType(item.type) && item.status === 'inProgress'
+      (item) => isToolItemType(item.type) && !TERMINAL_ITEM_STATUSES.has(item.status)
     )
     watch.observeTurnStarted(
       kept.turnId,
