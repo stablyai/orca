@@ -1,7 +1,10 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { resolveDocumentTheme } from '@/app-shell/appearance/document-theme'
-import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
+import {
+  MATCH_TERMINAL_APP_THEME,
+  pluginAppThemeSlotUpdate
+} from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import {
   hasTerminalColorOverrides,
   TERMINAL_COLOR_OVERRIDES_SETTING
@@ -183,8 +186,10 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
     const after = { ...settings, ...next }
     const pluginOf = (list: readonly { id: string; pluginKey: string }[], id: unknown) =>
       list.find((entry) => entry.id === id)?.pluginKey
+    const appTheme = (mode: 'dark' | 'light', from: GlobalSettings) =>
+      mode === 'dark' ? from.pluginAppThemeDark : from.pluginAppThemeLight
     const appOwner = (mode: 'dark' | 'light', from: GlobalSettings) =>
-      pluginOf(apps, mode === 'dark' ? from.pluginAppThemeDark : from.pluginAppThemeLight)
+      pluginOf(apps, appTheme(mode, from))
     const reset: Partial<GlobalSettings> = {}
     for (const slot of ['dark', 'light'] as const) {
       const key = slot === 'dark' ? 'terminalThemeDark' : 'terminalThemeLight'
@@ -199,7 +204,11 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
       if (
         owner &&
         modes.some((mode) => appOwner(mode, settings) === owner) &&
-        !modes.some((mode) => appOwner(mode, after) === owner) &&
+        // Why match-terminal too: that mode's app colours are drawn from this terminal theme.
+        !modes.some(
+          (mode) =>
+            appOwner(mode, after) === owner || appTheme(mode, after) === MATCH_TERMINAL_APP_THEME
+        ) &&
         !modes.some((mode) => hasTerminalColorOverrides(settings, mode))
       ) {
         reset[key] = slot === 'dark' ? DEFAULT_TERMINAL_THEME_DARK : DEFAULT_TERMINAL_THEME_LIGHT
