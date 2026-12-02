@@ -16,6 +16,9 @@ describe('orcaCliDisplayToolInput', () => {
       `FOO=1 ${launcher} a; timeout 30 ${launcher} b`,
       'FOO=1 orca a; timeout 30 orca b'
     ],
+    ['quoted env assignment', `FOO="a b" BAR='c' ${launcher} a`, `FOO="a b" BAR='c' orca a`],
+    ['launcher in an assignment value', `FOO="${launcher}" ls`, `FOO="${launcher}" ls`],
+    ['escaped separator', `echo \\; ${launcher} bot`, `echo \\; ${launcher} bot`],
     ['grep pattern', `rg -F '${launcher}' src`, `rg -F '${launcher}' src`],
     ['quoted argument', `echo "x; ${launcher} y"`, `echo "x; ${launcher} y"`],
     ['unclosed quote', `echo 'a; ${launcher} b`, `echo 'a; ${launcher} b`]
