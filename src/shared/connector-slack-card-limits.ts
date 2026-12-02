@@ -80,7 +80,7 @@ function isNonPublicIpv4(a: number, b: number, c: number): boolean {
   )
 }
 
-const NON_PUBLIC_EXACT_HOSTS = new Set(['', 'localhost', 'home.arpa'])
+const NON_PUBLIC_EXACT_HOSTS = new Set(['', 'localhost', 'home.arpa', 'invalid', 'test', 'example'])
 
 const NON_PUBLIC_HOST_SUFFIXES = [
   '.localhost',
@@ -88,30 +88,55 @@ const NON_PUBLIC_HOST_SUFFIXES = [
   '.internal',
   '.localdomain',
   '.home.arpa',
+  '.invalid',
+  '.test',
+  '.example',
   '.lan',
   '.corp'
 ] as const
 
+function parseIpv6Hextets(host: string): number[] | null {
+  const halves = host.split('::')
+  if (halves.length > 2) {
+    return null
+  }
+  const left = halves[0] ? halves[0].split(':') : []
+  const right = halves[1] ? halves[1].split(':') : []
+  const missing = 8 - (left.length + right.length)
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) {
+    return null
+  }
+  const parts =
+    halves.length === 2 ? [...left, ...Array<string>(missing).fill('0'), ...right] : left
+  const hextets: number[] = []
+  for (const part of parts) {
+    if (!/^[0-9a-f]{1,4}$/.test(part)) {
+      return null
+    }
+    hextets.push(Number.parseInt(part, 16))
+  }
+  return hextets
+}
+
 function isGlobalUnicastIpv6(host: string): boolean {
-  const firstHextet = /^([0-9a-f]{1,4}):/.exec(host)
-  if (!firstHextet) {
+  const h = parseIpv6Hextets(host)
+  if (!h) {
     return false
   }
-  const head = Number.parseInt(firstHextet[1]!, 16)
-  // Only 2000::/3 (0x2000..0x3fff) is global unicast; reject special-purpose sub-ranges too.
-  if (head < 0x2000 || head > 0x3fff) {
+  const h0 = h[0]!
+  const h1 = h[1]!
+  // Only 2000::/3 is global unicast; reject IANA special-purpose sub-ranges (2001:0000::/23,
+  // 2001:db8::/32, 2002::/16, 3fff::/20).
+  if (h0 < 0x2000 || h0 > 0x3fff) {
     return false
   }
-  return !(
-    host.startsWith('2001:db8:') ||
-    host.startsWith('2001:0db8:') ||
-    host.startsWith('2001:2:') ||
-    host.startsWith('2001:0002:') ||
-    host.startsWith('2001::') ||
-    host.startsWith('2002:') ||
-    /^2001:0?0?[12][0-9a-f]:/.test(host) ||
-    /^3fff:(?:0?[0-9a-f]{1,3}|[0][0-9a-f]{3})?(?::|$)/.test(host)
-  )
+  if (h0 === 0x2001 && (h1 <= 0x01ff || h1 === 0x0db8)) {
+    return false
+  }
+  if (h0 === 0x2002 || (h0 === 0x3fff && h1 <= 0x0fff)) {
+    return false
+  }
+  return true
 }
 
 function isNonPublicHost(hostname: string): boolean {

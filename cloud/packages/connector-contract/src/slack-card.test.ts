@@ -500,6 +500,33 @@ describe('validateSlackCard', () => {
       false
     ],
     [
+      'image with reserved .invalid host rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://asset.invalid/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with special-purpose IPv6 [2001:100::1] rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://[2001:100::1]/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with uncompressed Teredo IPv6 rejected',
+      minimalCard({
+        blocks: [
+          {
+            type: 'image',
+            url: 'https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/a.png',
+            alt: 'Diagram'
+          }
+        ]
+      }),
+      false
+    ],
+    [
       'image with 2001-char alt rejected',
       minimalCard({
         blocks: [{ type: 'image', url: 'https://example.com/a.png', alt: 'a'.repeat(2_001) }]

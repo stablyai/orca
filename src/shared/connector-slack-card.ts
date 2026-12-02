@@ -229,6 +229,17 @@ export const SlackCardSchema = lazyZodSchema(() =>
         })
       }
 
+      let tables = 0
+      let charts = 0
+      for (const block of card.blocks) {
+        if (
+          (block?.type === 'table' && ++tables > SLACK_CARD_LIMITS.maxTables) ||
+          (block?.type === 'chart' && ++charts > SLACK_CARD_LIMITS.maxCharts)
+        ) {
+          return
+        }
+      }
+
       const fallbackLength = estimateFallbackTextLength(card)
       if (fallbackLength > SLACK_CARD_LIMITS.maxFallbackTextChars) {
         ctx.addIssue({
@@ -249,16 +260,15 @@ function formatIssuePath(path: readonly PropertyKey[]): string {
   if (path.length === 0) {
     return 'card'
   }
-  let out = ''
-  for (const segment of path) {
-    if (typeof segment === 'number') {
-      out += `[${segment}]`
-    } else {
-      const key = String(segment)
-      out += out.length === 0 ? key : `.${key}`
-    }
-  }
-  return out
+  return path.reduce<string>(
+    (out, segment) =>
+      typeof segment === 'number'
+        ? `${out}[${segment}]`
+        : out.length === 0
+          ? String(segment)
+          : `${out}.${String(segment)}`,
+    ''
+  )
 }
 
 function readBlockType(input: unknown, blockIndex: unknown): unknown {
