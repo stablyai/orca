@@ -499,3 +499,113 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'mixed-provider daemon start stops polling exhausted antigravity chats even while codex stays on 5-min cadence',
+  async () => {
+    const realStartMs = await readProcessStartTimeMs(process.pid)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+    vi.resetModules()
+    const relays = await import('../../../provider-relay/app-provider-relays')
+    const inventory = await import('../../../provider-relay/provider-relay-launch-inventory')
+    const { StructuredAgentSessionKeptOpens: KeptOpens } =
+      await import('./structured-agent-session-kept-open-reconciler')
+    relays.registerReattachableProviderRelayAgent('codex-test', { provider: 'codex' })
+    relays.registerReattachableProviderRelayAgent('antigravity', { provider: 'antigravity' })
+    relays.installProviderRelayRoute({
+      current: async () => null,
+      all: async () => [],
+      appVersion: 'test',
+      idleStopMs: () => null
+    })
+
+    const records = new Map<string, ProviderRelayRunRecord>()
+    const sessions = new Map<string, StructuredAgentSessionHostSession>()
+    const readCounts = new Map<string, number>()
+    const addChat = (sessionId: string, provider: 'codex' | 'antigravity') => {
+      records.set(sessionId, {
+        sessionId,
+        provider,
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 1,
+          kind: 'relayed',
+          relayId: `relay-${sessionId}`,
+          daemon: {
+            instance: 'shared-mixed-inst',
+            pid: process.pid,
+            startedAtMs: realStartMs ?? 1
+          },
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: process.pid,
+            processStartTimeMs: realStartMs,
+            spawnToken: `t-${sessionId}`
+          }
+        }
+      })
+      const open = { child: null, journal: { cursor: () => ({ sequence: 0 }) } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reconciler reads only child and journal.cursor
+      sessions.set(sessionId, open as unknown as StructuredAgentSessionHostSession)
+      inventory.noteProviderRelayRunVerdict(
+        sessionId,
+        inventory.beginProviderRelayRunAsk(sessionId),
+        'unknown'
+      )
+    }
+    addChat('mixed-codex', 'codex')
+    for (let i = 0; i < 5; i += 1) {
+      addChat(`mixed-agy-${i}`, 'antigravity')
+    }
+
+    const unreachable: string[] = []
+    const keptOpens = new KeptOpens({
+      sessions,
+      serialize: (_id, task) => task(),
+      trackStart: (s) => s,
+      record: (id) => {
+        readCounts.set(id, (readCounts.get(id) ?? 0) + 1)
+        return records.get(id) ?? null
+      },
+      fence: () => 1,
+      settle: async () => {},
+      onUnreachable: (id) => unreachable.push(id),
+      logger: { warn: () => {} }
+    })
+    for (const [id, session] of sessions) {
+      keptOpens.adopted(id, session)
+    }
+
+    // Advance through Antigravity's 3 finite attempts (2s + 5s + 15s), waiting for each async probe to settle.
+    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+    await vi.advanceTimersByTimeAsync(4_000)
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+    await vi.advanceTimersByTimeAsync(15_000)
+    await vi.waitFor(() =>
+      expect(unreachable.sort()).toEqual([
+        'mixed-agy-0',
+        'mixed-agy-1',
+        'mixed-agy-2',
+        'mixed-agy-3',
+        'mixed-agy-4'
+      ])
+    )
+
+    const agyReadsAfterExhaust = readCounts.get('mixed-agy-0') ?? 0
+    const codexReadsBefore = readCounts.get('mixed-codex') ?? 0
+    // Advance 20 simulated minutes: Codex keeps polling, Antigravity gets ZERO additional reads!
+    for (let step = 0; step < 20; step += 1) {
+      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+    }
+    expect(readCounts.get('mixed-codex') ?? 0).toBeGreaterThan(codexReadsBefore)
+    for (let i = 0; i < 5; i += 1) {
+      expect(readCounts.get(`mixed-agy-${i}`)).toBe(agyReadsAfterExhaust)
+    }
+    keptOpens.dispose()
+  }
+)

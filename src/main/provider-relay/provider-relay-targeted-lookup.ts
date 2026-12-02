@@ -1,66 +1,14 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
+import {
+  RELAY_LIST_NAMED_MAX,
+  type ProviderRelayInfo
+} from '../daemon/protocol/daemon-provider-relay-protocol'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 
 const TARGETED_LOOKUP_TIMEOUT_MS = 3_000
 export const TARGETED_LOOKUP_FRESH_MS = 2_000
 export const MAX_TARGETED_CACHE_ENTRIES = 1_024
-
-/** In-flight unsupported-relay closes coalesced per `${instance}\0${relayId}` across full and targeted lookups. */
-const closingRelays = new Map<string, Promise<void>>()
-
-function closeUnsupportedRelay(
-  channel: ProviderRelayChannel,
-  instance: string,
-  relayId: string
-): Promise<void> {
-  const key = `${instance}\0${relayId}`
-  const existing = closingRelays.get(key)
-  if (existing) {
-    return existing
-  }
-  const closing = channel
-    .close(relayId)
-    .catch(() => {})
-    .then(() => undefined)
-    .finally(() => {
-      if (closingRelays.get(key) === closing) {
-        closingRelays.delete(key)
-      }
-    })
-  closingRelays.set(key, closing)
-  return closing
-}
-
-/**
- * Ends relays this build cannot reattach (coalesced per `${instance}\0${relayId}`) and notes
- * idle-stopped chats. A newer Orca's own daemon keeps its relays for that Orca.
- */
-export async function keepListedProviderRelays(
-  channel: ProviderRelayChannel,
-  instance: string,
-  relays: readonly ProviderRelayInfo[],
-  reattachableAgents: ReadonlySet<string>,
-  idleStoppedThisRun: Set<string>
-): Promise<void> {
-  const newer = isNewerDaemonRelayClient(channel.client)
-  for (const info of relays) {
-    if (
-      !newer &&
-      !info.attached &&
-      typeof info.agent === 'string' &&
-      !reattachableAgents.has(info.agent)
-    ) {
-      await closeUnsupportedRelay(channel, instance, info.relayId)
-      continue
-    }
-    if (!info.attached && info.chatKey && info.exit?.idleStopped) {
-      idleStoppedThisRun.add(info.chatKey)
-    }
-  }
-}
 
 export type TargetedRelayLookupResult = {
   answered: boolean
@@ -72,15 +20,16 @@ type InFlightLookup = {
     answered: boolean
     info: ProviderRelayInfo | null
     relays: ProviderRelayInfo[]
+    unfiltered: boolean
   }>
   kept: Promise<void> | null
-  cleaning: boolean
+  cleaned: boolean
 }
 
 type SettledLookup = {
   settledAt: number
   info: ProviderRelayInfo | null
-  /** Cleanup closure for an observe-first settled entry; cleared once run. */
+  /** Cleanup closure for an observe-first targeted entry; cleared once run. */
   keep: (() => Promise<void>) | null
   kept: Promise<void> | null
 }
@@ -112,7 +61,6 @@ function recordIdleStoppedRelay(key: string): void {
 function pruneExpiredHead(now: number): void {
   for (const [oldKey, old] of settledLookups) {
     if (old.settledAt > now) {
-      // Defensive guard against backward wall-clock jumps.
       settledLookups.delete(oldKey)
       continue
     }
@@ -130,7 +78,6 @@ function cacheSettled(
 ): void {
   const now = Date.now()
   if (now < lastSettledClockMs) {
-    // Wall clock jumped backward: clear to preserve monotonic oldest-first insertion order.
     settledLookups.clear()
   }
   lastSettledClockMs = now
@@ -149,21 +96,6 @@ export function isTargetedRelayIdleStopped(instance: string, relayId: string): b
   return idleStoppedRelays.has(lookupKey(instance, relayId))
 }
 
-/** Clears cached targeted state for a retired daemon instance. */
-export function clearTargetedLookupsForInstance(instance: string): void {
-  const prefix = `${instance}\0`
-  for (const key of idleStoppedRelays.keys()) {
-    if (key.startsWith(prefix)) {
-      idleStoppedRelays.delete(key)
-    }
-  }
-  for (const key of settledLookups.keys()) {
-    if (key.startsWith(prefix)) {
-      settledLookups.delete(key)
-    }
-  }
-}
-
 export function targetedLookupCacheSizes(): {
   inFlight: number
   settled: number
@@ -176,16 +108,22 @@ export function targetedLookupCacheSizes(): {
   }
 }
 
+type TargetedLookupOptions = {
+  fresh: boolean
+  observe: boolean
+  beforeCleanup?: () => Promise<void> | null
+  onUnfilteredListing?: (
+    channel: ProviderRelayChannel,
+    relays: readonly ProviderRelayInfo[]
+  ) => Promise<void>
+  keep: (channel: ProviderRelayChannel, relays: readonly ProviderRelayInfo[]) => Promise<void>
+}
+
 export async function lookupTargetedProviderRelay(
   client: DaemonClient,
   instance: string,
   relayId: string,
-  options: {
-    fresh: boolean
-    observe: boolean
-    beforeCleanup?: () => Promise<void> | null
-    keep: (channel: ProviderRelayChannel, relays: readonly ProviderRelayInfo[]) => Promise<void>
-  }
+  options: TargetedLookupOptions
 ): Promise<TargetedRelayLookupResult> {
   const key = lookupKey(instance, relayId)
   const channel = providerRelayChannel(client)
@@ -193,15 +131,13 @@ export async function lookupTargetedProviderRelay(
   const inFlight = inFlightLookups.get(key)
   if (inFlight) {
     const result = await inFlight.lookup
-    if (result.answered && !options.observe) {
+    if (result.answered && !options.observe && !result.unfiltered) {
       if (!inFlight.kept) {
-        inFlight.cleaning = true
+        inFlight.cleaned = true
         inFlight.kept = (async () => {
           await options.beforeCleanup?.()
           await options.keep(channel, result.relays)
-        })().finally(() => {
-          inFlight.cleaning = false
-        })
+        })()
       }
       await inFlight.kept
     }
@@ -231,58 +167,102 @@ export async function lookupTargetedProviderRelay(
   }
 
   const entry: InFlightLookup = {
-    lookup: Promise.resolve({ answered: false, info: null, relays: [] }),
+    lookup: Promise.resolve({ answered: false, info: null, relays: [], unfiltered: false }),
     kept: null,
-    cleaning: false
+    cleaned: false
   }
-  let answeredResult: {
-    answered: boolean
-    info: ProviderRelayInfo | null
-    relays: ProviderRelayInfo[]
-  } = { answered: false, info: null, relays: [] }
-
   entry.lookup = withTimeout(
     channel.list(TARGETED_LOOKUP_TIMEOUT_MS, [relayId]).catch(() => null),
     TARGETED_LOOKUP_TIMEOUT_MS,
     null
-  )
-    .then((result) => {
-      // A reply from another start (the client reconnected) says nothing about this one.
-      if (!result || (result.daemonInstance !== undefined && result.daemonInstance !== instance)) {
-        return { answered: false, info: null, relays: [] }
+  ).then((result) => {
+    if (!result || (result.daemonInstance !== undefined && result.daemonInstance !== instance)) {
+      return { answered: false, info: null, relays: [], unfiltered: false }
+    }
+    const info = result.relays.find((item) => item.relayId === relayId) ?? null
+    if (info?.exit?.idleStopped === true) {
+      recordIdleStoppedRelay(key)
+    }
+    // An older daemon that ignored `relayIds` returned its full inventory.
+    const unfiltered = result.relays.some((item) => item.relayId !== relayId)
+    return { answered: true, info, relays: result.relays, unfiltered }
+  })
+
+  inFlightLookups.set(key, entry)
+  try {
+    const resolved = await entry.lookup
+    if (resolved.answered) {
+      if (resolved.unfiltered && options.onUnfilteredListing) {
+        await options.onUnfilteredListing(channel, resolved.relays)
+        cacheSettled(key, resolved.info, null)
+      } else {
+        if (!options.observe && !entry.kept) {
+          entry.cleaned = true
+          entry.kept = (async () => {
+            await options.beforeCleanup?.()
+            await options.keep(channel, resolved.relays)
+          })()
+        }
+        if (entry.kept) {
+          await entry.kept
+        }
+        const deferredKeep =
+          !entry.cleaned && resolved.info ? () => options.keep(channel, [resolved.info!]) : null
+        cacheSettled(key, resolved.info, deferredKeep)
       }
-      const info = result.relays.find((item) => item.relayId === relayId) ?? null
+    }
+    return { answered: resolved.answered, info: resolved.info }
+  } finally {
+    if (inFlightLookups.get(key) === entry) {
+      inFlightLookups.delete(key)
+    }
+  }
+}
+
+/** Prefetches a batch of relay IDs on one daemon in <= RELAY_LIST_NAMED_MAX chunks into `settledLookups`. */
+export async function lookupTargetedProviderRelayBatch(
+  client: DaemonClient,
+  instance: string,
+  relayIds: readonly string[],
+  options: Omit<TargetedLookupOptions, 'fresh'>
+): Promise<boolean> {
+  if (relayIds.length === 0) {
+    return true
+  }
+  const channel = providerRelayChannel(client)
+  const unique = [...new Set(relayIds)]
+  let allAnswered = true
+  for (let at = 0; at < unique.length; at += RELAY_LIST_NAMED_MAX) {
+    const chunk = unique.slice(at, at + RELAY_LIST_NAMED_MAX)
+    const wanted = new Set(chunk)
+    const result = await withTimeout(
+      channel.list(TARGETED_LOOKUP_TIMEOUT_MS, chunk).catch(() => null),
+      TARGETED_LOOKUP_TIMEOUT_MS,
+      null
+    )
+    if (!result || (result.daemonInstance !== undefined && result.daemonInstance !== instance)) {
+      allAnswered = false
+      continue
+    }
+    const unfiltered = result.relays.some((item) => !wanted.has(item.relayId))
+    if (unfiltered && options.onUnfilteredListing) {
+      await options.onUnfilteredListing(channel, result.relays)
+      return true
+    }
+    const byId = new Map(result.relays.map((item) => [item.relayId, item]))
+    if (!options.observe) {
+      await options.beforeCleanup?.()
+      await options.keep(channel, result.relays)
+    }
+    for (const id of chunk) {
+      const info = byId.get(id) ?? null
+      const key = lookupKey(instance, id)
       if (info?.exit?.idleStopped === true) {
         recordIdleStoppedRelay(key)
       }
-      answeredResult = { answered: true, info, relays: result.relays }
-      return answeredResult
-    })
-    .finally(() => {
-      if (inFlightLookups.get(key) === entry) {
-        inFlightLookups.delete(key)
-      }
-      // Cancel/disconnect settles to unanswered and is never cached as fresh.
-      if (answeredResult.answered) {
-        const relaysToClean = answeredResult.relays
-        const deferredKeep = options.observe ? () => options.keep(channel, relaysToClean) : null
-        cacheSettled(key, answeredResult.info, deferredKeep)
-      }
-    })
-
-  inFlightLookups.set(key, entry)
-  const resolved = await entry.lookup
-  if (resolved.answered && !options.observe) {
-    if (!entry.kept) {
-      entry.cleaning = true
-      entry.kept = (async () => {
-        await options.beforeCleanup?.()
-        await options.keep(channel, resolved.relays)
-      })().finally(() => {
-        entry.cleaning = false
-      })
+      const deferredKeep = options.observe && info ? () => options.keep(channel, [info]) : null
+      cacheSettled(key, info, deferredKeep)
     }
-    await entry.kept
   }
-  return { answered: resolved.answered, info: resolved.info }
+  return allAnswered
 }

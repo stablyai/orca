@@ -8,7 +8,11 @@ import { ProviderRelayHost } from '../../../daemon/provider-relay/provider-relay
 import type { DaemonClient } from '../../../daemon/transport/client/daemon-client'
 import { installProviderRelayRoute } from '../../../provider-relay/provider-relay-route'
 import { KeptProviderRelayUnreachableError } from '../../../provider-relay/provider-relay-kept-rebind'
-import { emptyChatFolder, sweepChatFoldersSoon } from '../acp-chat-temp-folders'
+import {
+  emptyChatFolder,
+  recordChatFolderRelay,
+  sweepChatFoldersSoon
+} from '../acp-chat-temp-folders'
 
 const relayInfo = (index: number, chatKey = `chat-${index}`): ProviderRelayInfo => ({
   relayId: `relay-${index}`,
@@ -304,5 +308,94 @@ describe('emptyChatFolder live-relay guard', () => {
     await host.dispose()
     await rm(runtimeDir, { recursive: true, force: true })
     await rm(tempRoot, { recursive: true, force: true })
+  })
+
+  it('cancels a relay if its client disconnects while managed.child.ready is awaiting', async () => {
+    const runtimeDir = await mkdtemp(join(tmpdir(), 'relay-host-ready-cancel-'))
+    let releaseReady!: () => void
+    const readyGate = new Promise<void>((resolve) => {
+      releaseReady = resolve
+    })
+    const host = new ProviderRelayHost({
+      runtimeDir,
+      appVersion: 'test',
+      entryPath: null,
+      daemonInstance: 'daemon-ready-cancel',
+      platform: 'darwin',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: runtimeDir,
+        spawn: () => {
+          const child = Object.assign(new EventEmitter(), {
+            pid: 51515,
+            stdout: new EventEmitter(),
+            stderr: new EventEmitter(),
+            stdin: Object.assign(new EventEmitter(), { write: () => true, end: () => {} }),
+            ready: readyGate,
+            kill: () => true
+          })
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake managed process implements members read by ProviderRelay
+          return {
+            child,
+            rootVerdict: 'live' as const,
+            supervised: false,
+            onExit: () => () => {},
+            close: async () => ({ root: 'exited' as const, survivors: [] })
+          } as never
+        },
+        reaper: () =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake reaper implements terminate
+          ({ terminate: async () => ({ root: 'exited' as const, survivors: [] }) }) as never
+      })
+    })
+    const spawnPromise = host.spawn(
+      {
+        command: process.execPath,
+        args: ['-e', '0'],
+        cwd: runtimeDir,
+        env: {},
+        ownerExecutable: join(runtimeDir, 'orca-provider-exec')
+      },
+      'ready-cancel-chat',
+      undefined,
+      'antigravity',
+      undefined,
+      undefined,
+      'client-ready-cancel'
+    )
+    await vi.waitFor(() => expect(host.liveCount).toBe(1))
+    host.cancelSpawnsForClient('client-ready-cancel')
+    releaseReady()
+    await expect(spawnPromise).resolves.toEqual({ refused: 'unavailable' })
+    expect(host.liveCount).toBe(0)
+    await host.dispose()
+    await rm(runtimeDir, { recursive: true, force: true })
+  })
+
+  it('fences stale recordChatFolderRelay writes across emptyChatFolder so an old relay never overwrites a new one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'acp-owner-fence-'))
+    const folder = join(root, 'cccc000011112222')
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, '.orca-chat'), 'fenced-chat')
+
+    const all: ProviderRelayInfo[] = []
+    const current = healthyDaemonClient(all)
+    installProviderRelayRoute({
+      current: async () => current,
+      all: async () => [current],
+      appVersion: 'test',
+      idleStopMs: () => null
+    })
+
+    // Fire an unawaited old-relay write, immediately empty for a fresh launch, then record r-new.
+    const staleWrite = recordChatFolderRelay(folder, 'fenced-chat', 'r-old')
+    await expect(emptyChatFolder(folder, 'fenced-chat')).resolves.toBe(true)
+    await recordChatFolderRelay(folder, 'fenced-chat', 'r-new')
+    await staleWrite
+
+    expect(await readFile(join(folder, '.orca-chat'), 'utf8')).toBe('fenced-chat\nr-new')
+    await rm(root, { recursive: true, force: true })
   })
 })

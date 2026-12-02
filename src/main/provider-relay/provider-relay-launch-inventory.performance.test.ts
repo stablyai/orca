@@ -172,4 +172,113 @@ describe('provider-relay targeted lookup cache and cleanup bounds', () => {
 
     expect(closedRelayIds).toEqual(['r-unsupported'])
   })
+
+  it('sends exactly 1 channel.close() in reverse overlap when targeted starts before full-instance cleanup', async () => {
+    vi.resetModules()
+    const { listProviderRelayInstance, listProviderRelayOne } =
+      await import('./provider-relay-launch-inventory')
+
+    let releaseTargetedList!: () => void
+    const targetedGate = new Promise<void>((resolve) => {
+      releaseTargetedList = resolve
+    })
+    const closedRelayIds: string[] = []
+    const unsupported = makeRelay('r-rev-unsupported', { agent: 'newer-unsupported-agent' })
+
+    const fakeClient = {
+      getDaemonIdentity: () => ({ providerRelay: true, launchNonce: 'inst-rev' }),
+      onEvent: () => () => {},
+      onDisconnected: () => () => {},
+      request: async (type: string, payload?: { relayId?: string; relayIds?: string[] }) => {
+        if (type === 'relayList') {
+          if (payload?.relayIds) {
+            await targetedGate
+          }
+          return { daemonInstance: 'inst-rev', relays: [unsupported] }
+        }
+        if (type === 'relayClose') {
+          closedRelayIds.push(payload?.relayId ?? '')
+          return {}
+        }
+        return {}
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements only DaemonClient members used by inventory
+    const client = fakeClient as unknown as DaemonClient
+
+    // Start targeted lookup first (blocked on its list reply), then run full-instance listing & cleanup to completion.
+    const targetedPromise = listProviderRelayOne(
+      client,
+      'inst-rev',
+      'r-rev-unsupported',
+      true,
+      false
+    )
+    await listProviderRelayInstance(client, 'inst-rev', false, false)
+    expect(closedRelayIds).toEqual(['r-rev-unsupported'])
+
+    // Now resolve targeted reply: recentlyClosedUnsupported suppresses any duplicate close.
+    releaseTargetedList()
+    await targetedPromise
+    expect(closedRelayIds).toEqual(['r-rev-unsupported'])
+  })
+
+  it('batches 100 recovery lookups into 1 RPC and promotes unfiltered older-daemon responses', async () => {
+    vi.resetModules()
+    const {
+      prefetchProviderRelayInstanceBatch,
+      listProviderRelayOne,
+      registerReattachableProviderRelayAgent
+    } = await import('./provider-relay-launch-inventory')
+    registerReattachableProviderRelayAgent('antigravity', { provider: 'antigravity' })
+
+    const all = Array.from({ length: 100 }, (_, i) => makeRelay(`r-batch-${i}`))
+    let listCalls = 0
+    const filteredClient = {
+      getDaemonIdentity: () => ({ providerRelay: true, launchNonce: 'inst-batch' }),
+      onEvent: () => () => {},
+      onDisconnected: () => () => {},
+      request: async (type: string, payload?: { relayIds?: string[] }) => {
+        if (type !== 'relayList') {
+          return {}
+        }
+        listCalls += 1
+        const wanted = new Set(payload?.relayIds ?? [])
+        return {
+          daemonInstance: 'inst-batch',
+          relays: all.filter((r) => wanted.has(r.relayId))
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements only DaemonClient members used by inventory
+    const client = filteredClient as unknown as DaemonClient
+    const ids = all.map((r) => r.relayId)
+    await prefetchProviderRelayInstanceBatch(client, 'inst-batch', ids, false)
+    for (const id of ids) {
+      const res = await listProviderRelayOne(client, 'inst-batch', id, false, false)
+      expect(res.answered).toBe(true)
+      expect(res.info?.relayId).toBe(id)
+    }
+    expect(listCalls).toBe(1)
+
+    // Unfiltered older daemon: first targeted lookup promotes full inventory so subsequent lookups issue 0 extra RPCs.
+    let legacyCalls = 0
+    const legacyClient = {
+      getDaemonIdentity: () => ({ providerRelay: true, launchNonce: 'inst-legacy' }),
+      onEvent: () => () => {},
+      onDisconnected: () => () => {},
+      request: async () => {
+        legacyCalls += 1
+        return { daemonInstance: 'inst-legacy', relays: all }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements only DaemonClient members used by inventory
+    const legacy = legacyClient as unknown as DaemonClient
+    await listProviderRelayOne(legacy, 'inst-legacy', 'r-batch-0', false, true)
+    for (let i = 1; i < 20; i += 1) {
+      const res = await listProviderRelayOne(legacy, 'inst-legacy', `r-batch-${i}`, false, true)
+      expect(res.info?.relayId).toBe(`r-batch-${i}`)
+    }
+    expect(legacyCalls).toBe(1)
+  })
 })

@@ -7,6 +7,8 @@ export type PendingSpawnReservation = {
   readonly chatKey: string
   readonly clientId: string | undefined
   cancelled: boolean
+  /** True once the real ProviderRelay is indexed in `relays`/`byChat` (no longer listed in reservedChatKeys). */
+  spawned: boolean
   released: boolean
 }
 
@@ -24,6 +26,7 @@ export class ProviderRelayPendingSpawns {
       chatKey,
       clientId,
       cancelled: false,
+      spawned: false,
       released: false
     }
     this.all.add(reservation)
@@ -39,17 +42,24 @@ export class ProviderRelayPendingSpawns {
     return reservation
   }
 
+  /** Drops the chatKey reservation once the real relay is indexed, keeping client-disconnect tracking until ready. */
+  markSpawned(reservation: PendingSpawnReservation): void {
+    if (reservation.spawned || reservation.released) {
+      return
+    }
+    reservation.spawned = true
+    this.decrementChat(reservation.chatKey)
+  }
+
   release(reservation: PendingSpawnReservation): void {
     if (reservation.released) {
       return
     }
     reservation.released = true
     this.all.delete(reservation)
-    const count = (this.countsByChat.get(reservation.chatKey) ?? 0) - 1
-    if (count > 0) {
-      this.countsByChat.set(reservation.chatKey, count)
-    } else {
-      this.countsByChat.delete(reservation.chatKey)
+    if (!reservation.spawned) {
+      reservation.spawned = true
+      this.decrementChat(reservation.chatKey)
     }
     if (reservation.clientId !== undefined) {
       const set = this.byClient.get(reservation.clientId)
@@ -59,6 +69,15 @@ export class ProviderRelayPendingSpawns {
           this.byClient.delete(reservation.clientId)
         }
       }
+    }
+  }
+
+  private decrementChat(chatKey: string): void {
+    const count = (this.countsByChat.get(chatKey) ?? 0) - 1
+    if (count > 0) {
+      this.countsByChat.set(chatKey, count)
+    } else {
+      this.countsByChat.delete(chatKey)
     }
   }
 

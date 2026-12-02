@@ -54,6 +54,32 @@ const chatSweepNext = new Map<string, number>()
 const CHAT_RESWEEP_MS = 5 * 60_000
 /** Per chat folder: its removal under way, which a fresh spawn of that chat waits for. */
 const removingChat = new Map<string, Promise<void>>()
+/** Per chat folder: serialized owner/empty/remove queue and monotonic generation fence so delayed
+ *  `recordChatFolderRelay` writes from an earlier launch can never overwrite a newer launch's owner. */
+const folderOps = new Map<string, Promise<void>>()
+const folderGeneration = new Map<string, number>()
+
+function bumpFolderGeneration(path: string): number {
+  const next = (folderGeneration.get(path) ?? 0) + 1
+  folderGeneration.set(path, next)
+  return next
+}
+
+function serializeFolderOp<T>(path: string, task: () => Promise<T>): Promise<T> {
+  const prev = folderOps.get(path) ?? Promise.resolve()
+  const run = prev.catch(() => {}).then(task)
+  const tail = run.then(
+    () => undefined,
+    () => undefined
+  )
+  folderOps.set(path, tail)
+  void tail.finally(() => {
+    if (folderOps.get(path) === tail) {
+      folderOps.delete(path)
+    }
+  })
+  return run
+}
 
 export const chatFolderName = (sessionId: string): string =>
   nativeChatScratchFolderName(sessionId).slice(0, 16)
@@ -230,41 +256,53 @@ async function readOwner(path: string): Promise<RunningChatAsk | null> {
 
 /** The chat's agent runs as `relayId` under a terminal host. `adopt`: only onto an owner that names
  *  no relay yet, so a launch's own record is never replaced by what a sweep learned. */
-export async function recordChatFolderRelay(
+export function recordChatFolderRelay(
   path: string,
   sessionId: string,
   relayId: string,
   adopt = false
 ): Promise<void> {
-  const owner = await readOwner(path)
-  if (owner?.chatKey === sessionId && owner.relayId !== relayId && !(adopt && owner.relayId)) {
-    await writeOwner(path, `${sessionId}\n${relayId}`)
-  }
+  const capturedGen = folderGeneration.get(path) ?? 0
+  return serializeFolderOp(path, async () => {
+    if ((folderGeneration.get(path) ?? 0) !== capturedGen) {
+      return
+    }
+    const owner = await readOwner(path)
+    if ((folderGeneration.get(path) ?? 0) !== capturedGen) {
+      return
+    }
+    if (owner?.chatKey === sessionId && owner.relayId !== relayId && !(adopt && owner.relayId)) {
+      await writeOwner(path, `${sessionId}\n${relayId}`)
+    }
+  })
 }
 
 /** Empties the chat's folder for its fresh agent; false when another chat's name is on it. */
 export async function emptyChatFolder(path: string, sessionId: string): Promise<boolean> {
-  await removingChat.get(path)
-  // Its name is this chat's hash, so an unreadable owner is treated as this chat's unplaced owner
-  // (fail closed against all daemons) rather than as absent.
-  const owner = await readOwner(path).catch((): RunningChatAsk => ({ chatKey: sessionId }))
-  if (owner !== null && owner.chatKey !== sessionId) {
-    return false
-  }
-  // A leftover owner for this chat means its prior run never proved an exit (e.g. crash before
-  // placement): confirm every daemon generation reports no live relay before emptying its folder.
-  // Recorded relayIds still query O(1) by relayId on each daemon while failing closed if any
-  // daemon generation is unreachable.
-  if (owner !== null) {
-    const running = await providerRelayRunningChats([owner])
-    if (running === null || running.has(sessionId)) {
-      throw new KeptProviderRelayUnreachableError(sessionId)
+  // Bump generation immediately so any delayed owner write from a prior launch is fenced off.
+  bumpFolderGeneration(path)
+  return serializeFolderOp(path, async () => {
+    // Its name is this chat's hash, so an unreadable owner is treated as this chat's unplaced owner
+    // (fail closed against all daemons) rather than as absent.
+    const owner = await readOwner(path).catch((): RunningChatAsk => ({ chatKey: sessionId }))
+    if (owner !== null && owner.chatKey !== sessionId) {
+      return false
     }
-  }
-  await emptyOrSetAside(path, RUN_PREFIX)
-  await mkdir(path, { mode: 0o700 })
-  await writeOwner(path, sessionId)
-  return true
+    // A leftover owner for this chat means its prior run never proved an exit (e.g. crash before
+    // placement): confirm every daemon generation reports no live relay before emptying its folder.
+    // Recorded relayIds still query O(1) by relayId on each daemon while failing closed if any
+    // daemon generation is unreachable.
+    if (owner !== null) {
+      const running = await providerRelayRunningChats([owner])
+      if (running === null || running.has(sessionId)) {
+        throw new KeptProviderRelayUnreachableError(sessionId)
+      }
+    }
+    await emptyOrSetAside(path, RUN_PREFIX)
+    await mkdir(path, { mode: 0o700 })
+    await writeOwner(path, sessionId)
+    return true
+  })
 }
 
 /** The chat's folder, gone once its agent's exit is proven; its chat's next spawn waits for that. */
@@ -272,7 +310,8 @@ export function chatFolder(path: string, logger?: StructuredAgentSessionLogger):
   return {
     path,
     remove: () => {
-      const removal = removeFolder(path, logger).finally(() => {
+      bumpFolderGeneration(path)
+      const removal = serializeFolderOp(path, () => removeFolder(path, logger)).finally(() => {
         if (removingChat.get(path) === removal) {
           removingChat.delete(path)
         }

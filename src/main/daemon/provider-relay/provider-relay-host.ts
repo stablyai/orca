@@ -121,7 +121,6 @@ export class ProviderRelayHost {
       throw new Error('Invalid relay launch')
     }
     const reservation = this.pendingSpawns.reserve(chatKey, clientId)
-    let started: ReturnType<typeof startProviderRelayInstance>
     try {
       const prepareStartMs = performance.now()
       const prepared = await this.prepare()
@@ -129,7 +128,7 @@ export class ProviderRelayHost {
       if (reservation.cancelled || this.disposed || !this.options.acceptsWork() || timedOut) {
         return { refused: 'unavailable' }
       }
-      started = startProviderRelayInstance({
+      const started = startProviderRelayInstance({
         prepared,
         platform: this.platform,
         spec,
@@ -154,26 +153,28 @@ export class ProviderRelayHost {
       // Held once its relay formed, before any I/O, so it goes with that relay and nothing outlives it.
       this.toolRelayFront?.kept.keep(started.relayId, chatKey, toolGrants)
       this.relays.set(started.relayId, this.byChat.add(started.relay))
+      // Real relay is now indexed; keep client-disconnect tracking active across `ready`.
+      this.pendingSpawns.markSpawned(reservation)
+      const { relayId, relay, managed, failure } = started
+      await managed.child.ready?.catch(() => {})
+      // Shutdown or disconnect during the launch closes this agent; the caller must not be told it runs.
+      if (reservation.cancelled || this.disposed || !this.options.acceptsWork()) {
+        this.remove(relay)
+        return { refused: 'unavailable' }
+      }
+      const pid = managed.child.pid
+      if (pid === undefined) {
+        this.remove(relay)
+        const { error } = failure
+        const code = typeof error?.code === 'string' ? error.code : 'UNKNOWN'
+        return { spawnError: { code, message: error?.message ?? 'Provider launch failed' } }
+      }
+      this.options.log('relay-spawned', { relayId, pid })
+      this.cap.spawned(relay)
+      return { relayId, pid }
     } finally {
       this.pendingSpawns.release(reservation)
     }
-    const { relayId, relay, managed, failure } = started
-    await managed.child.ready?.catch(() => {})
-    // Shutdown or disconnect during the launch closes this agent; the caller must not be told it runs.
-    if (reservation.cancelled || this.disposed || !this.options.acceptsWork()) {
-      this.remove(relay)
-      return { refused: 'unavailable' }
-    }
-    const pid = managed.child.pid
-    if (pid === undefined) {
-      this.remove(relay)
-      const { error } = failure
-      const code = typeof error?.code === 'string' ? error.code : 'UNKNOWN'
-      return { spawnError: { code, message: error?.message ?? 'Provider launch failed' } }
-    }
-    this.options.log('relay-spawned', { relayId, pid })
-    this.cap.spawned(relay)
-    return { relayId, pid }
   }
 
   cancelSpawnsForClient(clientId: string): void {
@@ -244,6 +245,9 @@ export class ProviderRelayHost {
   /** A closed chat wants nothing more from its agent, so the ended relay goes with its spool. */
   async close(relayId: unknown, grace: unknown, unclaimed = false): Promise<void> {
     const relay = this.requireRelay(relayId)
+    if (unclaimed && !relay.unclaimed) {
+      return
+    }
     await relay.close(grace === 'brief' ? 'brief' : undefined, unclaimed)
     if (!relay.live) {
       this.remove(relay)

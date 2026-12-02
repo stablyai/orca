@@ -12,6 +12,7 @@ import {
   forgetListedProviderRelayChat,
   keptProviderRelayOutstanding,
   listProviderRelayOne,
+  prefetchProviderRelayInstanceBatch,
   beginProviderRelayRunAsk,
   noteProviderRelayRunVerdict,
   providerRelayRunAskAwaitsProof,
@@ -246,6 +247,43 @@ async function processesProvenGone(
   const { daemon, agent } = placement
   // A live daemon decides alone; its agent is only probed once the daemon is proven gone.
   return (await daemonProvenGone(daemon, agent.hostId)) && agentProvenGone(asker, agent, deadlineMs)
+}
+
+/** Prefetches a batch of relayed runs on one daemon instance in <= 1,024-item RPCs so N-chat recovery avoids N RPCs. */
+export async function prefetchProviderRelayRunBatch(
+  instance: string,
+  records: readonly ProviderRelayRunRecord[],
+  waitMs = DEFAULT_WAIT_MS
+): Promise<boolean> {
+  const route = providerRelayRoute()
+  if (!route || records.length === 0) {
+    return false
+  }
+  const relayIds: string[] = []
+  for (const record of records) {
+    const local = record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
+    const placement = currentPlacement(record)
+    if (
+      providerRelayMayKeep(record.provider, local) &&
+      placement?.kind === 'relayed' &&
+      placement.daemon.instance === instance
+    ) {
+      relayIds.push(placement.relayId)
+    }
+  }
+  if (relayIds.length === 0) {
+    return false
+  }
+  const client = await instanceClient(route.all, instance, waitMs)
+  if (!client) {
+    return false
+  }
+  await withTimeout(
+    prefetchProviderRelayInstanceBatch(client, instance, relayIds, false),
+    waitMs,
+    undefined
+  )
+  return true
 }
 
 /**

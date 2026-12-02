@@ -116,4 +116,72 @@ describe('provider relay unclaimed close guard', () => {
       await host.dispose()
     }
   })
+
+  it('ProviderRelayHost.close(unclaimed=true) preserves a claimed exited relay with unread output', async () => {
+    const exitRef: {
+      fn: ((exit: { code: number | null; signal: string | null }) => void) | null
+    } = { fn: null }
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      daemonInstance: 'daemon-unclaimed-exited',
+      platform: 'darwin',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: () => {
+          const { managed } = fakeManaged()
+          Object.assign(managed.child, { on: () => {} })
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake onExit captures the exit listener for this test
+          managed.onExit = ((
+            cb: (exit: { code: number | null; signal: string | null }) => void
+          ) => {
+            exitRef.fn = cb
+            return () => {}
+          }) as never
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake managed process implements members read by ProviderRelay
+          return managed as unknown as never
+        },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake reaper implements terminate
+        reaper: (() => ({ terminate: async () => ({ root: 'exited', survivors: [] }) })) as never
+      })
+    })
+    try {
+      const spawned = await host.spawn(
+        {
+          command: 'agent',
+          args: [],
+          cwd: dir,
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec'
+        },
+        'claimed-exited-chat'
+      )
+      expect('relayId' in spawned).toBe(true)
+      const relayId = 'relayId' in spawned ? spawned.relayId : ''
+      const { EventEmitter } = await import('node:events')
+      const stream = {
+        socket: Object.assign(new EventEmitter(), { write: () => true, destroyed: false }),
+        framing: 'ndjson' as const
+      }
+      // Attach to claim the relay, then detach and emit exit.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake stream implements socket.write and framing
+      await host.attach('client-1', stream as never, relayId, 0)
+      await host.detach('client-1', relayId)
+      exitRef.fn?.({ code: 0, signal: null })
+
+      // An unclaimed-only close must not remove the claimed relay from host.list().
+      await host.close(relayId, undefined, true)
+      expect(host.list([relayId]).relays.map((r) => r.relayId)).toEqual([relayId])
+
+      // A normal close removes it.
+      await host.close(relayId, undefined, false)
+      expect(host.list([relayId]).relays).toEqual([])
+    } finally {
+      await host.dispose()
+    }
+  })
 })

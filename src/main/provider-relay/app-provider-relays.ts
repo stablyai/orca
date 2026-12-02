@@ -39,6 +39,7 @@ import {
 export { installProviderRelayRoute, type ProviderRelayRoute } from './provider-relay-route'
 export {
   installProviderRelayRunGate,
+  prefetchProviderRelayRunBatch,
   providerRelayRunLiveness,
   type ProviderRelayRunLiveness,
   type ProviderRelayRunRecord
