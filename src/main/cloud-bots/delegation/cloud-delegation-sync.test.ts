@@ -13,6 +13,7 @@ import {
   oweCloudDelegationCancel,
   reserveCloudDelegation
 } from './cloud-delegation-records'
+import { delegationPhase, lastDelegationAttempt } from './cloud-delegation-phase'
 import { syncCloudDelegations } from './cloud-delegation-sync'
 import { settleRemoteAttemptHere } from '../../runtime/orchestration/db/remote-owned/remote-placements'
 import {
@@ -93,6 +94,10 @@ describe('cloud delegation: reserve, receipt, settle once', () => {
       agent: 'claude',
       create: { spec: 'fix the bug' }
     })
+    // The row's age is read against the test clock, not the wall clock.
+    db.db
+      .prepare('UPDATE cloud_delegations SET created_at = ? WHERE dispatch_id = ?')
+      .run(new Date(clock).toISOString().slice(0, 19).replace('T', ' '), dispatchId)
     return { run, dispatchId, attemptId, taskId: reserved.task.id }
   }
 
@@ -246,6 +251,42 @@ describe('cloud delegation: reserve, receipt, settle once', () => {
     sc.failCancel = true
     await sync()
     expect(getCloudDelegation(db, dispatchId)?.cancel_owed).toBe(0)
+  })
+
+  it("reads a state from a newer Orca Cloud as 'unknown', still in flight", async () => {
+    const { dispatchId } = reserve()
+    await sync()
+    db.db
+      .prepare(
+        'UPDATE cloud_delegations SET last_attempt = json_set(last_attempt, ?, ?) WHERE dispatch_id = ?'
+      )
+      .run('$.state', 'migrating', dispatchId)
+    const attempt = lastDelegationAttempt(getCloudDelegation(db, dispatchId))
+    expect(attempt?.state).toBe('unknown')
+    expect(delegationPhase(attempt)).toBe('working')
+  })
+
+  it('a 404 well inside the 90-day retention waits instead of giving the Task up', async () => {
+    const { attemptId, dispatchId, taskId } = reserve()
+    await sync()
+    sc.attempts.delete(attemptId)
+    clock += 2 * 24 * 60 * 60_000
+    await sync()
+    expect(db.getTask(taskId)?.status).toBe('dispatched')
+    expect(getCloudDelegation(db, dispatchId)).toMatchObject({ state: 'accepted' })
+    expect(getCloudDelegation(db, dispatchId)?.last_error).toContain('not_found')
+  })
+
+  it('a result Orca Cloud has removed settles the Task as expired, and nothing is left owed', async () => {
+    const { run, attemptId, dispatchId, taskId } = reserve()
+    await sync()
+    sc.attempts.delete(attemptId)
+    clock += 91 * 24 * 60 * 60_000
+    await sync()
+    expect(db.getTask(taskId)?.status).toBe('failed')
+    expect(db.getMessageById(delegationMailId(attemptId))?.subject).toContain('expired')
+    expect(getCloudDelegation(db, dispatchId)).toMatchObject({ state: 'settled', consume_owed: 0 })
+    expect(workerDoneMail(run.id)).toHaveLength(1)
   })
 
   it('a Run reset since the start receives nothing, and the attempt is still acked', async () => {

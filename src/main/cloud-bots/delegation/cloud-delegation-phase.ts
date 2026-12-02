@@ -1,6 +1,6 @@
 // What a delegation is doing, as a person reads it (DESIGN 3.1). `waiting_host` (the worker finished
 // and its result waits for the host that started it) is never shown as a worker failure.
-import type { DelegationAttempt } from '../../../shared/cloud-bots/bot-delegation-wire'
+import { DelegationAttempt } from '../../../shared/cloud-bots/bot-delegation-wire'
 
 export type DelegationPhase =
   | 'queued'
@@ -58,4 +58,19 @@ export const DELEGATION_PHASE_TEXT: Record<DelegationPhase, string> = {
   finished: 'The worker finished in Orca Cloud and its result was delivered.',
   failed: 'The worker failed in Orca Cloud.',
   stopped: 'The worker was stopped.'
+}
+
+/** The last attempt Orca Cloud reported, read through the wire schema: a newer build's state reads as 'unknown'. */
+export function lastDelegationAttempt(
+  row: { last_attempt: string | null } | undefined
+): DelegationAttempt | null {
+  if (!row?.last_attempt) {
+    return null
+  }
+  try {
+    const parsed = DelegationAttempt.safeParse(JSON.parse(row.last_attempt))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
 }
