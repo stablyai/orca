@@ -183,17 +183,24 @@ async function normalizeMainWorktreePath(
     return worktrees
   }
 
-  // Only separate-git-dir/submodule main rows need their common-dir path replaced with the toplevel.
-  if (!areWorktreePathsEqual(mainWorktree.path, location.commonDir)) {
-    return worktrees
-  }
   // A linked caller's toplevel is its own folder; using it would duplicate the main row.
   if (!areWorktreePathsEqual(location.gitDir, location.commonDir)) {
     return worktrees
   }
 
+  // Only separate-git-dir/submodule main rows need their common-dir path replaced with the toplevel.
+  const topLevel = areWorktreePathsEqual(mainWorktree.path, location.commonDir)
+    ? location.topLevel
+    : mainWorktree.path
+  // Git spells the checkout from disk, so renaming a parent folder by case alone would mint a new
+  // main worktree id and drop its tabs; the registered spelling names the same folder, so keep it.
+  const path = topLevel.toLowerCase() === comparablePath.toLowerCase() ? comparablePath : topLevel
+  if (path === mainWorktree.path) {
+    return worktrees
+  }
+
   const normalized = [...worktrees]
-  normalized[mainIndex] = { ...mainWorktree, path: location.topLevel }
+  normalized[mainIndex] = { ...mainWorktree, path }
   return normalized
 }
 
