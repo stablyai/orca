@@ -19,34 +19,33 @@ type Entry = { handle: string; dueAt: number }
 /** Mailboxes waiting for one recheck stage, oldest first: one stage adds a fixed delay, so each stays in
  *  due order and a tick reads only its heads. */
 class StageQueue {
-  private readonly entries = new Map<string, Entry>()
+  private entries: Entry[] = []
+  private head = 0
 
   push(entry: Entry): void {
-    this.entries.set(entry.handle, entry)
+    this.entries.push(entry)
   }
 
   peek(): Entry | undefined {
-    return this.entries.values().next().value
+    return this.entries[this.head]
   }
 
   shift(): Entry | undefined {
-    const entry = this.peek()
-    if (entry) {
-      this.entries.delete(entry.handle)
+    const entry = this.entries[this.head++]
+    if (this.head === this.entries.length) {
+      this.entries = []
+      this.head = 0
     }
     return entry
   }
 
-  remove(handle: string): void {
-    this.entries.delete(handle)
-  }
-
   clear(): void {
-    this.entries.clear()
+    this.entries = []
+    this.head = 0
   }
 
   get size(): number {
-    return this.entries.size
+    return this.entries.length - this.head
   }
 }
 
@@ -90,9 +89,7 @@ export class RestoredMailRedrive {
   }
 
   cancel(handle: string): void {
-    if (this.queued.delete(handle)) {
-      this.stages.forEach((queue) => queue.remove(handle))
-    }
+    this.queued.delete(handle)
   }
 
   get pending(): number {
@@ -163,7 +160,11 @@ export class RestoredMailRedrive {
   private next(): { stage: number; entry: Entry } | null {
     let next: { stage: number; entry: Entry } | null = null
     for (const [stage, queue] of this.stages.entries()) {
-      const entry = queue.peek()
+      let entry = queue.peek()
+      while (entry && this.queued.get(entry.handle) !== entry) {
+        queue.shift()
+        entry = queue.peek()
+      }
       if (entry && (!next || entry.dueAt < next.entry.dueAt)) {
         next = { stage, entry }
       }
