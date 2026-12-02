@@ -76,6 +76,14 @@ export async function startWorker(
       { effectsApplied: false }
     )
   }
+  if (startParams.releaseOnDone && startParams.on) {
+    // Reached only for a server that does not own its workers: nothing there reads the choice.
+    throw new OrchestrationError(
+      'incompatible_runtime',
+      `--release-on-done needs ${startParams.on} to run a version of Orca that owns the workers it runs; update it, or start without --release-on-done and release the worker after it reports. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
   // A permission switch during preflight must not change the choice this start inherits.
   const parentPermission =
     startParams.on || startParams.terminal
@@ -109,7 +117,7 @@ export async function startWorker(
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
-    return withLink(withRun(withKeepOpenDefault(runtime, params.worktree, placed)))
+    return withLink(withRun(withKeepOpenDefault(runtime, params, placed)))
   }
   const receipt = await startLocalWorker({
     params: {
@@ -133,7 +141,7 @@ export async function startWorker(
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
   void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
-  const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
+  const next = withKeepOpenDefault(runtime, params, withWorkerStartNext(receipt))
   const started = withTerminalUsage(runtime, withLink(withRun(next)))
   return checked && started && typeof started === 'object'
     ? { ...started, linkedItem: checked.linkedItem }

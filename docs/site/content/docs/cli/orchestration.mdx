@@ -82,6 +82,8 @@ orca orchestration worker-stop --dispatch <dispatchId>
 orca orchestration worker-release --dispatch <dispatchId>
 # Keep a worker open after it finishes (or start it with worker-start --keep-open):
 orca orchestration worker-keep-open --dispatch <dispatchId>
+# Or release it as soon as it reports, even in a new worktree or on another server:
+orca orchestration worker-start --spec "<text>" --worktree new-top-level --agent codex --release-on-done
 # retry placement is explicit — --retry-of does not inherit --on/worktree:
 orca orchestration worker-start --task <taskId> --retry-of <dispatchId> --worktree current --agent codex
 ```

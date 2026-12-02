@@ -36,6 +36,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
+      /** Release the worker as soon as its worker_done is accepted, with no grace and no new-workspace
+       *  keep-open default; an explicit worker-keep-open still wins. */
+      releaseOnDone: z.literal(true).optional(),
       devMode: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
        *  start and kept on the Dispatch; opaque to orchestration. */

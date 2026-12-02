@@ -24,6 +24,20 @@ export const OWNER_RELEASABLE_SQL = `(
   )
 )`
 
+// The owner was started with --release-on-done: due at its own worker_done, not a grace later.
+const RELEASE_ON_DONE_SQL = `EXISTS (
+  SELECT 1 FROM worker_dispatches w
+   WHERE w.dispatch_id = worker_terminal_resources.owner_dispatch_id
+     AND json_valid(w.start_options) AND json_extract(w.start_options, '$.releaseOnDone') = 1
+)`
+
+// The deadline for a countdown starting now: two bound values, now and now plus the grace.
+const AUTO_RELEASE_DEADLINE_SQL = `CASE WHEN ${RELEASE_ON_DONE_SQL} THEN ? ELSE ? END`
+
+function autoReleaseDeadlines(nowMs: number): [string, string] {
+  return [toSqliteUtcTimestamp(nowMs), toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS)]
+}
+
 // Armed for its owner and not yet kept, retained or released.
 const ARMED_SQL = `auto_release_dispatch_id = owner_dispatch_id AND ownership_state = 'owned'
   AND release_state = 'not_requested'`
@@ -37,13 +51,13 @@ export function armWorkerTerminalAutoReleaseStatement(
   const { changes } = this.db
     .prepare(
       `UPDATE worker_terminal_resources
-          SET auto_release_at = ?, auto_release_dispatch_id = owner_dispatch_id,
-              updated_at = datetime('now')
+          SET auto_release_at = ${AUTO_RELEASE_DEADLINE_SQL},
+              auto_release_dispatch_id = owner_dispatch_id, updated_at = datetime('now')
         WHERE owner_dispatch_id = ? AND ownership_state = 'owned'
           AND release_state = 'not_requested'
           AND auto_release_dispatch_id IS NOT owner_dispatch_id`
     )
-    .run(toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS), dispatchId)
+    .run(...autoReleaseDeadlines(nowMs), dispatchId)
   if (changes > 0) {
     this.workerTerminalAutoReleaseListener?.()
   }
@@ -70,10 +84,11 @@ export function restartWorkerTerminalAutoRelease(
 ): void {
   const { changes } = this.db
     .prepare(
-      `UPDATE worker_terminal_resources SET auto_release_at = ?, updated_at = datetime('now')
+      `UPDATE worker_terminal_resources
+          SET auto_release_at = ${AUTO_RELEASE_DEADLINE_SQL}, updated_at = datetime('now')
         WHERE pane_key = ? AND ${ARMED_SQL} AND auto_release_at IS NULL`
     )
-    .run(toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS), paneKey)
+    .run(...autoReleaseDeadlines(nowMs), paneKey)
   if (changes > 0) {
     this.workerTerminalAutoReleaseListener?.()
   }

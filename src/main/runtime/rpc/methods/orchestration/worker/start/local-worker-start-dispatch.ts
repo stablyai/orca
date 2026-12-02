@@ -102,6 +102,8 @@ export function createLocalWorkerStartDispatch(
         )
       : launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
+    // Read where worker_done arms the automatic release.
+    ...(params.releaseOnDone ? { releaseOnDone: true } : {}),
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree
       ? params.setup
