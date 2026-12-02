@@ -159,7 +159,9 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
     untrustedContent('subject', view.subject.slice(0, 1_000) || '(no subject)'),
     ...messages,
     ...(view.nextOffset !== undefined
-      ? [`More: orca gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`]
+      ? [
+          `More: orca gmail read ${ref} --offset ${view.nextOffset}${view.format ? ` --format ${view.format}` : ''}${accountFlag(view.account)}`
+        ]
       : [])
   ].join('\n')
 }

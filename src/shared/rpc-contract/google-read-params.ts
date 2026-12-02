@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { GMAIL_BODY_FORMATS } from '../google/google-read-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { GoogleCallParams, GoogleRef } from './google-call-params'
 const PageToken = lazyZodSchema(() => z.string().min(1).max(2_048).optional())
@@ -16,7 +17,8 @@ export const GmailReadParams = lazyZodSchema(() =>
   z.object({
     ...GoogleCallParams,
     ref: GoogleRef,
-    offset: z.number().int().nonnegative().optional()
+    offset: z.number().int().nonnegative().optional(),
+    format: z.enum(GMAIL_BODY_FORMATS).optional()
   })
 )
 
