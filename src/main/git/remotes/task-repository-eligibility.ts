@@ -2,8 +2,10 @@ import { parseGitRemoteVerboseOutput } from '../../../shared/git/remotes/git-rem
 import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
-import { getGitHubApiRepositoryForRemoteUrl } from '../../github/repositories/github-api-repository-remote-probe'
-import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
+import {
+  hasPossibleGitHubEnterpriseHost,
+  isGitHubHostAuthenticated
+} from '../../github/repositories/github-enterprise-repository'
 import {
   gitHubSshConfigHostAlias,
   parseGitHubRemoteIdentity
@@ -19,29 +21,31 @@ import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
 import type { RemoteRefLocalGitOptions } from './remote-ref-probe-cache'
 
-async function couldBeGitHubRemote(
+/** Undefined means SSH could not rule out a GitHub source. */
+async function githubCandidateHost(
   repoPath: string,
   url: string,
   localGitOptions: RemoteRefLocalGitOptions
-): Promise<boolean> {
-  const identity = parseGitHubRemoteIdentity(url)
+): Promise<string | null | undefined> {
+  // The identity parser expects a user, but OpenSSH can supply it for an SCP-style remote.
+  const userlessScp = /^([^@:/\\\s]+):(?!\/\/)(\S+)$/.exec(url)
+  const transportUrl =
+    userlessScp && !/^[a-z]:[/\\]/i.test(url)
+      ? `git@${userlessScp[1]}:${userlessScp[2].replace(/^\/+/, '')}`
+      : url
+  const identity = parseGitHubRemoteIdentity(transportUrl)
   if (!identity) {
-    return false
+    return null
   }
-  if (getPublicForgeProviderForHost(identity.host) === 'github') {
-    return true
+  const alias = gitHubSshConfigHostAlias(transportUrl)
+  if (!alias || getPublicForgeProviderForHost(identity.host) === 'github') {
+    return identity.host
   }
-  const alias = gitHubSshConfigHostAlias(url)
-  if (alias) {
-    const { hostname } = await resolveSshConfigHostname(alias, { repoPath, ...localGitOptions })
-    if (!hostname || isUnresolvedSshHostAlias(hostname)) {
-      return true
-    }
-    if (getPublicForgeProviderForHost(hostname) === 'github') {
-      return true
-    }
+  if (!/^[a-z0-9_][a-z0-9_.-]*$/i.test(alias)) {
+    return undefined
   }
-  return Boolean(await getGitHubApiRepositoryForRemoteUrl(repoPath, url, null, localGitOptions))
+  const { hostname } = await resolveSshConfigHostname(alias, { repoPath, ...localGitOptions })
+  return !hostname || isUnresolvedSshHostAlias(hostname) ? undefined : hostname
 }
 
 /** Call only after the requested provider found no usable source; unknown is never exclusion evidence. */
@@ -81,12 +85,28 @@ export async function isTaskRepositoryIneligible(
       if (otherRemotes.length === remotes.length) {
         return false
       }
+      const enterpriseCandidates = new Set<string>()
       for (const { url } of otherRemotes) {
-        if (await couldBeGitHubRemote(repoPath, url, localGitOptions)) {
+        const host = await githubCandidateHost(repoPath, url, localGitOptions)
+        if (host === undefined) {
           return false
         }
+        if (!host) {
+          continue
+        }
+        const owner = getPublicForgeProviderForHost(host)
+        if (owner === 'github') {
+          return false
+        }
+        if (!owner) {
+          enterpriseCandidates.add(host)
+        }
       }
-      return true
+      return !(await hasPossibleGitHubEnterpriseHost(
+        enterpriseCandidates,
+        repoPath,
+        localGitOptions
+      ))
     }
     for (const { url } of remotes) {
       const identity = parseGitHubRemoteIdentity(url)

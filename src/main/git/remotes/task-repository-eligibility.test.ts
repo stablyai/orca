@@ -8,9 +8,14 @@ import { listIssues } from '../../gitlab/issues/gitlab-issue-queries'
 import { _resetKnownHostsCache } from '../../gitlab/projects/gitlab-known-host-probe'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 
+const ghAuth = vi.hoisted(() => ({ unavailable: false }))
+
 vi.mock('../command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: async (args: string[]) => {
     if (args[0] === 'auth' && args[1] === 'status') {
+      if (ghAuth.unavailable) {
+        throw new Error('GitHub CLI unavailable')
+      }
       return {
         stdout: '',
         stderr: 'Logged in to code.example.test account fixture (keyring)'
@@ -36,6 +41,7 @@ vi.mock('../command-runner/hosted-cli/glab-exec-file', () => ({
 }))
 
 afterEach(() => {
+  ghAuth.unavailable = false
   _resetGitHubHostAuthCache()
   _resetKnownHostsCache()
 })
@@ -67,10 +73,33 @@ it('lists the GitLab source and excludes the GitHub row when an unrelated mirror
 })
 
 it.each([
-  { origin: 'https://unknown.example.test/acme/widgets.git', mirror },
-  { origin: gitLabOrigin, mirror: 'https://code.example.test/acme/widgets.git' }
-])('retains an unresolved GitHub row for $origin and $mirror', async (remotes) => {
-  const repoPath = await repoWithRemotes(remotes)
+  {
+    reason: 'only unknown remotes',
+    origin: 'https://unknown.example.test/acme/widgets.git',
+    mirror,
+    authUnavailable: false
+  },
+  {
+    reason: 'a known enterprise remote',
+    origin: gitLabOrigin,
+    mirror: 'https://code.example.test/acme/widgets.git',
+    authUnavailable: false
+  },
+  {
+    reason: 'a userless SSH alias that could not be expanded',
+    origin: gitLabOrigin,
+    mirror: 'orca-fixture-unexpanded-alias:acme/widgets.git',
+    authUnavailable: false
+  },
+  {
+    reason: 'an unreadable enterprise auth inventory',
+    origin: gitLabOrigin,
+    mirror,
+    authUnavailable: true
+  }
+])('retains an unresolved GitHub row for $reason', async ({ origin, mirror, authUnavailable }) => {
+  ghAuth.unavailable = authUnavailable
+  const repoPath = await repoWithRemotes({ origin, mirror })
 
   const result = await listWorkItems(repoPath)
   expect(result.sources).toMatchObject({ issues: null, prs: null })
