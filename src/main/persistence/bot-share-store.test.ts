@@ -116,7 +116,13 @@ describe("agents' shares", () => {
     const newerEntry = { shares: { byTeam: ['t-1'] } }
     profileWith({ bots: [makeTestBot()], botShares: { 'bot-1': newerEntry } })
     const store = createStore()
-    store.saveBot({ ...store.getBots()[0]!, shares: [INVITE as BotShare] })
+    const invite: BotShare = {
+      kind: 'invite',
+      shareId: 'share-2',
+      email: 'bo@example.com',
+      addedAt: 3
+    }
+    store.saveBot({ ...store.getBots()[0]!, shares: [invite] })
     // What this session reads is what a restart reads.
     expect(store.getBots()[0]!.shares).toEqual([INVITE])
     await store.flushAsync()
