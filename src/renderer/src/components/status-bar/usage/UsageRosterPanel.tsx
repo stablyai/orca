@@ -35,6 +35,7 @@ import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-perce
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageDisplayToggle, UsageValue } from './usage-meter'
 import { DetailMetric } from './usage-roster-metrics'
+import { UsageNoteInfo } from './UsageNoteInfo'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -182,6 +183,7 @@ export function UsageRow({
             <span className="min-w-0 text-[11px] break-words text-muted-foreground">
               {state.statusLabel}
             </span>
+            {state.note ? <UsageNoteInfo note={state.note} /> : null}
             {showSignInAction ? (
               <span className="ml-auto shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground">
                 {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
