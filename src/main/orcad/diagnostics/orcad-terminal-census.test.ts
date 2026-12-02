@@ -149,7 +149,7 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     ])
   })
 
-  it.each(['same start', 'successor', 'revoked authority'])(
+  it.each(['same start', 'successor', 'revoked authority', 'busy sibling'])(
     'scopes a pending router retirement receipt to its original authority with a %s',
     async (owner) => {
       const fixture = await daemon()
@@ -213,12 +213,19 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
             state: 'unverifiable'
           })
         }
+        if (owner === 'busy sibling') {
+          await legacy.spawn('late-relay')
+        }
         finish.resolve()
-        const state = owner === 'successor' ? 'unverifiable' : 'retiring'
-        await expect(matching).resolves.toEqual({
-          state: owner === 'revoked authority' ? 'unverifiable' : state
-        })
-        await expect(first).resolves.toEqual({ state })
+        const settlement =
+          owner === 'busy sibling'
+            ? { state: 'busy', liveSessions: 1 }
+            : { state: owner === 'successor' ? 'unverifiable' : 'retiring' }
+        await expect(matching).resolves.toEqual(
+          owner === 'revoked authority' ? { state: 'unverifiable' } : settlement
+        )
+        await expect(first).resolves.toEqual(settlement)
+        expect(router.retirement.admissionClosed).toBe(settlement.state === 'retiring')
       } finally {
         finish.resolve()
         await first

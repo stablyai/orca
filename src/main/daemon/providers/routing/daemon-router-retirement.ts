@@ -11,13 +11,19 @@ export class DaemonRouterRetirement {
     expected: ReadonlyMap<DaemonPtyAdapter, string | null> | undefined
     canDispatch: (() => boolean) | undefined
     request: Promise<DaemonIdleRetirementResult>
+    releaseRequested: boolean
   } | null = null
 
   constructor(private readonly allAdapters: () => DaemonPtyAdapter[]) {}
 
   /** Reopens a fence left by an attempt that did not retire every generation. */
   releaseFence(): void {
-    if (this.idleRetirement || this.retired) {
+    if (this.retired) {
+      return
+    }
+    if (this.idleRetirement) {
+      // A newer caller can refuse before the in-flight dispatch settles.
+      this.idleRetirement.releaseRequested = true
       return
     }
     this.admissionClosed = false
@@ -51,11 +57,15 @@ export class DaemonRouterRetirement {
     this.admissionClosed = true
     const cohort = expected && new Map(expected)
     const request = this.finishIdleRetirementRequest(cohort, canDispatch).finally(() => {
-      if (this.idleRetirement?.request === request) {
+      const pending = this.idleRetirement
+      if (pending?.request === request) {
         this.idleRetirement = null
+        if (pending.releaseRequested) {
+          this.releaseFence()
+        }
       }
     })
-    this.idleRetirement = { expected: cohort, canDispatch, request }
+    this.idleRetirement = { expected: cohort, canDispatch, request, releaseRequested: false }
     return request
   }
 
