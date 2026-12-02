@@ -12,6 +12,7 @@ import {
   withReplyFollowUps,
   type MailboxMessageReceipt
 } from './mailbox-message-receipt'
+import { createCheckMailAudienceFilter, resolveCheckMailAudience } from './check-mail-audience'
 
 type Answer = {
   messages?: MailboxMessageReceipt[]
@@ -52,7 +53,19 @@ export async function withOwnDirectMail(args: {
   result: unknown
 }): Promise<unknown> {
   const { db } = args
-  const selected = ownDirectMail(db, args.handle, args.runId, args.typeFilter)
+  const raw = ownDirectMail(db, args.handle, args.runId, args.typeFilter)
+  const readerSessionId = args.reader?.sessionId
+  const audience = resolveCheckMailAudience(args.runtime, readerSessionId)
+  const selected =
+    audience && readerSessionId
+      ? createCheckMailAudienceFilter({
+          runtime: args.runtime,
+          db,
+          mailboxHandle: args.handle,
+          sessionId: readerSessionId,
+          audience
+        })(raw)
+      : raw
   const run = args.result
   if (selected.length === 0 || !isAnswer(run)) {
     return run

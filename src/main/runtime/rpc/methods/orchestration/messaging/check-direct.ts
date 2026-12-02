@@ -10,6 +10,7 @@ import { staleDelivery } from '../../../../orchestration/db/messages/role-mailbo
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
+import { createCheckMailAudienceFilter, resolveCheckMailAudience } from './check-mail-audience'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
 
@@ -35,15 +36,28 @@ export async function checkDirectMailbox(args: {
   // Honor legacy unread:false callers for compatibility (design doc §5).
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
   const consumeUnread = !showAll && params.peek !== true
+  const readerSessionId = args.reader?.sessionId
+  const audience = showAll ? null : resolveCheckMailAudience(runtime, readerSessionId)
+  const audienceFilter =
+    audience && readerSessionId
+      ? createCheckMailAudienceFilter({
+          runtime,
+          db,
+          mailboxHandle: handle,
+          sessionId: readerSessionId,
+          audience
+        })
+      : undefined
   const readAndReturn = async () => {
     if (consumeUnread) {
       args.revalidateConsumer()
     }
-    const messages = (
+    const unfiltered = (
       showAll
         ? db.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
         : db.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
     ).filter((message) => args.runId === undefined || message.run_id === args.runId)
+    const messages = audienceFilter ? audienceFilter(unfiltered) : unfiltered
     if (
       consumeUnread &&
       messages.some((message) => message.run_id === ORCHESTRATION_LEGACY_RUN_ID)

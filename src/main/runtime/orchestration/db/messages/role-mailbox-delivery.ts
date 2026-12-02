@@ -15,6 +15,10 @@ import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { DELIVERY_COLUMN_LIST } from '../row-column-lists'
 import type { MailTaker } from './mail-taker'
+import {
+  selectFilteredMailboxMessageIds,
+  selectUnfilteredMailboxMessageIds
+} from './role-mailbox-filtered-selection'
 
 // Repeats the outstanding index predicate; empty handles predate mailboxes.
 const OUTSTANDING_IN_MAILBOX = "mailbox_handle = ? AND mailbox_handle != ''"
@@ -47,6 +51,10 @@ export type MailboxDeliveryParams = {
   consumerSource?: 'dispatch' | 'attachment'
   limit?: number
   wakeTypes?: MessageType[]
+  /** Optional synchronous audience filter; non-matching unread rows stay unread for their own turn. */
+  filterMessages?: (messages: readonly MessageRow[]) => MessageRow[]
+  /** Distinguishes wake claim keys when a mailbox is read under an audience scope. */
+  audienceScope?: string
 }
 
 export type MailboxDeliveryBatch = {
@@ -135,32 +143,20 @@ function selectMailboxDelivery(
         'This mailbox Delivery belongs to a fenced consumer generation.'
       )
     }
-    const messages = db.getDeliveryMessages(existing)
-    return { delivery: exposeDeliveryTimestamps(existing), messages, replayed: true }
-  }
-  if (params.wakeTypes?.length) {
-    const placeholders = params.wakeTypes.map(() => '?').join(',')
-    const matching = db.db
-      .prepare(
-        `SELECT 1 FROM messages
-         WHERE run_id = ? AND to_handle = ? AND read = 0
-           AND delivery_contract = 'current_delivery'
-           AND type IN (${placeholders}) LIMIT 1`
-      )
-      .get(params.runId, params.mailboxHandle, ...params.wakeTypes)
-    if (!matching) {
+    const raw = db.getDeliveryMessages(existing)
+    const messages = params.filterMessages ? params.filterMessages(raw) : raw
+    if (params.filterMessages && messages.length === 0) {
       return undefined
     }
+    return { delivery: exposeDeliveryTimestamps(existing), messages, replayed: true }
   }
-  const messageIds = db.db
-    .prepare(
-      `SELECT id FROM messages
-       WHERE run_id = ? AND to_handle = ? AND read = 0
-         AND delivery_contract = 'current_delivery'
-       ORDER BY sequence ASC LIMIT ?`
-    )
-    .all(params.runId, params.mailboxHandle, limit)
-    .flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))
+  const messageIds = params.filterMessages
+    ? selectFilteredMailboxMessageIds(db, {
+        ...params,
+        limit,
+        filterMessages: params.filterMessages
+      })
+    : selectUnfilteredMailboxMessageIds(db, params, limit)
   if (messageIds.length === 0) {
     return undefined
   }

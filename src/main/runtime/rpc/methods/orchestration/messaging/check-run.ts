@@ -25,6 +25,12 @@ import { checkRunPendingMail, type RecoveredRunChecker } from './check-run-pendi
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import { withTakenRunCheckNext } from '../receipt-next'
 import { FEDERATION_RELAY_WAIT_REARM_MS } from '../../../../orchestration/federation/relay/federation-relay-scheduler'
+import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
+import {
+  createCheckMailAudienceFilter,
+  readFilteredUnreadRunMailbox,
+  resolveCheckMailAudience
+} from './check-mail-audience'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
 
@@ -160,7 +166,26 @@ export async function checkRunMailbox(
         }
       : {})
   })
-  const readPeek = () => db.getUnreadRunMailbox(run.id, 100, typeFilter)
+  const readerSessionId =
+    args.reader?.sessionId ?? currentRunCoordinatorOrcaSessionId(run) ?? undefined
+  const audience = resolveCheckMailAudience(runtime, readerSessionId)
+  const audienceFilter =
+    audience && readerSessionId
+      ? createCheckMailAudienceFilter({
+          runtime,
+          db,
+          mailboxHandle: address,
+          sessionId: readerSessionId,
+          audience
+        })
+      : undefined
+  const readPeek = () =>
+    audienceFilter
+      ? readFilteredUnreadRunMailbox(db, run.id, 100, typeFilter, audienceFilter)
+      : db.getUnreadRunMailbox(run.id, 100, typeFilter)
+  const hasMoreUnread = audienceFilter
+    ? () => readFilteredUnreadRunMailbox(db, run.id, 1, undefined, audienceFilter).length > 0
+    : undefined
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -175,10 +200,18 @@ export async function checkRunMailbox(
   }
   const takeDelivery = (wakeTypes?: MessageType[], wake?: MessageWake) =>
     args.reconciliation.takeRole({
-      mailbox: { runId: run.id, mailboxHandle: address, consumerGeneration: generation, wakeTypes },
+      mailbox: {
+        runId: run.id,
+        mailboxHandle: address,
+        consumerGeneration: generation,
+        wakeTypes,
+        ...(audienceFilter ? { filterMessages: audienceFilter, audienceScope: audience! } : {})
+      },
       revalidate: revalidateConsumer,
       respond: (batch) =>
-        batch?.finalResponse ? result(batch) : withTakenRunCheckNext(db, result(batch), run.id),
+        batch?.finalResponse
+          ? result(batch)
+          : withTakenRunCheckNext(db, result(batch), run.id, hasMoreUnread),
       record: args.recordMutationReceipt,
       wake
     })
