@@ -9,10 +9,15 @@ import { runJournalTransaction } from './database/journal-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { readJournalDomainContinuation } from './journal-sql-continuation-context'
 import { settleJournalLazyOutputs, storeJournalItemOutput } from './journal-stored-output'
+import { journalSqlReads } from './journal-sql-reads'
+import { readJournalSqlPoint } from './journal-sql-point-read'
+import { buildStructuredAgentSessionProviderHandoffText } from '../agent-session-wire/operations/structured-agent-session-provider-handoff'
+import { readReplacementCatchUp } from '../agent-session-wire/structured-agent-session-replacement-catch-up'
 
 const metrics = vi.hoisted(() => ({
   calls: 0,
   decompressedBytes: 0,
+  compressedBytes: 0,
   maxObservedLimit: 0
 }))
 
@@ -22,6 +27,7 @@ vi.mock('node:zlib', async (load) => {
     ...actual,
     zstdDecompressSync: (...args: Parameters<typeof actual.zstdDecompressSync>) => {
       metrics.calls++
+      metrics.compressedBytes += args[0].byteLength
       const limit = args[1]?.maxOutputLength
       if (typeof limit === 'number' && limit > metrics.maxObservedLimit) {
         metrics.maxObservedLimit = limit
@@ -48,6 +54,7 @@ function seedCompressedOutputs(
     output?: string
     legacyTruncatedWithoutJsonBytes?: boolean
     inputText?: string
+    includeDiff?: boolean
   } = {}
 ): Database.Database {
   const output = options.output ?? ONE_MIB_OUTPUT
@@ -81,6 +88,24 @@ function seedCompressedOutputs(
     throw new Error('expected output to store compressed')
   }
   const basePayload = JSON.parse(JSON.stringify(stored.item))
+  const diff = options.includeDiff
+    ? storeJournalItemOutput({
+        ...template,
+        body: {
+          kind: 'diff',
+          path: 'file.ts',
+          patch: {
+            head: ONE_MIB_OUTPUT.replaceAll('START-MARKER', 'PATCH-MARKER'),
+            byteLength: ONE_MIB,
+            digest: 'sha256:diff',
+            truncated: false
+          }
+        }
+      })
+    : null
+  if (options.includeDiff && !diff) {
+    throw new Error('expected patch to store compressed')
+  }
   if (legacy) {
     basePayload.body.output.stored = { truncated: true }
   }
@@ -88,17 +113,18 @@ function seedCompressedOutputs(
   const insert = db.prepare(`INSERT INTO journal_items(
     session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
     kind, lifecycle_state, hidden, context_clear, owner_fence, payload_json, output_blob
-  ) VALUES(?, ?, ?, 1, ?, 0, ?, 'tool-call', 'completed', 0, 0, 1, ?, ?)`)
+  ) VALUES(?, ?, ?, 1, ?, 0, ?, ?, 'completed', 0, 0, 1, ?, ?)`)
 
   runJournalTransaction(db, () => {
     for (let i = 0; i < count; i++) {
       const itemId = `tool-${i}`
+      const patch = i === count - 1 ? diff : null
       const payload = {
-        ...basePayload,
+        ...(patch?.item ?? basePayload),
         itemId,
         sequence: i + 1,
         observedAt: i + 1,
-        body: { ...basePayload.body, callId: itemId }
+        body: patch?.item.body ?? { ...basePayload.body, callId: itemId }
       }
       insert.run(
         TARGET.sessionId,
@@ -106,8 +132,9 @@ function seedCompressedOutputs(
         itemId,
         i + 1,
         i + 1,
+        payload.body.kind,
         JSON.stringify(payload),
-        stored.blob
+        patch?.blob ?? stored.blob
       )
     }
   })
@@ -117,6 +144,7 @@ function seedCompressedOutputs(
 afterEach(() => {
   metrics.calls = 0
   metrics.decompressedBytes = 0
+  metrics.compressedBytes = 0
   metrics.maxObservedLimit = 0
   vi.restoreAllMocks()
 })
@@ -192,6 +220,48 @@ describe('continuation context bounded stored-blob hydration performance contrac
       expect(metrics.decompressedBytes).toBe(0)
     } finally {
       db.close()
+    }
+  })
+
+  it('only decodes one block per selected excerpt at N and 10N for both send paths', async () => {
+    for (const count of [32, 320]) {
+      const db = seedCompressedOutputs(count, { includeDiff: true })
+      try {
+        const reads = journalSqlReads(
+          { point: async (request) => readJournalSqlPoint(db, request) },
+          TARGET.sessionId
+        )
+        const journal = { reads, stateDirectory: '' }
+        for (const send of [
+          () => buildStructuredAgentSessionProviderHandoffText(journal, 'current', 2),
+          async () =>
+            (
+              await readReplacementCatchUp(journal, {
+                sessionId: TARGET.sessionId,
+                wslDistro: null,
+                linkId: 'replacement',
+                beforeFence: 2,
+                submissionId: 'current'
+              })
+            )?.text
+        ]) {
+          metrics.calls = 0
+          metrics.decompressedBytes = 0
+          metrics.compressedBytes = 0
+          metrics.maxObservedLimit = 0
+          const handoff = await send()
+          expect(handoff).toContain('START-MARKER')
+          expect(handoff).toContain('PATCH-MARKER')
+          expect(handoff).not.toContain('END-MARKER')
+          expect(handoff).not.toContain('transcript saved')
+          expect(metrics.calls).toBe(32)
+          expect(metrics.decompressedBytes).toBe(32 * 128 * 1024)
+          expect(metrics.compressedBytes).toBeLessThan(32 * 512)
+          expect(metrics.maxObservedLimit).toBe(128 * 1024)
+        }
+      } finally {
+        db.close()
+      }
     }
   })
 })
