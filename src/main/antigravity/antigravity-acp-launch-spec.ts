@@ -8,6 +8,8 @@ import type { AcpSessionModelDiscovery } from '../acp/discovery/acp-model-discov
 import {
   antigravityAgyOrcaHomeRevision,
   antigravityChatRunsOnAgyHome,
+  clearAntigravityAgySignedInProof,
+  noteAntigravityAgySignedIn,
   onAntigravityAgyOrcaHomeChanged,
   savedChatAuthOverridesAgyHost,
   savedChatAuthUsesAgyLogin
@@ -119,6 +121,15 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   authMethodBeforeSession: true,
   authMethodUnavailableMessage:
     'Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.',
+  onAuthObserved: (signedIn, launch) => {
+    if (!launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth)) {
+      if (signedIn) {
+        noteAntigravityAgySignedIn(launch)
+      } else {
+        clearAntigravityAgySignedInProof()
+      }
+    }
+  },
   loginCommand: agentSessionSetupFor('antigravity')?.loginCommand ?? [],
   modelDiscovery: AGY_SESSION_MODEL_DISCOVERY,
   account: {

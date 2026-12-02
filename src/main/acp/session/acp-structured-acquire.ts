@@ -288,6 +288,12 @@ export async function acquireAcpStructuredSession(input: {
         poisoned: input.poisoned,
         onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason)
       })
+        .catch((error: unknown) => {
+          if (childState.acpStartupFailure(child, error)) {
+            spec.onAuthObserved?.(false, launch)
+          }
+          throw error
+        })
         // Before the first turn, so no tool of this session runs without its identity.
         .then((opened) => sharedTools?.publishFor(opened) ?? opened)
         .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal)),
