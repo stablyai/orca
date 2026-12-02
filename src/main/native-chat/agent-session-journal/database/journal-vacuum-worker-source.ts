@@ -30,7 +30,10 @@ const {
   expectedFileRevision
 } = data;
 
-const compactPath = join(compactDir, '.journal-domain-compact-' + process.pid + '-' + runId + '.db');
+const compactPath = join(
+  compactDir,
+  '.journal-domain-compact-' + process.pid + '-' + parentPid + '-' + runId + '.db'
+);
 
 try { setPriority(0, osConstants.priority.PRIORITY_LOW); } catch {}
 

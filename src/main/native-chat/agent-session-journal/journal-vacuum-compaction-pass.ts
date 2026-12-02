@@ -88,10 +88,12 @@ export class JournalVacuumCompactionPass {
   }
 
   /** Called synchronously on any mutating writer request: aborts in-flight work and drops staged swaps. */
-  noteWriterMutation(): void {
+  noteWriterMutation(reopensEligibility = true): void {
     this.mutationEpoch++
-    this.emptySettled = false
-    this.missingCursorChecks = 0
+    if (reopensEligibility) {
+      this.emptySettled = false
+      this.missingCursorChecks = 0
+    }
     if (this.inFlightAbort) {
       this.inFlightAbort.abort()
     }

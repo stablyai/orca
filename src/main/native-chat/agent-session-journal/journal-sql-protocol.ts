@@ -74,6 +74,14 @@ export const READ_ONLY_JOURNAL_MAINTENANCE_KINDS = new Set([
   'vacuum-compaction-state'
 ])
 
+const VACUUM_ELIGIBILITY_MAINTENANCE_KINDS = new Set([
+  'stored-output-compaction',
+  'stored-output-commit-prepared',
+  'derived-json-cleanup',
+  'import-page',
+  'import-finish'
+])
+
 export function isMutatingJournalSqlCommand(command: JournalSqlRequest['command']): boolean {
   if (
     command.type === 'close' ||
@@ -88,5 +96,14 @@ export function isMutatingJournalSqlCommand(command: JournalSqlRequest['command'
   return !(
     command.type === 'maintenance' &&
     READ_ONLY_JOURNAL_MAINTENANCE_KINDS.has(command.operation.kind)
+  )
+}
+
+/** True only for commands that can add items or advance backfill cursors, reopening settled eligibility. */
+export function reopensJournalVacuumEligibility(command: JournalSqlRequest['command']): boolean {
+  return (
+    command.type === 'write' ||
+    (command.type === 'maintenance' &&
+      VACUUM_ELIGIBILITY_MAINTENANCE_KINDS.has(command.operation.kind))
   )
 }

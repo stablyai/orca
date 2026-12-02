@@ -1,5 +1,5 @@
-import { rm } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { readdir, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION } from './database/journal-domain-migrations'
 import {
@@ -52,10 +52,31 @@ export async function removeDatabaseWithSidecarsAsync(path: string): Promise<voi
   )
 }
 
+/** Removes any temp DB + sidecars created by this parent's `runId` after confirmed child exit. */
+async function removeCompactionRunArtifactsAsync(
+  compactDir: string,
+  parentPid: number,
+  runId: number
+): Promise<void> {
+  try {
+    const entries = await readdir(compactDir)
+    const pattern = new RegExp(
+      `^\\.journal-domain-compact-[1-9][0-9]*-${parentPid}-${runId}\\.db(?:-wal|-shm|-journal)?$`
+    )
+    await Promise.allSettled(
+      entries
+        .filter((name) => pattern.test(name))
+        .map((name) => rm(join(compactDir, name), { force: true }))
+    )
+  } catch {
+    /* Temp directory may already have been removed during teardown. */
+  }
+}
+
 /**
  * Runs a read-only `VACUUM INTO` + verification in a low-priority killable child process via
- * `@orca/process-host`. Aborting terminates the child immediately so live writes and shutdown
- * never wait on synchronous SQLite, and spawn failures reject cleanly without hanging.
+ * `@orca/process-host`. Aborting terminates the child immediately and deletes its temp files
+ * after confirmed child exit so live writes and shutdown never leak disk space or wait on SQLite.
  */
 export async function runBackgroundJournalVacuumWorker(params: {
   sourcePath: string
@@ -68,25 +89,34 @@ export async function runBackgroundJournalVacuumWorker(params: {
   if (params.signal.aborted) {
     return { status: 'aborted' }
   }
-  const result = await runProcess({
-    program: params.program ?? process.execPath,
-    args: ['-e', journalVacuumWorkerSource],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-    input: JSON.stringify({
-      sourcePath: params.sourcePath,
-      compactDir: dirname(params.sourcePath),
-      runId: params.runId,
-      parentPid: process.pid,
-      doneKey: JOURNAL_COMPACTION_V1_DONE,
-      doneStamp: params.doneStamp,
-      expectedSchemaVersion: JOURNAL_DOMAIN_SCHEMA_VERSION,
-      expectedFileRevision: params.expectedFileRevision
-    }),
-    timeoutMs: null,
-    maxOutputBytes: 64 * 1024,
-    signal: params.signal
-  })
+  const compactDir = dirname(params.sourcePath)
+  const parentPid = process.pid
+  let result
+  try {
+    result = await runProcess({
+      program: params.program ?? process.execPath,
+      args: ['-e', journalVacuumWorkerSource],
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      input: JSON.stringify({
+        sourcePath: params.sourcePath,
+        compactDir,
+        runId: params.runId,
+        parentPid,
+        doneKey: JOURNAL_COMPACTION_V1_DONE,
+        doneStamp: params.doneStamp,
+        expectedSchemaVersion: JOURNAL_DOMAIN_SCHEMA_VERSION,
+        expectedFileRevision: params.expectedFileRevision
+      }),
+      timeoutMs: null,
+      maxOutputBytes: 64 * 1024,
+      signal: params.signal
+    })
+  } catch (error) {
+    await removeCompactionRunArtifactsAsync(compactDir, parentPid, params.runId)
+    throw error
+  }
   if (params.signal.aborted) {
+    await removeCompactionRunArtifactsAsync(compactDir, parentPid, params.runId)
     return { status: 'aborted' }
   }
   const trimmed = result.stdout.trim()
@@ -112,13 +142,16 @@ export async function runBackgroundJournalVacuumWorker(params: {
         }
       }
       if (parsed.type === 'stale' && typeof parsed.reason === 'string') {
+        await removeCompactionRunArtifactsAsync(compactDir, parentPid, params.runId)
         return { status: 'stale', reason: parsed.reason }
       }
       if (parsed.type === 'error' && typeof parsed.message === 'string') {
+        await removeCompactionRunArtifactsAsync(compactDir, parentPid, params.runId)
         throw new Error(parsed.message)
       }
     }
   }
+  await removeCompactionRunArtifactsAsync(compactDir, parentPid, params.runId)
   const detail = result.stderr.trim() ? `: ${result.stderr.trim()}` : ''
   throw new Error(
     `background journal vacuum worker exited unexpectedly (code=${result.code}, signal=${result.signal})${detail}`

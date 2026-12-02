@@ -27,7 +27,7 @@ export { journalDomainCompactionBackupPath, journalDomainCompactionTempPath }
 export const JOURNAL_VACUUM_COMPACTION_FREE_RATIO = 1.25
 
 const COMPACT_FILE_PATTERN =
-  /^\.journal-domain-compact-([1-9][0-9]*)(?:-[0-9]+)?\.db(?:-wal|-shm|-journal)?$/
+  /^\.journal-domain-compact-([1-9][0-9]*)(?:-[0-9]+)*\.db(?:-wal|-shm|-journal)?$/
 const PENDING_MANIFEST_TMP = `${JOURNAL_PENDING_MANIFEST_FILE}.tmp`
 const MAX_VALID_PID = 2_147_483_647
 

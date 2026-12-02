@@ -1,6 +1,7 @@
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   renameSync,
   rmSync,
   statSync,
@@ -39,6 +40,7 @@ import {
 } from './journal-domain-vacuum-manifest'
 import { hasCompactedDatabaseMarker } from './journal-domain-vacuum-verify'
 import { JournalSqlActivity } from '../journal-sql-activity'
+import { reopensJournalVacuumEligibility } from '../journal-sql-protocol'
 import { JournalVacuumCompactionPass } from '../journal-vacuum-compaction-pass'
 import { runBackgroundJournalVacuumWorker } from '../journal-vacuum-worker-runner'
 import { writeJournalDomainCurrentItem } from '../journal-domain-current-item'
@@ -227,12 +229,28 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     expect(await missingPass.checkEligibility()).toBe(false)
     expect(await missingPass.checkEligibility()).toBe(false)
     expect(missingQueries).toBe(2)
-    // A mutating write/backfill clears the missing-cursors latch so compaction re-checks once cursors land.
-    missingPass.noteWriterMutation()
+    // Periodic page-reclaim must NOT defeat missing-cursors settlement across 100 ticks.
+    const pageReclaimReopens = reopensJournalVacuumEligibility({
+      type: 'maintenance',
+      operation: { kind: 'page-reclaim' }
+    })
+    expect(pageReclaimReopens).toBe(false)
+    for (let tick = 0; tick < 100; tick++) {
+      missingPass.noteWriterMutation(pageReclaimReopens)
+      expect(await missingPass.checkEligibility()).toBe(false)
+    }
+    expect(missingQueries).toBe(2)
+    // A real backfill/write mutation reopens eligibility.
+    missingPass.noteWriterMutation(
+      reopensJournalVacuumEligibility({
+        type: 'maintenance',
+        operation: { kind: 'derived-json-cleanup' }
+      })
+    )
     expect(await missingPass.checkEligibility()).toBe(false)
     expect(missingQueries).toBe(3)
 
-    // Empty journal settles after 1 check until a writer mutation arrives.
+    // Empty journal settles after 1 check; periodic page-reclaim never reopens it across 100 ticks.
     let emptyQueries = 0
     const emptyPass = new JournalVacuumCompactionPass(
       dbPath,
@@ -249,9 +267,12 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       () => {}
     )
     expect(await emptyPass.checkEligibility()).toBe(false)
-    expect(await emptyPass.checkEligibility()).toBe(false)
+    for (let tick = 0; tick < 100; tick++) {
+      emptyPass.noteWriterMutation(pageReclaimReopens)
+      expect(await emptyPass.checkEligibility()).toBe(false)
+    }
     expect(emptyQueries).toBe(1)
-    emptyPass.noteWriterMutation()
+    emptyPass.noteWriterMutation(true)
     expect(await emptyPass.checkEligibility()).toBe(false)
     expect(emptyQueries).toBe(2)
   })
@@ -528,6 +549,42 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
 
     await pass.runWhenIdle()
     expect(workerCalls).toBe(2)
+
+    // Real child abort cleans up all temp DB + sidecar files for that run after child exit.
+    const realAbortDir = tempStateDir()
+    const realAbortDb = await initializeJournalDomainDatabase(realAbortDir)
+    {
+      const { db } = openJournalDomainDatabase(realAbortDb)
+      try {
+        const maxRowId = seedBloatedStore(db, 800)
+        setBackfillCursors(db, maxRowId, maxRowId)
+        db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+      } finally {
+        db.close()
+      }
+    }
+    const realRev = readDatabaseFileRevision(realAbortDb)!.revision
+    const realAbort = new AbortController()
+    const realPromise = runBackgroundJournalVacuumWorker({
+      sourcePath: realAbortDb,
+      runId: 777,
+      doneStamp: '2026-01-01T00:00:00.000Z',
+      expectedFileRevision: realRev,
+      signal: realAbort.signal
+    })
+    await vi.waitFor(
+      () =>
+        expect(
+          readdirSync(realAbortDir).some((name) => name.startsWith('.journal-domain-compact-'))
+        ).toBe(true),
+      { timeout: 10_000 }
+    )
+    realAbort.abort()
+    const realOutcome = await realPromise
+    expect(realOutcome).toEqual({ status: 'aborted' })
+    expect(
+      readdirSync(realAbortDir).filter((name) => name.startsWith('.journal-domain-compact-'))
+    ).toEqual([])
   })
 
   it('discards pending swap on late live write or external write before next launch', async () => {

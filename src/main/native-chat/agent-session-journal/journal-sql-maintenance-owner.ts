@@ -100,7 +100,7 @@ export function createJournalSqlMaintenance(
         }
       }
     )
-    writer.onWriterMutation = () => vacuum.noteWriterMutation()
+    writer.onWriterMutation = (reopensEligibility) => vacuum.noteWriterMutation(reopensEligibility)
     maintenance.vacuumCompaction = vacuum
   }
   return maintenance
