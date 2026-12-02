@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { NO_REMOVAL_FAILURE_AFFORDANCES } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
@@ -104,7 +105,12 @@ describe('sidebar batch worktree deletion', () => {
       removeWorktree: async ({ id, executionHostId }) => {
         useAppStore.getState().clearWorktreeDeleteState(id, executionHostId ?? undefined)
         return failures.has(composeWorktreeHostIdentity(executionHostId ?? undefined, id))
-          ? { ok: false, error: 'Removal failed' }
+          ? {
+              ok: false,
+              error: 'Removal failed',
+              failure: NO_REMOVAL_FAILURE_AFFORDANCES,
+              superseded: false
+            }
           : { ok: true }
       }
     })
