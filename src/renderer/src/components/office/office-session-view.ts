@@ -4,14 +4,13 @@ import { useNow } from '@/lib/window-activity/use-now'
 import type { AppState } from '@/store/types'
 import { useAgentPresentation } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { activateStructuredAgentSessionById } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { OfficeSession } from '../../../../shared/offices/office-record'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { findOfficeWorktree } from './office-runs-in'
 
 export type OfficeSessionStatus = 'starting' | 'working' | 'needs-you' | 'done' | 'idle' | 'closed'
 
@@ -102,10 +101,9 @@ export function useOfficeSessionView(session: OfficeSession): OfficeSessionView 
 /** Leaves the office for the session's workspace and brings the session to the front, reopening a closed chat. */
 export async function openOfficeSession(session: OfficeSession): Promise<boolean> {
   const state = useAppStore.getState()
-  const executionHostId = findFirstIndexedWorktree(
-    selectWorktreesByRepo(state) ?? {},
-    session.worktreeId
-  )?.hostId
+  // The host the session was started on; an older record resolves only an unambiguous workspace.
+  const executionHostId =
+    session.executionHostId ?? findOfficeWorktree(state, session.worktreeId, undefined)?.hostId
   // A closed terminal cannot reopen, so say so while the office is still in front.
   if (session.terminalTabId && !sessionTab(state, session)) {
     return false

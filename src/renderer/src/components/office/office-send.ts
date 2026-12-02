@@ -1,7 +1,5 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectWorkspaceAgentTaskGroups } from '@/store/slices/ui/agent-task-group-source'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readNewAgentTabDefault } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
@@ -22,12 +20,16 @@ import {
   type OfficeEarlierTurn
 } from '../../../../shared/offices/office-prompt'
 import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
+import { findOfficeWorktree } from './office-runs-in'
 
 export type OfficeSendFailure = 'no-workspace' | 'workspace-missing' | 'no-agents' | 'empty'
 
 type Target = { agent: TuiAgent; role: OfficeSession['role']; prompt: string }
 
-/** The office's workspace as this device lists it, with the task group still there, if any. */
+/**
+ * The office's workspace as this device lists it on the office's host, with the task group still
+ * there, if any. A workspace this device cannot pin to one host counts as missing.
+ */
 export function resolveOfficeRunsIn(
   state: AppState,
   office: Office
@@ -39,9 +41,10 @@ export function resolveOfficeRunsIn(
   if (!office.runsIn) {
     return null
   }
-  const worktree = findFirstIndexedWorktree(
-    selectWorktreesByRepo(state) ?? {},
-    office.runsIn.worktreeId
+  const worktree = findOfficeWorktree(
+    state,
+    office.runsIn.worktreeId,
+    office.runsIn.executionHostId
   )
   if (!worktree) {
     return null
@@ -206,6 +209,7 @@ function startOfficeSession(args: {
       agent: target.agent,
       role: target.role,
       worktreeId: runsIn.worktreeId,
+      ...(runsIn.executionHostId ? { executionHostId: runsIn.executionHostId } : {}),
       startedAt: Date.now(),
       ...(terminalTabId ? { terminalTabId } : {})
     })
@@ -220,7 +224,18 @@ function startOfficeSession(args: {
     )
     return
   }
+  const recordTerminal = (tabId: string): void => record(`terminal:${tabId}`, tabId)
   if (outcome.surface.kind !== 'host-published') {
-    record(`terminal:${outcome.surface.tabId}`, outcome.surface.tabId)
+    recordTerminal(outcome.surface.tabId)
+  } else if (outcome.terminalCompletion) {
+    // A web-hosted terminal reports its tab once its host has created it.
+    void outcome.terminalCompletion.then(
+      (done) => {
+        if (done.outcome.status === 'created' && done.tabId) {
+          recordTerminal(done.tabId)
+        }
+      },
+      () => {}
+    )
   }
 }

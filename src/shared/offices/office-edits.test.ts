@@ -134,4 +134,30 @@ describe('offices', () => {
     expect(saved[0].runsIn).toBeNull()
     expect(saved[0].posts[0].sessions).toEqual([])
   })
+
+  it("keeps the workspace's host with Runs in and each session, and drops an unusable one", () => {
+    const session = { sessionId: 's', agent: 'claude', worktreeId: 'repo::/work' }
+    const [saved] = normalizeOffices([
+      {
+        id: 'o1',
+        name: 'Ok',
+        runsIn: { worktreeId: 'repo::/work', executionHostId: 'ssh:box' },
+        posts: [
+          {
+            id: 'p',
+            text: 'hi',
+            sessions: [
+              { ...session, executionHostId: 'ssh:box' },
+              { ...session, sessionId: 't', executionHostId: 42 }
+            ]
+          }
+        ]
+      }
+    ])
+    expect(saved.runsIn).toEqual({ worktreeId: 'repo::/work', executionHostId: 'ssh:box' })
+    expect(saved.posts[0].sessions.map((kept) => kept.executionHostId)).toEqual([
+      'ssh:box',
+      undefined
+    ])
+  })
 })

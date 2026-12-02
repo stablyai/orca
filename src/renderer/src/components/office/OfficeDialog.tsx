@@ -160,8 +160,9 @@ function OfficeDialogBody({ officeId }: { officeId: string | null }): React.JSX.
   }
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
-      <DialogContent className="max-w-lg sm:max-w-lg">
+    <Dialog open onOpenChange={(open) => (open || saving ? undefined : close())}>
+      {/* A save in progress creates what Runs in names, so the dialog stays until it finishes. */}
+      <DialogContent className="max-w-lg sm:max-w-lg" busy={saving}>
         <DialogHeader>
           <DialogTitle>
             {office
@@ -269,6 +270,7 @@ function OfficeDialogBody({ officeId }: { officeId: string | null }): React.JSX.
                 type="button"
                 variant="ghost-destructive"
                 className="mr-auto"
+                disabled={saving}
                 onClick={() => {
                   close()
                   deleteOfficeWithUndo(office)
@@ -277,7 +279,7 @@ function OfficeDialogBody({ officeId }: { officeId: string | null }): React.JSX.
                 {t('office.row.delete', 'Delete Office')}
               </Button>
             ) : null}
-            <Button type="button" variant="outline" onClick={close}>
+            <Button type="button" variant="outline" disabled={saving} onClick={close}>
               {t('office.dialog.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={!canSave}>

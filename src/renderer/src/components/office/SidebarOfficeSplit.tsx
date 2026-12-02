@@ -46,17 +46,29 @@ export function SidebarOfficeSplit({
     applyRenderedSize: applyOfficeCap
   })
 
-  // The saved height is only a cap, so the separator reports the height the section renders at.
-  const [renderedHeight, setRenderedHeight] = useState<number | null>(null)
+  // The saved height is only a cap, so the separator reports the height the section renders at,
+  // in pixels between the resize limits. Short content can render below the drag minimum.
+  const [size, setSize] = useState<{ now: number; min: number; max: number } | null>(null)
   useLayoutEffect(() => {
     const section = containerRef.current
     if (!section) {
       return undefined
     }
-    const measure = (): void => setRenderedHeight(Math.round(section.offsetHeight))
+    const measure = (): void => {
+      const now = Math.round(section.offsetHeight)
+      setSize({
+        now,
+        min: Math.min(SIDEBAR_BOTS_MIN_HEIGHT, now),
+        max: Math.max(Math.round(measureSidebarBotsMaxHeight(section)), now)
+      })
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(section)
+    // The sidebar's own height sets the maximum.
+    if (section.parentElement) {
+      observer.observe(section.parentElement)
+    }
     return () => observer.disconnect()
   }, [containerRef])
 
@@ -89,7 +101,9 @@ export function SidebarOfficeSplit({
           role="separator"
           tabIndex={0}
           aria-orientation="horizontal"
-          aria-valuenow={renderedHeight ?? SIDEBAR_BOTS_MIN_HEIGHT}
+          aria-valuenow={size?.now ?? SIDEBAR_BOTS_MIN_HEIGHT}
+          aria-valuemin={size?.min ?? SIDEBAR_BOTS_MIN_HEIGHT}
+          aria-valuemax={size?.max ?? SIDEBAR_BOTS_MIN_HEIGHT}
           aria-label={t('office.section.resize', 'Resize office and projects')}
           data-sidebar-office-resize-handle=""
           className={cn(

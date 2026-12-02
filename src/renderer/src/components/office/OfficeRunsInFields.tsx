@@ -17,6 +17,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import {
   officeProjectChoices,
   officeTaskGroupChoices,
+  projectWorktreeHost,
   officeWorkspaceChoices
 } from './office-runs-in'
 import type { RunsInDraft } from './office-runs-in-draft'
@@ -113,7 +114,13 @@ export function OfficeRunsInFields({
     return {
       projects: officeProjectChoices(catalog),
       workspaces: value.repoId ? officeWorkspaceChoices(catalog, value.repoId) : [],
-      groups: workspaceId ? officeTaskGroupChoices(catalog, workspaceId) : [],
+      groups: workspaceId
+        ? officeTaskGroupChoices(
+            catalog,
+            workspaceId,
+            projectWorktreeHost(catalog, value.repoId, workspaceId)
+          )
+        : [],
       // A project joins only groups saved on its own computer.
       projectGroups: catalog.projectGroups.filter(
         (group) => hostId === null || getRepoExecutionHostId(group) === hostId

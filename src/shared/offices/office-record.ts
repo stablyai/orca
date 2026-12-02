@@ -1,5 +1,6 @@
 import { isTuiAgent } from '../agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import { normalizeExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 
 /** How the office's Orca Bot takes part: not at all, planning with you, or handing work out itself. */
 export type OfficeBotMode = 'off' | 'discuss' | 'delegate'
@@ -7,8 +8,15 @@ export type OfficeBotMode = 'off' | 'discuss' | 'delegate'
 /** An agent that works in the office; a paused one keeps its place but gets no new work. */
 export type OfficeMember = { agent: TuiAgent; enabled: boolean }
 
-/** The workspace and task group the office's sessions run in. */
-export type OfficeRunsIn = { worktreeId: string; taskGroupId?: string }
+/**
+ * The workspace and task group the office's sessions run in. The workspace's host is kept with its
+ * id, since the same id can be listed on more than one host.
+ */
+export type OfficeRunsIn = {
+  worktreeId: string
+  executionHostId?: ExecutionHostId
+  taskGroupId?: string
+}
 
 /** A session a post started: one per member it went to, or the Orca Bot's lead session. */
 export type OfficeSession = {
@@ -17,6 +25,7 @@ export type OfficeSession = {
   role: 'member' | 'bot'
   /** The workspace it runs in, kept so moving the office later still finds it. */
   worktreeId: string
+  executionHostId?: ExecutionHostId
   startedAt: number
   /** Set when the agent opened in a terminal instead of a chat: its tab, which `sessionId` repeats. */
   terminalTabId?: string
@@ -59,6 +68,11 @@ function isId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH
 }
 
+function hostOf(value: unknown): { executionHostId?: ExecutionHostId } {
+  const executionHostId = typeof value === 'string' ? normalizeExecutionHostId(value) : null
+  return executionHostId ? { executionHostId } : {}
+}
+
 function time(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
 }
@@ -92,6 +106,7 @@ function normalizeSession(raw: unknown): OfficeSession | null {
     agent: raw.agent,
     role: raw.role === 'bot' ? 'bot' : 'member',
     worktreeId: raw.worktreeId,
+    ...hostOf(raw.executionHostId),
     startedAt: time(raw.startedAt),
     ...(isId(raw.terminalTabId) ? { terminalTabId: raw.terminalTabId } : {})
   }
@@ -122,6 +137,7 @@ function normalizeRunsIn(value: unknown): OfficeRunsIn | null {
   }
   return {
     worktreeId: value.worktreeId,
+    ...hostOf(value.executionHostId),
     ...(isId(value.taskGroupId) ? { taskGroupId: value.taskGroupId } : {})
   }
 }

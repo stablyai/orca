@@ -1,12 +1,10 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { agentTaskGroupWorkspaceKey } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-workspace-key'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OfficeRunsIn } from '../../../../shared/offices/office-record'
-import { officeTaskGroupChoices } from './office-runs-in'
+import { findOfficeWorktree, officeTaskGroupChoices, projectWorktreeHost } from './office-runs-in'
 
 /** Each level is an existing item or a new one named here, created when the office is saved. */
 export type RunsInDraft = {
@@ -40,14 +38,16 @@ export function initialRunsInDraft(
 ): RunsInDraft {
   const worktreeId = runsIn ? runsIn.worktreeId : fallbackWorktreeId
   const worktree = worktreeId
-    ? findFirstIndexedWorktree(selectWorktreesByRepo(state) ?? {}, worktreeId)
-    : undefined
+    ? findOfficeWorktree(state, worktreeId, runsIn?.executionHostId)
+    : null
   if (!worktree) {
     return emptyRunsInDraft()
   }
   const groupStillThere =
     runsIn?.taskGroupId !== undefined &&
-    officeTaskGroupChoices(state, worktree.id).some((group) => group.id === runsIn.taskGroupId)
+    officeTaskGroupChoices(state, worktree.id, worktree.hostId).some(
+      (group) => group.id === runsIn.taskGroupId
+    )
   return {
     projectGroup: { kind: 'unchanged' },
     repoId: worktree.repoId,
@@ -139,19 +139,28 @@ export async function applyRunsInDraft(requested: RunsInDraft): Promise<Applied>
     return { ok: true, runsIn: null }
   }
 
+  const workspaceHost = projectWorktreeHost(useAppStore.getState(), repo.id, worktreeId) ?? hostId
   let taskGroupId = draft.taskGroup.kind === 'existing' ? draft.taskGroup.id : undefined
   if (draft.taskGroup.kind === 'new') {
-    const state = useAppStore.getState()
-    const workspaceHost =
-      findFirstIndexedWorktree(selectWorktreesByRepo(state) ?? {}, worktreeId)?.hostId ?? hostId
-    const created = state.createAgentTaskGroup(
-      agentTaskGroupWorkspaceKey(worktreeId, workspaceHost),
-      draft.taskGroup.name
-    )
+    // Waits for the host (or this device) to keep the group, so the office never saves an id
+    // that a refused write dropped.
+    const created = await useAppStore
+      .getState()
+      .createAgentTaskGroupWhenSaved(
+        agentTaskGroupWorkspaceKey(worktreeId, workspaceHost),
+        draft.taskGroup.name
+      )
     if (!created) {
       return fail('office.runsIn.taskGroupFailed', 'Could not create the task group.')
     }
     taskGroupId = created
   }
-  return { ok: true, runsIn: { worktreeId, ...(taskGroupId ? { taskGroupId } : {}) } }
+  return {
+    ok: true,
+    runsIn: {
+      worktreeId,
+      ...(workspaceHost ? { executionHostId: workspaceHost } : {}),
+      ...(taskGroupId ? { taskGroupId } : {})
+    }
+  }
 }
