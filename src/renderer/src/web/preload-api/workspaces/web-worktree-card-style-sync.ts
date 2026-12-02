@@ -32,11 +32,18 @@ export function read(
     ...(typeof host.experimentalNewWorktreeCardStyle === 'boolean'
       ? { experimentalNewWorktreeCardStyle: host.experimentalNewWorktreeCardStyle }
       : {}),
-    ...(environmentStillActive && typeof host.experimentalWorktreeCardV2 === 'boolean'
-      ? { experimentalWorktreeCardV2: host.experimentalWorktreeCardV2 }
-      : {}),
-    ...(environmentStillActive && typeof host.worktreeCardStyleInSettings === 'boolean'
-      ? { worktreeCardStyleInSettings: host.worktreeCardStyleInSettings }
+    // Why: a host older than v2 draws v1 and still offers the card-style switch, so mirror that.
+    ...(environmentStillActive
+      ? {
+          experimentalWorktreeCardV2:
+            typeof host.experimentalWorktreeCardV2 === 'boolean'
+              ? host.experimentalWorktreeCardV2
+              : false,
+          worktreeCardStyleInSettings:
+            typeof host.worktreeCardStyleInSettings === 'boolean'
+              ? host.worktreeCardStyleInSettings
+              : typeof host.experimentalWorktreeCardV2 !== 'boolean'
+        }
       : {})
   }
 }

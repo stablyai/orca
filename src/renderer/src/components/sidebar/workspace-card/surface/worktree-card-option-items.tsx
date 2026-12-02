@@ -68,8 +68,13 @@ export function WorktreeCardDisplayMenuItem({
   const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
   const hasProjectGroups = useAppStore((s) => s.projectGroups.length > 0)
   const toggleProperty = useToggleCardProperty()
-  const options = useMemo(() => getWorktreeCardDisplayOptions(hasProjectGroups), [hasProjectGroups])
   const isV1Card = useAppStore((s) => selectDrawnWorktreeCardStyle(s) === 'v1')
+  // Why: v1 draws the PR in its status lane, so the PR/MR row would toggle nothing visible there.
+  const options = useMemo(
+    () =>
+      getWorktreeCardDisplayOptions(hasProjectGroups).filter((opt) => !isV1Card || opt.id !== 'pr'),
+    [hasProjectGroups, isV1Card]
+  )
   const detailsRow = useAppStore((s) => s.settings?.worktreeCardDetailsRow !== false)
   return (
     <DropdownMenuSub>

@@ -8,7 +8,8 @@ import {
 } from '@/store/appearance/worktree-card-style'
 import {
   trackWorktreeCardsIntroAction,
-  trackWorktreeCardStyleChanged
+  trackWorktreeCardStyleChanged,
+  type WorktreeCardsIntroFromStyle
 } from './worktree-card-style-telemetry'
 
 // Why module scope: the note unmounts when the sidebar collapses or switches body, but its Keep
@@ -25,7 +26,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-async function runKeep(): Promise<void> {
+async function runKeep(fromStyle: WorktreeCardsIntroFromStyle): Promise<void> {
   const store = useAppStore.getState
   try {
     await store().updateSettingsOrThrow(worktreeCardStyleSettingsPatch('v2'))
@@ -41,7 +42,7 @@ async function runKeep(): Promise<void> {
   // Why trust only the published store: it is the settings layer's latest ordered answer. Reading
   // main or patching the store here could resurrect v2 over a newer Classic/v1 choice.
   if (selectSavedWorktreeCardStyle(store().settings) === 'v2') {
-    trackWorktreeCardsIntroAction('kept', 'v2')
+    trackWorktreeCardsIntroAction('kept', 'v2', fromStyle)
     trackWorktreeCardStyleChanged('v2', 'intro_note')
     store().setWorktreeCardsIntroKeptHintOpen(true)
     return
@@ -51,9 +52,9 @@ async function runKeep(): Promise<void> {
 }
 
 /** Saves the new cards once; repeat calls while a save is in flight join it. */
-export function keepNewWorktreeCards(): Promise<void> {
+export function keepNewWorktreeCards(fromStyle: WorktreeCardsIntroFromStyle): Promise<void> {
   if (!pendingKeep) {
-    pendingKeep = runKeep().finally(() => {
+    pendingKeep = runKeep(fromStyle).finally(() => {
       pendingKeep = null
       notify()
     })

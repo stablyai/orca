@@ -93,26 +93,20 @@
       "dismiss": "Dismiss"
     },
     "worktreeCardsIntroNotice": {
-      "title": "Try the new cards",
+      "title": "A newer experimental card is available",
       "dismiss": "Not now",
-      "body": "Agent status, bold unread titles and child summaries on every card.",
-      "switchBack": "Switch back anytime in <path>Workspace options › Card style</path>",
+      "body": "Previewing live in your sidebar.",
       "switchLabel": "Card style",
       "classic": "Classic",
+      "current": "Current",
       "new": "New",
       "keep": "Keep new",
+      "keepCurrent": "Keep current",
       "useClassic": "Use classic",
       "laterToast": "Try the new cards any time from Workspace options › Card style",
       "saveFailedToast": "Couldn't save the card style. Try again.",
       "keptTitle": "New cards are on",
       "keptBody": "Change it here, under Card style."
-    },
-    "worktreeCardsV2IntroNotice": {
-      "title": "Try Experimental v2",
-      "body": "Folded agent marks, inline child chips, and bold unread titles on a cleaner card.",
-      "keep": "Keep v2",
-      "useV1": "Keep v1",
-      "laterToast": "Try Experimental v2 any time from Workspace options › Card style"
     },
     "revealFiltered": {
       "title": "Reveal hidden workspace?",
@@ -330,7 +324,7 @@
       "detailsRow": "Details row"
     },
     "agentMarkStack": {
-      "toggle": "{{agents}} ({{count}})"
+      "summary": "{{agents}} · {{status}}"
     }
   },
   "app": {

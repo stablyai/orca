@@ -1,15 +1,11 @@
 import React, { createContext, useCallback, useContext, useMemo } from 'react'
-import { Activity, Moon } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
-import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
 import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
 import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
-import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt
@@ -48,7 +44,6 @@ import {
   type SlotTarget
 } from '../slots/worktree-card-slot-targets'
 import { createWorkspaceUnreadSelector } from './worktree-card-workspace-unread-selector'
-import { useTranslate } from '@/i18n/use-translate'
 import {
   selectEphemeralVmWorkspaceRuntime,
   selectEphemeralVmWorkspaceWaking
@@ -58,19 +53,13 @@ import {
   type ExecutionHostVmState
 } from '../../../../../../shared/execution-host/execution-host-health'
 import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import {
-  WorktreeCardSlot,
-  WorktreeCardTitlePills,
-  WorktreeCardTitleTime
-} from '../slots/WorktreeCardSlot'
-import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
 const EMPTY_WORKTREE_IDS: readonly string[] = []
-const OFFLINE_SLOT_SIGNAL = { kind: 'offline' } as const
+const NO_VM = { vmRuntime: null, vmWaking: false } as const
 
-type TitleStatus = {
+export type TitleStatus = {
   v2: boolean
   showStatus: boolean
   offline: boolean
@@ -86,6 +75,7 @@ type TitleStatus = {
   lineageStatus: WorktreeStatus | null
   /** Live working / monitoring activity across the workspace or collapsed descendants. */
   liveWork: 'working' | 'monitoring' | null
+  ownAttention: 'needs' | 'failed' | null
   at: number | null
   resolveTargets: (kind: SlotException['kind']) => SlotTarget[]
   agentRows: readonly DashboardAgentRow[]
@@ -129,11 +119,16 @@ export function WorktreeCardTitleStatusProvider({
   const sleepingMail = useHasSleepingMail(worktree.id)
   const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
+  // Why: only v2's title shows VM state; v1's status lane already subscribes to it.
   const { vmRuntime, vmWaking } = useAppStore(
-    useShallow((s) => ({
-      vmRuntime: selectEphemeralVmWorkspaceRuntime(s, worktree.id),
-      vmWaking: selectEphemeralVmWorkspaceWaking(s, worktree.id)
-    }))
+    useShallow((s) =>
+      card.newCardStyleV2
+        ? {
+            vmRuntime: selectEphemeralVmWorkspaceRuntime(s, worktree.id),
+            vmWaking: selectEphemeralVmWorkspaceWaking(s, worktree.id)
+          }
+        : NO_VM
+    )
   )
   const vmState: ExecutionHostVmState | null = vmRuntime
     ? getEphemeralVmHostState(vmRuntime.status, vmWaking)
@@ -217,13 +212,18 @@ export function WorktreeCardTitleStatusProvider({
   const at = slot.kind === 'status' ? slot.at : null
   // Why: a collapsed parent rolls up its children's unread agent lines, so each child must show
   // the same dot even when the line is visible, or expanding hides where the unread came from.
+  const v2 = card.newCardStyleV2
+  // Why: v1 shows sleeping mail as its lane dot; v2 has no lane, so it bolds the title instead.
   const unread =
-    sleepingMail || titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
-  // Roll up workspace-wide working/monitoring to the title row's time slot; collapsed children
-  // already roll up on ChildToggle whenever toggleable, so only roll them up here if no chip renders.
-  const rollUpChildLiveWork = showStatus && lineageCollapsed && !card.showLineageChildChip
+    (v2 && sleepingMail) ||
+    titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
+  // v2 rolls workspace-wide working/monitoring up to the title row's time slot. Direct children's
+  // terminal status already rolls up on ChildToggle when it renders; agent rows of every collapsed
+  // descendant (collapsedLineage) always roll up here, since the chip only sees direct children.
+  const rollUpLineageLiveWork = v2 && showStatus && lineageCollapsed
+  const rollUpChildLiveWork = rollUpLineageLiveWork && !card.showLineageChildChip
   const ownWorktreeStatus = useAppStore((state) =>
-    !showStatus ? 'inactive' : selectWorktreeActivityStatus(state, worktree.id)
+    !v2 || !showStatus ? 'inactive' : selectWorktreeActivityStatus(state, worktree.id)
   )
   const collapsedChildStatuses = useWorktreeActivityStatuses(
     rollUpChildLiveWork ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS) : EMPTY_WORKTREE_IDS
@@ -249,15 +249,22 @@ export function WorktreeCardTitleStatusProvider({
     (ownWorktreeStatus === 'monitoring' || signals.allSignals.some((s) => s.kind === 'working'))
   const liveWork: TitleStatus['liveWork'] =
     ownWorking ||
-    (rollUpChildLiveWork &&
-      (childWorking || collapsedLineage.some((s) => s.kind === 'working' && !s.monitoring)))
+    childWorking ||
+    (rollUpLineageLiveWork && collapsedLineage.some((s) => s.kind === 'working' && !s.monitoring))
       ? 'working'
       : ownMonitoring ||
-          (rollUpChildLiveWork &&
-            (childMonitoring || collapsedLineage.some((s) => s.kind === 'working')))
+          childMonitoring ||
+          (rollUpLineageLiveWork && collapsedLineage.some((s) => s.kind === 'working'))
         ? 'monitoring'
         : null
-  const v2 = card.newCardStyleV2
+  // Why: v2 has no status lane, so a needs/failed status only the terminal title reports
+  // (no agent row says it) must still reach the title.
+  const ownAttention: TitleStatus['ownAttention'] =
+    ownWorktreeStatus === 'permission' && !signals.allSignals.some((s) => s.kind === 'needs')
+      ? 'needs'
+      : ownWorktreeStatus === 'failed' && !signals.allSignals.some((s) => s.kind === 'failed')
+        ? 'failed'
+        : null
   const value = useMemo<TitleStatus>(
     () => ({
       v2,
@@ -271,6 +278,7 @@ export function WorktreeCardTitleStatusProvider({
       pendingBrowserPrompt,
       lineageStatus,
       liveWork,
+      ownAttention,
       at,
       resolveTargets,
       agentRows: agents,
@@ -283,6 +291,7 @@ export function WorktreeCardTitleStatusProvider({
       lineageStatus,
       liveWork,
       offline,
+      ownAttention,
       pendingBrowserPrompt,
       resolveTargets,
       showStatus,
@@ -315,115 +324,7 @@ export function useWorktreeCardAgentSignals(
   return status && status.agentRows === agents ? status.slotAgentSignals : undefined
 }
 
-/** Subscribes to the 30s clock only when a card has a timestamp to format. */
-function LiveTitleTime({
-  exceptions,
-  at
-}: {
-  exceptions: readonly SlotException[]
-  at: number | null
-}): React.JSX.Element {
-  const now = useNow(30_000, at !== null)
-  return <WorktreeCardTitleTime exceptions={exceptions} at={at} now={now} />
-}
-
-/** The title row's right edge: status (Needs you / Failed / VM state / working / offline) + time. */
-export function WorktreeCardTitleStatus(): React.JSX.Element | null {
-  const status = useContext(TitleStatusContext)
-  const t = useTranslate()
-  if (!status) {
-    return null
-  }
-  if (!status.v2) {
-    return status.offline ? (
-      <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
-    ) : (
-      <>
-        <WorktreeCardTitlePills
-          exceptions={status.exceptions}
-          resolveTargets={status.resolveTargets}
-        />
-        <LiveTitleTime exceptions={status.exceptions} at={status.at} />
-      </>
-    )
-  }
-  const hasLoudPill = status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
-  const showLiveWorkInTimeSlot =
-    status.showStatus &&
-    !status.vmState &&
-    !status.offline &&
-    !hasLoudPill &&
-    status.liveWork !== null
-  const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
-  const workingLabel = t('sidebar.cardSlot.working', 'Working')
-  const monitoringLabel = t('sidebar.cardSlot.monitoring', 'Monitoring')
-  const sleepingLabel = t('auto.components.sidebar.WorktreeCardStatusSlot.sleeping', 'Sleeping')
-  return (
-    <>
-      {status.showStatus ? (
-        <>
-          {status.pendingBrowserPrompt ? (
-            <span
-              role="img"
-              aria-label={pendingPromptLabel}
-              title={pendingPromptLabel}
-              className="inline-flex size-3.5 shrink-0 items-center justify-center"
-            >
-              <AgentQuestionIcon className="size-3.5 shrink-0" />
-            </span>
-          ) : null}
-          {status.vmState ? (
-            <WorktreeCardVmStateBadge
-              state={status.vmState}
-              failure={status.vmFailure}
-              className="size-3.5 p-0"
-            />
-          ) : status.offline ? (
-            <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
-          ) : (
-            <>
-              <WorktreeCardTitlePills
-                exceptions={status.exceptions}
-                resolveTargets={status.resolveTargets}
-              />
-              {!hasLoudPill && status.liveWork === null && status.sleeping ? (
-                <span
-                  role="img"
-                  aria-label={sleepingLabel}
-                  title={sleepingLabel}
-                  className="inline-flex size-3.5 shrink-0 items-center justify-center"
-                >
-                  <Moon className="size-3 text-muted-foreground" aria-hidden="true" />
-                </span>
-              ) : null}
-            </>
-          )}
-        </>
-      ) : status.offline ? (
-        // Why: a disconnected bot line hides live status but must still say it is offline.
-        <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
-      ) : null}
-      {showLiveWorkInTimeSlot ? (
-        <span
-          role="img"
-          aria-label={status.liveWork === 'working' ? workingLabel : monitoringLabel}
-          title={status.liveWork === 'working' ? workingLabel : monitoringLabel}
-          data-worktree-card-slot={status.liveWork}
-          className="inline-flex min-w-[2.5em] shrink-0 items-center justify-end text-3xs leading-none"
-        >
-          {status.liveWork === 'working' ? (
-            <AgentWorkingSpinner className="size-3 border-[1.75px] border-agent-working-text/25 border-t-agent-working-text motion-reduce:border-agent-working-text" />
-          ) : (
-            <Activity
-              className="size-3 text-agent-working-text"
-              strokeWidth={2.4}
-              aria-hidden="true"
-            />
-          )}
-        </span>
-      ) : !status.offline || (status.showStatus && status.vmState) ? (
-        <LiveTitleTime exceptions={status.exceptions} at={status.at} />
-      ) : null}
-    </>
-  )
+/** The card's rolled-up title status, or null outside a new-style card. */
+export function useWorktreeCardTitleStatus(): TitleStatus | null {
+  return useContext(TitleStatusContext)
 }

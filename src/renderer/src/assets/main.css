@@ -739,7 +739,8 @@
 /* Why: buttons, text and inner panels paint from these; foregrounds pair with the popover the surface lifts,
    and every remapped foreground keeps its surface (outline buttons paint text-foreground on bg-background). */
 [data-sonner-toaster],
-.notification-card-stack {
+.notification-card-stack,
+[data-worktree-cards-intro] {
   --popover: var(--notice-surface);
   --card: var(--notice-surface);
   --background: var(--notice-surface);
@@ -2392,22 +2393,29 @@ html.native-shell .app-layout {
 }
 
 /* Experimental v2 card style: borderless native list selection (a theme's active border still wins).
+   Hover skips active cards: navigation sets the active attribute before React drops the hover class.
    Must stay before the family-root rule, which ties on specificity and has to keep winning. */
-[data-worktree-card-v2] .worktree-sidebar-card-hover:hover {
+.worktree-sidebar-card-hover[data-worktree-card-v2]:not([data-worktree-card-selected]):not(
+    [data-worktree-card-active]
+  ):hover {
   background: color-mix(in srgb, var(--worktree-sidebar-foreground) 4.5%, transparent);
 }
 
-.dark [data-worktree-card-v2] .worktree-sidebar-card-hover:hover {
+.dark
+  .worktree-sidebar-card-hover[data-worktree-card-v2]:not([data-worktree-card-selected]):not(
+    [data-worktree-card-active]
+  ):hover {
   background: color-mix(in srgb, var(--worktree-sidebar-foreground) 5.5%, transparent);
 }
 
-[data-worktree-card-v2]
-  [data-worktree-card-surface][data-worktree-card-selected]:not([data-worktree-card-active]) {
+[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-selected]:not(
+    [data-worktree-card-active]
+  ) {
   border-color: transparent;
 }
 
-[data-worktree-card-v2] [data-worktree-family-segment='primary'],
-[data-worktree-card-v2] [data-worktree-card-surface][data-worktree-card-active='primary'] {
+[data-worktree-family-segment='primary'][data-worktree-card-v2],
+[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
   border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,
@@ -2416,8 +2424,8 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
-.dark [data-worktree-card-v2] [data-worktree-family-segment='primary'],
-.dark [data-worktree-card-v2] [data-worktree-card-surface][data-worktree-card-active='primary'] {
+.dark [data-worktree-family-segment='primary'][data-worktree-card-v2],
+.dark [data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
   border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,

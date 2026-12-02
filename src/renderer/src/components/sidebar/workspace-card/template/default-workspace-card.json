@@ -196,14 +196,14 @@
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
-                  "el": "IdentityLabel",
-                  "when": "vars.identityInMeta",
-                  "props": { "tooltip": "=!vars.hoverDetails" }
-                },
-                {
                   "el": "HostBadge",
                   "when": "!vars.v2 && vars.metaRow && vars.hostBadge",
                   "props": { "label": "=vars.hostLabel" }
+                },
+                {
+                  "el": "IdentityLabel",
+                  "when": "vars.identityInMeta",
+                  "props": { "tooltip": "=!vars.hoverDetails" }
                 },
                 {
                   "el": "FolderPath",

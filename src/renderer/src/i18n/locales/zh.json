@@ -24140,7 +24140,6 @@
       "title": "试试新卡片",
       "dismiss": "暂不",
       "body": "每张卡片都会显示智能体状态、未读粗体标题和子项摘要",
-      "switchBack": "可随时在<path>工作区选项 › 卡片样式</path>中切换回来",
       "switchLabel": "卡片样式",
       "classic": "经典",
       "new": "新样式",
@@ -24161,9 +24160,10 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "新功能",
       "title": "工作树卡片",
+      "exampleChildren": "1 个子项",
       "statusCaption": "标题会标出需要你的智能体",
       "childrenCaption": "父工作树会汇总子工作树",
-      "unreadCaption": "<label>粗体标题：</label>未读",
+      "unreadCaption": "<label>蓝点：</label>未读",
       "dismiss": "关闭"
     },
     "revealFiltered": {
@@ -24351,6 +24351,7 @@
       "needYouCount": "{{count}} 个需要你",
       "needsYou": "需要你",
       "failed": "失败",
+      "detailsRow": "详情行",
       "workspaceUnread": "此工作区中有未读内容",
       "unreadTab": "未读标签页"
     }

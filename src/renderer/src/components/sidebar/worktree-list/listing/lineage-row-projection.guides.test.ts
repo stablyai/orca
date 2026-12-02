@@ -66,8 +66,8 @@ describe('lineage row guides', () => {
     expect(legacy[1].guides?.branch?.x).toBe(legacy[1].left - 10)
   })
 
-  it('omits parent stems and keeps a 4px child gap on lane-less new cards', () => {
-    const laneless = buildLineageRowProjection(rows, 'none', true, false).frames
+  it('omits parent stems and keeps a 4px child gap on v2 cards', () => {
+    const laneless = buildLineageRowProjection(rows, 'none', true, false, { v2: true }).frames
     expect(laneless[0].guides).toEqual({ rails: null, branch: null, stem: null })
     expect(laneless[1].before).toBe(4)
     expect(laneless[1].right).toBe(laneless[0].right)

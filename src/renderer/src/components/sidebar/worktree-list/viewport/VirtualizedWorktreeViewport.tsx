@@ -373,8 +373,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   return (
     <div
       data-worktree-sidebar-container
-      data-worktree-new-card-style={newCardStyle || undefined}
-      data-worktree-card-v2={newCardStyleV2 || undefined}
       data-contextual-tour-target="workspace-list"
       className="relative min-h-0 flex-1"
     >

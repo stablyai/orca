@@ -24420,16 +24420,16 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "새 기능",
       "title": "워크트리 카드",
+      "exampleChildren": "하위 1개",
       "statusCaption": "제목에 사용자의 확인이 필요한 에이전트가 표시됩니다",
       "childrenCaption": "상위 워크트리에 하위 워크트리 현황이 요약됩니다",
-      "unreadCaption": "<label>굵은 제목:</label> 읽지 않음",
+      "unreadCaption": "<label>파란 점:</label> 읽지 않음",
       "dismiss": "닫기"
     },
     "worktreeCardsIntroNotice": {
       "title": "새 카드 사용해 보기",
       "dismiss": "나중에",
       "body": "모든 카드에 에이전트 상태, 읽지 않은 굵은 제목, 하위 요약이 표시됩니다.",
-      "switchBack": "<path>워크스페이스 옵션 › 카드 스타일</path>에서 언제든지 되돌릴 수 있습니다",
       "switchLabel": "카드 스타일",
       "classic": "클래식",
       "new": "새 카드",
@@ -24650,6 +24650,7 @@
       "needYouCount": "확인 필요 {{count}}개",
       "needsYou": "확인 필요",
       "failed": "실패",
+      "detailsRow": "상세 정보 줄",
       "workspaceUnread": "이 워크스페이스의 읽지 않은 항목",
       "unreadTab": "읽지 않은 탭"
     }

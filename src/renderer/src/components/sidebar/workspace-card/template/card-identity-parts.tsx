@@ -37,10 +37,8 @@ import {
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
-import {
-  useWorktreeCardRolledUpUnread,
-  WorktreeCardTitleStatus
-} from '../surface/worktree-card-title-status'
+import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
+import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import {
   getReviewStatusLabel,
   ReviewIcon,

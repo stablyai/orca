@@ -25020,16 +25020,16 @@
     "worktreeCardsUpdateNotice": {
       "newLabel": "Nouveau",
       "title": "Cartes des worktrees",
+      "exampleChildren": "1 enfant",
       "statusCaption": "Le titre signale les agents qui ont besoin de vous",
       "childrenCaption": "Les parents résument leurs worktrees enfants",
-      "unreadCaption": "<label>Titre en gras :</label> non lu",
+      "unreadCaption": "<label>Point bleu :</label> non lu",
       "dismiss": "Ignorer"
     },
     "worktreeCardsIntroNotice": {
       "title": "Essayez les nouvelles cartes",
       "dismiss": "Pas maintenant",
       "body": "Statut des agents, titres non lus en gras et résumés des enfants sur chaque carte.",
-      "switchBack": "Revenez en arrière à tout moment dans <path>Options des espaces de travail › Style des cartes</path>",
       "switchLabel": "Style des cartes",
       "classic": "Classique",
       "new": "Nouveau",
@@ -25277,6 +25277,7 @@
       "needYouCount": "{{count}} à traiter",
       "needsYou": "À traiter",
       "failed": "Échec",
+      "detailsRow": "Ligne de détails",
       "workspaceUnread": "Non lu dans cet espace de travail",
       "unreadTab": "Onglet non lu"
     }

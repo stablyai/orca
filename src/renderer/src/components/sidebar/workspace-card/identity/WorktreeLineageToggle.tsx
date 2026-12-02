@@ -83,15 +83,17 @@ export function WorktreeLineageToggle({
             type="button"
             variant={inline ? 'secondary' : 'outline'}
             size={inline ? 'chip-padded' : 'chip'}
-            draggable={false}
+            // Why: only the inline line-2 chip owns its pointer/keys; the classic/v1 chip keeps
+            // letting the card start a drag or take Enter as before.
+            draggable={inline ? false : undefined}
             data-worktree-card-identity-indicator={inline ? '' : undefined}
             className="relative z-10 h-auto min-h-4 max-w-full"
             aria-label={ariaLabel}
             aria-describedby={description ? descriptionId : undefined}
             aria-expanded={!collapsed}
-            onPointerDown={handlePointerDown}
-            onDoubleClick={handleDoubleClick}
-            onKeyDown={handleKeyDown}
+            onPointerDown={inline ? handlePointerDown : undefined}
+            onDoubleClick={inline ? handleDoubleClick : undefined}
+            onKeyDown={inline ? handleKeyDown : undefined}
             onPointerEnter={hover?.onPointerEnter}
             onPointerLeave={hover?.onPointerLeave}
             onFocus={hover?.onFocus}
