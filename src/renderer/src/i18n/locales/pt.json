@@ -29750,7 +29750,6 @@
         "short": "Nenhum item ainda. Quando {{bot}} assume algo, aparece aqui."
       },
       "field": {
-        "chat": "Chat",
         "description": "descrição",
         "doneMeans": "Concluído significa",
         "doneMeansLower": "concluído significa",

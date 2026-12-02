@@ -28479,7 +28479,6 @@
         "short": "還沒有項目。{{bot}} 接手的項目會顯示在這裡。"
       },
       "field": {
-        "chat": "聊天",
         "description": "說明",
         "doneMeans": "完成的定義",
         "doneMeansLower": "完成的定義",

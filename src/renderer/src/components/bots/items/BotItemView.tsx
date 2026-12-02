@@ -46,7 +46,6 @@ import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemLoading } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
-import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
@@ -319,6 +318,7 @@ export function BotItemBody({
                       <BotItemHeader
                         bot={bot}
                         item={item}
+                        chat={chat}
                         chatTitle={chatTitle}
                         deleted={deleted}
                         onStatus={(to) => notes.move([item], to)}
@@ -337,24 +337,16 @@ export function BotItemBody({
                         {item.status === 'canceled' || item.status === 'done' ? (
                           <BotItemCloseNote item={item} />
                         ) : null}
-                        <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
-                          <dt className="leading-6 text-muted-foreground">
-                            {t('bots.items.field.chat', 'Chat')}
-                          </dt>
-                          <dd className="flex h-6 items-center">
-                            <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
-                          </dd>
-                          {item.doneMeans ? (
-                            <>
-                              <dt className="leading-[18px] text-muted-foreground">
-                                {t('bots.items.field.doneMeans', 'Done means')}
-                              </dt>
-                              <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
-                                {item.doneMeans}
-                              </dd>
-                            </>
-                          ) : null}
-                        </dl>
+                        {item.doneMeans ? (
+                          <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                            <dt className="leading-[18px] text-muted-foreground">
+                              {t('bots.items.field.doneMeans', 'Done means')}
+                            </dt>
+                            <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
+                              {item.doneMeans}
+                            </dd>
+                          </dl>
+                        ) : null}
                         <section className="pb-2">
                           <h3 className="mb-1.5 text-xs text-muted-foreground">
                             {t('bots.items.view.activity', 'Activity')}

@@ -29307,7 +29307,6 @@
         "short": "Aucun élément pour le moment. Lorsque {{bot}} prend quelque chose en charge, cela apparaît ici."
       },
       "field": {
-        "chat": "Chat",
         "description": "description",
         "doneMeans": "Critère de fin",
         "doneMeansLower": "critère de fin",

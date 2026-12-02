@@ -24,12 +24,6 @@ export function BotItemLoading(): React.JSX.Element {
         </div>
         <div className="flex flex-1 flex-col gap-4 px-3.5 pt-2 pb-2">
           <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
-            <dt className="leading-6 text-muted-foreground">
-              {t('bots.items.field.chat', 'Chat')}
-            </dt>
-            <dd className="flex h-6 min-w-0 items-center">
-              <span className={cn(BAR, 'h-2.5 w-[70%] max-w-[220px]')} />
-            </dd>
             <dt className="leading-[18px] text-muted-foreground">
               {t('bots.items.field.doneMeans', 'Done means')}
             </dt>

@@ -32,10 +32,13 @@ import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
+import { openBotSession } from '../bot-session-open'
+import type { BotItemChatTarget } from './bot-item-chat-target'
 
 export function BotItemHeader({
   bot,
   item,
+  chat,
   chatTitle,
   deleted,
   onStatus,
@@ -44,6 +47,8 @@ export function BotItemHeader({
 }: {
   bot: Bot
   item: BotItem
+  /** Where the title opens; with no session, the title is plain text. */
+  chat: BotItemChatTarget
   chatTitle: string
   /** Gone from the host: its status can no longer change. */
   deleted: boolean
@@ -57,6 +62,15 @@ export function BotItemHeader({
   useScrollPaddingBelow(scrollRef, header)
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
+  const { sessionId } = chat
+  const title = (
+    <>
+      <span className="font-normal tabular-nums text-muted-foreground">
+        {formatBotItemNumber(item.number)}
+      </span>{' '}
+      {item.title}
+    </>
+  )
   return (
     <div
       ref={header}
@@ -67,13 +81,32 @@ export function BotItemHeader({
     >
       <div>
         <h2
-          title={item.title}
+          title={
+            chat.gone && sessionId
+              ? t('bots.items.chatDeletedFallback', 'Original chat was deleted. Opens Home Chat.')
+              : item.title
+          }
           className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
         >
-          <span className="font-normal tabular-nums text-muted-foreground">
-            {formatBotItemNumber(item.number)}
-          </span>{' '}
-          {item.title}
+          {sessionId ? (
+            // An inline link, not a button: the heading's line clamp needs inline text.
+            <span
+              role="link"
+              tabIndex={0}
+              className="cursor-pointer rounded-sm box-decoration-clone underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              onClick={() => openBotSession(bot, sessionId)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  openBotSession(bot, sessionId)
+                }
+              }}
+            >
+              {title}
+            </span>
+          ) : (
+            title
+          )}
         </h2>
         <div className="flex min-w-0 items-center gap-2">
           <StatusMenu
@@ -83,8 +116,8 @@ export function BotItemHeader({
             onStatus={onStatus}
             snoozing={snoozing}
           />
-          {/* The date stays whole; the chat title truncates, and a narrow pane drops it (the title's
-              number and the Chat row already say both). */}
+          {/* The date stays whole; the chat title truncates, and a narrow pane drops it (the title
+              shows the number and opens the chat). */}
           <p className="flex min-w-0 gap-1 text-xs text-muted-foreground">
             <span className="min-w-0 truncate @max-[360px]:hidden">
               {t('bots.items.view.subWhere', 'Item {{number}} · {{chat}}', {

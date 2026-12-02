@@ -28842,7 +28842,6 @@
         "short": "Henüz öğe yok. {{bot}} bir iş üstlendiğinde burada görünür."
       },
       "field": {
-        "chat": "Sohbet",
         "description": "açıklama",
         "doneMeans": "Tamamlanma ölçütü",
         "doneMeansLower": "tamamlandı sayılması için",
