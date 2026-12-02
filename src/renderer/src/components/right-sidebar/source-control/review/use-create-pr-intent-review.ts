@@ -16,6 +16,7 @@ import {
 } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import {
   hostedReviewBaseForGeneration,
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
   normalizeHostedReviewBaseRef as stripBaseRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
@@ -82,7 +83,7 @@ export function useSourceControlCreatePrIntentReview({
         composerBaseRef: prBase
       }).trim()
       const baseBranch = stripBaseRef(base)
-      if (!baseBranch || baseBranch === normalizeHostedReviewHeadRef(token.branch)) {
+      if (!baseBranch || hostedReviewBaseMatchesHead(base, token.branch)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(

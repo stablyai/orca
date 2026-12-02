@@ -28,3 +28,22 @@ it.each([50, 500])(
     }
   }
 )
+
+it.each([
+  ['archive/team', ''],
+  ['archive\narchive/team', 'refs/remotes/archive/team/topic']
+])('rejects a literal suffix that is actually a different branch on %s', async (remotes, exact) => {
+  const output: Record<string, string> = {
+    remote: remotes,
+    'for-each-ref': exact,
+    'show-ref': `${'a'.repeat(40)} refs/remotes/archive/team/topic`
+  }
+  const state = await getPullRequestRemoteRefState(
+    async ([command]) => ({ stdout: output[command] ?? '' }),
+    'team/topic',
+    10 * 1024 * 1024,
+    true
+  )
+
+  expect(state.refs).toEqual([])
+})

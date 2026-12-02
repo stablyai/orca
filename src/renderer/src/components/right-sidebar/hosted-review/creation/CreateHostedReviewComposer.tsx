@@ -28,7 +28,8 @@ import {
   type HostedReviewProvider
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
-  normalizeHostedReviewBaseRef as stripBaseRef,
+  hostedReviewBaseLabel,
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import type { HostedReviewStackParent } from '../provider-actions/useHostedReviewStackParent'
@@ -135,7 +136,7 @@ export function CreateHostedReviewComposer({
   const effectiveDraft = supportsDraft && draft
   const ReviewIcon = provider === 'gitlab' ? GitMerge : GitPullRequestArrow
   const stackedModeAvailable = provider === 'github' && stackedCreationSupported
-  const normalizedBase = stripBaseRef(base)
+  const normalizedBase = hostedReviewBaseLabel(base)
   const stackSelectionKey = stackParentReview
     ? `${normalizedBase}:${stackParentReview.number}`
     : null
@@ -149,7 +150,7 @@ export function CreateHostedReviewComposer({
     setStackSelection({ key: stackSelectionKey ?? '', enabled })
   }
   const strippedBranch = normalizeHostedReviewHeadRef(branch)
-  const baseSameAsBranch = normalizedBase === strippedBranch
+  const baseSameAsBranch = hostedReviewBaseMatchesHead(base, branch)
   const createDisabled =
     imageUploadPending ||
     primaryAction.disabled ||

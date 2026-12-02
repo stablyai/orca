@@ -16,7 +16,22 @@ export function normalizeHostedReviewBaseRef(ref: string): string {
 
 export function hostedReviewBaseNeedsExactRefSupport(ref: string): boolean {
   const branch = normalizeHostedReviewBaseRef(ref)
-  return normalizeHostedReviewBaseRef(branch) !== branch
+  return hostedReviewBaseNeedsRemoteNames(ref) || normalizeHostedReviewBaseRef(branch) !== branch
+}
+
+export function hostedReviewBaseNeedsRemoteNames(ref: string): boolean {
+  return /^refs\/remotes\/[^/]+\/[^/]+\//.test(ref.trim())
+}
+
+export function hostedReviewBaseLabel(ref: string): string {
+  return hostedReviewBaseNeedsRemoteNames(ref) ? ref.trim() : normalizeHostedReviewBaseRef(ref)
+}
+
+export function hostedReviewBaseMatchesHead(base: string, head: string): boolean {
+  return (
+    !hostedReviewBaseNeedsRemoteNames(base) &&
+    normalizeHostedReviewBaseRef(base) === normalizeHostedReviewHeadRef(head)
+  )
 }
 
 export function hostedReviewBaseForGeneration(ref: string): string {
@@ -58,16 +73,7 @@ export function normalizeCreateReviewBaseSearchResults(
     }
     seen.add(branch)
     // Keep literal names that would otherwise be read as remote shorthand or a namespace.
-    if (normalizeHostedReviewBaseRef(branch) === branch) {
-      branches.push(branch)
-    } else {
-      branches.push(
-        result.refName.startsWith('refs/remotes/') &&
-          normalizeHostedReviewBaseRef(result.refName) === branch
-          ? result.refName
-          : `refs/heads/${branch}`
-      )
-    }
+    branches.push(normalizeHostedReviewBaseRef(branch) === branch ? branch : `refs/heads/${branch}`)
   }
   return branches
 }

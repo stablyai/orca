@@ -1,5 +1,8 @@
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
-import { normalizeHostedReviewBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import {
+  hostedReviewBaseMatchesHead,
+  normalizeHostedReviewBaseRef
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import type {
   HostedReviewCreationEligibility,
   HostedReviewProvider
@@ -19,13 +22,13 @@ function resolveUnavailableHostedReviewBranch(
   status: UnavailableHostedReviewStatus
 ): string | null {
   const branch = status.branch?.trim() ?? ''
-  const baseBranch = normalizeHostedReviewBaseRef(status.baseRef ?? '').trim()
+  const baseRef = status.baseRef ?? ''
   if (
     branch === '' ||
     branch === 'HEAD' ||
-    baseBranch === '' ||
+    normalizeHostedReviewBaseRef(baseRef) === '' ||
     !supportsHostedReviewCreation(provider) ||
-    branch === baseBranch
+    hostedReviewBaseMatchesHead(baseRef, branch)
   ) {
     return null
   }

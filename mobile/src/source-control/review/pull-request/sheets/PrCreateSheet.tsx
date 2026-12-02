@@ -13,7 +13,7 @@ import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import {
-  normalizeHostedReviewBaseRef,
+  hostedReviewBaseLabel,
   normalizeHostedReviewHeadRef
 } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import {
@@ -375,7 +375,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
             <ListRow
               key="base"
               title={t('pullRequest.createSheet.base', 'Base')}
-              value={normalizeHostedReviewBaseRef(fields.base)}
+              value={hostedReviewBaseLabel(fields.base)}
               picker
               onPress={() => setPickingBase(true)}
               // Generated text describes the base it was asked about, so the base waits for it.

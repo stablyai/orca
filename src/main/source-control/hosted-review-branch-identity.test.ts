@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
@@ -16,10 +16,15 @@ beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'orca-review-refs-'))
   repoPath = join(root, 'worktree')
   remotePath = join(root, 'published.git')
+  const hooks = join(root, 'empty-hooks')
+  mkdirSync(hooks)
   execFileSync('git', ['init', '--initial-branch=Feature', repoPath], { stdio: 'pipe' })
   execFileSync('git', ['init', '--bare', remotePath], { stdio: 'pipe' })
   const git = (...args: string[]): void => {
-    execFileSync('git', args, { cwd: repoPath, stdio: 'pipe' })
+    execFileSync('git', ['-c', `core.hooksPath=${hooks}`, ...args], {
+      cwd: repoPath,
+      stdio: 'pipe'
+    })
   }
   git(
     '-c',
@@ -43,9 +48,12 @@ beforeAll(() => {
     'Review change'
   )
   git('remote', 'add', 'origin', forgeRemoteUrl)
+  git('remote', 'add', 'team/origin', 'https://example.test/fixture/repo.git')
   git('update-ref', 'refs/remotes/origin/published-head', 'HEAD')
   git('update-ref', 'refs/remotes/origin/feature', 'HEAD')
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  git('update-ref', 'refs/remotes/team/origin/main', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/origin/main', 'HEAD')
   git('update-ref', 'refs/remotes/origin/origin/topic', 'refs/heads/origin/topic')
   git('update-ref', 'refs/remotes/origin/topic', 'HEAD')
   git('push', remotePath, 'refs/heads/origin/topic', 'HEAD:refs/heads/topic')
@@ -99,6 +107,7 @@ it.each([
   ['feature', 'feature'],
   ['refs/heads/origin/topic', 'origin/topic'],
   ['refs/remotes/origin/origin/topic', 'origin/topic'],
+  ['refs/remotes/team/origin/main', 'main'],
   ['origin/origin/topic', 'origin/topic'],
   ['origin/main', 'main']
 ])('creates a review for base %s with the exact branch name', async (base, expectedBase) => {

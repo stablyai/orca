@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
+  hostedReviewBaseNeedsRemoteNames,
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
@@ -46,6 +47,7 @@ export function useHostedReviewStackParent({
   const canLookup =
     enabled &&
     repoPath.length > 0 &&
+    !hostedReviewBaseNeedsRemoteNames(base) &&
     normalizedBase.length > 0 &&
     normalizedBase !== normalizedDefault &&
     normalizedBase !== normalizedHead

@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
   normalizeHostedReviewBaseRef as stripBaseRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
@@ -125,7 +126,7 @@ export function useSourceControlHostedReviewCreation({
         return
       }
 
-      if (!baseBranch || baseBranch === normalizeHostedReviewHeadRef(branchName)) {
+      if (!baseBranch || hostedReviewBaseMatchesHead(base, branchName)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(

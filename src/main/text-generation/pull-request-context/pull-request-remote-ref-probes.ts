@@ -1,6 +1,7 @@
 import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
 import { isRemoteHeadRef } from '../../../shared/source-control/hosted-review/hosted-review-refs'
 import { isSafeReviewHeadFetchRemote } from '../../../shared/worktree/hosted-review/review-head-tracking-ref'
+import { resolveLocalBranchName } from '../../git/refs/snapshot/branch-ref-snapshot-data'
 import {
   probeExactRefsViaForEachRef,
   type ExactRefProbeExecOptions
@@ -123,7 +124,8 @@ function parseSuffixRemoteRefs(
       isRemoteHeadRef(shortRef, remotes) ||
       // Bare HEAD denotes the remote symbolic slot, not feature/HEAD.
       (base === 'HEAD' && shortRef.endsWith('/HEAD')) ||
-      (!shortRef.endsWith(`/${base}`) && (literalBranch || shortRef !== base))
+      (!shortRef.endsWith(`/${base}`) && (literalBranch || shortRef !== base)) ||
+      (literalBranch && resolveLocalBranchName(fullRef, '', remotes) !== base)
     ) {
       continue
     }
@@ -185,20 +187,19 @@ export async function getPullRequestRemoteRefState(
   const exactResult = queryable
     ? await listExactRemoteBaseRefs(execGit, base, remotes, literalBranch, probeOptions)
     : { refs: [], probeUnknown: false }
+  const exactRefs = literalBranch
+    ? exactResult.refs.filter(
+        (ref) => resolveLocalBranchName(`refs/remotes/${ref}`, '', remoteNames) === base
+      )
+    : exactResult.refs
   const suffixRefs =
     queryable &&
-    shouldSearchSuffixRemoteRefs(
-      base,
-      remotes,
-      exactResult.refs,
-      exactResult.probeUnknown,
-      literalBranch
-    )
+    shouldSearchSuffixRemoteRefs(base, remotes, exactRefs, exactResult.probeUnknown, literalBranch)
       ? await listSuffixRemoteBaseRefs(execGit, base, remoteNames, literalBranch, probeOptions)
       : []
   return {
     remotes,
-    refs: [...new Set([...exactResult.refs, ...suffixRefs])].filter(
+    refs: [...new Set([...exactRefs, ...suffixRefs])].filter(
       (ref) => !isRemoteHeadRef(ref, remoteNames) && hasSafeRemoteComponent(ref)
     ),
     probeUnknown: exactResult.probeUnknown

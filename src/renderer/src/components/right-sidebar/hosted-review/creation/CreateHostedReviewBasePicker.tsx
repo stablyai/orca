@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { LocalizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { COMPOSER_FIELD_CLASS } from './create-hosted-review-composer-field-class'
 import { CreateHostedReviewComposerMessage } from './CreateHostedReviewComposerMessage'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewBaseLabel } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 
 type CreateHostedReviewBasePickerProps = {
   copy: LocalizedHostedReviewCopy
@@ -56,8 +56,8 @@ export function CreateHostedReviewBasePicker({
 
   const trimmedQuery = baseQuery.trim()
   const trimmedRepoDefault = repoDefaultBase?.trim() ?? ''
-  const baseLabel = stripBaseRef(base)
-  const repoDefaultLabel = stripBaseRef(trimmedRepoDefault)
+  const baseLabel = hostedReviewBaseLabel(base)
+  const repoDefaultLabel = hostedReviewBaseLabel(trimmedRepoDefault)
   const showResults = editing && baseResults.length > 0
   // Name the default an emptied field will choose so resetting cannot be invisible.
   const showRepoDefaultHint = editing && trimmedQuery.length === 0 && trimmedRepoDefault.length > 0
@@ -213,7 +213,7 @@ export function CreateHostedReviewBasePicker({
           className="max-h-40 overflow-auto rounded-md border border-input bg-popover p-1 shadow-xs scrollbar-sleek"
         >
           {baseResults.map((ref, index) => {
-            const branch = stripBaseRef(ref)
+            const branch = hostedReviewBaseLabel(ref)
             const selected = baseLabel === branch
             return (
               <button
