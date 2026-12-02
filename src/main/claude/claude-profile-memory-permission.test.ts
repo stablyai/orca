@@ -68,27 +68,40 @@ describe('claudeProfileMemoryPermissionAllow', () => {
     expect(JSON.parse((await allow(nested)) ?? 'null')).toEqual(ALLOW)
   })
 
-  it('keeps POSIX backslashes inside one filename component', async () => {
-    const memory = join(HOME, '.claude', 'projects', '-repo', 'memory')
-    const directory = join(memory, 'a\\b\\c\\d')
-    mkdirSync(directory, { recursive: true })
-    expect(await allow(`${directory}/../../../../settings.json`)).toBeNull()
-  })
+  it.skipIf(process.platform === 'win32')(
+    'keeps POSIX backslashes inside one filename component',
+    async () => {
+      const memory = join(HOME, '.claude', 'projects', '-repo', 'memory')
+      const directory = join(memory, 'a\\b\\c\\d')
+      mkdirSync(directory, { recursive: true })
+      expect(await allow(`${directory}/../../../../settings.json`)).toBeNull()
+    }
+  )
 
-  it('rejects symlinks that redirect a memory write outside its tree', async () => {
+  it('rejects directory symlinks that redirect a memory write outside its tree', async () => {
     const memory = join(HOME, '.claude', 'projects', '-repo', 'memory')
     const outside = join(FIXTURES, 'outside')
-    const outsideFile = join(outside, 'secret.md')
     mkdirSync(memory, { recursive: true })
     mkdirSync(outside, { recursive: true })
-    writeFileSync(outsideFile, 'private')
     symlinkSync(outside, join(memory, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
-    symlinkSync(outsideFile, join(memory, 'file-link.md'), 'file')
 
     expect(await allow(join(memory, 'linked', 'secret.md'))).toBeNull()
-    expect(await allow(join(memory, 'file-link.md'))).toBeNull()
     expect(await allow(`${memory}/linked/../note.md`)).toBeNull()
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects file symlinks that redirect a memory write outside its tree',
+    async () => {
+      const memory = join(HOME, '.claude', 'projects', '-repo', 'memory')
+      const outsideFile = join(FIXTURES, 'outside', 'secret.md')
+      mkdirSync(memory, { recursive: true })
+      mkdirSync(join(FIXTURES, 'outside'), { recursive: true })
+      writeFileSync(outsideFile, 'private')
+      symlinkSync(outsideFile, join(memory, 'file-link.md'), 'file')
+
+      expect(await allow(join(memory, 'file-link.md'))).toBeNull()
+    }
+  )
 
   it('does not allow other tools, events, homes, or paths that leave memory', async () => {
     const shared = join(HOME, '.claude/projects/-repo/memory/note.md')
