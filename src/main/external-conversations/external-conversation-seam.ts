@@ -144,6 +144,8 @@ export class ExternalConversationSeam {
     )
   }
 
+  linkForSession = (sessionId: string) => findLinkForSession(this.deps.store, sessionId)?.link
+
   private turnFacts(chats: ConversationChatHost | undefined) {
     return chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
   }

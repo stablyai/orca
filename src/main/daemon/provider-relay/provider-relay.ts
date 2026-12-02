@@ -16,11 +16,7 @@ import { ProviderRelayAttachment, type ProviderRelayStream } from './provider-re
 import { ProviderRelayInput } from './provider-relay-input'
 import { ignoreProviderTransportError } from '../../provider-process/provider-child'
 import { ProviderRelayIdleStop } from './provider-relay-idle-stop'
-import {
-  ProviderRelayStdoutPipe,
-  RELAY_CLOSE_DRAIN_MAX_BYTES,
-  RELAY_CLOSE_DRAIN_WAIT_MS
-} from './provider-relay-stdout-pipe'
+import { ProviderRelayStdoutPipe, RELAY_CLOSE_DRAIN_MAX_BYTES } from './provider-relay-stdout-pipe'
 
 const RELAY_TAKEN_OVER = 'Relay attach superseded by a detach or another attach'
 
@@ -73,6 +69,7 @@ export class ProviderRelay {
       drained: () => this.attachment?.drained() ?? Promise.resolve(),
       onFileLost: () => this.fail('spool-unreadable'),
       onAckWanted: (seq) => this.attachment?.askForAck(seq),
+      onPausedAckProgress: () => this.attachment?.rearmPausedAsks(this.askedSeq),
       // Deferred, so the host's cleanup never runs inside a spool method.
       onDrained: () => queueMicrotask(() => options.onSettled())
     })
@@ -247,7 +244,7 @@ export class ProviderRelay {
    * After a close ends the agent, drains any paused unread stdout to the attached client and waits
    * for `relayExit` delivery. Returns false if delivery is still pending so the host keeps the relay.
    */
-  async drainExitForClose(waitMs = RELAY_CLOSE_DRAIN_WAIT_MS): Promise<boolean> {
+  async drainExitForClose(waitMs?: number): Promise<boolean> {
     const ready = (): boolean =>
       this.live ||
       this.disposed ||
