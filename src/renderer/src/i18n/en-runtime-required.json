@@ -968,12 +968,12 @@
           "removeBatchGit_other": "Deletes {{count}} worktrees and their branches (kept if unmerged).",
           "removeBatchMixed_one": "Remove <target>{{count}} workspace</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
           "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenFolder_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenFolder_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Project folders on disk will not be deleted.",
-          "removeWithChildrenGit_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from git and delete their workspace folders.",
-          "removeWithChildrenGit_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from git and delete their workspace folders.",
-          "removeWithChildrenMixed_one": "Remove <target/> and <descendants>{{count}} child workspace</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry.",
-          "removeWithChildrenMixed_other": "Remove <target/> and <descendants>{{count}} child workspaces</descendants> from Orca. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Orca workspace entry."
+          "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Orca. Folders on disk are kept.",
+          "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Orca. Folders on disk are kept.",
+          "removeWithChildrenGit_one": "Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.",
+          "removeWithChildrenGit_other": "Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Orca. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk."
         },
         "DeleteWorktreeDirtyChangeHint": {
           "changesLost_one": "{{count}} uncommitted change will be lost",
@@ -1445,7 +1445,9 @@
           "kimiCredentialsUnreadable": "Unable to read Kimi credentials",
           "kimiNotSignedIn": "Not signed in to Kimi Code",
           "kimiQuotaWindowsMissing": "Kimi usage response did not include quota windows",
-          "kimiSessionExpired": "Kimi session expired — run kimi {{where}}, then retry usage.",
+          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Orca, then retry usage.",
+          "kimiSessionExpiredWsl": "Kimi session expired — run kimi inside WSL ({{distro}}), then retry usage.",
+          "kimiSessionExpiredWslDefault": "Kimi session expired — run kimi in the default WSL distro, then retry usage.",
           "kimiUsageFailedHttp": "Kimi usage request failed (HTTP {{status}})",
           "kimiUsageRequestFailed": "Kimi usage request failed",
           "kimiUsageUnauthorizedHttp": "Kimi usage request unauthorized (HTTP {{status}})",
@@ -3238,6 +3240,8 @@
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
+        "subagentCount_one": "{{count}} subagent",
+        "subagentCount_other": "{{count}} subagents",
         "workerCount_one": "{{count}} worker",
         "workerCount_other": "{{count}} workers"
       },
@@ -3442,11 +3446,11 @@
         }
       },
       "delete": {
-        "ignoredFiles": {
-          "lost_one": "{{count}} ignored file will be lost",
-          "lost_other": "{{count}} ignored files will be lost",
-          "morePaths_one": "and {{count}} more ignored path",
-          "morePaths_other": "and {{count}} more ignored paths"
+        "localOnlyFiles": {
+          "count_one": "{{count}} local-only file",
+          "count_other": "{{count}} local-only files",
+          "morePaths_one": "and {{count}} more local-only path",
+          "morePaths_other": "and {{count}} more local-only paths"
         },
         "unsavedEdits": {
           "blocked_one": "Save or close {{count}} unsaved file in {{name}} first",
@@ -3672,6 +3676,14 @@
         "storageUnavailable": "Your disk may be full or read-only. Free up space, then restart Orca.",
         "unknown": "Restart Orca to try again."
       }
+    }
+  },
+  "sessionHistory": {
+    "status": {
+      "roots_one": "{{count}} session folder could not be checked.",
+      "roots_other": "{{count}} session folders could not be checked.",
+      "unreadable_one": "{{count}} session could not be read and will be retried.",
+      "unreadable_other": "{{count}} sessions could not be read and will be retried."
     }
   },
   "sessionSearch": {
@@ -4267,14 +4279,19 @@
   },
   "worktree": {
     "delete": {
+      "detachFailed": "Could not detach all child workspaces. The parent was not deleted. {{error}}",
       "loss": {
         "changes_one": "{{count}} uncommitted change",
         "changes_other": "{{count}} uncommitted changes",
+        "uncommittedPlusShort_one": "{{count}}+ uncommitted",
+        "uncommittedPlusShort_other": "{{count}}+ uncommitted",
         "unsavedFiles_one": "{{count}} unsaved file",
         "unsavedFiles_other": "{{count}} unsaved files"
       },
-      "withChildrenTitle_one": "Delete {{name}} and {{count}} child workspace?",
-      "withChildrenTitle_other": "Delete {{name}} and {{count}} child workspaces?"
+      "notCheckedCount_one": "{{count}} not checked",
+      "notCheckedCount_other": "{{count}} not checked",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces"
     }
   },
   "worktreeJumpPalette": {

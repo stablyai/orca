@@ -24,7 +24,7 @@ export type WorkspaceSessionSaveCandidate = {
 }
 
 // Anything JSON.stringify would not write as a plain key list is compared and saved whole.
-function isPlainContainer(value: unknown): value is Record<string, unknown> {
+export function isPlainContainer(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false
   }
@@ -53,14 +53,17 @@ function snapshot(value: unknown, depth: number): SavedNode {
 }
 
 /** A depth-1 domain by each entry's JSON; null when only a whole save writes it as it should. */
-function contentSnapshot(value: Record<string, unknown>): SavedNode | null {
+function contentSnapshot(
+  value: Record<string, unknown>,
+  serializeEntry: (key: string, value: unknown) => string | undefined | null
+): SavedNode | null {
   if (types.isProxy(value)) {
     return null
   }
   const keys: string[] = []
   const children: SavedNode[] = []
   for (const key of Object.keys(value)) {
-    const json = serializeProfileStateDomainEntry(key, value[key])
+    const json = serializeEntry(key, value[key])
     if (json === null) {
       return null
     }
@@ -154,6 +157,11 @@ function diff(
   }
 }
 
+export type CachedWorktreeMetaEntry = {
+  key: string
+  json: string
+}
+
 /**
  * The patched domains as the writer last acknowledged them, kept on main so a save sends only the
  * entries that changed since then. Cleared whenever the stored copy can't be assumed.
@@ -161,13 +169,23 @@ function diff(
 export class WorkspaceSessionSaveBaseline {
   private epoch = 0
   private readonly acknowledged = new Map<string, SavedNode>()
+  /** Per-row WorktreeMeta JSON memo tied to this baseline lifetime; cleared on clear(). */
+  worktreeMetaJsonCache = new WeakMap<object, CachedWorktreeMetaEntry>()
+
+  hasAcknowledged(domain: string): boolean {
+    return Boolean(this.acknowledged.get(domain)?.keys)
+  }
 
   /** With 'patch', a patch when the writer holds an acknowledged copy; otherwise the caller saves it
    *  whole, and 'whole' only records the candidate. */
   capture(
     domain: string,
     value: unknown,
-    mode: 'patch' | 'whole'
+    mode: 'patch' | 'whole',
+    serializeEntry: (
+      key: string,
+      entryValue: unknown
+    ) => string | undefined | null = serializeProfileStateDomainEntry
   ): { patch?: ProfileStateDomainPatch; candidate: WorkspaceSessionSaveCandidate } {
     const depth = PROFILE_STATE_SPLIT_DOMAIN_DEPTHS.get(domain) ?? 0
     const content = isContentPatchedSaveDomain(domain)
@@ -177,7 +195,7 @@ export class WorkspaceSessionSaveBaseline {
     const node = !isPlainContainer(value)
       ? undefined
       : content
-        ? (contentSnapshot(value) ?? undefined)
+        ? (contentSnapshot(value, serializeEntry) ?? undefined)
         : snapshot(value, depth)
     if (node && !content && process.env.VITEST) {
       recordEntryJson(node)
@@ -209,6 +227,7 @@ export class WorkspaceSessionSaveBaseline {
   /** After a failed or complete write; an acknowledgement already in flight is dropped too. */
   clear(): void {
     this.acknowledged.clear()
+    this.worktreeMetaJsonCache = new WeakMap()
     this.epoch += 1
   }
 }

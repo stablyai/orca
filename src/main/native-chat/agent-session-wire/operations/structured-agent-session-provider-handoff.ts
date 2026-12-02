@@ -123,6 +123,10 @@ export function resolveCompatiblePermissionMode(
   if (accepts(explicitMode)) {
     return explicitMode
   }
+  // Never silently carry full-access across providers; require per-destination opt-in.
+  if (currentMode === 'full-access') {
+    return accepts('ask') ? 'ask' : undefined
+  }
   return accepts(currentMode) ? currentMode : undefined
 }
 

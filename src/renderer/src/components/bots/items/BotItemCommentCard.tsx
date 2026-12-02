@@ -1,9 +1,10 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
-// Its text always shows whole, with no Show more: an open ask's context reads muted over the bold question and
-// its reply rows, a Needs you tag by its name. Answered, a one-question ask folds to
-// "Answered <question>", which opens the whole comment again; the owner's answer stays its own card.
+// Plain comments clamp to 3 lines behind an Underlined Show more control. Asks always show whole:
+// an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
+// Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
+// the owner's answer stays its own card.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,6 +26,7 @@ import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/t
 import { botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
 import { BotAvatar, BotAvatarTile } from '../BotAvatar'
 import { BotOwnerAvatar } from '../bot-connector-people'
+import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
@@ -242,15 +244,19 @@ export function BotItemCommentCard({
         {/* An open ask's rows, and its folded line, start on the avatar's edge, as wide as the card allows. */}
         <div ref={body} className={cn(rows ? undefined : 'pl-7', folded && 'hidden')}>
           {words.trim() ? (
-            <BotItemMarkdown
-              text={words}
-              // On the card's edge: list markers stay inside it.
-              className={
-                rows
-                  ? 'mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
-                  : undefined
-              }
-            />
+            total === 0 && !waiting ? (
+              <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+            ) : (
+              <BotItemMarkdown
+                text={words}
+                // On the card's edge: list markers stay inside it.
+                className={
+                  rows
+                    ? 'mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                    : undefined
+                }
+              />
+            )
           ) : null}
           <BotItemCommentImages images={images} />
           <BotItemCommentFiles paths={files} />

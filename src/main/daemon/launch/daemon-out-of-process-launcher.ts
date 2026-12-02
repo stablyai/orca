@@ -86,12 +86,10 @@ export type DaemonLaunchPolicy = {
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
   spawnAdmission?: 'observe' | 'enforce'
-  /** Replace a stale-version daemon once it drains on every platform, not only macOS. */
   recycleStaleDaemonOnEveryPlatform?: boolean
-  /** Force the Node daemon host (used by the lazy provider-relay daemon when primary PTYs run on Rust). */
   disableRustDaemon?: boolean
-  /** Distinct launchd label suffix so auxiliary daemons never collide with the primary label. */
   macLaunchdLabelSuffix?: string
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }
 
 export function createOutOfProcessLauncher(
@@ -100,7 +98,7 @@ export function createOutOfProcessLauncher(
 ): DaemonLauncher {
   const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
   return async (socketPath, tokenPath, suppliedPidPath, suppliedLaunchNonce) => {
-    const entryPath = getDaemonEntryPath()
+    const entryPath = getDaemonEntryPath(policy.entryFileName)
     // Adoption and preflight share one absolute recovery budget.
     const launchStartedAtMs = Date.now()
     const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
@@ -222,16 +220,11 @@ export function createOutOfProcessLauncher(
       }
       const macHandle = await launchMacDaemonFromStableBundle(
         {
+          ...rustParams,
           entryPath,
-          userDataPath,
           runtimeDir,
-          socketPath,
-          tokenPath,
-          pidPath,
-          launchNonce,
-          macosLoginSessionWatch,
           macLaunchdLabelSuffix: policy.macLaunchdLabelSuffix,
-          ...(spawnAdmission ? { spawnAdmission } : {})
+          entryFileName: policy.entryFileName
         },
         launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS
       )
