@@ -10,6 +10,8 @@ export type NextAccountInOrder =
   | { kind: 'none'; currentLabel?: string }
   | { kind: 'blocked' }
 
+export type ChatAccountRecovery = NextAccountInOrder & { validUntil: number }
+
 export type AccountRecoveryCandidate = {
   id: string
   label: string

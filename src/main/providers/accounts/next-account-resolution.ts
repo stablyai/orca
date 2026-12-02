@@ -7,7 +7,7 @@ import {
   type AccountOrderAdvance,
   type AccountRecoveryCandidate,
   type HostNextAccount,
-  type NextAccountInOrder
+  type ChatAccountRecovery
 } from '../../../shared/agent-accounts/next-account-in-order'
 import {
   normalizeProviderAccountOrder,
@@ -17,7 +17,6 @@ import type {
   ClaudeManagedAccount,
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
-import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAccountHomePath } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -32,19 +31,20 @@ import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recove
 
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
 
-type LimitedChat = {
+export type AccountRecoveryRead = {
   record: AgentSessionRecord
   cut: { resetsAt?: number; fence?: number }
   transcriptPath?: string
-}
-
-export type AccountRecoveryRead = LimitedChat & {
   launchEnv: NodeJS.ProcessEnv
   signal?: AbortSignal
 }
+type LimitedChat = Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>
 
+type RecoverySettings = Partial<
+  Pick<GlobalSettings, 'claudeManagedAccounts' | 'codexManagedAccounts' | 'providerAccountOrder'>
+>
 type RecoveryDeps = {
-  settings: () => Partial<GlobalSettings>
+  settings: () => RecoverySettings
   rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
   now: number
 }
@@ -96,7 +96,7 @@ function freshAccountReading(
 async function readAccountCandidates(input: {
   provider: OrderedAccountProvider
   launchEnv: NodeJS.ProcessEnv
-  settings: Partial<GlobalSettings>
+  settings: RecoverySettings
   observations: CachedAccountUsage | undefined
   now: number
   currentHome: string | null
@@ -108,8 +108,12 @@ async function readAccountCandidates(input: {
   const { provider, launchEnv, settings, observations, now, currentHome, currentId, chats } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  if (!roster.length) {
-    return { accounts: [], current: undefined }
+  let validUntil = now + STALE_THRESHOLD_MS
+  if (!roster.length) return { accounts: [], current: undefined, validUntil }
+  const read = (id: string | null) => {
+    const observation = freshAccountReading(observations, id, now)
+    if (observation) validUntil = Math.min(validUntil, observation.updatedAt + STALE_THRESHOLD_MS)
+    return observation
   }
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
@@ -127,15 +131,12 @@ async function readAccountCandidates(input: {
     input.signal?.throwIfAborted()
     const runtime =
       'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
-    const label =
-      getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, account.id) ??
-      account.email
+    const label = account.email
     if (account.id === currentId) {
-      const reading = freshAccountReading(observations, currentId, now)
       current = {
         id: account.id,
         label,
-        spentUntil: subscriptionSpentUntil(reading, modelWindow, now)
+        spentUntil: subscriptionSpentUntil(read(currentId), modelWindow, now)
       }
       continue
     }
@@ -148,21 +149,21 @@ async function readAccountCandidates(input: {
       accounts.push({ id: account.id, label, signedIn: true, canOpen: false })
       continue
     }
-    let reading = freshAccountReading(observations, account.id, now)
+    let reading = read(account.id)
     let quotaId: null | undefined
     let home: string
-    let signedIn: boolean
+    let checkLogin: (() => Promise<boolean>) | undefined
     if ('managedAuthPath' in account && readClaudeLogin) {
       const login = await readClaudeLogin(account)
       home = login.home
-      signedIn = login.signedIn
+      checkLogin = login.checkLogin
       if (login.covered) {
         quotaId = null
-        reading = freshAccountReading(observations, null, now)
+        reading = read(null)
       }
     } else if ('managedHomePath' in account) {
       home = account.managedHomePath
-      signedIn = await hasCodexSubscription(account)
+      checkLogin = () => hasCodexSubscription(account)
     } else {
       continue
     }
@@ -176,7 +177,8 @@ async function readAccountCandidates(input: {
       continue
     }
     const failure = reading?.usageMetadata?.failureKind
-    signedIn &&= failure !== 'missing-credentials' && failure !== 'stale-token'
+    const needsSignIn = failure === 'missing-credentials' || failure === 'stale-token'
+    const signedIn = !needsSignIn && (await checkLogin?.()) === true
     const canOpen =
       signedIn &&
       (history === 'reachable' ||
@@ -193,13 +195,13 @@ async function readAccountCandidates(input: {
       break
     }
   }
-  return { accounts, current }
+  return { accounts, current, validUntil }
 }
 
 export async function resolveNextAccount(
   input: AccountRecoveryRead,
   deps: RecoveryDeps
-): Promise<NextAccountInOrder | undefined> {
+): Promise<ChatAccountRecovery | undefined> {
   const { record, cut, launchEnv } = input
   const provider = record.provider
   if (provider !== 'claude' && provider !== 'codex') {
@@ -211,12 +213,10 @@ export async function resolveNextAccount(
     return undefined
   }
   if (record.location.wslDistro !== null) {
-    const accounts =
-      provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts
-    return accounts?.length ? { kind: 'blocked' } : { kind: 'none' }
+    return { kind: 'blocked', validUntil: deps.now + STALE_THRESHOLD_MS }
   }
   const home = agentSessionAccountHomePath(hit.home ?? record.accountHome)
-  const { accounts, current } = await readAccountCandidates({
+  const { accounts, current, validUntil } = await readAccountCandidates({
     provider,
     settings,
     launchEnv,
@@ -234,14 +234,17 @@ export async function resolveNextAccount(
     laterAccountReset(cutReset, current?.spentUntil) ??
     (cut.resetsAt === undefined || current?.spentUntil === null ? null : undefined)
   return deps.settings() === settings
-    ? nextAccountInOrder({
-        accounts,
-        current: {
-          id: hit.accountId ?? current?.id,
-          label: current?.label,
-          spentUntil
-        }
-      })
+    ? {
+        ...nextAccountInOrder({
+          accounts,
+          current: {
+            id: hit.accountId ?? current?.id,
+            label: current?.label,
+            spentUntil
+          }
+        }),
+        validUntil
+      }
     : undefined
 }
 
@@ -291,11 +294,8 @@ export async function resolveNextAccountForHost(
   ) {
     return undefined
   }
-  const result = nextAccountInOrder({
-    accounts,
-    current: { id, label: current?.label, spentUntil },
-    holds
-  })
+  const label = current?.label
+  const result = nextAccountInOrder({ accounts, current: { id, label, spentUntil }, holds })
   // The switch owner records this only when it applies the selected account.
   return result.kind === 'account'
     ? { ...result, advance: { accountId: usageId, spentUntil } }

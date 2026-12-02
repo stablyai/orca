@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { isCodexSubscriptionAuth } from './codex-account-identity'
 
 const AUTH_READY_TIMEOUT_MS = 1_500
 const AUTH_READY_RETRY_MS = 25
@@ -130,17 +131,7 @@ export function hasStoredCodexCredential(authPath: string): boolean {
 export function hasStoredCodexSubscription(contents: string): boolean {
   try {
     const auth: unknown = JSON.parse(contents)
-    return Boolean(
-      isRecord(auth) &&
-      (auth.auth_mode === 'chatgpt' ||
-        auth.auth_mode === 'chatgptAuthTokens' ||
-        (auth.auth_mode == null &&
-          !auth.OPENAI_API_KEY &&
-          !auth.personal_access_token &&
-          !auth.bedrock_api_key &&
-          !auth.agent_identity)) &&
-      hasChatGptCredential(auth.tokens)
-    )
+    return isRecord(auth) && isCodexSubscriptionAuth(auth) && hasChatGptCredential(auth.tokens)
   } catch {
     return false
   }

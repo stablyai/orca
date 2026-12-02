@@ -175,12 +175,14 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
 
     readings.set('room', reading('room', 100, NOW + 3 * HOUR))
     readings.set('unknown', reading('unknown', 100, NOW + 4 * HOUR))
+    readings.set('spent', { ...reading('spent', 100, NOW + HOUR), updatedAt: NOW - 29 * 60_000 })
     expect(
       await resolveNextAccountForHost({ ...roomIsActive, advances: [advance] }, deps)
     ).toMatchObject({ kind: 'all-spent', firstBack: NOW + HOUR })
     expect((await host.readOptions(SESSION)).accountRecovery).toMatchObject({
       kind: 'all-spent',
       firstBack: NOW + HOUR,
+      validUntil: NOW + 60_000,
       nextSpent: { id: 'unknown', resetsAt: NOW + 4 * HOUR }
     })
     settings.claudeManagedAccounts = settings.claudeManagedAccounts.slice(0, 3)

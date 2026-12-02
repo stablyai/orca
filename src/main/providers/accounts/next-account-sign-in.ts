@@ -44,23 +44,25 @@ export function claudeRecoveryLogin(
   const readIdentity = async (home: string) =>
     readClaudeFolderLoginAsync(await claudeStateFileAsync(home, router.userHome))
   let systemLogin: ReturnType<typeof readIdentity> | undefined
+  let systemCredentials: Promise<boolean> | undefined
   return async (account: ClaudeManagedAccount) => {
     const profileHome = router.accountHome(account.id)
     const login = await readIdentity(profileHome)
     const home = login ? profileHome : systemHome
     const identity = login ?? (await (systemLogin ??= readIdentity(systemHome)))
     if (!identity || !isSameClaudeLogin(identity, account)) {
-      return { home: profileHome, signedIn: false, covered: false }
+      return { home: profileHome, covered: false }
     }
-    const credential = await readClaudeOAuthCredentials({
-      credentialsFileConfigDir: home,
-      keychainConfigDir: login ? home : router.userConfigDir(),
-      unsuffixedKeychainFallback: !login
-    })
+    const checkLogin = () =>
+      readClaudeOAuthCredentials({
+        credentialsFileConfigDir: home,
+        keychainConfigDir: login ? home : router.userConfigDir(),
+        unsuffixedKeychainFallback: !login
+      }).then((credential) => Boolean(credential.token || credential.hasRefreshableCredentials))
     return {
       home,
-      signedIn: Boolean(credential.token || credential.hasRefreshableCredentials),
-      covered: !login
+      covered: !login,
+      checkLogin: login ? checkLogin : () => (systemCredentials ??= checkLogin())
     }
   }
 }
