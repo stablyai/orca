@@ -10,6 +10,7 @@ vi.mock('../../telemetry/rust-native-daemon-telemetry', () => ({
 }))
 
 import { resolveRustDaemonBinary, rustDaemonCandidates } from './rust-daemon-launch'
+import { requiresMacSignedTerminalHostBundle } from '../executable-host/macos/macos-daemon-bundle'
 import { rustSidecarCandidates } from '../../ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch'
 import {
   resolveDevCheckoutRoot,
@@ -64,6 +65,30 @@ describe('native helper binary candidate resolution', () => {
     expect(resolveEntryScriptDir('.', false)).toBeNull()
     expect(resolveEntryScriptDir('/$bunfs/root/orcad', false)).toBeNull()
     expect(resolveEntryScriptDir('', false)).toBeNull()
+  })
+})
+
+// #54923 follow-up: only packaged macOS Electron needs the signed `Orca Terminal Host.app`
+// (TCC attribution); the standalone Bun orcad has no .app bundle and no node-pty fallback,
+// so forcing the bundle there would leave remote macOS hosts without any terminal daemon.
+describe('requiresMacSignedTerminalHostBundle', () => {
+  const base: Parameters<typeof requiresMacSignedTerminalHostBundle>[0] = {
+    platform: 'darwin',
+    terminalHostBinOverride: undefined,
+    bunCompiledExecutable: false,
+    packaged: true
+  }
+
+  it('requires the signed bundle only for packaged macOS Electron without an override', () => {
+    expect(requiresMacSignedTerminalHostBundle(base)).toBe(true)
+    expect(requiresMacSignedTerminalHostBundle({ ...base, bunCompiledExecutable: true })).toBe(
+      false
+    )
+    expect(requiresMacSignedTerminalHostBundle({ ...base, packaged: false })).toBe(false)
+    expect(requiresMacSignedTerminalHostBundle({ ...base, platform: 'linux' })).toBe(false)
+    expect(
+      requiresMacSignedTerminalHostBundle({ ...base, terminalHostBinOverride: '/bin/host' })
+    ).toBe(false)
   })
 })
 
