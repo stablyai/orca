@@ -150,6 +150,7 @@ export function useClientHostedBrowserAnnotate(
             : undefined
         }
         showPaletteKeyHints
+        isActive={isActive}
       />
     )
   }

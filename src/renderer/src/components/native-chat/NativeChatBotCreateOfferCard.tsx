@@ -14,6 +14,7 @@ import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
+import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '../agent/icons/AgentIcon'
 import { StateIndicatorTooltip } from '../agent/status/StateIndicatorTooltip'
@@ -43,11 +44,14 @@ import {
 } from '../../../../shared/bots/bot-create-offer-view'
 import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
-import { NativeChatCardFrame, NativeChatCardStatus } from './NativeChatCardFrame'
+import {
+  NativeChatCardActions,
+  NativeChatCardFrame,
+  NativeChatCardStatus
+} from './NativeChatCardFrame'
 import { NativeChatCardFact } from './NativeChatAutomationCardDetails'
 import { NativeChatExpandable } from './messages/disclosure/NativeChatExpandable'
 import { NativeChatEventOpenButton } from './messages/events/NativeChatEventOpenButton'
-import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 import { useNativeChatDisclosure } from './messages/disclosure/native-chat-disclosure-store'
 import { useNativeChatViewGuard } from './pane/ownership/native-chat-view-memory'
 
@@ -135,13 +139,7 @@ export function ProposalAvatar({
 }): React.JSX.Element {
   const src =
     proposal.mascot && isBotMascotId(proposal.mascot) ? BOT_MASCOT_URLS[proposal.mascot] : null
-  return (
-    <BotAvatarTile
-      src={src}
-      fallback={proposal.name.slice(0, 1).toUpperCase()}
-      className={className}
-    />
-  )
+  return <BotAvatarTile src={src} fallback={botInitial(proposal.name)} className={className} />
 }
 
 /** What a proposed bot would watch, do and report, under its card's Details. */
@@ -171,7 +169,6 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
   const t = useTranslate()
   const say = sayWith(t)
   useTranslation()
-  const answering = useNativeChatOffer(proposer.id, messageId)
   const { proposal } = offer
   // Kept with the chat tab: a card released mid-create returns still creating.
   const [creating, setCreating] = useNativeChatViewGuard(`bot-create:${messageId}`, false)
@@ -295,8 +292,7 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
         }
         footer={
           view.open === null ? undefined : (
-            <NativeChatOfferActions
-              offer={answering}
+            <NativeChatCardActions
               start={
                 view.open.actions === 'rename' ? undefined : (
                   <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
@@ -320,7 +316,7 @@ function OfferCard({ offer, proposer, bots, messageId, state }: OfferCardProps):
                   {say('create')}
                 </Button>
               )}
-            </NativeChatOfferActions>
+            </NativeChatCardActions>
           )
         }
       >

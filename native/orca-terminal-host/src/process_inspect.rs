@@ -121,6 +121,50 @@ pub fn has_child_processes(_pid: u32) -> bool {
     false
 }
 
+#[cfg(target_os = "macos")]
+pub fn process_start_identity(pid: u32) -> Option<u64> {
+    if pid == 0 || pid > i32::MAX as u32 {
+        return None;
+    }
+    // SAFETY: proc_bsdinfo is a plain C struct valid when zero-initialized.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    // SAFETY: proc_pidinfo writes at most `size` bytes into `info` for PROC_PIDTBSDINFO.
+    let rc = unsafe {
+        libc::proc_pidinfo(
+            pid as libc::c_int,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&mut info as *mut libc::proc_bsdinfo).cast::<libc::c_void>(),
+            size,
+        )
+    };
+    if rc < size {
+        return None;
+    }
+    Some(
+        info.pbi_start_tvsec
+            .wrapping_mul(1_000_000)
+            .wrapping_add(info.pbi_start_tvusec),
+    )
+}
+
+#[cfg(target_os = "linux")]
+pub fn process_start_identity(pid: u32) -> Option<u64> {
+    if pid == 0 {
+        return None;
+    }
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let after_comm = stat.rsplit_once(')')?.1;
+    // Field 22 (starttime) is index 19 (0-based) in the whitespace-separated fields after ')'.
+    after_comm.split_whitespace().nth(19)?.parse::<u64>().ok()
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+pub fn process_start_identity(_pid: u32) -> Option<u64> {
+    None
+}
+
 #[cfg(unix)]
 pub fn foreground_pgrp(master_fd: Option<RawFd>) -> Option<i32> {
     let fd = master_fd?;
@@ -174,5 +218,8 @@ mod tests {
     fn inspects_current_process() {
         let pid = std::process::id();
         assert!(process_name_for_pid(pid).is_some());
+        let start = process_start_identity(pid);
+        assert!(start.is_some());
+        assert_eq!(start, process_start_identity(pid));
     }
 }

@@ -26,6 +26,7 @@ import {
   nodeGypRebuildInvocation,
   stageWindowsProcessTreeNodeAddonApiHeaders,
   windowsProcessTreeAddonHasBreakawayLauncher,
+  windowsProcessTreeAddonHasWalkCompletion,
   KILL_ON_CLOSE_JOB_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
 } from './windows-process-tree-gyp-rebuild.mjs'
@@ -484,6 +485,12 @@ function main() {
   if (!readFileSync(built).includes(KILL_ON_CLOSE_JOB_EXPORT)) {
     throw new Error(
       `The built addon does not export ${KILL_ON_CLOSE_JOB_EXPORT}, so it was built without the job patch.`
+    )
+  }
+
+  if (!windowsProcessTreeAddonHasWalkCompletion(built)) {
+    throw new Error(
+      'The built addon can return a partial process list, so it was built without the walk-completion patch.'
     )
   }
 

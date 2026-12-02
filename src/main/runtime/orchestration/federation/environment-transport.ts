@@ -54,6 +54,8 @@ export type OrchestrationEnvironmentTransport = {
   /** Fires each time a connection to a server becomes ready, so work that only goes out on a ready
    *  connection starts then. */
   onEnvironmentReady?(listener: (environmentId: string) => void): () => void
+  /** Fires when a paired server is removed, so cached verification state is released immediately. */
+  onEnvironmentRemoved?(listener: (environmentId: string) => void): () => void
 }
 
 export function fingerprintOrchestrationPeer(publicKeyB64: string): string {

@@ -41,6 +41,7 @@ import { useBotsEnabled } from '@/lib/bot-catalog'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
+import { DefaultBranchHiddenNotice } from './workspace-visibility/DefaultBranchHiddenNotice'
 import {
   selectRailPageHidesWorkspaceList,
   selectWorkspaceListOpen,
@@ -274,6 +275,7 @@ function Sidebar({
               <StartupWorktreeRefreshStatus />
               <WorktreeCardsUpdateNotice />
               <WorktreeCardsIntroNotice />
+              <DefaultBranchHiddenNotice />
             </>
           )}
           <SidebarProjectsListSlot botsShown={botsShown} collapsed={projectsCollapsed}>
