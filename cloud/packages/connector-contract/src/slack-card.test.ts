@@ -472,6 +472,34 @@ describe('validateSlackCard', () => {
       false
     ],
     [
+      'image with home.arpa rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://home.arpa/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with reserved IPv6 [::2] rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://[::2]/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with deprecated IPv4-compatible [::127.0.0.1] rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://[::127.0.0.1]/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with RFC 9637 documentation [3fff::1] rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://[3fff::1]/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
       'image with 2001-char alt rejected',
       minimalCard({
         blocks: [{ type: 'image', url: 'https://example.com/a.png', alt: 'a'.repeat(2_001) }]
@@ -761,6 +789,21 @@ describe('validateSlackCard', () => {
         'blocks[0].chart.categories: at most 20 categories',
         'blocks[0].chart.series: at most 12 series'
       ])
+    }
+
+    const manyBadTables = validateSlackCard({
+      title: 'Many tables',
+      blocks: Array.from({ length: 49 }, () => ({
+        type: 'table',
+        caption: 'T',
+        columns: Array.from({ length: 20 }, (_, i) => `C${i}`),
+        rows: Array.from({ length: 100 }, () => Array.from({ length: 20 }, () => null))
+      }))
+    })
+    expect(manyBadTables.ok).toBe(false)
+    if (!manyBadTables.ok) {
+      expect(manyBadTables.issues).toHaveLength(SLACK_CARD_LIMITS.maxIssues)
+      expect(manyBadTables.issues[0]).toBe('blocks[1]: at most 1 table per card')
     }
   })
 })

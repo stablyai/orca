@@ -130,10 +130,11 @@ async function readCardInput(
   if (path === '-') {
     return readBoundedStdin(stdin, MAX_CARD_FILE_BYTES)
   }
-  refuseForwardedShell()
-  const isWslLinuxPath = Boolean(
-    getWslCallerDistro(cwd) && path.startsWith('/') && !path.startsWith('//')
-  )
+  const isWslCaller = Boolean(getWslCallerDistro(cwd))
+  if (!isWslCaller) {
+    refuseForwardedShell()
+  }
+  const isWslLinuxPath = Boolean(isWslCaller && path.startsWith('/') && !path.startsWith('//'))
   const resolved = !isWslLinuxPath && isAbsolute(path) ? path : resolveCallerFilePath(path, cwd)
   return readBoundedFile(resolved, MAX_CARD_FILE_BYTES)
 }

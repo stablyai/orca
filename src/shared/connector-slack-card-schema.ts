@@ -4,6 +4,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import {
   boundedArray,
+  checkTableRowsPreParse,
   checkUnique,
   codePointLength,
   SLACK_CARD_LIMITS,
@@ -56,13 +57,10 @@ function buildSlackCardBlockSchema() {
 
   const tableCell = z.union([z.string().transform((value) => value.trim()), finiteNumber])
 
-  const tableRow = boundedArray(
-    tableCell,
-    0,
-    SLACK_CARD_LIMITS.maxTableColumns,
-    'row must be an array',
-    `at most ${SLACK_CARD_LIMITS.maxTableColumns} cells per row`
-  )
+  const tableRows = z
+    .unknown()
+    .superRefine(checkTableRowsPreParse)
+    .pipe(z.array(z.array(tableCell)))
 
   const tableBlock = z
     .object({
@@ -75,13 +73,7 @@ function buildSlackCardBlockSchema() {
         'must have at least 1 column',
         `at most ${SLACK_CARD_LIMITS.maxTableColumns} columns`
       ),
-      rows: boundedArray(
-        tableRow,
-        1,
-        SLACK_CARD_LIMITS.maxTableRows,
-        'must have at least 1 row',
-        `at most ${SLACK_CARD_LIMITS.maxTableRows} rows`
-      )
+      rows: tableRows
     })
     .strict()
     .superRefine((table, ctx) => {

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   boundedArray,
+  checkTableRowsPreParse,
   checkUnique,
   codePointLength,
   SLACK_CARD_LIMITS,
@@ -55,13 +56,10 @@ const SlackCardTableCellSchema = z.union([
   finiteNumber
 ])
 
-const SlackCardTableRowSchema = boundedArray(
-  SlackCardTableCellSchema,
-  0,
-  SLACK_CARD_LIMITS.maxTableColumns,
-  'row must be an array',
-  `at most ${SLACK_CARD_LIMITS.maxTableColumns} cells per row`
-)
+const SlackCardTableRowsSchema = z
+  .unknown()
+  .superRefine(checkTableRowsPreParse)
+  .pipe(z.array(z.array(SlackCardTableCellSchema)))
 
 const SlackCardTableBlockSchema = z
   .object({
@@ -74,13 +72,7 @@ const SlackCardTableBlockSchema = z
       'must have at least 1 column',
       `at most ${SLACK_CARD_LIMITS.maxTableColumns} columns`
     ),
-    rows: boundedArray(
-      SlackCardTableRowSchema,
-      1,
-      SLACK_CARD_LIMITS.maxTableRows,
-      'must have at least 1 row',
-      `at most ${SLACK_CARD_LIMITS.maxTableRows} rows`
-    )
+    rows: SlackCardTableRowsSchema
   })
   .strict()
   .superRefine((table, ctx) => {

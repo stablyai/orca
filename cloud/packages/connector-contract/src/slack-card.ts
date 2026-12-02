@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import {
-  boundedArray,
   codePointLength,
   SLACK_CARD_BLOCK_TYPES,
   SLACK_CARD_LIMITS,
@@ -150,17 +149,67 @@ function estimateFallbackTextLength(card: {
   return length
 }
 
+function checkBlockMultiplicity(value: unknown, ctx: z.RefinementCtx): void {
+  if (!Array.isArray(value)) {
+    return
+  }
+  let tables = 0
+  let charts = 0
+  let added = 0
+  for (let index = 0; index < value.length && added < SLACK_CARD_LIMITS.maxIssues; index++) {
+    const block: unknown = value[index]
+    if (!block || typeof block !== 'object' || !('type' in block)) {
+      continue
+    }
+    if (block.type === 'table') {
+      tables++
+      if (tables > SLACK_CARD_LIMITS.maxTables) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index],
+          message: `at most ${SLACK_CARD_LIMITS.maxTables} table per card`
+        })
+        added++
+      }
+    } else if (block.type === 'chart') {
+      charts++
+      if (charts > SLACK_CARD_LIMITS.maxCharts) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index],
+          message: `at most ${SLACK_CARD_LIMITS.maxCharts} charts per card`
+        })
+        added++
+      }
+    }
+  }
+}
+
 export const SlackCardSchema = z
   .object({
     title: trimmedString(SLACK_CARD_LIMITS.maxTitleChars, 'title'),
     subtitle: trimmedString(SLACK_CARD_LIMITS.maxSubtitleChars, 'subtitle').optional(),
-    blocks: boundedArray(
-      SlackCardBlockSchema,
-      1,
-      SLACK_CARD_LIMITS.maxBlocks - 1,
-      'must have at least 1 block',
-      `at most ${SLACK_CARD_LIMITS.maxBlocks - 1} blocks (at most ${SLACK_CARD_LIMITS.maxBlocks} including title and optional subtitle)`
-    )
+    blocks: z
+      .unknown()
+      .superRefine((value, ctx) => {
+        if (!Array.isArray(value)) {
+          ctx.addIssue({ code: 'custom', message: 'expected an array' })
+          return
+        }
+        if (value.length < 1) {
+          ctx.addIssue({ code: 'custom', message: 'must have at least 1 block' })
+          return
+        }
+        if (value.length > SLACK_CARD_LIMITS.maxBlocks - 1) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `at most ${SLACK_CARD_LIMITS.maxBlocks - 1} blocks (at most ${SLACK_CARD_LIMITS.maxBlocks} including title and optional subtitle)`
+          })
+          return
+        }
+        checkBlockMultiplicity(value, ctx)
+      })
+      .pipe(z.array(SlackCardBlockSchema))
   })
   .strict()
   .superRefine((card, ctx) => {
@@ -174,34 +223,6 @@ export const SlackCardSchema = z
         path: ['blocks'],
         message: `card compiles to ${compiledBlocks} blocks; at most ${SLACK_CARD_LIMITS.maxBlocks} (including title and optional subtitle)`
       })
-    }
-
-    let tables = 0
-    let charts = 0
-    for (let index = 0; index < card.blocks.length; index++) {
-      const block = card.blocks[index]
-      if (!block || typeof block !== 'object') {
-        continue
-      }
-      if (block.type === 'table') {
-        tables++
-        if (tables > SLACK_CARD_LIMITS.maxTables) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['blocks', index],
-            message: `at most ${SLACK_CARD_LIMITS.maxTables} table per card`
-          })
-        }
-      } else if (block.type === 'chart') {
-        charts++
-        if (charts > SLACK_CARD_LIMITS.maxCharts) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['blocks', index],
-            message: `at most ${SLACK_CARD_LIMITS.maxCharts} charts per card`
-          })
-        }
-      }
     }
 
     const fallbackLength = estimateFallbackTextLength(card)

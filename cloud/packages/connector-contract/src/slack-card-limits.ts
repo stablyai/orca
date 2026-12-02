@@ -78,6 +78,8 @@ function isNonPublicIpv4(a: number, b: number, c: number): boolean {
   )
 }
 
+const NON_PUBLIC_EXACT_HOSTS = new Set(['', 'localhost', 'home.arpa'])
+
 const NON_PUBLIC_HOST_SUFFIXES = [
   '.localhost',
   '.local',
@@ -88,40 +90,41 @@ const NON_PUBLIC_HOST_SUFFIXES = [
   '.corp'
 ] as const
 
+function isGlobalUnicastIpv6(host: string): boolean {
+  const firstHextet = /^([0-9a-f]{1,4}):/.exec(host)
+  if (!firstHextet) {
+    return false
+  }
+  const head = Number.parseInt(firstHextet[1]!, 16)
+  // Only 2000::/3 (0x2000..0x3fff) is global unicast; reject special-purpose sub-ranges too.
+  if (head < 0x2000 || head > 0x3fff) {
+    return false
+  }
+  return !(
+    host.startsWith('2001:db8:') ||
+    host.startsWith('2001:0db8:') ||
+    host.startsWith('2001:2:') ||
+    host.startsWith('2001:0002:') ||
+    host.startsWith('2001::') ||
+    host.startsWith('2002:') ||
+    /^2001:0?0?[12][0-9a-f]:/.test(host) ||
+    /^3fff:(?:0?[0-9a-f]{1,3}|[0][0-9a-f]{3})?(?::|$)/.test(host)
+  )
+}
+
 function isNonPublicHost(hostname: string): boolean {
   const host = hostname
     .toLowerCase()
     .replace(/^\[|\]$/g, '')
     .replace(/\.+$/, '')
   if (
-    host === '' ||
-    host === 'localhost' ||
+    NON_PUBLIC_EXACT_HOSTS.has(host) ||
     NON_PUBLIC_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))
   ) {
     return true
   }
-  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host)
-  if (mappedHex) {
-    const hi = Number.parseInt(mappedHex[1]!, 16)
-    const lo = Number.parseInt(mappedHex[2]!, 16)
-    return isNonPublicIpv4((hi >> 8) & 255, hi & 255, (lo >> 8) & 255)
-  }
-  const mappedDotted = /^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (mappedDotted) {
-    return isNonPublicIpv4(Number(mappedDotted[1]), Number(mappedDotted[2]), Number(mappedDotted[3]))
-  }
   if (host.includes(':')) {
-    return (
-      host === '::' ||
-      host === '::1' ||
-      /^0*:0*:0*:0*:0*:0*:0*:[01]$/.test(host) ||
-      host.startsWith('64:ff9b:') ||
-      host.startsWith('100::') ||
-      host.startsWith('2001:db8:') ||
-      /^f[cd][0-9a-f]{2}:/.test(host) ||
-      /^fe[89abcdef][0-9a-f]:/.test(host) ||
-      /^ff[0-9a-f]{2}:/.test(host)
-    )
+    return !isGlobalUnicastIpv6(host)
   }
   const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
   if (ipv4) {
@@ -192,6 +195,50 @@ export function boundedArray<T extends z.ZodType>(
       }
     })
     .pipe(z.array(item))
+}
+
+export function checkTableRowsPreParse(value: unknown, ctx: z.RefinementCtx): void {
+  if (!Array.isArray(value)) {
+    ctx.addIssue({ code: 'custom', message: 'expected an array' })
+    return
+  }
+  if (value.length < 1) {
+    ctx.addIssue({ code: 'custom', message: 'must have at least 1 row' })
+    return
+  }
+  if (value.length > SLACK_CARD_LIMITS.maxTableRows) {
+    ctx.addIssue({ code: 'custom', message: `at most ${SLACK_CARD_LIMITS.maxTableRows} rows` })
+    return
+  }
+  let issues = 0
+  for (let r = 0; r < value.length && issues < SLACK_CARD_LIMITS.maxIssues; r++) {
+    const row: unknown = value[r]
+    if (!Array.isArray(row)) {
+      ctx.addIssue({ code: 'custom', path: [r], message: 'expected an array' })
+      issues++
+      continue
+    }
+    if (row.length > SLACK_CARD_LIMITS.maxTableColumns) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [r],
+        message: `at most ${SLACK_CARD_LIMITS.maxTableColumns} cells per row`
+      })
+      issues++
+      continue
+    }
+    for (let c = 0; c < row.length && issues < SLACK_CARD_LIMITS.maxIssues; c++) {
+      const cell: unknown = row[c]
+      if (typeof cell !== 'string' && !(typeof cell === 'number' && Number.isFinite(cell))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [r, c],
+          message: 'cell must be a string or finite number'
+        })
+        issues++
+      }
+    }
+  }
 }
 
 export function checkUnique(
