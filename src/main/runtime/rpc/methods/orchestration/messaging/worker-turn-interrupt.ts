@@ -3,7 +3,6 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { chatStatusInTurn } from '../../../../orchestration/terminal-authority/release/worker-auto-release-activity'
@@ -58,20 +57,12 @@ function isChatDispatch(dispatch: DispatchContextRow): boolean {
   )
 }
 
-export function interruptWorkerTurnAndNudge(
-  runtime: OrcaRuntimeService,
+export function terminalWorkerInterruptDispatch(
   db: OrchestrationDb,
-  dispatchId: string | undefined,
-  to: string,
-  messageId: string,
-  nudge: () => void
-): void {
+  dispatchId: string | undefined
+): DispatchContextRow | undefined {
   const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
-  if (dispatch && !isChatDispatch(dispatch)) {
-    runtime.interruptTerminalWorkerTurn(dispatch, to, messageId, nudge)
-  } else {
-    interruptRunningChatWorkerTurnAndNudge(db, to, nudge)
-  }
+  return dispatch && !isChatDispatch(dispatch) ? dispatch : undefined
 }
 
 /** Refuse unsupported chat agents before saving or waking anything. */

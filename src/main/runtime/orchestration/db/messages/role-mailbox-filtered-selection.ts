@@ -2,6 +2,7 @@ import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { AudienceBucket, CachedAudienceEntry } from './run-mailbox-audience-cache'
+import { TERMINAL_IDLE_MAIL_ELIGIBLE } from './terminal-idle-mail'
 
 export type AudienceDeliverySelection = {
   messageIds: string[]
@@ -55,6 +56,7 @@ export function selectUnfilteredMailboxMessageIds(
         `SELECT 1 FROM messages
          WHERE run_id = ? AND to_handle = ? AND read = 0
            AND delivery_contract = 'current_delivery'
+           AND ${TERMINAL_IDLE_MAIL_ELIGIBLE}
            AND type IN (${placeholders}) LIMIT 1`
       )
       .get(params.runId, params.mailboxHandle, ...params.wakeTypes)
@@ -67,6 +69,7 @@ export function selectUnfilteredMailboxMessageIds(
       `SELECT id FROM messages
        WHERE run_id = ? AND to_handle = ? AND read = 0
          AND delivery_contract = 'current_delivery'
+         AND ${TERMINAL_IDLE_MAIL_ELIGIBLE}
        ORDER BY sequence ASC LIMIT ?`
     )
     .all(params.runId, params.mailboxHandle, limit)

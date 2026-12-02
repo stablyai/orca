@@ -64,9 +64,13 @@ export class OrchestrationMailboxNotificationCoordinator<
     })
   }
 
-  deliverForTerminal(terminal: OrchestrationMailboxTerminal): void {
+  deliverForTerminal(
+    terminal: OrchestrationMailboxTerminal,
+    releaseInterruptMail?: (mailbox: string) => void
+  ): void {
     this.notifyForwarded(this.deps.mailboxOwner.routeForeignDirectMessages(terminal))
     for (const mailboxHandle of this.deps.mailboxOwner.resolveAll(terminal)) {
+      releaseInterruptMail?.(mailboxHandle)
       this.deps.pointerDelivery.deliver(terminal, { mailboxHandle })
     }
   }

@@ -4,6 +4,8 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/s
 import type { DispatchContextRow } from '../orchestration/db/orchestration-records'
 import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import { isTerminalForegroundObservation } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
+import { releaseTerminalIdleMail } from '../orchestration/db/messages/terminal-idle-mail'
 
 const TERMINAL_INTERRUPT_WRITE_TIMEOUT_MS = 2_000
 
@@ -12,11 +14,15 @@ const OrcaRuntimeSidebarBase: typeof OrcaRuntimeWithAgentTransitions = ORCA_SIDE
   : OrcaRuntimeWithAgentTransitions
 
 export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntimeSidebarBase {
+  private readonly attemptedTerminalTurnInterrupts = new WeakMap<
+    RuntimePtyWorktreeRecord,
+    { incarnationId: string; turnStartedAt: number }
+  >()
+
   /** The mail is already committed. The next idle edge uses the ordinary terminal delivery path. */
   interruptTerminalWorkerTurn(
     dispatch: DispatchContextRow,
     mailbox: string,
-    messageId: string,
     nudge: () => void
   ): void {
     const handle = dispatch.assignee_handle
@@ -24,7 +30,6 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
     const paneKey = pty && this.paneOfPty(pty).paneKey
     const db = this.getOrchestrationDbIfAvailable()
     if (!handle || !pty?.connected || !paneKey || !db) {
-      nudge()
       return
     }
     const { ptyId, incarnationId } = pty
@@ -45,25 +50,33 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
         })
       )
     }
-    if (!ownsMailbox() || this.deliveryTuiVerdict(pty).verdict.kind === 'ready-strong') {
-      nudge()
+    if (!ownsMailbox()) {
       return
     }
-    if (!this.deferTerminalInterruptMessage(pty, mailbox, messageId)) {
+    if (
+      pty.lastAgentStatusObservedLive &&
+      this.deliveryTuiVerdict(pty).verdict.kind === 'ready-strong'
+    ) {
+      releaseTerminalIdleMail(db, mailbox)
+      nudge()
       return
     }
     const agent = this.getPaneAgentForTuiIdle(ptyId)
     const controller = this.ptyController
     const turnStartedAt = pty.lastAgentStatusWorkingStartedAtEpochMs
+    const attempted = this.attemptedTerminalTurnInterrupts.get(pty)
     if (
       (agent !== 'claude' && agent !== 'codex') ||
       !incarnationId ||
+      turnStartedAt == null ||
+      (attempted?.incarnationId === incarnationId && attempted.turnStartedAt === turnStartedAt) ||
       !controller?.supportsForegroundObservation?.(ptyId) ||
       !pty.lastAgentStatusObservedLive ||
       pty.lastAgentStatus !== 'working'
     ) {
       return
     }
+    this.attemptedTerminalTurnInterrupts.set(pty, { incarnationId, turnStartedAt })
     const signal = AbortSignal.timeout(TERMINAL_INTERRUPT_WRITE_TIMEOUT_MS)
     const fence = (targetPtyId: string) => {
       if (

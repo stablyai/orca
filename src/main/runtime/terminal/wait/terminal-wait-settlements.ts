@@ -19,10 +19,17 @@ import {
 } from '../../../../shared/terminal/input/terminal-composer-draft'
 import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-composer'
-import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import {
+  isMailboxTerminalTakingInput,
+  type OrchestrationMailboxTerminal
+} from '../../orchestration/mailbox/routing/mailbox-owner'
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
+import {
+  hasTerminalIdleMail,
+  releaseTerminalIdleMail
+} from '../../orchestration/db/messages/terminal-idle-mail'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
 const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
@@ -33,40 +40,25 @@ const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
 ])
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
-  private readonly terminalInterruptMail = new WeakMap<
-    RuntimePtyWorktreeRecord,
-    { incarnation: RuntimePtyWorktreeRecord['incarnationId']; mailboxes: Map<string, string[]> }
-  >()
-
-  /** One interruption per turn; ordinary mail in the same mailbox remains eligible. */
-  protected deferTerminalInterruptMessage(
-    pty: RuntimePtyWorktreeRecord,
-    mailbox: string,
-    messageId: string
-  ): boolean {
-    let pending = this.terminalInterruptMail.get(pty)
-    const first = pending?.incarnation !== pty.incarnationId
-    if (!pending || first) {
-      pending = { incarnation: pty.incarnationId, mailboxes: new Map() }
-      this.terminalInterruptMail.set(pty, pending)
+  private interruptMailReleaseAtRest(
+    terminal: OrchestrationMailboxTerminal
+  ): ((mailbox: string) => void) | undefined {
+    const db = this._orchestrationDb
+    const pty = this.ptysById.get(terminal.ptyId)
+    if (
+      db &&
+      pty?.connected &&
+      pty.lastAgentStatusObservedLive &&
+      hasTerminalIdleMail(db) &&
+      this.deliveryTuiVerdict(pty).verdict.kind === 'ready-strong'
+    ) {
+      return (mailbox) => {
+        if (hasTerminalIdleMail(db, mailbox)) {
+          releaseTerminalIdleMail(db, mailbox)
+        }
+      }
     }
-    const ids = pending.mailboxes.get(mailbox) ?? []
-    ids.push(messageId)
-    pending.mailboxes.set(mailbox, ids)
-    return first
-  }
-
-  protected deferredTerminalInterruptMessageIds(ptyId: string, mailbox: string): readonly string[] {
-    const pty = this.ptysById.get(ptyId)
-    const pending = pty && this.terminalInterruptMail.get(pty)
-    if (!pty || !pending || pending.incarnation !== pty.incarnationId) {
-      return []
-    }
-    if (this.deliveryTuiVerdict(pty).verdict.kind === 'ready-strong') {
-      this.terminalInterruptMail.delete(pty)
-      return []
-    }
-    return pending.mailboxes.get(mailbox) ?? []
+    return undefined
   }
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
@@ -124,7 +116,10 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       isMailboxTerminalTakingInput(terminal) &&
       this.checkDeliverySettledAndArmRecheck(ptyId)
     ) {
-      this.orchestrationMailboxNotifications.deliverForTerminal(terminal)
+      this.orchestrationMailboxNotifications.deliverForTerminal(
+        terminal,
+        this.interruptMailReleaseAtRest(terminal)
+      )
     }
   }
 

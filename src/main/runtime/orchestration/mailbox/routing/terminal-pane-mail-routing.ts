@@ -34,6 +34,10 @@ import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-t
 import { ChatWorkerModelWait } from '../../workers/turn-stops/chat-worker-model-wait'
 
 export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptAgentWakes {
+  protected mainPtyIdForPaneKey(_paneKey: string): string | null {
+    return null
+  }
+
   protected terminalIdentitySources = () => ({
     handles: this.handles,
     sshTerminals: this.orchestrationCompatibilitySshTerminals,
@@ -54,13 +58,15 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         ptys: this.ptysById,
         leafKey: (tab, leaf) => this.getLeafKey(tab, leaf),
         capturePaneOf: () => this.captureTerminalPaneReader(),
-        ...(!ORCA_LAYOUT_OWNER_IS_MAIN
-          ? {
-              paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty),
-              leavesForId: (id: string) => this.terminalIdentity.paneCandidates.leavesForId(id),
-              ptysForPane: (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
-            }
-          : {})
+        paneOf: (pty) => this.paneOfPty(pty),
+        leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
+        ptysForPane: (pane) => {
+          if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+            return this.terminalIdentity.paneCandidates.ptysForPane(pane)
+          }
+          const ptyId = this.mainPtyIdForPaneKey(pane)
+          return ptyId ? [ptyId] : []
+        }
       },
       context
     )

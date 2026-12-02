@@ -120,10 +120,6 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
-  protected abstract deferredTerminalInterruptMessageIds(
-    ptyId: string,
-    mailbox: string
-  ): readonly string[]
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
   protected abstract readOutputClockAt(ptyId: string | null | undefined): number | null
   protected abstract requestReattachedRepaint(ptyId: string): void

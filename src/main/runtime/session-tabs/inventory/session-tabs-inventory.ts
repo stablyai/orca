@@ -45,6 +45,10 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     return paneOfPty(pty, (ptyId) => this.mainSurfaces().findPaneForPty(ptyId))
   }
 
+  protected mainPtyIdForPaneKey(paneKey: string): string | null {
+    return this.mainSurfaces().ptyIdForPaneKey(paneKey)
+  }
+
   protected captureTerminalPaneReader(): PtyPaneOf {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return (pty) => paneOfPty(pty, () => null)

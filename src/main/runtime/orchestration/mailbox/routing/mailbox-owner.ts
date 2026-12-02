@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../../../../../shared/agent-status/title/agent-title-core'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RunRow } from '../../db/orchestration-records'
+import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 /** A live terminal mail pointers are typed into, keyed by its PTY rather than any window pane. */
 export type OrchestrationMailboxTerminal = {
@@ -124,16 +125,11 @@ export class OrchestrationMailboxOwner {
     return [mailboxHandle, ...new Set(withMail)]
   }
 
-  private runsBoundToTerminal(db: OrchestrationDb, terminal: OrchestrationMailboxTerminal) {
-    return terminal.paneKeys.flatMap((paneKey) => db.runsBoundToPane?.(paneKey) ?? [])
-  }
-
-  /** The first Run `runsBoundToTerminal` would return, without loading the older ones. */
   private currentRunBoundToTerminal(
     db: OrchestrationDb,
     terminal: OrchestrationMailboxTerminal
   ): RunRow | undefined {
-    return firstDefined(terminal.paneKeys, (paneKey) => db.firstRunBoundToPane?.(paneKey))
+    return firstDefined(terminal.paneKeys, (paneKey) => db.getCurrentRunForPane?.(paneKey))
   }
 
   private requestedRunBoundToTerminal(
@@ -141,8 +137,19 @@ export class OrchestrationMailboxOwner {
     terminal: OrchestrationMailboxTerminal,
     requestedMailbox: string
   ): RunRow | undefined {
-    const runs = this.runsBoundToTerminal(db, terminal)
-    return runs.find((bound) => requestedMailbox === `run:${bound.id}`) ?? runs[0]
+    if (requestedMailbox.startsWith('run:')) {
+      const run = db.getRunRaw(requestedMailbox.slice('run:'.length))
+      const pane = run?.coordinator_pane_key
+      if (
+        run &&
+        !run.legacy &&
+        pane &&
+        terminal.paneKeys.some((key) => isEquivalentPaneKey(pane, key))
+      ) {
+        return run
+      }
+    }
+    return this.currentRunBoundToTerminal(db, terminal)
   }
 
   routeForeignDirectMessages(terminal: OrchestrationMailboxTerminal): RoutedOrchestrationMailbox[] {

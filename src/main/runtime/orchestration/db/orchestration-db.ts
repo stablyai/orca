@@ -103,7 +103,10 @@ class OrchestrationDbCore {
     installWorkerTerminalReleaseAttempts(this)
     for (const [table, columns] of [
       // reply_to: the message a reply answers, when its sender named one.
-      ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
+      [
+        'messages',
+        ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id', 'terminal_idle_mailbox']
+      ],
       ['federation_relay_items', ['answer_sender_report']],
       ['message_dispatch_provenance', ['sender_snapshot']]
     ] as const) {
@@ -138,6 +141,9 @@ class OrchestrationDbCore {
     installRemovedWorkCapture(this.db, removedWorkCaptureWasIntact)
     backfillStructuredWorkerOrcaSessionIds(this.db)
     this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_messages_terminal_idle_mailbox
+        ON messages(terminal_idle_mailbox)
+        WHERE terminal_idle_mailbox IS NOT NULL AND read = 0 AND terminal_idle_mailbox = to_handle;
       DROP INDEX IF EXISTS idx_dispatch_creator_account_work;
       CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
       CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);

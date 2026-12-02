@@ -1,10 +1,10 @@
 import type { MessageType } from '../orchestration-records'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
+import { TERMINAL_IDLE_MAIL_ELIGIBLE } from './terminal-idle-mail'
 
 export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
-  deferredMessageIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
   newestFirst?: boolean
   limit?: number
@@ -20,6 +20,7 @@ export function undeliveredInboxQuery(
     'read = 0',
     'delivered_at IS NULL',
     'pointer_enter_pending = 0',
+    TERMINAL_IDLE_MAIL_ELIGIBLE,
     "delivery_contract = 'current_delivery'",
     `(type <> 'escalation' OR NOT EXISTS (
       SELECT 1 FROM structured_mail_sends
@@ -39,10 +40,6 @@ export function undeliveredInboxQuery(
   if (options?.excludeIds?.length) {
     conditions.push(`id NOT IN (${options.excludeIds.map(() => '?').join(',')})`)
     params.push(...options.excludeIds)
-  }
-  if (options?.deferredMessageIds?.length) {
-    conditions.push('id NOT IN (SELECT value FROM json_each(?))')
-    params.push(JSON.stringify(options.deferredMessageIds))
   }
   const limitSql = options?.limit === undefined ? '' : ' LIMIT ?'
   if (options?.limit !== undefined) {

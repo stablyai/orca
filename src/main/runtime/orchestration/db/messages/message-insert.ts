@@ -36,6 +36,7 @@ export type MessageInsert = {
   /** The message this answers: what settles that ask, whatever thread or mailbox the reply lands in. */
   replyTo?: string
   deliveryContract?: MessageDeliveryContract
+  waitForTerminalIdle?: boolean
   /** The Dispatch whose worker sent this, as the sender's own check found it; names it on every card. */
   senderDispatchId?: string
   /** Orca wrote this mail itself, so its payload (and for item mail its sender) stands. */
@@ -79,9 +80,9 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       INSERT INTO messages (
         id, run_id, delivery_contract, from_handle, to_handle, subject, body,
         type, priority, thread_id, payload, sender_pane_key, answer_sender_snapshot, reply_to, read,
-        delivered_at
+        delivered_at, terminal_idle_mailbox
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END, ?)
     `)
     stmt.run(
       id,
@@ -99,7 +100,8 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       msg.answerSenderSnapshot ?? null,
       msg.replyTo ?? null,
       handled,
-      handled
+      handled,
+      msg.waitForTerminalIdle ? msg.to : null
     )
     // A handoff to another chat is remembered with the mail, so the sender's island can show its work.
     delegated = recordWorkerDockDelegation(this, { ...msg, type }, id)

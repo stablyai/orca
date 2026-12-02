@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
   delivered_at  TEXT,
   sender_pane_key TEXT,
+  terminal_idle_mailbox TEXT,
   pointer_enter_pending INTEGER NOT NULL DEFAULT 0,
   pointer_pty_id TEXT,
   pointer_process_incarnation TEXT

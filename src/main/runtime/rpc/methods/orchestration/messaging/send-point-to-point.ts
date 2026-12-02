@@ -1,5 +1,6 @@
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type {
+  DispatchContextRow,
   MessagePriority,
   MessageType
 } from '../../../../orchestration/db/orchestration-records'
@@ -24,7 +25,7 @@ import {
   workerReportRefusal,
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
-import { interruptWorkerTurnAndNudge } from './worker-turn-interrupt'
+import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -36,7 +37,7 @@ export function sendPointToPointMessage(args: {
   db: OrchestrationDb
   from: string
   to: string
-  addressedDispatchId: string | undefined
+  terminalInterrupt: DispatchContextRow | undefined
   dispatchId: string | undefined
   messageRunId: string | undefined
   senderPaneKey: string | undefined
@@ -53,7 +54,7 @@ export function sendPointToPointMessage(args: {
     db,
     from,
     to,
-    addressedDispatchId,
+    terminalInterrupt,
     dispatchId,
     messageRunId,
     senderPaneKey,
@@ -69,7 +70,7 @@ export function sendPointToPointMessage(args: {
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
-  const commitMessage = (): { receipt: unknown; nudge: () => void; interruptMessageId?: string } => {
+  const commitMessage = (): { receipt: unknown; nudge: () => void } => {
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
     // A report names its Task by its Dispatch; an earlier Task of the follow-up chain is relabelled before anything reads it.
@@ -106,6 +107,7 @@ export function sendPointToPointMessage(args: {
       subject: params.subject,
       body: params.body,
       type: messageType,
+      waitForTerminalIdle: terminalInterrupt !== undefined,
       priority: params.priority as MessagePriority,
       threadId: params.threadId,
       payload: dispatch
@@ -194,12 +196,9 @@ export function sendPointToPointMessage(args: {
       )
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
-    return {
-      ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-        runtime.notifyMessageArrived(msg.to_handle, msg.type)
-      ),
-      interruptMessageId: msg.id
-    }
+    return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+      runtime.notifyMessageArrived(msg.to_handle, msg.type)
+    )
   }
   // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
   if (messageType === 'worker_done') {
@@ -209,15 +208,10 @@ export function sendPointToPointMessage(args: {
     messageType === 'worker_done'
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
-  if (params.interrupt && committed.interruptMessageId) {
-    interruptWorkerTurnAndNudge(
-      runtime,
-      db,
-      addressedDispatchId,
-      to,
-      committed.interruptMessageId,
-      committed.nudge
-    )
+  if (terminalInterrupt) {
+    runtime.interruptTerminalWorkerTurn(terminalInterrupt, to, committed.nudge)
+  } else if (params.interrupt) {
+    interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
   } else {
     committed.nudge()
   }

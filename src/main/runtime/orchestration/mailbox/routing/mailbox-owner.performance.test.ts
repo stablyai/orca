@@ -33,10 +33,10 @@ it.each([100, 1_000])(
         }
       // Bind the real reads before spying, so each spy counts and then calls through.
       const allBound = count(db.runsBoundToPane.bind(db), (rows) => rows.length)
-      const firstBound = count(db.firstRunBoundToPane.bind(db), (row) => (row ? 1 : 0))
+      const firstBound = count(db.getCurrentRunForPane.bind(db), (row) => (row ? 1 : 0))
       const withMail = count(db.runIdsWithPointerWorkBoundToPane.bind(db), (ids) => ids.length)
       vi.spyOn(db, 'runsBoundToPane').mockImplementation(allBound)
-      vi.spyOn(db, 'firstRunBoundToPane').mockImplementation(firstBound)
+      vi.spyOn(db, 'getCurrentRunForPane').mockImplementation(firstBound)
       vi.spyOn(db, 'runIdsWithPointerWorkBoundToPane').mockImplementation(withMail)
       const owner = new OrchestrationMailboxOwner({
         getDb: () => db,

@@ -23,6 +23,7 @@ import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
+import { terminalWorkerInterruptDispatch } from './worker-turn-interrupt'
 import { sendGroupMessage } from './send-group'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -267,13 +268,16 @@ export const ORCHESTRATION_SEND_METHODS = [
         }
         // Before storing, as arrival does: a waiter the nudge resolves is gone by the time the receipt reads.
         const takenByWaiter = runtime.hasMessageWaiterFor(to, params.type ?? 'status')
+        const terminalInterrupt = params.interrupt
+          ? terminalWorkerInterruptDispatch(db, addressedDispatchId)
+          : undefined
         const sent = sendPointToPointMessage({
           params,
           runtime,
           db,
           from,
           to,
-          addressedDispatchId,
+          terminalInterrupt,
           dispatchId: routing.dispatchId,
           messageRunId,
           senderPaneKey,
@@ -291,7 +295,10 @@ export const ORCHESTRATION_SEND_METHODS = [
           params.type === 'worker_done' ? settledDispatchId(sent) : undefined
         )
         // Read only once the mail is stored: an await before it could let the worker settle and miss it.
-        return federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
+        return terminalInterrupt ||
+          federatedTarget ||
+          params.type === 'worker_done' ||
+          params.type === 'heartbeat'
           ? sent
           : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
       }

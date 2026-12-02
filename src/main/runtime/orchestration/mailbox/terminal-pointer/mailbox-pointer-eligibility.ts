@@ -45,7 +45,6 @@ type PointerSelection = {
   mailboxHandle: string
   waiters: ReadonlySet<OrchestrationMessageWaiter> | undefined
   reservedTypes: ReadonlySet<string> | undefined
-  deferredMessageIds?: readonly string[]
   /** A terminal's own mailbox leaves rows a Run owns undelivered for routing to move. */
   excludeRunOwnedDirect?: boolean
   newestFirst?: boolean
@@ -61,7 +60,6 @@ function pointerExclusions(input: PointerSelection, excludeIds?: readonly string
   return {
     excludeTypes: [...excludedTypes],
     excludeIds,
-    deferredMessageIds: input.deferredMessageIds,
     excludeRunOwnedDirect: input.excludeRunOwnedDirect
   }
 }

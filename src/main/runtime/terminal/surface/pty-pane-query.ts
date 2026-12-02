@@ -93,7 +93,7 @@ export function captureMainTerminalPaneLookup(
 
 export function findMainTerminalPane(
   ptyId: string,
-  leaves: MainTerminalSurfaces['leaves'],
+  leaves: readonly MainTerminalSurfaces['leaves'][number][],
   facts: MainTerminalSurfaces['paneFacts'],
   terminal: BoundTerminal | null
 ): { worktreeId: string; tabId: string; leafId: string } | null {

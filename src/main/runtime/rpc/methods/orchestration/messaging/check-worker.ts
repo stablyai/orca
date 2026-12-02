@@ -162,7 +162,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
         }
       : {}
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
-  const readPeek = () => db.getUnreadMessages(address, typeFilter)
+  const readPeek = () => db.getUnreadMessages(address, typeFilter, { eligibleOnly: true })
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,

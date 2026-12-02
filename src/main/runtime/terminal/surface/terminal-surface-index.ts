@@ -55,6 +55,9 @@ export type MainTerminalSurfaces = {
 export class TerminalSurfaceIndex {
   private stopWatching: (() => void) | null = null
   private current: MainTerminalSurfaces | null = null
+  private leavesByPane = new Map<string, RuntimeSyncedLeaf>()
+  private leavesByPty = new Map<string, RuntimeSyncedLeaf[]>()
+  private leavesById = new Map<string, RuntimeSyncedLeaf[]>()
   private currentJson = ''
   /** The loaded partitions `current` was projected from: the projection's own cached objects. */
   private projectedFrom: (LoadedWorkspaceLayoutRead | null)[] = []
@@ -99,6 +102,15 @@ export class TerminalSurfaceIndex {
   /** Routing may have changed with no write (a terminal registering moves a workspace). */
   invalidateRouting(): void {
     this.routesStale = true
+  }
+
+  terminalLeaves(ptyId: string): readonly RuntimeSyncedLeaf[] {
+    return this.leavesByPty.get(ptyId) ?? []
+  }
+
+  paneLeaves(tabId: string, leafId: string): readonly RuntimeSyncedLeaf[] {
+    const leaf = this.leavesByPane.get(`${tabId}::${leafId}`)
+    return leaf ? [leaf] : (this.leavesById.get(leafId) ?? [])
   }
 
   /** Main's surfaces now: re-projected only when a partition the projection holds was rewritten. */
@@ -146,6 +158,20 @@ export class TerminalSurfaceIndex {
     if (!this.current || json !== this.currentJson) {
       this.current = next
       this.currentJson = json
+      this.leavesByPane.clear()
+      this.leavesByPty.clear()
+      this.leavesById.clear()
+      for (const leaf of next.leaves) {
+        this.leavesByPane.set(`${leaf.tabId}::${leaf.leafId}`, leaf)
+        const byId = this.leavesById.get(leaf.leafId) ?? []
+        byId.push(leaf)
+        this.leavesById.set(leaf.leafId, byId)
+        if (leaf.ptyId) {
+          const byPty = this.leavesByPty.get(leaf.ptyId) ?? []
+          byPty.push(leaf)
+          this.leavesByPty.set(leaf.ptyId, byPty)
+        }
+      }
     }
     return this.current
   }

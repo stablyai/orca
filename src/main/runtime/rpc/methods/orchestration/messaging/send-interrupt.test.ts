@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -14,6 +17,8 @@ import {
 } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { selectUnfilteredMailboxMessageIds } from '../../../../orchestration/db/messages/role-mailbox-filtered-selection'
+import { releaseTerminalIdleMail } from '../../../../orchestration/db/messages/terminal-idle-mail'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import { createStructuredMailboxPointerHost } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
@@ -83,7 +88,7 @@ function wireStructuredDelivery(
   return { delivery, unsub }
 }
 
-describe('orchestration.send --interrupt (chat workers)', () => {
+describe('orchestration.send --interrupt', () => {
   const harness = createOrchestrationRpcHarness()
   let rig: QueuedMessageTestRig | null = null
   const cleanups: (() => Promise<void> | void)[] = []
@@ -326,17 +331,22 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(notifySpy).toHaveBeenCalledWith(`dispatch:${dispatch.id}`, 'status')
   })
 
-  it('saves interrupt mail for a terminal worker without a connected PTY', async () => {
-    const { db, runtime, ctx } = harness.setup()
-    const notifySpy = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  it('keeps interrupt mail queued across restart while ordinary mail is still readable', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'orca-terminal-interrupt-'))
+    cleanups.push(async () => {
+      harness.cleanup()
+      await rm(folder, { recursive: true, force: true })
+    })
+    const { db, ctx } = harness.setup(true, null, join(folder, 'orchestration.db'))
     const task = db.createTask({ spec: 'terminal worker task' })
     const dispatch = createRootDispatch(db, task.id, 'term_worker_1')
+    const mailboxHandle = `dispatch:${dispatch.id}`
 
     await harness.call(
       'orchestration.send',
       {
         from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
+        to: mailboxHandle,
         subject: 'Pivot',
         body: 'Use the other approach.',
         interrupt: true
@@ -344,10 +354,26 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       ctx
     )
 
-    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toMatchObject([
+    expect(db.getAllMessagesForHandle(mailboxHandle)).toMatchObject([
       { body: 'Use the other approach.' }
     ])
-    expect(notifySpy).toHaveBeenCalledWith(`dispatch:${dispatch.id}`, 'status')
+    const ordinary = db.insertMessage({
+      from: 'term_coord',
+      to: mailboxHandle,
+      runId: dispatch.run_id,
+      subject: 'A regular update'
+    })
+    const reopened = harness.reopenDatabase()
+    const select = () =>
+      selectUnfilteredMailboxMessageIds(reopened, { mailboxHandle, runId: dispatch.run_id }, 25)
+    expect(reopened.getUndeliveredUnreadMessages(mailboxHandle).map(({ id }) => id)).toEqual([
+      ordinary.id
+    ])
+    expect(select()).toEqual([ordinary.id])
+
+    releaseTerminalIdleMail(reopened, mailboxHandle)
+
+    expect(select()).toHaveLength(2)
   })
 
   it('refuses a chat worker whose provider lacks turn-only interruptTurn without sending mail', async () => {

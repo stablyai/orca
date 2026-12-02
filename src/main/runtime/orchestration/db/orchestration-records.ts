@@ -254,6 +254,7 @@ export type MessageRow = {
   created_at: string
   delivered_at: string | null
   sender_pane_key: string | null
+  terminal_idle_mailbox?: string | null
   answer_sender_snapshot?: string | null
   reply_to?: string | null
   whole_offer_operation_id: string | null

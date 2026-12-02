@@ -9,6 +9,7 @@ import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { MESSAGE_ID_UPDATE_BATCH_SIZE, unreadMailboxesOf } from './message-read-mailboxes'
+import { TERMINAL_IDLE_MAIL_ELIGIBLE } from './terminal-idle-mail'
 
 const MESSAGE_MUTATION_SAVEPOINT = 'message_id_mutation'
 
@@ -64,18 +65,19 @@ export function getUnreadMessages(
   this: OrchestrationDb,
   toHandle: string,
   types?: MessageType[],
-  options?: { excludeRunOwnedDirect?: boolean }
+  options?: { excludeRunOwnedDirect?: boolean; eligibleOnly?: boolean }
 ): MessageRow[] {
   const typeSql = types?.length ? ` AND type IN (${types.map(() => '?').join(',')})` : ''
   const runOwnedSql = options?.excludeRunOwnedDirect
     ? ` AND NOT ${runOwnsDirectMessageSql('messages')}`
     : ''
+  const eligibleSql = options?.eligibleOnly ? ` AND ${TERMINAL_IDLE_MAIL_ELIGIBLE}` : ''
   return exposeMessageListTimestamps(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
     this.db
       .prepare(
         `SELECT * FROM messages
-         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'${typeSql}${runOwnedSql}
+         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'${typeSql}${runOwnedSql}${eligibleSql}
          ORDER BY sequence`
       )
       .all(toHandle, ...(types ?? [])) as MessageRow[]

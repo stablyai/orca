@@ -162,23 +162,6 @@ export function runsBoundToPane(this: OrchestrationDb, paneKey: string): RunRow[
   )
 }
 
-/** The newest Run `runsBoundToPane` returns, read row by row so older Runs are not loaded. */
-export function firstRunBoundToPane(this: OrchestrationDb, paneKey: string): RunRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RUN_COLUMN_LIST projects the schema-owned Run row.
-  const rows = this.db
-    .prepare(RUNS_BOUND_TO_PANE_SQL)
-    .iterate(paneKeyMatchSuffix(paneKey)) as Iterable<RunRow>
-  for (const run of rows) {
-    if (
-      run.coordinator_pane_key !== null &&
-      isEquivalentPaneKey(run.coordinator_pane_key, paneKey)
-    ) {
-      return run
-    }
-  }
-  return undefined
-}
-
 /** Ids of the Runs bound to the pane whose mailbox has pointer work, newest first; Runs without mail are not read. */
 export function runIdsWithPointerWorkBoundToPane(this: OrchestrationDb, paneKey: string): string[] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query projects these two run columns.
@@ -272,7 +255,6 @@ export type RunLookupMethods = {
   listRuns: typeof listRuns
   getCurrentRunForPane: typeof getCurrentRunForPane
   runsBoundToPane: typeof runsBoundToPane
-  firstRunBoundToPane: typeof firstRunBoundToPane
   runIdsWithPointerWorkBoundToPane: typeof runIdsWithPointerWorkBoundToPane
   getCurrentRunForCoordinator: typeof getCurrentRunForCoordinator
   getCoordinatedRun: typeof getCoordinatedRun
@@ -290,7 +272,6 @@ export function attachRunLookup(ctor: { prototype: object }): void {
     listRuns,
     getCurrentRunForPane,
     runsBoundToPane,
-    firstRunBoundToPane,
     runIdsWithPointerWorkBoundToPane,
     getCurrentRunForCoordinator,
     getCoordinatedRun,

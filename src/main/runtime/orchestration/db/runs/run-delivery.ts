@@ -2,6 +2,7 @@ import type { MessageType, MessageRow, RunRow, DeliveryRow } from '../orchestrat
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
+import { TERMINAL_IDLE_MAIL_ELIGIBLE } from '../messages/terminal-idle-mail'
 import type { MailboxDeliveryBatch } from '../messages/role-mailbox-delivery'
 import type { MailTaker } from '../messages/mail-taker'
 
@@ -110,6 +111,7 @@ export function getUnreadRunMailbox(
     'run_id = ?',
     'to_handle = ?',
     'read = 0',
+    TERMINAL_IDLE_MAIL_ELIGIBLE,
     "delivery_contract = 'current_delivery'"
   ]
   const params: (string | number)[] = [runId, address]

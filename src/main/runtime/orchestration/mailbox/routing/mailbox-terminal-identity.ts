@@ -73,11 +73,11 @@ export abstract class OrcaRuntimeWithMailboxTerminalIdentity extends OrcaRuntime
     if (!paneKey || (pane && this.leaves.get(this.getLeafKey(pane.tabId, pane.leafId))?.ptyId)) {
       return []
     }
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return [paneKey]
+    }
     // A retained predecessor and its replacement can both claim a pane no window shows.
-    // Main-owned layout binds panes outside the record index, so only that build scans every PTY.
-    const candidates = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.ptysById.keys()
-      : this.terminalIdentity.paneCandidates.ptysForPane(paneKey)
+    const candidates = this.terminalIdentity.paneCandidates.ptysForPane(paneKey)
     for (const otherId of candidates) {
       const other = this.ptysById.get(otherId)
       if (other && other !== pty && other.connected && this.paneOfPty(other).paneKey === paneKey) {

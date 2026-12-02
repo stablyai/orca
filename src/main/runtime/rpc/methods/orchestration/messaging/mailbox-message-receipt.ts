@@ -18,6 +18,7 @@ const INTERNAL_MESSAGE_COLUMNS = [
   'read',
   'sequence',
   'sender_pane_key',
+  'terminal_idle_mailbox',
   'pointer_enter_pending',
   'pointer_pty_id',
   'pointer_process_incarnation'

@@ -15,6 +15,7 @@ import { headlessMobileSnapshotContentUnchanged } from '../../session-tabs/publi
 import {
   composeMainTerminalSurfaces,
   TerminalSurfaceIndex,
+  terminalHoldsPane,
   type MainTerminalSurfaces
 } from './terminal-surface-index'
 
@@ -102,7 +103,35 @@ class MainSurfacePublisher {
   findPaneForPty(ptyId: string): { worktreeId: string; tabId: string; leafId: string } | null {
     const surfaces = this.index.surfaces()
     const terminal = this.host.registered(ptyId)
-    return findMainTerminalPane(ptyId, surfaces.leaves, surfaces.paneFacts, terminal)
+    return findMainTerminalPane(
+      ptyId,
+      this.index.terminalLeaves(ptyId),
+      surfaces.paneFacts,
+      terminal
+    )
+  }
+
+  ptyIdForPaneKey(paneKey: string): string | null {
+    const pane = parsePaneKey(paneKey)
+    if (!pane) {
+      return null
+    }
+    const surfaces = this.index.surfaces()
+    for (const leaf of this.index.paneLeaves(pane.tabId, pane.leafId)) {
+      const ptyId = leaf.ptyId
+      if (
+        ptyId &&
+        this.host.live(ptyId) &&
+        terminalHoldsPane(
+          this.host.registered(ptyId),
+          leaf,
+          surfaces.paneFacts.get(`${leaf.tabId}::${leaf.leafId}`)
+        )
+      ) {
+        return ptyId
+      }
+    }
+    return null
   }
 
   capturePaneLookup(): (
