@@ -1,6 +1,10 @@
 import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../shared/github/work-items/work-item-target'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
-import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
+import {
+  enforceRelayedUpdaterFrame,
+  type MobileDesktopRelayHost,
+  type MobileDesktopRelayHosts
+} from './mobile-desktop-relay-hosts'
 import { failure, type RelayLink } from './mobile-desktop-relay-link'
 import { verifyRelayedAntigravityGeneration } from './relay-antigravity-generation'
 import type { PendingRelayedGeneration } from './relay-generation-cancellation'
@@ -8,7 +12,7 @@ import { verifyRelayedGitHubAuthority } from './relay-github-authority'
 import { createRelayedBrowserTab } from './relayed-browser-tab-create'
 import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
 
-/** Run per-request relay preflight checks; returns true when the caller should forward `outgoing` to the host. */
+/** Returns the frame to forward, or null when preflight handled or cancelled the request. */
 export async function runRelayedRequestPreflight(args: {
   hosts: MobileDesktopRelayHosts
   prepareBrowserHost?: (host: MobileDesktopRelayHost) => Promise<string | null>
@@ -20,11 +24,31 @@ export async function runRelayedRequestPreflight(args: {
   pendingGeneration: PendingRelayedGeneration | null
   isCurrent: () => boolean
   timeoutMs: number
-}): Promise<boolean> {
-  const { link, request, outgoing, socket, host, pendingGeneration, isCurrent, timeoutMs } = args
+}): Promise<string | null> {
+  const { link, request, socket, host, pendingGeneration, isCurrent, timeoutMs } = args
+  const isActive = () => isCurrent() && !pendingGeneration?.canceled
+  let outgoing = args.outgoing
   try {
+    if (!isActive()) {
+      return null
+    }
     if (request.method === 'status.get') {
       await args.prepareBrowserHost?.(host)
+    }
+    if (request.method === 'status.get' || request.method.startsWith('updater.')) {
+      const gated = await enforceRelayedUpdaterFrame(
+        args.hosts,
+        host,
+        request,
+        outgoing,
+        link,
+        link.phone,
+        isActive
+      )
+      if (gated === null || !isActive()) {
+        return null
+      }
+      outgoing = gated
     }
     if (
       request.method === 'browser.tabCreate' &&
@@ -38,7 +62,7 @@ export async function runRelayedRequestPreflight(args: {
         timeoutMs
       }))
     ) {
-      return false
+      return null
     }
     const verifyArgs = {
       method: request.method,
@@ -61,12 +85,9 @@ export async function runRelayedRequestPreflight(args: {
     if (verification) {
       await verification
     }
-    return isCurrent() && !pendingGeneration?.canceled
+    return isActive() ? outgoing : null
   } catch (error) {
-    if (pendingGeneration?.canceled) {
-      return false
-    }
-    if (isCurrent()) {
+    if (isActive()) {
       const reply = link.replies.text(
         failure(
           request.id,
@@ -83,6 +104,6 @@ export async function runRelayedRequestPreflight(args: {
         link.phone.reply(reply)
       }
     }
-    return false
+    return null
   }
 }
