@@ -18,7 +18,8 @@ export const AGENT_SESSION_HOME_SEGMENTS = {
   copilot: [['.copilot', 'session-state']],
   grok: [['.grok', 'sessions']],
   'grok-agent-host': [['.grok', 'agent-host', 'projects']],
-  omp: [['.omp', 'agent', 'sessions']]
+  omp: [['.omp', 'agent', 'sessions']],
+  pi: [['.pi', 'agent', 'sessions']]
 } as const satisfies Record<string, readonly (readonly string[])[]>
 
 export type SessionHomeAgent = keyof typeof AGENT_SESSION_HOME_SEGMENTS
@@ -104,6 +105,27 @@ export function ompSessionsRootDirs(args: {
     ]
       // Reject empty roots: normalizing OMP_CODING_AGENT_DIR=/ can otherwise allowlist the process cwd.
       .filter((rootDir) => rootDir.trim().length > 0)
+  )
+}
+
+export function piSessionsRootDirs(args: {
+  piSessionsDir?: string
+  wslHomeDirs?: readonly string[]
+}): string[] {
+  const hostSessionsDir =
+    args.piSessionsDir !== undefined
+      ? args.piSessionsDir
+      : join(
+          resolveAbsoluteDirOverride(
+            process.env.PI_CODING_AGENT_DIR,
+            join(homedir(), '.pi', 'agent')
+          ),
+          'sessions'
+        )
+  return uniqueDirs(
+    [hostSessionsDir, ...wslHomeSessionDirs('pi', normalizedWslHomeDirs(args.wslHomeDirs))].filter(
+      (rootDir) => rootDir.trim().length > 0
+    )
   )
 }
 

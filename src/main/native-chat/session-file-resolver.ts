@@ -1,6 +1,7 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { extname, join } from 'node:path'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
+import { parseSubagentTranscriptSessionId } from '../../shared/agent-session/subagents/pi-family-subagent-transcript'
 import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
@@ -11,6 +12,7 @@ import {
   codexHomeSessionsDir,
   copilotSessionsHostDirs,
   ompSessionsRootDirs,
+  piSessionsRootDirs,
   uniqueDirs
 } from '../ai-vault/discovery/session-scanner-roots'
 import { resolveOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
@@ -27,6 +29,7 @@ import {
   findHostSessionFile,
   type HostSessionLookupOptions
 } from './transcript-discovery/session-file-host-lookup'
+import { resolvePiFamilySubagentSessionFile } from './transcript-discovery/pi-family-subagent-transcript-resolver'
 import { parseSshTranscriptPath } from './transcript-filesystem/ssh-transcript-path'
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
 import type { WslTranscriptFsError } from './transcript-filesystem/wsl-transcript-fs-error'
@@ -70,6 +73,7 @@ export type ResolveSessionFileOptions = {
   copilotSessionsDir?: string
   grokSessionsDir?: string
   ompSessionsDir?: string
+  piSessionsDir?: string
   /** Hook paths are authoritative: Claude filenames may differ from its reported session ID. */
   transcriptPath?: string
   /** Restrict exact-path resolution to this attested guest. */
@@ -87,6 +91,19 @@ export async function resolveSessionFilePath(
   const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
   if (!transcriptAgent || transcriptAgent === 'opencode') {
     return null
+  }
+  const subagent = parseSubagentTranscriptSessionId(sessionId)
+  if (subagent) {
+    return transcriptAgent === 'omp' || transcriptAgent === 'pi'
+      ? resolvePiFamilySubagentSessionFile(
+          transcriptAgent,
+          subagent,
+          options,
+          (parentId, wslTier) =>
+            resolveSessionFileById(transcriptAgent, parentId, options, wslTier, signal),
+          signal
+        )
+      : null
   }
   let unavailable: WslTranscriptFsError | undefined
   const hookPath = options.transcriptPath?.trim()
@@ -199,6 +216,14 @@ async function resolveSessionFileById(
   if (transcriptAgent === 'omp') {
     const override = options.ompSessionsDir
     return resolveTiered('omp', trimmedId, ompSessionsRootDirs({ ompSessionsDir: override }), {
+      wslTier: wslTier && override === undefined,
+      signal,
+      strictErrors: options.strictErrors
+    })
+  }
+  if (transcriptAgent === 'pi') {
+    const override = options.piSessionsDir
+    return resolveTiered('pi', trimmedId, piSessionsRootDirs({ piSessionsDir: override }), {
       wslTier: wslTier && override === undefined,
       signal,
       strictErrors: options.strictErrors

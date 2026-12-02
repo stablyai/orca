@@ -6,6 +6,7 @@ import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
 import { decodeCopilotTranscriptLine } from './transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from './transcript-line-decoders-grok'
 import { decodeOmpTranscriptLine } from './transcript-line-decoders-omp'
+import { decodePiSessionEntryLine } from '../agent-session-journal/history-import/journal-pi-active-branch'
 
 export type NativeChatLineDecoder = (line: string, fallbackId: string) => NativeChatMessage | null
 
@@ -25,6 +26,9 @@ export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineD
   }
   if (transcriptAgent === 'omp') {
     return decodeOmpTranscriptLine
+  }
+  if (transcriptAgent === 'pi') {
+    return decodePiSessionEntryLine
   }
   return null
 }
