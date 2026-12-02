@@ -1,5 +1,9 @@
 // Keep activation identity, rollback target and state snapshot outside version directories so GC cannot erase recovery metadata.
-import { remoteInstallDirName, ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
+import {
+  remoteInstallDirName,
+  remoteInstallVersionDirRegex,
+  ORCAD_INSTALL_MODEL
+} from '../install/remote-install-model'
 
 export const ORCAD_ACTIVATION_FILENAME = 'orcad-active.json'
 export const ORCAD_ACTIVATION_SCHEMA_VERSION = 1
@@ -105,6 +109,26 @@ function parsePreviousBase(value: unknown): Pick<OrcadActivationRecord, 'previou
   return typeof orcadVersion === 'string' && typeof buildHash === 'string'
     ? { previousBase: { orcadVersion, buildHash } }
     : {}
+}
+
+/** Boot reads the record strictly: a blank file or an `active` that is neither a version nor null is damage, never "nothing active". */
+export function parseOrcadActivationRecordStrict(raw: string): OrcadActivationReadResult {
+  if (raw.trim() === '') {
+    return { state: 'unreadable', reason: 'activation record is empty' }
+  }
+  const parsed = parseOrcadActivationRecord(raw)
+  if (parsed.state !== 'ok') {
+    return parsed
+  }
+  const written: { active?: unknown } = JSON.parse(raw)
+  const { active } = written
+  return active === null ||
+    (typeof active === 'string' &&
+      remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).test(
+        remoteInstallDirName(ORCAD_INSTALL_MODEL, active)
+      ))
+    ? parsed
+    : { state: 'unreadable', reason: 'activation record `active` is neither a version nor null' }
 }
 
 function parseSnapshot(value: unknown): OrcadStateSnapshot | null {

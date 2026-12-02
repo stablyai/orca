@@ -3,7 +3,6 @@ import { join } from 'node:path'
 
 export const ORCAD_REMOTE_DIRNAME = '.orca-remote'
 export const ORCAD_PENDING_ACTIVATION_FILENAME = 'orcad-pending-activation.json'
-export const ORCAD_UPDATE_NOTICE_FILENAME = 'orcad-update-notice.json'
 
 /** Version-stable slot files; a newer tarball's full manifest is unknown to an older supervisor. */
 export const ORCAD_TARBALL_CORE_ARTIFACTS: readonly string[] = [
@@ -33,20 +32,8 @@ export type OrcadPendingActivationIntent = {
   incumbentPid: number
 }
 
-export type OrcadUpdateFailureNotice = {
-  schemaVersion: 1
-  failurePhase: 'install'
-  targetVersion: string
-  message: string
-  failedAt: string
-}
-
 export function orcadPendingActivationPath(userDataPath: string): string {
   return join(userDataPath, ORCAD_REMOTE_DIRNAME, ORCAD_PENDING_ACTIVATION_FILENAME)
-}
-
-export function orcadUpdateNoticePath(userDataPath: string): string {
-  return join(userDataPath, ORCAD_REMOTE_DIRNAME, ORCAD_UPDATE_NOTICE_FILENAME)
 }
 
 /** Parses the tarball's `VERSION` file; null means it is not one this build understands. */
@@ -128,17 +115,4 @@ export function parseOrcadPendingActivationIntent(
     requestedAt,
     incumbentPid
   }
-}
-
-export function parseOrcadUpdateFailureNotice(raw: string): OrcadUpdateFailureNotice | null {
-  const fields = parseRecord(raw)
-  if (!fields || fields.get('schemaVersion') !== 1 || fields.get('failurePhase') !== 'install') {
-    return null
-  }
-  const targetVersion = text(fields, 'targetVersion')
-  const message = text(fields, 'message')
-  const failedAt = text(fields, 'failedAt')
-  return targetVersion && message && failedAt
-    ? { schemaVersion: 1, failurePhase: 'install', targetVersion, message, failedAt }
-    : null
 }

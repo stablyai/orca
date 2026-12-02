@@ -87,7 +87,18 @@ async function createProfile(options: { baseAppVersion?: string; versionFile?: s
       `orca ${options.baseAppVersion ?? '1.4.290'}\norcad 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n`
   )
   await writeFile(join(appRoot, 'bin', 'orca-ide'), '#!/bin/sh\n')
-  await writeFile(join(appRoot, 'orcad', 'orcad.js'), '// base launcher\n')
+  // A whole base build: every file it needs to run, its launcher, and its own pinned Node.
+  for (const artifact of ORCAD_TARBALL_CORE_ARTIFACTS) {
+    await mkdir(join(appRoot, 'orcad', artifact, '..'), { recursive: true })
+    await writeFile(
+      join(appRoot, 'orcad', artifact),
+      artifact === '.runtime-node' ? `${NODE_SHA}\n` : '// base launcher\n'
+    )
+  }
+  const baseRuntime = join(appRoot, 'runtimes', `node-${NODE_SHA}`, 'bin', 'node')
+  await mkdir(join(baseRuntime, '..'), { recursive: true })
+  await writeFile(baseRuntime, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} "$@"\n`)
+  await chmod(baseRuntime, 0o755)
   const runtime = join(userDataPath, '.orca-remote', 'runtimes', `node-${NODE_SHA}`, 'bin', 'node')
   await mkdir(join(runtime, '..'), { recursive: true })
   // The owner probe runs real JavaScript through the slot's pinned runtime.
@@ -298,6 +309,67 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
       rolledBackFrom: ACTIVE
     })
     expect(await exact.select()).toEqual({ kind: 'base', reason: 'no-active-slot' })
+  })
+
+  it('does not roll back to a base tarball that can no longer run', async () => {
+    const baseHash = createHash('sha256').update('// base launcher\n').digest('hex').slice(0, 16)
+    for (const lost of ['orcad/orcad-server.js', 'orcad/daemon-entry.js', 'runtimes', 'dir']) {
+      const profile = await createProfile()
+      await rm(join(profile.activeDir, 'daemon-entry.js'))
+      await profile.writeRecord({
+        previous: null,
+        previousBase: { orcadVersion: '0.1.0+111111111111', buildHash: baseHash }
+      })
+      // Launcher and VERSION still match the recorded identity.
+      const path = join(profile.appRoot, lost === 'dir' ? 'orcad/orcad-server.js' : lost)
+      await rm(path, { recursive: true })
+      if (lost === 'dir') {
+        await mkdir(path)
+      }
+      const recordBefore = await readFile(profile.recordPath, 'utf8')
+      expect(await profile.select(), lost).toMatchObject({
+        kind: 'blocked',
+        code: 'orcad_boot_rollback_no_safe_predecessor',
+        slot: ACTIVE
+      })
+      expect(await readFile(profile.recordPath, 'utf8')).toBe(recordBefore)
+      await expect(stat(join(profile.snapshotDir, 'state.tar'))).resolves.toBeTruthy()
+    }
+  })
+
+  it('refuses a damaged activation record instead of reading it as nothing active', async () => {
+    const v1 = (active: string): string =>
+      `{"schemaVersion":1,${active}"previous":"${PREVIOUS}","activatedAt":null,"snapshot":null}`
+    const damage = ['', '  \n', v1(''), v1('"active":7,'), v1('"active":"",'), v1('"active":" ",')]
+    for (const damaged of damage) {
+      const profile = await createProfile()
+      await writeFile(profile.recordPath, damaged)
+      const boot = await profile.select()
+      expect(boot, JSON.stringify(damaged)).toMatchObject({
+        kind: 'blocked',
+        code: 'orcad_boot_record_unreadable',
+        retry: false
+      })
+      expect(boot.kind === 'blocked' && boot.diagnostic).toContain(profile.recordPath)
+      expect(await readFile(profile.recordPath, 'utf8')).toBe(damaged)
+      await expect(stat(join(profile.snapshotDir, 'state.tar'))).resolves.toBeTruthy()
+    }
+    // An interrupted update's recovery must not commit over a damaged record.
+    const interrupted = await createProfile()
+    await writeFile(interrupted.recordPath, v1('"active":7,'))
+    const journal = join(interrupted.userDataPath, '.orca-remote', '.orcad-activation-transaction')
+    await mkdir(journal, { recursive: true })
+    await writeFile(join(journal, 'transaction.json'), '{"operation":"activate"}')
+    expect(await interrupted.select()).toMatchObject({ code: 'orcad_boot_record_unreadable' })
+    expect(await readFile(interrupted.recordPath, 'utf8')).toBe(v1('"active":7,'))
+    expect(interrupted.commands.some((command) => command.includes('transaction.json'))).toBe(false)
+
+    const absent = await createProfile()
+    await rm(absent.recordPath)
+    expect(await absent.select()).toEqual({ kind: 'base', reason: 'no-active-slot' })
+    const inactive = await createProfile()
+    await writeFile(inactive.recordPath, v1('"active":null,'))
+    expect(await inactive.select()).toEqual({ kind: 'base', reason: 'no-active-slot' })
   })
 
   it('does not roll back while another process owns the profile', async () => {

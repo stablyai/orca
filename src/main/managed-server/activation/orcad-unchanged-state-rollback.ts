@@ -10,7 +10,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { withOrcadActivationLock } from './orcad-activation-lock'
 import { withRolledBackVersion, type OrcadActivationRecord } from './orcad-activation-record'
 import {
-  readOrcadActivationRecord,
+  readOrcadActivationRecordStrict,
   writeOrcadActivationRecord
 } from './orcad-activation-record-store'
 import { readOrcadActivationTransaction } from './orcad-activation-transaction-store'
@@ -55,7 +55,7 @@ export async function rollBackUnchangedOrcadActivation(
             true
           )
         }
-        const record = await readOrcadActivationRecord(options)
+        const record = await readOrcadActivationRecordStrict(options)
         if (record.active !== input.activeVersion) {
           return refuse(
             'orcad_boot_rollback_record_changed',

@@ -1,15 +1,11 @@
 /** Chooses what a supervised standalone server boots. A committed slot never falls through to the base tarball unproven. */
-import { access, constants, readFile, stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   compareAppVersions,
   isValidAppVersion
 } from '../../../../shared/app-lifecycle/identity/app-version'
-import {
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_SERVER_ENTRY_FILENAME,
-  orcadNodeRuntimeRelativePath
-} from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_SERVER_ENTRY_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import type { ServeRuntimeSelection } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
   ORCAD_TARBALL_CORE_ARTIFACTS,
@@ -25,13 +21,14 @@ import {
   getRemoteHostPlatform,
   isRemoteInstallComplete,
   ORCAD_INSTALL_MODEL,
-  readOrcadActivationRecord,
+  readOrcadActivationRecordStrict,
   readRemoteOrcadBuildHash,
   recoverInterruptedOrcadActivation,
   rollBackUnchangedOrcadActivation
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
 import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { isFile, pinnedNodeRuntime } from './serve-orcad-pinned-runtime'
 
 export type ResolvedActiveOrcadSlot = Extract<ServeRuntimeSelection, { kind: 'orcad' }> & {
   slotDir: string
@@ -116,25 +113,12 @@ async function resolveSlot(
     onMissing('a required slot file')
     return null
   }
-  const nodeSha256 = (
-    await readFile(join(slotDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), 'utf8').catch(() => '')
-  ).trim()
-  const runtime = /^[a-f0-9]{64}$/u.test(nodeSha256)
-    ? join(
-        slotDir,
-        ...orcadNodeRuntimeRelativePath(`${options.host.os}-${options.host.arch}`, nodeSha256)
-      )
-    : null
-  if (
-    !runtime ||
-    !(await access(runtime, constants.X_OK).then(
-      () => true,
-      () => false
-    ))
-  ) {
+  const pinned = await pinnedNodeRuntime(options, slotDir)
+  if (!pinned) {
     onMissing('its pinned Node runtime')
     return null
   }
+  const { runtime, nodeSha256 } = pinned
   return {
     kind: 'orcad',
     runtime,
@@ -207,12 +191,22 @@ async function rollBackUnusableSlot(
       if (!recorded) {
         return { refusal: 'The record does not identify the base build this update replaced.' }
       }
-      return recorded.orcadVersion === base.orcadVersion &&
-        recorded.buildHash === (await readRemoteOrcadBuildHash(options, baseDir))
+      if (
+        recorded.orcadVersion !== base.orcadVersion ||
+        recorded.buildHash !== (await readRemoteOrcadBuildHash(options, baseDir))
+      ) {
+        return {
+          refusal: `The base tarball is no longer the ${recorded.orcadVersion} build this update replaced.`
+        }
+      }
+      // The launcher hash proves identity, not that the build can still run.
+      const present = await Promise.all([
+        ...ORCAD_TARBALL_CORE_ARTIFACTS.map((artifact) => isFile(join(baseDir, artifact))),
+        pinnedNodeRuntime(options, baseDir).then((runtime) => runtime !== null)
+      ])
+      return present.every(Boolean)
         ? { runtimeDir: baseDir }
-        : {
-            refusal: `The base tarball is no longer the ${recorded.orcadVersion} build this update replaced.`
-          }
+        : { refusal: 'The base tarball is missing a file or the pinned Node it needs to run.' }
     }
   })
   if (result.outcome === 'refused') {
@@ -243,23 +237,24 @@ export async function selectSupervisedOrcadBoot(
     return { kind: 'base', reason: base ? 'standalone-bun' : 'not-node-tarball' }
   }
   let record: OrcadActivationRecord
+  const target = { conn: options.conn, host: options.host, remoteHome: options.userDataPath }
   try {
+    // Checked first: recovery reads the record leniently and may commit over damage.
+    await readOrcadActivationRecordStrict(target)
     const interrupted = await recoverInterruptedActivation(options, base)
     if (interrupted) {
       return interrupted
     }
-    record = await readOrcadActivationRecord({
-      conn: options.conn,
-      host: options.host,
-      remoteHome: options.userDataPath
-    })
+    record = await readOrcadActivationRecordStrict(target)
   } catch (error) {
     return {
       kind: 'blocked',
       code: 'orcad_boot_record_unreadable',
       slot: null,
       retry: false,
-      diagnostic: `The server's activation state could not be read, so nothing was started: ${errorMessage(error)}`
+      diagnostic:
+        `The server's activation state could not be read, so nothing was started and no slot was chosen: ${errorMessage(error)} ` +
+        'The record, slots and snapshots were left unchanged; repair or remove the record to recover.'
     }
   }
   if (!record.active) {

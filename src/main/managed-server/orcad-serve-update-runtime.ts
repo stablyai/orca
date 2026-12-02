@@ -7,6 +7,7 @@ export {
 export { withActivatedVersion } from './activation/orcad-activation-record'
 export {
   readOrcadActivationRecord,
+  readOrcadActivationRecordStrict,
   writeOrcadActivationRecord
 } from './activation/orcad-activation-record-store'
 export { recoverInterruptedOrcadActivation } from './activation/orcad-activation-recovery'
