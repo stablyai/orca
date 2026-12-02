@@ -1129,7 +1129,7 @@
         "bot": "“忘记”，来自 {{chat}}",
         "undo": "撤销",
         "tidyUp": "整理 · 撤销会还原它对 MEMORY.md 的全部更改",
-        "tidied": "整理了 {{count}} 行",
+        "tidied_other": "整理了 {{count}} 行",
         "today": "今天",
         "yesterday": "昨天",
         "secret": "{{author}} · 无法撤销：其中包含机密信息",

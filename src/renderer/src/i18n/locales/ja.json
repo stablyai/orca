@@ -1080,7 +1080,7 @@
         "bot": "メモリーから削除 · {{chat}} で実行",
         "undo": "元に戻す",
         "tidyUp": "整理 · 元に戻すと、この整理で行った MEMORY.md の変更をすべて取り消します",
-        "tidied": "{{count}} 行を整理しました",
+        "tidied_other": "{{count}} 行を整理しました",
         "today": "今日",
         "yesterday": "昨日",
         "secret": "{{author}} · 元に戻せません: シークレットが含まれていました",

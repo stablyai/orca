@@ -1528,7 +1528,7 @@
         "bot": "忘記 · 來自 {{chat}}",
         "undo": "復原",
         "tidyUp": "整理 · 復原會還原它對 MEMORY.md 的所有變更",
-        "tidied": "已整理 {{count}} 行",
+        "tidied_other": "已整理 {{count}} 行",
         "today": "今天",
         "yesterday": "昨天",
         "secret": "{{author}} · 無法復原：其中包含機密",
