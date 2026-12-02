@@ -82,6 +82,49 @@ export class CodexKeptServers {
     return server
   }
 
+  /** Finds or reattaches the kept server for deleting an unopened chat; never spawns a new server. */
+  async serverForDelete(
+    sessionId: string,
+    run: CodexPooledRun
+  ): Promise<{ kind: 'server'; server: CodexSharedServer } | { kind: 'ended' | 'unreachable' }> {
+    await this.handing.get(run.relayId)
+    let server = this.byRelay.get(run.relayId)
+    if (server && !server.exited && server.keep.endedChats.has(sessionId)) {
+      return { kind: 'ended' }
+    }
+    if (!server || server.exited) {
+      if (server?.exited) {
+        await server.afterReap()
+        if (server.workloadVerdict() !== 'exited') {
+          return { kind: 'unreachable' }
+        }
+      }
+      let relay: KeptProviderRelay | null
+      try {
+        relay = await codexPooledRunGate(sessionId)
+      } catch {
+        return { kind: 'unreachable' }
+      }
+      if (!relay) {
+        return { kind: 'ended' }
+      }
+      const key = codexSharedRelayServerKey(relay.info.chatKey) ?? run.relayId
+      server =
+        this.byRelay.get(run.relayId) ??
+        this.reattachServer(
+          { key, launch: { command: '', args: [], cwd: '' }, chatEnv: {} },
+          relay,
+          run
+        )
+    }
+    try {
+      await server.ready
+    } catch {
+      return { kind: 'unreachable' }
+    }
+    return { kind: 'server', server }
+  }
+
   private reattachServer(
     spec: CodexSharedServer['spec'],
     relay: KeptProviderRelay,

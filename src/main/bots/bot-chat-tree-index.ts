@@ -30,6 +30,7 @@ import {
 } from './bot-chat-tree-entry'
 import { BotHomeRecords, type RecordWorkspaceChange } from './bot-home-records'
 import { BotDispatchChanges } from './bot-dispatch-changes'
+import { BotDispatchOwners } from './bot-dispatch-owners'
 
 export type BotChatTreeIndexDeps = {
   bots: () => readonly Bot[]
@@ -46,6 +47,7 @@ export type BotChatTreeIndexDeps = {
 
 export class BotChatTreeIndex {
   private readonly entries = new Map<string, BotChatTreeEntry>()
+  private readonly dispatchOwners = new BotDispatchOwners()
   private readonly records = new BotHomeRecords((changes, tabsChanged) =>
     this.recordsChanged(changes, tabsChanged)
   )
@@ -55,6 +57,7 @@ export class BotChatTreeIndex {
     db: () => this.deps.db(),
     placements: () =>
       [...this.entries].map(([botId, entry]) => [botId, entry.build.placement] as const),
+    placed: (botId, dispatchId) => this.dispatchOwners.add(botId, dispatchId),
     applied: (botIds, unplaced) => this.dispatchesApplied(botIds, unplaced),
     removed: () => this.dispatchesRemoved(),
     unreadable: () => this.dispatchesRemoved()
@@ -93,7 +96,7 @@ export class BotChatTreeIndex {
       this.db = db
       this.markAllFull()
     }
-    this.prune()
+    this.dispatchOwners.prune(this.entries, this.deps.bots(), (id) => this.fullChecks.forget(id))
     const entry = this.entries.get(bot.id)
     if (!entry || entry.full || entry.build.inputsKey !== botChatInputsKey(inputs)) {
       return this.rebuild(bot, inputs, reader).build
@@ -123,7 +126,7 @@ export class BotChatTreeIndex {
       reader,
       this.records
     )
-    this.entries.set(bot.id, entry)
+    this.dispatchOwners.replace(bot.id, this.entries, entry)
     this.fullChecks.track(bot.id)
     return entry
   }
@@ -161,14 +164,8 @@ export class BotChatTreeIndex {
     return botChatTreeStampsMissed(entry, reader, this.records) ? 'record' : null
   }
 
-  private prune(): void {
-    const ids = new Set(this.deps.bots().map((bot) => bot.id))
-    for (const id of this.entries.keys()) {
-      if (!ids.has(id)) {
-        this.entries.delete(id)
-        this.fullChecks.forget(id)
-      }
-    }
+  botCatalogChanged(): void {
+    this.dispatchOwners.catalogSize = undefined
   }
 
   /** A store opened again or a database swapped: every base rebuilds, and every bot is due a full check. */
@@ -286,6 +283,11 @@ export class BotChatTreeIndex {
     return this.find((entry) => entry.build.placement.has(dispatchId))
   }
 
+  /** Known owners without reading unrelated bots. Undefined when an unread bot could own it. */
+  knownDispatchOwners(dispatchId: string): ReadonlySet<string> | undefined {
+    return this.dispatchOwners.get(dispatchId, this.entries.size, this.records.following)
+  }
+
   botOfWorktree(worktreeId: string): string | null {
     return this.find((entry) => entry.worktrees.has(worktreeId))
   }
@@ -348,9 +350,8 @@ export class BotChatTreeIndex {
     this.records.stop()
     this.fullChecks.dispose()
     this.entries.clear()
+    this.dispatchOwners.clear()
   }
 }
 
-export function createBotChatTreeIndex(deps: BotChatTreeIndexDeps): BotChatTreeIndex {
-  return new BotChatTreeIndex(deps)
-}
+export const createBotChatTreeIndex = (deps: BotChatTreeIndexDeps) => new BotChatTreeIndex(deps)

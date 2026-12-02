@@ -345,7 +345,6 @@ export function MobileBotAddConnector(props: {
                 <ListRow
                   leading={null}
                   title={t('bots.apps.composio.browseAll', 'Browse Composio apps')}
-                  navigates
                   onPress={() => setBrowsing(true)}
                 />
               ) : null}

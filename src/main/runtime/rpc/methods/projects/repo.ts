@@ -1,3 +1,4 @@
+import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
@@ -12,7 +13,7 @@ import {
 import {
   RepoIssueCommandRead,
   RepoSelector,
-  RepoShow
+  RepoWithHost
 } from '../../../../../shared/rpc-contract/github/github-repo-target-params'
 import { hostQualifiedRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import { repoHooksCheckIsBackground } from '../../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
@@ -146,6 +147,7 @@ export const REPO_METHODS = [
       )
     })
   }),
+  ...REPO_CLONE_CANCEL_METHODS,
   defineMethod({
     name: 'repo.checkCloneTarget',
     permission: 'workspace',
@@ -155,7 +157,7 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.show',
     permission: 'workspace',
-    params: RepoShow,
+    params: RepoWithHost,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
         await context.runtime.showRepo(hostQualifiedRepoSelector(params.repo, params.repoHostId)),

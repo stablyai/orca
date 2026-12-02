@@ -66,12 +66,14 @@ export type ZcodePlanResolvedConfig = {
   error: string | null
 }
 
-export type AntigravityUsageEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
-export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi' | 'antigravity'>
+export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
-export type ProviderUsagePolicyContext = { hasPairedViewer: boolean }
+export type ProviderUsagePolicyContext = {
+  hasPairedViewer: boolean
+  nativeChatPreview?: boolean
+}
 export type ProviderUsagePolicyResolver = (
   provider: GatedUsageProvider,
   context: ProviderUsagePolicyContext

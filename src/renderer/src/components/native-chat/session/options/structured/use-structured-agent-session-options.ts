@@ -29,8 +29,10 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const target = useMemo(() => runtimeTargetForOwnerEnvironment(environmentId), [environmentId])
   const capturePresentation = args.capturePresentation
   const providerStarting = args.providerStarting ?? false
-  const newLaunch = launch?.kind === 'new'
-  const launchSeedOptions = launch?.seedOptions
+  const matchingLaunch =
+    args.launch && (!args.launch.agent || args.launch.agent === agent) ? args.launch : undefined
+  const newLaunch = matchingLaunch?.kind === 'new'
+  const launchSeedOptions = matchingLaunch?.seedOptions
   const optionCatalog = useMemo(() => structuredAgentSessionSeedCatalog(agent), [agent])
   const {
     optionView,

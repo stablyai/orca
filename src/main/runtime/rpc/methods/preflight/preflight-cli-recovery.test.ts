@@ -1,0 +1,129 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { _resetPreflightCache, runPreflightCheck } from '../../../../preflight/agent-detection'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import { RpcDispatcher } from '../../dispatcher'
+import { PREFLIGHT_METHODS } from './preflight'
+
+vi.mock('../../../../../shared/shell/command-resolution/system-cli-install-dirs', () => ({
+  getSystemCliInstallDirectories: () => []
+}))
+vi.mock('../../../../ipc/command-path/agent-detection-shell-path', () => ({
+  hydrateShellPathForAgentDetection: vi.fn(async () => undefined)
+}))
+vi.mock('../../../../pty/environment/windows-environment-path', () => ({
+  mergePersistedWindowsPath: vi.fn(),
+  mergePersistedWindowsPathAsync: vi.fn(async () => undefined)
+}))
+vi.mock('../../../../bitbucket/client', () => ({ getBitbucketAuthStatus: async () => undefined }))
+vi.mock('../../../../azure-devops/client', () => ({
+  getAzureDevOpsAuthStatus: async () => undefined
+}))
+vi.mock('../../../../gitea/client', () => ({ getGiteaAuthStatus: async () => undefined }))
+
+afterEach(() => {
+  _resetPreflightCache()
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
+})
+
+async function writeCli(path: string, name: string, signedIn: boolean): Promise<void> {
+  const authExitCode = signedIn ? 0 : 1
+  if (process.platform === 'win32') {
+    await writeFile(
+      join(path, `${name}.cmd`),
+      `@echo off\r\nif "%~1"=="--version" exit /b 0\r\nexit /b ${authExitCode}\r\n`
+    )
+    return
+  }
+  await writeFile(
+    join(path, name),
+    `#!/bin/sh\nif [ "$1" = "--version" ]; then exit 0; fi\nexit ${authExitCode}\n`,
+    { mode: 0o700 }
+  )
+}
+
+it('recovers a missing gh and signed-out glab on a later check on the same server', async () => {
+  const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-cli-'))
+  onTestFinished(() => rm(binPath, { recursive: true, force: true }))
+  vi.stubEnv('PATH', binPath)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(0)
+  await Promise.all([writeCli(binPath, 'git', true), writeCli(binPath, 'glab', false)])
+
+  const dispatcher = new RpcDispatcher({
+    runtime: new OrcaRuntimeService(),
+    methods: PREFLIGHT_METHODS
+  })
+  const check = () =>
+    dispatcher.dispatch({ id: 'check', authToken: 'test', method: 'preflight.check' })
+  const unavailable = {
+    gh: { installed: false, authenticated: false },
+    glab: { installed: true, authenticated: false }
+  }
+  await expect(check()).resolves.toMatchObject({ ok: true, result: unavailable })
+
+  await Promise.all([writeCli(binPath, 'gh', true), writeCli(binPath, 'glab', true)])
+  await expect(check()).resolves.toMatchObject({ ok: true, result: unavailable })
+
+  vi.setSystemTime(30_000)
+  await expect(check()).resolves.toMatchObject({
+    ok: true,
+    result: {
+      gh: { installed: true, authenticated: true },
+      glab: { installed: true, authenticated: true }
+    }
+  })
+})
+
+it.skipIf(process.platform === 'win32')(
+  'terminates timed-out native CLI probes before publishing unavailability',
+  async () => {
+    const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-timeout-'))
+    const commands = ['gh', 'glab'] as const
+    onTestFinished(async () => {
+      for (const command of commands) {
+        const pid = await readFile(join(binPath, `${command}.pid`), 'utf8').then(Number, () => 0)
+        if (pid > 0) {
+          try {
+            process.kill(pid, 'SIGKILL')
+          } catch (error) {
+            if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) {
+              throw error
+            }
+          }
+        }
+      }
+      await rm(binPath, { recursive: true, force: true })
+    })
+    vi.stubEnv('PATH', binPath)
+    await writeCli(binPath, 'git', true)
+    await Promise.all(
+      commands.map((command) =>
+        writeFile(
+          join(binPath, command),
+          [
+            '#!/bin/sh',
+            `if [ "$1" != "${command === 'gh' ? 'auth' : '--version'}" ]; then exit 0; fi`,
+            "trap '' TERM",
+            'if [ "$1" = auth ]; then printf "Logged in\\n"; fi',
+            'printf "%s\\n" "$$" > "$0.pid"',
+            'exec /bin/sleep 60'
+          ].join('\n'),
+          { mode: 0o700 }
+        )
+      )
+    )
+
+    await expect(runPreflightCheck()).resolves.toMatchObject({
+      gh: { installed: true, authenticated: false },
+      glab: { installed: false, authenticated: false }
+    })
+    for (const command of commands) {
+      const pid = Number(await readFile(join(binPath, `${command}.pid`), 'utf8'))
+      expect(() => process.kill(pid, 0)).toThrow('ESRCH')
+    }
+  }
+)
