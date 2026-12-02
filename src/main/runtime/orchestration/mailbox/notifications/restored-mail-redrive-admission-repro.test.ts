@@ -147,6 +147,7 @@ function makeRig(state: HostState) {
     db,
     coordinator,
     redrive,
+    structuredPointerDelivery,
     admittedOperations,
     getBeforeRunRefusals: () => beforeRunRefusals
   }
@@ -604,5 +605,33 @@ describe('Suspect 3 (#53794): restored-mail redrive predicate mismatch and stick
       dbAfter.close()
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('keeps 100 overdue restored retries from starting stopped agents', async () => {
+    const state: HostState = { startFlight: false, childPhase: null, lease: null }
+    const rig = makeRig(state)
+    rig.db.insertMessage({
+      from: 'orca_session_id:sender',
+      to: MAILBOX,
+      subject: 'overdue-restored',
+      body: 'must not restart a stopped agent',
+      type: 'worker_done'
+    })
+    await new Promise<void>((resolve) =>
+      rig.coordinator.deliverRestoredForHandle(MAILBOX).then(resolve)
+    )
+    await flushAsync()
+    expect(rig.admittedOperations).toHaveLength(0)
+    const overdue = (
+      rig.structuredPointerDelivery as unknown as {
+        overdue: { recheck: (mailbox: string) => void }
+      }
+    ).overdue
+    for (let retry = 0; retry < 100; retry++) {
+      overdue.recheck(MAILBOX)
+      await flushAsync()
+    }
+    expect(rig.admittedOperations).toHaveLength(0)
+    expect(rig.getBeforeRunRefusals()).toBe(101)
   })
 })

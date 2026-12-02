@@ -5,6 +5,10 @@ import type {
   EscalationRetryConditions,
   MailPointerRepointScheduler
 } from './mail-pointer-repoint-scheduler'
+import {
+  offerMailToAnyAgent,
+  offerRestoredMailOnlyToRunningAgent
+} from '../structured-pointer/restored-mail-admission'
 import type {
   OrchestrationMailboxOwner,
   OrchestrationMailboxTerminal,
@@ -42,6 +46,7 @@ export class OrchestrationMailboxNotificationCoordinator<
   constructor(private readonly deps: NotificationCoordinatorDependencies<TWaiter>) {}
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    offerMailToAnyAgent(handle)
     this.deps.cancelRestoredRedrive?.(handle)
     if (this.deps.structuredPointerDelivery?.deliverForHandle(handle, reservedTypes)) {
       return
@@ -51,6 +56,7 @@ export class OrchestrationMailboxNotificationCoordinator<
 
   /** Mail restored across a restart, offered only to a chat whose agent already runs. */
   deliverRestoredForHandle(handle: string): Promise<void> {
+    offerRestoredMailOnlyToRunningAgent(handle)
     const delivery = this.deps.structuredPointerDelivery
     if (!delivery) {
       return Promise.resolve()

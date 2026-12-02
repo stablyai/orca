@@ -21,6 +21,7 @@ import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdu
 import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
+import { offerRestoredMailOnlyToRunningAgent } from './restored-mail-admission'
 // prettier-ignore
 import { redriveRestoredMail, type RestoredMailDeliveryOptions } from './structured-mailbox-pointer-restored-delivery'
 
@@ -41,16 +42,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   private readonly authority: mailCustody.StructuredMailAuthority
   private readonly settledState = new StructuredMailSettledState()
-  private readonly overdue = new StructuredMailOverdue((mailboxHandle) => {
-    this.settledState.invalidate(mailboxHandle)
-    this.deliverForHandle(mailboxHandle)
-  })
+  // prettier-ignore
+  private readonly overdue = new StructuredMailOverdue((mailboxHandle) => { this.settledState.invalidate(mailboxHandle); offerRestoredMailOnlyToRunningAgent(mailboxHandle); this.deliverForHandle(mailboxHandle) })
   private readonly admission: StructuredMailCardAdmission<TWaiter>
-  private readonly burst = new StructuredMailBurstWait({
-    idle: (sessionId) => this.deps.host.idle?.(sessionId) ?? Promise.resolve(false),
-    redrive: (handle, runningAgentOnly) =>
-      redriveRestoredMail(this.deliverForHandle.bind(this), handle, runningAgentOnly)
-  })
+  // prettier-ignore
+  private readonly burst = new StructuredMailBurstWait({ idle: (sessionId) => this.deps.host.idle?.(sessionId) ?? Promise.resolve(false), redrive: (handle, runningAgentOnly) => redriveRestoredMail(this.deliverForHandle.bind(this), handle, runningAgentOnly) })
   readonly retryEscalation = retryStructuredEscalation({
     getAdmission: () => this.admission,
     passes: this.passes,
