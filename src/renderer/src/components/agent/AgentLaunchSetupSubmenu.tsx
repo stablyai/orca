@@ -253,7 +253,11 @@ export function AgentLaunchSetupSubmenu({
             return
           }
           event.preventDefault()
-          if (content.current?.querySelector('[contenteditable][aria-expanded="true"]')) {
+          const target = event.target
+          if (
+            target instanceof Element &&
+            content.current?.contains(target.closest('[contenteditable][aria-expanded="true"]'))
+          ) {
             deferredPickerEscapes.add(event)
           } else {
             close('segment')
