@@ -24113,7 +24113,22 @@
         "statusHasUsage": "{{agent}} tem uso disponível novamente.",
         "statusCanContinueNow": "{{agent}} já pode continuar.",
         "titleCanContinueNow": "{{agent}} já pode continuar",
-        "turnOnAutoContinue": "Continuar automaticamente na redefinição"
+        "turnOnAutoContinue": "Continuar automaticamente na redefinição",
+        "titleLimitHit": "{{agent}} atingiu o limite",
+        "titleIsBack": "{{agent}} está disponível novamente",
+        "backAt": "Disponível às {{time}}",
+        "backOn": "Disponível: {{time}}",
+        "autoAt": "Auto às {{time}}",
+        "autoOn": "Auto: {{time}}",
+        "handOffPreparing": "Preparando a transferência…",
+        "dontAutoContinue": "Não continuar automaticamente",
+        "accountOutOfQuotaAuto": "{{account}} está sem cota até {{time}} · Auto às {{autoTime}}",
+        "unnamedAccountOutOfQuotaAuto": "Essa conta está sem cota até {{time}} · Auto às {{autoTime}}",
+        "statusUnknownAuto": "O horário de renovação da cota é desconhecido. O Orca continuará este chat em {{time}}.",
+        "statusHasUsageAutoScheduled": "{{agent}} tem cota de uso novamente. A continuação automática está agendada. Abra «Mais ações» para cancelá-la.",
+        "statusCanContinueNowAutoScheduled": "{{agent}} pode continuar agora. A continuação automática está agendada. Abra «Mais ações» para cancelá-la.",
+        "statusAccountOutOfQuotaAuto": "{{account}} está sem cota até {{time}}. O Orca continuará este chat em {{autoTime}}.",
+        "statusUnnamedAccountOutOfQuotaAuto": "Essa conta está sem cota até {{time}}. O Orca continuará este chat em {{autoTime}}."
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "Não foi possível cancelar a continuação automática. Tente novamente.",
