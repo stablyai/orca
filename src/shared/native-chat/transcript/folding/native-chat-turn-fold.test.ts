@@ -104,4 +104,37 @@ describe('nativeChatTurnFold', () => {
     // Pre-tool narration (m1, which absorbed m2) and wakeup tool call (m6) fold behind the turn bar.
     expect(visibleIds).toEqual(['m0', 'm3', 'm4', 'm7'])
   })
+
+  it('keeps an earlier reply directly before a reply boundary separate from a following wakeup tool call', () => {
+    const raw: NativeChatMessage[] = (
+      [
+        ['user', [text('Check the build and report back.')]],
+        ['assistant', [text('Started the check; will follow up.')]],
+        ['system', [replyBoundary]],
+        ['assistant', [call]],
+        ['assistant', [text('Build succeeded.')]]
+      ] as const
+    ).map(([role, blocks], index) => ({
+      id: `m${index}`,
+      role,
+      blocks: [...blocks],
+      timestamp: null,
+      source: 'transcript'
+    }))
+
+    const afterToolFold = foldToolMessages(raw)
+    expect(afterToolFold.find((row) => row.id === 'm1')?.blocks).toEqual([
+      text('Started the check; will follow up.')
+    ])
+
+    const fold = nativeChatTurnFold({
+      rows: afterToolFold.map((row) => nativeChatTurnFoldRow(row, 't', undefined)),
+      settledTurnKeys: new Set(['t']),
+      expandedTurnKeys: new Set()
+    })
+    const visibleIds = afterToolFold
+      .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm2')
+      .map((row) => row.id)
+    expect(visibleIds).toEqual(['m0', 'm1', 'm4'])
+  })
 })

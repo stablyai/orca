@@ -39,9 +39,6 @@ export function useMobileNativeChatQuietAnswers({
             working: inLiveWorkingTurn
           })
         : NO_ROWS
-    if (!enabled) {
-      return quiet
-    }
     const boundaries = rows.flatMap((row, index) =>
       isAgentSessionReplyBoundary(row) ? [index] : []
     )
