@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
@@ -52,33 +53,49 @@ function transcript(status, headers, body) {
   return `HTTP/1.1 ${status} X\n${lines.join('')}\r\n${body}`
 }
 
+const trustedSource = (script) => readFileSync(join(projectDir, '.github/scripts', script), 'utf8')
 const trustedPayload = (script) =>
   transcript(
     200,
-    { 'X-Ratelimit-Remaining': '900' },
-    readFileSync(join(projectDir, '.github/scripts', script), 'utf8')
+    {
+      'Content-Length': String(Buffer.byteLength(trustedSource(script))),
+      'X-Ratelimit-Remaining': '900'
+    },
+    trustedSource(script)
   )
 
-const FAILURES = {
-  exhausted403: {
-    http: transcript(
-      403,
-      { 'X-Ratelimit-Remaining': '0', 'X-Github-Request-Id': 'REQ:1' },
-      '{"message":"API rate limit exceeded for installation."}'
-    ),
-    stderr: 'gh: API rate limit exceeded for installation. (HTTP 403)\n'
-  },
-  bare429: { http: transcript(429, {}, '{}'), stderr: 'gh: HTTP 429\n' },
-  permission403: {
-    http: transcript(
+const ghFailed = (http, stderr = 'gh: request failed\n') => ({ http, stderr })
+
+// Each green case carries exactly one independent throttle signal.
+const THROTTLES = {
+  exhausted403: ghFailed(
+    transcript(403, { 'X-Ratelimit-Remaining': '0', 'X-Github-Request-Id': 'REQ:1' }, '{}')
+  ),
+  bare429: ghFailed(transcript(429, {}, '{}')),
+  retryAfter403: ghFailed(transcript(403, { 'Retry-After': '30' }, '{}')),
+  message403: ghFailed(
+    transcript(403, {}, '{"message":"You have exceeded a secondary rate limit."}')
+  )
+}
+
+const RED = {
+  permission403: ghFailed(
+    transcript(
       403,
       { 'X-Ratelimit-Remaining': '812' },
       '{"message":"Resource not accessible by integration"}'
-    ),
-    stderr: 'gh: Resource not accessible by integration (HTTP 403)\n'
-  },
-  // Unstructured text with no HTTP response must not turn green.
-  unstructuredRateLimitText: { http: '', stderr: 'error connecting: rate limit proxy reset\n' }
+    )
+  ),
+  noResponseRateLimitText: ghFailed('', 'error connecting: rate limit proxy reset\n'),
+  noStatusLine: ghFailed('HTTP 403 rate limit\r\n\r\n{"message":"rate limit"}'),
+  unterminatedHeaders: ghFailed('HTTP/1.1 403 X\nX-Ratelimit-Remaining: 0\r\n'),
+  malformedRemaining: ghFailed(transcript(403, { 'X-Ratelimit-Remaining': '0,' }, '{}')),
+  malformedRetryAfter: ghFailed(transcript(403, { 'Retry-After': '5s' }, '{}')),
+  transferFailure: ghFailed(transcript(200, {}, 'export const partial = 1\n')),
+  emptyPayload: { http: transcript(200, { 'Content-Length': '0' }, '') },
+  truncatedPayload: {
+    http: transcript(200, { 'Content-Length': '9000' }, 'export const partial = 1\n')
+  }
 }
 
 function runBootstrap(failures = {}) {
@@ -98,7 +115,7 @@ function runBootstrap(failures = {}) {
   for (const script of SCRIPTS) {
     const failure = failures[script]
     writeFileSync(join(stubDir, `${script}.http`), failure?.http ?? trustedPayload(script))
-    if (failure != null) {
+    if (failure?.stderr != null) {
       writeFileSync(join(stubDir, `${script}.stderr`), failure.stderr)
     }
   }
@@ -117,7 +134,7 @@ function runBootstrap(failures = {}) {
         TRUSTED_REF: 'main',
         RUNNER_TEMP: runnerTemp,
         GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
-        NODE_OPTIONS: `--import ${join(dir, 'stub-fetch.mjs')}`,
+        NODE_OPTIONS: `--import ${pathToFileURL(join(dir, 'stub-fetch.mjs')).href}`,
         STUB_GH_DIR: stubDir
       }
     }
@@ -137,21 +154,26 @@ describe.skipIf(process.platform === 'win32')('pr-test-loc workflow bootstrap', 
     expect(result.stdout).toContain('Updated LoC header on PR #7.')
   })
 
-  it.each(SCRIPTS)('turns only an evidenced throttle green while loading %s', (script) => {
-    for (const failure of [FAILURES.exhausted403, FAILURES.bare429]) {
+  it.each(SCRIPTS)('turns only an authoritative throttle green while loading %s', (script) => {
+    for (const [label, failure] of Object.entries(THROTTLES)) {
       const result = runBootstrap({ [script]: failure })
-      expect(result.status).toBe(0)
-      expect(result.stdout).toMatch(/^::warning title=PR test LoC skipped::Counting was skipped/m)
-      expect(result.stdout).not.toContain('Updated LoC header')
-      expect(result.summary).toContain('may be stale or absent')
+      expect(result.status, label).toBe(0)
+      expect(result.stdout, label).toMatch(
+        /^::warning title=PR test LoC skipped::Counting was skipped/m
+      )
+      expect(result.stdout, label).not.toContain('Updated LoC header')
+      expect(result.summary, label).toContain('may be stale or absent')
     }
+  })
 
-    for (const failure of [FAILURES.permission403, FAILURES.unstructuredRateLimitText]) {
+  it.each(SCRIPTS)('keeps unproven, malformed and incomplete loads of %s red', (script) => {
+    for (const [label, failure] of Object.entries(RED)) {
       const result = runBootstrap({ [script]: failure })
-      expect(result.status).toBe(1)
-      expect(result.stdout).toMatch(/^::error title=PR test LoC bootstrap failed::loading /m)
-      expect(result.stdout).not.toContain('::warning')
-      expect(existsSync(join(result.runnerTemp, 'pr-test-loc-summary.mjs'))).toBe(false)
+      expect(result.status, label).toBe(1)
+      expect(result.stdout, label).toMatch(/^::error title=PR test LoC bootstrap failed::loading /m)
+      expect(result.stdout, label).not.toContain('::warning')
+      expect(result.stdout, label).not.toContain('Updated LoC header')
+      expect(existsSync(join(result.runnerTemp, script)), label).toBe(false)
     }
   })
 })

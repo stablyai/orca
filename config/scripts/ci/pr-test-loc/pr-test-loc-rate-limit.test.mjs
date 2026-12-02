@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   createRetryBudget,
@@ -41,17 +42,21 @@ function scripted(replies) {
   return {
     calls,
     fetchImpl: async (url, init) => {
-      calls.push({ method: init?.method ?? 'GET', body: init?.body })
-      return reply(replies.shift())
+      calls.push({ method: init?.method ?? 'GET', body: init?.body, signal: init?.signal })
+      const next = replies.shift()
+      return typeof next === 'function' ? next(init) : reply(next)
     }
   }
 }
 
-function fakeClockBudget(windowMs) {
-  let now = 1_000_000
+const FAKE_START_MS = 1_000_000
+
+function fakeClockBudget(windowMs, options = {}) {
+  let now = FAKE_START_MS
   const sleeps = []
   const budget = createRetryBudget({
     windowMs,
+    ...options,
     nowImpl: () => now,
     sleepImpl: async (ms) => {
       sleeps.push(ms)
@@ -59,6 +64,17 @@ function fakeClockBudget(windowMs) {
     }
   })
   return { budget, sleeps }
+}
+
+// Settles only when the request's own abort signal fires; a missing signal fails fast instead of hanging.
+function hangUntilAborted(init) {
+  return new Promise((_resolve, reject) => {
+    if (init?.signal == null) {
+      reject(new Error('retry request had no abort signal'))
+      return
+    }
+    init.signal.addEventListener('abort', () => reject(init.signal.reason))
+  })
 }
 
 async function listFailure(replyFields) {
@@ -136,6 +152,105 @@ describe('GitHub throttle classification', () => {
     expect(sleeps).toEqual([40_000])
     expect(calls).toHaveLength(4)
   })
+
+  it('waits for the later of retry-after and the primary reset', async () => {
+    const resetIn = (ms) => String((FAKE_START_MS + ms) / 1000)
+    for (const [retryAfter, resetMs, expected] of [
+      ['5', 30_000, 30_000],
+      ['50', 30_000, 50_000]
+    ]) {
+      const { budget, sleeps } = fakeClockBudget(300_000)
+      const { fetchImpl } = scripted([
+        {
+          status: 403,
+          headers: {
+            'retry-after': retryAfter,
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': resetIn(resetMs)
+          }
+        },
+        { body: FILES }
+      ])
+      await listPullFiles({ ...repoArgs, fetchImpl, budget })
+      expect(sleeps).toEqual([expected])
+    }
+  })
+
+  it('keeps a 403 whose error body cannot be read out of the write-denied and throttle paths', async () => {
+    const brokenBody = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error('connection reset'))
+          }
+        }),
+        { status: 403 }
+      )
+    const hangingBody = () => new Response(new ReadableStream({}), { status: 403 })
+    for (const unreadable of [brokenBody, hangingBody]) {
+      const { budget } = fakeClockBudget(60_000, { diagnosticReadMs: 20 })
+      const { fetchImpl } = scripted([unreadable])
+      const error = await updatePullRequest({
+        ...repoArgs,
+        totals: sumChangedFiles(FILES),
+        budget,
+        fetchImpl
+      }).catch((caught) => caught)
+      expect(error).toBeInstanceOf(GitHubApiError)
+      expect(error).toMatchObject({ bodyUnreadable: true, rateLimited: false })
+      expect(error.message).toContain('error body unreadable')
+    }
+  })
+
+  it('aborts a retry request that would outlast the shared window', async () => {
+    const { budget } = fakeClockBudget(60, { attemptReserveMs: 10 })
+    const { fetchImpl, calls } = scripted([
+      { status: 429, headers: { 'retry-after': '0' } },
+      hangUntilAborted
+    ])
+    const started = Date.now()
+    const error = await listPullFiles({ ...repoArgs, fetchImpl, budget }).catch((caught) => caught)
+    expect(Date.now() - started).toBeLessThan(5_000)
+    expect(calls[0].signal).toBeUndefined()
+    expect(calls[1].signal?.aborted).toBe(true)
+    expect(error).toBeInstanceOf(GitHubApiError)
+    expect(error).toMatchObject({ rateLimited: false })
+    expect(error.message).toMatch(/shared retry window/)
+  })
+
+  it('carries one budget from counting into publication', async () => {
+    const shared = fakeClockBudget(60_000)
+    await listPullFiles({
+      ...repoArgs,
+      budget: shared.budget,
+      fetchImpl: scripted([{ status: 403, headers: { 'retry-after': '40' } }, { body: FILES }])
+        .fetchImpl
+    })
+    const publication = [
+      { status: 403, headers: { 'retry-after': '15' } },
+      { body: { body: '' } },
+      {}
+    ]
+    const error = await updatePullRequest({
+      ...repoArgs,
+      totals: sumChangedFiles(FILES),
+      budget: shared.budget,
+      fetchImpl: scripted([...publication]).fetchImpl
+    }).catch((caught) => caught)
+    expect(error.rateLimited).toBe(true)
+    expect(shared.sleeps).toEqual([40_000])
+
+    const fresh = fakeClockBudget(60_000)
+    await expect(
+      updatePullRequest({
+        ...repoArgs,
+        totals: sumChangedFiles(FILES),
+        budget: fresh.budget,
+        fetchImpl: scripted([...publication]).fetchImpl
+      })
+    ).resolves.toBe('updated')
+    expect(fresh.sleeps).toEqual([15_000])
+  })
 })
 
 describe('PR body publication', () => {
@@ -202,6 +317,37 @@ describe('PR body publication', () => {
       updatePullRequest({ ...repoArgs, totals, budget, fetchImpl: flaky.fetchImpl })
     ).rejects.toThrow(/write outcome uncertain/)
   })
+
+  it('keeps a write uncertain after a server error, whatever a later attempt says', async () => {
+    for (const [later, budgetOptions] of [
+      [{ status: 429, headers: { 'retry-after': '1' } }, {}],
+      [{ status: 403, headers: { 'x-ratelimit-remaining': '0' } }, {}],
+      [
+        {
+          status: 403,
+          headers: { 'x-ratelimit-remaining': '812' },
+          body: { message: 'Resource not accessible by integration' }
+        },
+        {}
+      ],
+      [hangUntilAborted, { windowMs: 1_100, attemptReserveMs: 50 }]
+    ]) {
+      const { budget } = fakeClockBudget(budgetOptions.windowMs ?? 60_000, budgetOptions)
+      const { fetchImpl } = scripted([{ body: { body: '' } }, { status: 502 }, later])
+      const error = await updatePullRequest({ ...repoArgs, totals, budget, fetchImpl }).catch(
+        (caught) => caught
+      )
+      expect(error).toBeInstanceOf(GitHubApiError)
+      expect(error).toMatchObject({ writeUncertain: true, rateLimited: false })
+      expect(error.message).toContain('write outcome uncertain')
+    }
+
+    const { budget } = fakeClockBudget(60_000)
+    const recovered = scripted([{ body: { body: '' } }, { status: 502 }, {}])
+    await expect(
+      updatePullRequest({ ...repoArgs, totals, budget, fetchImpl: recovered.fetchImpl })
+    ).resolves.toBe('updated')
+  })
 })
 
 const STUB_FETCH = `
@@ -226,7 +372,7 @@ function runCli(args, replies, env = {}) {
     process.execPath,
     [
       '--import',
-      join(dir, 'stub-fetch.mjs'),
+      pathToFileURL(join(dir, 'stub-fetch.mjs')).href,
       locScript,
       ...args.map((arg) => arg.replace('$BODY', join(dir, 'body.md')))
     ],
@@ -294,6 +440,22 @@ describe('CLI stdio and exit codes', () => {
 
     const unflagged = runCli(['--update-pr', '7'], [exhausted])
     expect(unflagged.status).toBe(1)
+  })
+
+  it('keeps an uncertain write red in workflow mode even when a later attempt is throttled', () => {
+    const result = runCli(
+      ['--update-pr', '7'],
+      [
+        { body: FILES },
+        { body: { body: '' } },
+        { status: 502 },
+        { status: 429, headers: { 'retry-after': '1' } }
+      ],
+      workflowEnv
+    )
+    expect(result.status).toBe(1)
+    expect(result.stdout).not.toContain('::warning')
+    expect(result.stderr).toContain('write outcome uncertain')
   })
 
   it('keeps ordinary errors red in workflow mode', () => {

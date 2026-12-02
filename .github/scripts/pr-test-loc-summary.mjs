@@ -8,6 +8,9 @@ export const SKIP_WARNING_TITLE = 'PR test LoC skipped'
 export const RETRY_WINDOW_MS = 60_000
 // GitHub asks for at least a minute before retrying a secondary limit that gives no hint.
 const UNHINTED_RATE_LIMIT_WAIT_MS = 60_000
+// Room each retry needs for its own request and error-body read inside the shared window.
+const ATTEMPT_RESERVE_MS = 10_000
+const DIAGNOSTIC_READ_MS = 5_000
 const RETRYABLE_SERVER_STATUSES = new Set([500, 502, 503, 504])
 const MAX_ATTEMPTS = 3
 const MAX_LOGGED_TEXT = 200
@@ -36,12 +39,18 @@ function githubHeaders(token) {
   }
 }
 
+// rateLimited: a confirmed throttle. writeUncertain: a mutation may have applied. bodyUnreadable: a 403 we could not classify.
 export class GitHubApiError extends Error {
-  constructor(message, { status, rateLimited }) {
+  constructor(
+    message,
+    { status, rateLimited = false, writeUncertain = false, bodyUnreadable = false }
+  ) {
     super(message)
     this.name = 'GitHubApiError'
     this.status = status
     this.rateLimited = rateLimited
+    this.writeUncertain = writeUncertain
+    this.bodyUnreadable = bodyUnreadable
   }
 }
 
@@ -51,14 +60,20 @@ function defaultSleep(milliseconds) {
 
 export function createRetryBudget({
   windowMs = RETRY_WINDOW_MS,
+  attemptReserveMs = ATTEMPT_RESERVE_MS,
+  diagnosticReadMs = DIAGNOSTIC_READ_MS,
   nowImpl = Date.now,
   sleepImpl = defaultSleep
 } = {}) {
   const deadline = nowImpl() + windowMs
+  const remaining = () => Math.max(0, deadline - nowImpl())
   return {
     now: nowImpl,
     sleep: sleepImpl,
-    fits: (waitMs) => nowImpl() + waitMs <= deadline
+    remaining,
+    diagnosticReadMs,
+    // A retry must leave room for its own request and error-body read, not just the wait.
+    fits: (waitMs) => waitMs + attemptReserveMs <= remaining()
   }
 }
 
@@ -77,38 +92,55 @@ function parseSeconds(value) {
   return trimmed != null && /^\d{1,10}$/.test(trimmed) ? Number(trimmed) : undefined
 }
 
-async function readErrorMessage(response) {
-  const text = await response.text().catch(() => '')
+async function readErrorMessage(response, timeoutMs) {
+  let timer
+  const timeout = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('timed out')), timeoutMs)
+  })
+  let text
+  try {
+    text = await Promise.race([response.text(), timeout])
+  } catch {
+    response.body?.cancel().catch(() => {})
+    return { message: '', readFailed: true }
+  } finally {
+    clearTimeout(timer)
+  }
   try {
     const message = JSON.parse(text)?.message
     if (typeof message === 'string') {
-      return message
+      return { message, readFailed: false }
     }
   } catch {}
-  return text
+  return { message: text, readFailed: false }
 }
 
 // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
-async function describeFailure(response, nowMs) {
+async function describeFailure(response, { nowMs, readTimeoutMs }) {
   const header = (name) => response.headers.get(name)
-  const message = boundedLogText(await readErrorMessage(response))
+  const { message: rawMessage, readFailed } = await readErrorMessage(response, readTimeoutMs)
+  const message = boundedLogText(rawMessage)
   const retryAfterSeconds = parseSeconds(header('retry-after'))
   const resetSeconds = parseSeconds(header('x-ratelimit-reset'))
   const exhausted = header('x-ratelimit-remaining')?.trim() === '0'
   const rateLimited =
     response.status === 429 ||
     (response.status === 403 &&
-      (exhausted || retryAfterSeconds != null || /rate limit/i.test(message)))
+      (exhausted || retryAfterSeconds != null || /rate limit/i.test(rawMessage)))
 
-  let waitMs = UNHINTED_RATE_LIMIT_WAIT_MS
+  // Honor whichever valid hint asks for the longer wait; fall back to GitHub's one-minute guidance.
+  const hintedWaits = []
   if (retryAfterSeconds != null) {
-    waitMs = retryAfterSeconds * 1000
-  } else if (exhausted && resetSeconds != null && resetSeconds * 1000 > nowMs) {
-    waitMs = resetSeconds * 1000 - nowMs
+    hintedWaits.push(retryAfterSeconds * 1000)
   }
+  if (exhausted && resetSeconds != null && resetSeconds * 1000 > nowMs) {
+    hintedWaits.push(resetSeconds * 1000 - nowMs)
+  }
+  const waitMs = hintedWaits.length > 0 ? Math.max(...hintedWaits) : UNHINTED_RATE_LIMIT_WAIT_MS
 
   const detail = [
     boundedLogText(`${response.status} ${response.statusText}`),
+    readFailed ? 'message=<error body unreadable>' : undefined,
     message ? `message="${message}"` : undefined,
     `ratelimit-resource=${boundedLogText(header('x-ratelimit-resource') ?? 'n/a', 40)}`,
     `remaining=${boundedLogText(header('x-ratelimit-remaining') ?? 'n/a', 20)}/${boundedLogText(header('x-ratelimit-limit') ?? 'n/a', 20)}`,
@@ -118,27 +150,65 @@ async function describeFailure(response, nowMs) {
   ]
     .filter(Boolean)
     .join(' ')
-  return { rateLimited, waitMs, detail }
+  return {
+    rateLimited,
+    bodyUnreadable: readFailed && response.status === 403 && !rateLimited,
+    waitMs,
+    detail
+  }
 }
 
-async function requestGitHub(url, init, { action, fetchImpl, budget, retryRateLimit = true }) {
+const UNCERTAIN_WRITE_NOTE =
+  ' (write outcome uncertain: an earlier attempt failed with a server error and GitHub may have applied it)'
+
+// mutation: once a write may have applied, no later failure can turn into a throttle skip or a clean denial.
+async function requestGitHub(url, init, { action, fetchImpl, budget, mutation = false }) {
+  let writeMayHaveApplied = false
   for (let attempt = 1; ; attempt += 1) {
-    const response = await fetchImpl(url, init)
+    const isRetry = attempt > 1
+    let response
+    try {
+      response = await fetchImpl(
+        url,
+        isRetry ? { ...init, signal: AbortSignal.timeout(Math.max(1, budget.remaining())) } : init
+      )
+    } catch (error) {
+      if (!isRetry) {
+        throw error
+      }
+      throw new GitHubApiError(
+        `${action}: retry did not finish inside the shared retry window (${boundedLogText(error?.message ?? error)})${writeMayHaveApplied ? UNCERTAIN_WRITE_NOTE : ''}`,
+        { status: undefined, writeUncertain: writeMayHaveApplied }
+      )
+    }
     if (response.ok) {
       return response
     }
-    const failure = await describeFailure(response, budget.now())
+    const failure = await describeFailure(response, {
+      nowMs: budget.now(),
+      readTimeoutMs: isRetry
+        ? Math.min(budget.diagnosticReadMs, Math.max(1, budget.remaining()))
+        : budget.diagnosticReadMs
+    })
+    const serverError = RETRYABLE_SERVER_STATUSES.has(response.status)
+    writeMayHaveApplied ||= mutation && serverError
     let waitMs
     if (failure.rateLimited) {
-      waitMs = retryRateLimit ? failure.waitMs : undefined
-    } else if (RETRYABLE_SERVER_STATUSES.has(response.status)) {
+      // Never replay a full PR body after a throttle wait: it would clobber edits made meanwhile.
+      waitMs = mutation ? undefined : failure.waitMs
+    } else if (serverError) {
       waitMs = 1000 * 2 ** (attempt - 1)
     }
     if (waitMs == null || attempt >= MAX_ATTEMPTS || !budget.fits(waitMs)) {
-      throw new GitHubApiError(`${action}: ${failure.detail}`, {
-        status: response.status,
-        rateLimited: failure.rateLimited
-      })
+      throw new GitHubApiError(
+        `${action}: ${failure.detail}${writeMayHaveApplied ? UNCERTAIN_WRITE_NOTE : ''}`,
+        {
+          status: response.status,
+          rateLimited: failure.rateLimited && !writeMayHaveApplied,
+          writeUncertain: writeMayHaveApplied,
+          bodyUnreadable: failure.bodyUnreadable
+        }
+      )
     }
     console.error(`${action}: ${failure.detail}; retrying in ${Math.ceil(waitMs / 1000)}s.`)
     await budget.sleep(waitMs)
@@ -192,7 +262,13 @@ function writeGithubOutput(totals) {
 }
 
 function isWriteDenied(error) {
-  return error instanceof GitHubApiError && error.status === 403 && !error.rateLimited
+  return (
+    error instanceof GitHubApiError &&
+    error.status === 403 &&
+    !error.rateLimited &&
+    !error.writeUncertain &&
+    !error.bodyUnreadable
+  )
 }
 
 // Resolves to 'updated', 'current' or 'write-denied'; throttles and uncertain writes throw.
@@ -221,28 +297,15 @@ export async function updatePullRequest({
       return 'current'
     }
 
-    try {
-      // Never replay the full body after a throttle wait: it would clobber edits made meanwhile.
-      await requestGitHub(
-        url,
-        {
-          method: 'PATCH',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body: nextBody })
-        },
-        {
-          action: `Failed to update PR #${pullNumber}`,
-          fetchImpl,
-          budget,
-          retryRateLimit: false
-        }
-      )
-    } catch (error) {
-      if (error instanceof GitHubApiError && RETRYABLE_SERVER_STATUSES.has(error.status)) {
-        error.message += ' (write outcome uncertain: GitHub may have applied it)'
-      }
-      throw error
-    }
+    await requestGitHub(
+      url,
+      {
+        method: 'PATCH',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: nextBody })
+      },
+      { action: `Failed to update PR #${pullNumber}`, fetchImpl, budget, mutation: true }
+    )
   } catch (error) {
     if (isWriteDenied(error)) {
       console.log(
