@@ -298,7 +298,7 @@ export class RuntimeClientSettingsController {
       })
       await removePendingClientDeclines(this.store, keepSharedEntries)
     })
-    this.reconciliationTail = trackClientHookReconcile(reconciliation)
+    this.reconciliationTail = trackClientHookReconcile(this, reconciliation)
     return reconciliation
   }
 }

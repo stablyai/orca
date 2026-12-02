@@ -5,6 +5,7 @@ import {
 import type { AgentHookTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { RuntimeClientSettingsController } from './runtime-client-settings'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
 
 type HookSettings = Partial<Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>>
@@ -58,16 +59,26 @@ export async function removePendingClientDeclines(
   await removeManagedAgentHooks({ agents: declined })
 }
 
-// The latest client-started hook update, so a status read can report disk after it.
-let latestReconcile: Promise<void> = Promise.resolve()
+// Each controller's tail covers its earlier work. Status reads wait for all active tails.
+const pendingReconciliations = new Map<RuntimeClientSettingsController, Promise<void>>()
 
 /** Records a client-started hook update; returns it with failures absorbed, for chaining. */
-export function trackClientHookReconcile(reconciliation: Promise<void>): Promise<void> {
-  latestReconcile = reconciliation.catch(() => {})
-  return latestReconcile
+export function trackClientHookReconcile(
+  controller: RuntimeClientSettingsController,
+  reconciliation: Promise<void>
+): Promise<void> {
+  const tail = reconciliation
+    .catch(() => {})
+    .finally(() => {
+      if (pendingReconciliations.get(controller) === tail) {
+        pendingReconciliations.delete(controller)
+      }
+    })
+  pendingReconciliations.set(controller, tail)
+  return tail
 }
 
 /** Settles once hook updates already started for client settings have finished. */
-export function whenClientHooksReconciled(): Promise<void> {
-  return latestReconcile
+export async function whenClientHooksReconciled(): Promise<void> {
+  await Promise.all(pendingReconciliations.values())
 }

@@ -82,7 +82,7 @@ export function useHostAgentHookRows(
   updateFailedMessage: string
 ): AgentHookRowsSource {
   const host = useMemo(() => ({ environmentId, pairingRevision }), [environmentId, pairingRevision])
-  const hostSettings = useServerSettingValue({
+  const { setting, retry: retrySettings } = useServerSettingValue({
     environmentId,
     read: readHostHookSettings,
     updateFailedMessage
@@ -96,7 +96,8 @@ export function useHostAgentHookRows(
   const hidden = statuses === 'hidden'
   // A reconnect rechecks support, while refocus only refreshes hosts that own these rows.
   const windowActive = useWindowActive(!hidden)
-  const ready = hostSettings.setting.state === 'ready' ? hostSettings.setting.value : null
+  const ready = setting.state === 'ready' ? setting.value : null
+  const settingsFailed = setting.state === 'error'
   // Host availability and answers may change between reads of the shared settings snapshot.
   const [answered, setAnswered] = useState<{ base: HostHookSettings; consent: AgentHookConsent }>()
   const [liveAvailability, setLiveAvailability] = useState<{
@@ -106,7 +107,9 @@ export function useHostAgentHookRows(
   }>()
   const consent = answered && answered.base === ready ? answered.consent : ready?.consent
   const availability = liveAvailability?.base === ready ? liveAvailability : ready
+  const statusRequest = useRef(0)
   const refresh = useCallback(() => {
+    const request = ++statusRequest.current
     // The host answers after any hook update it already started, which can take as long as an install.
     void callHostHooks<HostHookStatuses>(
       host,
@@ -114,13 +117,21 @@ export function useHostAgentHookRows(
       undefined,
       HOST_HOOKS_DECIDE_TIMEOUT_MS
     ).then(
-      (result) => setStatuses(result.sharedWithDesktop ? 'hidden' : result.statuses),
-      (error: unknown) =>
+      (result) => {
+        if (request === statusRequest.current) {
+          setStatuses(result.sharedWithDesktop ? 'hidden' : result.statuses)
+        }
+      },
+      (error: unknown) => {
+        if (request !== statusRequest.current) {
+          return
+        }
         setStatuses(
           error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
             ? 'hidden'
             : { failed: errorText(error) }
         )
+      }
     )
   }, [host])
   useEffect(() => {
@@ -168,12 +179,16 @@ export function useHostAgentHookRows(
       return
     }
     if (windowActive && previousActive.current === false) {
-      reload()
+      if (settingsFailed) {
+        retrySettings()
+      } else {
+        reload()
+      }
     }
     if (windowActive || previousActive.current !== null) {
       previousActive.current = windowActive
     }
-  }, [hidden, reload, windowActive])
+  }, [hidden, reload, retrySettings, settingsFailed, windowActive])
   const agents =
     availability?.enabled && !hidden && detected
       ? filterEnabledTuiAgents(detected, availability.disabled).filter(isAgentHookTarget)
