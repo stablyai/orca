@@ -45,7 +45,7 @@ export type SlackMirrorDeps = SlackMirrorLinkDeps & {
   cloud: () => SlackMirrorCloud | null
   /** The Orca account's name, posted beside the words. */
   orcaName: () => string
-  /** A bot's "Post my Orca messages to Slack threads I start"; undefined reads as on. */
+  /** A bot's setting for posting Orca messages to its Slack threads; undefined reads as on. */
   botSetting: (botId: string) => boolean | undefined
   /** A message of the chat, read back for Retry. */
   readMessage: (sessionId: string, itemId: string) => Promise<AgentJournalMessageItem | null>
