@@ -258,6 +258,7 @@ const { workerData, parentPort } = require('node:worker_threads')
 const fs = require('node:fs')
 const flag = new Int32Array(workerData.flag)
 let missing = 0
+parentPort.postMessage('started')
 for (let n = 1; Atomics.load(flag, 0) === 0; n++) {
   let value = {}
   try {
@@ -285,7 +286,10 @@ it('never lets a running Claude read the account copy as missing while passes wr
     eval: true,
     workerData: { target, flag: flag.buffer }
   })
-  const missing = new Promise<unknown>((resolve) => saver.once('message', resolve))
+  const next = (): Promise<unknown> => new Promise((resolve) => saver.once('message', resolve))
+  // Passes start only once the saver is saving, so the two always overlap.
+  expect(await next()).toBe('started')
+  const missing = next()
   for (let v = 1; v <= 2_000; v++) {
     writeFileSync(join(base, 'settings.json'), JSON.stringify({ ...own, v }))
     try {
