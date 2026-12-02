@@ -2,7 +2,8 @@ import { isUtf8 } from 'node:buffer'
 import { setImmediate } from 'node:timers/promises'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 
-const ENCODING_SAMPLE_BYTES = 64 * 1024
+// Combined diffs guess several sides on the same runtime thread.
+const ENCODING_SAMPLE_BYTES = 8 * 1024
 const MINIMUM_GUESS_CONFIDENCE = 0.8
 const DECODE_CHUNK_BYTES = 256 * 1024
 const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf])
