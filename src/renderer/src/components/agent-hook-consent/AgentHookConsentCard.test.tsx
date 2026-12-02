@@ -80,9 +80,8 @@ describe('AgentHookConsentOfferCard', () => {
     const descriptionEl = descriptionId ? document.getElementById(descriptionId) : null
     expect(descriptionEl?.textContent).toBe(expectedLabels.join(', '))
 
-    const toggle = screen.getByRole('button', { name: 'Show which agents' })
+    const toggle = screen.getByRole('button', { name: 'Install for all my agents' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.textContent?.trim()).toBe('')
     expect(screen.queryByRole('list', { name: 'Show which agents' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
 
