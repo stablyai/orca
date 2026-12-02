@@ -23,6 +23,7 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
 import { resolveWindowsGitBashShellOverrideAsync } from '../../../pty/shell-startup/git-bash-shell-override'
+import { resolveWindowsPowerShellImplementationAsync } from '../../../pty/shell-startup/windows-powershell-implementation-override'
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
@@ -112,6 +113,12 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     const shellOverride = context.attachOnly
       ? undefined
       : await resolveWindowsGitBashShellOverrideAsync(context.opts.shellOverride)
+    const terminalWindowsPowerShellImplementation = context.attachOnly
+      ? undefined
+      : await resolveWindowsPowerShellImplementationAsync(
+          context.opts.terminalWindowsPowerShellImplementation,
+          context.opts.shellOverride
+        )
     const requestCreateOrAttach = (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
@@ -135,9 +142,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
         terminalWindowsWslDistro: context.attachOnly ? undefined : opts.terminalWindowsWslDistro,
-        terminalWindowsPowerShellImplementation: context.attachOnly
-          ? undefined
-          : opts.terminalWindowsPowerShellImplementation,
+        terminalWindowsPowerShellImplementation,
         shellReadySupported: context.attachOnly ? false : context.shellReadySupported,
         ...(!context.attachOnly && context.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: context.shellReadyTimeoutMs }
