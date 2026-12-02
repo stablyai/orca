@@ -20,6 +20,14 @@ const focusSearch = (from: Element) => {
   return Boolean(target)
 }
 
+// A rail that opens scrolled shows the browsed agent; later moves are the user's own scrolling.
+const revealSelectedAgent = (rail: HTMLElement | null) => {
+  const selected = rail?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+  if (rail && selected && selected.offsetTop + selected.offsetHeight > rail.clientHeight) {
+    rail.scrollTop = selected.offsetTop + selected.offsetHeight - rail.clientHeight
+  }
+}
+
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
 
 /** Rail rows and padding, in px; the pane beside it is at least as tall as the main-era list. */
@@ -86,7 +94,9 @@ export function AgentPickerAgentRail({
         {/* Why: the model list fills the rail's height; at the smallest height the pane scrolls whole. */}
         <div
           ref={paneRef}
-          className="absolute inset-0 flex flex-col [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:min-h-0 [&_[cmdk-list]]:flex-1 [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
+          // The setup panel's surface marker, so portaled model rows keep its flat highlight.
+          data-agent-launch-setup=""
+          className="absolute inset-0 flex flex-col [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:min-h-0! [&_[cmdk-list]]:flex-1 [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
         />
       </div>
     </div>
@@ -105,10 +115,11 @@ function AgentPickerAgentList({
   const t = useTranslate()
   return (
     <div
+      ref={revealSelectedAgent}
       role="tablist"
       aria-orientation="vertical"
       aria-label={t('agentPicker.agents', 'Agents')}
-      className="flex w-[41px] shrink-0 flex-col overflow-y-auto border-r border-border py-1 scrollbar-sleek"
+      className="relative flex w-[41px] shrink-0 flex-col overflow-y-auto border-r border-border py-1 scrollbar-sleek"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           return
