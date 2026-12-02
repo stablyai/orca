@@ -45,6 +45,10 @@ export class ZcodeCollaborationModes {
     if (mode !== 'plan') {
       this.currentMode = mode
       // The reserved Auto never becomes the restored non-Plan mode: the runtime denies it.
+      // Adopting it also retires any earlier Full access pick — leaving Plan must not restore yolo.
+      if (mode === 'auto') {
+        this.nonPlanMode = 'build'
+      }
       const restorable = mode !== 'auto' && permissionModeOfZcodeMode(mode)
       if (restorable && (!this.planEnabled || !nextPlan)) {
         this.nonPlanMode = mode

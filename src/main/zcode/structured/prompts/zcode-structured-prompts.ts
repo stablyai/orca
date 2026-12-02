@@ -101,11 +101,12 @@ export class ZcodeStructuredPrompts {
         }
       }
     ]
-    // Registered before the write lands: a synchronous bound/answer callback must find it.
-    this.open.set(key, entry)
-    lane.apply(events)
+    // The executor registers the resolver before apply: a synchronous withdraw inside the write
+    // would otherwise settle first and leave this caller pending forever.
     return new Promise((resolve) => {
       entry.settlers.push(resolve)
+      this.open.set(key, entry)
+      lane.apply(events)
     })
   }
 
