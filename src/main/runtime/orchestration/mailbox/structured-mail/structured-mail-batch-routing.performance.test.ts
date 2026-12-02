@@ -13,7 +13,7 @@ import {
   structuredMailBatchMessage,
   structuredMailPointerBatchMessage
 } from './structured-mail-batch'
-import { admitStructuredMailBatch } from '../structured-pointer/structured-mail-card-admission'
+import { admitStructuredMailBatch } from '../structured-pointer/structured-mail-card-batch'
 import { resendStructuredMailCards } from '../structured-pointer/structured-mail-card-resend'
 import { StructuredMailAuthority } from './structured-mail-custody'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'

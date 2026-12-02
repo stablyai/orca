@@ -113,6 +113,27 @@ describe('the editor document, from markdown and back', () => {
     expect(surface('__x_ and _y__').html).toBe('<p>_<em>x</em> and <em>y</em>_</p>')
   })
 
+  it('reads a rule with spaces between its marks as a rule, ending a list above it', () => {
+    const { scope, html } = surface(['- one', '* * *', '_ _ _', '- - item'].join('\n'))
+
+    expect(html).toBe('<ul><li><p>one</p></li></ul>\n<hr>\n<hr>\n<ul><li><p>- item</p></li></ul>')
+    expect(currentMarkdown(scope)).toBe(['- one', '---', '---', '- - item'].join('\n\n'))
+  })
+
+  // Nested `- - -` stays the item it was before, so a desktop note holding one saves unchanged.
+  it('keeps a bullet typed as dashes a bullet rather than saving it as a rule', () => {
+    const typed = surface('')
+    typed.editor.innerHTML =
+      '<ul><li><p>Plan</p><ul><li><p>- -</p></li><li><p>b</p></li></ul></li>' +
+      '<li><p>--</p></li><li><p>- -</p></li><li><p>\\--</p></li></ul>'
+    const saved = currentMarkdown(typed.scope)
+
+    expect(saved).toBe(['- Plan', '  - - -', '  - b', '- \\--', '- \\- -', '- \\\\--'].join('\n'))
+    const reopened = surface(saved)
+    expect(reopened.html).toBe(typed.editor.innerHTML)
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
   it('preserves explicit ordered-list numbering through the round trip', () => {
     const markdown = ['3. Third step', '4. Fourth step'].join('\n')
     const { scope, html } = surface(markdown)

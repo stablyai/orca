@@ -13,7 +13,8 @@ import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
 import {
   listUndecidedWorkerRests,
-  readWorkerPresence
+  readWorkerPresence,
+  recordUndecidedGoneWorker
 } from '../../db/worker-presence/worker-presence-store'
 import { isWorkerStartOrStopUndecided } from '../lifecycle/worker-exit-observation'
 import type { DispatchContextRow } from '../../db/orchestration-records'
@@ -243,6 +244,10 @@ export async function reportWorkerStopsAcrossRestart(
   for (const dispatchId of listUndecidedWorkerRests(db)) {
     if (deps.resuming?.(dispatchId)) {
       continue
+    }
+    const pending = readWorkerPresence(db, dispatchId)
+    if (pending?.presence === 'gone' && pending.report !== null) {
+      recordUndecidedGoneWorker(db, dispatchId)
     }
     deps.armBackgroundWait?.(dispatchId)
     const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id

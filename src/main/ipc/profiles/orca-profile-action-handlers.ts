@@ -40,7 +40,7 @@ import {
   type OrcaCloudConsoleOpenResult
 } from '../../../shared/orca-cloud-console'
 import { cancelOrcaCloudSignIn } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
-import { isDeviceManaged } from '../../orca-profiles/managed-policy/managed-policy-state'
+import { isSignInRequiredByManagedPolicy } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { profileIdFromArgs } from './orca-profile-id-arg'
 import { transferProjectArgsFromUnknown } from './orca-profile-project-transfer-args'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -139,7 +139,7 @@ export function registerOrcaProfileActionHandlers(
   ipc.handle(
     'orcaProfiles:createLocal',
     (_event, args?: CreateLocalOrcaProfileArgs): CreateLocalOrcaProfileResult => {
-      if (isDeviceManaged()) {
+      if (isSignInRequiredByManagedPolicy()) {
         throw new Error('local_profile_disabled_by_managed_policy')
       }
       const result = createLocalOrcaProfile(args)
@@ -156,7 +156,7 @@ export function registerOrcaProfileActionHandlers(
       if (profileId === current.activeProfileId) {
         return { status: 'already-active' }
       }
-      if (isDeviceManaged()) {
+      if (isSignInRequiredByManagedPolicy()) {
         const target = current.profiles.find((profile) => profile.id === profileId)
         if (!target || target.kind === 'local' || !target.cloud) {
           throw new Error('local_profile_disabled_by_managed_policy')
