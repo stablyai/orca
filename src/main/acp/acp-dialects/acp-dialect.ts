@@ -220,6 +220,9 @@ export type AcpDialect = {
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
+  /** An `in_progress` execute call still open when later planner output arrives in the same turn
+   *  was handed off to a background task while `session/prompt` remains open. */
+  inTurnBackgroundExecute?: true
   /** Resumes with its own explicit turn on background exit (guarded by Orca's fallback wake). */
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */

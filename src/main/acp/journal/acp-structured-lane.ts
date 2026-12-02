@@ -68,7 +68,7 @@ export class AcpStructuredLane {
   readonly agentTurnEnded = (): void => this.deps.onAgentTurnEnded?.()
   private readonly children = new AcpLiveChildWork(
     () => this.deps.childStops?.(),
-    (taskId) => this.translator.isSyntheticBackgroundTask(taskId)
+    (taskId) => this.translator.backgroundTasks.hidesFromChildWork(taskId)
   )
   private failed = false
   private ended = false
@@ -153,7 +153,7 @@ export class AcpStructuredLane {
       return
     }
     this.backlog.push(...events)
-    const evidence = this.translator.subagents.drainEvidence()
+    const evidence = this.translator.drainChildWork()
     if (evidence.length > 0) {
       this.backlog.push({ type: 'subagent.work', evidence })
     }
