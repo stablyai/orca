@@ -13,8 +13,10 @@ import { removeTree } from '../../../../shared/file-write/windows-transient-lock
 
 import {
   doesLinkedWorktreeAdminMatchPath,
-  findLinkedWorktreeGitDirectory
+  findLinkedWorktreeGitDirectory,
+  isBranchReservedByWorktreeOperation
 } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { settleWslAutomountRoot } from '../../../wsl/filesystem/wsl-automount-root'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
@@ -86,35 +88,94 @@ afterEach(async () => {
 
 describe('worktree removal against the real Git binary', () => {
   it.runIf(process.platform === 'win32')(
-    'keeps a recreated checkout and its registration during Windows removal',
+    'keeps a checkout recreated after the Windows removal absence check',
     async () => {
       const marker = await readFile(join(worktreePath, '.git'), 'utf8')
+      const replacementFile = join(worktreePath, 'local.txt')
       const missingSpy = vi
         .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
         .mockImplementationOnce(async () => {
           expect(existsSync(worktreePath)).toBe(false)
           await mkdir(worktreePath)
           await writeFile(join(worktreePath, '.git'), marker)
-          await writeFile(join(worktreePath, 'local.txt'), 'uncommitted replacement work\n')
+          await writeFile(replacementFile, 'uncommitted replacement work\n')
           return true
         })
       try {
-        const result = await removeWorktree(repoPath, worktreePath, true).catch(
-          (error: unknown) => error
-        )
-
-        expect(await readFile(join(worktreePath, 'local.txt'), 'utf8')).toBe(
-          'uncommitted replacement work\n'
-        )
-        expect(await isRegistered(worktreePath)).toBe(true)
-        expect(result).toEqual(
-          expect.objectContaining({ message: expect.stringContaining('appeared') })
+        await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toThrow(
+          /Worktree path appeared during deletion/
         )
       } finally {
         missingSpy.mockRestore()
       }
+      expect(await readFile(replacementFile, 'utf8')).toBe('uncommitted replacement work\n')
+      expect(await isRegistered(worktreePath)).toBe(true)
     }
   )
+
+  it.runIf(process.platform === 'win32')(
+    'refuses a registration locked after the Windows checkout is removed',
+    async () => {
+      const missingSpy = vi
+        .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
+        .mockImplementationOnce(async () => {
+          expect(existsSync(worktreePath)).toBe(false)
+          await git(['worktree', 'lock', '--reason', 'late lock', worktreePath], repoPath)
+          return true
+        })
+      try {
+        await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toThrow(
+          /cannot remove a locked working tree.*late lock/
+        )
+      } finally {
+        missingSpy.mockRestore()
+      }
+      expect(await isRegistered(worktreePath)).toBe(true)
+    }
+  )
+
+  it.runIf(process.platform === 'win32')(
+    'frees the branch after ordinary Windows removal',
+    async () => {
+      await removeWorktree(repoPath, worktreePath, false, { deleteBranch: false })
+
+      expect(existsSync(worktreePath)).toBe(false)
+      expect(await isRegistered(worktreePath)).toBe(false)
+      await git(['branch', '-d', 'feature'], repoPath)
+    }
+  )
+
+  it('unregisters the target when an unrelated Git backlink is a directory', async () => {
+    const malformedBacklink = join(repoPath, '.git', 'worktrees', 'malformed', 'gitdir')
+    await mkdir(malformedBacklink, { recursive: true })
+
+    if (process.platform === 'win32') {
+      await removeWorktree(repoPath, worktreePath, false, { deleteBranch: false })
+    } else {
+      await removeTree(worktreePath)
+      await removeMissingWorktreeRegistration(repoPath, worktreePath)
+    }
+
+    expect(await isRegistered(worktreePath)).toBe(false)
+    expect(existsSync(malformedBacklink)).toBe(true)
+    await git(['branch', '-d', 'feature'], repoPath)
+  })
+
+  it('matches Git branch reservation with a directory in a sibling record', async () => {
+    await mkdir(join(repoPath, '.git', 'worktrees', 'malformed', 'gitdir'), { recursive: true })
+    await git(['bisect', 'start'], worktreePath)
+    await git(['checkout', '--detach'], worktreePath)
+
+    const listed = parseWorktreeList(await git(['worktree', 'list', '--porcelain'], repoPath))
+    expect(listed).toHaveLength(2)
+    expect(listed.find((row) => areWorktreePathsEqual(row.path, worktreePath))?.branch).toBe('')
+    expect(await isBranchReservedByWorktreeOperation(repoPath, 'feature', listed)).toBe(true)
+    await expect(git(['branch', '-d', 'feature'], repoPath)).rejects.toThrow()
+
+    await git(['bisect', 'reset', 'HEAD'], worktreePath)
+    expect(await isBranchReservedByWorktreeOperation(repoPath, 'feature', listed)).toBe(false)
+    await git(['branch', '-d', 'feature'], repoPath)
+  })
 
   it('keeps the checkout when the pre-delete check refuses', async () => {
     await expect(

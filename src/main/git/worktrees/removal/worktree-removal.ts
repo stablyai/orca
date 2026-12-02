@@ -23,11 +23,10 @@ import { bumpWorktreeScanGeneration, listWorktrees } from '../catalog/worktree-s
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
+import { listWorktreesStrict } from '../catalog/worktree-listing'
+import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
-import {
-  removeMissingWorktreeRegistration,
-  removeWorktreeRegistration
-} from './missing-worktree-registration-removal'
+import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
 
 export { removeMissingWorktreeRegistration }
 
@@ -86,10 +85,13 @@ async function performRemoveWorktree(
 
   // Avoid default deadlines during large deletes; preserve Windows long-path support used at creation.
   const longPathArgs = windowsLongPathGitArgs(repoPath)
-  const execOptions = {
+  const finalizationOptions = {
     ...gitExecOptions(repoPath, options),
     ...gitEnvWithoutYesNoPrompt(),
-    admissionExempt: true as const,
+    admissionExempt: true as const
+  }
+  const execOptions = {
+    ...finalizationOptions,
     ...(options.checkoutDeleteSignal ? { signal: options.checkoutDeleteSignal } : {})
   }
   const args = [...longPathArgs, 'worktree', 'remove']
@@ -101,12 +103,28 @@ async function performRemoveWorktree(
     // Inside the slot: a checkout swapped in while this request queued must still be refused.
     await options.beforeCheckoutDelete?.()
     if (usesNativeWindowsRemoval(worktreePath, options)) {
-      await removeWorktreeRegistration(repoPath, worktreePath, options, () =>
-        removeWindowsCheckout(repoPath, worktreePath, force, {
-          ...options,
-          knownRemovedWorktree: removedWorktree
-        })
-      )
+      await removeWindowsCheckout(repoPath, worktreePath, force, {
+        ...options,
+        knownRemovedWorktree: removedWorktree
+      })
+      const assertCheckoutMissing = async () => {
+        if (!(await isWorktreePathMissing(worktreePath))) {
+          throw new Error(
+            `Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`
+          )
+        }
+      }
+      // Release only this administrative entry, and never override a newly acquired Git lock.
+      if (
+        (await listWorktreesStrict(repoPath, options)).some((row) =>
+          areWorktreePathsEqual(row.path, worktreePath)
+        )
+      ) {
+        await assertCheckoutMissing()
+        await removeMissingWorktreeRegistration(repoPath, worktreePath, options)
+      }
+      // Success allows the caller to purge the state keyed to this path.
+      await assertCheckoutMissing()
     } else {
       await gitExecFileAsync(args, execOptions)
       await removeCheckoutLeftByGit(worktreePath, options)

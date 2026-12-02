@@ -9,7 +9,6 @@ import {
   type GitAdminReadOptions
 } from '../metadata/git-common-directory'
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from '../metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../metadata/gitdir-marker-payload'
 import { mapWithConcurrency } from '../../concurrency/map-with-concurrency'
 import {
   foldWslUncPathCaseInsensitiveParts,
@@ -73,7 +72,15 @@ async function readWorktreeAdminDirectories(
     ADMIN_READ_CONCURRENCY,
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
-      const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal)
+      const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal).catch(
+        (error: unknown) => {
+          // Git skips a registration whose backlink is a directory.
+          if (error instanceof Error && 'code' in error && error.code === 'EISDIR') {
+            return null
+          }
+          throw error
+        }
+      )
       const target = gitdir && resolveGitMetadataPath(gitDir, gitdir, options)
       return {
         gitDir,
@@ -90,15 +97,14 @@ async function readWorktreeAdminDirectories(
 export async function doesLinkedWorktreeAdminMatchPath(
   adminDir: string,
   worktreePath: string,
-  options: GitAdminReadOptions = {},
-  backlinkBase = adminDir
+  options: GitAdminReadOptions = {}
 ): Promise<boolean> {
   const hostPath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostPath) {
     return false
   }
   const gitdir = await readGitAdminFile(path.join(adminDir, 'gitdir'), options.signal)
-  const target = gitdir && resolveGitMetadataPath(backlinkBase, gitdir, options)
+  const target = gitdir && resolveGitMetadataPath(adminDir, gitdir, options)
   const pathLib = hostPathLib(options.platform)
   return (
     !!target &&
@@ -106,43 +112,6 @@ export async function doesLinkedWorktreeAdminMatchPath(
     hostPathKey(pathLib.dirname(target), options.platform) ===
       hostPathKey(hostPath, options.platform)
   )
-}
-
-/** Use the checkout's own Git pointer when available, so unrelated admin entries need no scan. */
-export async function findCheckoutWorktreeGitDirectory(
-  repoPath: string,
-  worktreePath: string,
-  options: GitAdminReadOptions
-): Promise<string | null> {
-  const marker = await readGitAdminFile(path.join(worktreePath, '.git'), options.signal)
-  if (marker === null) {
-    return findLinkedWorktreeGitDirectory(repoPath, worktreePath, options)
-  }
-  const gitdir = parseGitdirMarkerPayload(marker)
-  const adminDir = gitdir && resolveGitMetadataPath(worktreePath, gitdir, options)
-  const commonDir = await resolveGitCommonDirectory(repoPath, options)
-  if (!adminDir || !commonDir) {
-    throw new Error('Cannot verify linked worktree administration.')
-  }
-  const adminEntry = await waitForPromiseWithSignal(lstat(adminDir), options.signal).catch(
-    (error: unknown) => {
-      if (isMissingGitAdminEntry(error)) {
-        return null
-      }
-      throw error
-    }
-  )
-  if (adminEntry === null) {
-    return findLinkedWorktreeGitDirectory(repoPath, worktreePath, options)
-  }
-  if (!adminEntry.isDirectory()) {
-    throw new Error('Cannot verify linked worktree administration.')
-  }
-  const canonicalAdminDir = await assertDirectLinkedWorktreeAdmin(commonDir, adminDir, options)
-  if (!(await doesLinkedWorktreeAdminMatchPath(canonicalAdminDir, worktreePath, options))) {
-    throw new Error('Cannot verify linked worktree administration.')
-  }
-  return canonicalAdminDir
 }
 
 /** A missing checkout still has a backlink in its owning repository's administration. */
@@ -172,26 +141,17 @@ export async function findLinkedWorktreeGitDirectory(
   ) {
     throw new Error('Cannot verify linked worktree administration.')
   }
-  await assertDirectLinkedWorktreeAdmin(directories[0].gitDir, entry.gitDir, options)
-  return entry.gitDir
-}
-
-async function assertDirectLinkedWorktreeAdmin(
-  commonGitDir: string,
-  adminDir: string,
-  options: GitAdminReadOptions
-): Promise<string> {
   const [commonDir, gitDir, backlink] = await Promise.all([
-    waitForPromiseWithSignal(realpath(commonGitDir), options.signal),
-    waitForPromiseWithSignal(realpath(adminDir), options.signal),
-    waitForPromiseWithSignal(lstat(path.join(adminDir, 'gitdir')), options.signal)
+    waitForPromiseWithSignal(realpath(directories[0].gitDir), options.signal),
+    waitForPromiseWithSignal(realpath(entry.gitDir), options.signal),
+    waitForPromiseWithSignal(lstat(path.join(entry.gitDir, 'gitdir')), options.signal)
   ])
   const relative = path.relative(commonDir, gitDir).split(path.sep)
   if (relative.length !== 2 || relative[0] !== 'worktrees' || !relative[1] || !backlink.isFile()) {
     throw new Error('Cannot verify linked worktree administration.')
   }
   options.signal?.throwIfAborted()
-  return gitDir
+  return entry.gitDir
 }
 
 /** Older porcelain omits locks; the marker remains the authoritative ownership proof. */

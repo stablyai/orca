@@ -15,8 +15,6 @@ const WORKTREE_TRASH_ROLLBACK_MARKER = '-orca-restored-'
 export type WorktreeTrashRenameVerification = {
   expectedRoot?: string
   expectedMarker?: string
-  trashParent?: string
-  verifyMoved?: (trashPath: string) => Promise<void>
 }
 
 export function isWorktreeTrashPath(targetPath: string): boolean {
@@ -98,17 +96,13 @@ export async function renameDirectoryToWorktreeTrash(
   if (stats.isSymbolicLink() || !stats.isDirectory()) {
     throw new Error(`Refusing to delete unregistered worktree path: ${worktreePath}`)
   }
-  if (isWorktreeTrashPath(worktreePath) && !verify?.trashParent) {
+  if (isWorktreeTrashPath(worktreePath)) {
     return worktreePath
   }
   if (verify && !(await verifyCheckoutIdentity(worktreePath, worktreePath, verify))) {
     return null
   }
-  const pathOps = getPathOps(worktreePath)
-  const trashSibling = createWorktreeTrashSiblingPath(worktreePath)
-  const trashPath = verify?.trashParent
-    ? pathOps.join(verify.trashParent, pathOps.basename(trashSibling))
-    : trashSibling
+  const trashPath = createWorktreeTrashSiblingPath(worktreePath)
   const hostTrash = toHostRemovalPath(trashPath)
   try {
     await rename(hostSource, hostTrash)
@@ -123,7 +117,6 @@ export async function renameDirectoryToWorktreeTrash(
       if (!(await verifyCheckoutIdentity(trashPath, worktreePath, verify))) {
         return null
       }
-      await verify.verifyMoved?.(trashPath)
     } catch (error) {
       // A replacement slipped in right before rename; move it back or out of `.orca-trash-*` so sweep can never delete it.
       const restored = await rename(hostTrash, hostSource).then(
