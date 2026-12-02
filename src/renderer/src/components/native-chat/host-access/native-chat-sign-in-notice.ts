@@ -136,8 +136,11 @@ function signInDescription(
       'Signs in this Claude account'
     )
   }
-  // Claude's system login is a wrapper script; name the command the user would recognize.
-  const command = entry?.agent === 'claude' ? entry.loginCommand.join(' ') : signIn.loginCommand
+  // Claude's system login is a wrapper script; name the command the user would recognize if raw.
+  const command =
+    entry?.agent === 'claude' && signIn.loginCommand.includes('ORCA_CLAUDE_INJECTED_CONFIG_DIR')
+      ? entry.loginCommand.join(' ')
+      : signIn.loginCommand
   return t('components.native-chat.signInNotice.runsCommand', 'Runs {{command}} in a terminal', {
     command
   })

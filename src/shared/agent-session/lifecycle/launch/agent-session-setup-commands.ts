@@ -4,7 +4,11 @@ import {
   quoteStartupArg,
   type AgentStartupShell
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
-import { structuredAgentCommandPlan } from '../../../agent-launch/startup/tui-agent-launch-command-override'
+import {
+  isStockSignInProgramOnly,
+  renderSignInArgv,
+  resolveSignInOverrideHead
+} from './agent-session-sign-in-override'
 
 /** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer. */
 export const AGENT_SESSION_SETUP_COMMANDS = [
@@ -155,111 +159,53 @@ export function agentSessionSignInCommand(
   if (!entry || (options.account === 'managed' && entry.agent !== 'claude')) {
     return null
   }
-  const head = signInOverrideHead(options)
+  const head = resolveSignInOverrideHead(options)
   if (entry.agent === 'claude' && options.account === 'system') {
     return options.shell === null ? null : claudeSystemSignInCommand(options.shell ?? 'posix', head)
   }
-  const argv =
-    options.account === 'system' && 'systemLoginCommand' in entry
-      ? entry.systemLoginCommand
-      : options.remote && 'remoteLoginCommand' in entry
-        ? entry.remoteLoginCommand
-        : entry.loginCommand
+  const argv = signInStockArgv(entry, options)
   if (argv.length === 0) {
     return null
   }
-  return head
-    ? renderSignInArgv([...head, ...argv.slice(1)], options.shell, true)
+  const effectiveHead = isStockSignInProgramOnly(head, argv[0], options.shell) ? null : head
+  return effectiveHead
+    ? renderSignInArgv([...effectiveHead, ...argv.slice(1)], options.shell, true)
     : renderSignInArgv(argv, options.shell)
 }
 
-// cmd runs its own command for these names before looking for a program.
-const CMD_BUILTINS = new Set(
-  'assoc break call cd chdir cls color copy date del dir echo endlocal erase exit for ftype goto if md mkdir mklink move path pause popd prompt pushd rd rem ren rename rmdir set setlocal shift start time title type ver verify vol'.split(
-    ' '
-  )
-)
-
-/** The Command's program and leading args, or null for the stock CLI when this shell can't type them as chat runs them. */
-function signInOverrideHead(options: {
-  shell?: AgentStartupShell | null
-  commandOverride?: string
-  platform?: NodeJS.Platform
-}): string[] | null {
-  const { shell } = options
-  const platform =
-    options.platform ?? (shell === undefined || shell === 'posix' ? undefined : 'win32')
-  const plan = options.commandOverride?.trim()
-    ? structuredAgentCommandPlan(options.commandOverride, platform)
-    : null
-  const head = plan ? [plan.program, ...plan.prefixArgs] : null
-  const posix = shell !== 'cmd' && shell !== 'powershell'
-  // Why: shells expand only a POSIX `~/` as chat does; Windows PowerShell drops native args' quotes and empties,
-  // and stops parsing at `--%` even quoted.
-  const typeable = head?.every(
-    (word) =>
-      (!word.startsWith('~') || (posix && word.startsWith('~/'))) &&
-      (shell !== 'powershell' || (word !== '' && !word.includes('"') && word !== '--%'))
-  )
-  // An unknown Windows shell can't be guarded; `env` reads leading `-` as an option and `=` as an assignment.
-  const program = head?.[0] ?? ''
-  const runnable =
-    shell !== null &&
-    !program.startsWith('-') &&
-    !(posix && program.includes('=')) &&
-    !(
-      shell === 'cmd' &&
-      !/[\\/:]/.test(program) &&
-      CMD_BUILTINS.has(program.split('.')[0].toLowerCase())
-    )
-  return typeable && runnable ? head : null
-}
-
-const SAFE_SHELL_WORD = /^[A-Za-z0-9_./:\\-]+$/
-
-/** A bare word reads alike in POSIX, PowerShell and cmd, so the stock line stays as users would type it. */
-function isSafeSignInWord(word: string, shell: AgentStartupShell | null | undefined): boolean {
-  if (!SAFE_SHELL_WORD.test(word)) {
-    return false
+/** Human-readable command label for the sign-in hint, omitting shell-dispatch wrappers. */
+export function agentSessionSignInDisplayCommand(
+  agent: string | undefined,
+  options: {
+    account?: AgentSessionAccountKind
+    remote: boolean
+    shell?: AgentStartupShell | null
+    commandOverride?: string
+    platform?: NodeJS.Platform
   }
-  if ((shell ?? 'posix') === 'posix') {
-    return !word.includes('\\')
-  }
-  // cmd reads `/` as a switch; PowerShell keeps a bare `--` for itself.
-  return (shell === 'powershell' || !word.includes('/')) && (shell === 'cmd' || word !== '--')
-}
-
-function quoteSignInWord(word: string, shell: AgentStartupShell): string {
-  if (isSafeSignInWord(word, shell)) {
-    return word
-  }
-  // Why: a quoted `~` is literal, so keep it bare for the shell to expand to home.
-  return shell === 'posix' && word.startsWith('~/')
-    ? `~/${quoteStartupArg(word.slice(2), shell)}`
-    : quoteStartupArg(word, shell)
-}
-
-/** `override` when argv starts with the user's program: bypass shell builtins, keywords, aliases and functions
- *  so the terminal runs the same external executable chat resolves directly. */
-function renderSignInArgv(
-  argv: readonly string[],
-  shell: AgentStartupShell | null | undefined,
-  override = false
 ): string | null {
-  if (shell === null) {
-    return argv.every((word) => isSafeSignInWord(word, shell)) ? argv.join(' ') : null
+  const entry = agentSessionSetupFor(agent)
+  if (!entry || (options.account === 'managed' && entry.agent !== 'claude')) {
+    return null
   }
-  if (shell === 'powershell' && override) {
-    const program = quoteStartupArg(argv[0], shell)
-    const rest = argv.slice(1).map((word) => quoteSignInWord(word, shell))
-    const invoke =
-      /[\\/]/.test(argv[0]) || argv[0].startsWith('~')
-        ? `& ${program}`
-        : `& (Get-Command ${program} -CommandType Application,ExternalScript -ErrorAction Stop | Select-Object -First 1).Source`
-    return rest.length > 0 ? `${invoke} ${rest.join(' ')}` : invoke
+  const argv = signInStockArgv(entry, options)
+  if (argv.length === 0) {
+    return null
   }
-  const line = argv.map((word) => quoteSignInWord(word, shell ?? 'posix')).join(' ')
-  return override && shell !== 'cmd' ? `env ${line}` : line
+  const head = resolveSignInOverrideHead(options)
+  const effectiveHead = isStockSignInProgramOnly(head, argv[0], options.shell) ? null : head
+  return effectiveHead ? [...effectiveHead, ...argv.slice(1)].join(' ') : argv.join(' ')
+}
+
+function signInStockArgv(
+  entry: (typeof AGENT_SESSION_SETUP_COMMANDS)[number],
+  options: { account?: AgentSessionAccountKind; remote: boolean }
+): readonly string[] {
+  return options.account === 'system' && 'systemLoginCommand' in entry
+    ? entry.systemLoginCommand
+    : options.remote && 'remoteLoginCommand' in entry
+      ? entry.remoteLoginCommand
+      : entry.loginCommand
 }
 
 /** What the sign-in terminal adds to its environment, e.g. so a self-updating CLI doesn't update. */
@@ -276,7 +222,7 @@ function claudeSystemSignInCommand(
   head: readonly string[] | null
 ): string {
   const login =
-    head && head.join(' ') !== 'claude'
+    head && !isStockSignInProgramOnly(head, 'claude', shell)
       ? renderSignInArgv([...head, 'auth', 'login'], shell, true)
       : null
   if (shell === 'powershell') {

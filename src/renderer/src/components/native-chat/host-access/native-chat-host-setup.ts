@@ -11,6 +11,7 @@ import { runtimeHostPlatform } from '@/components/terminal-pane/pty-transport/ho
 import {
   agentSessionInstallCommand,
   agentSessionSignInCommand,
+  agentSessionSignInDisplayCommand,
   agentSessionSignInEnv
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -215,13 +216,15 @@ function useNativeChatSignIn(
       ? s.settings?.agentCmdOverrides?.[input.agent]
       : undefined
   )
-  const command = agentSessionSignInCommand(input.agent, {
+  const signInOptions = {
     account: input.account,
     remote: input.target.kind !== 'local',
     shell,
     commandOverride,
     platform: input.target.kind === 'local' ? getRendererAppPlatform() : undefined
-  })
+  }
+  const command = agentSessionSignInCommand(input.agent, signInOptions)
+  const displayCommand = agentSessionSignInDisplayCommand(input.agent, signInOptions)
   const { agent } = input
   const viaTerminal = useMemo(
     () =>
@@ -229,10 +232,10 @@ function useNativeChatSignIn(
         ? {
             signingIn: terminal.opening,
             signIn: () => void terminal.open(command, agentSessionSignInEnv(agent)),
-            loginCommand: command
+            loginCommand: displayCommand ?? command
           }
         : null,
-    [agent, command, terminal]
+    [agent, command, displayCommand, terminal]
   )
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
   return accountId ? managed : (antigravity ?? viaTerminal)
