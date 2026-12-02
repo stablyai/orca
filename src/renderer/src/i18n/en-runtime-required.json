@@ -1396,6 +1396,14 @@
         "androidSdkNotFound": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
         "xcodeSimulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
       },
+      "feedback": {
+        "image": {
+          "attachments": {
+            "additionalErrors_one": "{{count}} additional image could not be attached.",
+            "additionalErrors_other": "{{count}} additional images could not be attached."
+          }
+        }
+      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "ChatGPT authentication required to read rate limits",
@@ -1758,6 +1766,7 @@
       "groupReplierNotMember": "Choose a current room member in Room replies.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
+      "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookAsleep": "The last look was missed because this computer was asleep.",
       "lookCouldNotStart": "The last look couldn't start.",
       "lookInterrupted": "Orca stopped during the last look.",

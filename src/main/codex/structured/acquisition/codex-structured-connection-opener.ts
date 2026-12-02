@@ -8,6 +8,7 @@ import { CodexSharedServerUncontainedError } from '../../app-server/shared-serve
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
 import { takeProviderRelayHandedBack } from '../../../provider-relay/app-provider-relays'
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { traceRelayFallback } from '../../../provider-relay/provider-relay-route'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
 import {
@@ -28,9 +29,10 @@ export function opensSharedCodexServer(open: CodexConnectionOpen): boolean {
   return sharedOpeners.has(open)
 }
 
-/** Off, a custom Codex command, or Windows: the chat spawns its own app-server (relayed on macOS
- *  and Linux). On: it leases a thread on a shared one. Windows can't tell one chat's processes from
- *  another's under a shared server, so its Stop couldn't prove the chat's commands ended. */
+/** Off, a custom Codex command, or Windows: the chat spawns its own app-server, relayed where the
+ *  daemon can keep it. On: it leases a thread on a shared one. Windows can't tell one chat's
+ *  processes from another's under a shared server, so its Stop couldn't prove the chat's commands
+ *  ended. */
 export function codexConnectionOpener(
   deps: Pick<CodexStructuredSessionAdapterDeps, 'openConnection' | 'sharedServers'>,
   sessionId: string,
@@ -53,19 +55,20 @@ export function codexConnectionOpener(
   }
   // One whose tool grants end with this app starts its own too, but first reattaches the chat's
   // kept agent, so no second one ever runs beside it.
-  const own =
-    platform === 'win32'
-      ? spawnCodexAppServerConnection
-      : spawnRelayedCodexAppServerConnection({
-          chatKey: sessionId,
-          ...(launch.appBoundGrants ? { only: 'reattach' as const } : {}),
-          toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
-        })
+  if (launch.appBoundGrants) {
+    traceRelayFallback('its tools are bound to this app')
+  }
+  const own = spawnRelayedCodexAppServerConnection({
+    chatKey: sessionId,
+    ...(launch.appBoundGrants ? { only: 'reattach' as const } : {}),
+    toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
+  })
   // A run kept on a shared server is reattached there whatever the setting says now.
   const pooledRun = platform !== 'win32' && codexPooledRunOf(sessionId) !== null
   // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
-  // Windows launches its own as always, and so does a chat whose tools were given the daemon's
-  // front (a bot's): a shared server has none, so its tools would end with this app.
+  // Windows never shares one (a shared server's Stop can't be attributed to one chat there), and
+  // neither does a chat whose tools were given the daemon's front (a bot's): a shared server has
+  // none, so its tools would end with this app.
   const pooled =
     !launch.customCommand &&
     platform !== 'win32' &&
