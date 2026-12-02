@@ -1,6 +1,4 @@
 import { assertWslNotLatchedAbsent } from '@orca/process-host/wsl-not-installed-latch'
-import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
-import { getForkedChildEntryPath } from '../worker-threads/forked-child-entry-path'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
@@ -9,7 +7,6 @@ import {
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
 import type {
-  WindowsGitSpawnerProcess,
   WorkerThreadChildEvent,
   WorkerThreadChildRequest,
   WorkerThreadChildSpec,
@@ -265,32 +262,27 @@ export class WorkerThreadChildProcessHost {
   }
 }
 
-function createSpawnerWorker(fork?: WindowsGitSpawnerProcess): ReturnType<WorkerThreadFactory> {
-  const workerPath = resolveWorkerThreadEntryPath(
-    currentWorkerEntryLayout(__dirname),
-    WORKER_ENTRY_FILENAME
-  )
+export function getProcessWorkerEntry(): string {
+  return resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_ENTRY_FILENAME)
+}
+
+function createSpawnerWorker(): ReturnType<WorkerThreadFactory> {
   // A missing entry surfaces as the worker's own error before it answers, which retires the host (failedToStart).
-  return spawnWorkerThread(workerPath, {
-    name: 'orca-child-process-spawner',
-    workerData: fork
-  })
+  return spawnWorkerThread(getProcessWorkerEntry(), { name: 'orca-child-process-spawner' })
 }
 
 let sharedHost: WorkerThreadChildProcessHost | null = null
 let windowsGitHost: WorkerThreadChildProcessHost | null = null
+let windowsGitWorkerFactory: WorkerThreadFactory | undefined
 export type ProcessWorkerRoute = 'git'
 
+export function setWindowsGitWorkerFactory(factory: WorkerThreadFactory): void {
+  windowsGitWorkerFactory = factory
+}
+
 function shared(route?: ProcessWorkerRoute): WorkerThreadChildProcessHost {
-  if (route === 'git' && process.platform === 'win32') {
-    return (windowsGitHost ??= new WorkerThreadChildProcessHost(
-      () =>
-        createSpawnerWorker({
-          entry: getForkedChildEntryPath(WORKER_ENTRY_FILENAME),
-          runAsBun: isBunCompiledExecutable()
-        }),
-      true
-    ))
+  if (route === 'git' && process.platform === 'win32' && windowsGitWorkerFactory) {
+    return (windowsGitHost ??= new WorkerThreadChildProcessHost(windowsGitWorkerFactory, true))
   }
   return (sharedHost ??= new WorkerThreadChildProcessHost(createSpawnerWorker))
 }

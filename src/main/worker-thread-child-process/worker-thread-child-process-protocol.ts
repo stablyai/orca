@@ -7,8 +7,6 @@ export type WorkerThreadChildSpec = {
   terminationBarrier?: true
 }
 
-export type WindowsGitSpawnerProcess = { entry: string; runAsBun: boolean }
-
 export type WorkerThreadProviderOwnerSpec = {
   nonce: string
   path: string

@@ -18,7 +18,6 @@ export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'session-scanner-service-entry',
   'wsl-transcript-fs-process-entry',
   'foreign-sqlite-reader-entry',
-  'worker-thread-child-process-entry',
   'agent-identity-worker-entry',
   'bots-db-worker-entry',
   'orchestration-reader-entry',
