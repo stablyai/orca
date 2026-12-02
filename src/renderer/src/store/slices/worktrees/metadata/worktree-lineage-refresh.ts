@@ -34,7 +34,8 @@ import {
 import { beginWorktreeLineageRefresh } from './worktree-lineage-readiness'
 import {
   fetchWorktreeLineagePayload,
-  runCoalescedLocalLineageRefresh
+  runCoalescedLocalLineageRefresh,
+  type LocalLineageMergeInputs
 } from './local-worktree-lineage-refresh'
 import type {
   BackgroundRuntimeRefreshOptions,
@@ -49,12 +50,14 @@ type LineageAtRequestStart = {
   crossStoreLineageByStoreKey?: AppState['crossStoreLineageByStoreKey']
 }
 
-type LineageRefreshState = Pick<
-  AppState,
-  'worktreeLineageById' | 'workspaceLineageByChildKey' | 'crossStoreLineageByStoreKey'
->
+type LineageRefreshState = LocalLineageMergeInputs & Pick<AppState, 'crossStoreLineageByStoreKey'>
 
-function captureLineageAtRequestStart(state: LineageRefreshState): LineageAtRequestStart {
+function captureLineageAtRequestStart(
+  state: Pick<
+    AppState,
+    'worktreeLineageById' | 'workspaceLineageByChildKey' | 'crossStoreLineageByStoreKey'
+  >
+): LineageAtRequestStart {
   return {
     crossStoreLineageByStoreKey: state.crossStoreLineageByStoreKey,
     worktreeLineageById: state.worktreeLineageById,
