@@ -101,14 +101,12 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         this.deleteAutomation(id)
       ),
     botAgentChanged: (bot) => {
-      void this.refreshBotGroupMembers(bot).catch((error: unknown) => {
-        console.warn('[bots] could not move its room chats to its new agent', error)
-      })
+      void this.refreshBotGroupMembers(bot)
       void syncBotAutomationAgents(this.store?.listAutomations?.() ?? [], bot, (id, agentId) =>
         this.updateAutomation(id, { agentId })
-      ).catch((error: unknown) => {
+      ).catch((error: unknown) =>
         console.warn("[bots] could not move the bot's automations to its new agent", error)
-      })
+      )
     },
     leaveBotGroups: (botId) => this.leaveBotGroups(botId),
     botsRoot: () => botsRootFolder(),

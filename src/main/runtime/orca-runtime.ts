@@ -89,8 +89,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     botGroupRemote.remoteRoomMailArrived(botGroups.runtimeBotGroups(this), groupId)
   }
 
-  protected override async refreshBotGroupMembers(bot: Bot): Promise<void> {
-    return botGroups.runtimeBotGroups(this).refreshMemberAgent(bot)
+  protected override refreshBotGroupMembers(bot: Bot): Promise<void> {
+    return botGroups.runtimeBotGroups(this).refreshMemberAgentSoon(bot)
   }
 
   // Runs only when a bot is deleted, before its workspace goes.

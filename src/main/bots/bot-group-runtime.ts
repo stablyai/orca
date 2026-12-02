@@ -222,6 +222,12 @@ export class BotGroupRuntime {
     return group
   }
 
+  refreshMemberAgentSoon = async (bot: Bot): Promise<void> => {
+    await this.refreshMemberAgent(bot).catch((error: unknown) =>
+      console.warn('[bots] could not move its room chats to its new agent', error)
+    )
+  }
+
   create = (input: z.infer<typeof BotGroupCreate>) => createBotGroup(this, input).then(this.named)
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
