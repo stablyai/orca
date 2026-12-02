@@ -34,13 +34,10 @@ export async function reportRemoteChatWorkerError(
   turnFailure: { turnKey: string; requestError: WorkerRequestError },
   deps: WorkerTurnStopReportDeps
 ): Promise<void> {
-  if (!request.turn) {
-    return
-  }
   const dispatchId = workerTurnStopDispatchId(remote.target)
   await settleCurrentChatWorkerTurn(
     db,
-    request.turn,
+    request,
     remote.target,
     { ...turnFailure, from: remote.worker },
     deps,

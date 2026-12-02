@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { clearedInto } from '../../addressing/session-lineage/structured-session-lineage'
+import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import {
   settleFailedWorkerTurn,
   turnFailureReportId,
@@ -28,7 +30,7 @@ export function cancelChatWorkerTurnRecovery(db: OrchestrationDb | null): void {
 
 export async function settleCurrentChatWorkerTurn(
   db: OrchestrationDb,
-  turn: NonNullable<StructuredAgentSessionRequestFailure['turn']>,
+  { sessionId, turn }: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'turn'>,
   target: WorkerTurnStopDispatch,
   failure: WorkerTurnFailure,
   deps: WorkerTurnStopReportDeps,
@@ -37,7 +39,7 @@ export async function settleCurrentChatWorkerTurn(
 ): Promise<void> {
   const id = turnFailureReportId(workerTurnStopDispatchId(target), failure.turnKey)
   let recovery = recovering.get(db)
-  if (turn.superseded.aborted || recovery?.pending.has(id)) {
+  if (!turn || turn.superseded.aborted || recovery?.pending.has(id)) {
     return
   }
   if (!recovery) {
@@ -55,6 +57,10 @@ export async function settleCurrentChatWorkerTurn(
     let result: TurnFailureSettlement | undefined
     await turn.runIfCurrent(() => {
       if (signal.aborted || deps.getDb() !== db) {
+        return
+      }
+      const record = readStructuredAgentSessionRecord(sessionId)
+      if (record && clearedInto(record)) {
         return
       }
       const current = currentTarget()

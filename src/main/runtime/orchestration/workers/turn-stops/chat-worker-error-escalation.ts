@@ -274,24 +274,22 @@ export async function escalateChatWorkerError(
           deps
         )
       if (turnFailure) {
-        if (request.turn) {
-          settlements.push(
-            settleCurrentChatWorkerTurn(
-              db,
-              request.turn,
-              { kind: 'local', dispatch: current },
-              { ...turnFailure, from },
-              deps,
-              () => {
-                const active = chatWorkerDispatches(request.sessionId, db).find(
-                  (candidate) => candidate.dispatch.id === dispatch.id && candidate.from === from
-                )
-                return active && { kind: 'local', dispatch: active.dispatch }
-              },
-              report
-            )
+        settlements.push(
+          settleCurrentChatWorkerTurn(
+            db,
+            request,
+            { kind: 'local', dispatch: current },
+            { ...turnFailure, from },
+            deps,
+            () => {
+              const active = chatWorkerDispatches(request.sessionId, db).find(
+                (candidate) => candidate.dispatch.id === dispatch.id && candidate.from === from
+              )
+              return active && { kind: 'local', dispatch: active.dispatch }
+            },
+            report
           )
-        }
+        )
         continue
       }
       report({ kind: 'local', dispatch })

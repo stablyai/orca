@@ -157,7 +157,8 @@ export function settleWorkerReportInTransaction(
       `SELECT id FROM dispatch_contexts INDEXED BY idx_dispatch_active_task
        WHERE task_id = ? AND id != ? AND status IN ('pending', 'dispatched')`
     )
-    .all(params.taskId, params.dispatchId) as { id: string }[]
+    .all(params.taskId, params.dispatchId)
+    .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 
   this.db.exec('SAVEPOINT settle_worker_report')
   if (settledByUnobservedPrompt) {
@@ -246,7 +247,7 @@ export function settleWorkerReportInTransaction(
   )
   this.closeQuestionsForDispatch(params.dispatchId)
   for (const sibling of siblingDispatchIds) {
-    this.closeQuestionsForDispatch(sibling.id)
+    this.closeQuestionsForDispatch(sibling)
   }
   if (reportingWorker && this.workerAutoReleaseEnabled?.() !== false) {
     this.armWorkerTerminalAutoReleaseStatement(params.dispatchId)

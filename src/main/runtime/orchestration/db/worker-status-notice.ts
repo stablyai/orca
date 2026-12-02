@@ -10,12 +10,10 @@ const TASK_DISPLAY_CHANGED = `OLD.spec IS NOT NEW.spec OR OLD.task_title IS NOT 
 export type DispatchRowChange = 'inserted' | 'written' | 'progress' | 'deleted'
 
 /**
- * Calls `notice` with the Dispatch's id on every write to it, its worker, its terminal resource or its
- * Task, and on their removal (a reset deletes them all), whichever writer made it, so a reader of
- * worker rows hears of a settlement no agent phase change announced. The reader decides whether what it
- * shows changed. Any UPDATE fires, not a column list: TEMP triggers that named columns would stop a
- * migration on this connection from dropping one. TEMP triggers live on this connection only and leave
- * the file's schema alone. A rolled-back change still calls it.
+ * Calls `notice` for writes to a Dispatch, its worker or its terminal resource, plus Task changes
+ * reflected in that Dispatch. Readers hear of a settlement even without an agent phase change.
+ * TEMP triggers live on this connection and use UPDATE without a column list so migrations can drop
+ * columns. They also fire inside transactions that later roll back.
  */
 export function installWorkerStatusNotice(
   db: Database.Database,
