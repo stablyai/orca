@@ -160,7 +160,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
       return false
     }
     const automatic = trigger === 'automatic'
-    if (automatic && this.getAutomaticUpdates?.() !== true) {
+    if (automatic && !this.isAutomaticDownloadAndInstallEnabled()) {
       this.cancelAutomaticInstall(version)
       return false
     }

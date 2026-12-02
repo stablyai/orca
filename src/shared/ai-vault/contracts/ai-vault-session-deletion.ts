@@ -4,7 +4,7 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 // IPC payload for aiVault:deleteSession.
 export type AiVaultDeleteSessionArgs = {
   agent: AiVaultAgent
-  // Mixed-version optional field; delete validates path/host/agent only, never session identity/liveness.
+  // Mixed-version optional field; when provided for Antigravity, must match the conversation ID in filePath.
   sessionId?: string
   filePath: string
   // The session's host; a runtime-hosted session is deleted by that host.
@@ -83,6 +83,8 @@ export type AiVaultSessionDeleteAllowedResult = {
   resolvedPath: string
   // Remove companions before the transcript so failures leave an on-screen row to retry instead of stranding companions.
   removals: readonly AiVaultSessionDeleteRemoval[]
+  // On-disk transcript witness that must exist as a real file inside its root before deleting any target.
+  witness?: AiVaultSessionDeleteRemoval
 }
 
 export type AiVaultSessionDeleteRejectedResult = {

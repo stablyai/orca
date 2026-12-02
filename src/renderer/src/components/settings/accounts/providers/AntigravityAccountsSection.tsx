@@ -41,6 +41,7 @@ import {
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
 import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
+import { AntigravityUsageSetting } from './AntigravityUsageSetting'
 
 export function AntigravityAccountsSection({
   owner,
@@ -299,11 +300,16 @@ export function AntigravityAccountsSection({
         ) : null}
         {/* A server's own setting applies there; this window passes its choice along. */}
         {owner.kind === 'local' && runtime === 'host' ? (
-          <RunningSessionSwitchSetting
-            copy={antigravityAccountSwitchCopy(t)}
-            value={runningSessionsPolicy}
-            onChange={(value) => updateSettings({ antigravityAccountSwitchRunningSessions: value })}
-          />
+          <>
+            <AntigravityUsageSetting />
+            <RunningSessionSwitchSetting
+              copy={antigravityAccountSwitchCopy(t)}
+              value={runningSessionsPolicy}
+              onChange={(value) =>
+                updateSettings({ antigravityAccountSwitchRunningSessions: value })
+              }
+            />
+          </>
         ) : null}
       </SettingsGroup>
       {chats && !chatsHere ? (

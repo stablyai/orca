@@ -36,6 +36,10 @@ export type StructuredSessionTurn = {
   delivery: AgentTurnDelivery
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
+  /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
+  admitting?: () => void
+  /** Called once the host admitted it, queued or sent, before waiting for the agent to take it. */
+  admitted?: () => void
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
   personsMessage?: true
 }
@@ -147,12 +151,15 @@ async function sendStructuredSessionTurn(
     {
       ...message,
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
+      ...(turn.admitting ? { admitting: turn.admitting } : {}),
+      ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
   )
   if (!result.ok) {
     return { kind: 'refused', refusal: result.refusal }
   }
+  turn.admitted?.()
   const { clientMessageId } = result.value
   if ('queued' in result.value) {
     return { kind: 'queued', clientMessageId, queued: result.value.queued }

@@ -15,6 +15,7 @@ import {
   getRemoteBrowserKeyboardShortcut,
   getRemoteBrowserKeypressKey,
   isRemoteBrowserProxyTextKey,
+  shouldRefreshRemoteTabInfoAfterKey,
   takeRemoteBrowserProxyText
 } from './remote-browser-keyboard'
 import {
@@ -29,6 +30,7 @@ import {
   type RemoteBrowserClipboardCommand
 } from './remote-browser-clipboard-command'
 import { runRemoteClipboardCommand } from './run-remote-browser-clipboard-command'
+import { useRemoteBrowserProxyBeforeInput } from './use-remote-browser-proxy-before-input'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
@@ -60,6 +62,7 @@ export function useRemoteBrowserPageKeyboard({
   runtimeTarget,
   lifecycle,
   runtimeWorktree,
+  keyboardProxyRef,
   enqueueRemoteInput,
   createRemoteOperationToken,
   isCurrentRemoteOperationToken,
@@ -73,6 +76,7 @@ export function useRemoteBrowserPageKeyboard({
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
+  keyboardProxyRef?: React.RefObject<HTMLTextAreaElement | null>
   enqueueRemoteInput: (operation: () => Promise<void>) => Promise<void>
   createRemoteOperationToken: (remotePageId?: string | null) => RemoteBrowserOperationToken | null
   isCurrentRemoteOperationToken: (token: RemoteBrowserOperationToken) => boolean
@@ -87,7 +91,10 @@ export function useRemoteBrowserPageKeyboard({
     key: string
   }) => Promise<void>
 }): {
+  attachKeyboardProxy: (node: HTMLTextAreaElement | null) => void
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void
+  handleRemoteScreenshotKeyUp: () => void
+  handleRemoteScreenshotBlur: () => void
   handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void
   handleRemoteKeyboardProxyText: React.ReactEventHandler<HTMLTextAreaElement>
   runRemoteEditCommand: (command: BrowserPageEditCommand) => void
@@ -167,13 +174,7 @@ export function useRemoteBrowserPageKeyboard({
           return
         }
         await callRuntimeRpc(target, 'browser.keypress', { ...params, key }, rpcOptions)
-        if (
-          key === 'Enter' ||
-          key === 'Meta+r' ||
-          key === 'Meta+Shift+r' ||
-          key === 'Control+r' ||
-          key === 'Control+Shift+r'
-        ) {
+        if (shouldRefreshRemoteTabInfoAfterKey(key)) {
           scheduleRemoteTabInfoRefresh(operationToken, 400)
         }
         // A focused select opens its list on the host, where the frame cannot show it.
@@ -197,9 +198,26 @@ export function useRemoteBrowserPageKeyboard({
     return true
   }
 
+  const {
+    attachKeyboardProxy,
+    noteKeyDownStart,
+    noteKeyDownSent,
+    resetProxyKeyState,
+    resetAllProxyInputState,
+    consumeSuppressedLineBreakInput
+  } = useRemoteBrowserProxyBeforeInput({
+    keyboardProxyRef,
+    onBeforeInputKey: (key) => enqueueRemoteKeyboardInput({ method: 'browser.keypress', key })
+  })
+
   const handleRemoteScreenshotKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    noteKeyDownStart()
     // Keys the input method composes with, and Option or AltGr characters, reach the proxy as text.
-    if (isEditableKeyboardTarget(event.target) || isRemoteBrowserProxyTextKey(event.nativeEvent)) {
+    if (
+      event.defaultPrevented ||
+      isEditableKeyboardTarget(event.target) ||
+      isRemoteBrowserProxyTextKey(event.nativeEvent)
+    ) {
       return
     }
     // The annotate chord arms the picker here; typing it into the page too would double-act.
@@ -242,11 +260,15 @@ export function useRemoteBrowserPageKeyboard({
     }
     const key = shortcut ?? getRemoteBrowserKeypressKey(event)
     if (key && enqueueRemoteKeyboardInput({ method: 'browser.keypress', key })) {
+      noteKeyDownSent(key)
       event.preventDefault()
     }
   }
 
   const handleRemoteKeyboardProxyText: React.ReactEventHandler<HTMLTextAreaElement> = (event) => {
+    if (consumeSuppressedLineBreakInput(event)) {
+      return
+    }
     const text = takeRemoteBrowserProxyText(event)
     if (text) {
       enqueueRemoteKeyboardInput({ method: 'typedText', text })
@@ -289,7 +311,10 @@ export function useRemoteBrowserPageKeyboard({
   }
 
   return {
+    attachKeyboardProxy,
     handleRemoteScreenshotKeyDown,
+    handleRemoteScreenshotKeyUp: resetProxyKeyState,
+    handleRemoteScreenshotBlur: resetAllProxyInputState,
     handleRemoteScreenshotPaste,
     handleRemoteKeyboardProxyText,
     runRemoteEditCommand

@@ -19,10 +19,8 @@ import { createCodexDispatchEchoes } from '../codex/structured/turns/codex-struc
 import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
 import { resolveClaudeReplayTurn } from '../claude/structured/turns/claude-replay-turn-resolution'
 import { waitForReplay } from '../claude/structured/dispatch/claude-structured-dispatch-waiters'
-import type {
-  ClaudeLateDispatchOutcome,
-  ClaudeSession
-} from '../claude/structured/claude-structured-session-state'
+import type { ClaudeLateDispatchOutcome } from '../claude/structured/claude-structured-dispatch-state'
+import type { ClaudeSession } from '../claude/structured/claude-structured-session-state'
 import type { AgentJournalItemIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'

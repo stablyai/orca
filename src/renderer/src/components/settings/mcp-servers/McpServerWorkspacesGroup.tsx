@@ -12,7 +12,7 @@ import {
   setMcpServerWorkspaces,
   type McpServerView
 } from '@/runtime/mcp-servers/mcp-servers-client'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import type { McpHostWorkspace } from './use-mcp-host-workspaces'
 import {
   isMcpWorkspaceOn,
@@ -54,16 +54,20 @@ function CheckRow({
 export function McpServerWorkspacesGroup({
   target,
   server,
-  workspaces
+  workspaces,
+  loading = false
 }: {
   target: RuntimeClientTarget
   server: McpServerView
   workspaces: readonly McpHostWorkspace[]
+  /** True only while the host's workspace list is still loading. */
+  loading?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // Clicks made before the host answers build on each other, then save one after another; each
   // sends the choice it was made from, so the host keeps what another client saved meanwhile.
   const [pending, setPending] = useState<McpServerWorkspaces | null>(null)
+  const pendingRef = useRef<McpServerWorkspaces | null>(null)
   const writes = useRef<{ tail: Promise<unknown>; count: number }>({
     tail: Promise.resolve(),
     count: 0
@@ -71,7 +75,8 @@ export function McpServerWorkspacesGroup({
   const chosen = pending ?? server.workspaces
   const summary = mcpWorkspacesSummaryText(summarizeMcpWorkspaces(chosen, workspaces), t)
   const save = (next: McpServerWorkspaces): void => {
-    const base = chosen
+    const base = pendingRef.current ?? server.workspaces
+    pendingRef.current = next
     setPending(next)
     const queue = writes.current
     queue.count += 1
@@ -94,36 +99,40 @@ export function McpServerWorkspacesGroup({
       .finally(() => {
         queue.count -= 1
         if (queue.count === 0) {
+          pendingRef.current = null
           setPending(null)
         }
       })
   }
+  const title = t('settings.mcpServers.workspaces.title', 'Workspaces')
   return (
-    <SettingsGroup
-      title={t('settings.mcpServers.workspaces.title', 'Workspaces')}
-      description={summary}
-    >
-      {workspaces.map((workspace) => (
-        <CheckRow
-          key={workspace.key}
-          id={`mcp-workspace-${workspace.key}`}
-          checked={isMcpWorkspaceOn(chosen, workspace.key)}
-          onChange={(on) => save(withMcpWorkspace(chosen, workspace.key, on))}
-        >
-          {workspace.kind === 'repo' ? (
-            <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
-          ) : (
-            <Folder className="size-4 shrink-0 text-muted-foreground" />
-          )}
-          <span className="truncate">{workspace.name}</span>
-        </CheckRow>
-      ))}
+    <SettingsGroup title={title} description={summary}>
+      {workspaces.length > 0 ? (
+        <SettingsGroupScrollRows rowCount={workspaces.length} label={title}>
+          {workspaces.map((workspace) => (
+            <CheckRow
+              key={workspace.key}
+              id={`mcp-workspace-${workspace.key}`}
+              checked={isMcpWorkspaceOn(chosen, workspace.key)}
+              onChange={(on) => save(withMcpWorkspace(chosen, workspace.key, on))}
+            >
+              {workspace.kind === 'repo' ? (
+                <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <Folder className="size-4 shrink-0 text-muted-foreground" />
+              )}
+              <span className="truncate" title={workspace.name}>
+                {workspace.name}
+              </span>
+            </CheckRow>
+          ))}
+        </SettingsGroupScrollRows>
+      ) : null}
       <CheckRow
         id="mcp-workspaces-later"
         checked={chosen.later}
-        // Flipping it writes out every known workspace's state; before the host lists them, that
-        // would turn off the ones on only through "added later".
-        disabled={workspaces.length === 0}
+        // Only lock out while workspaces are still loading; a host with zero workspaces can still flip it.
+        disabled={loading}
         onChange={(later) =>
           save(
             withMcpWorkspacesLater(

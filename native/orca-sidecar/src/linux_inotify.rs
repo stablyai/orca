@@ -23,6 +23,43 @@ const ROOT_MASK: WatchMask = BASE_MASK
     .union(WatchMask::DELETE_SELF)
     .union(WatchMask::MOVE_SELF);
 
+const MAX_DEFERRED_CRAWL_DIRS: usize = 256;
+
+#[derive(Default)]
+struct DeferredWatchRecovery {
+    full_rescan: bool,
+    dirs: Vec<PathBuf>,
+}
+
+impl DeferredWatchRecovery {
+    fn defer_dir(&mut self, dir: PathBuf) {
+        if self.full_rescan {
+            return;
+        }
+        if self.dirs.iter().any(|existing| existing == &dir) {
+            return;
+        }
+        if self.dirs.len() >= MAX_DEFERRED_CRAWL_DIRS {
+            self.dirs.clear();
+            self.full_rescan = true;
+        } else {
+            self.dirs.push(dir);
+        }
+    }
+
+    fn request_full_rescan(&mut self) {
+        self.full_rescan = true;
+        self.dirs.clear();
+    }
+
+    fn take(&mut self) -> (bool, Vec<PathBuf>) {
+        let full = self.full_rescan;
+        self.full_rescan = false;
+        let dirs = std::mem::take(&mut self.dirs);
+        (full, dirs)
+    }
+}
+
 pub struct CrawlOutcome {
     pub overflowed: bool,
 }
@@ -30,6 +67,7 @@ pub struct CrawlOutcome {
 pub struct LinuxInotifyState {
     watches: Mutex<Watches>,
     wd_to_path: Mutex<HashMap<WatchDescriptor, PathBuf>>,
+    deferred_recovery: Mutex<DeferredWatchRecovery>,
     wake_fd: RawFd,
 }
 
@@ -57,6 +95,40 @@ impl LinuxInotifyState {
                 );
             }
         }
+    }
+
+    pub fn defer_crawl_dir(&self, dir: PathBuf) {
+        if let Ok(mut recovery) = self.deferred_recovery.lock() {
+            recovery.defer_dir(dir);
+        }
+    }
+
+    pub fn request_full_rescan(&self) {
+        if let Ok(mut recovery) = self.deferred_recovery.lock() {
+            recovery.request_full_rescan();
+        }
+    }
+
+    pub fn recover_deferred_watches(
+        &self,
+        filter: &WatchFilter,
+        stop: &AtomicBool,
+    ) -> Result<(), String> {
+        let (full_rescan, dirs) = match self.deferred_recovery.lock() {
+            Ok(mut recovery) => recovery.take(),
+            Err(_) => return Ok(()),
+        };
+        if full_rescan {
+            self.register_tree(filter.root(), filter, stop, false, 0, None)?;
+        } else {
+            for dir in dirs {
+                if stop.load(Ordering::Acquire) {
+                    return Ok(());
+                }
+                self.register_tree(&dir, filter, stop, false, 0, None)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn watch_single_dir(&self, dir: &Path, is_root: bool) -> Result<(), String> {
@@ -115,7 +187,7 @@ impl LinuxInotifyState {
                         }
                     }
                     Err(err) => {
-                        if ent.depth() == 0 || err.contains("ENOSPC") {
+                        if ent.path() == root || err.contains("ENOSPC") {
                             return Err(err);
                         }
                     }
@@ -204,6 +276,7 @@ pub fn start_linux_inotify(
     let state = Arc::new(LinuxInotifyState {
         watches: Mutex::new(inotify.watches()),
         wd_to_path: Mutex::new(HashMap::new()),
+        deferred_recovery: Mutex::new(DeferredWatchRecovery::default()),
         wake_fd,
     });
     state.register_tree(filter.root(), &filter, &stop, false, 0, None)?;
@@ -230,11 +303,17 @@ pub fn start_linux_inotify(
 fn send_bounded(
     tx: &mpsc::SyncSender<BatchItem>,
     overflow_pending: &AtomicBool,
+    state: &LinuxInotifyState,
     item: BatchItem,
 ) -> bool {
     match tx.try_send(item) {
         Ok(()) => true,
-        Err(mpsc::TrySendError::Full(_)) => {
+        Err(mpsc::TrySendError::Full(dropped)) => {
+            match dropped {
+                BatchItem::CrawlNewDir(dir) => state.defer_crawl_dir(dir),
+                BatchItem::Overflow => state.request_full_rescan(),
+                _ => {}
+            }
             overflow_pending.store(true, Ordering::Release);
             true
         }
@@ -283,6 +362,7 @@ fn run_inotify_reader(
             let _ = send_bounded(
                 &tx,
                 &overflow_pending,
+                &state,
                 BatchItem::WatchError("Linux inotify descriptor failed".into()),
             );
             break;
@@ -297,6 +377,7 @@ fn run_inotify_reader(
                 let _ = send_bounded(
                     &tx,
                     &overflow_pending,
+                    &state,
                     BatchItem::WatchError(format!("inotify read failed: {err}")),
                 );
                 break;
@@ -318,7 +399,8 @@ fn run_inotify_reader(
 
         for (mask, cookie, wd, name) in batch_events {
             if mask.contains(EventMask::Q_OVERFLOW) {
-                if !send_bounded(&tx, &overflow_pending, BatchItem::Overflow) {
+                state.request_full_rescan();
+                if !send_bounded(&tx, &overflow_pending, &state, BatchItem::Overflow) {
                     return;
                 }
                 continue;
@@ -341,7 +423,7 @@ fn run_inotify_reader(
             if mask.intersects(EventMask::DELETE_SELF | EventMask::MOVE_SELF)
                 && parent == filter.root()
             {
-                let _ = send_bounded(&tx, &overflow_pending, BatchItem::RootDeleted);
+                let _ = send_bounded(&tx, &overflow_pending, &state, BatchItem::RootDeleted);
                 return;
             }
             let path = match name {
@@ -381,7 +463,12 @@ fn run_inotify_reader(
             if kind == "create"
                 && !filter.is_shallow()
                 && is_dir
-                && !send_bounded(&tx, &overflow_pending, BatchItem::CrawlNewDir(path.clone()))
+                && !send_bounded(
+                    &tx,
+                    &overflow_pending,
+                    &state,
+                    BatchItem::CrawlNewDir(path.clone()),
+                )
             {
                 return;
             }
@@ -393,6 +480,7 @@ fn run_inotify_reader(
             if !send_bounded(
                 &tx,
                 &overflow_pending,
+                &state,
                 BatchItem::Event(WatcherEvent {
                     kind,
                     path: path.to_string_lossy().into_owned(),
@@ -419,5 +507,108 @@ fn mask_to_kind(mask: EventMask) -> Option<&'static str> {
         Some("update")
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::WatcherSubscribeOptions;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "orca-inotify-test-{label}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn deferred_recovery_dedupes_and_escalates_at_cap() {
+        let mut rec = DeferredWatchRecovery::default();
+        rec.defer_dir(PathBuf::from("/a"));
+        rec.defer_dir(PathBuf::from("/a"));
+        rec.defer_dir(PathBuf::from("/b"));
+        let (full, dirs) = rec.take();
+        assert!(!full);
+        assert_eq!(dirs, vec![PathBuf::from("/a"), PathBuf::from("/b")]);
+
+        for i in 0..=MAX_DEFERRED_CRAWL_DIRS {
+            rec.defer_dir(PathBuf::from(format!("/d/{i}")));
+        }
+        let (full, dirs) = rec.take();
+        assert!(full);
+        assert!(dirs.is_empty());
+    }
+
+    #[test]
+    fn dropped_crawl_new_dir_recovers_watches_after_queue_pressure() {
+        let root = temp_dir("dropped-crawl");
+        let opts = WatcherSubscribeOptions {
+            ignore: vec![],
+            ignore_paths: vec![],
+            ignore_globs: vec![],
+            mode: Some("recursive".into()),
+            include: vec![],
+        };
+        let filter = Arc::new(WatchFilter::new(root.clone(), &opts));
+        let stop = Arc::new(AtomicBool::new(false));
+        let overflow_pending = Arc::new(AtomicBool::new(false));
+        let (tx, _rx) = mpsc::sync_channel::<BatchItem>(1);
+
+        let inotify = Inotify::init().unwrap();
+        let state = LinuxInotifyState {
+            watches: Mutex::new(inotify.watches()),
+            wd_to_path: Mutex::new(HashMap::new()),
+            deferred_recovery: Mutex::new(DeferredWatchRecovery::default()),
+            wake_fd: -1,
+        };
+        state
+            .register_tree(filter.root(), &filter, &stop, false, 0, None)
+            .unwrap();
+
+        // Fill the channel so CrawlNewDir is dropped.
+        assert!(send_bounded(&tx, &overflow_pending, &state, BatchItem::Overflow));
+
+        let new_sub = filter.root().join("new_sub");
+        let nested = new_sub.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+
+        assert!(send_bounded(
+            &tx,
+            &overflow_pending,
+            &state,
+            BatchItem::CrawlNewDir(new_sub.clone()),
+        ));
+        assert!(overflow_pending.load(Ordering::Acquire));
+
+        // Also queue a vanished directory to verify recovery does not abort the subscription.
+        state.defer_crawl_dir(filter.root().join("vanished_dir"));
+
+        state.recover_deferred_watches(&filter, &stop).unwrap();
+
+        let watched: Vec<PathBuf> = state
+            .wd_to_path
+            .lock()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect();
+        assert!(
+            watched.contains(&new_sub),
+            "expected recovered watch on {new_sub:?}, got {watched:?}"
+        );
+        assert!(
+            watched.contains(&nested),
+            "expected recovered watch on {nested:?}, got {watched:?}"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -135,8 +135,7 @@ export async function handleMarkdownPreviewLinkClick({
     openMarkdownExternalUrl(target.toString(), {
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
-      sourceOwner,
-      destination: 'orca'
+      sourceOwner
     })
     return
   }

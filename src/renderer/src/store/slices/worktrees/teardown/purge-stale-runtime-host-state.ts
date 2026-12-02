@@ -17,7 +17,7 @@ import {
   isRemovedRuntimeHostId
 } from '../../../host-catalog/removed-runtime-host-rows'
 import { dropWorktreeRowsForRemovedRuntimeEnvironments } from './stale-runtime-worktree-rows'
-import { buildFullWorktreePurgeState } from './worktree-purge-state'
+import { buildFullWorktreePurgeState, retireRemovedHostStamps } from './worktree-purge-state'
 import { removeWorktreeVisitEntriesForTargets } from '@/lib/workspace/activation/worktree-visit-recency'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
 import { flushRetiredHostEdits } from './removed-workspace-unsaved-files'
@@ -277,9 +277,9 @@ export function createPurgeStaleRuntimeHostState(
               )
             : s.detectedWorktreesByRepo
 
-          const rowsChanged = worktreesChanged || detectedChanged
           return {
             ...purgeState,
+            ...retireRemovedHostStamps(s, removedWorktreeTargets, folderWorkspaces),
             ...(reposChanged ? { repos: survivingRepos } : {}),
             ...(setupsChanged ? { projectHostSetups: survivingSetups } : {}),
             ...(groupsChanged ? { projectGroups, folderWorkspaces } : {}),
@@ -297,7 +297,7 @@ export function createPurgeStaleRuntimeHostState(
             ...(visibilitySourceSupportChanged
               ? { worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: null }
               : {}),
-            ...(rowsChanged ? { sortEpoch: s.sortEpoch + 1 } : {}),
+            ...(worktreesChanged || detectedChanged ? { sortEpoch: s.sortEpoch + 1 } : {}),
             // Why: mirror validateRepoScopedUi so a filtered/active sidebar can't reference a purged repo id.
             ...(reposChanged
               ? {

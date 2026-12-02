@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalTurnBody } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import {
+  agentJournalTurnBody,
+  readAgentJournalTurn
+} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLifecycleIdentityMutationInput } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import {
   HISTORICAL_FOLLOWUP_TURN_PREFIX,
@@ -14,11 +17,14 @@ import {
 import { providerKey } from '../../native-chat/agent-session-timeline/provider-timeline-rows'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
-  HISTORY_CATCH_UP_MAX_BYTES,
   continuedOutsideRecordId,
-  createHistoryCatchUpBatch,
-  runHistoryCatchUp
+  runHistoryCatchUp,
+  type HistoryCatchUpBatchEntry
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import {
+  HISTORY_CATCH_UP_MAX_IMPORT_BYTES,
+  createHistoryCatchUpBatches
+} from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpHistoryItem } from './acp-history-journal-overlay'
 import {
@@ -170,9 +176,6 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
         }
         return candidate
       })
-      const batch = createHistoryCatchUpBatch()
-      // The rows written name the import, so a later open's additions settle under their own id.
-      const written: string[] = []
       // Only rows a plan may write need saved bodies: dividers, uncovered turns, and missing follow-ups.
       const { read, canonical } = await readAcpHistoryBodies(
         history,
@@ -205,7 +208,7 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
             : mutation
         const bytes = Buffer.byteLength(JSON.stringify(final), 'utf8')
         retainedBytes += bytes - (previous?.bytes ?? 0)
-        if (retainedBytes > HISTORY_CATCH_UP_MAX_BYTES) {
+        if (retainedBytes > HISTORY_CATCH_UP_MAX_IMPORT_BYTES) {
           throw new Error('too-large')
         }
         desired.set(key, { mutation: final, saved: previous?.saved ?? read(key), bytes })
@@ -241,28 +244,61 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
         }
         await yieldTurn()
       }
+      const writes: { key: string; entry: HistoryCatchUpBatchEntry }[] = []
+      let checked = 0
       for (const [key, { mutation, saved }] of desired) {
         check()
         if (mutation.kind === 'tombstone') {
           if (saved) {
-            batch.expectItem(key, { canonicalItemId: key, revision: saved.revision })
-            batch.push(mutation)
-            written.push(key)
+            writes.push({
+              key,
+              entry: { mutation, expected: { canonicalItemId: key, revision: saved.revision } }
+            })
           }
         } else if (!saved) {
-          batch.push(mutation)
-          written.push(key)
+          writes.push({ key, entry: { mutation } })
         } else if (JSON.stringify(saved.body) !== JSON.stringify(mutation.body)) {
-          batch.revise(mutation, { canonicalItemId: key, revision: saved.revision })
-          written.push(key)
+          writes.push({
+            key,
+            entry: { mutation, expected: { canonicalItemId: key, revision: saved.revision } }
+          })
         }
-        await yieldTurn()
+        if (++checked % 256 === 0) {
+          await yieldTurn()
+        }
       }
-      return batch.size
-        ? batch.finish('acp-history-import', [
+      const batches = createHistoryCatchUpBatches(() => {})
+      for (let index = 0; index < writes.length; index++) {
+        check()
+        const current = writes[index]!
+        const next = writes[index + 1]
+        const turn =
+          current.entry.mutation.kind === 'item'
+            ? readAgentJournalTurn(current.entry.mutation.body)
+            : null
+        const pairNext =
+          turn !== null &&
+          next !== undefined &&
+          next.entry.mutation.kind === 'item' &&
+          (turn.userItemId === current.key
+            ? next.entry.mutation.turnScope.kind === 'turn' &&
+              next.entry.mutation.turnScope.turnItemId === current.key
+            : turn.userItemId === next.key)
+        if (pairNext) {
+          batches.pushGroup([current.entry, next.entry])
+          index++
+        } else if (current.entry.expected) {
+          batches.revise(current.entry.mutation, current.entry.expected)
+        } else {
+          batches.push(current.entry.mutation)
+        }
+        await batches.pause()
+      }
+      check()
+      return batches.size
+        ? await batches.finish('acp-history-import', [
             baseline.physicalCursor.epoch,
-            input.providerSessionId,
-            written
+            input.providerSessionId
           ])
         : null
     }

@@ -1,9 +1,17 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, type RefObject } from 'react'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import type { BrowserGuestToolsTransport } from '../browser-guest-tools-transport'
 import { flattenCapturedPage, type MarkupBaseImage } from '../capture/markup-base-image'
 
 type CleanCaptureRequest = { pageId: string; requestId: string }
 type PendingCleanCapture = { current: CleanCaptureRequest | null }
+
+export type DrawCleanCapture = {
+  waitForCleanPage: (pageId: string) => Promise<boolean>
+  /** When set, replaces markup's default capture source (local guests capture through main). */
+  captureCleanPage?: (pageId: string) => Promise<MarkupBaseImage>
+  cancelClean: () => void
+}
 
 async function settleCleanCapture(
   request: CleanCaptureRequest,
@@ -112,4 +120,64 @@ export function useGrabCleanCapture(): {
     [begin]
   )
   return { waitForCleanPage, captureCleanPage, cancelClean }
+}
+
+async function settleRemoteCleanCapture(
+  transport: Pick<BrowserGuestToolsTransport, 'setGrabMode'>,
+  request: CleanCaptureRequest,
+  pending: PendingCleanCapture
+): Promise<boolean> {
+  try {
+    const result = await transport.setGrabMode({
+      browserPageId: request.pageId,
+      enabled: false,
+      requestId: request.requestId
+    })
+    return pending.current === request && result.ok
+  } catch {
+    return false
+  } finally {
+    if (pending.current === request) {
+      pending.current = null
+    }
+  }
+}
+
+/**
+ * Draw's clean-teardown adapter for a streamed page: tears down an active remote picker over RPC,
+ * skips the round trip when no picker is active (idle or error), and lets markup snapshot the frame.
+ */
+export function useRemoteStreamedDrawCapture(
+  transport: Pick<BrowserGuestToolsTransport, 'setGrabMode' | 'cancelGrab'>,
+  grabActiveRef: RefObject<boolean>
+): DrawCleanCapture {
+  const pending = useRef<CleanCaptureRequest | null>(null)
+  const cancelClean = useCallback(() => {
+    const request = pending.current
+    pending.current = null
+    if (request) {
+      void transport
+        .cancelGrab({
+          browserPageId: request.pageId,
+          requestId: request.requestId
+        })
+        .catch(() => {})
+    }
+  }, [transport])
+  const waitForCleanPage = useCallback(
+    async (pageId: string): Promise<boolean> => {
+      cancelClean()
+      if (!grabActiveRef.current) {
+        return true
+      }
+      const request: CleanCaptureRequest = {
+        pageId,
+        requestId: `draw-clean-${createNonSecureContextUuid()}`
+      }
+      pending.current = request
+      return settleRemoteCleanCapture(transport, request, pending)
+    },
+    [cancelClean, grabActiveRef, transport]
+  )
+  return { waitForCleanPage, cancelClean }
 }

@@ -10,6 +10,7 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 import {
   botAgentChoices,
   hostNewChatAgents,
+  botAgentsNotRunnable,
   newBotAgent,
   readyBotDefaultAgent,
   type BotNewChatAgent
@@ -59,6 +60,7 @@ export type HostBotAgentChoices = {
   agents: BotAgent[]
   defaultAgent: BotAgent | undefined
   newChatAgents: BotNewChatAgent[]
+  unavailable: ReturnType<typeof botAgentsNotRunnable>
 }
 
 export async function hostBotAgentChoices(
@@ -110,7 +112,10 @@ export async function hostBotAgentChoices(
   return {
     agents,
     defaultAgent: newBotAgent(agents, readyBotDefaultAgent(model, settings.defaultTuiAgent)),
-    newChatAgents: hostNewChatAgents(model)
+    newChatAgents: hostNewChatAgents(model),
+    // Why each bot agent a card asks for can't run here as it is now, for that card; one New bot
+    // only offers to install first counts as not installed. Older hosts omit it.
+    unavailable: botAgentsNotRunnable(model)
   }
 }
 

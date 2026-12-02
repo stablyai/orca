@@ -218,14 +218,7 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   ) {
     const code = (error as { code: string }).code
     const recovery = computerUseErrorRecoveryData(code, message)
-    // An orchestration refusal keeps its own data, effectsApplied above all, beside the generic steps.
-    const own =
-      error instanceof OrchestrationError &&
-      typeof error.data === 'object' &&
-      error.data !== null &&
-      !Array.isArray(error.data)
-        ? error.data
-        : undefined
+    const own = orchestrationErrorData(error)
     return errorResponse(id, meta, code, message, own ? { ...recovery, ...own } : recovery)
   }
   if (
@@ -283,7 +276,23 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   if (message === 'invalid_terminal_send') {
     return errorResponse(id, meta, 'invalid_argument', 'Missing terminal send payload')
   }
-  return errorResponse(id, meta, 'runtime_error', formatTerminalStartFailure(error) ?? message)
+  return errorResponse(
+    id,
+    meta,
+    'runtime_error',
+    formatTerminalStartFailure(error) ?? message,
+    orchestrationErrorData(error)
+  )
+}
+
+/** An orchestration refusal keeps its own data, effectsApplied above all, whatever code it maps to. */
+function orchestrationErrorData(error: unknown): object | undefined {
+  return error instanceof OrchestrationError &&
+    typeof error.data === 'object' &&
+    error.data !== null &&
+    !Array.isArray(error.data)
+    ? error.data
+    : undefined
 }
 
 /** Map agent-session refusals before generic code passthrough; preserve released clients' exact code/message and add ignored details only in data. */

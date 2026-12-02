@@ -20,6 +20,25 @@ import {
   RemoteServerUpdateStatus
 } from './RemoteServerUpdateStatus'
 
+let getUpdateDialogTrigger: (() => HTMLElement | null) | undefined
+
+export function openRemoteServerUpdateDialog(getTrigger: () => HTMLElement | null): void {
+  const state = useAppStore.getState()
+  if (!state.remoteServerUpdateDialogOpen) {
+    getUpdateDialogTrigger = getTrigger
+    state.setRemoteServerUpdateDialogOpen(true)
+  }
+}
+
+function restoreUpdateDialogFocus(event: Event): void {
+  const trigger = getUpdateDialogTrigger?.()
+  getUpdateDialogTrigger = undefined
+  if (trigger?.isConnected) {
+    event.preventDefault()
+    trigger.focus()
+  }
+}
+
 function versionDescription(entry: RemoteServerUpdateEntry, t: Translate = translate): string {
   if (entry.currentVersion && entry.targetVersion && entry.currentVersion !== entry.targetVersion) {
     return `${entry.currentVersion} → ${entry.targetVersion}`
@@ -187,7 +206,10 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[min(720px,calc(100vh-2rem))] gap-4 sm:max-w-2xl">
+      <DialogContent
+        className="max-h-[min(720px,calc(100vh-2rem))] sm:max-w-2xl"
+        onCloseAutoFocus={restoreUpdateDialogFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {t(

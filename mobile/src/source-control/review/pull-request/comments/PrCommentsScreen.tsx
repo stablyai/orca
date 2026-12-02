@@ -33,6 +33,7 @@ import { PrThreadScreen } from './PrThreadScreen'
 import { PRCommentComposer } from './PRCommentComposer'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { livePrDetails, readyPrData } from '../use-mobile-pr-tab'
+import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 
 type CommentsFilter = 'unresolved' | 'all'
 // Each row parses Markdown; page so a long timeline cannot stall the JS thread.
@@ -79,7 +80,8 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     // Unresolved threads lead; conversation comments follow in timeline order.
     .sort((a, b) => Number(isUnresolvedThread(b)) - Number(isUnresolvedThread(a)))
   const resolved = filter === 'all' ? groups.filter(isResolvedGroup).filter(notBot) : []
-  const shown = open.slice(0, limit)
+  const openPage = visibleWithOverflow(open, limit)
+  const resolvedPage = visibleWithOverflow(resolved, resolvedLimit)
   const { commentActions } = tab
   const isPr = details?.item.type === 'pr'
   const rowActions = usePrThreadActions(isPr ? commentActions : undefined, data?.pr.prRepo)
@@ -235,17 +237,17 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                   setFilter(value)
                 }}
               />
-              {shown.length === 0 && resolved.length === 0 ? (
+              {openPage.visible.length === 0 && resolved.length === 0 ? (
                 <Text style={styles.muted}>
                   {filter === 'unresolved'
                     ? t('pullRequest.screens.noUnresolved', 'No unresolved threads.')
                     : t('pullRequest.commentsSection.noComments', 'No comments yet.')}
                 </Text>
               ) : null}
-              {shown.map(row)}
-              {open.length > shown.length ? (
+              {openPage.visible.map(row)}
+              {openPage.hiddenCount > 0 ? (
                 <ShowMore
-                  count={Math.min(open.length - shown.length, COMMENT_PAGE)}
+                  count={Math.min(openPage.hiddenCount, COMMENT_PAGE)}
                   onPress={() => setLimit((value) => value + COMMENT_PAGE)}
                 />
               ) : null}
@@ -258,10 +260,10 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                     expanded={showResolved}
                     onToggle={() => setShowResolved((value) => !value)}
                   />
-                  {showResolved ? resolved.slice(0, resolvedLimit).map(row) : null}
-                  {showResolved && resolved.length > resolvedLimit ? (
+                  {showResolved ? resolvedPage.visible.map(row) : null}
+                  {showResolved && resolvedPage.hiddenCount > 0 ? (
                     <ShowMore
-                      count={Math.min(resolved.length - resolvedLimit, COMMENT_PAGE)}
+                      count={Math.min(resolvedPage.hiddenCount, COMMENT_PAGE)}
                       onPress={() => setResolvedLimit((value) => value + COMMENT_PAGE)}
                     />
                   ) : null}

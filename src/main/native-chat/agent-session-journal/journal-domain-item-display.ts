@@ -90,7 +90,8 @@ export function readJournalDomainDisplayedRow(
     db,
     [target.sessionId, target.epoch],
     parsed,
-    row.output_blob
+    row.output_blob,
+    row.item_owner_json
   )
   const states =
     row.wire_version === AGENT_SESSION_ITEM_WIRE_VERSION

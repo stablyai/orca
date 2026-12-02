@@ -5,12 +5,14 @@ import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktr
 import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import { pruneGitWorktrees } from '../../../git/worktrees/removal/worktree-prune-guard'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import {
+  removeMissingWorktreeRegistration,
+  removeWorktree
+} from '../../../git/worktrees/removal/worktree-removal'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../../../workspaces/removal/local-orphaned-worktree-cleanup'
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
@@ -266,7 +268,11 @@ async function finishLocalWorktreeRemoval({
           checkoutDeleteSignal,
           guard.markerOptions
         )
-        await pruneGitWorktrees({ cwd: repo.path, ...localWorktreeGitOptions }).catch(() => {})
+        await removeMissingWorktreeRegistration(
+          repo.path,
+          canonicalWorktreePath,
+          localWorktreeGitOptions
+        ).catch(() => {})
         await purgeRemoved(false)
         removalCompleted = true
         return {}

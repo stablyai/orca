@@ -1,5 +1,9 @@
 import type { WebContents } from 'electron'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
+import {
+  BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL,
+  type BrowserGuestLinkChordClick
+} from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 
 // Window-open details lack user activation; track browser-process input instead of page events.
 const ACTIVATING_MOUSE_TYPES: ReadonlySet<string> = new Set(['mouseDown', 'mouseUp'])
@@ -22,21 +26,23 @@ export function isRecentBrowserGuestInput(observedAt: number, now: number): bool
   return elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
 }
 
+export type ActivatingBrowserGuestInputKind = 'mouse' | 'other'
+
 /** Calls `listener` for each click in any of the page's frames, and each key press or tap in its main frame. */
 export function onActivatingBrowserGuestInput(
   contents: WebContents,
-  listener: () => void
+  listener: (kind: ActivatingBrowserGuestInputKind) => void
 ): () => void {
   // Why: input-event only sees the main frame's widget, so clicks in out-of-process (cross-site
   // or sandboxed) frames reach before-mouse-event alone.
   const onMouse = (_event: Electron.Event, mouse: Electron.MouseInputEvent): void => {
     if (ACTIVATING_MOUSE_TYPES.has(mouse.type)) {
-      listener()
+      listener('mouse')
     }
   }
   const onInput = (_event: Electron.Event, input: Electron.InputEvent): void => {
     if (ACTIVATING_OTHER_INPUT_TYPES.has(input.type)) {
-      listener()
+      listener('other')
     }
   }
   contents.on('before-mouse-event', onMouse)
@@ -49,6 +55,40 @@ export function onActivatingBrowserGuestInput(
       // Contents may already be destroyed.
     }
   }
+}
+
+function parseBrowserGuestLinkChordClick(payload: unknown): BrowserGuestLinkChordClick | null {
+  if (typeof payload !== 'object' || payload === null) {
+    return null
+  }
+  if (
+    !Object.hasOwn(payload, 'shiftKey') ||
+    !Object.hasOwn(payload, 'metaKey') ||
+    !Object.hasOwn(payload, 'ctrlKey') ||
+    !Object.hasOwn(payload, 'altKey')
+  ) {
+    return null
+  }
+  return {
+    shiftKey: 'shiftKey' in payload && payload.shiftKey === true,
+    metaKey: 'metaKey' in payload && payload.metaKey === true,
+    ctrlKey: 'ctrlKey' in payload && payload.ctrlKey === true,
+    altKey: 'altKey' in payload && payload.altKey === true
+  }
+}
+
+/** Shift+Cmd (Shift+Ctrl off macOS) on a click sends the link to the system browser, as elsewhere in Orca. */
+export function isSystemBrowserLinkChord(
+  payload: unknown,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  const parsed = parseBrowserGuestLinkChordClick(payload)
+  if (!parsed || !parsed.shiftKey || parsed.altKey) {
+    return false
+  }
+  return platform === 'darwin'
+    ? parsed.metaKey && !parsed.ctrlKey
+    : parsed.ctrlKey && !parsed.metaKey
 }
 
 export type LastBrowserGuestInput = { at: number; byAgent: boolean; guestWebContentsId: number }
@@ -81,6 +121,8 @@ export type ObservedBrowserGuestGesture = {
   byAgent: boolean
   /** Its sender works with this desktop's windows: the user, or an agent's command on a page shown here, not a paired viewer. */
   fromThisDesktop: boolean
+  /** The guest preload reported the system-browser chord for the desktop mouse click main observed. */
+  systemBrowserChord: boolean
 }
 
 const domActivationsByGuest = new WeakMap<WebContents, number>()
@@ -110,13 +152,18 @@ export function trackBrowserGuestInputGesture(
   } = {}
 ): BrowserGuestInputGesture {
   let lastGestureAt: number | null = null
+  let lastGestureKind: ActivatingBrowserGuestInputKind | null = null
   let lastGestureByAgent = false
   let lastGestureFromThisDesktop = false
+  let lastGestureSystemBrowserChord = false
   let lastGestureDomActivations = 0
   let unsubscribe: (() => void) | null = null
+  let stopInput: (() => void) | null = null
   try {
-    unsubscribe = onActivatingBrowserGuestInput(guest, () => {
+    stopInput = onActivatingBrowserGuestInput(guest, (kind) => {
       lastGestureAt = now()
+      lastGestureKind = kind
+      lastGestureSystemBrowserChord = false
       lastGestureDomActivations = domActivationsByGuest.get(guest) ?? 0
       lastGestureByAgent = isAgentInjectingInput(guest)
       lastGestureFromThisDesktop =
@@ -124,22 +171,55 @@ export function trackBrowserGuestInputGesture(
       noteSessionInput(guest, lastGestureAt, lastGestureByAgent)
       onActivatingInput?.(lastGestureByAgent)
     })
+    // The preload click report follows main's mouseUp, so it can only qualify a recent desktop mouse click.
+    const onChordClick = (_event: Electron.Event, channel: string, payload: unknown): void => {
+      if (
+        channel === BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL &&
+        lastGestureAt !== null &&
+        lastGestureKind === 'mouse' &&
+        !lastGestureByAgent &&
+        isRecentBrowserGuestInput(lastGestureAt, now()) &&
+        lastGestureDomActivations === (domActivationsByGuest.get(guest) ?? 0)
+      ) {
+        lastGestureSystemBrowserChord = isSystemBrowserLinkChord(payload)
+      }
+    }
+    guest.on('ipc-message', onChordClick)
+    const releaseInput = stopInput
+    unsubscribe = () => {
+      releaseInput()
+      try {
+        guest.off('ipc-message', onChordClick)
+      } catch {
+        // Contents may already be destroyed.
+      }
+    }
   } catch {
+    stopInput?.()
     // Fail closed: an unobservable input stream never counts as a gesture.
   }
   return {
     consume: () => {
       const observedAt = lastGestureAt
+      const systemBrowserChord = lastGestureSystemBrowserChord
       lastGestureAt = null
+      lastGestureKind = null
+      lastGestureSystemBrowserChord = false
       return unsubscribe &&
         observedAt !== null &&
         isRecentBrowserGuestInput(observedAt, now()) &&
         lastGestureDomActivations === (domActivationsByGuest.get(guest) ?? 0)
-        ? { byAgent: lastGestureByAgent, fromThisDesktop: lastGestureFromThisDesktop }
+        ? {
+            byAgent: lastGestureByAgent,
+            fromThisDesktop: lastGestureFromThisDesktop,
+            systemBrowserChord
+          }
         : null
     },
     dispose: () => {
       lastGestureAt = null
+      lastGestureKind = null
+      lastGestureSystemBrowserChord = false
       unsubscribe?.()
       unsubscribe = null
     }

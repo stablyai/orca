@@ -3,7 +3,7 @@
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
 import { useContext, useEffect, useRef, useState } from 'react'
-import { Keyboard, Pressable, Text } from 'react-native'
+import { Alert, Keyboard, Pressable, Text } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
@@ -11,7 +11,11 @@ import {
 } from '../../../../src/shared/bots/bot-item-ask'
 import { botItemAnswersText } from '../../../../src/shared/bots/bot-item-answer-lines'
 import { botItemWaitingAsk } from '../../../../src/shared/bots/bot-item-question-answers'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import {
+  BOT_ITEM_LIMITS,
+  type BotItem,
+  type BotItemEvent
+} from '../../../../src/shared/bots/bot-items'
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -31,6 +35,7 @@ import {
   retireBotItemAskCardDraft,
   saveBotItemAskCardDraft
 } from './bot-item-ask-card-drafts'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 
 type OpenAsk = { askId: string; shape: BotItemQuestionShape; open: number[] }
 
@@ -262,6 +267,13 @@ export function useMobileBotItemAskSlot({
         onAnswer={async (selections) => {
           const { text, skipped } = answerOf(ask, selections)
           if (!text) {
+            return false
+          }
+          // The host refuses a longer comment, and every Retry with it: the card keeps its picks.
+          if (text.length > BOT_ITEM_LIMITS.text) {
+            Alert.alert(
+              botItemHeldAnswersLimitNotice(t, { kind: 'text', max: BOT_ITEM_LIMITS.text })
+            )
             return false
           }
           send(text, { askId: ask.askId, skipped })

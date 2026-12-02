@@ -1617,7 +1617,7 @@ html.native-shell .app-layout {
   cursor: row-resize;
 }
 
-.tab-group-split-resize-handle::after {
+.tab-group-split-resize-handle:not(.is-thin)::after {
   content: '';
   position: absolute;
   border-radius: 1px;
@@ -1626,7 +1626,7 @@ html.native-shell .app-layout {
   transition: background 100ms ease;
 }
 
-.tab-group-split-resize-handle.is-vertical::after {
+.tab-group-split-resize-handle:not(.is-thin).is-vertical::after {
   top: 0;
   bottom: 0;
   left: 50%;
@@ -1634,7 +1634,7 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-.tab-group-split-resize-handle.is-horizontal::after {
+.tab-group-split-resize-handle:not(.is-thin).is-horizontal::after {
   left: 0;
   right: 0;
   top: 50%;
@@ -1676,28 +1676,157 @@ html.native-shell .app-layout {
   bottom: 0;
 }
 
-.tab-group-split-resize-handle.is-thin::after {
-  inset: 0;
-  width: auto;
-  height: auto;
-  transform: none;
-  border-radius: 0;
-  pointer-events: none;
-}
-
-.tab-group-split-resize-handle:hover::after,
-.tab-group-split-resize-handle.is-dragging::after {
+.tab-group-split-resize-handle:not(.is-thin):hover::after,
+.tab-group-split-resize-handle:not(.is-thin).is-dragging::after {
   background: var(--split-divider-hover);
 }
 
+/* Shared Design D drag-handle visual (tab-group thin splits + right side panel):
+   quiet 1px line at rest; on hover/drag, a 10px tinted band, 2px accent line, and 4x28px grip pill. */
+.panel-drag-handle-band {
+  position: absolute;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background-color: transparent;
+  transition: background-color 120ms ease;
+}
+
+.panel-drag-handle.is-vertical > .panel-drag-handle-band {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 10px;
+  transform: translateX(-50%);
+}
+
+/* Right sidebar handle overlays the panel's left border (x = 0..1px); center the band on that 1px seam. */
+.panel-drag-handle.is-vertical.is-edge-left > .panel-drag-handle-band {
+  left: 0.5px;
+}
+
+.panel-drag-handle.is-horizontal > .panel-drag-handle-band {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 10px;
+  transform: translateY(-50%);
+}
+
+.panel-drag-handle-band::before {
+  content: '';
+  position: absolute;
+  background-color: var(--split-divider-setting, var(--split-divider));
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease,
+    width 120ms ease,
+    height 120ms ease;
+}
+
+.panel-drag-handle.is-vertical > .panel-drag-handle-band::before {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+}
+
+.panel-drag-handle.is-horizontal > .panel-drag-handle-band::before {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-50%);
+}
+
+/* The right sidebar's borderLeft paints the resting 1px line; reveal the handle line only when active. */
+.panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
+  background-color: var(--split-divider-hover);
+  opacity: 0;
+}
+
+.panel-drag-handle-band::after {
+  content: '';
+  position: relative;
+  border-radius: 3px;
+  background-color: var(--split-divider-hover);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.panel-drag-handle.is-vertical > .panel-drag-handle-band::after {
+  width: 4px;
+  height: 28px;
+}
+
+.panel-drag-handle.is-horizontal > .panel-drag-handle-band::after {
+  width: 28px;
+  height: 4px;
+}
+
+.panel-drag-handle:hover > .panel-drag-handle-band,
+.panel-drag-handle.is-dragging > .panel-drag-handle-band,
+.panel-drag-handle[data-seam-hover] > .panel-drag-handle-band,
+.panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band {
+  background-color: color-mix(in srgb, var(--split-divider-hover) 14%, transparent);
+}
+
+.panel-drag-handle:hover > .panel-drag-handle-band::before,
+.panel-drag-handle.is-dragging > .panel-drag-handle-band::before,
+.panel-drag-handle[data-seam-hover] > .panel-drag-handle-band::before,
+.panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band::before {
+  background-color: var(--split-divider-hover);
+  opacity: 1;
+}
+
+.panel-drag-handle.is-vertical:hover > .panel-drag-handle-band::before,
+.panel-drag-handle.is-vertical.is-dragging > .panel-drag-handle-band::before,
+.panel-drag-handle.is-vertical[data-seam-hover] > .panel-drag-handle-band::before,
+.panel-drag-handle.is-vertical[data-gutter-hover] > .panel-drag-handle-band::before {
+  width: 2px;
+}
+
+.panel-drag-handle.is-horizontal:hover > .panel-drag-handle-band::before,
+.panel-drag-handle.is-horizontal.is-dragging > .panel-drag-handle-band::before,
+.panel-drag-handle.is-horizontal[data-seam-hover] > .panel-drag-handle-band::before,
+.panel-drag-handle.is-horizontal[data-gutter-hover] > .panel-drag-handle-band::before {
+  height: 2px;
+}
+
+.panel-drag-handle:hover > .panel-drag-handle-band::after,
+.panel-drag-handle.is-dragging > .panel-drag-handle-band::after,
+.panel-drag-handle[data-seam-hover] > .panel-drag-handle-band::after,
+.panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band::after {
+  opacity: 1;
+}
+
 /* Crossing a thin seam should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
-.tab-group-split-resize-handle.is-thin:hover::after {
+.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
+.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before,
+.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::after {
   transition-delay: var(--divider-hover-delay);
 }
 
-.tab-group-split-resize-handle.is-thin.is-dragging::after {
+.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band,
+.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::before,
+.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::after {
   /* Dropping the transition also cancels a hover delay still pending from a quick grab. */
   transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-drag-handle-band,
+  .panel-drag-handle-band::before,
+  .panel-drag-handle-band::after,
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before,
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::after {
+    transition: none;
+    transition-delay: 0s;
+  }
 }
 
 /* Electron drag hit-testing ignores z-index; every overlapping Radix portal needs explicit no-drag. */
@@ -2047,8 +2176,12 @@ html.native-shell .app-layout {
   text-align: left;
 }
 
+/* The folder prefix gives up its space first; the file name only ellipsizes once the prefix is gone. */
+/* Only the folder prefix shrinks; the file name keeps its full width (capped at the row) and ellipsizes
+   only once the prefix is gone. */
 .path-display-prefix,
 .editor-header-path-prefix {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2058,7 +2191,24 @@ html.native-shell .app-layout {
 .path-display-file,
 .editor-header-path-file {
   flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A narrow diff header gives its line counts (also in the file list and gutter) to the file name, then
+   tightens spacing. The unsaved marker, actions and chevron stay; the header height is fixed. */
+@container (width < 16rem) {
+  .diff-section-header-counts {
+    display: none;
+  }
+}
+
+@container (width < 10rem) {
+  .diff-section-header-actions {
+    margin-left: 0.25rem;
+  }
 }
 
 .editor-header-path:hover,

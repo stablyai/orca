@@ -81,6 +81,15 @@ export function selectCodexHistoryTurn(
   return true
 }
 
+/** Codex's start (seconds) of each of these turns that reports one. */
+export function codexTurnStarts(turns: readonly Record<string, unknown>[]): Map<string, number> {
+  return new Map(
+    turns.flatMap((turn) =>
+      typeof turn.startedAt === 'number' ? [[turnId(turn), turn.startedAt] as const] : []
+    )
+  )
+}
+
 /** Known identities exclude themselves, never the older gaps behind them. */
 export async function discoverCodexHistory(
   input: CodexHistoryRead,
@@ -91,9 +100,12 @@ export async function discoverCodexHistory(
   }
   const pages: MissingPage[] = []
   const seen = new Set<string>()
+  /** Codex's start (seconds) of each turn it lists. */
+  const starts = new Map<string, number>()
   const cursors = new Set<string | null>()
   let cursor: string | null = null
   let count = 0
+  let knownNewer = false
   do {
     if (cursors.has(cursor)) {
       throw new Error('invalid-cursor')
@@ -107,16 +119,19 @@ export async function discoverCodexHistory(
         throw new Error('repeated-turn')
       }
       seen.add(id)
+      if (typeof turn.startedAt === 'number') {
+        starts.set(id, turn.startedAt)
+      }
       const missingAnswer =
         !anchor.assistants?.has(id) &&
         Array.isArray(turn.items) &&
         turn.items.some((item) => readCodexJournalRecord(item).type === 'agentMessage')
+      // By Codex's order (newest first): a known turn is settled once a newer one was known too.
+      const settled = anchor.newestOpen === true ? knownNewer : anchor.terminal?.has(id)
+      knownNewer ||= anchor.known.has(id)
       if (
         !selectCodexHistoryTurn(turn, anchor) ||
-        (anchor.known.has(id) &&
-          anchor.terminal?.has(id) &&
-          !missingAnswer &&
-          !anchor.openTools?.has(id))
+        (anchor.known.has(id) && settled && !missingAnswer && !anchor.openTools?.has(id))
       ) {
         continue
       }
@@ -135,15 +150,19 @@ export async function discoverCodexHistory(
   return {
     pages,
     order: [...seen].toReversed(),
+    starts,
     rewound: anchor.latest !== null && !seen.has(anchor.latest)
   }
 }
 
-/** Same cursor semantics in both views; reject a provider that changed selection between reads. */
+/** Same cursor semantics in both views; reject a provider that changed selection between reads.
+ */
 export async function* loadCodexHistory(
   input: CodexHistoryRead,
   pages: readonly MissingPage[],
-  onReadTurn: (turn: Record<string, unknown>) => Promise<void>
+  onReadTurn: (turn: Record<string, unknown>) => Promise<void>,
+  /** Of each page, only the turns discovery selected are restored; the rest go here. */
+  skipped?: (turn: Record<string, unknown>) => void
 ) {
   for (const descriptor of pages.toReversed()) {
     const page = await readPage(input, descriptor.cursor, 'full')
@@ -164,7 +183,11 @@ export async function* loadCodexHistory(
       await onReadTurn(turn)
     }
     for (const turn of page.turns.toReversed()) {
-      yield turn
+      if (!skipped || descriptor.selected.has(turnId(turn))) {
+        yield turn
+      } else {
+        skipped(turn)
+      }
     }
   }
 }

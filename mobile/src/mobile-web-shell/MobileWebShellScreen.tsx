@@ -56,15 +56,18 @@ import {
 } from './page-geometry/page-safe-area-insets'
 import { usePageFoldDivision, usePublishedFoldDivision } from './page-geometry/page-fold-division'
 import { usePublishedShellKeyRail, useShellKeyRail } from './terminal-controls/use-shell-key-rail'
-import { hostProfileUnreadableLine, pageFaultLine } from './diagnostics/shell-lifecycle-log'
+import {
+  hostProfileUnreadableLine,
+  pageFaultLine,
+  pageFaultSummary
+} from './diagnostics/shell-lifecycle-log'
 import { recordShellLifecycleLine } from './diagnostics/shell-lifecycle-line-recorder'
+import { leaveHostRoute } from '../host-route-exit'
 
 // Do not promise a retry: the shell schedules no second update attempt.
-function updateNoticeMessage(notice: MobileWebShellUpdateNotice): string {
-  switch (notice) {
-    case 'update-failed':
-      return "Couldn't download the latest app from this host. Showing the last version that worked."
-  }
+const UPDATE_NOTICE_MESSAGE: Record<MobileWebShellUpdateNotice, string> = {
+  'update-failed':
+    "Couldn't download the latest app from this host. Showing the last version that worked."
 }
 
 export type MobileWebShellScreenProps = {
@@ -139,7 +142,7 @@ export function MobileWebShellScreen({
   const [noticeDismissedFor, setNoticeDismissedFor] = useState<string | null>(null)
   const banner =
     updateNotice !== null
-      ? { message: updateNoticeMessage(updateNotice), tone: 'failure' as const }
+      ? { message: UPDATE_NOTICE_MESSAGE[updateNotice], tone: 'failure' as const }
       : notice
         ? { message: notice, tone: 'notice' as const }
         : null
@@ -270,7 +273,7 @@ export function MobileWebShellScreen({
     onPageFault: (error) => {
       console.warn('[web-shell] the page faulted', error)
       recordShellLifecycleLine(hostId, pageFaultLine(error))
-      reportShellFailure('page-fault')
+      reportShellFailure('page-fault', false, pageFaultSummary(error))
     },
     // init already sees app writes in the map; refresh from persisted storage afterward on every ready, including document reloads.
     onPageReady: () => {
@@ -305,7 +308,7 @@ export function MobileWebShellScreen({
               getUiIntlLocale()
             )
           ),
-        documentFailed: () => reportShellFailure('document-load-failed')
+        documentFailed: (detail) => reportShellFailure('document-load-failed', false, detail)
       })
     },
     onNavigate: (href, replace) => openPageRoute(keepPairConfirmServerName(href), replace),
@@ -368,6 +371,8 @@ export function MobileWebShellScreen({
           }
           retry()
         }}
+        onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
+        onBackToHosts={() => leaveHostRoute(router)}
         downloadProgress={downloadProgress}
         host={snapshot?.host ?? null}
       />
@@ -406,26 +411,21 @@ export function MobileWebShellScreen({
         backEdgeSwipe={backClaimed}
         onBackEdgeSwipe={bridge.sendBack}
         onExternalNavigation={(event) => {
+          // Drop schemes outside the three allowed ones; shell-document URLs are already refused before this callback.
           const target = cancelledShellNavigationTarget(event.nativeEvent.url)
-          if (target === null) {
-            // Drop schemes outside the three allowed ones; shell-document URLs are already refused before this callback.
-            return
+          if (target !== null) {
+            openUrlForPage(target)
           }
-          openUrlForPage(target)
         }}
         onLoadState={(event) => {
           const parsed = parseMobileWebShellLoadState(event.nativeEvent)
           if (parsed?.state === 'failed') {
             reportShellFailure(parsed.reason, parsed.reclaimed === true)
-            return
-          }
-          // Load completion proves only response commit; start waiting for the page’s own first paint here.
-          if (parsed?.state === 'ready') {
+          } else if (parsed?.state === 'ready') {
+            // Load completion proves only response commit; start waiting for the page’s own first paint here.
             reportDocumentLoaded()
-            return
-          }
-          // Cover on load start: the old document remains visible until the new one paints, before ready arrives.
-          if (parsed?.state === 'loading') {
+          } else if (parsed?.state === 'loading') {
+            // Cover on load start: the old document remains visible until the new one paints, before ready arrives.
             reportDocumentStarted()
           }
         }}

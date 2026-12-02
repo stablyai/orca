@@ -818,6 +818,7 @@
     "folderWorkspace.create",
     "folderWorkspace.delete",
     "folderWorkspace.getPathStatus",
+    "folderWorkspace.show",
     "folderWorkspace.update",
     "github.project.clearItemField",
     "github.project.listAccessible",

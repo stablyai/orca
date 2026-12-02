@@ -8,6 +8,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { botHome, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import { areHostBotsEnabled } from '../../../bots/bot-team-policy'
+import { readerOfTabList } from '../person/person-workspace-target'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 type BotHomeStore = {
@@ -26,6 +27,15 @@ export function botHomeSessionId(
     ? botOfHomeWorkspace(store?.getBots?.() ?? [], workspaceId)
     : undefined
   return bot ? botHome(bot, of) : null
+}
+
+/** The Home pinned in a tab list: a teammate's own list pins their Home, not the owner's. */
+export function tabListHomeSessionId(
+  store: BotHomeStore | null | undefined,
+  list: string
+): string | null {
+  const { home, reader } = readerOfTabList(list)
+  return botHomeSessionId(store, home, reader)
 }
 
 /** Why a pin edit on a bot's page is refused; null when allowed. Home stays pinned, side chats never pin. */

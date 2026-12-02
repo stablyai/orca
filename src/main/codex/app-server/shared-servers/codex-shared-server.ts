@@ -173,7 +173,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       } else {
         this.leases.delete(lease)
         if (lease.sessionId !== null && result.writerStopped && result.workloadGone) {
-          this.keep.endedChats.add(lease.sessionId)
+          this.keep.partEnded(lease.sessionId, lease.id)
         }
         this.turns.changed()
         this.router.openSettled()

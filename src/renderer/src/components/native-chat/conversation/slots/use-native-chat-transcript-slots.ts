@@ -19,7 +19,9 @@ import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-ans
 import { useNativeChatAntigravityAuth } from '../../antigravity-auth/native-chat-antigravity-auth'
 import { antigravityNoticeOffersAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
-import { nativeChatUsageLimitNoticeBlock } from './native-chat-usage-limit-notice-row'
+import { nativeChatUsageLimitNoticeDraws } from './native-chat-usage-limit-notice-row'
+import { useNativeChatOrcaStopView } from '../../messages/notices/native-chat-orca-stop-context'
+import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
@@ -56,25 +58,26 @@ export function useNativeChatTranscriptSlots({
   const antigravityAuth = useNativeChatAntigravityAuth()
   const authDetection = antigravityAuth?.detection ?? null
   const authKeyAndAdc = antigravityAuth?.keyAndAdc ?? false
+  const transcriptUsageLimitTurn = nativeChatTranscriptUsageLimitTurnItemId(
+    useNativeChatOrcaStopView()
+  )
   // Subagent sheets have no dock card of their own, so keep their usage-limit rows visible.
   const usageLimitNoticeDraws = useMemo<((message: NativeChatMessage) => boolean) | undefined>(
     () =>
       inSubagentSheet
         ? ALWAYS_DRAW_USAGE_LIMIT
-        : authDetection
-          ? (message) => {
-              const block = nativeChatUsageLimitNoticeBlock(message)
-              return (
-                block !== null &&
-                antigravityNoticeOffersAuthRecovery(
-                  { detection: authDetection, keyAndAdc: authKeyAndAdc },
-                  agentName,
-                  block
-                )
-              )
-            }
-          : undefined,
-    [inSubagentSheet, authDetection, authKeyAndAdc, agentName]
+        : nativeChatUsageLimitNoticeDraws(
+            transcriptUsageLimitTurn,
+            authDetection
+              ? (block) =>
+                  antigravityNoticeOffersAuthRecovery(
+                    { detection: authDetection, keyAndAdc: authKeyAndAdc },
+                    agentName,
+                    block
+                  )
+              : undefined
+          ),
+    [inSubagentSheet, transcriptUsageLimitTurn, authDetection, authKeyAndAdc, agentName]
   )
   const workers = useNativeChatWorkers()
   const botAnswers = useNativeChatBotAnswers()

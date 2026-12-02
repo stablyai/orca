@@ -32,7 +32,8 @@ export const JOURNAL_EPOCH_TABLES: readonly {
       'wire_json',
       'detail_json',
       'outline_source_json',
-      'output_blob'
+      'output_blob',
+      'item_owner_json'
     ]
   },
   { name: 'journal_outline_cache', key: '', payload: ['outline_json'] },
@@ -48,7 +49,11 @@ export const JOURNAL_EPOCH_TABLES: readonly {
   { name: 'journal_send_receipts', key: 'message_id', payload: ['payload_json'] },
   { name: 'journal_settlements', key: 'settlement_id' },
   { name: 'journal_input_end_observations', key: 'source_item_key', payload: ['observation_json'] },
-  { name: 'journal_queue_cards', key: 'message_id', payload: ['payload_json'] },
+  {
+    name: 'journal_queue_cards',
+    key: 'message_id',
+    payload: ['payload_json', 'item_owner_json']
+  },
   { name: 'journal_queue_clear_members', key: 'message_id' },
   { name: 'journal_edit_leases', key: 'owner_id,caller_key,edit_id' },
   { name: 'journal_provider_activity', key: 'fence' },

@@ -4,6 +4,10 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../../shared/text/surrogate-safe-text-slice'
 
 // Reads always work; the writer worker sets this once at start from the launch's rollout flag.
 let storedOutputWrites = true
@@ -145,8 +149,8 @@ export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
   }
   const preview =
     PREVIEW_TAIL_CHARS > 0
-      ? `${text.slice(0, PREVIEW_HEAD_CHARS)}\n…\n${text.slice(-PREVIEW_TAIL_CHARS)}`
-      : text.slice(0, PREVIEW_HEAD_CHARS)
+      ? `${sliceAtCodeUnitLimit(text, PREVIEW_HEAD_CHARS)}\n…\n${sliceTailAtCodeUnitLimit(text, PREVIEW_TAIL_CHARS)}`
+      : sliceAtCodeUnitLimit(text, PREVIEW_HEAD_CHARS)
   const json = Buffer.from(JSON.stringify(text))
   const frame = zstdCompressSync(json, { params: ZSTD_PARAMS })
   // Small or incompressible text costs more as a blob plus preview than inline.

@@ -196,7 +196,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     ))
   ) {
     throwIfSignalAborted(args.stopSignal)
-    // If Git deleted .git first, it cannot remove/validate the checkout; prune registration only and keep all files for the checks below.
+    // If Git deleted .git first, it cannot validate/remove the checkout; refuse with repair/prune guidance without touching files or admin records.
     await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath: deletable.path,
       repoPath: repo.path,

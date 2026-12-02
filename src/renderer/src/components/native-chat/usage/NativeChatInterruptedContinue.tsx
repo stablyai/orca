@@ -24,6 +24,7 @@ import type { AgentJournalCardSubmission } from '../../../../../shared/agent-ses
 import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
+  latestNativeChatTurnItemIdSinceSend,
   latestNativeChatUsageLimitCut,
   latestUnresolvedNativeChatUsageLimitCut,
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
@@ -100,6 +101,11 @@ export function useNativeChatInterruptedContinuation(input: {
   // unconfirmed pending/held submissions until an accepted send or newer turn supersedes it.
   const unresolvedUsageLimitCut = useMemo(
     () => latestUnresolvedNativeChatUsageLimitCut(structureRows, input.submissions),
+    [structureRows, input.submissions]
+  )
+  // The transcript keeps this turn's usage-limit notice when the dock's card is not saying it.
+  const currentTurnItemId = useMemo(
+    () => latestNativeChatTurnItemIdSinceSend(structureRows, input.submissions),
     [structureRows, input.submissions]
   )
   const {
@@ -207,6 +213,7 @@ export function useNativeChatInterruptedContinuation(input: {
       continueNow,
       usageLimitCut: unresolvedUsageLimitCut,
       usageLimitTurnItemId,
+      currentTurnItemId,
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,
@@ -225,6 +232,7 @@ export function useNativeChatInterruptedContinuation(input: {
       continueNow,
       unresolvedUsageLimitCut,
       usageLimitTurnItemId,
+      currentTurnItemId,
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,

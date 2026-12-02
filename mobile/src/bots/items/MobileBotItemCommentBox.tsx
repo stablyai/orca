@@ -57,6 +57,7 @@ import {
   writeBotItemCommentDraft,
   shownBotItemCommentDrafts as shownDrafts
 } from './bot-item-comment-drafts'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 
 // The idle box: one touch target tall.
 const PILL_HEIGHT = 44
@@ -228,19 +229,7 @@ export function MobileBotItemCommentBox({
       )
       // Refused, the comment stays in the box, saying why.
       if (limit) {
-        setError(
-          limit.kind === 'images'
-            ? t(
-                'bots.items.ask.heldImagesLimit',
-                'Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.',
-                { max: limit.max }
-              )
-            : t(
-                'bots.items.ask.heldSkillsLimit',
-                'Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again.',
-                { max: limit.max }
-              )
-        )
+        setError(botItemHeldAnswersLimitNotice(t, limit))
         return
       }
       pickedSkills.delete(key)

@@ -16,6 +16,7 @@ import { useStatusBarController } from './composition/use-status-bar-controller'
 import { StatusBarUsageArea } from './StatusBarUsageArea'
 import { scrollStripSidewaysOnWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
 import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
+import { AntigravityUsageDisclaimerDialog } from './usage/AntigravityUsageDisclaimerDialog'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
 
@@ -160,6 +161,11 @@ export function StatusBarSurface({
       <StatusBarAttentionPill />
 
       <StatusBarVisibilityMenu controller={controller} />
+      <AntigravityUsageDisclaimerDialog
+        open={controller.antigravityDisclaimerOpen}
+        onOpenChange={controller.setAntigravityDisclaimerOpen}
+        onConfirm={controller.handleConfirmEnableAntigravityUsage}
+      />
     </div>
   )
 }

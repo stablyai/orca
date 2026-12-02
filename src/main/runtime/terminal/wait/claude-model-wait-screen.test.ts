@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { claudeCompactingOnScreen, claudeTurnDoneOnScreen } from './claude-model-wait-screen'
+import {
+  claudeCompactingOnScreen,
+  claudeReplyScreen,
+  claudeTurnDoneOnScreen
+} from './claude-model-wait-screen'
 
 const FOOTER = '  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt'
 
@@ -33,4 +37,30 @@ it('reads a compaction in progress from its spinner', () => {
   expect(claudeCompactingOnScreen(['· Whirlpooling… (11m 27s)', '❯', FOOTER])).toBe(false)
   // A 20-column pane wraps the spinner's words onto rows of their own.
   expect(claudeCompactingOnScreen(['✻ Compacting', 'conversation… (1m', '34s)', '❯'])).toBe(true)
+})
+
+it('ignores wrapped footer and spinner rows at narrow widths and still detects wrapped done status', () => {
+  const wide = [
+    '⏺ Reading the config',
+    '✻ Waiting for API response · will retry in 3m 32s · check your network',
+    '─'.repeat(80),
+    '❯',
+    '─'.repeat(80),
+    FOOTER
+  ]
+  // Split at 55 columns so "esc to interrupt" wraps onto a continuation row.
+  const narrow = [
+    '⏺ Reading the config',
+    '✻ Waiting for API response · will retry in 3m 32s ·',
+    'check your network',
+    '─'.repeat(55),
+    '❯',
+    '─'.repeat(55),
+    FOOTER.slice(0, 55),
+    FOOTER.slice(55)
+  ]
+  expect(claudeReplyScreen(narrow)).toBe(claudeReplyScreen(wide))
+  expect(
+    claudeTurnDoneOnScreen(['⏺ Reading the config', '✻ Cooked for 8m 52s', '· done 1:31 AM', '❯'])
+  ).toBe(true)
 })

@@ -205,7 +205,9 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                 // A turn its own background tasks hold open reads as that wait, not as work.
                 const stage = projection?.stage.backgroundWait
                   ? 'waiting-on-background-task'
-                  : (projection?.stage.activity ?? worker.dispatchStatus)
+                  : projection?.stage.modelWait
+                    ? 'stalled-on-model'
+                    : (projection?.stage.activity ?? worker.dispatchStatus)
                 const liveness = projection?.liveness.verdict
                 const attention = projection?.attention?.categories.join(',') || 'none'
                 const details = projection

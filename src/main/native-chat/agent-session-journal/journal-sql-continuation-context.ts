@@ -130,7 +130,7 @@ function readJournalDomainContinuationPage(
   const { after } = from
   if (from.part === 'items') {
     const rows = db
-      .prepare(`SELECT ${EXPORT_PAYLOAD} AS payload_json, output_blob, sequence, sequence_index, ordinal
+      .prepare(`SELECT ${EXPORT_PAYLOAD} AS payload_json, output_blob, item_owner_json, sequence, sequence_index, ordinal
       FROM journal_items INDEXED BY journal_items_visible_position
       WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
         ${after.length ? 'AND (sequence, sequence_index, ordinal)>(?, ?, ?)' : ''}
@@ -148,7 +148,13 @@ function readJournalDomainContinuationPage(
       // By the row's marker, not its blob: an older build can leave a blob behind an inline row.
       const stored = hasJournalStoredOutput(parsed)
       const restoredBytes = stored ? journalStoredRowRestoredBytes(json, parsed) : null
-      const item = hydrateJournalStoredItem(db, prefix, parsed, row.output_blob)
+      const item = hydrateJournalStoredItem(
+        db,
+        prefix,
+        parsed,
+        row.output_blob,
+        row.item_owner_json
+      )
       const taken = stored ? cutStoredContinuedField(item, restoredBytes) : takeContinuedField(item)
       if (taken) {
         continued.push({

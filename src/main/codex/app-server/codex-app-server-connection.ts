@@ -1,5 +1,4 @@
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
-import { isJsonRpcAnswerAbove as isCodexAnswerAbove } from '../../provider-relay/relayed-json-rpc-lines'
 import { spawnProcess } from '@orca/process-host'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
@@ -22,11 +21,9 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from './codex-app-server-connection-types'
-import { launchRelayedProviderProcess } from '../../provider-relay/app-provider-relays'
 import {
-  codexRelayLaunch,
-  codexConnectionRelay,
   keptInitializeResult,
+  openRelayedCodexAppServer,
   type CodexAppServerRelayAs
 } from './codex-app-server-relay'
 
@@ -46,10 +43,7 @@ async function connectCodexAppServer(
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let requestFloor = Number.POSITIVE_INFINITY
   const relayed = relayAs
-    ? await launchRelayedProviderProcess(
-        launch,
-        codexRelayLaunch(relayAs, (line) => isCodexAnswerAbove(line, requestFloor))
-      )
+    ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
     : null
   const managed =
     relayed?.managed ??
@@ -282,7 +276,7 @@ async function connectCodexAppServer(
     pauseReading: recordReader.pause,
     resumeReading: recordReader.resume,
     close,
-    ...(relayed ? { relay: codexConnectionRelay(relayed, !relayAs?.markers) } : {})
+    ...(relayed ? { relay: relayed.connectionRelay } : {})
   }
 
   let handshaking = false

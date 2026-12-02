@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import {
   applyEmergencyUpdateFloor,
+  isTeamUpdatesDisabled,
+  managesUpdates,
   releaseSelectionPolicy,
   requiredMinimumVersion,
   requiresTeamRelease,
@@ -113,4 +115,20 @@ it('enforces the emergency floor through verified release selection only while g
     true
   )
   expect(teamAllowsUpdate(team, { policy: emergency, tags: ['v2.0.0'] }, floor, true)).toBe(false)
+})
+
+it('blocks updates when team policy sets disableUpdates unless an emergency floor applies', () => {
+  const disabled = { orgIds: ['org_a'], disableUpdates: true } as const
+  expect(managesUpdates(disabled)).toBe(true)
+  expect(isTeamUpdatesDisabled(disabled, '1.9.0')).toBe(true)
+  expect(teamAllowsUpdate(disabled, { policy: disabled, tags: ['v2.0.0'] }, '2.0.0', true)).toBe(
+    false
+  )
+  expect(requiresTeamRelease(disabled, '1.9.0', '2.0.0')).toBe(false)
+
+  const emergency = applyEmergencyUpdateFloor(disabled, '2.0.0', '1.9.0')
+  expect(isTeamUpdatesDisabled(emergency, '1.9.0')).toBe(false)
+  expect(teamAllowsUpdate(emergency, { policy: emergency, tags: ['v2.0.0'] }, '2.0.0', true)).toBe(
+    true
+  )
 })

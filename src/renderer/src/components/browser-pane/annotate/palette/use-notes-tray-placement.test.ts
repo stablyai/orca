@@ -53,4 +53,23 @@ describe('notes list placement computed from the chip and page rects it is given
 
     expect(result.current).toBeUndefined()
   })
+
+  it('clears an above-palette hint pill instead of opening behind it', () => {
+    const ref = pageWithChipAt(200, 556)
+    const palette = ref.current.querySelector<HTMLElement>('[data-browser-annotate-palette]')!
+    palette.getBoundingClientRect = () => new DOMRect(280, 601, 220, 36)
+    const hint = document.createElement('div')
+    hint.setAttribute('data-browser-annotate-hint', '')
+    hint.getBoundingClientRect = () => new DOMRect(280, 569, 220, 24)
+    ref.current.append(hint)
+
+    const { result } = renderHook(() => useNotesTrayPlacement(ref, true))
+
+    // Container bottom is 650; hint top is 569 -> bottom = 650 - 569 + 6 = 87.
+    expect(result.current).toMatchObject({
+      top: 'auto',
+      bottom: 87,
+      maxHeight: 'calc(100% - 99px)'
+    })
+  })
 })

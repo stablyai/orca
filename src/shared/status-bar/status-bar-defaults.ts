@@ -35,8 +35,8 @@ export function migrateStatusBarItems(items: readonly string[] | undefined): Sta
   const source = Array.isArray(items) ? items : DEFAULT_STATUS_BAR_ITEMS
   const out: string[] = []
   for (const id of source) {
-    // Gemini CLI and Antigravity usage were removed; profiles and older peers may still list them.
-    if (id === 'gemini' || id === 'antigravity') {
+    // Gemini CLI usage was removed; profiles and older peers may still list it.
+    if (id === 'gemini') {
       continue
     }
     const mapped = id === 'memory' || id === 'sessions' ? 'resource-usage' : id

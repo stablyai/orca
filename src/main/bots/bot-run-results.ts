@@ -26,7 +26,6 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   alertBotCouldNotStart,
   BOT_COULD_NOT_FINISH_COPY,
-  botRunRefusalAlerts,
   notifyBotCouldNotFinish,
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
@@ -271,12 +270,6 @@ async function noteNotices(
     .catch((noteError: unknown) =>
       console.warn('[bots] could not note a result’s notices in its run', noteError)
     )
-}
-
-export function runtimeBotRunRefusals(
-  runtime: OrcaRuntimeService
-): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
-  return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }
 
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {

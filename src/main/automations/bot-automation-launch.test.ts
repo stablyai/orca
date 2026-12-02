@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { createAutomationLaunchGate } from './launch/automation-launch-gate'
 import type {
   Automation,
   AutomationBotTarget
@@ -134,7 +135,8 @@ async function launch(target: AutomationBotTarget) {
   await dispatch({
     automation,
     run,
-    target: { ok: true, cwd: '/', bot, workspaceId: 'w1', runsIn: target.runsIn }
+    target: { ok: true, cwd: '/', bot, workspaceId: 'w1', runsIn: target.runsIn },
+    gate: createAutomationLaunchGate(() => true)
   })
   return sent
 }
