@@ -83,6 +83,20 @@ describe('orca bot reply --card-file', () => {
       code: 'invalid_argument',
       message: 'Send the card in a reply of its own; use --react separately.'
     })
+
+    const client = { call: vi.fn() }
+    await expect(
+      BOT_REPLY_HANDLERS['bot reply']!({
+        flags: flags({ 'leave-thread': true, 'card-file': 'missing.json' }),
+        client: client as never,
+        json: false,
+        cwd: process.cwd()
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'Use --leave-thread on its own: post anything else in its own reply first.'
+    })
+    expect(client.call).not.toHaveBeenCalled()
   })
 
   it('reports invalid JSON with line and column position as invalid_card', async () => {
