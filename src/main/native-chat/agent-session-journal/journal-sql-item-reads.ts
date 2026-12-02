@@ -34,7 +34,10 @@ import {
 import { readJournalDomainRestartCut, type JournalRestartCut } from './journal-sql-restart-cut'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { ClaudeJournalSnapshot } from '../../claude/subagents/claude-subagent-journaled-identities'
-import { readJournalDomainClaudeIdentities } from './journal-sql-claude-identities'
+import {
+  readJournalDomainClaudeIdentities,
+  readLatestClaudeMessageUuid
+} from './journal-sql-claude-identities'
 import type {
   JournalSqlLifecycleRead,
   JournalSqlLifecycleReadResult
@@ -53,6 +56,7 @@ export type JournalSqlItemRead =
     }
   | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
+  | { kind: 'latest-claude-message-uuid'; providerSessionId: string }
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
   | { kind: 'context-floor' }
   | { kind: 'running-turn' }
@@ -69,6 +73,7 @@ export type JournalSqlItemReadResult =
   | { kind: 'items-by-kind'; items: AgentJournalRenderItem[]; nextOrdinal: number | null }
   | { kind: 'history-items'; items: readonly JournalHistoryItem[] }
   | { kind: 'claude-history-prompts'; prompts: readonly JournalHistoryPrompt[] }
+  | { kind: 'latest-claude-message-uuid'; uuid: string | undefined }
   | { kind: 'canonical-item-ids'; items: { itemId: string; canonicalItemId: string }[] }
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
   | { kind: 'running-turn'; running: { item: AgentJournalRenderItem; turnId: string } | null }
@@ -143,6 +148,11 @@ export function readJournalDomainItems(
       }
     case 'restart-cut':
       return { kind: 'restart-cut', cut: readJournalDomainRestartCut(db, target) }
+    case 'latest-claude-message-uuid':
+      return {
+        kind: operation.kind,
+        uuid: readLatestClaudeMessageUuid(db, prefix, operation.providerSessionId)
+      }
     case 'continuation-context':
     case 'continuation-spill':
       return readJournalDomainContinuation(db, target, operation)

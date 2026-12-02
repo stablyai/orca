@@ -5,8 +5,28 @@ import {
   indexClaudeBackgroundTask,
   type ClaudeBackgroundTaskIndex
 } from '../../claude/background-tasks/claude-background-task-identity'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
+
+export function readLatestClaudeMessageUuid(
+  db: Database.Database,
+  prefix: readonly [string, string],
+  providerSessionId: string
+): string | undefined {
+  const first = agentJournalItemKey({ provider: 'claude', sessionId: providerSessionId, uuid: '' })
+  const last = first.slice(0, -1) + String.fromCharCode(first.charCodeAt(first.length - 1) + 1)
+  const row = db
+    .prepare(`SELECT item_id FROM journal_items
+      WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='message'
+        AND item_id>=? AND item_id<?
+      ORDER BY sequence DESC, sequence_index DESC, ordinal ASC LIMIT 1`)
+    .get(...prefix, first, last)
+  const identity = typeof row?.item_id === 'string' ? parseAgentJournalItemKey(row.item_id) : null
+  return identity?.provider === 'claude' ? identity.uuid : undefined
+}
 
 /** Selected scalars and name memberships only: the last alias per parent, the floored highest attempt, the roster. */
 export function readJournalDomainClaudeIdentities(

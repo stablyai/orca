@@ -136,6 +136,10 @@ export type AgentSessionJournalReads = {
     uuids: readonly string[],
     signal?: AbortSignal
   ): Promise<readonly JournalHistoryPrompt[]>
+  latestClaudeMessageUuid(
+    providerSessionId: string,
+    signal?: AbortSignal
+  ): Promise<string | undefined>
   submission(clientMessageId: string): Promise<AgentJournalSubmission | undefined>
   /** `family`: when no send has that id, the current send a queued card of that id was handed over
    *  as (its admission family). */

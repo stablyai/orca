@@ -12,6 +12,7 @@ import {
   type AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { openTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { openStructuredAgentSessionConversationJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import {
@@ -32,11 +33,16 @@ import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import * as heavyWorker from '../../utility-worker-host/heavy-worker-spawn'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
+import { claudePromptUuidForSubmission } from '../structured/lifecycle/claude-structured-session-id'
 
 // A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
 // Its transcript decides the turn: finished there, it is not cut, offered or resumed.
 
 const PROVIDER = '7c0d3c55-1a2b-4c3d-8e9f-0a1b2c3d4e5f'
+const FIRST_PROMPT_UUID = claudePromptUuidForSubmission(
+  claudeRecord(null, PROVIDER).sessionId,
+  agentJournalSubmissionKey('prompt-1')
+)
 const NOW = 1_800_000_000_000
 const at = (second: number) => new Date(NOW + second * 1000).toISOString()
 const numbers = (from: number, to: number) =>
@@ -107,12 +113,12 @@ async function relaunchAfter(
   transcript: Record<string, unknown>[],
   options: {
     leafUuid?: string | null
-    savePartialReply?: boolean
+    savedReply?: 'none' | 'partial' | 'final'
     transcriptHome?: string
     oversized?: boolean
   } = {}
 ) {
-  const { leafUuid = 'a0', savePartialReply = true, transcriptHome, oversized = false } = options
+  const { leafUuid = 'a0', savedReply = 'partial', transcriptHome, oversized = false } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
   roots.push(root)
   const configDir = join(root, 'claude')
@@ -174,14 +180,13 @@ async function relaunchAfter(
     },
     appendOptions
   )
-  if (savePartialReply) {
+  if (savedReply !== 'none') {
+    const partialUuid = leafUuid === null ? 'block:msg-a1:0' : 'a1'
+    const uuid = savedReply === 'final' ? 'a2' : partialUuid
+    const text = savedReply === 'final' ? numbers(301, 600) : numbers(1, 120)
     await live.appendItem(
-      {
-        provider: 'claude',
-        sessionId: PROVIDER,
-        uuid: leafUuid === null ? 'block:msg-a1:0' : 'a1'
-      },
-      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: numbers(1, 120) }] },
+      { provider: 'claude', sessionId: PROVIDER, uuid },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
       { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
     )
   }
@@ -254,45 +259,47 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
 })
 
+const firstPrompt = { ...asked, uuid: FIRST_PROMPT_UUID, parentUuid: null }
 const finishedFirstTurn = [
-  { ...asked, parentUuid: null },
-  { ...firstPart, apiBlockIndex: 0 },
+  firstPrompt,
+  { ...firstPart, parentUuid: FIRST_PROMPT_UUID },
   lastPart,
   turnEnded('d1', 'a2', 7)
 ]
 
+async function useTranscriptRecoveryWorker() {
+  // Vitest does not resolve imports inside a separate Node worker's TypeScript entry.
+  const root = await mkdtemp(join(tmpdir(), 'orca-claude-transcript-worker-'))
+  roots.push(root)
+  const workerPath = join(root, 'claude-conversation-fork-worker-entry.cjs')
+  await build({
+    entryPoints: [join(__dirname, 'claude-conversation-fork-worker-entry.ts')],
+    outfile: workerPath,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    external: ['@anthropic-ai/claude-agent-sdk'],
+    logLevel: 'silent'
+  })
+  vi.spyOn(heavyWorker, 'spawnHeavyWorker').mockImplementation((file, options) =>
+    spawnWorkerThread(options.name === 'orca-claude-rewind-transcript' ? workerPath : file, options)
+  )
+}
+
 it.each([
-  { case: 'before any reply was saved', savePartialReply: false, oversized: false },
+  { case: 'before any reply was saved', savedReply: 'none', oversized: false },
   {
     case: 'with a partial reply near the tail of a large file',
-    savePartialReply: true,
+    savedReply: 'partial',
     oversized: true
   }
-])('completes the original first turn $case', async ({ savePartialReply, oversized }) => {
-  if (!savePartialReply) {
-    // Vitest does not resolve imports inside a separate Node worker's TypeScript entry.
-    const root = await mkdtemp(join(tmpdir(), 'orca-claude-transcript-worker-'))
-    roots.push(root)
-    const workerPath = join(root, 'claude-conversation-fork-worker-entry.cjs')
-    await build({
-      entryPoints: [join(__dirname, 'claude-conversation-fork-worker-entry.ts')],
-      outfile: workerPath,
-      bundle: true,
-      platform: 'node',
-      format: 'cjs',
-      external: ['@anthropic-ai/claude-agent-sdk'],
-      logLevel: 'silent'
-    })
-    vi.spyOn(heavyWorker, 'spawnHeavyWorker').mockImplementation((file, options) =>
-      spawnWorkerThread(
-        options.name === 'orca-claude-rewind-transcript' ? workerPath : file,
-        options
-      )
-    )
+] as const)('completes the original first turn $case', async ({ savedReply, oversized }) => {
+  if (savedReply === 'none') {
+    await useTranscriptRecoveryWorker()
   }
   const relaunched = await relaunchAfter(finishedFirstTurn, {
     leafUuid: null,
-    savePartialReply,
+    savedReply,
     oversized
   })
 
@@ -312,13 +319,36 @@ it('skips whole-transcript recovery when the first turn has no derivable leaf an
   const recover = vi.spyOn(transcriptRecovery, 'recoverClaudeTranscript')
   const relaunched = await relaunchAfter(finishedFirstTurn, {
     leafUuid: null,
-    savePartialReply: false,
+    savedReply: 'none',
     oversized: true
   })
 
   expect(recover).not.toHaveBeenCalled()
   expect(relaunched.warnings).toEqual([expect.stringContaining('transcript-too-large')])
   expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.replies).toEqual([])
+})
+
+it('completes the first turn when its saved final reply is the only end marker', async () => {
+  const relaunched = await relaunchAfter(
+    [firstPrompt, { ...lastPart, parentUuid: FIRST_PROMPT_UUID }],
+    { leafUuid: null, savedReply: 'final' }
+  )
+
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.offer).toBeNull()
+  expect(relaunched.replies).toEqual([numbers(301, 600)])
+})
+
+it('cannot complete the first turn from a replaced transcript prompt', async () => {
+  await useTranscriptRecoveryWorker()
+  const relaunched = await relaunchAfter([{ ...asked, parentUuid: null }, firstPart, lastPart], {
+    leafUuid: null,
+    savedReply: 'none'
+  })
+
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.offer?.activity?.state).toBe('working')
   expect(relaunched.replies).toEqual([])
 })
 
@@ -356,7 +386,7 @@ it('an auth or API error reply with stop_sequence stays interrupted and continua
     }
   })
   const relaunched = await relaunchAfter([...before, asked, authError], {
-    savePartialReply: false
+    savedReply: 'none'
   })
   expect(relaunched.warnings).toEqual([])
 

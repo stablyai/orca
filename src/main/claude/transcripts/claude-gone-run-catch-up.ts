@@ -59,6 +59,14 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
     return
   }
   try {
+    const runningItem = (await journal.reads.runningTurn())?.item
+    const running = readAgentJournalTurn(runningItem?.body)
+    // A command turn (such as a compaction) ends by its own result, never by a reply's text.
+    const canCompleteTurn =
+      runningItem && running && !isStructuredAgentSessionCommandTurnId(running.turnId)
+    if (!leafUuid && !canCompleteTurn) {
+      return
+    }
     const providerSessionId = head.nativeId
     const cwd = record.launchDirectory
     const found = await findTranscript(record, providerSessionId, cwd)
@@ -67,14 +75,6 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
         scope: 'claude-gone-run',
         sessionId: record.sessionId
       })
-      return
-    }
-    const runningItem = (await journal.reads.runningTurn())?.item
-    const running = readAgentJournalTurn(runningItem?.body)
-    // A command turn (such as a compaction) ends by its own result, never by a reply's text.
-    const canCompleteTurn =
-      runningItem && running && !isStructuredAgentSessionCommandTurnId(running.turnId)
-    if (!leafUuid && !canCompleteTurn) {
       return
     }
     const read: { end?: ClaudeTranscriptTurnEnd } = {}

@@ -18,19 +18,21 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { readClaudeTranscriptTail } from './claude-transcript-tail'
-import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
+import {
+  isClaudeTranscriptRootPrompt,
+  matchesClaudeRunningPrompt
+} from './claude-transcript-root-prompt'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
   claudeTranscriptItemKeys,
   claudeTranscriptPromptUuids,
-  createClaudeTranscriptItemReader,
-  newestClaudeRow
+  createClaudeTranscriptItemReader
 } from './claude-transcript-item-reader'
 
 const DEFAULT_CLAUDE_CATCH_UP_TIMEOUT_MS = 30_000
 const CLAUDE_TRANSCRIPT_RECOVERY_MAX_BYTES = 16 * 1024 * 1024
 /** What an import too big to land throws: retrying it unchanged lands nothing either. */
-const OVER_CAPS = new Set(['too-large', 'history-workspace-too-large'])
+const OVER_CAPS = new Set(['too-large', 'history-workspace-too-large', 'transcript-too-large'])
 /** Per chat with no saved turn end, for this app run: null when it isn't on its first turn (it never
  *  imports), else the transcript state its first turn was last imported or found over the caps at. */
 const settledFirstTurns = new Map<string, { filePath: string; key: string } | null>()
@@ -169,6 +171,7 @@ export async function catchUpClaudeTranscript(input: {
     yieldTurn,
     warn
   }: Parameters<Parameters<typeof runHistoryCatchUp<ClaudeHistoryView>>[0]['prepare']>[0]) {
+    const { providerSessionId, runningTurn } = input
     // Decided from the journal first, so a chat with nothing to import touches no files.
     const planned = await view()
     check()
@@ -187,7 +190,7 @@ export async function catchUpClaudeTranscript(input: {
       input.transcriptPath ??
       (await resolveSessionFilePath(
         'claude',
-        input.providerSessionId,
+        providerSessionId,
         { claudeProjectsDir, ...(input.cwd ? { cwd: input.cwd } : {}) },
         signal
       ))
@@ -207,22 +210,26 @@ export async function catchUpClaudeTranscript(input: {
     settle = settleHere
     // A first turn imported before reads on from its newest row, so a later open repeats nothing.
     const leaf = afterFirstPrompt
-      ? ((await newestClaudeRow(history.reads, input.providerSessionId, signal)) ?? '')
+      ? ((await history.reads.latestClaudeMessageUuid(providerSessionId, signal)) ?? '')
       : input.leafUuid
     check()
+    const rereadLeaf = afterFirstPrompt && runningTurn !== undefined
     let leafAbsent = leaf === '' && (!!planned.covered || afterFirstPrompt)
     const tail = leafAbsent
       ? null
       : await readClaudeTranscriptTail({
           filePath,
           leafUuid: leaf,
-          ...claudeTranscriptLeaf(leaf),
+          includeLeaf: rereadLeaf,
           check,
           onLeafAbsent: () => {
             leafAbsent = true
           }
         })
     check()
+    if (rereadLeaf && tail?.rewound) {
+      return null
+    }
     if (!tail && !(leafAbsent && (planned.covered || afterFirstPrompt))) {
       // Past the tail's read budget: as over the caps as a too-large import.
       settleHere()
@@ -234,26 +241,24 @@ export async function catchUpClaudeTranscript(input: {
       input.sessionId,
       (tail?.rows ?? []).flatMap(claudeTranscriptPromptUuids),
       [
-        ...(tail?.rows ?? []).flatMap((row) =>
-          claudeTranscriptItemKeys(row, input.providerSessionId)
-        ),
-        ...(input.runningTurn ? [input.runningTurn.itemId] : [])
+        ...(tail?.rows ?? []).flatMap((row) => claudeTranscriptItemKeys(row, providerSessionId)),
+        ...(runningTurn ? [runningTurn.itemId] : [])
       ],
-      input.runningTurn?.itemId,
+      runningTurn?.itemId,
       signal
     )
     const staging = createClaudeTranscriptImportPlan({
       sessionId: input.sessionId,
-      providerSessionId: input.providerSessionId,
+      providerSessionId,
       epoch: history.cursor().epoch,
       items,
       rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
       check,
-      ...(input.runningTurn
+      ...(runningTurn
         ? {
             runningTurn: {
-              itemId: input.runningTurn.itemId,
-              ...(input.runningTurn.userItemId ? { userItemId: input.runningTurn.userItemId } : {}),
+              itemId: runningTurn.itemId,
+              ...(runningTurn.userItemId ? { userItemId: runningTurn.userItemId } : {}),
               prompted: afterFirstPrompt
             }
           }
@@ -267,8 +272,15 @@ export async function catchUpClaudeTranscript(input: {
         if (!prompted) {
           // The chat already shows its first prompt; the active chain after it is what's missing.
           prompted = isClaudeTranscriptRootPrompt(row)
+          if (
+            prompted &&
+            runningTurn &&
+            !matchesClaudeRunningPrompt(items, row, providerSessionId, runningTurn.userItemId)
+          ) {
+            throw new Error('first-prompt-mismatch')
+          }
         } else if (!planned.covered?.has(String(row.uuid))) {
-          await items.loadRow(row, input.providerSessionId)
+          await items.loadRow(row, providerSessionId)
           await staging.restore(row)
         }
       }
@@ -278,21 +290,25 @@ export async function catchUpClaudeTranscript(input: {
           await yieldTurn()
         }
       } else {
-        const { size } = await waitForPromiseWithSignal(stat(filePath), signal)
+        const maxBytes = afterFirstPrompt ? CLAUDE_TRANSCRIPT_RECOVERY_MAX_BYTES : undefined
+        const tooLarge =
+          maxBytes !== undefined &&
+          (await waitForPromiseWithSignal(stat(filePath), signal)).size > maxBytes
         check()
-        if (size > CLAUDE_TRANSCRIPT_RECOVERY_MAX_BYTES) {
+        if (tooLarge) {
           settleHere()
           warn('transcript-too-large')
           return null
         }
         await recoverClaudeTranscript({
           filePath,
+          maxBytes,
           signal,
           beforeChunk: async (rows) => {
             check()
             const uncovered = rows.filter((row) => !planned.covered?.has(String(row.uuid)))
             if (uncovered.length) {
-              await items.loadRows(uncovered, input.providerSessionId)
+              await items.loadRows(uncovered, providerSessionId)
             }
           },
           restore,
@@ -307,11 +323,4 @@ export async function catchUpClaudeTranscript(input: {
       staging.dispose()
     }
   }
-}
-
-/** A saved streamed block's message may have been cut short: its rows are read again. */
-function claudeTranscriptLeaf(key: string): { throughMessage?: string } {
-  return key.startsWith('block:')
-    ? { throughMessage: key.slice('block:'.length, key.lastIndexOf(':')) }
-    : {}
 }

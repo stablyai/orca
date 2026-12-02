@@ -3,13 +3,18 @@ import { spawnClaudeConversationWorker } from './claude-rewind-transcript'
 /** The active-chain scan stays off the main process; acknowledge each chunk after staging it. */
 export async function recoverClaudeTranscript(input: {
   filePath: string
+  maxBytes: number | undefined
   signal: AbortSignal
   beforeChunk?: (rows: readonly Record<string, unknown>[]) => void | Promise<void>
   restore: (row: Record<string, unknown>) => void | Promise<void>
   yieldTurn: () => Promise<void>
 }): Promise<void> {
   input.signal.throwIfAborted()
-  const worker = spawnClaudeConversationWorker({ kind: 'recover', filePath: input.filePath })
+  const worker = spawnClaudeConversationWorker({
+    kind: 'recover',
+    filePath: input.filePath,
+    maxBytes: input.maxBytes
+  })
   let abort = () => {}
   try {
     await new Promise<void>((resolve, reject) => {

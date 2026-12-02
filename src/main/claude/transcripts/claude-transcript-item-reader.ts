@@ -7,11 +7,7 @@ import type { AgentJournalTurnScope } from '../../../shared/agent-session/journa
 import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
 import { createJournalHistoryItems } from '../../native-chat/agent-session-journal/journal-history-items'
-import {
-  agentJournalItemKey,
-  parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
 import {
   claudeMessageIdentity,
@@ -27,37 +23,6 @@ import { claudeTranscriptPrompt } from './claude-transcript-prompt'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/journal-tool-output-cap'
-
-/** The newest saved root row Claude's transcript names, as the chat holds it: its uuid. */
-export async function newestClaudeRow(
-  reads: Pick<AgentSessionJournalReads, 'visitItems'>,
-  providerSessionId: string,
-  signal?: AbortSignal
-): Promise<string | undefined> {
-  let newest: { uuid: string; sequence: number; index: number } | undefined
-  await reads.visitItems(
-    { kinds: ['message'], ...(signal ? { signal } : {}) },
-    (key, sequence, _body, linkage, item) => {
-      const identity = parseAgentJournalItemKey(key)
-      if (
-        !isRootAgentJournalItem(linkage) ||
-        identity?.provider !== 'claude' ||
-        identity.sessionId !== providerSessionId
-      ) {
-        return
-      }
-      const index = item.sequenceIndex ?? 0
-      if (
-        !newest ||
-        sequence > newest.sequence ||
-        (sequence === newest.sequence && index > newest.index)
-      ) {
-        newest = { uuid: identity.uuid, sequence, index }
-      }
-    }
-  )
-  return newest?.uuid
-}
 
 /** Prompt UUID candidates for a transcript row; non-user rows never match native user prompts. */
 export function claudeTranscriptPromptUuids(row: Record<string, unknown>): string[] {

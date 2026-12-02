@@ -93,9 +93,10 @@ async function fork(input: ClaudeConversationForkWork) {
     : null
 }
 
-async function recover(filePath: string) {
+async function recover(filePath: string, maxBytes: number | undefined) {
   const rows: Record<string, unknown>[] = []
-  const stream = createReadStream(filePath)
+  // Read one extra byte to detect growth after the caller's size check.
+  const stream = createReadStream(filePath, { end: maxBytes })
   try {
     for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
       try {
@@ -115,6 +116,9 @@ async function recover(filePath: string) {
   } finally {
     stream.destroy()
   }
+  if (maxBytes !== undefined && stream.bytesRead > maxBytes) {
+    throw new Error('transcript-too-large')
+  }
   const chain = mainChain(rows, '').rows
   for (let index = 0; index < chain.length; index += 128) {
     const ack = once(parentPort!, 'message')
@@ -124,7 +128,10 @@ async function recover(filePath: string) {
   return null
 }
 
-;(workerData.kind === 'recover' ? recover(workerData.filePath) : fork(workerData)).then(
+;(workerData.kind === 'recover'
+  ? recover(workerData.filePath, workerData.maxBytes)
+  : fork(workerData)
+).then(
   (result) => parentPort?.postMessage({ result }),
   (error) =>
     parentPort?.postMessage({
