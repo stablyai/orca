@@ -51,12 +51,20 @@
     },
     {
       "id": "stacked_newer_composer_below_hint",
-      "why": "Holds when a newer composer box (`─` then `>...`) starts directly below an earlier `? for shortcuts` hint row, so `endsWithinBottom: 4` cannot match the stale composer above it.",
+      "why": "Holds when a newer composer box (`─` then `>...`) starts below an earlier `? for shortcuts` hint row (immediately or after one custom status row), so `endsWithinBottom: 4` cannot match the stale composer above it.",
       "priority": 510,
       "when": {
         "region": "screen",
         "rows": [
           { "regex": "^\\? for shortcuts", "ignoreCase": true },
+          {
+            "optional": {
+              "none": [
+                { "regex": "^─{8,}$" },
+                { "regex": "^\\? for shortcuts", "ignoreCase": true }
+              ]
+            }
+          },
           { "regex": "^─{8,}$" },
           { "regex": "^>(?:$|\\s)" }
         ],

@@ -453,6 +453,18 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
       state: 'hold',
       ruleId: 'stacked_newer_composer_below_hint'
     })
+    expect(
+      rule([RULE, '>', RULE, tasks[0], RULE, bgHint, '📁 orca', RULE, '> unsent draft'])
+    ).toMatchObject({
+      state: 'hold',
+      ruleId: 'stacked_newer_composer_below_hint'
+    })
+    expect(
+      rule([RULE, '>', RULE, hint, '📁 orca', '42% context', RULE, '> unsent draft'])
+    ).toMatchObject({
+      state: 'hold',
+      ruleId: 'composer_not_shown'
+    })
     expect(rule([RULE, '>', RULE, hint, '>', 'esc to cancel', '📁 orca'])).toMatchObject({
       state: 'hold',
       ruleId: 'stacked_invalid_footer'
