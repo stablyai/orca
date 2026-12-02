@@ -37,7 +37,12 @@ const ask: BotItemEventRecord[] = [
 ]
 
 function automation(id: string, on: AutomationEventTrigger[]) {
-  return { id, enabled: true, bot: { botId: 'b-watch', runsIn: 'new' as const }, on }
+  return {
+    id,
+    enabled: true,
+    bot: { botId: 'b-watch', runsIn: 'new' as const, resultsTo: 'chat' as const },
+    on
+  }
 }
 
 describe('item rules', () => {
@@ -64,6 +69,7 @@ describe('item rules', () => {
           key: 'item:u1:8',
           subject: 'item:u1',
           text: 'Merge now or wait for QA?',
+          url: 'orca://bot/b-ops?botItem=12',
           item: { number: 12, bot: 'Ops' }
         })
       }

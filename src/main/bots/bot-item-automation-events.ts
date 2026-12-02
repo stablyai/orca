@@ -3,6 +3,7 @@
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import { isItemTrigger, type AutomationItemTrigger } from '../../shared/automation-item-triggers'
 import type { Automation } from '../../shared/automations/automation-definition'
+import { formatBotDeepLink } from '../../shared/bot-deep-link'
 import type { Bot } from '../../shared/bot-types'
 import { formatBotItemNumber, type BotItem } from '../../shared/bots/bot-items'
 import type { BotItemEventRecord } from './bot-items-schema'
@@ -33,7 +34,7 @@ function itemEventsOf(
           {
             event: 'status_changed' as const,
             to,
-            text: [`${from} → ${to}`, note].filter(Boolean).join('\n')
+            text: [from ? `${from} → ${to}` : `→ ${to}`, note].filter(Boolean).join('\n')
           }
         ]
       : [])
@@ -101,6 +102,7 @@ export function botItemAutomationStarts(input: {
             occurredAt: record.createdAt,
             actor: botName,
             place: `${formatBotItemNumber(item.number)} ${item.title}`,
+            url: formatBotDeepLink({ botId: item.owner.botId, botItem: item.number }),
             ...(match.text ? { text: match.text } : {}),
             item: { number: item.number, bot: botName }
           }
