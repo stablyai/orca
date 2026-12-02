@@ -220,7 +220,16 @@ async function disposeChildStream(
     return { streamDeleted: false, note: null }
   }
   // Why re-read: the plan's count predates the teardown, and a submit can land meanwhile.
-  const work = await readChildStreamWork(host, child.stream, plan.source.root)
+  const work = await readChildStreamWork(host, child.stream, plan.source.root).catch(
+    (error: unknown) => (error instanceof Error ? error.message : String(error))
+  )
+  if (typeof work === 'string') {
+    // Why kept: the client is gone already, and the folder still has to be deleted below.
+    return {
+      streamDeleted: false,
+      note: `Kept ${child.stream} because its submitted changes could not be checked: ${work}`
+    }
+  }
   if (work.submittedChanges === 0 || work.copiedUp) {
     // Why a note: the client and folder are already gone, and deleting streams can be admin-only.
     const deleted = await host.p4(['stream', '-d', child.stream], { cwd: plan.source.root })
