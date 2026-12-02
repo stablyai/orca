@@ -38,11 +38,15 @@ export function assertNewChatAddress(to: string, type: string | undefined): void
  *  receipt when a bot took it. */
 export async function routeBotMail(
   context: Parameters<typeof sendToBot>[0],
-  input: Omit<Parameters<typeof sendToBot>[1], 'newChat' | 'chatPicked'> & {
+  input: Omit<
+    Parameters<typeof sendToBot>[1],
+    'newChat' | 'chatPicked' | 'includeDeliveryGuidance'
+  > & {
     params: { chat?: string; item?: string; files?: string[] }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
-  }
+  },
+  includeDeliveryGuidance?: true
 ): Promise<{ to: string; body?: string } | { receipt: unknown }> {
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   const statusSender = await recordedStatusSender(
@@ -69,7 +73,8 @@ export async function routeBotMail(
       to,
       newChat,
       chatPicked: mail.params.item !== undefined,
-      pairedDevice: !!context.pairedDeviceId
+      pairedDevice: !!context.pairedDeviceId,
+      includeDeliveryGuidance
     }))
   if (toBot) {
     return { receipt: toBot.receipt }

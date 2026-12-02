@@ -339,6 +339,7 @@ export class StructuredAgentSessionHost {
   /** The usage-limit continue as the journal stands now, ahead of the next status publish. */
   readUsageLimitContinue = async (id: string) =>
     this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id))
+  currentUsageLimitCut = this.clientDelivery.currentUsageLimitCut
   publishedWork = this.clientDelivery.readPublishedWork
 
   private collaborators = () => ({
