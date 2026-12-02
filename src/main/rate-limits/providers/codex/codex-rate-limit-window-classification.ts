@@ -1,7 +1,27 @@
+import type { CodexAppServerConnectionHandlers } from '../../../codex/app-server/codex-app-server-connection-types'
+
 export const CODEX_SESSION_WINDOW_MINUTES = 300
 export const CODEX_WEEKLY_WINDOW_MINUTES = 10080
 export const CODEX_MONTHLY_WINDOW_MINUTES = 43_200
 export const CODEX_ACCOUNT_RATE_LIMITS_UPDATED = 'account/rateLimits/updated'
+
+export function codexAccountRateLimitNotifications(
+  handlers: CodexAppServerConnectionHandlers
+): CodexAppServerConnectionHandlers {
+  const report = handlers.onAccountRateLimits
+  if (!report) {
+    return handlers
+  }
+  return {
+    ...handlers,
+    onNotification(method, params) {
+      if (method === CODEX_ACCOUNT_RATE_LIMITS_UPDATED) {
+        report(params)
+      }
+      handlers.onNotification?.(method, params)
+    }
+  }
+}
 
 // Older Codex bucket lengths drift by one minute; tolerate that without absorbing other durations.
 const CODEX_WINDOW_DURATION_TOLERANCE_MINUTES = 1

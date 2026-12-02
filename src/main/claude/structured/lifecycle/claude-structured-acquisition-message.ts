@@ -1,3 +1,4 @@
+import type { ClaudeStreamJsonConnectionHandlers } from '../../claude-stream-json-connection'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   CLAUDE_NON_SUBSCRIPTION_ENV,
@@ -62,6 +63,19 @@ export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
           })
         }
       }
+    }
+  }
+}
+
+export function withoutKeptClaudeUsage<
+  T extends Pick<ClaudeStreamJsonConnectionHandlers, 'onReattach'>
+>(handlers: T, launch: ReturnType<typeof withClaudeAcquisitionUsage>): T {
+  return {
+    ...handlers,
+    onReattach() {
+      // Replay has no proof that the kept process used this launch's credentials.
+      delete launch.reportUsage
+      return handlers.onReattach?.()
     }
   }
 }

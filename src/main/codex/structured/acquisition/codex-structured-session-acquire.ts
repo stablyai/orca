@@ -1,3 +1,4 @@
+import { codexLaunchAccountRateLimits } from '../catalog/codex-usage-limits'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { codexLaunchedAccountHome } from '../launch/codex-structured-launch-resolution'
 import {
@@ -137,19 +138,6 @@ export async function acquireCodexStructuredSession(input: {
           }
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined
-    const location = acquireInput.launch?.location
-    const env = launch.env
-    const reportAccountRateLimits =
-      location?.executionHostId === 'local' &&
-      location.wslDistro === null &&
-      launch.codexHome &&
-      env?.CODEX_HOME === launch.codexHome &&
-      !launch.customCommand &&
-      !env.CODEX_API_KEY?.trim() &&
-      !env.OPENAI_API_KEY?.trim() &&
-      !env.OPENAI_BASE_URL?.trim()
-        ? deps.bindAccountRateLimits?.(launch.codexHome)
-        : undefined
     const startup = { attempt, signal: acquireInput.signal }
     const open = codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
@@ -172,7 +160,7 @@ export async function acquireCodexStructuredSession(input: {
           deliver: input.deliver,
           now: deps.now ?? Date.now
         }),
-        ...(reportAccountRateLimits ? { onAccountRateLimits: reportAccountRateLimits } : {}),
+        onAccountRateLimits: codexLaunchAccountRateLimits(launch, acquireInput, deps),
         onServerRequest: (request) =>
           input.deliver(
             acquisition,

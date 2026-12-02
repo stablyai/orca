@@ -30,6 +30,7 @@ import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
 import {
   acceptsClaudeAcquisitionMessage,
+  withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-message'
 
@@ -55,7 +56,6 @@ export async function acquireClaudeSession({
     launched: ReturnType<typeof withClaudeAcquisitionUsage> | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
   let childEnded: Error | null = null
-  let reattached = false
   const initProof = proof.createClaudeInitProof()
   const startup = outcome.createClaudeStartupOutcome()
   const childFailed = (error: Error, ended?: Promise<unknown>): void => {
@@ -91,9 +91,7 @@ export async function acquireClaudeSession({
     if (!acceptsClaudeAcquisitionMessage(message, launched, initProof) || handlePluginUi(message)) {
       return
     }
-    if (!reattached) {
-      launched?.reportUsage?.(message)
-    }
+    launched?.reportUsage?.(message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
@@ -204,12 +202,7 @@ export async function acquireClaudeSession({
         },
         {
           onMessage,
-          ...permissions.handlers,
-          onReattach: () => {
-            // Replayed frames belong to the kept process, whose launch credentials are unknown here.
-            reattached = true
-            return permissions.handlers.onReattach?.()
-          },
+          ...withoutKeptClaudeUsage(permissions.handlers, launched),
           onFault: childFailed,
           onExit: permissions.closeThen((error, exit) => {
             if (exit?.expected) {

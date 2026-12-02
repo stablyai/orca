@@ -6,7 +6,7 @@ export type CodexAppServerServerRequest = {
 
 export type CodexAppServerConnectionHandlers = {
   /** Account receipts belong to a freshly launched server, even when chats share it. */
-  onAccountRateLimits?: (params: unknown) => void
+  onAccountRateLimits?: ((params: unknown) => void) | undefined
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void

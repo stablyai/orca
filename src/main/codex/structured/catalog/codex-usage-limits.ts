@@ -1,3 +1,8 @@
+import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type {
+  CodexStructuredLaunch,
+  CodexStructuredSessionAdapterDeps
+} from '../session-lifecycle/codex-structured-session-state'
 import {
   agentSessionFailureFact,
   providerDiagnostic
@@ -155,4 +160,23 @@ export class CodexUsageLimits {
       ? { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
       : null
   }
+}
+
+export function codexLaunchAccountRateLimits(
+  launch: CodexStructuredLaunch,
+  input: StructuredAgentSessionAcquireInput,
+  deps: Pick<CodexStructuredSessionAdapterDeps, 'bindAccountRateLimits'>
+): ((params: unknown) => void) | undefined {
+  const env = launch.env
+  const location = input.launch?.location
+  return location?.executionHostId === 'local' &&
+    location.wslDistro === null &&
+    launch.codexHome &&
+    env?.CODEX_HOME === launch.codexHome &&
+    !launch.customCommand &&
+    !env.CODEX_API_KEY?.trim() &&
+    !env.OPENAI_API_KEY?.trim() &&
+    !env.OPENAI_BASE_URL?.trim()
+    ? deps.bindAccountRateLimits?.(launch.codexHome)
+    : undefined
 }
