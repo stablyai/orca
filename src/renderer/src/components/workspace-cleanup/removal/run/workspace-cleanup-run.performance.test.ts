@@ -11,7 +11,7 @@ import {
 // Perf contract (#54819): workspace cleanup reports each failure as it happens and then replays
 // every failure at batch completion. Replaying K identical failures over N rows must publish 0
 // store updates (preserving run identity), and replaying changed failures must publish at most 1
-// batched store update at both N and 10N rows.
+// batched store update. Both must visit each run row only once at N and 10N rows.
 
 const store = () => useWorkspaceCleanupRunStore.getState()
 
@@ -23,7 +23,14 @@ function runCompletionReplay(rowCount: number, failureCount: number, changeReaso
     })
   )
   const deletedCount = rowCount - failureCount
-  const reporter = createWorkspaceCleanupRunReporter(store().startRun(batch))
+  const { runId, attempts } = store().startRun(batch)
+  let rowVisits = 0
+  const countedAttempts = new Map(attempts)
+  countedAttempts.get = (identity) => {
+    rowVisits += 1
+    return attempts.get(identity)
+  }
+  const reporter = createWorkspaceCleanupRunReporter({ runId, attempts: countedAttempts })
   for (let i = 0; i < deletedCount; i += 1) {
     reporter.onRowRemoved(batch[i])
   }
@@ -37,6 +44,7 @@ function runCompletionReplay(rowCount: number, failureCount: number, changeReaso
   }
 
   const runBefore = store().run
+  rowVisits = 0
   let publications = 0
   const unsubscribe = useWorkspaceCleanupRunStore.subscribe(() => {
     publications += 1
@@ -60,6 +68,7 @@ function runCompletionReplay(rowCount: number, failureCount: number, changeReaso
   }
 
   return {
+    rowVisits,
     publications,
     sameRunIdentity: store().run === runBefore,
     batch,
@@ -79,16 +88,19 @@ afterEach(() => {
 describe('workspace cleanup run completion replay perf contract', () => {
   it('causes zero extra store publications when completion replays identical failures at N and 10N', () => {
     const small = runCompletionReplay(50, 40, false)
+    expect(small.rowVisits).toBe(50)
     expect(small.publications).toBe(0)
     expect(small.sameRunIdentity).toBe(true)
 
     const large = runCompletionReplay(500, 450, false)
+    expect(large.rowVisits).toBe(500)
     expect(large.publications).toBe(0)
     expect(large.sameRunIdentity).toBe(true)
   })
 
   it('publishes one store update when completion replay changes multiple failures at N and 10N', () => {
     const small = runCompletionReplay(50, 40, true)
+    expect(small.rowVisits).toBe(50)
     expect(small.publications).toBe(1)
     expect(small.sameRunIdentity).toBe(false)
     expect(getWorkspaceCleanupRunCounts(store().run!)).toEqual({
@@ -105,6 +117,7 @@ describe('workspace cleanup run completion replay perf contract', () => {
     })
 
     const large = runCompletionReplay(500, 450, true)
+    expect(large.rowVisits).toBe(500)
     expect(large.publications).toBe(1)
     expect(large.sameRunIdentity).toBe(false)
     expect(getWorkspaceCleanupRunCounts(store().run!)).toEqual({
