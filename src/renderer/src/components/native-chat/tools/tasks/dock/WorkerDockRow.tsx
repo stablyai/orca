@@ -137,8 +137,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     .filter(Boolean)
     .join(' · ')
   // Line 2 only when it says something the icon and title do not: a state other than plain running,
-  // else its note.
-  const detail = row && row.state !== 'running' ? state : progress
+  // else its note (the label above also says when the note was written).
+  const detail = row && row.state !== 'running' ? state : progressNote
   return (
     <div
       data-worker-dock-row={rowId}
@@ -199,7 +199,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         }
         detail={
           detail ? (
-            <span className="block truncate text-2xs text-muted-foreground">{detail}</span>
+            <span
+              data-worker-dock-detail=""
+              className="block truncate text-2xs text-muted-foreground"
+            >
+              {detail}
+            </span>
           ) : undefined
         }
       />
@@ -210,7 +215,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         data-worker-dock-hover=""
         className={cn(
           // Empty (no action applies), it draws nothing, so it never covers the age.
-          'pointer-events-none absolute top-1.5 right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
+          'pointer-events-none absolute right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
+          // Centered on a one-line row, so a touch-sized action stays inside it.
+          detail ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
           pending
             ? 'opacity-100 [&>*]:pointer-events-auto'
             : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report

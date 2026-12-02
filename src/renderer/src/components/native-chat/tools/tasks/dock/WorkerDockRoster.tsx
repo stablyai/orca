@@ -135,8 +135,12 @@ export function WorkerDockRoster(props: {
     rows: listRows,
     placement
   })
-  // Re-read after the list's size changes; scrolling re-reads it from onScroll.
-  useLayoutEffect(() => refade(), [refade, props.expanded, listRows, budget])
+  // Re-read after the list's size changes (rows also change height in place); scrolling re-reads
+  // it from onScroll.
+  useLayoutEffect(
+    () => refade(),
+    [refade, props.expanded, listRows, budget, props.rows, rowWindow.totalSize]
+  )
   // The leaving rows keep their order until they are gone.
   if (holding && !mounted) {
     setHeld(null)

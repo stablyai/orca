@@ -137,9 +137,13 @@ it('draws a plain running worker with no note as one line', () => {
 })
 
 it('draws a running worker with a note on two lines, without the agent name', () => {
-  const { text } = rowText({ ...running, agent: 'claude', progressNote: 'Running typecheck' })
-  expect(text).toMatch(/^Review journalRunning typecheck \(/)
-  expect(text).not.toContain('Claude')
+  const { text, label } = rowText({
+    ...running,
+    agent: 'claude',
+    progressNote: 'Running typecheck'
+  })
+  expect(text).toBe('Review journalRunning typecheck')
+  expect(label).toMatch(/· Claude · Working · Running typecheck \(earlier note\)$/)
 })
 
 it.each([
