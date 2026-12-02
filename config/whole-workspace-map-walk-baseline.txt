@@ -12,6 +12,7 @@
 1 src/renderer/src/components/native-chat/session/attention/structured-attention-surface.ts
 1 src/renderer/src/components/native-chat/session/options/catalog/native-chat-session-option-discovery.ts
 1 src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-original-pane.ts
+1 src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-delete-tabs.ts
 1 src/renderer/src/components/settings/repository/runtime/repository-runtime-session-summary.ts
 2 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts
@@ -28,7 +29,6 @@
 1 src/renderer/src/components/terminal-pane/host-state/terminal-pane-claude-target.ts
 1 src/renderer/src/components/terminal-pane/layout/ownership/use-terminal-pane-layout-bindings.ts
 1 src/renderer/src/components/terminal-pane/links/handles/terminal-handle-links.ts
-1 src/renderer/src/components/terminal-pane/provider-notices/agent-presence/agent-terminal-presence.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/lifecycle/active-pane-pty-binding.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/reattach/reattach-result-handler.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/disposed-spawn-retention.ts
@@ -42,8 +42,9 @@
 1 src/renderer/src/components/wsl-move/wsl-move-scope-rows.ts
 1 src/renderer/src/components/wsl-move/wsl-move-slept-pane-bindings.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-automation-bootstrap-lease.ts
-4 src/renderer/src/hooks/ipc-events/browser/browser-request-ipc-bridge.ts
+1 src/renderer/src/hooks/ipc-events/browser/browser-request-ipc-bridge.ts
 2 src/renderer/src/hooks/ipc-events/browser/browser-request-workspace-owner.ts
+3 src/renderer/src/hooks/ipc-events/browser/browser-tab-close-request.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-tab-split-placement.ts
 2 src/renderer/src/hooks/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts
@@ -61,7 +62,6 @@
 2 src/renderer/src/lib/agent-status/aggregation/worktree-agent-status.ts
 1 src/renderer/src/lib/agent-status/ownership/agent-status-pane-ownership.ts
 2 src/renderer/src/lib/browser/palette/browser-palette-page-entries.ts
-1 src/renderer/src/lib/browser/workspace/browser-workspace-source-resolution.ts
 1 src/renderer/src/lib/browser/workspace/browser-workspace-tab-activation.ts
 1 src/renderer/src/lib/provider-accounts/antigravity-account-switch-sessions.ts
 3 src/renderer/src/lib/workspace/activation/worktree-agent-live-surface-adoption.ts
@@ -74,6 +74,7 @@
 2 src/renderer/src/runtime/hosted-terminals/actions/web-runtime-terminal-rename.ts
 1 src/renderer/src/runtime/sync-runtime-graph/graph-state.ts
 1 src/renderer/src/runtime/sync-runtime-graph/mobile-session-dirty-workspaces.ts
+2 src/renderer/src/runtime/sync-runtime-graph/parked-terminal-tab-candidates.ts
 1 src/renderer/src/runtime/sync-runtime-graph/sync-projections.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/identity/mirror-row-ownership.ts
 1 src/renderer/src/startup/active-workspace-ssh-targets.ts
@@ -130,6 +131,7 @@
 2 src/renderer/src/store/terminals/parking/terminal-parking-input-owner.ts
 1 src/renderer/src/store/terminals/retirement/legacy-relay-bridged-tab-close.ts
 2 src/renderer/src/store/terminals/retirement/terminal-notice-removal.ts
+1 src/renderer/src/store/terminals/retirement/terminal-pty-ownership-index.ts
 2 src/renderer/src/store/terminals/retirement/terminal-tab-close.ts
 4 src/renderer/src/store/terminals/retirement/terminal-tab-retirement.ts
 1 src/renderer/src/store/terminals/tabs/creation/terminal-tab-creation.ts

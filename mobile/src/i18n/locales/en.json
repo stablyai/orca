@@ -2644,7 +2644,8 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
-      "items": "Items"
+      "items": "Items",
+      "textSize": "Text size"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -3493,6 +3494,11 @@
       "unavailable": "{{agent}} chats aren't available on this computer.",
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
       "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again."
+    },
+    "textSizeSheet": {
+      "chatTitle": "Chat text",
+      "size": "Size",
+      "moreChat": "More text settings"
     }
   },
   "chat": {

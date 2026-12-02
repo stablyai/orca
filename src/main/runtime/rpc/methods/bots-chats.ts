@@ -32,7 +32,7 @@ import {
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isBotBackgroundRun,
@@ -62,8 +62,7 @@ const BOT_CHATS_METHOD = defineMethod({
 // Older clients need a successful empty count to clear their cached mailbox badge.
 const BOT_CHATS_UNSEEN_METHOD = defineMethod({
   name: 'bots.chats.unseen',
-  permission: 'workspace',
-  share: 'not-shared',
+  ...notShared('workspace'),
   params: null,
   handler: (): { unseen: Record<string, number> } => ({ unseen: {} })
 })
@@ -71,8 +70,7 @@ const BOT_CHATS_UNSEEN_METHOD = defineMethod({
 /** A reveal marks a thread seen; a client that activates the chat's open tab itself says so here. */
 const BOT_CHATS_SEEN_METHOD = defineMethod({
   name: 'bots.chats.seen',
-  permission: 'workspace',
-  share: 'not-shared',
+  ...notShared('workspace'),
   params: BotChatsSeen,
   handler: (params, { runtime, callerScope }) => {
     params.sessionIds.forEach((sessionId) => runtime.markBotThreadSeen(sessionId, callerScope))
@@ -97,8 +95,7 @@ function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
 /** Gives a chat that lost its tab (a restart can drop one) its tab back, so its owner can open it. */
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
-  permission: 'workspace',
-  share: 'not-shared',
+  ...notShared('workspace'),
   params: BotChatOpen,
   handler: async (params, context) => {
     const { runtime } = context

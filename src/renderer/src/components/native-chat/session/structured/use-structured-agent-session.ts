@@ -89,7 +89,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
   const transportState = useStructuredAgentSessionTransportState(state, transportEnabled)
-  const journalItems = transportState.journalItems
   const {
     conversationCommands,
     compactInstructions,
@@ -190,11 +189,11 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   })
   const send = (...input: Parameters<typeof sends.send>) =>
     // Legacy: an older host refuses sends while a command runs; removable once those hosts age out.
-    (!commandPending.current || hostStatesTurnScopes(journalItems)) &&
+    (!commandPending.current || hostStatesTurnScopes(transportState.journalItems)) &&
     rewind.admitsSend() &&
     sends.send(...input)
   const threadGoal = useStructuredAgentSessionThreadGoal({
-    journalItems,
+    journalItems: transportState.journalItems,
     journalEpoch: state.epoch,
     support: threadGoalSupport,
     reported: reportedThreadGoal,
@@ -202,7 +201,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     send,
     agent
   })
-  const contextClear = useNativeChatContextClearFloor(state.epoch, journalItems)
+  const contextClear = useNativeChatContextClearFloor(state.epoch, transportState.journalItems)
   // Project since the latest /clear and add a notice only for cut turns without an explaining row.
   const transcriptItems = useMemo(
     () => withNativeChatCutTurnNotices(contextClear.rows, { agentName }),

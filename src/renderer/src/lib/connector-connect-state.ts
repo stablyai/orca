@@ -12,14 +12,10 @@ import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
 import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/components/bots/bot-host-copy'
 import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
-import {
-  BOT_SLACK_DESKTOP_ERRORS,
-  type BotSlackResult
-} from '../../../shared/connector-bot-slack-contract'
-import {
-  CONNECTOR_CONNECT_SOURCES,
-  type ConnectorConnectSource
-} from '../../../shared/connectors/connector-cloud-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
+import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
+import { CONNECTOR_CONNECT_SOURCES } from '../../../shared/connectors/connector-cloud-contract'
+import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

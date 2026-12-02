@@ -6,10 +6,8 @@ import { markHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import { setDesktopBrowserBridgeHostEnabled } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { startOrcadBrowserProvider } from '../browser-providers/orcad-browser-startup'
-import {
-  BackendServiceLifetime,
-  type BackendServiceCleanup
-} from '../../backend/service-composition'
+import { BackendServiceLifetime } from '../../backend/service-composition'
+import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { OrcadManagedStopInstance } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { acquireOrcadInstanceLock } from '../instance-lock/orcad-instance-lock'
 import {

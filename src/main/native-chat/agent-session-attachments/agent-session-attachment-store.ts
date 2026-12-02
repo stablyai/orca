@@ -1,6 +1,7 @@
 // Per-upload directories preserve original filenames without collisions; atomic commit hides partial bytes.
 
 import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
+import type { InFlightUpload } from './agent-session-attachment-in-flight-upload'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
 import { createHash, randomUUID } from 'node:crypto'
@@ -38,19 +39,6 @@ const PREVIEW_TOO_LARGE = 'file_too_large'
 
 function isTooLarge(error: unknown): boolean {
   return error instanceof Error && error.message === PREVIEW_TOO_LARGE
-}
-
-type InFlightUpload = {
-  callerKey: string
-  uploadDir: string
-  name: string
-  /** Null for an item's staged upload, which no chat holds yet. */
-  sessionId: string | null
-  expectedLength: number
-  receivedLength: number
-  /** Set once this upload created its folder or part file, so teardown undoes only those. */
-  owned: boolean
-  part: boolean
 }
 
 export type AgentSessionAttachmentStoreOptions = {

@@ -112,6 +112,8 @@ it('drops Orca queued follow-ups before stopping the provider when deleting a ch
   const runtime = {
     ensureStructuredAgentSessionHost: async () => {},
     bots: { list: () => [] },
+    chatTabPeople: () => [],
+    closeChatTabs: async () => ({ hostList: true }),
     getOrchestrationDb: () => {
       throw new Error('no orchestration db in this test')
     }

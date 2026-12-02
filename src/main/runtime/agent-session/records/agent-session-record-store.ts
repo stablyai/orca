@@ -214,21 +214,12 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   setUserConversationName = (sessionId: string, name: string, write: AgentSessionUserNameWrite) =>
     this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now() })
 
-  compareAndSetConversationName: CompareAndSetConversationName = (
-    id,
-    name,
-    expected,
-    contextId = null
-  ) =>
-    this.titles.isHome(id)
-      ? Promise.resolve(null)
-      : this.updateRecord(id, {
-          kind: 'name-if-current',
-          name,
-          expected,
-          contextId,
-          now: Date.now()
-        })
+  // A teammate's Home keeps the title reads give it: never renamed.
+  compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
+    this.titles.isHome(id) ? Promise.resolve(null) : this.nameIfCurrent(id, ...rest)
+
+  private nameIfCurrent: CompareAndSetConversationName = (id, name, expected, contextId = null) =>
+    this.updateRecord(id, { kind: 'name-if-current', name, expected, contextId, now: Date.now() })
 
   pinLaunchDirectory = (sessionId: string, launchDirectory: string): Promise<AgentSessionRecord> =>
     this.updateRecord(sessionId, { kind: 'launch-directory', launchDirectory, now: Date.now() })

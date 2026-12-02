@@ -4,10 +4,8 @@ import {
 } from './cli-writer-observation'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { AgentHookAttributionDiagnostics } from '../../../shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
-import {
-  buildSpoolHookBody,
-  type SpoolRecord
-} from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import { buildSpoolHookBody } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import type { SpoolRecord } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import {
   checkHookOwnerPresence,
   restateHookRoot

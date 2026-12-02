@@ -15,7 +15,7 @@
 2 src/renderer/src/components/tab-group/TabGroupSplitLayout.tsx # view chrome: the viewing row above the tab strips
 2 src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx # view chrome: strip corners under the viewing row
 1 src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory.ts # own-workspaces filter: this window holds none of their terminals
-1 src/renderer/src/lib/agent-session/identity/pane-agent-conversations.ts # own-workspaces filter: this window names and titles none of their panes
+2 src/renderer/src/lib/agent-session/identity/pane-agent-conversations.ts # own-workspaces filter: this window names and titles none of their panes
 1 src/renderer/src/lib/agent-session/open/structured-session-restore.ts # device-scoped reveal: a teammate's device requests caller-scoped navigation
 1 src/renderer/src/lib/workspace/ownership/fixed-workspace-operation-route.ts # ownership: the one place a view's workspace resolves to its view environment
 2 src/renderer/src/lib/workspace/ownership/own-workspace-entries.ts # own-workspaces filter: the walk helper every whole-map walk goes through
@@ -36,3 +36,5 @@
 2 src/renderer/src/store/slices/worktrees/session/worktree-visit-recency.ts # own-workspaces filter: a view records no visit
 1 src/renderer/src/store/terminals/create-terminal-slice.ts # own-workspaces filter: renaming their terminal records no Session History name
 2 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts # old saves: a saved view key restores the Home's terminals
+1 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts # own-workspaces filter: this window names none of their terminal sessions
+1 src/renderer/src/runtime/sync-runtime-graph/parked-terminal-tab-publication.ts # own-workspaces filter: this window parks none of their terminal tabs

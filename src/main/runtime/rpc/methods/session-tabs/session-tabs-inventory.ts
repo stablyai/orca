@@ -1,9 +1,7 @@
 import { projectSessionTabsForInventoryStream } from './session-tabs-client-projection'
 export { projectSessionTabsForClient } from './session-tabs-client-projection'
-import {
-  collectSessionTabsInventory,
-  clientUnderstandsAuthoritativeInventory
-} from './session-tabs-inventory-collection'
+import { collectSessionTabsInventory } from './session-tabs-inventory-collection'
+import { clientUnderstandsAuthoritativeInventory } from './session-tabs-inventory-collection'
 export { listSessionTabsInventory } from './session-tabs-inventory-collection'
 import { isDeepStrictEqual } from 'node:util'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
