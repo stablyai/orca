@@ -17,6 +17,7 @@ import { interruptedAcknowledgedCheck } from '../routing'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import { currentDispatchAssigneeRun } from './recipient-routing'
 import { asRecoveredAssignee } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
+import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
 export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   const {
@@ -163,6 +164,13 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       : {}
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
   const readPeek = () => db.getUnreadMessages(address, typeFilter, { eligibleOnly: true })
+  const peekResult = (messages: MessageRow[]) => ({
+    ...mailboxIdentity,
+    messages: exposeMessages(messages),
+    count: messages.length,
+    acknowledged: acknowledged?.delivery.id ?? null,
+    ...formatted(messages)
+  })
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -234,13 +242,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   if (params.peek) {
     const messages = readPeek()
     if (messages.length > 0 || !params.wait) {
-      return {
-        ...mailboxIdentity,
-        messages: exposeMessages(messages),
-        count: messages.length,
-        acknowledged: acknowledged?.delivery.id ?? null,
-        ...formatted(messages)
-      }
+      return peekResult(messages)
     }
   } else {
     const current = await takeDelivery(params.wait ? typeFilter : args.wakeTypes)
@@ -248,38 +250,37 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       return result(current)
     }
   }
-  // Binding can happen during recovery, before run-create/run-use can cancel this wait.
-  const waitResult =
-    activeDispatch &&
-    currentDispatchAssigneeRun(runtime, db, asRecoveredAssignee(activeDispatch, args.recovered))
-      ? 'cancelled'
-      : await runtime.waitForMessage(address, {
-          typeFilter: typeFilter as string[] | undefined,
-          timeoutMs: params.timeoutMs ?? undefined,
-          signal
-        })
-  await revalidateWorkerMailbox()
-  if (readCurrentGeneration() !== workerMailbox.generation) {
-    throw dispatchFenced()
-  }
-  if (waitResult === 'timed_out' || waitResult === 'cancelled') {
-    return {
-      ...result(undefined),
-      timedOut: waitResult === 'timed_out',
-      cancelled: waitResult === 'cancelled',
-      connectionLost: waitResult === 'cancelled' && signal?.aborted === true
+  const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
+  for (;;) {
+    // Binding can happen during recovery, before run-create/run-use can cancel this wait.
+    const rebound =
+      activeDispatch &&
+      currentDispatchAssigneeRun(runtime, db, asRecoveredAssignee(activeDispatch, args.recovered))
+    const remainingMs = deadline - Date.now()
+    const waitResult =
+      rebound || signal?.aborted
+        ? 'cancelled'
+        : remainingMs <= 0
+          ? 'timed_out'
+          : await runtime.waitForMessage(address, { typeFilter, timeoutMs: remainingMs, signal })
+    await revalidateWorkerMailbox()
+    if (readCurrentGeneration() !== workerMailbox.generation) {
+      throw dispatchFenced()
     }
-  }
-  if (params.peek) {
+    if (waitResult === 'timed_out' || waitResult === 'cancelled') {
+      return {
+        ...result(undefined),
+        timedOut: waitResult === 'timed_out',
+        cancelled: waitResult === 'cancelled',
+        connectionLost: waitResult === 'cancelled' && signal?.aborted === true
+      }
+    }
+    if (!params.peek) {
+      return result(await takeDelivery(typeFilter, waitResult))
+    }
     const arrived = readPeek()
-    return {
-      ...mailboxIdentity,
-      messages: exposeMessages(arrived),
-      count: arrived.length,
-      acknowledged: acknowledged?.delivery.id ?? null,
-      ...formatted(arrived)
+    if (arrived.length > 0) {
+      return peekResult(arrived)
     }
   }
-  const batch = await takeDelivery(typeFilter, waitResult)
-  return result(batch)
 }

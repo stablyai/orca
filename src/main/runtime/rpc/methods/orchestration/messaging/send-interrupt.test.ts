@@ -25,6 +25,8 @@ import { structuredMailboxCustody } from '../../../../orchestration/mailbox/rout
 import { eraseRpcMethods } from '../../../core'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
+import { SendParams } from './send-params'
+import { replayAcceptedSend } from './send-replay'
 
 const CHAT_ASSIGNEE = `orca_session_id:${HOST_TEST_SESSION}`
 
@@ -376,6 +378,38 @@ describe('orchestration.send --interrupt', () => {
     allowTerminalMailAfterIdle(reopened, mailboxHandle, 25)
 
     expect(select()).toHaveLength(2)
+  })
+
+  it('keeps a waiting worker peek open after a replay nudge for held interrupt mail', async () => {
+    const { db, runtime, ctx } = harness.setup()
+    const terminal = 'term_worker_1'
+    const task = db.createTask({ spec: 'terminal worker task' })
+    const dispatch = createRootDispatch(db, task.id, terminal)
+    const to = `dispatch:${dispatch.id}`
+    const interrupt = { from: 'term_coord', to, subject: 'Pivot', interrupt: true }
+    let recordedReceipt: unknown
+    await harness.call('orchestration.send', interrupt, {
+      ...ctx,
+      recordMutationReceipt: (receipt) => {
+        recordedReceipt = receipt
+      }
+    })
+
+    const waiting = harness.call(
+      'orchestration.check',
+      { terminal, peek: true, wait: true, timeoutMs: 1000 },
+      ctx
+    )
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(runtime.hasMessageWaiterFor(to, 'status')).toBe(true)
+    expect(replayAcceptedSend(runtime, SendParams.parse(interrupt), recordedReceipt)).toBeDefined()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    await harness.call('orchestration.send', { from: 'term_coord', to, subject: 'Ordinary' }, ctx)
+    await expect(waiting).resolves.toMatchObject({
+      count: 1,
+      messages: [{ subject: 'Ordinary' }]
+    })
   })
 
   it('refuses a chat worker whose provider lacks turn-only interruptTurn without sending mail', async () => {
