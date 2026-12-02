@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { setRendererUiLanguage } from '@/i18n/i18n'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { qwenWorkPickerEntries } from './agent-launch-picker-qwenwork-fixture-entries'
 import { Terminal } from 'lucide-react'
 import {
   DropdownMenu,
@@ -8,6 +11,7 @@ import {
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { AgentLaunchPicker } from './AgentLaunchPicker'
 import { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
+import { qwenWorkPickerEntries } from './agent-launch-picker-qwenwork-fixture-entries'
 import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
 import type {
   AgentPickerDraft,
@@ -355,22 +359,18 @@ export const newTabSubmenuCodex = defineFixture({
 })
 
 /** QwenWork's chat card, with its model picker and launch rows. */
+function QwenWorkMenu(): React.JSX.Element {
+  const version = useUiLanguageRevision()
+  return <NewTabMenu key={version} entries={[...ENTRIES, ...qwenWorkPickerEntries()]} />
+}
+
 export const qwenWorkChat = defineFixture({
   width: 760,
-  render: () => (
-    <NewTabMenu
-      entries={[
-        ...ENTRIES,
-        {
-          ...entry('qwenwork', 'QwenWork', ['chat']),
-          rows: [{ kind: 'chat', agent: 'qwenwork' }],
-          defaultSurface: 'chat'
-        }
-      ]}
-    />
-  ),
+  render: () => <QwenWorkMenu />,
   interact: async () => {
-    click('[aria-label="Configure QwenWork"]')
+    await setRendererUiLanguage('zh')
+    await settle()
+    click('[aria-label="配置 千问办公"]')
     await settle()
   }
 })
