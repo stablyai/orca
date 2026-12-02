@@ -25,9 +25,12 @@ export function AgentLaunchChoiceEditor({
   permissionControlRef,
   save,
   catalogTarget,
+  resetKey,
   showArguments = true
 }: {
   showArguments?: boolean
+  /** The Arguments Reset's Undo key; names the host and agent. */
+  resetKey: string
   /** The host whose models this editor lists; null keeps the release's seed models. */
   catalogTarget: RuntimeClientTarget | null
   agent: TuiAgent
@@ -135,6 +138,7 @@ export function AgentLaunchChoiceEditor({
       {showArguments ? (
         <AgentDefaultArgsInput
           defaultArgs=""
+          resetKey={resetKey}
           argsOverride={text}
           disabled={pending}
           onDraftChange={setDraft}

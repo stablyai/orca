@@ -145,15 +145,22 @@ export function AppearanceChatSection({
               size="sm"
               resetKey={CHAT_APPEARANCE_RESET_KEY}
               undoLabel={t('settings.appearance.chat.resetUndoLabel', 'Chat appearance')}
-              onReset={() => {
+              onReset={async () => {
                 let previous: NativeChatAppearanceSettings | undefined
                 let afterReset: NativeChatAppearanceSettings | undefined
-                void writeNativeChatAppearance((current) => {
-                  previous = current
-                  afterReset = resetNativeChatAppearanceSettings(current)
-                  return afterReset
-                }, updateSettings)
-                // Queued behind the reset; chat shortcuts also write here, so a later edit wins.
+                const saved = await writeNativeChatAppearance(
+                  (current) => {
+                    previous = current
+                    afterReset = resetNativeChatAppearanceSettings(current)
+                    return afterReset
+                  },
+                  // Rejects on failure (the page's writer only logs), so a failed reset offers no Undo.
+                  (updates) => useAppStore.getState().updateSettingsOrThrow(updates)
+                )
+                if (!saved) {
+                  return undefined
+                }
+                // Chat shortcuts also write here, so a later edit wins over Undo.
                 return () =>
                   void writeNativeChatAppearance(
                     (current) =>

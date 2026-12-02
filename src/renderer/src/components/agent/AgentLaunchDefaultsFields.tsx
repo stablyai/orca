@@ -142,6 +142,7 @@ export function AgentLaunchDefaultsFields({
           </div>
           <AgentDefaultArgsInput
             hideLabel
+            resetKey={`agent-picker:${entry.agent}:args`}
             defaultArgs={argumentsView.text}
             argsOverride={argumentsView.text}
             disabled={disabled || !argumentsKnown}

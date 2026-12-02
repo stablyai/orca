@@ -111,18 +111,19 @@ export function ShortcutsPane(): React.JSX.Element {
     actionId: KeybindingActionId,
     input: KeybindingInput
   ): Promise<void> => {
-    dismissResetUndo(shortcutResetUndoKey(actionId))
     if (await captureBindingAt(actionId, input, recordingBindingIndex)) {
+      dismissResetUndo(shortcutResetUndoKey(actionId))
       setRecordingActionId(null)
       setRecordingBindingIndex(null)
     }
   }
 
   const removeBinding = async (actionId: KeybindingActionId, index: number): Promise<void> => {
-    dismissResetUndo(shortcutResetUndoKey(actionId))
     setErrors((prev) => ({ ...prev, [actionId]: undefined }))
     const current = effectiveBindingsForAction(actionId)
-    await saveBindings(actionId, removeBindingAt(current, index))
+    if (await saveBindings(actionId, removeBindingAt(current, index))) {
+      dismissResetUndo(shortcutResetUndoKey(actionId))
+    }
   }
 
   const resetBinding = async (
@@ -143,10 +144,10 @@ export function ShortcutsPane(): React.JSX.Element {
   }
 
   const disableBinding = async (actionId: KeybindingActionId): Promise<void> => {
-    dismissResetUndo(shortcutResetUndoKey(actionId))
     setErrors((prev) => ({ ...prev, [actionId]: undefined }))
     try {
       await disableKeybindingAction(actionId)
+      dismissResetUndo(shortcutResetUndoKey(actionId))
     } catch (error) {
       if (mountedRef.current) {
         setErrors((prev) => ({
@@ -270,8 +271,9 @@ export function ShortcutsPane(): React.JSX.Element {
             onEnableAction={(actionId) => {
               const remembered = disableMemory[actionId]
               if (remembered && remembered.length > 0) {
-                dismissResetUndo(shortcutResetUndoKey(actionId))
-                void saveBindings(actionId, remembered)
+                void saveBindings(actionId, remembered).then(
+                  (saved) => saved && dismissResetUndo(shortcutResetUndoKey(actionId))
+                )
               }
             }}
           />

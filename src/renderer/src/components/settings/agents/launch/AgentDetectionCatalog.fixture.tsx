@@ -23,6 +23,7 @@ function AgentLists({ short = false }: { short?: boolean }): React.JSX.Element {
   const moving = shown[0]
   const rowProps = (agent: AgentCatalogEntry, detected: boolean) => ({
     agentId: agent.id,
+    resetKeyPrefix: `agent-launch:fixture:${agent.id}`,
     label: agent.label,
     homepageUrl: agent.homepageUrl,
     defaultCmd: agent.cmd,

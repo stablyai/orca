@@ -25,25 +25,30 @@ export function sameNativeChatAppearance(
   )
 }
 
-let appearanceWrite = Promise.resolve()
+let appearanceWrite = Promise.resolve(true)
 
+/** Resolves false when nothing was saved: no settings yet, or `persist` rejected. */
 export function writeNativeChatAppearance(
   change: AppearanceChange,
   persist?: PersistAppearance
-): Promise<void> {
+): Promise<boolean> {
   appearanceWrite = appearanceWrite
     .then(async () => {
       const { settings, updateSettings } = useAppStore.getState()
       if (!settings) {
-        return
+        return false
       }
       const current = normalizeNativeChatAppearanceSettings(settings.nativeChatAppearance)
       const next = normalizeNativeChatAppearanceSettings(change(current))
       if (sameNativeChatAppearance(current, next)) {
-        return
+        return true
       }
       await (persist ?? updateSettings)({ nativeChatAppearance: next })
+      return true
     })
-    .catch((error) => console.error('Failed to update chat appearance:', error))
+    .catch((error) => {
+      console.error('Failed to update chat appearance:', error)
+      return false
+    })
   return appearanceWrite
 }

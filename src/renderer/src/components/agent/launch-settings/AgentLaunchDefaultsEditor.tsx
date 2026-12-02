@@ -23,6 +23,7 @@ export function AgentDefaultArgsInput({
   placeholder,
   onResetArgs,
   hideLabel = false,
+  resetKey,
   onDiscardArgs,
   containsFocus
 }: {
@@ -39,6 +40,8 @@ export function AgentDefaultArgsInput({
   onDraftChange?: (value: string) => void
   /** The caller already labels the field, e.g. with a disclosure row. */
   hideLabel?: boolean
+  /** Names the host, agent and field, so Undo survives this input remounting. */
+  resetKey: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState<string | null>(null)
@@ -47,7 +50,6 @@ export function AgentDefaultArgsInput({
   const chipButtonRef = useRef<HTMLButtonElement>(null)
   const argsDraft = onDraftChange ? argsOverride : (draft ?? argsOverride)
   const { pending, write } = useAgentLaunchFieldWrite()
-  const resetKey = `agent-args:${useId()}`
   const chipFlags = choiceChips?.map((chip) => chip.flag).join(' ')
   useLayoutEffect(() => {
     const input = inputRef.current
@@ -215,11 +217,14 @@ export function AgentDefaultArgsInput({
 export function AgentDefaultEnvInput({
   defaultEnv,
   envOverride,
-  onSaveEnv
+  onSaveEnv,
+  resetKey
 }: {
   defaultEnv: Record<string, string>
   envOverride: Record<string, string>
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
+  /** Names the host and agent, so Undo survives this input remounting. */
+  resetKey: string
 }): React.JSX.Element {
   const t = useTranslate()
   const defaultEnvText = stringifyAgentDefaultEnvDraft(defaultEnv)
@@ -227,7 +232,6 @@ export function AgentDefaultEnvInput({
   const [draft, setDraft] = useState<string | null>(null)
   const envDraft = draft ?? draftSeed
   const { pending, write } = useAgentLaunchFieldWrite()
-  const resetKey = `agent-env:${useId()}`
   const [envDraftError, setEnvDraftError] = useState<AgentDefaultEnvDraftInvalidReason | null>(null)
   const envDraftErrorId = useId()
   const commitEnv = (): void => {

@@ -8,18 +8,19 @@ import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 export function AgentCommandOverrideInput({
   defaultCmd,
   cmdOverride,
-  onSaveOverride
+  onSaveOverride,
+  resetKey
 }: {
   defaultCmd: string
   cmdOverride: string | undefined
   onSaveOverride: (value: string) => void | Promise<void>
+  /** Names the host and agent, so Undo survives a save re-keying (remounting) this input. */
+  resetKey: string
 }): React.JSX.Element {
   const t = useTranslate()
   const draftSeed = cmdOverride ?? defaultCmd
   const [cmdDraft, setCmdDraft] = useState(draftSeed)
   const { pending, write } = useAgentLaunchFieldWrite()
-  // Keyed by the agent's default command: a save re-keys (remounts) this input.
-  const resetKey = `agent-command:${defaultCmd}`
   const commitCmd = (): void => {
     const trimmed = cmdDraft.trim()
     if (!trimmed || trimmed === defaultCmd) {

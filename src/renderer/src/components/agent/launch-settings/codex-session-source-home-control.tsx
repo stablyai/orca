@@ -10,22 +10,32 @@ import { useTranslate } from '@/i18n/use-translate'
 export type AgentSessionSourceHomeControl = {
   runtimeLabel: string
   value: string
-  onSave: (value: string) => void
+  /** Resolves to whether the value was saved. */
+  onSave: (value: string) => Promise<boolean>
 }
 
-type UpdateSettings = (updates: Partial<GlobalSettings>) => void | Promise<void>
+/** Must reject when the save fails, so a failed Reset offers no Undo. */
+type UpdateSettingsOrThrow = (updates: Partial<GlobalSettings>) => Promise<void>
 
 // Only the host ~/.codex receives imports, so the control edits the host value under any runtime.
 export function buildCodexSessionSourceHomeControl(
   settings: Pick<GlobalSettings, 'codexSessionSourceHome'>,
-  updateSettings: UpdateSettings
+  updateSettingsOrThrow: UpdateSettingsOrThrow
 ): AgentSessionSourceHomeControl {
   return {
     runtimeLabel: '~/.codex',
     value: settings.codexSessionSourceHome?.host ?? '',
-    onSave: (value: string) => {
+    onSave: async (value: string) => {
       const host = value.trim() || undefined
-      updateSettings({ codexSessionSourceHome: { ...settings.codexSessionSourceHome, host } })
+      try {
+        await updateSettingsOrThrow({
+          codexSessionSourceHome: { ...settings.codexSessionSourceHome, host }
+        })
+        return true
+      } catch (error) {
+        console.error('Failed to save the Codex conversation folder:', error)
+        return false
+      }
     }
   }
 }
@@ -40,7 +50,7 @@ export function AgentSessionSourceHomeInput({
   const resetKey = `session-source-home:${runtimeLabel}`
 
   const commit = (): void => {
-    onSave(draft.trim())
+    void onSave(draft.trim())
   }
 
   return (
@@ -103,12 +113,15 @@ export function AgentSessionSourceHomeInput({
               'auto.components.settings.AgentsPane.codexSessionSourceUndoLabel',
               'Codex conversation folder'
             )}
-            onReset={() => {
+            onReset={async () => {
               const previous = value
-              onSave('')
               setDraft('')
+              if (!(await onSave(''))) {
+                setDraft((current) => (current === '' ? previous : current))
+                return undefined
+              }
               return () => {
-                onSave(previous)
+                void onSave(previous)
                 setDraft(previous)
               }
             }}

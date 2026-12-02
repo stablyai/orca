@@ -48,10 +48,15 @@ export function VoiceCleanupInstructionsSetting({
       />
     )
   }
+  // Undo restores into this editor session only, so closing it retires the Undo.
+  const close = (): void => {
+    dismissResetUndo(VOICE_INSTRUCTIONS_RESET_KEY)
+    setDraft(null)
+  }
   const save = (): void => {
     const text = draft.trim()
     onSave(text && text !== BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS ? text : undefined)
-    setDraft(null)
+    close()
   }
   return (
     <div data-settings-row="" className="space-y-2 py-3">
@@ -91,7 +96,7 @@ export function VoiceCleanupInstructionsSetting({
         >
           {t('components.settings.voice.cleanup.instructions.reset', 'Reset')}
         </ResetWithUndoButton>
-        <Button variant="outline" size="sm" onClick={() => setDraft(null)}>
+        <Button variant="outline" size="sm" onClick={close}>
           {t('components.settings.voice.cleanup.instructions.cancel', 'Cancel')}
         </Button>
         <Button size="sm" onClick={save}>

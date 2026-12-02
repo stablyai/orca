@@ -111,7 +111,7 @@ function SettingRow({
   resetKey: string
   value: PluginJsonValue | undefined
   error: string | undefined
-  onWrite: (value: PluginJsonValue) => void
+  onWrite: (value: PluginJsonValue) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const id = useId()
@@ -135,8 +135,8 @@ function SettingRow({
             setting={setting}
             value={value}
             onCommit={(next) => {
-              dismissResetUndo(resetKey)
-              onWrite(next)
+              // A refused edit changed nothing, so the Reset's Undo stays.
+              void onWrite(next).then((saved) => saved && dismissResetUndo(resetKey))
             }}
           />
           <ResetWithUndoButton
@@ -145,10 +145,9 @@ function SettingRow({
             hidden={!changed || setting.default === undefined}
             resetKey={resetKey}
             undoLabel={setting.title}
-            onReset={() => {
-              onWrite(null)
-              return value === undefined ? undefined : () => onWrite(value)
-            }}
+            onReset={async () =>
+              (await onWrite(null)) && value !== undefined ? () => void onWrite(value) : undefined
+            }
           >
             {t('auto.components.settings.PluginSettingsSection.reset', 'Reset')}
           </ResetWithUndoButton>
