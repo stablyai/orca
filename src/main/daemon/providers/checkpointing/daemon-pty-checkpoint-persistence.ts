@@ -65,10 +65,18 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     if (!this.historyManager) {
       return 'done'
     }
+    // Restore keeps only the final screen and bounded scrollback, so a nonstop repaint's bytes are waste:
+    // cap the log per cooldown and let the time-based full checkpoint carry the screen instead.
     const appendResult = await this.historyManager.appendIncrements(
       sessionId,
       take.seq,
-      take.records
+      take.records,
+      this.isFullCheckpointCoolingDown(sessionId)
+        ? {
+            maxLogBytes: (this.constructor as typeof DaemonPtyCheckpointPersistence)
+              .COOLDOWN_LOG_BUDGET_BYTES
+          }
+        : undefined
     )
     if (appendResult === 'needs-checkpoint') {
       // The emulator already contains these records; a full snapshot can replace the failed append.

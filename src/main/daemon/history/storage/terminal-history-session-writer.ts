@@ -48,12 +48,13 @@ export class TerminalHistorySessionWriter {
 
   async appendIncrements(
     seq: number,
-    records: PendingOutputRecord[]
+    records: PendingOutputRecord[],
+    maxLogBytes = LOG_MAX_BYTES
   ): Promise<'ok' | 'needs-checkpoint'> {
     await this.resolveLogState()
     const batch = encodeLogBatch(seq, records)
     const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
-    if (projectedBytes > LOG_MAX_BYTES) {
+    if (projectedBytes > Math.min(maxLogBytes, LOG_MAX_BYTES)) {
       return 'needs-checkpoint'
     }
     if (this.logBytes === 0) {

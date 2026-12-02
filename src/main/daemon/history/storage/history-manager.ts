@@ -187,18 +187,16 @@ export class HistoryManager {
   appendIncrements(
     sessionId: string,
     seq: number,
-    records: PendingOutputRecord[]
+    records: PendingOutputRecord[],
+    opts?: { maxLogBytes?: number }
   ): Promise<'ok' | 'needs-checkpoint'> {
-    const writer =
-      !this.disabledSessions.has(sessionId) && records.length > 0
-        ? this.writers.get(sessionId)
-        : null
-    if (!writer) {
+    const writer = records.length > 0 && this.writers.get(sessionId)
+    if (!writer || this.disabledSessions.has(sessionId)) {
       return Promise.resolve('ok')
     }
     return this.mutations.track(
       sessionId,
-      writer.appendIncrements(seq, records).catch((err) => {
+      writer.appendIncrements(seq, records, opts?.maxLogBytes).catch((err) => {
         this.handleWriteError(sessionId, err)
         return 'ok'
       })

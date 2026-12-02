@@ -159,7 +159,9 @@ export abstract class DaemonPtyRuntimeState {
   protected static CHECKPOINT_INTERVAL_MS = 5_000
   protected static PERIODIC_CHECKPOINT_DEADLINE_MS = 15_000
   protected static MAX_CONCURRENT_CHECKPOINTS = 4
-  protected static FULL_CHECKPOINT_COOLDOWN_MS = 45_000
+  protected static FULL_CHECKPOINT_COOLDOWN_MS = 60_000
+  // Within a cooldown the log may only grow this much; repainting TUIs then wait for the next snapshot.
+  protected static COOLDOWN_LOG_BUDGET_BYTES = 1024 * 1024
   protected lastFullCheckpointAt = new Map<string, number>()
 
   protected abstract observeAuditFailure(
