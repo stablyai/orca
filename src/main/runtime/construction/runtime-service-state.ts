@@ -254,6 +254,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       resolveStructuredTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
       redeliver: (handle) => this.deliverPendingMessagesForHandle(handle),
+      escalationAdmission: (...args) => this.orchestrationMailboxNotifications.escalation(...args),
       getCliCommand: localOrchestrationCliCommand,
       replyFollowUp: (db, m, s) => this.structuredMailReplyFollowUp?.(db, m, s),
       reportItem: (db, m) => this.structuredMailReportItem?.(db, m) ?? Promise.resolve(null),
@@ -293,10 +294,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       },
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       hasTerminalHandle: (handle) => this.hasMailboxTerminalHandle(handle),
-      deliverForHandle: (handle, reservedTypes) =>
-        this.deliverPendingMessagesForHandle(handle, reservedTypes),
-      notifyMessageArrived: (handle, messageType) => this.notifyMessageArrived(handle, messageType),
-      resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters)
+      deliverForHandle: (...mail) => this.deliverPendingMessagesForHandle(...mail),
+      notifyMessageArrived: (...mail) => this.notifyMessageArrived(...mail),
+      resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters),
+      repointScheduler: this.mailPointerRepointScheduler
     })
 
   protected readonly messageWaiters = new RuntimeMessageWaiters()
@@ -304,7 +305,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly workerTurnStopReportDeps: WorkerTurnStopReportDeps = {
     getDb: () => this._orchestrationDb,
     isWaitingForMail: (mailbox) => this.messageWaiters.has(mailbox),
-    notify: (handle, messageType) => this.notifyMessageArrived(handle, messageType),
+    notify: (...mail) => this.orchestrationMailboxNotifications.notifyWorkerReport(...mail),
     isChatMailbox: (mailbox) =>
       typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),
