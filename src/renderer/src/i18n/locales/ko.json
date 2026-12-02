@@ -24226,7 +24226,8 @@
         "serverRepaired": "가져오는 동안 이 서버가 다시 페어링되었습니다. 다시 시도하세요.",
         "macFullDiskAccess": "macOS가 {{browser}} 쿠키 접근을 거부했습니다. 시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근에서 Orca에 접근을 허용한 후 Orca를 다시 시작하세요.",
         "sshHostDisconnected": "이 페이지는 더 이상 SSH 호스트를 통해 연결되어 있지 않습니다. 다시 연결한 후 다시 시도하세요.",
-        "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요."
+        "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요.",
+        "savedChromeProfileUnavailable": "The saved Chrome profile is unavailable. Use Import cookies to choose a profile again."
       },
       "notice": {
         "failed": "쿠키를 가져오지 못했습니다: {{reason}}",
@@ -24248,7 +24249,9 @@
         "lastUsed": "최근 사용",
         "noMatches": "일치하는 항목 없음",
         "googleNote": "Google 로그인을 가져올 수 없습니다"
-      }
+      },
+      "refreshChrome": "Refresh from Chrome",
+      "refreshedChrome": "Refreshed {{profile}} from Chrome."
     },
     "passwords": {
       "savePrompt": {

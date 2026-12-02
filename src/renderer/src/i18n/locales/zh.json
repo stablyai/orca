@@ -23954,7 +23954,8 @@
         "serverRepaired": "此服务器在导入期间已重新配对。请重试",
         "macFullDiskAccess": "macOS 拒绝访问 {{browser}} Cookie。请在“系统设置”→“隐私与安全性”→“完全磁盘访问权限”中授予 Orca 权限，然后重启 Orca",
         "sshHostDisconnected": "此页面已不再通过其 SSH 主机连接。请重新连接后重试",
-        "pageChanged": "导入期间此页面已关闭或更改了配置文件。请重试"
+        "pageChanged": "导入期间此页面已关闭或更改了配置文件。请重试",
+        "savedChromeProfileUnavailable": "The saved Chrome profile is unavailable. Use Import cookies to choose a profile again."
       },
       "notice": {
         "failed": "Cookie 导入失败：{{reason}}",
@@ -23976,7 +23977,9 @@
         "lastUsed": "上次使用",
         "noMatches": "无匹配项",
         "googleNote": "Google 登录信息未导入"
-      }
+      },
+      "refreshChrome": "Refresh from Chrome",
+      "refreshedChrome": "Refreshed {{profile}} from Chrome."
     },
     "googleCookieClear": {
       "signInKeyword": "登录",

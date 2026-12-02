@@ -24644,7 +24644,8 @@
         "serverRepaired": "Este servidor se volvió a emparejar durante la importación. Inténtalo de nuevo.",
         "macFullDiskAccess": "macOS denegó el acceso a las cookies de {{browser}}. Concede a Orca acceso total al disco en Ajustes del Sistema → Privacidad y seguridad → Acceso total al disco y reinicia Orca.",
         "sshHostDisconnected": "Esta página ya no está conectada a través de su host SSH. Vuelve a conectarte e inténtalo de nuevo.",
-        "pageChanged": "Esta página se cerró o cambió de perfil durante la importación. Inténtalo de nuevo."
+        "pageChanged": "Esta página se cerró o cambió de perfil durante la importación. Inténtalo de nuevo.",
+        "savedChromeProfileUnavailable": "The saved Chrome profile is unavailable. Use Import cookies to choose a profile again."
       },
       "notice": {
         "failed": "No se pudieron importar las cookies: {{reason}}",
@@ -24668,7 +24669,9 @@
         "lastUsed": "Usado por última vez",
         "noMatches": "Sin coincidencias",
         "googleNote": "No se importan sesiones de Google"
-      }
+      },
+      "refreshChrome": "Refresh from Chrome",
+      "refreshedChrome": "Refreshed {{profile}} from Chrome."
     },
     "passwords": {
       "savePrompt": {
