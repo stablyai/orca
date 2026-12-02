@@ -1,19 +1,13 @@
 import React, { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
-import {
-  clipboardImageCopyErrorDescription,
-  imageCopyFailedMessage
-} from '@/lib/clipboard/images/clipboard-image-copy'
 import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
-import { imageClipboardPngDataUrl } from './image-png-export'
+import { copyImageAsPng } from './image-png-copy'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
@@ -54,23 +48,6 @@ type PanZoomImageDialogProps = Omit<
   onImageError?: () => void
   /** The shown image finished loading, e.g. to offer Copy only once it is on screen. */
   onImageLoad?: () => void
-}
-
-async function copyImageAsPng(
-  src: string,
-  size: PanZoomSize,
-  background: string | undefined
-): Promise<void> {
-  try {
-    await window.api.ui.writeClipboardImage(
-      await imageClipboardPngDataUrl(src, size, background ?? null)
-    )
-    toast.success(translate('auto.components.editor.PanZoomImageDialog.copiedPng', 'Copied as PNG'))
-  } catch (error) {
-    toast.error(imageCopyFailedMessage(), {
-      description: clipboardImageCopyErrorDescription(error)
-    })
-  }
 }
 
 function ToolbarButton({
@@ -354,7 +331,7 @@ function PanZoomImageCanvas({
               label={t('auto.components.editor.PanZoomImageDialog.copyPng', 'Copy as PNG')}
               disabled={!imageSrc || !content}
               onClick={() =>
-                imageSrc && content && void copyImageAsPng(imageSrc, content, background)
+                imageSrc && content && void copyImageAsPng(imageSrc, content, { background })
               }
             >
               <Copy />

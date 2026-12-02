@@ -53,6 +53,8 @@ export type PanZoomViewport = {
   zoomBy: (factor: number) => void
   fit: () => void
   showActualSize: () => void
+  /** Drops the press in progress so its release neither pans nor zooms, e.g. once it opened a menu. */
+  cancelGesture: () => void
 }
 
 /** Fit, wheel/pinch zoom at the cursor, click to toggle fit and actual size, and Alt-drag to pan. */
@@ -329,6 +331,7 @@ export function usePanZoomViewport({
     canZoomOut: !!geometry && !!view && view.zoom > getMinPanZoom(geometry.fitScale),
     zoomBy,
     fit,
-    showActualSize
+    showActualSize,
+    cancelGesture: endDrag
   }
 }

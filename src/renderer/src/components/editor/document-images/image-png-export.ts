@@ -1,9 +1,14 @@
 import {
   CLIPBOARD_IMAGE_MAX_PIXELS,
   CLIPBOARD_IMAGE_TOO_LARGE_ERROR,
+  assertClipboardImageByteLengthWithinLimit,
   assertClipboardImageDimensionsWithinLimit
 } from '../../../../../shared/clipboard/clipboard-image'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
+import {
+  MEDIA_PREVIEW_SCHEME,
+  PREVIEW_RANGE_READ_MAX_BYTES
+} from '../../../../../shared/file-preview/media-preview-scheme'
 import { svgMarkupDataUri } from '../../../../../shared/file-preview/svg-document'
 import { blobToBase64, convertImageBlobToPng } from '../../../lib/clipboard/images/image-blob-png'
 
@@ -67,19 +72,44 @@ async function fetchImageBlob(src: string): Promise<Blob | null> {
   }
 }
 
+// orca-media refuses fetch and taints a canvas, so main hands the window that minted it the bytes.
+async function readMediaPreviewBlob(url: string, mimeType: string): Promise<Blob> {
+  const pieces: Uint8Array<ArrayBuffer>[] = []
+  let read = 0
+  let piece: Uint8Array
+  do {
+    piece = await window.api.fs.readPreviewRange({
+      url,
+      offset: read,
+      length: PREVIEW_RANGE_READ_MAX_BYTES
+    })
+    read += piece.byteLength
+    assertClipboardImageByteLengthWithinLimit(read)
+    pieces.push(new Uint8Array(piece))
+  } while (piece.byteLength === PREVIEW_RANGE_READ_MAX_BYTES)
+  return new Blob(pieces, { type: mimeType })
+}
+
 /** A raster keeps its own size like a file copy; a vector renders at 2x. */
 export async function imageClipboardPngDataUrl(
   src: string,
   size: PanZoomSize,
-  background: string | null
+  background: string | null,
+  /** Required to read an orca-media source. */
+  mimeType?: string
 ): Promise<string> {
-  // Sources fetch can't read (e.g. orca-media://) still draw through an <img> at natural size.
-  const blob = await fetchImageBlob(src)
+  const blob =
+    mimeType && src.startsWith(`${MEDIA_PREVIEW_SCHEME}:`)
+      ? await readMediaPreviewBlob(src, mimeType)
+      : await fetchImageBlob(src)
   const type = blob?.type.split(';', 1)[0] ?? ''
   if (blob && type.startsWith('image/') && type !== 'image/svg+xml') {
     return `data:image/png;base64,${await blobToBase64(await convertImageBlobToPng(blob))}`
   }
-  return renderImagePngDataUrl(src, size, background, type === 'image/svg+xml')
+  const vector = type === 'image/svg+xml'
+  // A source fetch can't read still draws through an <img> at natural size.
+  const drawable = blob && vector ? svgMarkupDataUri(await blob.text()) : src
+  return renderImagePngDataUrl(drawable, size, background, vector)
 }
 
 // Chromium taints a canvas drawn from a blob-URL SVG with HTML (foreignObject) labels; a data URL does not.
