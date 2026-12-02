@@ -34,6 +34,12 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
   const path = url.pathname
   const query = url.search.replace(/^\?/, '')
   const plain = rawUrl.split('#')[0]
+  // Why: `search` is '' for both `/x` and `/x?`, but Chromium's query anchors need a query present.
+  const hasQuery = query !== '' || plain.endsWith('?')
+  // Chromium drops one leading '?' from query patterns; on suffix/contains it also anchors the start.
+  const queryEquals = (value: string): boolean => hasQuery && query === value.replace(/^\?/, '')
+  const queryPrefix = (value: string): boolean =>
+    hasQuery && query.startsWith(value.replace(/^\?/, ''))
   const checks: Record<string, (value: string) => boolean> = {
     hostContains: (value) => `.${host}`.includes(value),
     hostEquals: (value) => canonicalHost === withLeadingDot(withTrailingDot(value)),
@@ -43,10 +49,11 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
     pathEquals: (value) => path === value,
     pathPrefix: (value) => path.startsWith(value),
     pathSuffix: (value) => path.endsWith(value),
-    queryContains: (value) => query.includes(value),
-    queryEquals: (value) => query === value,
-    queryPrefix: (value) => query.startsWith(value),
-    querySuffix: (value) => query.endsWith(value),
+    queryContains: (value) => (value.startsWith('?') ? queryPrefix(value) : query.includes(value)),
+    queryEquals,
+    queryPrefix,
+    querySuffix: (value) =>
+      value.startsWith('?') ? queryEquals(value) : hasQuery && query.endsWith(value),
     urlContains: (value) => plain.includes(value),
     urlEquals: (value) => plain === value,
     urlPrefix: (value) => plain.startsWith(value),
