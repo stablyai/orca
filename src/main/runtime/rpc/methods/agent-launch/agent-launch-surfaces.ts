@@ -16,7 +16,7 @@ import {
 } from '../../../../agent-launch/agent-launch-surface-factories'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import type { RpcContext } from '../../core'
+import type { HostLaunchContext } from './agent-launch-host-context'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../../shared/shell/launch/startup-cwd-fallback'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
 import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
@@ -40,7 +40,7 @@ import {
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
-  context: RpcContext,
+  context: HostLaunchContext,
   attachOperationId?: string,
   operationCallerKey?: string,
   // True when the launch shows its surface to the paired caller itself rather than to everyone.
@@ -150,6 +150,10 @@ export function agentLaunchSurfaceFactory(
     }) => {
       const launchPreferences = toAgentLaunchPreferences(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
+      // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
+      const commandPrompt = context.agentLaunchPolicy?.deliverTerminalPromptAfterStart
+        ? undefined
+        : startupPrompt
       let promptRodeLaunchCommand = false
       const hasEarlyTab = earlyTab !== null
       if (earlyTab?.closedByUser()) {
@@ -164,9 +168,9 @@ export function agentLaunchSurfaceFactory(
         startupAgent: agent,
         terminalImageViewerSupported: terminalImageViewerSupported(context),
         // The runtime reports typed-line prompt carry; paste only when the command did not carry it.
-        ...(startupPrompt
+        ...(commandPrompt
           ? {
-              startupPrompt,
+              startupPrompt: commandPrompt,
               onStartupPromptCarry: (carried: boolean) => {
                 promptRodeLaunchCommand = carried
               }
