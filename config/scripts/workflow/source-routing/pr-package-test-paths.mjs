@@ -215,7 +215,14 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
-  'src/main/external-editors/external-editor-launch.win32.test.ts'
+  'src/main/external-editors/external-editor-launch.win32.test.ts',
+  // Win32-only cases that no ubuntu unit shard can run.
+  'src/main/agent-hooks/installation/testing/installer-contract.test.ts',
+  'src/main/cli/launchers/workspace-choice-argv-boundary.test.ts',
+  'src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test.ts',
+  'src/main/daemon/pty-subprocess/spawn-environment.test.ts',
+  'src/main/grok/windows-grok-hook-script.test.ts',
+  'src/shared/shell/launch/powershell-native-argument.windows.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -246,13 +253,19 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'native/windows-security/',
   ...NATIVE_RUNTIME_PREFIXES,
   'src/packages/process-host/',
+  'src/main/agent-hooks/installation/commands/runtime-home-hook-command',
+  'src/main/agent-hooks/installation/commands/windows-hook-command',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner',
+  'src/main/cli/launchers/cli-dev-launcher',
   'src/main/cli/wsl/',
   'src/main/codex/hooks/',
+  'src/main/daemon/executable-host/windows/',
+  'src/main/daemon/pty-subprocess/',
   'src/main/daemon/provider-relay/provider-relay-host.ts',
   'src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts',
   'src/main/daemon/provider-relay/provider-relay-windows-jobs.ts',
   'src/main/external-editors/external-editor-launch',
+  'src/main/grok/windows-grok-hook-script',
   'src/main/host/electron-windows-git-worker-host.ts',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',
@@ -265,7 +278,8 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/shared/file-watch/windows-',
   'src/shared/file-write/windows-',
   'src/shared/orca-profiles/',
-  'src/shared/secure-storage/'
+  'src/shared/secure-storage/',
+  'src/shared/shell/launch/powershell-native-argument'
 ]
 
 export function isWindowsBoundaryPath(file) {
