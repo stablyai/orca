@@ -100,6 +100,8 @@ function createInProcessReferencesWorker(data: CodexRolloutReferencesWorkerData)
     switch (request.op) {
       case 'scan':
         return refs.scan(request.homes)
+      case 'refresh':
+        return refs.refresh(request.homes)
       case 'getIncompleteReasons':
         return refs.getIncompleteReasons ? refs.getIncompleteReasons() : []
       case 'isReferenced':
@@ -144,7 +146,85 @@ function exists(path: string): boolean {
   }
 }
 
+function todayRolloutPath(home: string, id: number): string {
+  const now = new Date()
+  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) =>
+    String(part).padStart(2, '0')
+  )
+  return join(home, 'sessions', ...date, NAMED(id, date.join('-')))
+}
+
 describe('codex-rollout-history-references edge cases', () => {
+  it.each(['fork', 'attached child', 'unfinished fork', 'unrelated chat'] as const)(
+    'checks for a late fork before unlinking an ancestor (%s)',
+    async (child) => {
+      root = mkdtempSync(join(tmpdir(), 'orca-codex-late-fork-'))
+      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+      const home = join(root, 'codex')
+      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+      const parent = write(join(home, ...DATED, NAMED(2701)), paginatedRollout('/gone'))
+      const childPath = todayRolloutPath(home, 2702)
+      mkdirSync(dirname(childPath), { recursive: true })
+      const content =
+        child === 'unrelated chat'
+          ? paginatedRollout('/live')
+          : child === 'unfinished fork'
+            ? ''
+            : forkRollout('/live', uuid(2701), { attached: child === 'attached child' })
+      const controller = new AbortController()
+      const client = createCodexRolloutHistoryReferencesClient(
+        controller.signal,
+        createInProcessReferencesWorker
+      )
+
+      try {
+        const result = await deleteCodexRolloutsPermanently(
+          [{ agent: 'codex', filePath: parent }],
+          async () => {
+            write(childPath, content, new Date())
+            return true
+          },
+          async () => ({ homes: [home], protectedRoots: [] }),
+          client
+        )
+
+        expect(exists(parent)).toBe(child !== 'unrelated chat')
+        expect(exists(childPath)).toBe(true)
+        expect(result.deleted).toBe(child === 'unrelated chat' ? 1 : 0)
+        expect(result.failed).toBe(0)
+      } finally {
+        await client.close()
+      }
+    }
+  )
+
+  it('keeps the last ancestor copy when a fork appears during a multi-copy deletion', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-late-fork-copy-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    const content = paginatedRollout('/gone')
+    const parent = write(join(home, ...DATED, NAMED(2703)), content)
+    const twin = write(join(home, 'archived_sessions', NAMED(2703)), content)
+    const childPath = todayRolloutPath(home, 2704)
+    mkdirSync(dirname(childPath), { recursive: true })
+
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: parent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      undefined,
+      async () => {
+        write(childPath, forkRollout('/live', uuid(2703)), new Date())
+        return true
+      }
+    )
+
+    expect([parent, twin].filter(exists)).toHaveLength(1)
+    expect(exists(childPath)).toBe(true)
+    expect(result.failed).toBe(0)
+  })
+
   it('discovers a fork moved into a newly created archived_sessions dir during the sessions walk', async () => {
     root = mkdtempSync(join(tmpdir(), 'orca-codex-new-archive-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
