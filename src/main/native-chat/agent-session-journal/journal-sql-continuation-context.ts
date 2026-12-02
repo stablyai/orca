@@ -15,10 +15,13 @@ import { readJournalStoredItem } from './journal-stored-output-rows'
 import { hasJournalStoredOutput, journalItemOutputPreview } from './journal-stored-output'
 import {
   hasAcceptedOrdinarySubmissionAfter,
-  hasJournalConversationHistorySinceClear,
-  hydrateContinuationRows,
-  readIndexedConversationFallbackRows
+  hasJournalConversationHistorySinceClear
 } from './journal-sql-history-existence'
+import {
+  type HydratedContinuationEntry,
+  hydrateContinuationRows
+} from './journal-sql-continuation-hydrate'
+import { mergeIndexedConversationFallback } from './journal-sql-continuation-fallback'
 import {
   readAllContinuationSubmissions,
   readSelectedItemSubmissions
@@ -138,6 +141,9 @@ function readJournalDomainContinuationContext(
       ? { remainingRows: boundary.maxScanRows ?? DEFAULT_FILTERED_SCAN_LIMIT }
       : undefined
   let truncated = false
+  const tailEntries: HydratedContinuationEntry[] | undefined = boundary?.excludeStatus
+    ? []
+    : undefined
   for (let after: SqliteBindings = []; ;) {
     const page = readJournalDomainContinuationItemsPage(
       db,
@@ -147,7 +153,8 @@ function readJournalDomainContinuationContext(
       after,
       budget,
       items.length,
-      scanBudget
+      scanBudget,
+      tailEntries ? (entry) => tailEntries.push(entry) : undefined
     )
     truncated ||= page.truncated
     for (const part of page.continued) {
@@ -159,26 +166,25 @@ function readJournalDomainContinuationContext(
     }
     after = page.next
   }
-  // If >256 excluded status/reasoning rows filled the tail, fetch newest prompts + prose via O(log N) indexes.
-  if (boundary?.excludeStatus && items.length === 0 && truncated) {
-    const fallbackRows = readIndexedConversationFallbackRows(
+  let mergedInOrder = false
+  if (boundary?.excludeStatus && truncated && tailEntries) {
+    const merged = mergeIndexedConversationFallback(
       db,
       target,
       clear,
-      boundary.beforeFence,
-      agentJournalSubmissionKey(boundary.excludeSubmission)
+      boundary,
+      tailEntries,
+      budget !== undefined
     )
-    const fallback = hydrateContinuationRows(
-      db,
-      [target.sessionId, target.epoch],
-      fallbackRows,
-      budget,
-      0
-    )
-    continued.push(...fallback.continued)
-    items.push(...fallback.items)
+    if (merged) {
+      items.length = 0
+      continued.length = 0
+      items.push(...merged.items)
+      continued.push(...merged.continued)
+      mergedInOrder = true
+    }
   }
-  if (budget) {
+  if (budget && !mergedInOrder) {
     items.reverse()
     continued.reverse()
     for (const part of continued) {
@@ -199,7 +205,8 @@ function readJournalDomainContinuationItemsPage(
   after: SqliteBindings,
   budget?: { remainingBytes: number },
   prior = 0,
-  scanBudget?: { remainingRows: number }
+  scanBudget?: { remainingRows: number },
+  onItem?: (entry: HydratedContinuationEntry) => void
 ): JournalContinuationItemsPage {
   const prefix = [target.sessionId, target.epoch] as const
   const [cmp, dir] = budget ? ['<', 'DESC'] : ['>', 'ASC']
@@ -225,6 +232,7 @@ function readJournalDomainContinuationItemsPage(
   const result = hydrateContinuationRows(db, prefix, rows, budget, prior, {
     excludeStatus: boundary?.excludeStatus,
     scanBudget,
+    onItem,
     onRow: (row) => {
       last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
       count++

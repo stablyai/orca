@@ -23,35 +23,44 @@ const CLIP_TOOL_INPUT = `WHEN json_extract(p,'$.body.kind')='tool-call'
     CAST(substr(CAST(json_extract(p,'$.body.input') AS BLOB),1,${EXCERPT_BYTES}) AS TEXT)||char(10)||'…'||char(10)||
       CAST(substr(CAST(json_extract(p,'$.body.input') AS BLOB),-${EXCERPT_BYTES}) AS TEXT))`
 
-const CLIP_MESSAGE_BLOCKS = `WHEN json_extract(p,'$.body.kind')='message'
-    AND json_type(p,'$.body.blocks')='array'
-    AND EXISTS(SELECT 1 FROM json_each(p,'$.body.blocks')
-      WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES})
+const MAX_BOUNDED_MESSAGE_BLOCKS = 4
+const BOUNDED_MESSAGE_EDGE_BLOCKS = 2
+const BOUNDED_MESSAGE_BLOCK_BYTES = EXCERPT_BYTES * 2
+
+const CLIP_MESSAGE_BLOCKS = `WHEN block_count IS NOT NULL
+    AND (block_count>${MAX_BOUNDED_MESSAGE_BLOCKS}
+      OR EXISTS(SELECT 1 FROM json_each(p,'$.body.blocks')
+        WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES}))
   THEN (SELECT json_set(p,'$.body.blocks',coalesce(json_group_array(json(block)),json('[]')))
     FROM (SELECT CASE
-      WHEN json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES}
+      WHEN json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES}
       THEN json_set(value,'$.text',
         CAST(substr(CAST(json_extract(value,'$.text') AS BLOB),1,${EXCERPT_BYTES}) AS TEXT)||char(10)||'…'||char(10)||
           CAST(substr(CAST(json_extract(value,'$.text') AS BLOB),-${EXCERPT_BYTES}) AS TEXT))
       ELSE json(value)
     END AS block
     FROM json_each(p,'$.body.blocks')
+    WHERE CAST(key AS INTEGER)<${BOUNDED_MESSAGE_EDGE_BLOCKS}
+      OR CAST(key AS INTEGER)>=block_count-${BOUNDED_MESSAGE_EDGE_BLOCKS}
     ORDER BY CAST(key AS INTEGER)))`
 
 /**
  * Built in SQLite, so neither the reader nor main holds a large text: a continued field keeps only
  * its start and end as an excerpt for the short hand-off summary, and is marked continued. The
- * subquery isn't flattened, so each text is extracted once.
+ * subquery isn't flattened, so each text and block count is extracted once.
  */
 const exportPayloadSql = (clipBoundedFields: boolean): string =>
   `CASE WHEN octet_length(payload_json)<=${CONTINUED_ROW_BYTES} THEN payload_json
   ELSE ${
     clipBoundedFields
       ? `(SELECT CASE ${CLIP_TOOL_INPUT} ${CLIP_MESSAGE_BLOCKS} ELSE p END
-          FROM (SELECT CASE ${EXPORT_CONTINUED_BRANCHES} ELSE p END AS p
-            FROM (SELECT payload_json AS p,
-              json_extract(payload_json,'$.body.output.head') AS output,
-              json_extract(payload_json,'$.body.patch.head') AS patch LIMIT 1) LIMIT 1))`
+          FROM (SELECT p,
+            CASE WHEN json_extract(p,'$.body.kind')='message' AND json_type(p,'$.body.blocks')='array'
+              THEN json_array_length(p,'$.body.blocks') END AS block_count
+            FROM (SELECT CASE ${EXPORT_CONTINUED_BRANCHES} ELSE p END AS p
+              FROM (SELECT payload_json AS p,
+                json_extract(payload_json,'$.body.output.head') AS output,
+                json_extract(payload_json,'$.body.patch.head') AS patch LIMIT 1) LIMIT 1) LIMIT 1))`
       : `(SELECT CASE ${EXPORT_CONTINUED_BRANCHES} ELSE p END
           FROM (SELECT payload_json AS p,
             json_extract(payload_json,'$.body.output.head') AS output,
@@ -66,8 +75,9 @@ export const ITEM_CLIPPED_SQL = `CASE WHEN octet_length(payload_json)>${CONTINUE
       AND octet_length(json_extract(payload_json,'$.body.input'))>${CONTINUED_TEXT_BYTES})
     OR (json_extract(payload_json,'$.body.kind')='message'
       AND json_type(payload_json,'$.body.blocks')='array'
-      AND EXISTS(SELECT 1 FROM json_each(payload_json,'$.body.blocks')
-        WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES}))
+      AND (json_array_length(payload_json,'$.body.blocks')>${MAX_BOUNDED_MESSAGE_BLOCKS}
+        OR EXISTS(SELECT 1 FROM json_each(payload_json,'$.body.blocks')
+          WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${BOUNDED_MESSAGE_BLOCK_BYTES})))
   )
   THEN 1 ELSE 0 END`
 
