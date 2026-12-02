@@ -50,6 +50,11 @@ export function AgentDefaultArgsInput({
   const chipButtonRef = useRef<HTMLButtonElement>(null)
   const argsDraft = onDraftChange ? argsOverride : (draft ?? argsOverride)
   const { pending, write } = useAgentLaunchFieldWrite()
+  // Undo calls the newest save callback, which compares against the reset value, not the one before.
+  const latestSaveArgs = useRef(onSaveArgs)
+  useLayoutEffect(() => {
+    latestSaveArgs.current = onSaveArgs
+  })
   const chipFlags = choiceChips?.map((chip) => chip.flag).join(' ')
   useLayoutEffect(() => {
     const input = inputRef.current
@@ -201,7 +206,7 @@ export function AgentDefaultArgsInput({
             const previous = argsDraft.trim()
             // A custom onResetArgs may change more than the text, so only a plain save can be undone.
             return (await reset) && !onResetArgs && onSaveArgs && previous !== defaultArgs
-              ? () => void write(previous, () => onSaveArgs(previous))
+              ? () => void write(previous, () => latestSaveArgs.current?.(previous))
               : undefined
           }}
           className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"

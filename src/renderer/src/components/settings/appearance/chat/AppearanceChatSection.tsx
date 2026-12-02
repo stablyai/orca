@@ -24,13 +24,15 @@ import {
   getChatWidthOptions
 } from './chat-appearance-search'
 import {
+  NATIVE_CHAT_APPEARANCE_RESET_KEY,
   sameNativeChatAppearance,
   writeNativeChatAppearance
 } from '../../../native-chat/appearance/native-chat-appearance-write'
-import { dismissResetUndo } from '../../../reset-with-undo/reset-undo-toast'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
-const CHAT_APPEARANCE_RESET_KEY = 'chat-appearance'
+// Rejects on failure (the page's writer only logs), so Reset and Undo can tell they failed.
+const persistOrThrow = (updates: Partial<GlobalSettings>): Promise<void> =>
+  useAppStore.getState().updateSettingsOrThrow(updates)
 
 export type AppearanceChatSectionProps = {
   settings: GlobalSettings
@@ -55,7 +57,6 @@ export function AppearanceChatSection({
   const decrease = formatPrimaryShortcutLabel('zoom.out', keybindings)
   const entries = getChatAppearanceEntriesByKey({ increase, decrease }, t)
   const update = (updates: NativeChatAppearanceSettings): void => {
-    dismissResetUndo(CHAT_APPEARANCE_RESET_KEY)
     void writeNativeChatAppearance(
       (current) => normalizeNativeChatAppearanceSettings({ ...current, ...updates }),
       updateSettings
@@ -143,7 +144,7 @@ export function AppearanceChatSection({
             <ResetWithUndoButton
               variant="outline"
               size="sm"
-              resetKey={CHAT_APPEARANCE_RESET_KEY}
+              resetKey={NATIVE_CHAT_APPEARANCE_RESET_KEY}
               undoLabel={t('settings.appearance.chat.resetUndoLabel', 'Chat appearance')}
               onReset={async () => {
                 let previous: NativeChatAppearanceSettings | undefined
@@ -154,18 +155,18 @@ export function AppearanceChatSection({
                     afterReset = resetNativeChatAppearanceSettings(current)
                     return afterReset
                   },
-                  // Rejects on failure (the page's writer only logs), so a failed reset offers no Undo.
-                  (updates) => useAppStore.getState().updateSettingsOrThrow(updates)
+                  persistOrThrow,
+                  { isReset: true }
                 )
                 if (!saved) {
                   return undefined
                 }
-                // Chat shortcuts also write here, so a later edit wins over Undo.
+                // A change from outside this writer (e.g. another window) still wins over Undo.
                 return () =>
-                  void writeNativeChatAppearance(
+                  writeNativeChatAppearance(
                     (current) =>
                       sameNativeChatAppearance(current, afterReset) ? previous : current,
-                    updateSettings
+                    persistOrThrow
                   )
               }}
             >

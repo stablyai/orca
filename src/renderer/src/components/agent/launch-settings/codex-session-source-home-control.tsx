@@ -121,8 +121,8 @@ export function AgentSessionSourceHomeInput({
                 return undefined
               }
               return () => {
-                void onSave(previous)
                 setDraft(previous)
+                return onSave(previous)
               }
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"

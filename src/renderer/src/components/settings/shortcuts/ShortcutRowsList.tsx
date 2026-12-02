@@ -6,6 +6,7 @@ import type { ShortcutRowsByGroup } from './ShortcutFilterRail'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { translateShortcutGroupTitle } from './shortcut-action-copy'
+import type { UndoReset } from '../../reset-with-undo/reset-undo-toast'
 
 const EMPTY_BINDINGS: readonly string[] = []
 
@@ -43,7 +44,7 @@ export function ShortcutRowsList({
   onResetAction: (
     actionId: KeybindingActionId,
     button: HTMLButtonElement
-  ) => Promise<(() => void) | undefined>
+  ) => Promise<UndoReset | undefined>
   onDisableAction: (actionId: KeybindingActionId) => void
   onEnableAction: (actionId: KeybindingActionId) => void
 }): React.JSX.Element {

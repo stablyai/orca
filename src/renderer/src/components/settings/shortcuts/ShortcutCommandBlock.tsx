@@ -22,6 +22,7 @@ import { ShortcutRecorderButton } from './ShortcutRecorderButton'
 import { ShortcutRemoveButton } from './ShortcutRemoveButton'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
 import { useTranslate } from '@/i18n/use-translate'
+import type { UndoReset } from '../../reset-with-undo/reset-undo-toast'
 
 type ShortcutCommandBlockProps = {
   item: KeybindingDefinition
@@ -46,7 +47,7 @@ type ShortcutCommandBlockProps = {
   onResetAction: (
     actionId: KeybindingActionId,
     button: HTMLButtonElement
-  ) => Promise<(() => void) | undefined>
+  ) => Promise<UndoReset | undefined>
   onDisableAction: (actionId: KeybindingActionId) => void
   onEnableAction: (actionId: KeybindingActionId) => void
 }

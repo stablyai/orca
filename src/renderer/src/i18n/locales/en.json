@@ -25664,7 +25664,8 @@
   },
   "resetWithUndo": {
     "message": "{{setting}} reset to default",
-    "undo": "Undo"
+    "undo": "Undo",
+    "undoFailed": "{{setting}} could not be restored."
   },
   "common": {
     "new": "New",

@@ -258,8 +258,9 @@ export function ShortcutsPane(): React.JSX.Element {
               const previous = effectiveBindingsForAction(actionId)
               clearRecordingForAction(actionId)
               // A reset the conflict check rejects changed nothing, so it offers no Undo.
+              // Undo reports failure in a toast: under the Modified filter the reset row is gone.
               return (await resetBinding(actionId, button))
-                ? () => void saveBindings(actionId, previous)
+                ? () => saveBindings(actionId, previous)
                 : undefined
             }}
             onDisableAction={(actionId) => {
