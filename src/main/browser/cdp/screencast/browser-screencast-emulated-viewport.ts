@@ -14,6 +14,8 @@ import type {
 import type { BrowserScreencastLaneController } from './browser-screencast-lane'
 
 const MAX_REEMULATE_APPLY_ATTEMPTS = 3
+// Fits offscreen capture settle pre-wait + bounded viewport-apply retries inside the 10s viewer confirm timeout.
+const VIEWPORT_APPLY_BUDGET_MS = 8_000
 
 export type BrowserScreencastReemulateScheduler = {
   reemulate: () => Promise<void>
@@ -27,6 +29,7 @@ export function createBrowserScreencastReemulateScheduler(deps: {
   invalidateDeviceMetrics: () => void
   applyDeviceMetrics: (opts: {
     maxAttempts: number
+    deadlineAt: number
     isCancelled: () => boolean
     invalidate: () => void
     throwIfUnconfirmed: boolean
@@ -34,6 +37,7 @@ export function createBrowserScreencastReemulateScheduler(deps: {
   getActiveLanes: () => BrowserScreencastLaneController[]
 }): BrowserScreencastReemulateScheduler {
   let queuedReemulate: Promise<void> | null = null
+  let queuedDeadlineAt = 0
   let resizeCaptureAbort = new AbortController()
   let epoch = 0
   const resetResizeCaptureAbort = (): void => {
@@ -48,6 +52,7 @@ export function createBrowserScreencastReemulateScheduler(deps: {
     if (queuedReemulate) {
       return queuedReemulate
     }
+    queuedDeadlineAt = Date.now() + VIEWPORT_APPLY_BUDGET_MS
     let resolveMetrics!: () => void
     let rejectMetrics!: (error: unknown) => void
     const metricsApplied = new Promise<void>((resolve, reject) => {
@@ -60,6 +65,7 @@ export function createBrowserScreencastReemulateScheduler(deps: {
     void deps.enqueue(async () => {
       let settled = false
       const runEpoch = epoch
+      const runDeadlineAt = queuedDeadlineAt
       try {
         if (queuedReemulate === metricsApplied) {
           queuedReemulate = null
@@ -72,6 +78,7 @@ export function createBrowserScreencastReemulateScheduler(deps: {
         // Apply metrics outside snapshot capture's catch so CDP and unconfirmed-apply failures propagate to the caller.
         const applied = await deps.applyDeviceMetrics({
           maxAttempts: MAX_REEMULATE_APPLY_ATTEMPTS,
+          deadlineAt: runDeadlineAt,
           isCancelled: () => deps.isInactive() || runEpoch !== epoch,
           invalidate: deps.invalidateDeviceMetrics,
           throwIfUnconfirmed: true
@@ -136,6 +143,7 @@ export function createBrowserScreencastReemulateScheduler(deps: {
 
 export type BrowserScreencastApplyMetricsOptions = {
   maxAttempts?: number
+  deadlineAt?: number
   isCancelled?: () => boolean
   invalidate?: () => void
   throwIfUnconfirmed?: boolean
@@ -212,10 +220,14 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     const version = requestVersion
     const generation = emulationGeneration
     const maxAttempts = opts?.maxAttempts ?? 1
+    const deadlineAt = opts?.deadlineAt ?? Date.now() + VIEWPORT_APPLY_BUDGET_MS
     try {
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (opts?.isCancelled?.() || version !== requestVersion) {
           return false
+        }
+        if (attempt > 0 && Date.now() >= deadlineAt) {
+          break
         }
         opts?.invalidate?.()
         const target: BrowserScreencastViewport = {
@@ -224,19 +236,27 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           deviceScaleFactor: options.deviceScaleFactor,
           mobile: options.mobile
         }
-        const applied = await deviceMetrics.apply()
+        const applied = await deviceMetrics.apply({
+          deadlineAt,
+          isCancelled: () => opts?.isCancelled?.() === true || version !== requestVersion
+        })
         if (applied) {
           rollbackViewport = target
           if (!viewportsEqual(appliedViewport, target)) {
             appliedViewport = target
             deps.onViewport(target)
           }
+          if (opts?.isCancelled?.() || version !== requestVersion) {
+            return false
+          }
           return true
         }
       }
       if (opts?.throwIfUnconfirmed && !opts.isCancelled?.() && version === requestVersion) {
         throw new Error(
-          'Viewport update could not be confirmed due to a concurrent viewport change.'
+          Date.now() >= deadlineAt
+            ? 'Timed out while confirming viewport update.'
+            : 'Viewport update could not be confirmed due to a concurrent viewport change.'
         )
       }
       return false
@@ -264,6 +284,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     applyInitialDeviceMetrics: (isCancelled) =>
       applyDeviceMetricsOverride({
         maxAttempts: MAX_REEMULATE_APPLY_ATTEMPTS,
+        deadlineAt: Date.now() + VIEWPORT_APPLY_BUDGET_MS,
         isCancelled,
         throwIfUnconfirmed: true
       }),
