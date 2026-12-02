@@ -3,7 +3,10 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readRepoWorktreeAdminFingerprint } from './repo-worktree-admin-fingerprint'
+import {
+  MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES,
+  readRepoWorktreeAdminFingerprint
+} from './repo-worktree-admin-fingerprint'
 
 let tempDir = ''
 
@@ -82,4 +85,35 @@ describe('repo worktree admin fingerprint', () => {
       expect(after).not.toBe(before)
     }
   )
+
+  it('returns a constant-cost coarse structural fingerprint above the linked-worktree threshold', async () => {
+    const repoDir = path.join(makeTempDir(), 'giant-repo')
+    const worktreesDir = path.join(repoDir, '.git', 'worktrees')
+    mkdirSync(worktreesDir, { recursive: true })
+    writeFileSync(path.join(repoDir, '.git', 'HEAD'), `${'a'.repeat(40)}\n`)
+    writeFileSync(path.join(repoDir, '.git', 'packed-refs'), `${'a'.repeat(40)} refs/heads/main\n`)
+    for (let i = 0; i <= MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES; i += 1) {
+      mkdirSync(path.join(worktreesDir, `wt-${i}`))
+    }
+
+    const first = await readRepoWorktreeAdminFingerprint(repoDir)
+    const second = await readRepoWorktreeAdminFingerprint(repoDir)
+    expect(first).not.toBeNull()
+    expect(second).toBe(first)
+
+    // Adding a linked worktree changes the coarse fingerprint immediately.
+    mkdirSync(path.join(worktreesDir, 'wt-added'))
+    const afterAdd = await readRepoWorktreeAdminFingerprint(repoDir)
+    expect(afterAdd).not.toBeNull()
+    expect(afterAdd).not.toBe(first)
+
+    // Updating packed-refs also invalidates the coarse fingerprint.
+    writeFileSync(
+      path.join(repoDir, '.git', 'packed-refs'),
+      `${'b'.repeat(40)} refs/heads/main\n${'c'.repeat(40)} refs/heads/feat\n`
+    )
+    const afterPacked = await readRepoWorktreeAdminFingerprint(repoDir)
+    expect(afterPacked).not.toBeNull()
+    expect(afterPacked).not.toBe(afterAdd)
+  })
 })

@@ -57,8 +57,9 @@ function decodeTrimmedUtf8(buf: Buffer): string {
 // Bound per-repo filesystem probes through the shared background semaphore so large repos cannot saturate libuv.
 const LINKED_WORKTREE_PROBE_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 // Above this threshold, per-worktree stat/readFile probing (5+ ops/worktree) costs more than Git itself and
-// risks timing out into `null` anyway; rely on native watchers + adaptive TTL instead.
-const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
+// risks timing out into `null` anyway; switch to a constant-cost structural fingerprint bounded by the
+// 5-minute reconcile ceiling while native watchers + head-identity patches cover per-worktree moves.
+export const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
 
 const inFlightAdminFingerprintProbes = new Map<string, Promise<WorktreeAdminProbeResult>>()
 const lastFingerprintUnknownWarnAt = new Map<string, number>()
@@ -125,9 +126,6 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
     }
     const adminDir = path.join(commonDir, 'worktrees')
     const names = await readLinkedWorktreeNames(adminDir)
-    if (names.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES) {
-      return null
-    }
     const [mainHead, mainExists, packedRefs, reftable] = await Promise.all([
       readHeadStamp(commonDir, commonDir),
       readExistenceStamp(repoPath),
@@ -135,6 +133,21 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
       readFileStamp(path.join(commonDir, 'packed-refs')),
       readFileStamp(path.join(commonDir, 'reftable'))
     ])
+    const hash = createHash('sha256')
+    hash.update(mainHead).update(FIELD_SEPARATOR)
+    hash.update(mainExists).update(FIELD_SEPARATOR)
+    hash.update(packedRefs).update(FIELD_SEPARATOR)
+    hash.update(reftable).update(FIELD_SEPARATOR)
+    hash.update(String(names.length))
+    if (names.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES) {
+      // Constant-cost structural fingerprint for giant repos: 1 readdir (above) + adminDir stamp.
+      const adminDirStamp = await readFileStamp(adminDir)
+      hash.update(FIELD_SEPARATOR).update('coarse').update(FIELD_SEPARATOR).update(adminDirStamp)
+      for (const name of names) {
+        hash.update(FIELD_SEPARATOR).update(name)
+      }
+      return hash.digest('base64')
+    }
     const linked = await mapWithConcurrency(
       names,
       LINKED_WORKTREE_PROBE_CONCURRENCY,
@@ -144,12 +157,6 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
           { scopeKey: commonDir }
         )
     )
-    const hash = createHash('sha256')
-    hash.update(mainHead).update(FIELD_SEPARATOR)
-    hash.update(mainExists).update(FIELD_SEPARATOR)
-    hash.update(packedRefs).update(FIELD_SEPARATOR)
-    hash.update(reftable).update(FIELD_SEPARATOR)
-    hash.update(String(names.length))
     for (const stamp of linked) {
       hash.update(FIELD_SEPARATOR).update(stamp)
     }
