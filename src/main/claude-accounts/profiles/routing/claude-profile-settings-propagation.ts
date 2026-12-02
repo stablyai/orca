@@ -30,6 +30,8 @@ export class ClaudeProfileSettingsPropagation {
   private syncedStamp: string | null = null
   /** Counts first setups, so a pass that overlapped one does not record its stamp. */
   private setups = 0
+  /** Accounts the last full sync could not update; their own launches sync again. */
+  private failed: ReadonlySet<string> = new Set()
 
   constructor(
     private readonly router: Pick<ClaudeProfileRouter, 'userHome' | 'userConfigDir'>,
@@ -113,7 +115,12 @@ export class ClaudeProfileSettingsPropagation {
   private async syncOnce(): Promise<void> {
     const setups = this.setups
     const stamp = await this.baseStamp()
+    // A watch event that changed nothing, like a chmod, costs no pass.
+    if (stamp === this.syncedStamp && this.failed.size === 0) {
+      return
+    }
     const profiles = await this.preparedProfiles()
+    let failed: ReadonlySet<string> = new Set()
     if (profiles.length > 0) {
       const report = await this.runJob({
         kind: 'settings',
@@ -122,11 +129,13 @@ export class ClaudeProfileSettingsPropagation {
       })
       if (report.warnings.length > 0) {
         console.warn('[claude-profile] Account settings sync was incomplete:', report)
-        return
+        // Warnings name `<account>/<surface>`; one broken folder must not cost every launch a pass.
+        failed = new Set(report.warnings.map((warning) => warning.surface.split('/')[0]))
       }
     }
     if (setups === this.setups) {
       this.syncedStamp = stamp
+      this.failed = failed
     }
   }
 
@@ -153,14 +162,27 @@ export class ClaudeProfileSettingsPropagation {
   }
 
   /** Before a launch: catches edits the watch missed, like a settings.json symlinked elsewhere. */
-  async current(): Promise<void> {
+  async current(profile: ClaudeProfileDescriptor): Promise<void> {
     await this.ready
     this.watchDefaultHome()
-    await this.running?.catch(() => {})
-    if ((await this.baseStamp()) !== this.syncedStamp) {
-      await this.syncAll().catch((error: unknown) => {
-        console.warn('[claude-profile] Account settings sync failed:', error)
-      })
+    const stale = (await this.baseStamp()) !== this.syncedStamp
+    if (!stale && !this.failed.has(profile.accountId)) {
+      return
+    }
+    // Other accounts catch up in the background; the launch waits only for its own folder.
+    if (stale) {
+      this.syncAllInBackground()
+    }
+    const report = await this.runJob({
+      kind: 'settings',
+      dataRoot: this.args.dataRoot,
+      profiles: [profile]
+    }).catch((error: unknown) => {
+      console.warn('[claude-profile] Account settings sync failed:', error)
+      return null
+    })
+    if (report?.warnings.length === 0) {
+      this.failed = new Set([...this.failed].filter((id) => id !== profile.accountId))
     }
   }
 

@@ -200,7 +200,7 @@ export class ClaudeProfileRouter {
       this.args.refreshWaitMs
     )
     // Settings are cheap and must be current, so they are not left to the bounded refresh.
-    await this.settings.current()
+    await this.settings.current(profile)
     return this.preparation()
   }
 

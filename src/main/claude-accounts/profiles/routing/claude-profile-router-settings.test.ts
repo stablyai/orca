@@ -102,6 +102,18 @@ it('runs no settings pass for launches while ~/.claude is unchanged', async () =
   expect(jobs).toEqual(['setup', 'setup', 'setup'])
 })
 
+it('keeps the launch fast path while another account folder is broken', async () => {
+  const { router, homes, editBase, jobs } = setUp('a', true)
+  rmSync(homes[1], { recursive: true })
+  editBase({ model: 'opus' })
+  await router.settings.syncAll()
+  jobs.length = 0
+  for (let launch = 0; launch < 3; launch++) {
+    await router.prepareLaunch()
+  }
+  expect(jobs).toEqual(['setup', 'setup', 'setup'])
+})
+
 it('never writes through an account folder that was swapped for a link', async () => {
   const { router, editBase } = setUp(null)
   const outside = join(root, 'outside')

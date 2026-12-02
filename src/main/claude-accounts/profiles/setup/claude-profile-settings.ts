@@ -102,33 +102,31 @@ function writeAt(settings: SettingsObject, path: SettingsPath, value: unknown): 
   setOwn(cursor, last, value)
 }
 
-function deleteAt(settings: SettingsObject, path: SettingsPath, defaults: SettingsObject): void {
-  const parents: SettingsObject[] = []
-  let cursor: unknown = settings
-  for (const key of path.slice(0, -1)) {
-    if (!isSettingsObject(cursor)) {
-      return
-    }
-    parents.push(cursor)
-    cursor = ownAt(cursor, key)
+function deleteAt(settings: SettingsObject, path: SettingsPath): void {
+  const parent = readAt(settings, path.slice(0, -1))
+  if (isSettingsObject(parent)) {
+    delete parent[path.at(-1)!]
   }
-  if (!isSettingsObject(cursor)) {
-    return
-  }
-  delete cursor[path.at(-1)!]
-  // Drop objects this removal emptied, unless ~/.claude still has them.
-  for (let depth = path.length - 1; depth > 0; depth--) {
-    const owner = parents[depth - 1]
-    const key = path[depth - 1]
-    const child = ownAt(owner, key)
-    if (
-      !isSettingsObject(child) ||
-      Object.keys(child).length > 0 ||
-      readAt(defaults, path.slice(0, depth)) !== undefined
-    ) {
-      return
+}
+
+/** Drop objects the removals emptied, unless ~/.claude still has them; each parent checked once. */
+function pruneEmptied(
+  settings: SettingsObject,
+  removed: SettingsPath[],
+  defaults: SettingsObject
+): void {
+  const parents = new Map<string, SettingsPath>()
+  for (const path of removed) {
+    for (let depth = 1; depth < path.length; depth++) {
+      parents.set(pathKey(path.slice(0, depth)), path.slice(0, depth))
     }
-    delete owner[key]
+  }
+  for (const path of [...parents.values()].sort((a, b) => b.length - a.length)) {
+    const child = readAt(settings, path)
+    const empty = isSettingsObject(child) && Object.keys(child).length === 0
+    if (empty && readAt(defaults, path) === undefined) {
+      deleteAt(settings, path)
+    }
   }
 }
 
@@ -199,7 +197,8 @@ function createSettingsSyncRecord(defaults: SettingsObject): SettingsObject {
 }
 
 function readNestedSync(record: SettingsObject, defaults: SettingsObject): LastSync | null {
-  const nested = ownAt(record, NESTED_RECORD_KEY)
+  // Builds of this change before the `#nested` key wrote the nested record at the top level.
+  const nested = Object.hasOwn(record, NESTED_RECORD_KEY) ? record[NESTED_RECORD_KEY] : record
   if (
     !isSettingsObject(nested) ||
     nested.version !== RECORD_VERSION ||
@@ -258,7 +257,8 @@ export function mergeClaudeProfileSettings(
   const last = readNestedSync(record, defaults)
   if (!last) {
     const settings = mergeTopLevel(defaults, current, record)
-    applySettingsPolicy(defaults, settings, () => null)
+    // Rules come from the account's copy, which a replaced `permissions` group no longer holds.
+    applySettingsPolicy(defaults, settings, current, () => null)
     return settings
   }
   const settings = structuredClone(current)
@@ -270,15 +270,16 @@ export function mergeClaudeProfileSettings(
         continue
       }
     }
-    deleteAt(settings, path, defaults)
+    deleteAt(settings, path)
   }
+  pruneEmptied(settings, last.removedPaths, defaults)
   for (const { path, value } of settingsLeaves(defaults)) {
     const policy = isPolicySetting(path) || (isRuleList(path) && Array.isArray(value))
     if (!policy && !last.unchanged(path, value)) {
       writeAt(settings, path, value)
     }
   }
-  applySettingsPolicy(defaults, settings, last.ruleEntries)
+  applySettingsPolicy(defaults, settings, settings, last.ruleEntries)
   return settings
 }
 
@@ -286,11 +287,12 @@ export function mergeClaudeProfileSettings(
 function applySettingsPolicy(
   defaults: SettingsObject,
   settings: SettingsObject,
+  accountRules: SettingsObject,
   ruleEntries: LastSync['ruleEntries']
 ): void {
   for (const { path, value } of settingsLeaves(defaults)) {
     if (isRuleList(path) && Array.isArray(value)) {
-      writeAt(settings, path, mergeRuleList(value, readAt(settings, path), ruleEntries(path)))
+      writeAt(settings, path, mergeRuleList(value, readAt(accountRules, path), ruleEntries(path)))
     } else if (isPolicySetting(path)) {
       writeAt(settings, path, value)
     }

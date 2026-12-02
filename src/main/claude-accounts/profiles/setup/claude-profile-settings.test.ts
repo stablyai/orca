@@ -106,6 +106,19 @@ describe('syncClaudeProfileSettings', () => {
     expect(read(record)).toMatchObject(topLevel({ model: 'opus', env: { A: '1', B: '2' } }))
   })
 
+  it('keeps the account’s own deny rules when migrating from an old record', () => {
+    write(base, { permissions: { deny: ['Base'] } })
+    write(record, {
+      permissions: createHash('sha256')
+        .update(JSON.stringify({ deny: ['Base'] }))
+        .digest('hex')
+    })
+    write(profile, { permissions: { deny: ['Base', 'Account'] } })
+    write(base, { permissions: { deny: ['Base', 'New'] } })
+    sync()
+    expect(read(profile)).toEqual({ permissions: { deny: ['Base', 'New', 'Account'] } })
+  })
+
   it('never writes a __proto__ key through to a prototype', () => {
     write(base, {})
     sync()

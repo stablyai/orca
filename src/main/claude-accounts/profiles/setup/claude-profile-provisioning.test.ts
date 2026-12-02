@@ -32,6 +32,14 @@ it('never shares settings or login backups, and removes copies earlier setups ma
   // Left by an earlier Orca that shared them.
   writeFileSync(join(profileHome, 'settings.json.bak'), 'old provider key')
   writeFileSync(join(profileHome, 'settings copy.json'), 'edited in the account')
+  // An earlier cleanup stopped after setting this aside and before comparing it.
+  writeFileSync(
+    join(
+      profileHome,
+      'settings.json.bak-aws-auth.orca-removing-00000000-0000-0000-0000-000000000000'
+    ),
+    'edited in the account'
+  )
   // Never shared, so an identical copy is the account's own login.
   writeFileSync(join(defaultHome, '.credentials.json'), 'same login')
   writeFileSync(join(profileHome, '.credentials.json'), 'same login')
@@ -39,7 +47,8 @@ it('never shares settings or login backups, and removes copies earlier setups ma
   await provisionClaudeProfile({ profileHome, userHome, platform: 'linux' })
 
   expect(backups.filter((name) => existsSync(join(profileHome, name)))).toEqual([
-    'settings copy.json'
+    'settings copy.json',
+    'settings.json.bak-aws-auth'
   ])
   expect(existsSync(join(profileHome, '.credentials.json'))).toBe(true)
   expect(existsSync(join(profileHome, 'keybindings.json'))).toBe(true)

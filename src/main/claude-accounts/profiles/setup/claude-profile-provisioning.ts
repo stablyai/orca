@@ -132,6 +132,15 @@ export function isSharedEntry(name: string): boolean {
   return isSharedName(name) && !isClaudeSettingsBackup(name)
 }
 
+async function sameBytes(left: string, right: string): Promise<boolean> {
+  return Promise.all([readFile(left), readFile(right)]).then(
+    ([a, b]) => a.equals(b),
+    () => false
+  )
+}
+
+const SET_ASIDE = /^(.+)\.orca-removing-[0-9a-f-]{36}$/
+
 /** Remove backups earlier setups copied in; only exact copies, so nothing Claude wrote is lost. */
 async function removeCopiedBackups(
   defaultHome: string,
@@ -139,6 +148,17 @@ async function removeCopiedBackups(
   assertHeld: () => Promise<void>
 ): Promise<void> {
   for (const entry of await readdir(profileHome, { withFileTypes: true })) {
+    const stranded = SET_ASIDE.exec(entry.name)?.[1]
+    if (entry.isFile() && stranded) {
+      // An earlier cleanup stopped before comparing; put the file back unless a newer one is there.
+      const aside = join(profileHome, entry.name)
+      await assertHeld()
+      await copyFile(aside, join(profileHome, stranded), constants.COPYFILE_EXCL).then(
+        () => rm(aside, { force: true }),
+        () => {}
+      )
+      continue
+    }
     if (!entry.isFile() || !isClaudeSettingsBackup(entry.name) || !isSharedName(entry.name)) {
       continue
     }
@@ -148,7 +168,12 @@ async function removeCopiedBackups(
       stat(source).catch(() => null),
       stat(target).catch(() => null)
     ])
-    if (!sourceInfo?.isFile() || targetInfo?.size !== sourceInfo.size) {
+    // A backup the account changed stays where it is, without a rename and copy-back each refresh.
+    if (
+      !sourceInfo?.isFile() ||
+      targetInfo?.size !== sourceInfo.size ||
+      !(await sameBytes(target, source))
+    ) {
       continue
     }
     // Compare the file actually set aside, so a save that lands meanwhile is never the one removed.
@@ -162,9 +187,7 @@ async function removeCopiedBackups(
       }
       throw error
     }
-    const copied = await readFile(aside)
-      .then(async (bytes) => bytes.equals(await readFile(source)))
-      .catch(() => false)
+    const copied = await sameBytes(aside, source)
     if (!copied) {
       // Put it back unless something saved a newer file there; then the set-aside copy stays.
       await copyFile(aside, target, constants.COPYFILE_EXCL)
