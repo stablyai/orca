@@ -105,7 +105,8 @@ class OrchestrationDbCore {
       // reply_to: the message a reply answers, when its sender named one.
       ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
       ['federation_relay_items', ['answer_sender_report']],
-      ['message_dispatch_provenance', ['sender_snapshot']]
+      ['message_dispatch_provenance', ['sender_snapshot']],
+      ['worker_presence', ['run_id']]
     ] as const) {
       const existing = new Set(
         this.db
@@ -126,7 +127,14 @@ class OrchestrationDbCore {
                      LIMIT 1)
                  WHERE id IN (SELECT message_id FROM structured_mail_sends);
                  COMMIT;`
-              : `ALTER TABLE ${table} ADD COLUMN ${column} TEXT`
+              : table === 'worker_presence' && column === 'run_id'
+                ? `BEGIN IMMEDIATE;
+                   ALTER TABLE worker_presence ADD COLUMN run_id TEXT;
+                   UPDATE worker_presence
+                      SET run_id = (SELECT d.run_id FROM dispatch_contexts d WHERE d.id = worker_presence.dispatch_id)
+                    WHERE report IS NOT NULL AND presence != 'working' AND presence = 'gone' AND run_id IS NULL;
+                   COMMIT;`
+                : `ALTER TABLE ${table} ADD COLUMN ${column} TEXT`
           )
         }
       }
@@ -199,6 +207,10 @@ class OrchestrationDbCore {
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_incarnation_updated
         ON worker_terminal_resources(process_incarnation, updated_at DESC)
         WHERE process_incarnation IS NOT NULL;
+      -- Named by INDEXED BY in listUndecidedGoneWorkersForRun so coordinator bind never scans settled history or other Runs.
+      CREATE INDEX IF NOT EXISTS worker_presence_undecided_gone_run
+        ON worker_presence(run_id, dispatch_id)
+        WHERE report IS NOT NULL AND presence = 'gone' AND run_id IS NOT NULL;
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)

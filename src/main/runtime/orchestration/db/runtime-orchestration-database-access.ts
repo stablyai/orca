@@ -225,15 +225,23 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     try {
       const mailbox = `run:${runId}`
       const pendingEscalationId = firstPendingRunEscalationId(db, mailbox)
-      for (const dispatchId of listUndecidedGoneWorkersForRun(db, runId)) {
-        reconsiderWorkerRest(db, dispatchId, this.workerTurnStopReportDeps)
+      const notified = new Map<string, { type: string; id?: string }>()
+      const coalescedDeps = {
+        ...this.workerTurnStopReportDeps,
+        notify: (handle: string, type: string, id?: string) => {
+          if (!notified.has(handle)) {
+            notified.set(handle, { type, id })
+          }
+        }
       }
-      if (pendingEscalationId) {
-        this.orchestrationMailboxNotifications.notifyWorkerReport(
-          mailbox,
-          'escalation',
-          pendingEscalationId
-        )
+      for (const dispatchId of listUndecidedGoneWorkersForRun(db, runId)) {
+        reconsiderWorkerRest(db, dispatchId, coalescedDeps)
+      }
+      if (pendingEscalationId && !notified.has(mailbox)) {
+        notified.set(mailbox, { type: 'escalation', id: pendingEscalationId })
+      }
+      for (const [handle, mail] of notified) {
+        this.orchestrationMailboxNotifications.notifyWorkerReport(handle, mail.type, mail.id)
       }
     } catch (error) {
       console.warn(
@@ -269,14 +277,14 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
 function firstPendingRunEscalationId(db: OrchestrationDb, mailbox: string): string | null {
   const row = db.db
     .prepare(
-      `SELECT id FROM messages
+      `SELECT id FROM messages INDEXED BY idx_messages_native_direct_work
         WHERE to_handle = ?
+          AND type = 'escalation'
           AND read = 0
           AND delivered_at IS NULL
-          AND pointer_enter_pending = 0
-          AND type = 'escalation'
+          AND delivery_contract <> 'audit_only'
           AND delivery_contract = 'current_delivery'
-        ORDER BY sequence
+          AND pointer_enter_pending = 0
         LIMIT 1`
     )
     .get(mailbox)

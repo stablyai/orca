@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS worker_presence (
   report               TEXT,
   reported_generation  INTEGER,
   reported_mail_count  INTEGER,
+  run_id               TEXT,
   updated_at           TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS worker_presence_undecided ON worker_presence(dispatch_id)
@@ -82,8 +83,14 @@ export function writeWorkerPresence(
   db.db
     .prepare(
       `INSERT INTO worker_presence (
-         dispatch_id, presence, generation, fence, report, reported_generation, reported_mail_count
-       ) VALUES (?, ?, ?, ?, ?, ?, ?)
+         dispatch_id, presence, generation, fence, report, reported_generation, reported_mail_count, run_id
+       ) VALUES (
+         ?, ?, ?, ?, ?, ?, ?,
+         CASE WHEN ? = 'gone' AND ? IS NOT NULL
+           THEN (SELECT run_id FROM dispatch_contexts WHERE id = ?)
+           ELSE NULL
+         END
+       )
        ON CONFLICT(dispatch_id) DO UPDATE SET
          presence = excluded.presence,
          generation = excluded.generation,
@@ -91,6 +98,7 @@ export function writeWorkerPresence(
          report = excluded.report,
          reported_generation = excluded.reported_generation,
          reported_mail_count = excluded.reported_mail_count,
+         run_id = excluded.run_id,
          updated_at = datetime('now')`
     )
     .run(
@@ -100,7 +108,10 @@ export function writeWorkerPresence(
       row.fence,
       row.report,
       row.reportedGeneration,
-      row.reportedMailCount
+      row.reportedMailCount,
+      row.presence,
+      row.report,
+      dispatchId
     )
 }
 
@@ -131,14 +142,11 @@ export function listUndecidedWorkerRests(db: OrchestrationDb): string[] {
 export function listUndecidedGoneWorkersForRun(db: OrchestrationDb, runId: string): string[] {
   return db.db
     .prepare(
-      // Match worker_presence_undecided and drive from it so settled Run history is never scanned.
-      `SELECT wp.dispatch_id
-         FROM worker_presence AS wp
-         CROSS JOIN dispatch_contexts AS d ON d.id = wp.dispatch_id
-        WHERE wp.report IS NOT NULL
-          AND wp.presence != 'working'
-          AND wp.presence = 'gone'
-          AND d.run_id = ?`
+      `SELECT dispatch_id
+         FROM worker_presence INDEXED BY worker_presence_undecided_gone_run
+        WHERE run_id = ?
+          AND report IS NOT NULL
+          AND presence = 'gone'`
     )
     .all(runId)
     .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
