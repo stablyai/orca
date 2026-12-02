@@ -23,6 +23,7 @@ import {
 } from './automation-event-words'
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
 import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
+import { ITEM_TRIGGER_OPTIONS } from './automation-item-trigger-spec'
 import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
 
 // Offered only for a bot whose host's Orca Cloud takes webhooks.
@@ -31,6 +32,7 @@ const ALL_SOURCES: readonly AutomationEventSource[] = [
   'github',
   'linear',
   ...GOOGLE_EVENT_SOURCES,
+  'item',
   'webhook'
 ]
 
@@ -55,6 +57,9 @@ export function formatAutomationTriggerOptions(
   const sources = offeredEventSources(only, bot).map((source) => {
     if (source === 'webhook') {
       return WEBHOOK_TRIGGER_OPTIONS
+    }
+    if (source === 'item') {
+      return ITEM_TRIGGER_OPTIONS
     }
     if (isGoogleTrigger({ source })) {
       return bot && !heard?.includes(source)

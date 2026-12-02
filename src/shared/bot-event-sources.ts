@@ -49,7 +49,9 @@ export function botEventSources(bot: BotConnectors): AutomationEventSource[] {
     webhook: bot.webhooks === true,
     // Google events come from this host's own sign-in, once the owner turns Google on for the bot.
     gmail: bot.google === true,
-    calendar: bot.google === true
+    calendar: bot.google === true,
+    // A bot's own items on this host; nothing to connect.
+    item: true
   }
   return Object.keys(connected)
     .filter(isEventSource)

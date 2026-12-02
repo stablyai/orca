@@ -5,6 +5,7 @@ import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
 import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
+import { BOT_ITEM_STATUSES } from '../bots/bot-items'
 
 const createResultPlaceRef = () => ({
   ref: z.string().min(1).optional(),
@@ -105,6 +106,15 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
             account: FilterText.optional(),
             calendar: FilterText.optional(),
             minutesBefore: z.number().int().nonnegative()
+          })
+          .strict(),
+        z
+          .object({
+            id: FilterText,
+            source: z.literal('item'),
+            event: z.enum(AUTOMATION_EVENT_KINDS.item),
+            bots: z.array(FilterText).optional(),
+            to: z.array(z.enum(BOT_ITEM_STATUSES)).optional()
           })
           .strict(),
         // id '' and rev 0 ask the host to make the hook; the store checks paths and sizes.
