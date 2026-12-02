@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import { detachedHeadLabels } from '../../../source-control/detached-head-labels'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   createNativeChatComposerWorkspaceSelector,
@@ -118,7 +119,7 @@ export function NativeChatComposerWorkspace({
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>
-          {identity.kind === 'detached' ? identity.tooltip : label}
+          {identity.kind === 'detached' ? detachedHeadLabels(identity, t).tooltip : label}
         </TooltipContent>
       </Tooltip>
     ) : null

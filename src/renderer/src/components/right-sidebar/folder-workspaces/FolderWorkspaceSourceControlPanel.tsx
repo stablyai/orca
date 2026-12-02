@@ -16,6 +16,7 @@ import { OverlayActivityOwner } from '@/components/ui/use-overlay-focus-scope'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
+import { detachedHeadLabels } from '../../source-control/detached-head-labels'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { SourceControlPanel } from '../source-control/panel/panel'
 import {
@@ -123,7 +124,7 @@ const WorktreeSection = memo(
           worktreeName={owner.worktree.displayName}
           branch={
             identity?.kind === 'detached'
-              ? identity.sourceControlLabel
+              ? detachedHeadLabels(identity, t).sourceControlLabel
               : (identity?.branchName ?? owner.worktree.branch)
           }
           ahead={remote?.ahead}

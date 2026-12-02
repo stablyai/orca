@@ -10,6 +10,7 @@ import {
   type OperationRowAi
 } from './rebase-operation-row'
 import type { SourceControlPanelModel } from './use-panel-model'
+import { detachedHeadLabels } from '../../../source-control/detached-head-labels'
 
 /** The panel's paused rebase, merge, cherry-pick or revert, drawn in place of the HEAD row. */
 export function SourceControlOperationRow({
@@ -31,7 +32,8 @@ export function SourceControlOperationRow({
   }
   const identity = model.gitIdentityDisplay
   // A rebase always detaches HEAD, so its sha moves into the tooltip instead of a pill.
-  const detachedNote = identity?.kind === 'detached' ? identity.sourceControlLabel : null
+  const detachedNote =
+    identity?.kind === 'detached' ? detachedHeadLabels(identity, t).sourceControlLabel : null
   const headBranch = identity?.kind === 'branch' ? identity.branchName : null
   // The paused run: a string binds the in-place confirm to it (main re-checks before aborting);
   // null means this host couldn't read it, so Abort is off (below); undefined is an older host,

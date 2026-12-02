@@ -3,9 +3,8 @@ import { GitCommitHorizontal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import type { WorktreeGitIdentityDisplay } from '../../../../shared/worktree/row-display/git-identity-display'
-
-type DetachedHeadDisplay = Extract<WorktreeGitIdentityDisplay, { kind: 'detached' }>
+import { useTranslate } from '@/i18n/use-translate'
+import { detachedHeadLabels, type DetachedHeadDisplay } from './detached-head-labels'
 
 type DetachedHeadBadgeProps = {
   display: DetachedHeadDisplay
@@ -22,14 +21,16 @@ export function DetachedHeadBadge({
   className,
   tabIndex
 }: DetachedHeadBadgeProps): React.JSX.Element {
-  const visibleLabel = label === 'sidebar' ? display.sidebarLabel : display.sourceControlLabel
+  const t = useTranslate()
+  const labels = detachedHeadLabels(display, t)
+  const visibleLabel = label === 'sidebar' ? labels.sidebarLabel : labels.sourceControlLabel
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Badge
           variant="outline"
-          aria-label={display.tooltip}
+          aria-label={labels.tooltip}
           tabIndex={tabIndex}
           className={cn(
             'h-[18px] shrink-0 gap-1 rounded px-1.5 text-[10px] font-medium leading-none',
@@ -42,7 +43,7 @@ export function DetachedHeadBadge({
         </Badge>
       </TooltipTrigger>
       <TooltipContent side={side} sideOffset={8}>
-        {display.tooltip}
+        {labels.tooltip}
       </TooltipContent>
     </Tooltip>
   )
