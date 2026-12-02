@@ -1,0 +1,135 @@
+// O(1) indexed SQLite lookups and bounded boundary merging for usage-limit status cuts.
+import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
+import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from './database/journal-submission-window-indexes'
+
+export type JournalCutRowBudget = { remaining: number }
+
+export const isJournalCutBudgetExhausted = (budget?: JournalCutRowBudget) =>
+  budget !== undefined && budget.remaining <= 0
+
+export const consumeJournalCutRow = (budget?: JournalCutRowBudget) =>
+  !budget || (budget.remaining > 0 && ((budget.remaining -= 1), true))
+
+function pullNextStatusItem(
+  iterator: Iterator<JournalStatusItem>,
+  budget: JournalCutRowBudget | undefined
+): { kind: 'item'; value: JournalStatusItem } | { kind: 'done' } | { kind: 'bounded' } {
+  if (!consumeJournalCutRow(budget)) {
+    return { kind: 'bounded' }
+  }
+  const next = iterator.next()
+  return next.done ? { kind: 'done' } : { kind: 'item', value: next.value }
+}
+
+/** Merges turn and prompt iterators newest-first while strictly charging every pull to `budget`. */
+export function scanJournalRequestBoundary(
+  turns: Iterator<JournalStatusItem>,
+  users: Iterator<JournalStatusItem>,
+  budget: JournalCutRowBudget | undefined,
+  skip: (candidate: JournalStatusItem) => boolean
+): { kind: 'found'; candidate: JournalStatusItem } | { kind: 'none' } | { kind: 'bounded' } {
+  const firstTurn = pullNextStatusItem(turns, budget)
+  if (firstTurn.kind === 'bounded') {
+    return { kind: 'bounded' }
+  }
+  const firstUser = pullNextStatusItem(users, budget)
+  if (firstUser.kind === 'bounded') {
+    return { kind: 'bounded' }
+  }
+  let turn = firstTurn.kind === 'item' ? firstTurn.value : undefined
+  let user = firstUser.kind === 'item' ? firstUser.value : undefined
+  while (turn || user) {
+    const useTurn =
+      turn && (!user || compareJournalStatusPositions(turn.position, user.position) >= 0)
+    const candidate: JournalStatusItem = useTurn ? turn! : user!
+    if (!skip(candidate)) {
+      return { kind: 'found', candidate }
+    }
+    const next = pullNextStatusItem(useTurn ? turns : users, budget)
+    if (next.kind === 'bounded') {
+      return { kind: 'bounded' }
+    }
+    if (useTurn) {
+      turn = next.kind === 'item' ? next.value : undefined
+    } else {
+      user = next.kind === 'item' ? next.value : undefined
+    }
+  }
+  return { kind: 'none' }
+}
+
+/** O(1) indexed pending-send check via journal_submission_sending, avoiding full recoverable scans. */
+export function hasPendingJournalSubmission(
+  state: JournalSqlStatusContext,
+  floor: number
+): boolean {
+  const { scope } = state
+  const row = scope.db
+    .prepare(`SELECT 1 AS hit FROM journal_submission_attempts
+    WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='pending'
+      ${floor ? 'AND COALESCE(accepted_sequence,0)>?' : ''}
+    LIMIT 1`)
+    .get(...scope.prefix, ...(floor ? [floor] : []))
+  if (row) {
+    scope.examined(row)
+    return true
+  }
+  return false
+}
+
+/** The usage limit a turn's own status rows report, whatever else is pending in the chat. */
+export function readJournalSqlTurnUsageLimit(
+  state: JournalSqlStatusContext,
+  turnItemId: string,
+  floor = 0
+): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
+  const { scope } = state
+  const row = scope.db
+    .prepare(`SELECT item_id FROM journal_items
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+      AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
+      ${floor ? 'AND sequence>?' : ''}
+    ORDER BY sequence ASC,sequence_index ASC,ordinal ASC LIMIT 1`)
+    .get(...scope.prefix, turnItemId, ...(floor ? [floor] : []))
+  if (typeof row?.item_id !== 'string') {
+    return null
+  }
+  scope.examined(row)
+  const displayed = state.displayed(row.item_id)
+  return displayed && nativeChatUsageLimitOfRow(displayed)
+}
+
+/** O(1) indexed lookup for a prior turn's usage-limit status strictly between two journal positions. */
+export function readJournalSqlTurnUsageLimitBetween(
+  state: JournalSqlStatusContext,
+  turnItemId: string,
+  after: JournalStatusItem['position'],
+  before: JournalStatusItem['position']
+): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
+  const { scope } = state
+  const row = scope.db
+    .prepare(`SELECT item_id FROM journal_items
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+      AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
+      AND (sequence,sequence_index,ordinal)>(?,?,?)
+      AND (sequence,sequence_index,ordinal)<(?,?,?)
+    ORDER BY sequence ASC,sequence_index ASC,ordinal ASC LIMIT 1`)
+    .get(
+      ...scope.prefix,
+      turnItemId,
+      after.sequence,
+      after.sequenceIndex,
+      after.ordinal,
+      before.sequence,
+      before.sequenceIndex,
+      before.ordinal
+    )
+  if (typeof row?.item_id !== 'string') {
+    return null
+  }
+  scope.examined(row)
+  const item = state.item(row.item_id)
+  return item ? nativeChatUsageLimitOfRow(item) : null
+}

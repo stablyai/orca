@@ -10,15 +10,18 @@ import {
   pushBurstSubject,
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
-import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
+import {
+  buildMobilePushNotificationPayload,
+  type MobilePushDeliveryMode
+} from './mobile-push-delivery-policy'
 import { captureNotificationReplyTarget } from './notification-reply-target'
 import { dropDeadPushRegistrations, livePushTargets } from './push-live-targets'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 import type { DesktopPushPrompt } from './desktop-push-prompt'
 import {
-  buildPushAlertNotification,
   capturePushPrompt,
-  notificationForSound
+  notificationForSound,
+  notificationWithAgentPrompt
 } from './push-dispatcher-prompt'
 import { PushOutcomeCounters } from './push-outcome-counters'
 import {
@@ -211,8 +214,12 @@ export class PushDispatcher {
     if (targets.length === 0) {
       return null
     }
-    const notification = buildPushAlertNotification(event, content, this.prompt)
-    if (notification.category) {
+    const notification = notificationWithAgentPrompt(
+      buildMobilePushNotificationPayload(this.deliveryMode, event, content),
+      event,
+      this.deliveryMode === 'full' ? this.prompt : undefined
+    )
+    if (notification.category || this.deliveryMode !== 'full') {
       return { targets, notification }
     }
     this.replyCategory?.refresh()

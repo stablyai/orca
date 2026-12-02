@@ -7552,7 +7552,8 @@
         "showMore": "더 보기",
         "placeOf": "{{total}}개 중 {{index}}번째",
         "previous": "이전 항목",
-        "next": "다음 항목"
+        "next": "다음 항목",
+        "numberLabel": "항목 {{number}}"
       },
       "readFailedShort": "항목을 불러오지 못했습니다.",
       "lastRead": "마지막으로 불러온 항목을 표시합니다.",
@@ -8759,6 +8760,7 @@
     "headerValue": "값",
     "removeHeader": "헤더 제거",
     "headers": "헤더",
+    "reenterHeader": "헤더 다시 입력",
     "headerEmpty": "비어 있음",
     "addHeader": "헤더 추가",
     "addButton": "추가",
@@ -8777,6 +8779,7 @@
     "fromPlugins": "플러그인 제공",
     "inYourAgents": "내 에이전트에 있는 서버",
     "needsSignIn": "로그인 필요",
+    "unreadableHttp": "저장된 로그인 정보나 키를 열 수 없습니다. 다시 로그인하거나 아래에 헤더를 다시 입력하세요.",
     "signIn": "로그인",
     "projectsOnly": "{{projects}}에서만",
     "moreFor": "{{name}} 작업 더 보기",

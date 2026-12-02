@@ -74,4 +74,55 @@ describe('PushDispatcher', () => {
     dispatcher.enqueue({ type: 'dismiss', notificationId: 'n', ...notification })
     expect(sent.sort()).toEqual(['legacy-1', 'legacy-2', 'tablet', 'tailscale', 'watch-new'])
   })
+
+  it('strips repo/branch names, agent output, and worktree paths in redacted delivery mode', () => {
+    const sent: unknown[] = []
+    const client: Pick<PushGatewayClient, 'send'> = {
+      send: async ({ registrationIds, notification }) => {
+        sent.push(notification)
+        return {
+          ok: true,
+          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+        }
+      }
+    }
+    const devices = [
+      {
+        deviceId: 'phone-1',
+        pushRegistration: {
+          registrationId: 'reg-1',
+          filter: { onlyWhenDesktopAway: false },
+          expiresAt: NOW + 60_000
+        }
+      }
+    ]
+    const dispatcher = new PushDispatcher({
+      client,
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      deliveryMode: 'redacted'
+    })
+    dispatcher.start()
+    dispatcher.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'secret-repo / feat-billing',
+      body: 'Updated src/billing/invoice.ts and ran pnpm test',
+      worktreeId: 'repo-1::/Users/alice/secret-repo',
+      paneKey: 'pane-1',
+      executionHost: 'runtime:env-1',
+      emittedAt: NOW,
+      desktopAway: true,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    })
+
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({
+      title: 'Orca',
+      body: 'An agent finished. Open Orca to view.'
+    })
+    expect(sent[0]).not.toHaveProperty('worktreeId')
+    expect(sent[0]).not.toHaveProperty('paneKey')
+    expect(sent[0]).not.toHaveProperty('executionHost')
+  })
 })
