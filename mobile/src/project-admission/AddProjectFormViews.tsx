@@ -292,7 +292,7 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
 const stylesSheet = themedStyleSheet((colors) => ({
   group: { marginTop: spacing.lg },
   // New workspace's loading drawer: a 96 pt body with the bar and its caption centred.
-  progress: { height: 96, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  progress: { minHeight: 96, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   caption: {
     fontSize: typography.metaSize,
     color: colors.textSecondary,

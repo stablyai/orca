@@ -40,9 +40,10 @@ export function useProjectAdmissionHosts(args: {
   const { client, label, capabilities, serverClients, serverLabels, active } = args
   const pairedAdmits = capabilities.includes(MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY)
   const pairedCanCancel = capabilities.includes(MOBILE_CLONE_CANCEL_RUNTIME_CAPABILITY)
-  const [serversAdmitting, setServersAdmitting] = useState<ReadonlyMap<ExecutionHostId, boolean>>(
-    () => new Map()
-  )
+  // A non-null entry records the client that advertised cancellation.
+  const [serversAdmitting, setServersAdmitting] = useState<
+    ReadonlyMap<ExecutionHostId, RpcClient | null>
+  >(() => new Map())
   useEffect(() => {
     if (!active || !pairedAdmits || serverClients.size === 0) {
       return
@@ -51,10 +52,10 @@ export function useProjectAdmissionHosts(args: {
     // Status replies are shared with the create form, so this is usually no new request.
     void Promise.all(
       [...serverClients].map(
-        async ([id, serverClient]): Promise<[ExecutionHostId, boolean] | null> => {
+        async ([id, serverClient]): Promise<[ExecutionHostId, RpcClient | null] | null> => {
           const caps = await projectCapabilities(serverClient)
           return caps.includes(MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY)
-            ? [id, caps.includes(MOBILE_CLONE_CANCEL_RUNTIME_CAPABILITY)]
+            ? [id, caps.includes(MOBILE_CLONE_CANCEL_RUNTIME_CAPABILITY) ? serverClient : null]
             : null
         }
       )
@@ -86,7 +87,7 @@ export function useProjectAdmissionHosts(args: {
         executionHost: id,
         client: serverClient,
         label: serverLabels.get(id) ?? id,
-        supportsCloneCancel: pairedCanCancel && serversAdmitting.get(id) === true
+        supportsCloneCancel: pairedCanCancel && serversAdmitting.get(id) === serverClient
       }))
     return [paired, ...servers]
   }, [paired, pairedCanCancel, serverClients, serverLabels, serversAdmitting])
