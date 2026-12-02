@@ -1,12 +1,13 @@
-import { chmod, mkdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join, posix, win32 } from 'node:path'
 
 const TERMINAL_BROWSER_OPEN_SHIM_RELATIVE_DIR = join('cli', 'browser-open-shim')
+const TERMINAL_BROWSER_OPEN_SHIM_ENABLED_FILE = 'enabled'
 const preparedShimDirs = new Set<string>()
 
 function renderPosixUrlOpenShim(fallbackExecutable: string): string {
   return `#!/bin/sh
-if [ "$#" -eq 1 ]; then
+if [ "$#" -eq 1 ] && [ -n "$ORCA_BROWSER_SHIM_DIR" ] && [ -f "$ORCA_BROWSER_SHIM_DIR/${TERMINAL_BROWSER_OPEN_SHIM_ENABLED_FILE}" ]; then
   case "$1" in
     http://*|https://*)
       if [ -n "$ORCA_BROWSER_OPEN_CLI" ] && "$ORCA_BROWSER_OPEN_CLI" open-url --url "$1" >/dev/null 2>&1; then
@@ -19,9 +20,33 @@ exec ${fallbackExecutable} "$@"
 `
 }
 
-/** Creates an `open`/`xdg-open` shim that routes bare http(s) URLs to Orca's browser and passes everything else through. */
+/** Updates the live flag file checked by the terminal `open`/`xdg-open` shim so existing terminals react immediately. */
+export async function syncTerminalBrowserOpenShimEnabled(
+  userDataPath: string,
+  enabled: boolean,
+  platform: NodeJS.Platform = process.platform
+): Promise<void> {
+  if (platform !== 'darwin' && platform !== 'linux') {
+    return
+  }
+  const shimDir = join(userDataPath, TERMINAL_BROWSER_OPEN_SHIM_RELATIVE_DIR)
+  const flagPath = join(shimDir, TERMINAL_BROWSER_OPEN_SHIM_ENABLED_FILE)
+  try {
+    if (enabled) {
+      await mkdir(shimDir, { recursive: true })
+      await writeFile(flagPath, '1\n', 'utf8')
+    } else {
+      await rm(flagPath, { force: true })
+    }
+  } catch {
+    // Best effort: missing flag falls back to the OS opener.
+  }
+}
+
+/** Creates an `open`/`xdg-open` shim that routes bare http(s) URLs to Orca's browser when enabled and passes everything else through. */
 export async function ensureTerminalBrowserOpenShimDir(
   userDataPath: string,
+  enabled: boolean,
   platform: NodeJS.Platform = process.platform
 ): Promise<string | null> {
   if (platform !== 'darwin' && platform !== 'linux') {
@@ -29,21 +54,21 @@ export async function ensureTerminalBrowserOpenShimDir(
   }
   const shimDir = join(userDataPath, TERMINAL_BROWSER_OPEN_SHIM_RELATIVE_DIR)
   const cacheKey = `${platform}:${shimDir}`
-  if (preparedShimDirs.has(cacheKey)) {
-    return shimDir
+  if (!preparedShimDirs.has(cacheKey)) {
+    const commandName = platform === 'darwin' ? 'open' : 'xdg-open'
+    const fallback = platform === 'darwin' ? '/usr/bin/open' : '/usr/bin/xdg-open'
+    const shimPath = join(shimDir, commandName)
+    try {
+      await mkdir(shimDir, { recursive: true })
+      await writeFile(shimPath, renderPosixUrlOpenShim(fallback), { encoding: 'utf8', mode: 0o755 })
+      await chmod(shimPath, 0o755)
+      preparedShimDirs.add(cacheKey)
+    } catch {
+      return null
+    }
   }
-  const commandName = platform === 'darwin' ? 'open' : 'xdg-open'
-  const fallback = platform === 'darwin' ? '/usr/bin/open' : '/usr/bin/xdg-open'
-  const shimPath = join(shimDir, commandName)
-  try {
-    await mkdir(shimDir, { recursive: true })
-    await writeFile(shimPath, renderPosixUrlOpenShim(fallback), { encoding: 'utf8', mode: 0o755 })
-    await chmod(shimPath, 0o755)
-    preparedShimDirs.add(cacheKey)
-    return shimDir
-  } catch {
-    return null
-  }
+  await syncTerminalBrowserOpenShimEnabled(userDataPath, enabled, platform)
+  return shimDir
 }
 
 /** One executable that takes the URL: tools like Expo and Claude spawn BROWSER without a shell (#21956). */
@@ -79,7 +104,7 @@ export function applyTerminalBrowserOpenEnv(
   }
   delete baseEnv.ORCA_BROWSER_SHIM_DIR
   delete baseEnv.ORCA_BROWSER_OPEN_CLI
-  if (opts.openSignInLinksInApp === true && !opts.isWsl && opts.terminalBrowserOpenShimDir) {
+  if (!opts.isWsl && opts.terminalBrowserOpenShimDir) {
     const shimDir = opts.terminalBrowserOpenShimDir
     baseEnv.ORCA_BROWSER_SHIM_DIR = shimDir
     baseEnv.ORCA_BROWSER_OPEN_CLI = opts.terminalBrowserCommand

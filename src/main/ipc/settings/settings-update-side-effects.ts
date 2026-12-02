@@ -19,6 +19,7 @@ import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/wor
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
+import { syncTerminalBrowserOpenShimEnabled } from '../pty/host-env/terminal-browser-command'
 
 const SETTINGS_CHANGED_WHITELIST_SET = new Set<string>(SETTINGS_CHANGED_WHITELIST)
 
@@ -39,6 +40,15 @@ export async function applySettingsUpdateSideEffects(args: {
 }): Promise<void> {
   const { store, agentAwakeService, sanitizedArgs, before, result } = args
 
+  if (
+    'openSignInLinksInApp' in sanitizedArgs &&
+    before.openSignInLinksInApp !== result.openSignInLinksInApp
+  ) {
+    await syncTerminalBrowserOpenShimEnabled(
+      app.getPath('userData'),
+      result.openSignInLinksInApp === true
+    )
+  }
   if (
     'experimentalAgentDashboardPopout' in sanitizedArgs &&
     before.experimentalAgentDashboardPopout !== result.experimentalAgentDashboardPopout

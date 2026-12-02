@@ -100,8 +100,8 @@ export function configureLocalPtyProvider(args: {
       ctx?.isWsl === true && agentStatusHooksEnabled
         ? loadWslHookRelayManager()
         : Promise.resolve(null),
-      openSignInLinksInApp && ctx?.isWsl !== true
-        ? ensureTerminalBrowserOpenShimDir(userDataPath)
+      ctx?.isWsl !== true
+        ? ensureTerminalBrowserOpenShimDir(userDataPath, openSignInLinksInApp)
         : Promise.resolve(null)
     ])
     const env = buildPtyHostEnv(id, baseEnv, {

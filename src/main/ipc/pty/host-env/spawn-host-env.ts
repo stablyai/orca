@@ -255,8 +255,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         ? detectBareShellPluginAgentsOnPath(ptySettings)
         : Promise.resolve(undefined),
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-      openSignInLinksInApp && !isWsl
-        ? ensureTerminalBrowserOpenShimDir(userDataPath)
+      !isWsl
+        ? ensureTerminalBrowserOpenShimDir(userDataPath, openSignInLinksInApp)
         : Promise.resolve(null)
     ])
     buildPtyHostEnv(sessionId, env, {
