@@ -30,13 +30,15 @@ import { requestBrowserExtensionPopup } from '../actions/browser-extension-popup
 import { findBrowserExtensionCallerAgentPage } from '../tabs-and-windows/browser-extension-agent-caller'
 
 const tabIdSchema = lazyZodSchema(() => z.number().int().nonnegative())
-const tabDetailsSchema = lazyZodSchema(() => z.object({ tabId: tabIdSchema.optional() }).loose())
+const tabDetailsSchema = lazyZodSchema(() =>
+  z.object({ tabId: tabIdSchema.nullable().optional() }).loose()
+)
 const colorSchema = lazyZodSchema(() => z.union([z.string(), z.array(z.number())]))
 const UNSET_COLOR: BrowserExtensionColor = [0, 0, 0, 0]
 
-/** A tabId must name a tab the caller can reach; omitted means the global value. */
-function scopeTab(caller: BrowserExtensionCaller, tabId: number | undefined): number | null {
-  if (tabId === undefined) {
+/** A tabId must name a tab the caller can reach; omitted or null means the global value. */
+function scopeTab(caller: BrowserExtensionCaller, tabId: number | null | undefined): number | null {
+  if (tabId == null) {
     return null
   }
   requireCallerTab(caller, tabId)
@@ -47,7 +49,7 @@ function setDetail<Key extends keyof BrowserExtensionActionDetails>(
   caller: BrowserExtensionCaller,
   key: Key,
   value: BrowserExtensionActionDetails[Key] | null,
-  tabId: number | undefined
+  tabId: number | null | undefined
 ): void {
   const scope = scopeTab(caller, tabId)
   getBrowserExtensionActionState(caller.browserProfileId, caller.extension).set(key, value, scope)
@@ -56,7 +58,7 @@ function setDetail<Key extends keyof BrowserExtensionActionDetails>(
 
 function getDetails(
   caller: BrowserExtensionCaller,
-  tabId: number | undefined
+  tabId: number | null | undefined
 ): BrowserExtensionActionDetails {
   return getBrowserExtensionActionState(caller.browserProfileId, caller.extension).get(
     scopeTab(caller, tabId)
@@ -123,7 +125,7 @@ function isOnToolbar(caller: BrowserExtensionCaller): boolean {
 }
 
 function createActionNamespace(): BrowserExtensionNamespace {
-  const optionalTabId = z.tuple([tabIdSchema.optional()])
+  const optionalTabId = z.tuple([tabIdSchema.nullable().optional()])
   return {
     methods: {
       setTitle: defineBrowserExtensionMethod(
@@ -168,7 +170,7 @@ function createActionNamespace(): BrowserExtensionNamespace {
         z.tuple([tabDetailsSchema.extend({ text: z.string().nullable().optional() })]),
         (caller, { text, tabId }) =>
           // Why: Chrome clears a tab's text with null/undefined but keeps '' as an explicit value.
-          setDetail(caller, 'badgeText', text ?? (tabId === undefined ? '' : null), tabId)
+          setDetail(caller, 'badgeText', text ?? (tabId == null ? '' : null), tabId)
       ),
       getBadgeText: defineBrowserExtensionMethod(
         z.tuple([tabDetailsSchema.optional()]),
