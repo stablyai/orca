@@ -242,6 +242,7 @@ export const MESSAGE_COLUMN_LIST = everyColumnOf<MessageRow>()([
   'created_at',
   'delivered_at',
   'sender_pane_key',
+  'terminal_idle_mailbox',
   'answer_sender_snapshot',
   'reply_to',
   'whole_offer_operation_id',

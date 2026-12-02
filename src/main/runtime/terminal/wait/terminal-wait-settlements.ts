@@ -20,6 +20,7 @@ import {
 import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
+  activeTerminalDispatch,
   isMailboxTerminalTakingInput,
   type OrchestrationMailboxTerminal
 } from '../../orchestration/mailbox/routing/mailbox-owner'
@@ -52,11 +53,20 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       hasTerminalIdleMail(db) &&
       this.deliveryTuiVerdict(pty).verdict.kind === 'ready-strong'
     ) {
-      return (mailbox) => {
+      const release = (mailbox: string) => {
         if (hasTerminalIdleMail(db, mailbox)) {
           releaseTerminalIdleMail(db, mailbox)
+          if (this.messageWaiters.get(mailbox)?.size) {
+            this.orchestrationMailboxNotifications.notifyMessageArrived(mailbox)
+          }
         }
       }
+      // A worker can start its own Run during the turn. Its earlier mail stays in the Dispatch.
+      const dispatch = activeTerminalDispatch(db, terminal)
+      if (dispatch) {
+        release(`dispatch:${dispatch.id}`)
+      }
+      return release
     }
     return undefined
   }

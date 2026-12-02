@@ -73,9 +73,7 @@ export class OrchestrationMailboxOwner {
       return this.resolveRunMailbox(db, terminal, run.id, requestedMailbox, options)
     }
 
-    const dispatch = firstDefined(paneKeys, (paneKey) =>
-      db.getActiveDispatchForIdentity?.(terminalHandle, paneKey)
-    )
+    const dispatch = activeTerminalDispatch(db, terminal)
     if (dispatch) {
       return this.resolveDispatchMailbox(
         db,
@@ -308,4 +306,13 @@ function firstDefined<T, R>(items: readonly T[], read: (item: T) => R | undefine
     }
   }
   return undefined
+}
+
+export function activeTerminalDispatch(
+  db: OrchestrationDb,
+  terminal: OrchestrationMailboxTerminal
+) {
+  return firstDefined(terminal.paneKeys, (paneKey) =>
+    db.getActiveDispatchForIdentity?.(terminal.handle, paneKey)
+  )
 }

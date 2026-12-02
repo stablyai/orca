@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { hasTerminalIdleMail } from '../../db/messages/terminal-idle-mail'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
 import type {
@@ -14,6 +15,7 @@ import type {
   OrchestrationMailboxTerminal,
   RoutedOrchestrationMailbox
 } from '../routing/mailbox-owner'
+import { activeTerminalDispatch } from '../routing/mailbox-owner'
 import type { OrchestrationMailboxPointerDelivery } from '../terminal-pointer/mailbox-pointer-delivery'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import {
@@ -78,9 +80,17 @@ export class OrchestrationMailboxNotificationCoordinator<
   /** Whether delivery has work for this terminal: a pointer reservation to recover, or unread, undelivered mail no waiter or held batch claims. */
   hasDeliverableMail(terminal: OrchestrationMailboxTerminal): boolean {
     const db = this.deps.getDb()
+    if (!db) {
+      return false
+    }
+    const awaitTurnEnd = terminal.lastAgentStatus === 'idle' && hasTerminalIdleMail(db)
+    const dispatch = awaitTurnEnd ? activeTerminalDispatch(db, terminal) : undefined
     return (
-      !!db &&
+      (!!dispatch && hasTerminalIdleMail(db, `dispatch:${dispatch.id}`)) ||
       this.deps.mailboxOwner.resolveAll(terminal).some((mailboxHandle) => {
+        if (awaitTurnEnd && hasTerminalIdleMail(db, mailboxHandle)) {
+          return true
+        }
         const waiters = this.deps.getMessageWaiters(mailboxHandle)
         return (
           // Mirrors deliver(): an unfiltered waiter preempts recovery too.
