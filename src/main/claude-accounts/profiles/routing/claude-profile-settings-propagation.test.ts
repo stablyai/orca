@@ -559,6 +559,79 @@ it('holds only pending requests however many saves join a pass', async () => {
   }
 })
 
+function busyPass(ids: string[], sessions: ReturnType<typeof inProcessSettingsSessions>) {
+  const describe = (id: string) =>
+    describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
+  for (const id of ids) {
+    mkdirSync(describe(id).home, { recursive: true })
+    writeFileSync(
+      claudeProfileMarkerPath(describe(id)),
+      JSON.stringify({ version: 1, accountId: id, runtime: 'host' })
+    )
+  }
+  mkdirSync(join(root, 'personal', '.claude'), { recursive: true })
+  writeFileSync(join(root, 'personal', '.claude', 'settings.json'), '{"model":"x"}')
+  return {
+    describe,
+    propagation: new ClaudeProfileSettingsPropagation({
+      ready: Promise.resolve(),
+      dataRoot: root,
+      userHome: () => join(root, 'personal'),
+      userConfigDir: () => undefined,
+      accountIds: () => ids,
+      describe,
+      hooksEnabled: () => false,
+      claudeVersion: async () => undefined,
+      openSession: sessions.open,
+      yieldMs: 0
+    })
+  }
+}
+
+it('hands the writer turn to a waiting writer within a bounded number of accounts', async () => {
+  for (const count of [20, 200]) {
+    let doneBeforeWriter = -1
+    let writer: Promise<void> | null = null
+    const sessions = inProcessSettingsSessions({
+      // Theme restore or a first setup asks for the turn once the pass has synced one account.
+      holdOutput: (message) => {
+        if (message.type === 'account' && !writer) {
+          writer = serializeClaudeAccountSettingsWrites(async () => {
+            doneBeforeWriter = sessions.synced.length
+          })
+        }
+        return undefined
+      }
+    })
+    const { propagation } = busyPass(
+      Array.from({ length: count }, (_, index) => `busy${count}x${index}`),
+      sessions
+    )
+    expect(await propagation.syncAll()).toBe(true)
+    await writer
+    // A few accounts in flight when the writer asked, never the rest of the pass.
+    expect(doneBeforeWriter).toBeLessThanOrEqual(6)
+    // Every account still synced, with no request answered empty.
+    expect(new Set(sessions.synced).size).toBe(count)
+  }
+})
+
+it('drops a first setup turn request whose worker exits while a pass holds the turn', async () => {
+  const hold = deferred()
+  const sessions = inProcessSettingsSessions({ beforeRead: () => hold.promise })
+  const { propagation, describe } = busyPass(['a', 'b'], sessions)
+  writeFileSync(join(root, 'personal', '.claude', 'settings.json'), '{"theme":"custom:orca"}')
+  const pass = propagation.syncAll()
+  await expect.poll(() => sessions.opened).toBe(1)
+  const exited = deferred()
+  const turn = propagation.setupTurn(describe('c'), true, exited.promise)
+  // The setup worker times out and exits while the pass still holds the turn.
+  exited.resolve()
+  await expect(turn).resolves.toMatchObject({ kind: 'skip' })
+  hold.resolve()
+  await pass
+})
+
 it('syncs settings when a terminal refreshes its account', async () => {
   const { router, homes, editBase, accountSettings } = setUp({ ids: ['a'], activeId: 'a' })
   editBase({ model: 'one' })
