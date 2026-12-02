@@ -48,12 +48,17 @@ describe('Commander Chat owner entry', () => {
   it('selects the configured runnable provider from a paired phone and reports a host without one', async () => {
     vi.mocked(hostBotAgentChoices).mockResolvedValueOnce({
       agents: ['claude', 'codex'],
-      defaultAgent: 'codex'
+      defaultAgent: 'codex',
+      unavailable: {}
     })
     await expect(open({ kind: 'paired-device', deviceId: 'phone' })).resolves.toMatchObject({
       bot: { agent: 'codex' }
     })
-    vi.mocked(hostBotAgentChoices).mockResolvedValueOnce({ agents: [], defaultAgent: undefined })
+    vi.mocked(hostBotAgentChoices).mockResolvedValueOnce({
+      agents: [],
+      defaultAgent: undefined,
+      unavailable: { claude: 'not-installed', codex: 'not-installed' }
+    })
     await expect(open({ kind: 'desktop' })).rejects.toThrow('Set up a chat agent')
   })
 })
