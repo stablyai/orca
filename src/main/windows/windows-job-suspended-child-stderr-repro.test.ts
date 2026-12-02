@@ -59,7 +59,13 @@ describe('Suspect 2 (#52836/#54013): SuspendedJobChild stderr net.Socket error l
       isProcessInJob: () => true,
       terminateJob: () => true,
       releaseJob: () => true,
-      spawnSuspendedInJob: () => ({ ok: true, pid: 5150, process: {}, assigned: true }),
+      spawnSuspendedInJob: () => ({
+        ok: true,
+        pid: 5150,
+        process: {},
+        brokeAway: false,
+        assigned: true
+      }),
       resumeSpawned: () => {
         resumed = true
         return true
