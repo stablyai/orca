@@ -373,7 +373,7 @@ describe('orchestration.send --interrupt', () => {
     ).toEqual([ordinary.id])
     expect(select()).toEqual([ordinary.id])
 
-    allowTerminalMailAfterIdle(reopened.db, mailboxHandle, 25)
+    allowTerminalMailAfterIdle(reopened, mailboxHandle, 25)
 
     expect(select()).toHaveLength(2)
   })
