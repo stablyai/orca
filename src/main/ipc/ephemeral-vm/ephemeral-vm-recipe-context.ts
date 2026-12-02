@@ -6,6 +6,7 @@ import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runti
 import { listEphemeralVmRuntimes } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { isFolderRepo, isGitRepoKind } from '../../../shared/repository/repo-kind'
+import { isOpenShellRecipe } from '../../../shared/remote-runtime/openshell/openshell-recipe'
 import {
   EphemeralVmFailureError,
   ephemeralVmFailure,
@@ -127,6 +128,10 @@ export async function getRuntimeRecipeContext(
     // path are everything destroy needs (stablyai/orca#17293). Only trust the path while it still
     // holds the same recipe, so a different checkout later placed there can't run its scripts.
     const fallback = runtime.recipe && runtime.repoPath ? runtime.recipe : null
+    // Built-in recipes run no checkout scripts, so the snapshot alone is safe to replay.
+    if (fallback && runtime.repoPath && isOpenShellRecipe(fallback)) {
+      return { runtime, repoPath: runtime.repoPath, recipe: fallback }
+    }
     if (fallback && runtime.repoPath) {
       const sameRecipe = ((await loadHooksAsync(runtime.repoPath))?.environmentRecipes ?? []).find(
         (entry) => entry.id === fallback.id && entry.create === fallback.create

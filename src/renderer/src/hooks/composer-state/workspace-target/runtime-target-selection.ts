@@ -247,9 +247,8 @@ export function useComposerRuntimeTargetSelection(
   const selectedRecipeRepoConnectionId = selectedRepo?.connectionId ?? null
 
   // Only probe enabled experiments or hidden features can raise setup errors.
-  const ephemeralVmsEnabled = settings?.experimentalEphemeralVms === true
-
   const {
+    enabled: ephemeralVmsEnabled,
     recipes: ephemeralVmRecipes,
     selectedRecipeId: selectedEphemeralVmRecipeId,
     setSelectedRecipeId: setSelectedEphemeralVmRecipeId,
@@ -258,7 +257,7 @@ export function useComposerRuntimeTargetSelection(
     error: ephemeralVmRecipeError
   } = useEphemeralVmRecipeOptions({
     // Placement must not gate this: turning it off drops the user's pick.
-    enabled: ephemeralVmsEnabled,
+    settings,
     repoId: selectedRecipeRepoId,
     repoIsGit: selectedRepoIsGit,
     repoConnectionId: selectedRecipeRepoConnectionId,

@@ -41,5 +41,8 @@ export const ephemeralVmApi = {
     const listener = (_event: Electron.IpcRendererEvent, checkouts: PendingVmCheckout[]): void =>
       callback(checkouts)
     return subscribeToIpc(PENDING_VM_CHECKOUTS_CHANGED_CHANNEL, listener)
-  }
+  },
+  listOpenShellAccessRequests: () => ipcRenderer.invoke('ephemeralVm:listOpenShellAccessRequests'),
+  decideOpenShellAccessRequest: (args) =>
+    ipcRenderer.invoke('ephemeralVm:decideOpenShellAccessRequest', args)
 } satisfies PreloadApi['ephemeralVm']

@@ -4,13 +4,20 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import {
+  isOpenShellRecipe,
+  listOpenShellRecipes
+} from '../../../../../shared/remote-runtime/openshell/openshell-recipe'
 import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
+type RunTargetSettings = Pick<GlobalSettings, 'experimentalEphemeralVms' | 'openShell'>
+
 type EphemeralVmRecipeOptionsArgs = {
-  enabled: boolean
+  settings: RunTargetSettings | null | undefined
   repoId: string | null
   repoIsGit: boolean
   repoConnectionId: string | null
@@ -22,6 +29,8 @@ type EphemeralVmRecipeOptionsArgs = {
 }
 
 export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs): {
+  /** Cloud VM shows every recipe; OpenShell alone shows only its built-in recipe. */
+  enabled: boolean
   recipes: OrcaVmRecipe[]
   selectedRecipeId: string | null
   setSelectedRecipeId: (recipeId: string | null) => void
@@ -49,8 +58,11 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   // Failures stay coded until render so a language switch relocalizes them.
   const [errors, setErrors] = useState<EphemeralVmFailure[]>([])
   const requestGeneration = useRef(0)
+  const cloudVmRecipesEnabled = args.settings?.experimentalEphemeralVms === true
+  const openShellListed = listOpenShellRecipes(args.settings?.openShell).length > 0
+  const enabled = cloudVmRecipesEnabled || openShellListed
   const canLoad =
-    args.enabled &&
+    enabled &&
     Boolean(args.repoId) &&
     args.repoIsGit &&
     !args.repoConnectionId &&
@@ -76,7 +88,9 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           if (generation !== requestGeneration.current) {
             return
           }
-          const nextRecipes = result.recipes ?? []
+          const nextRecipes = (result.recipes ?? []).filter((recipe) =>
+            isOpenShellRecipe(recipe) ? openShellListed : cloudVmRecipesEnabled
+          )
           setRecipes(nextRecipes)
           setListed(result.status !== 'error')
           setSettled(true)
@@ -91,11 +105,13 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
             }
             return current && nextRecipes.some((recipe) => recipe.id === current) ? current : null
           })
-          const diagnosticMessages = (result.diagnostics ?? []).map((diagnostic) => {
-            const recipeLabel = `environmentRecipes[${diagnostic.index}]`
-            const fieldLabel = diagnostic.field ? `.${diagnostic.field}` : ''
-            return { error: `${recipeLabel}${fieldLabel}: ${diagnostic.message}` }
-          })
+          const diagnosticMessages = (cloudVmRecipesEnabled ? (result.diagnostics ?? []) : []).map(
+            (diagnostic) => {
+              const recipeLabel = `environmentRecipes[${diagnostic.index}]`
+              const fieldLabel = diagnostic.field ? `.${diagnostic.field}` : ''
+              return { error: `${recipeLabel}${fieldLabel}: ${diagnostic.message}` }
+            }
+          )
           setErrors([
             ...(result.status === 'error' && result.message
               ? [
@@ -119,7 +135,15 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setSettled(true)
         })
     },
-    [args.initialRecipeId, args.repoId, args.restoresInitialRecipeOnce, canLoad, initialRepoId]
+    [
+      args.initialRecipeId,
+      args.repoId,
+      args.restoresInitialRecipeOnce,
+      canLoad,
+      cloudVmRecipesEnabled,
+      initialRepoId,
+      openShellListed
+    ]
   )
 
   useEffect(() => {
@@ -147,6 +171,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
       ? (args.initialRecipeId ?? null)
       : null
   return {
+    enabled,
     recipes,
     selectedRecipeId,
     setSelectedRecipeId: handleSelectRecipeId,
