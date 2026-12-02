@@ -35,7 +35,6 @@ import {
   provenRestartAdmitted
 } from './provider-relay-placed-records'
 import { refuseUnprovenUnroutedRun } from './provider-relay-unrouted-gate'
-export { refuseUnprovenUnroutedRun } from './provider-relay-unrouted-gate'
 import {
   forgetProviderRelayRunPlacement,
   noteProviderRelayRunPlacement
@@ -49,7 +48,6 @@ export {
 } from './provider-relay-route'
 export {
   installProviderRelayRunGate,
-  providerRelayRunGateInstalled,
   providerRelayRunLiveness,
   unroutedProviderRelayRunLiveness,
   type ProviderRelayRunLiveness,

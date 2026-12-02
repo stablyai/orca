@@ -10,10 +10,10 @@ import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
 import { codexSystemHomeMissingCheck } from './codex-system-home-missing'
 import {
   providerRelayRouteInstalled,
-  refuseUnprovenUnroutedRun,
   takeProviderRelayHandedBack
 } from '../../../provider-relay/app-provider-relays'
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { refuseUnprovenUnroutedRun } from '../../../provider-relay/provider-relay-unrouted-gate'
 import { traceRelayFallback } from '../../../provider-relay/provider-relay-route'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
