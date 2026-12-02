@@ -61,6 +61,9 @@ function emitNavigation(
   event: string,
   details: NavigationEventDetails
 ): void {
+  if (/^file:/i.test(details.url)) {
+    return
+  }
   emitBrowserExtensionEvent({ session: contents.session }, 'webNavigation', event, [details])
 }
 
@@ -85,7 +88,7 @@ function tabFrames(caller: BrowserExtensionCaller, tabId: number): Electron.WebF
   if (!entry || entry.contents.session !== caller.session) {
     return null
   }
-  return entry.contents.mainFrame.framesInSubtree
+  return entry.contents.mainFrame.framesInSubtree.filter((frame) => !/^file:/i.test(frame.url))
 }
 
 /** getFrame takes a tab and frame id, or (Chrome 106+) a documentId alone. */
@@ -99,8 +102,8 @@ function findFrame(
   }
   const frames =
     tabId === undefined
-      ? listBrowserExtensionTabs(caller.session).flatMap(
-          (entry) => entry.contents.mainFrame.framesInSubtree
+      ? listBrowserExtensionTabs(caller.session).flatMap((entry) =>
+          entry.contents.mainFrame.framesInSubtree.filter((frame) => !/^file:/i.test(frame.url))
         )
       : (tabFrames(caller, tabId) ?? [])
   // Why the frame-tree id too: Electron's native sender gives an unloading outermost frame that id

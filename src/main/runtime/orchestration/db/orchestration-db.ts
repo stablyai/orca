@@ -30,6 +30,7 @@ import { STARTING_WORKER_TERMINAL_INDEX_SQL } from './worker-dispatch/worker-ter
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-created-worktrees'
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-still-owned-listing'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
+import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
 class OrchestrationDbCore {
@@ -66,6 +67,7 @@ class OrchestrationDbCore {
   private readonly closeListeners = new Set<() => void>()
   private changedDispatchIds: Set<string> | null = null
   private workerStatusNoticeSuppressedDepth = 0
+  private workerProgressOnlyNoticeDepth = 0
   /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
   workerAutoReleaseEnabled: (() => boolean) | undefined
   /** PTYs whose pointers were released this session; title edges skip the release write for them. */
@@ -182,6 +184,13 @@ class OrchestrationDbCore {
         ON messages(run_id) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
       CREATE INDEX IF NOT EXISTS idx_messages_stop_reports_type_seq
         ON messages(type, sequence DESC) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
+      CREATE INDEX IF NOT EXISTS idx_messages_unread_worker_reports
+        ON messages(from_handle, run_id, sequence)
+        WHERE read = 0
+          AND delivery_contract <> 'audit_only'
+          AND type IN ('worker_done', 'escalation', 'merge_ready', 'handoff', 'decision_gate', 'question');
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_worktree
+        ON worker_terminal_resources(worktree_id) WHERE worktree_id IS NOT NULL;
       DROP INDEX IF EXISTS idx_worker_terminal_resources_handle;
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_handle_updated
         ON worker_terminal_resources(terminal_handle, updated_at DESC);
@@ -189,6 +198,7 @@ class OrchestrationDbCore {
         ON worker_terminal_resources(process_incarnation, updated_at DESC)
         WHERE process_incarnation IS NOT NULL;
     `)
+    installUnreadWorkerReportDispatchesSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
@@ -197,11 +207,13 @@ class OrchestrationDbCore {
       if (this.workerStatusNoticeSuppressedDepth > 0) {
         return
       }
+      const effectiveChange: DispatchRowChange =
+        change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
       if (dispatchId) {
         revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
       }
-      this.workerStatusListener?.(dispatchId, change)
-      this.crewDispatchNotice?.(dispatchId, change)
+      this.workerStatusListener?.(dispatchId, effectiveChange)
+      this.crewDispatchNotice?.(dispatchId, effectiveChange)
       if (dispatchId) {
         this.noteWorkerChanged(dispatchId)
       }
@@ -220,6 +232,16 @@ class OrchestrationDbCore {
       if (!this.closed) {
         this.idleShrink.schedule(this.getShrinkableDb)
       }
+    }
+  }
+
+  /** Runs a progress-note-only update so listeners refresh progress displays without fleet-wide rebuilds. */
+  withProgressOnlyWorkerStatusNotice<T>(operation: () => T): T {
+    this.workerProgressOnlyNoticeDepth += 1
+    try {
+      return operation()
+    } finally {
+      this.workerProgressOnlyNoticeDepth -= 1
     }
   }
 

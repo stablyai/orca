@@ -316,7 +316,11 @@ function loadNativeModule(moduleName) {
     const windowsProcessTree = require(moduleName)
     assertWindowsProcessTreeCreationTime({ module: windowsProcessTree })
     // A stale build that still loads lacks the job exports shared Codex servers use.
-    if (typeof windowsProcessTree.createKillOnCloseJob !== 'function') {
+    if (
+      typeof windowsProcessTree.createKillOnCloseJob !== 'function' ||
+      typeof windowsProcessTree.releaseJob !== 'function' ||
+      typeof windowsProcessTree.spawnSuspendedInJob !== 'function'
+    ) {
       throw new Error('stale build without the kill-on-close job exports; rebuild it')
     }
     if (inspectWindowsProcessTreeAddon(windowsProcessTreeAddonPath()) === 'unpatched') {

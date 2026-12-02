@@ -61,7 +61,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     const on = proposal.agent ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}` : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${on}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}. A "Dismiss" comes back as a message.`
+      message: `Your owner now sees a card proposing ${proposal.name}${on}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
     }
   }
 })

@@ -228,7 +228,10 @@ export function useRemoteStreamedDrawCapture(
   transport: Pick<BrowserGuestToolsTransport, 'setGrabMode' | 'cancelGrab'>,
   grabActiveRef: RefObject<boolean>,
   frame: { url: string | null; cleanMark: number | undefined },
-  resetKey: string
+  resetKey: string,
+  subscribeFrames?: (
+    listener: (next: { url: string | null; cleanMark: number | undefined }) => void
+  ) => () => void
 ): DrawCleanCapture {
   const pending = useRef<RemoteCleanCaptureRequest | null>(null)
   // A failed teardown resets grab.state to idle while the host's picker may still be up.
@@ -240,17 +243,29 @@ export function useRemoteStreamedDrawCapture(
     waiters: new Set()
   })
 
+  const applyFrameUpdate = useCallback(
+    (next: { url: string | null; cleanMark: number | undefined }): void => {
+      const frames = framesRef.current
+      if (next.url !== frames.url) {
+        frames.epoch += 1
+      }
+      frames.url = next.url
+      frames.cleanMark = next.cleanMark
+      for (const notify of Array.from(frames.waiters)) {
+        notify()
+      }
+    },
+    []
+  )
+
+  const { url: frameUrl, cleanMark: frameCleanMark } = frame
   useEffect(() => {
-    const frames = framesRef.current
-    if (frame.url !== frames.url) {
-      frames.epoch += 1
+    if (subscribeFrames) {
+      return subscribeFrames(applyFrameUpdate)
     }
-    frames.url = frame.url
-    frames.cleanMark = frame.cleanMark
-    for (const notify of Array.from(frames.waiters)) {
-      notify()
-    }
-  }, [frame.url, frame.cleanMark])
+    applyFrameUpdate({ url: frameUrl, cleanMark: frameCleanMark })
+    return undefined
+  }, [applyFrameUpdate, frameCleanMark, frameUrl, subscribeFrames])
 
   useEffect(() => {
     unconfirmedTeardownRef.current = false

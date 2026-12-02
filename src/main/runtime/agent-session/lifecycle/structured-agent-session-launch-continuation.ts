@@ -205,12 +205,12 @@ export function structuredAgentSessionLaunchContinuationDeps(
         resumeWorkOnRestart,
         keptRunning: async () => {
           await listProviderRelaysAtLaunch()
-          // Held chats whose run may still be going, read from the launch's listing of each start.
+          // Held chats whose run may still be going; each relayed run asks only its daemon start.
           const held = host.deps.store.listHeldSessionIds()
           const verdicts = await Promise.all(
             held.map(async (sessionId) => {
               const record = host.deps.store.getRecord(sessionId)
-              return record ? providerRelayRunLiveness(record, { atLaunch: true }) : 'gone'
+              return record ? providerRelayRunLiveness(record) : 'gone'
             })
           )
           return new Set(held.filter((_, index) => verdicts[index] !== 'gone'))

@@ -117,7 +117,7 @@ function HostFitRow({
       title={host.name}
       value={client ? autoRestoreSummary(ms, t) : t('app.terminalSettings.offline', 'Offline')}
       leading={<MachineGlyph kind={display.machineKind} size={18} color={colors.textSecondary} />}
-      navigates={client !== null}
+      picker={client !== null}
       onPress={client ? onPress : undefined}
     />
   )
