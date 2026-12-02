@@ -158,7 +158,7 @@ export const CLIENT_EVENT_METHODS = [
         return null
       }
       if (notAccepting) {
-        relay.backOff(device)
+        relay.backOff(device, notAccepting)
         return null
       }
       return relay.claim(device, owner)

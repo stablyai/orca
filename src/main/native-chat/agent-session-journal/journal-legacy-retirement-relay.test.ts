@@ -287,3 +287,30 @@ it('retains a lost reply for the claiming desktop and retries a failed write aft
     stop()
   }
 })
+
+it('publishes one availability notice when a timed admission refusal expires', async () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(100)
+  const stop = installLegacyJournalRetirementRelay()
+  const relay = getLegacyJournalRetirementRelay()!
+  const notify = vi.fn()
+  const disconnect = relay.subscribe('desktop', notify)
+  try {
+    const writer = { maintain: async () => true }
+    const reporter = new LegacyJournalRetirementReporter(writer, '1.2.3', () => false)
+    await reporter.report({ outcome: 'absent' })
+    relay.backOff('desktop', 2_000)
+    await reporter.report({ outcome: 'proving' })
+    clock.mockReturnValue(2_099)
+    await reporter.resendUnsent()
+    expect(notify).toHaveBeenCalledTimes(1)
+    clock.mockReturnValue(2_100)
+    await reporter.resendUnsent()
+    await reporter.resendUnsent()
+    expect(notify).toHaveBeenCalledTimes(2)
+    expect(relay.claim('desktop', 'desktop')?.event.outcome).toBe('proving')
+  } finally {
+    disconnect()
+    stop()
+    clock.mockRestore()
+  }
+})

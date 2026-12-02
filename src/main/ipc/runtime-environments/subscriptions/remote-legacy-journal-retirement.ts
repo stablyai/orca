@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { isTelemetryEnabled, onTelemetryAvailable, track } from '../../../telemetry/client'
-import { hasTelemetrySessionBudget } from '../../../telemetry/burst-cap'
+import { hasTelemetrySessionBudget, reserveBurstToken } from '../../../telemetry/burst-cap'
 import { legacyJournalRetirementSchema } from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import type { LegacyJournalRetirementClaimParams } from '../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -10,7 +10,7 @@ const claimSchema = lazyZodSchema(() => z.strictObject({ receipt: z.uuid(), even
 let consumer: string | undefined
 const decisions = new Map<string, boolean>()
 
-export function canAcceptSessionTelemetry(): boolean {
+function canAcceptSessionTelemetry(): boolean {
   return hasTelemetrySessionBudget() && isTelemetryEnabled()
 }
 
@@ -51,7 +51,7 @@ export function observeRemoteLegacyJournalRetirement(
   let stopWaiting: (() => void) | undefined
   let closed = false
   let claiming = false
-  let reportedUnavailable: string | undefined
+  let paused: { runtimeId: string; until: number } | undefined
   let latestRuntimeId: string | undefined
   let pendingRuntimeId: string | undefined
   const current = (): boolean => !closed && isCurrent()
@@ -64,26 +64,34 @@ export function observeRemoteLegacyJournalRetirement(
       return
     }
     const runtimeId = pendingRuntimeId
-    const notAccepting = !canAcceptSessionTelemetry()
-    if (notAccepting && reportedUnavailable === runtimeId) {
+    if (
+      paused?.runtimeId === runtimeId &&
+      (paused.until === Infinity ? !canAcceptSessionTelemetry() : Date.now() < paused.until)
+    ) {
       return
     }
+    const admission = isTelemetryEnabled() ? reserveBurstToken('legacy_journal_retirement') : true
     const consumerId = (consumer ??= randomUUID())
-    reportedUnavailable = notAccepting ? runtimeId : undefined
+    paused =
+      typeof admission === 'function'
+        ? undefined
+        : { runtimeId, until: admission === true ? Infinity : Date.now() + admission }
     pendingRuntimeId = undefined
     claiming = true
     let retry = false
     try {
-      if (notAccepting) {
-        await request(runtimeId, { consumer: consumerId, notAccepting: true })
+      if (typeof admission !== 'function') {
+        await request(runtimeId, { consumer: consumerId, notAccepting: admission })
         retry = true
       } else {
         const claim = claimSchema.safeParse(await request(runtimeId, { consumer: consumerId }))
+        // Return the reserved slot immediately before the synchronous capture charges it.
+        admission()
         if (claim.success) {
           const accepted = recordClaimDecision(runtimeId, claim.data, current)
           const unavailable = !accepted && !canAcceptSessionTelemetry()
           if (unavailable) {
-            reportedUnavailable = runtimeId
+            paused = { runtimeId, until: Infinity }
           }
           await request(runtimeId, {
             consumer: consumerId,
@@ -97,12 +105,15 @@ export function observeRemoteLegacyJournalRetirement(
       // A guard rejection or lost reply can be retried on opt-in or reconnect.
       retry = true
     } finally {
+      if (typeof admission === 'function') {
+        admission()
+      }
       claiming = false
       if (pendingRuntimeId) {
         void tryClaim()
       } else if (retry) {
         pendingRuntimeId = runtimeId
-        if (!notAccepting && !canAcceptSessionTelemetry()) {
+        if (typeof admission === 'function' && !canAcceptSessionTelemetry()) {
           void tryClaim()
         }
       } else {

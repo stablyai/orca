@@ -41,7 +41,8 @@ class LegacyJournalRetirementRelay {
   private claimed: Claim | undefined
   private retryPending = false
   private readonly listeners = new Map<string, Set<() => void>>()
-  private readonly unavailable = new Set<string>()
+  private readonly unavailable = new Map<string, number>()
+  private nextAdmission = Infinity
 
   offer(report: LegacyJournalRetirementOffer): () => void {
     const changed = this.pending?.signature !== report.signature
@@ -79,9 +80,11 @@ class LegacyJournalRetirementRelay {
     }
   }
 
-  backOff(device: string): void {
+  backOff(device: string, delay: true | number = true): void {
     if (this.listeners.has(device)) {
-      this.unavailable.add(device)
+      const until = delay === true ? Infinity : performance.now() + delay
+      this.unavailable.set(device, until)
+      this.nextAdmission = Math.min(this.nextAdmission, until)
     }
   }
 
@@ -145,7 +148,20 @@ class LegacyJournalRetirementRelay {
   }
 
   refreshClaimLease(): void {
-    if (this.expireClaim()) {
+    const now = this.nextAdmission === Infinity ? 0 : performance.now()
+    let reopened = false
+    if (now >= this.nextAdmission) {
+      this.nextAdmission = Infinity
+      for (const [device, until] of this.unavailable) {
+        if (now >= until) {
+          this.unavailable.delete(device)
+          reopened = true
+        } else {
+          this.nextAdmission = Math.min(this.nextAdmission, until)
+        }
+      }
+    }
+    if (this.expireClaim() || reopened) {
       this.publish()
     }
   }

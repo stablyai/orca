@@ -16,10 +16,8 @@ import { runtimeCallQueuePool } from './runtime-environment-call-queue'
 import { isTimedPRRead } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import { enqueueRuntimeSubscription } from '../../../../shared/remote-runtime/rpc/runtime-rpc-subscription-queue'
 import { CLAIM_LEGACY_JOURNAL_RETIREMENT } from '../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
-import {
-  canAcceptSessionTelemetry,
-  observeRemoteLegacyJournalRetirement
-} from '../subscriptions/remote-legacy-journal-retirement'
+import { isTelemetryEnabled } from '../../../telemetry/client'
+import { observeRemoteLegacyJournalRetirement } from '../subscriptions/remote-legacy-journal-retirement'
 import {
   executeSupportRoutedCall,
   shouldRouteSubscriptionBySupport,
@@ -79,7 +77,7 @@ export async function subscribeRuntimeEnvironment(
             prepareGuard: params.result
               ? undefined
               : async () => () => {
-                  if (!isCurrent() || (!params.notAccepting && !canAcceptSessionTelemetry())) {
+                  if (!isCurrent() || (!params.notAccepting && !isTelemetryEnabled())) {
                     throw new Error('Telemetry consent unavailable')
                   }
                 }

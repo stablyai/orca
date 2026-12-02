@@ -151,7 +151,7 @@ export function isTelemetryEnabled(): boolean {
     IS_OFFICIAL_BUILD &&
     TELEMETRY_ENABLED &&
     !shuttingDown &&
-    (posthog !== null || postHogStart.isStartDeferred()) &&
+    (posthog ? !posthog.optedOut : postHogStart.isStartDeferred()) &&
     commonProps !== null &&
     storeRef !== null &&
     resolveConsent(storeRef.getSettings()).effective === 'enabled'
