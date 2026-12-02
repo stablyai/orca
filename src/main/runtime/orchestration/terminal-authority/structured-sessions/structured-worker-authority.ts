@@ -3,6 +3,7 @@
 
 import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionOwnerObservationIsLive } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import {
   isOrcaSessionId,
   type OrcaSessionId
@@ -285,7 +286,8 @@ export function observeStructuredSession(sessionId: string): StructuredWorkerObs
     // hasSession only means an open conversation, which any history read creates.
     return { status: 'exited' }
   }
-  if (host.hasSession(sessionId) && record.ownerObservation.claimStatus === 'live') {
+  // An unreconciled or mid-handoff lease is a pre-restart claim, not a held child; it never reads as live.
+  if (host.hasSession(sessionId) && agentSessionOwnerObservationIsLive(record.ownerObservation)) {
     return { status: 'live' }
   }
   return {
