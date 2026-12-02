@@ -8,9 +8,11 @@ import { chatPaneKey } from '../../../../../shared/agent-session/view/structured
 
 /** A temporary orchestration worker chat's banner, as a terminal worker shows it, above the messages. */
 export function NativeChatWorkerAutoCloseBanner({
-  pane: { sessionId, target: chatTarget, isVisible }
+  pane: { sessionId, target: chatTarget, isVisible },
+  phase
 }: {
   pane: Pick<NativeChatStructuredViewProps, 'sessionId' | 'target' | 'isVisible'>
+  phase: 'starting' | 'ready' | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const environmentId = chatTarget.kind === 'local' ? null : (chatTarget.environmentId ?? null)
@@ -26,9 +28,11 @@ export function NativeChatWorkerAutoCloseBanner({
     target,
     subject,
     chatPaneKey(sessionId),
-    isVisible
+    isVisible,
+    undefined,
+    phase
   )
-  const banner = workerAutoCloseBannerProps(state, nowMs, keepOpen, t, environmentId)
+  const banner = workerAutoCloseBannerProps(state, nowMs, keepOpen, t, environmentId, true)
   // In flow, so messages start below it. Not `font-sans`: chat maps that to its font, which can be monospace.
   // px-2 lines it up with the chat's pane header, which has no floating controls to clear.
   return banner ? (

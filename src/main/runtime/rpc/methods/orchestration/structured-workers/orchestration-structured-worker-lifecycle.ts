@@ -68,7 +68,7 @@ export async function stopStructuredWorker(
   identity: StructuredWorkerIdentity,
   runtime?: StructuredSessionSurfaceRuntime &
     Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
-  admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
+  release?: { admitClose?: (work: StructuredAgentSessionCloseWork) => boolean }
 ): Promise<StructuredWorkerStopOutcome> {
   const closed = new Set<string>()
   // Any close this stop issued, so a later session's failure cannot erase an earlier close.
@@ -90,7 +90,7 @@ export async function stopStructuredWorker(
     closed.add(sessionId)
     const outcome = await closeStructuredAgentSessionChild(sessionId, {
       ...(runtime ? { runtime } : {}),
-      ...(admitClose ? { admitClose } : {}),
+      ...(release ? { workerRelease: true, admitClose: release.admitClose } : {}),
       // Release redrive after close but before proof; an unsettled close returns early, leaving an unowned subscription otherwise.
       afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime)
     })

@@ -146,15 +146,22 @@ export function getWorkerAutoCloseState(
     "ownership_state = 'owned' AND release_state != 'released'"
   )
   const resource = candidate ? this.getWorkerTerminalResource(candidate.id) : undefined
-  if (!resource) {
+  return workerAutoCloseStateFromResource(this, resource)
+}
+
+export function workerAutoCloseStateFromResource(
+  db: OrchestrationDb,
+  resource: WorkerTerminalResourceRow | undefined
+): WorkerAutoCloseState | null {
+  if (!resource || resource.ownership_state !== 'owned' || resource.release_state === 'released') {
     return null
   }
   if (resource.release_state === 'retained') {
     return resource.retained_reason === 'user_kept' ? { kept: true } : null
   }
   const ownerState =
-    this.getWorkerDispatch(resource.owner_dispatch_id)?.state ??
-    this.getRemoteDispatchAttachment(resource.owner_dispatch_id)?.state
+    db.getWorkerDispatch(resource.owner_dispatch_id)?.state ??
+    db.getRemoteDispatchAttachment(resource.owner_dispatch_id)?.state
   if (resource.release_state === 'not_requested' && ownerState) {
     if (!WORKER_SETTLED_STATES.includes(ownerState)) {
       return { kept: false, closesAt: null }

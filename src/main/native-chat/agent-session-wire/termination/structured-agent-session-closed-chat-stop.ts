@@ -3,6 +3,8 @@ import {
   type StructuredAgentSessionCloseCause,
   type StructuredAgentSessionLifetimeContext
 } from './structured-agent-session-host-lifetime'
+import { usageLimitStopWithdrawal } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { readSavedUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 
 /** Stops a closed chat's provider. One a person's close ended while it ran did not exit on its own,
  *  so the host hears of it. Call under the session's serialization. */
@@ -13,7 +15,19 @@ export async function stopClosedChat(
 ): Promise<void> {
   const session = context.sessions.get(sessionId)
   const running = session?.child
-  await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, { cause })
+  await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
+    cause: cause === 'worker-release' ? 'evict' : cause
+  })
+  if (cause === 'worker-release') {
+    // A retained tab is still eligible for automatic continuation unless the cut is withdrawn.
+    const cut = await (session
+      ? session.journal.reads.usageLimitCut()
+      : readSavedUsageLimitCut(context.deps.journalDatabase, sessionId))
+    const withdrawal = usageLimitStopWithdrawal(cut)
+    if (withdrawal) {
+      await context.deps.store.cancelUsageLimitContinue(sessionId, withdrawal)
+    }
+  }
   const ended = session?.lastEndedChild
   // This close ended a live provider only when both causes are a person's: one that joined another stop did not.
   if (cause === 'user-close' && running && ended?.cause === 'user-close') {

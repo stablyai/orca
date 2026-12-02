@@ -15,23 +15,31 @@ export function workerAutoCloseBannerProps(
   nowMs: number,
   keepOpen: () => void,
   t: Translate,
-  environmentId: string | null = null
+  environmentId: string | null = null,
+  chat = false
 ): PaneTopBannerProps | null {
   if (!state || state.kept) {
     return null
+  }
+  if (state.stopped) {
+    return {
+      tone: 'quiet',
+      primaryAction: null,
+      title: t('components.orchestration.workerAutoClose.chatStopped', 'Agent stopped')
+    }
   }
   const countdown =
     state.closesAt === null ? null : formatWorkerAutoCloseCountdown(state.closesAt, nowMs)
   const title = state.boundTo ? (
     <BoundWorkerTitle boundTo={state.boundTo} countdown={countdown} environmentId={environmentId} />
   ) : countdown === null ? (
-    t(
+    chat ? t('components.orchestration.workerAutoClose.chatRunning', 'Agent stops 2 min after finishing') : t(
       'components.orchestration.workerAutoClose.bannerRunning',
       'Closes {{minutes}} min after finishing',
       { minutes: Math.round(WORKER_AUTO_CLOSE_GRACE_MS / 60_000) }
     )
   ) : (
-    t(
+    chat ? t('components.orchestration.workerAutoClose.chatFinished', 'Finished · agent stops in {{countdown}}', { countdown }) : t(
       'components.orchestration.workerAutoClose.bannerFinished',
       'Finished · closes in {{countdown}}',
       { countdown }
@@ -43,6 +51,8 @@ export function workerAutoCloseBannerProps(
     announcement:
       state.closesAt === null
         ? ''
+        : chat
+          ? t('components.orchestration.workerAutoClose.chatFinishedStatus', 'Worker finished · agent stops soon')
         : t(
             'components.orchestration.workerAutoClose.bannerFinishedStatus',
             'Worker finished · closes soon'

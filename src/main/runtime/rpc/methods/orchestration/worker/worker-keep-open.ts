@@ -3,13 +3,22 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerTerminalReleaseRuntime } from '../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
-import { keptOpenStopRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
+import {
+  keptOpenStopRefusal,
+  workerAutoCloseStateFromResource
+} from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import {
   keepPaneOpen,
   paneAutoCloseState
 } from '../../../../orchestration/db/worker-terminal/worker-bound-terminals'
 import { callFederatedWorkerShow } from './observation/worker-observation'
-import { resolveStructuredWorkerIdentityForSession } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import {
+  observeStructuredSession,
+  resolveStructuredWorkerIdentityForSession
+} from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { structuredWorkerProcessIncarnation } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
+import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import {
   OrchestrationWorkerKeepOpenParams,
   OrchestrationWorkerSubjectParams
@@ -25,6 +34,9 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     permission: 'workspace',
     params: OrchestrationWorkerSubjectParams,
     handler: (params, { runtime }) => {
+      if (params.sessionId) {
+        return chatWorkerAutoClose(runtime, params.sessionId)
+      }
       const paneKey = resolveWorkerPaneKey(runtime, params)
       return {
         autoClose: paneKey
@@ -80,6 +92,24 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     handler: () => ({ changed: 0 })
   })
 ]
+
+function chatWorkerAutoClose(runtime: OrcaRuntimeService, sessionId: string) {
+  const db = runtime.getOrchestrationDb()
+  const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+  const resource = db.getWorkerTerminalResourceByProcessIncarnation(
+    structuredWorkerProcessIncarnation(root)
+  )
+  if (
+    (resource?.release_state === 'released' || resource?.release_state === 'releasing') &&
+    observeStructuredSession(sessionId).status === 'exited'
+  ) {
+    return { autoClose: null, stopped: true }
+  }
+  return {
+    autoClose:
+      db.workerAutoReleaseEnabled?.() === false ? null : workerAutoCloseStateFromResource(db, resource)
+  }
+}
 
 // Structured workers are named by session; their pane key is a credential the owning runtime resolves.
 function resolveWorkerPaneKey(

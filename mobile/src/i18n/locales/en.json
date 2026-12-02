@@ -3329,7 +3329,10 @@
     "workerAutoClose": {
       "keepOpen": "Keep open",
       "running": "Closes 2 min after it finishes",
-      "finished": "Closes in {{countdown}}"
+      "finished": "Closes in {{countdown}}",
+      "chatRunning": "Agent stops 2 min after finishing",
+      "chatFinished": "Agent stops in {{countdown}}",
+      "chatStopped": "Agent stopped"
     },
     "terminalMoreKeys": {
       "sendKey": "Send {{label}}",

@@ -24785,6 +24785,10 @@
         "bannerRunning": "Closes {{minutes}} min after finishing",
         "bannerFinished": "Finished · closes in {{countdown}}",
         "bannerFinishedStatus": "Worker finished · closes soon",
+        "chatRunning": "Agent stops 2 min after finishing",
+        "chatFinished": "Finished · agent stops in {{countdown}}",
+        "chatFinishedStatus": "Worker finished · agent stops soon",
+        "chatStopped": "Agent stopped",
         "boundRunning": "Closes with {{worker}}",
         "boundFinished": "{{worker}} finished · Closes in {{countdown}}",
         "boundFallbackName": "its worker"

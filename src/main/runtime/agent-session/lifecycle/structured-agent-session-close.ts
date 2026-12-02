@@ -36,6 +36,7 @@ export type StructuredSessionSurface = {
 export type StructuredAgentSessionCloseOptions = {
   runtime?: StructuredSessionSurfaceRuntime
   surface?: StructuredSessionSurface | null
+  workerRelease?: true
   afterClose?: () => void
   // Last word in the session lane before Stop.
   admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
@@ -53,8 +54,10 @@ export async function closeStructuredAgentSessionChild(
       reason: 'The structured agent-session host is not installed; no session was closed.'
     }
   }
-  const surface =
-    options.surface === undefined
+  const { workerRelease } = options
+  const surface = workerRelease
+    ? null
+    : options.surface === undefined
       ? captureStructuredSessionSurface(host, sessionId, options.runtime)
       : options.surface
   const admitClose = options.admitClose
@@ -66,7 +69,7 @@ export async function closeStructuredAgentSessionChild(
   try {
     await host.close(
       sessionId,
-      'evict',
+      workerRelease ? 'worker-release' : 'evict',
       admitClose
         ? (work) => {
             admitted = admitClose(work)
@@ -97,7 +100,7 @@ export async function closeStructuredAgentSessionChild(
       whenStartEnds: settleCancelledStart(host, sessionId, surface, options.runtime)
     }
   }
-  if (!admitted || !structuredSessionCloseSettled(sessionId)) {
+  if (!admitted || (workerRelease && closeFailure) || !structuredSessionCloseSettled(sessionId)) {
     return {
       stopped: false,
       closeAttempted: true,

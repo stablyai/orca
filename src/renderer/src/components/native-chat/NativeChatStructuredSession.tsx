@@ -256,7 +256,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               surface.appearance.colorScheme,
               handOff
             )}
-            <NativeChatWorkerAutoCloseBanner pane={activeProps} />
+            <NativeChatWorkerAutoCloseBanner pane={activeProps} phase={hostExecution.phase} />
             <NativeChatDockTranscript>
               <NativeChatWorkerChipHost chip={subagents.chip}>
                 <NativeChatContextClearFade
