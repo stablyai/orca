@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   existsSync,
@@ -25,7 +26,8 @@ import {
 } from './orcad-remote-node-runtime'
 import {
   REMOTE_NODE_RUNTIME_MISSING,
-  REMOTE_NODE_RUNTIME_READY
+  REMOTE_NODE_RUNTIME_READY,
+  REMOTE_NODE_RUNTIME_SELFTEST_FAILED
 } from './orcad-remote-node-runtime-report'
 import { orcadNodeSlotRuntimeCommand } from './orcad-remote-runtime'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -166,4 +168,30 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     },
     60_000
   )
+
+  it('refuses a staged executable that prints the expected version and exits unsuccessfully', () => {
+    const host = getRemoteHostPlatform('linux-x64')
+    const directory = mkdtempSync(join(tmpdir(), 'orcad-runtime-exit-'))
+    directories.push(directory)
+    const stageDir = join(directory, 'stage')
+    const runtimeDir = join(directory, 'runtime')
+    const bundledExecutablePath = join(directory, 'bundled-node')
+    const contents = '#!/bin/sh\nprintf "v24.0.0\\n"\nexit 17\n'
+    mkdirSync(stageDir)
+    writeFileSync(bundledExecutablePath, contents, { mode: 0o755 })
+    const output = sh(
+      promoteRemoteNodeRuntimeCommand(host, {
+        stageDir,
+        runtimeDir,
+        bundledExecutablePath,
+        archive: '',
+        target: 'linux-x64-glibc',
+        token: 'tok',
+        expectedExecutableSha256: createHash('sha256').update(contents).digest('hex'),
+        expectedNodeVersion: '24.0.0'
+      })
+    )
+    expect(output).toContain(REMOTE_NODE_RUNTIME_SELFTEST_FAILED)
+    expect(existsSync(runtimeDir)).toBe(false)
+  })
 })
