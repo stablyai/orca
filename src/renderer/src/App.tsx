@@ -58,7 +58,11 @@ function App(): React.JSX.Element {
   const tilingWindowMode = useAppStore(
     (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
   )
-  const managedAuthBlocked = useAppStore((s) => isManagedAuthBlocked(s.orcaProfileAuthStatus))
+  const managedAuthBlocked = useAppStore(
+    (s) =>
+      isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
+      (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
+  )
   const windowControlsWidth = tilingWindowMode ? '46px' : WINDOW_CONTROLS_WIDTH
   const compactWorkspaceChrome = tilingWindowMode && layout.workspaceChromeActive
   const windowControlsHeight = compactWorkspaceChrome

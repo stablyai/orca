@@ -1,4 +1,5 @@
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import type { ProviderRelaySpoolOptions } from './provider-relay-options'
 import { SpoolFile } from './provider-relay-spool-file'
 import { RECORD_OVERHEAD_BYTES, SpoolMemory, type HeldRecord } from './provider-relay-spool-memory'
 import { SpoolReaderSlot } from './provider-relay-spool-reader-slot'
@@ -7,24 +8,6 @@ import { replayMemoryTail, replaySpoolFileRecords } from './provider-relay-spool
 
 export const RELAY_SPOOL_MEMORY_CAP_BYTES = 1024 * 1024
 export const RELAY_SPOOL_FILE_CAP_BYTES = 16 * 1024 * 1024
-
-type SpoolOptions = {
-  path: string
-  /** Called with each record while a client is attached, in seq order. */
-  deliver: (record: ProviderRelayRecord) => void
-  /** True asks the owner to stop reading the agent's stdout; the agent is never ended for size. */
-  onPressureChanged: (paused: boolean) => void
-  /** Resolves once the client's stream can take more, so a replay never floods its socket. */
-  drained?: () => Promise<void>
-  /** The detached file could not be read back; its records are gone and the owner ends the agent. */
-  onFileLost?: () => void
-  /** Unacked output reached half the memory cap: a client acking in batches should ack now. */
-  onAckWanted?: (throughSeq: number) => void
-  /** A release left nothing held, which can happen without an ack (a kept span let go at the cap). */
-  onDrained?: () => void
-  memoryCapBytes?: number
-  fileCapBytes?: number
-}
 
 type SpoolMode = 'attached' | 'replaying' | 'detached'
 
@@ -63,7 +46,7 @@ export class ProviderRelaySpool {
   private readonly memoryCap: number
   private readonly fileCap: number
 
-  constructor(private readonly options: SpoolOptions) {
+  constructor(private readonly options: ProviderRelaySpoolOptions) {
     this.memoryCap = options.memoryCapBytes ?? RELAY_SPOOL_MEMORY_CAP_BYTES
     this.memory = new SpoolMemory(this.memoryCap)
     this.file = new SpoolFile(options.path, {
@@ -92,6 +75,12 @@ export class ProviderRelaySpool {
   /** Replay is done and new records go straight to the client. */
   get streaming(): boolean {
     return this.mode === 'attached'
+  }
+
+  /** True once spool-held bytes (including per-record overhead) reach its cap plus `extraBytes`. */
+  exceedsCapBy(extraBytes: number): boolean {
+    const [held, cap] = this.pressure(0)
+    return held >= cap + extraBytes
   }
 
   /** `utf8Bytes` is the line's size as read; it defaults to its length for callers that don't know it. */

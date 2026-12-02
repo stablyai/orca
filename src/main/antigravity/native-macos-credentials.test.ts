@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import {
   AntigravityKeychainAccessError,
+  readAntigravityMacOSCredentialPresence,
   readAntigravityMacOSCredentialRevision,
   writeAntigravityMacOSCredential
 } from './native-macos-credentials'
@@ -59,4 +60,26 @@ it('reports a refused or unanswered keychain write as keychain access, and other
   answer({ code: 1 })
   const other = await writeAntigravityMacOSCredential(login).catch((error: unknown) => error)
   expect(other).not.toBeInstanceOf(AntigravityKeychainAccessError)
+})
+
+it('reports a locked macOS keychain as locked even when the item attribute lookup succeeds', async () => {
+  // Locked keychain: find-generic-password without -w still exits 0, so lock status must be checked.
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: 0, stdout: 'locked\n' })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('locked')
+
+  // Unlocked keychain: reports present and inspects the exact keychain returned by security(1).
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: 0, stdout: 'unlocked\n' })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('present')
+  expect(vi.mocked(runProcess).mock.calls.at(-1)?.[0]).toMatchObject({
+    program: '/usr/bin/osascript',
+    args: expect.arrayContaining(['/Users/someone/Library/Keychains/login.keychain-db'])
+  })
+
+  // Missing item: exits early as absent without calling osascript.
+  vi.mocked(runProcess).mockClear()
+  answer({ code: 44 })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('absent')
+  expect(runProcess).toHaveBeenCalledTimes(1)
 })

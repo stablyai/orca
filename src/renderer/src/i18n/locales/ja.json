@@ -2423,7 +2423,7 @@
             "tooMany": "画像は最大 {{maxCount}} 件まで添付できます。",
             "dimensionsTooLarge": "{{fileName}} は画像サイズが大きすぎるため、安全にプレビューできません。",
             "invalidImage": "{{fileName}} は有効な画像として読み取れません。",
-            "additionalErrors": "ほかに {{count}} 件の画像を添付できませんでした。",
+            "additionalErrors_other": "ほかに {{count}} 件の画像を添付できませんでした。",
             "totalTooLarge": "{{fileName}} を追加すると添付ファイルの合計が {{maxSize}} を超えます。",
             "compressed": "{{fileName}} を添付ファイルの上限に収めるため、{{originalSize}} から {{size}} に圧縮しました。"
           }
@@ -3412,7 +3412,8 @@
         "runCommandsNow": "今すぐコマンドを実行",
         "skipForNow": "今はスキップ",
         "skipCommands": "コマンドをスキップ",
-        "connectProject": "{{name}} に接続"
+        "connectProject": "{{name}} に接続",
+        "manageHosts": "ホストを管理"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "ワークツリーを作成する",
@@ -12669,6 +12670,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "バージョンを取得できません",
+          "offlineHelp": "Orca はこのサーバーに接続できませんでした。",
+          "showDetails": "詳細を表示",
+          "hideDetails": "詳細を非表示",
           "restartingHelp": "置き換え後のサーバーが、新規バージョンで再接続するのを待っています。",
           "retry": "再試行",
           "update": "サーバーを更新",
@@ -16229,7 +16233,8 @@
             "browse": "プロジェクトを参照",
             "listLabel": "プロジェクト",
             "noProjects": "まだプロジェクトがありません。",
-            "projectDetail": "プロジェクト"
+            "projectDetail": "プロジェクト",
+            "manageProjects": "プロジェクトを管理"
           },
           "RunTargetCombobox": {
             "listLabel": "実行ターゲット",

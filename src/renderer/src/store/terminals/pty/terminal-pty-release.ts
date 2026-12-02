@@ -22,6 +22,7 @@ export function createTerminalPtyReleaseActions(
         return
       }
       const preserveSharedPtyState = options?.preserveSharedPtyState === true
+      const skipActivityBump = preserveSharedPtyState || options?.skipActivityBump === true
       let worktreeId: string | null = null
       let wasActivationSpawn = false
       let isRemoteRuntimeMirror = isRemoteRuntimePtyId(ptyId)
@@ -116,7 +117,7 @@ export function createTerminalPtyReleaseActions(
       // Bump activity on PTY exit, but skip intentional shutdowns (suppressed exits), shared-owner unbinds, and click-driven pane unmounts (pendingActivationSpawn).
       if (
         worktreeId &&
-        !preserveSharedPtyState &&
+        !skipActivityBump &&
         !wasActivationSpawn &&
         !isRemoteRuntimeMirror &&
         !hasWorktreeSleepIntent(worktreeId) &&

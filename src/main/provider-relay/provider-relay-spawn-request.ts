@@ -1,4 +1,9 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
+import { restrictWindowsDirectoryAsync } from '../../shared/secure-storage/secure-path-windows-acl'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type { ProviderRelaySpawnSpec } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
   resolveProviderChildEnv,
@@ -55,13 +60,17 @@ export function providerRelaySpawnSpec(
  * On macOS the daemon may lack permission for the chat's folder; only a readable one relays. An
  * agent serving several chats' folders (`anyFolder`) can't be probed for each, so its daemon must
  * also run a bundle that still resolves: an updated app's older daemon may read home but not a
- * protected worktree its chats use.
+ * protected worktree its chats use. On Windows only an owner-only relay folder relays, since the
+ * daemon keeps agent output there.
  */
-export async function daemonReadsFolder(
+export async function daemonMayRelayIn(
   client: DaemonClient,
   cwd: string,
   anyFolder = false
 ): Promise<boolean> {
+  if (process.platform === 'win32') {
+    return windowsRelayFolderPrivate()
+  }
   if (process.platform !== 'darwin') {
     return true
   }
@@ -81,4 +90,25 @@ export async function daemonReadsFolder(
   } catch {
     return false
   }
+}
+
+let windowsRelayFolder: Promise<boolean> | null = null
+
+/** The daemon host carries no ACL addon, so the app makes the relay folder owner-only for it; a
+ *  failure retries at the next launch. */
+function windowsRelayFolderPrivate(): Promise<boolean> {
+  windowsRelayFolder ??= (async () => {
+    const runtimeDir = daemonRuntimeDirFor(getAppEnvironment().getPath('userData'))
+    const directory = join(runtimeDir, 'chat-relay')
+    await mkdir(directory, { recursive: true })
+    return restrictWindowsDirectoryAsync(directory)
+  })()
+    .catch(() => false)
+    .then((owned) => {
+      if (!owned) {
+        windowsRelayFolder = null
+      }
+      return owned
+    })
+  return windowsRelayFolder
 }
