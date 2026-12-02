@@ -3303,8 +3303,7 @@
       "workflow": "Arbeitsablauf im Hintergrund"
     },
     "browserTabActionSheet": {
-      "hardReload": "Ohne Cache neu laden",
-      "title": "Browser"
+      "hardReload": "Ohne Cache neu laden"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "Andere Tabs schließen"
@@ -3532,8 +3531,7 @@
       "sourceControl": "Quellcodeverwaltung",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
-      "items": "Einträge",
-      "textSize": "Textgröße"
+      "items": "Einträge"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",
@@ -3699,8 +3697,6 @@
       "discard": "Verwerfen",
       "discardChanges": "Änderungen verwerfen",
       "discardMessage": "Entwurf auf dem Smartphone durch die neueste Datei vom Desktop ersetzen?",
-      "file": "Datei",
-      "markdown": "Markdown",
       "markdownNote": "Markdown-Notiz",
       "newTab": "Neuer Tab",
       "notesCopied": "Notizen kopiert",
@@ -3721,7 +3717,10 @@
       "terminalName": "Terminal-Name",
       "allowAutoClose": "Automatisches Schließen erlauben",
       "agents": "Agenten",
-      "renameTerminalFailed": "Das Terminal konnte nicht umbenannt werden. {{reason}}"
+      "renameTerminalFailed": "Das Terminal konnte nicht umbenannt werden. {{reason}}",
+      "renameChat": "Chat umbenennen",
+      "chatName": "Chat-Name",
+      "renameChatFailed": "Der Chat konnte nicht umbenannt werden. {{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "Auf dem Host dieses Arbeitsbereichs wurde kein aktivierter KI-Agent erkannt.",
@@ -3774,7 +3773,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Der Tab konnte nicht geschlossen werden. Versuche es erneut.",
-      "closeFailedDesktopNotReady": "Der Tab konnte nicht geschlossen werden. Orca wird auf deinem Computer noch geladen. Versuche es gleich noch einmal."
+      "closeFailedDesktopNotReady": "Der Tab konnte nicht geschlossen werden. Orca wird auf deinem Computer noch geladen. Versuche es gleich noch einmal.",
+      "chatNameEmpty": "Ein Chat-Name darf nicht leer sein"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Browser-Befehl fehlgeschlagen",
@@ -3830,7 +3830,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "Kopieren fehlgeschlagen",
-      "copyPathFailed": "Pfad konnte nicht kopiert werden",
       "markdownTitle": "Markdown",
       "pathCopied": "Pfad kopiert",
       "saveFailed": "Speichern fehlgeschlagen",
@@ -4115,11 +4114,6 @@
       "closeTab": "Tab schließen"
     },
     "tabRows": {
-      "browser": "Browser",
-      "markdown": "Markdown-Notiz",
-      "file": "Datei",
-      "chat": "Chat",
-      "terminal": "Terminal",
       "asks": "Fragt",
       "allowTool": "{{tool}} zulassen?"
     },
@@ -4147,14 +4141,6 @@
       "hint": "Zeigt alle Tabs",
       "needYou_one": "{{count}} braucht dich",
       "needYou_other": "{{count}} brauchen dich"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat-Text",
-      "size": "Größe",
-      "moreChat": "Weitere Texteinstellungen",
-      "terminalTitle": "Terminal-Text",
-      "pointsAndColumns": "{{points}} · {{count}} Spalten",
-      "moreTerminal": "Weitere Terminal-Einstellungen"
     },
     "terminalChatContinuation": {
       "busy": "Ein anderer Chat oder ein anderes Terminal wird geöffnet. Warte kurz und versuche es dann erneut.",
@@ -5864,7 +5850,8 @@
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
-      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet."
+      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet.",
+      "runCancelled": "Abgebrochen, bevor Orca das Ende dieses Laufs gesehen hat."
     },
     "botTarget": {
       "fieldLabel": "Bot oder Projekt",
@@ -6066,7 +6053,9 @@
           "kimiCredentialsMissingToken": "In der Kimi-Zugangsdatendatei fehlt ein Zugriffstoken",
           "kimiQuotaWindowsMissing": "Die Kimi-Nutzungsantwort enthielt keine Kontingent-Zeitfenster",
           "wslKimiHomeUnavailable": "WSL-Kimi-Home-Verzeichnis für {{distro}} nicht verfügbar",
-          "kimiSessionExpired": "Kimi-Sitzung abgelaufen — kimi {{where}} ausführen und dann die Nutzung erneut abrufen.",
+          "kimiSessionExpiredLocal": "Kimi-Sitzung abgelaufen — führe kimi auf dem Computer aus, auf dem Orca läuft, und rufe dann die Nutzungsdaten erneut ab.",
+          "kimiSessionExpiredWsl": "Kimi-Sitzung abgelaufen — führe kimi in WSL ({{distro}}) aus und rufe dann die Nutzungsdaten erneut ab.",
+          "kimiSessionExpiredWslDefault": "Kimi-Sitzung abgelaufen — führe kimi in der Standard-WSL-Distribution aus und rufe dann die Nutzungsdaten erneut ab.",
           "kimiUsageUnauthorizedHttp": "Kimi-Nutzungsanfrage nicht autorisiert (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi-Nutzungsanfrage fehlgeschlagen (HTTP {{status}})",
           "grokNotSignedIn": "Nicht bei Grok angemeldet — grok login ausführen",
@@ -6102,6 +6091,7 @@
           "kimiCredentialsUnreadable": "Kimi-Zugangsdaten konnten nicht gelesen werden",
           "kimiUsageRequestFailed": "Kimi-Nutzungsanfrage fehlgeschlagen",
           "grokUsageRequestFailed": "Grok-Nutzungsanfrage fehlgeschlagen",
+          "grokBuild2UsageUnsupported": "Grok-Nutzung ist für Anmeldungen über Grok Build 2.0 noch nicht verfügbar",
           "rpcTimeout": "RPC-Zeitüberschreitung",
           "rpcFailed": "RPC fehlgeschlagen",
           "signInWithChatgpt": "Mit ChatGPT anmelden",
@@ -6500,11 +6490,15 @@
       "never": "Noch nicht",
       "tidying": "Wird aufgeräumt…",
       "now": "Jetzt aufräumen",
-      "merged": "Zusammengeführte wiederholte Zeilen: {{count}}",
+      "merged_one": "{{count}} wiederholte Zeile zusammengeführt",
+      "merged_other": "{{count}} wiederholte Zeilen zusammengeführt",
       "replaced": "Als ersetzt markiert: {{fact}}",
-      "filed": "In memory/{{topic}}.md abgelegte Zeilen: {{count}}",
-      "moved": "Ins Archiv verschobene alte Zeilen: {{count}}",
-      "readChats": "Gelesene Chats: {{count}}",
+      "filed_one": "{{count}} Zeile in memory/{{topic}}.md abgelegt",
+      "filed_other": "{{count}} Zeilen in memory/{{topic}}.md abgelegt",
+      "moved_one": "{{count}} alte Zeile ins Archiv verschoben",
+      "moved_other": "{{count}} alte Zeilen ins Archiv verschoben",
+      "readChats_one": "{{count}} Chat gelesen",
+      "readChats_other": "{{count}} Chats gelesen",
       "took": "dauerte {{value}} min",
       "learned": "Aus Chats gelernt",
       "tidied": "Aufgeräumt",
@@ -6672,7 +6666,8 @@
         "showMore": "Mehr anzeigen",
         "placeOf": "{{index}} von {{total}}",
         "previous": "Vorheriges Element",
-        "next": "Nächstes Element"
+        "next": "Nächstes Element",
+        "numberLabel": "Element {{number}}"
       },
       "readFailedShort": "Laden fehlgeschlagen.",
       "lastRead": "Die zuletzt geladenen Einträge werden angezeigt.",
@@ -6778,7 +6773,11 @@
       "connectorFix": "Anmelden oder Problem beheben",
       "questions": "{{count}} Fragen",
       "signInApps": "Bei {{count}} Apps anmelden",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "„{{answer}}“ gesendet",
+      "answer": "Antworten…",
+      "changed": "Es hat sich geändert, bevor deine Antwort ankam. Sieh es dir noch einmal an.",
+      "alreadySent": "Es wurde bereits gesendet."
     },
     "access": {
       "titleOne": "{{person}} Zugriff auf {{name}} geben?",
@@ -8329,6 +8328,7 @@
     "headerValue": "Wert",
     "removeHeader": "Header entfernen",
     "headers": "Header",
+    "reenterHeader": "Header erneut eingeben",
     "headerEmpty": "Leer",
     "addHeader": "Header hinzufügen",
     "addButton": "Hinzufügen",
@@ -8347,6 +8347,7 @@
     "fromPlugins": "Aus Plugins",
     "inYourAgents": "In den Agenteneinstellungen",
     "needsSignIn": "Anmeldung erforderlich",
+    "unreadableHttp": "Gespeicherte Anmeldung oder Schlüssel nicht lesbar. Melde dich erneut an oder gib unten die Header neu ein.",
     "signIn": "Anmelden",
     "projectsOnly": "Nur {{projects}}",
     "moreFor": "Weitere Aktionen für {{name}}",

@@ -116,6 +116,8 @@ type RetiredGlobalSettings = {
   geminiCliOAuthEnabled?: unknown
   // Orca no longer keeps its own agy, so its kill switch has nothing to turn off.
   antigravityManagedAgyEnabled?: unknown
+  // Antigravity usage is enabled by default via the standard status-bar toggle again.
+  antigravityUsageEnabled?: unknown
 }
 
 // Orca's own agy and its retired ACP server lived here; users install agy themselves now.
@@ -163,6 +165,7 @@ export function stripRetiredGlobalSettings(
     experimentalBrowserExtensions: _retiredBrowserExtensionsExperiment,
     geminiCliOAuthEnabled: _retiredGeminiCliOAuth,
     antigravityManagedAgyEnabled: _retiredManagedAgySwitch,
+    antigravityUsageEnabled: _retiredAntigravityUsageOptIn,
     ...rest
   } = (settings ?? {}) as Partial<GlobalSettings> & RetiredGlobalSettings
   void _retiredChatPermissionCopies
@@ -181,6 +184,7 @@ export function stripRetiredGlobalSettings(
   void _retiredBrowserExtensionsExperiment
   void _retiredGeminiCliOAuth
   void _retiredManagedAgySwitch
+  void _retiredAntigravityUsageOptIn
   const agentCmdOverrides = withoutRetiredAgyCommand(rest.agentCmdOverrides)
   return agentCmdOverrides === rest.agentCmdOverrides ? rest : { ...rest, agentCmdOverrides }
 }

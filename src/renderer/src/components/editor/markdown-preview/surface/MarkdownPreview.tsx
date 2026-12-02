@@ -5,10 +5,8 @@ import { MarkdownPreviewSurface } from './MarkdownPreviewSurface'
 import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types'
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
 import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
-import {
-  MarkdownPreviewImageContext,
-  useMarkdownPreviewComponents
-} from '../render-tree/use-markdown-preview-components'
+import { useMarkdownPreviewComponents } from '../render-tree/use-markdown-preview-components'
+import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'

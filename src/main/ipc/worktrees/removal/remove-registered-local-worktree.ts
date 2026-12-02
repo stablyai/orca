@@ -9,7 +9,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   removeMissingWorktreeRegistration,
@@ -38,6 +38,7 @@ import {
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import * as backgroundRemoval from '../../../workspaces/removal/worktree-background-removal'
 import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
+import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
 export async function removeRegisteredLocalWorktree(
@@ -45,21 +46,18 @@ export async function removeRegisteredLocalWorktree(
   args: RemoveWorktreeArgs,
   repo: Repo,
   repoId: string,
-  canonicalWorktreePath: string,
+  registeredWorktree: GitWorktreeInfo,
   removalHostId: ExecutionHostId,
   removedPushTarget: GitPushTarget | undefined,
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions,
   hasLocalWorktreeGitOptions: boolean,
   deleteBranch: boolean
 ): Promise<RemoveWorktreeResult> {
+  const canonicalWorktreePath = registeredWorktree.path
   const linkedPaths = getWorktreeSharedLinkPaths(repo)
-  const {
-    refreshed: refreshedRegisteredWorktree,
-    guard,
-    markerMissing
-  } = await prepareRegisteredLocalWorktreeRemoval({
+  const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
-    canonicalWorktreePath,
+    registeredWorktree,
     force: args.force ?? false,
     localOptions: localWorktreeGitOptions,
     hasLocalOptions: hasLocalWorktreeGitOptions,
@@ -70,6 +68,63 @@ export async function removeRegisteredLocalWorktree(
       }
     }
   })
+  const cleanupPushTarget = () =>
+    cleanupUnusedWorktreePushTargetRemote(
+      repo.path,
+      args.worktreeId,
+      removedPushTarget,
+      context.store,
+      localWorktreeGitOptions
+    )
+  const purgeRemoved = async (withStageSpans: boolean): Promise<void> => {
+    await cleanupPushTarget()
+    context.runtime.clearOptimisticReconcileToken(args.worktreeId)
+    const purgeMetadata = () =>
+      removeDeletedCheckoutMetadataAndTransientState(
+        context,
+        args.worktreeId,
+        removalHostId,
+        args.snapshotPruneBatchId
+      )
+    const invalidateRoots = () => invalidateAuthorizedRootsCacheForRepo(context.store, repoId)
+    if (withStageSpans) {
+      await withWorktreeRemoveStageSpan('metadata_purge', 'local', purgeMetadata)
+      await withWorktreeRemoveStageSpan('cache_invalidation', 'local', async () =>
+        invalidateRoots()
+      )
+    } else {
+      await purgeMetadata()
+      preservedBranchCleanupByScope.delete(
+        preservedBranchCleanupScopeKey({ worktreeId: args.worktreeId, hostId: removalHostId })
+      )
+      invalidateRoots()
+    }
+  }
+  if (!prepared) {
+    const result = await finishAlreadyRemovedLocalWorktree({
+      repoId,
+      repoPath: repo.path,
+      worktree: registeredWorktree,
+      deleteBranch,
+      localOptions: localWorktreeGitOptions,
+      acquireWatcherRemoval: (path) => context.runtime.acquireFileWatcherRemoval(path),
+      teardown: () =>
+        stopPtysForDestructiveWorktreeRemoval(context.runtime, args.worktreeId, {
+          allowUnverifiedStop: args.allowUnverifiedPtyStop
+        })
+    })
+    rememberPreservedBranchCleanupTarget(
+      args.worktreeId,
+      removalHostId,
+      result,
+      registeredWorktree.head,
+      removedPushTarget
+    )
+    await purgeRemoved(true)
+    context.runtime.publishWorktreeRemovalChange(repoId)
+    return result
+  }
+  const { refreshed: refreshedRegisteredWorktree, guard, markerMissing } = prepared
 
   const background = backgroundRemoval.removesInBackground(
     canonicalWorktreePath,
@@ -99,43 +154,11 @@ export async function removeRegisteredLocalWorktree(
       }
     }
 
-    const cleanupPushTarget = () =>
-      cleanupUnusedWorktreePushTargetRemote(
-        repo.path,
-        args.worktreeId,
-        removedPushTarget,
-        context.store,
-        localWorktreeGitOptions
-      )
     // Read before the purge drops the row; listeners hear `removed` after it.
     const removedIdentity = worktreeHostIdentity(context.store, args.worktreeId, removalHostId)
     const finish = async (
       checkoutDeleteSignal?: AbortSignal
     ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> => {
-      const purgeRemoved = async (withStageSpans: boolean): Promise<void> => {
-        await cleanupPushTarget()
-        context.runtime.clearOptimisticReconcileToken(args.worktreeId)
-        const purgeMetadata = () =>
-          removeDeletedCheckoutMetadataAndTransientState(
-            context,
-            args.worktreeId,
-            removalHostId,
-            args.snapshotPruneBatchId
-          )
-        const invalidateRoots = () => invalidateAuthorizedRootsCacheForRepo(context.store, repoId)
-        if (withStageSpans) {
-          await withWorktreeRemoveStageSpan('metadata_purge', 'local', purgeMetadata)
-          await withWorktreeRemoveStageSpan('cache_invalidation', 'local', async () =>
-            invalidateRoots()
-          )
-        } else {
-          await purgeMetadata()
-          preservedBranchCleanupByScope.delete(
-            preservedBranchCleanupScopeKey({ worktreeId: args.worktreeId, hostId: removalHostId })
-          )
-          invalidateRoots()
-        }
-      }
       let removalResult: RemoveWorktreeResult | undefined
       let removalCompleted = false
       let skipPurge = false
@@ -241,7 +264,8 @@ export async function removeRegisteredLocalWorktree(
         )
         await purgeRemoved(true)
       }
-      return { result: removalResult ?? {}, notifyRemoved: !skipPurge }
+      // Omit preservedBranch when skipPurge skipped saving its cleanup target so force-delete is not offered.
+      return { result: skipPurge ? {} : (removalResult ?? {}), notifyRemoved: !skipPurge }
     }
     if (!background) {
       const { result } = await finish()
