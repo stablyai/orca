@@ -101,6 +101,9 @@ function Meta({
   if (worker.waitsOnBackground) {
     return <>{t('bots.activity.waitsOnBackground', 'Waiting on its background task')}</>
   }
+  if (worker.idle) {
+    return <>{t('components.native-chat.workerDock.idle', 'Idle')}</>
+  }
   if (worker.state === 'asking-bot') {
     return (
       <>
@@ -211,6 +214,8 @@ export function BotChatTreeWorkerRow({
           <UsageLimitStopMark stop={stop} />
         ) : worker.waitsOnBackground ? (
           <AgentStateDot state="monitoring" size="md" title={null} />
+        ) : worker.idle ? (
+          <AgentStateDot state="idle" size="md" title={null} />
         ) : (
           <WorkerStateIcon state={worker.state} unreported={worker.unreported} />
         )

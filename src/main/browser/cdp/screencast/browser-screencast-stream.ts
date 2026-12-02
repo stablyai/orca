@@ -8,10 +8,7 @@ import {
   browserScreencastDialogEvent,
   createBrowserScreencastPageEventHandler
 } from './browser-screencast-cdp-events'
-import {
-  runDebuggerCommandWithTimeout,
-  sendDebuggerCommand
-} from './browser-screencast-debugger-command'
+import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
 import {
   createBrowserScreencastLane,
@@ -28,7 +25,10 @@ import {
   getBrowserJavaScriptDialog,
   onBrowserJavaScriptDialogOpened
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { createBrowserScreencastEmulatedViewport } from './browser-screencast-emulated-viewport'
+import {
+  createBrowserScreencastEmulatedViewport,
+  createBrowserScreencastReemulateScheduler
+} from './browser-screencast-emulated-viewport'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
@@ -110,9 +110,11 @@ export async function startBrowserScreencast(
       isStreamClosed: isClosed,
       isStreamStopping: isStopping,
       streamStopSignal: stopRequested.signal,
+      getResizeAbortSignal: () => reemulateScheduler.getResizeAbortSignal(),
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
+      invalidateDeviceMetrics: deviceMetrics.invalidate,
       runExclusiveCapture,
       observeGuestViewSize: viewport.observeGuestViewSize,
       sendPageCommand,
@@ -171,24 +173,14 @@ export async function startBrowserScreencast(
     return lane!.handle
   }
 
-  const reemulate = (): Promise<void> =>
-    enqueue(async () => {
-      if (closed || stopping) {
-        return
-      }
-      // Skip stopping lanes so a departing viewport owner cannot swallow the metrics update.
-      const [first, ...rest] = Array.from(lanes).filter((lane) => !lane.isStopped())
-      if (!first) {
-        // Behind any departing lane's capture: one finishing late would re-apply the old metrics.
-        await runExclusiveCapture(viewport.applyDeviceMetricsOverride)
-        return
-      }
-      const firstFrame = first.reemulate()
-      for (const lane of rest) {
-        void lane.reemulate().catch(() => {})
-      }
-      await firstFrame
-    })
+  const reemulateScheduler = createBrowserScreencastReemulateScheduler({
+    enqueue,
+    isInactive: () => closed || stopping,
+    invalidateDeviceMetrics: deviceMetrics.invalidate,
+    applyDeviceMetrics: () => runExclusiveCapture(viewport.applyDeviceMetricsOverride),
+    getActiveLanes: () => Array.from(lanes).filter((lane) => !lane.isStopped())
+  })
+  const reemulate = reemulateScheduler.reemulate
 
   const firstLane = createLane(undefined, options, {
     onFrame: options.onFrame,
@@ -199,6 +191,7 @@ export async function startBrowserScreencast(
     isClosed,
     isStopping,
     scheduleNavigationFrameCapture: () => {
+      deviceMetrics.invalidate()
       for (const lane of lanes) {
         lane.scheduleNavigationFrameCapture()
       }
@@ -237,6 +230,7 @@ export async function startBrowserScreencast(
     }
     dbg.removeListener('message', handleMessage as never)
     dbg.removeListener('detach', handleDetach as never)
+    deviceMetrics.dispose()
     stopWatchingDialogs()
     debuggerLease?.release()
     debuggerLease = null
@@ -259,8 +253,7 @@ export async function startBrowserScreencast(
   dbg.on('detach', handleDetach as never)
 
   try {
-    await sendDebuggerCommand(dbg, 'Page.enable')
-    await deviceMetrics.apply()
+    await deviceMetrics.enablePageAndApply()
     await firstLane.start()
     // Hidden embedders may stop compositing without producing a frame.
     const noFrameTimer = setTimeout(() => {
@@ -282,11 +275,13 @@ export async function startBrowserScreencast(
 
   return {
     updateViewport: (requested: BrowserScreencastViewport) => {
-      if (!closed && !stopping) {
-        viewport.request(requested)
+      if (closed || stopping) {
+        return Promise.resolve()
       }
+      viewport.request(requested)
       return reemulate()
     },
+    isViewportApplied: viewport.isApplied,
     emitCleanFrame: (cleanMark) => {
       if (!closed && !stopping) {
         for (const lane of lanes) {

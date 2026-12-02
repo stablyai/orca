@@ -25,6 +25,8 @@ export type BotChatTreeWorker = {
   waitsOnBackground?: true
   /** Running, but its turn ended with no report and no open ask. Absent from older hosts. */
   unreported?: true
+  /** An open Dispatch whose agent finished its turn. Absent on older hosts. */
+  idle?: true
   /** Stop and open go through it; absent for a handed-over agent. */
   dispatchId?: string
   /** `runtime:<id>` when the workspace runs on another paired computer. */
@@ -123,12 +125,13 @@ export function chatWaitingCount(chat: BotChatTreeChat): number {
   return chat.running.filter((worker) => worker.state === 'needs-you').length
 }
 
-/** A chat's workers still running, not counting those waiting on the owner or out of sight. */
+export function botChatTreeWorkerIsWorking(worker: BotChatTreeWorker): boolean {
+  return worker.state === 'running' && !worker.waitsOnBackground && !worker.idle
+}
+
+/** A chat's workers still working, using the available rows to exclude workers known to be resting. */
 export function chatRunningCount(chat: BotChatTreeChat): number {
-  // A worker its host can't see is not counted as running.
-  const notRunning = chat.running.filter(
-    (worker) => worker.state === 'needs-you' || worker.state === 'unreachable'
-  ).length
+  const notRunning = chat.running.filter((worker) => !botChatTreeWorkerIsWorking(worker)).length
   return chat.runningTotal - notRunning
 }
 

@@ -8,6 +8,7 @@ import { ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS } from './antigravity-usage-comman
 
 const hostProbe = {
   resolveEnvironment: async () => ({ PATH: '/usr/bin', NO_PROXY: 'corp.internal' }),
+  checkCredentialPresence: async () => 'present' as const,
   platform: 'darwin' as const,
   now: () => 1_700_000_000_000
 }
@@ -147,6 +148,7 @@ it('discovers native Windows agy in LOCALAPPDATA when absent from PATH and scrub
     const limits = await fetchAntigravityRateLimits({
       platform: 'win32',
       now: () => 1_700_000_000_000,
+      checkCredentialPresence: async () => 'present',
       resolveEnvironment: async () => ({
         Path: emptyBin,
         LOCALAPPDATA: localAppData,
@@ -233,4 +235,121 @@ it('caches verified host agy --version by binary fingerprint and re-probes when 
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+it('skips spawning agy on a signed-out host and resumes once a credential file appears', async () => {
+  const home = await mkdtemp(path.join(tmpdir(), 'agy-signed-out-home-'))
+  try {
+    const spawned: string[][] = []
+    const runCommand: typeof runProcess = async (spec) => {
+      spawned.push([...(spec.args ?? [])])
+      if (spec.args?.[0] === '--version') {
+        return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
+      }
+      return {
+        code: 0,
+        signal: null,
+        stdout: `${okUsageEnvelope(0.66)}\n`,
+        stderr: '',
+        timedOut: false
+      }
+    }
+    const env = {
+      PATH: '/usr/bin',
+      HOME: home,
+      USERPROFILE: home,
+      SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22'
+    }
+
+    const signedOut = await fetchAntigravityRateLimits({
+      platform: process.platform,
+      now: () => 1_700_000_000_000,
+      resolveEnvironment: async () => env,
+      resolveCommand: async () => '/usr/local/bin/agy',
+      runCommand
+    })
+
+    expect(spawned).toEqual([])
+    expect(signedOut.status).toBe('unavailable')
+    expect(signedOut.usageMetadata?.failureKind).toBe('missing-credentials')
+
+    // A stale keyring-fallback marker without an actual token file must still not spawn agy.
+    const cacheDir = path.join(home, '.gemini', 'antigravity-cli', 'cache')
+    await mkdir(cacheDir, { recursive: true })
+    await writeFile(path.join(cacheDir, 'antigravity-keyring-unavailable'), '')
+    const markerOnly = await fetchAntigravityRateLimits({
+      platform: process.platform,
+      now: () => 1_700_000_000_000,
+      resolveEnvironment: async () => env,
+      resolveCommand: async () => '/usr/local/bin/agy',
+      runCommand
+    })
+    expect(spawned).toEqual([])
+    expect(markerOnly.status).toBe('unavailable')
+    expect(markerOnly.usageMetadata?.failureKind).toBe('missing-credentials')
+
+    const tokenDir = path.join(home, '.gemini', 'antigravity-cli')
+    await mkdir(tokenDir, { recursive: true })
+    await writeFile(path.join(tokenDir, 'antigravity-oauth-token'), '{}')
+
+    const signedIn = await fetchAntigravityRateLimits({
+      platform: process.platform,
+      now: () => 1_700_000_000_000,
+      resolveEnvironment: async () => env,
+      resolveCommand: async () => '/usr/local/bin/agy',
+      runCommand
+    })
+
+    expect(signedIn.status).toBe('ok')
+    expect(signedIn.weekly?.usedPercent).toBe(34)
+    expect(spawned.some((args) => args.includes('/usage'))).toBe(true)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+it('skips spawning agy when the host keyring is locked or a WSL distro has no stored login', async () => {
+  const hostSpawned: string[][] = []
+  const locked = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    checkCredentialPresence: async () => 'locked',
+    resolveCommand: async () => '/usr/local/bin/agy',
+    runCommand: async (spec) => {
+      hostSpawned.push([...(spec.args ?? [])])
+      return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+    }
+  })
+
+  expect(hostSpawned).toEqual([])
+  expect(locked.status).toBe('unavailable')
+  expect(locked.usageMetadata?.failureKind).toBe('keychain-unavailable')
+
+  const wslScripts: string[] = []
+  const wslPrograms: (string | undefined)[] = []
+  const wslSignedOut = await fetchAntigravityRateLimits({
+    target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
+    now: () => 1_700_000_000_000,
+    isWslDistroRunning: async () => true,
+    runWslCommand: async (spec) => {
+      wslPrograms.push(spec.program)
+      if (spec.script) {
+        wslScripts.push(spec.script)
+        return { environmentResolved: true, code: 1, stdout: '', stderr: '', timedOut: false }
+      }
+      return {
+        environmentResolved: true,
+        code: 0,
+        stdout: `${okUsageEnvelope(0.5)}\n`,
+        stderr: '',
+        timedOut: false
+      }
+    }
+  })
+
+  expect(wslPrograms).toEqual([undefined])
+  expect(wslScripts).toHaveLength(1)
+  expect(wslScripts[0]).toContain('antigravity-oauth-token')
+  expect(wslScripts[0]).not.toContain('antigravity-keyring-unavailable')
+  expect(wslSignedOut.status).toBe('unavailable')
+  expect(wslSignedOut.usageMetadata?.failureKind).toBe('missing-credentials')
 })
