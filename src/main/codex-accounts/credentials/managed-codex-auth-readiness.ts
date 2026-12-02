@@ -129,9 +129,9 @@ export function hasStoredCodexCredential(authPath: string): boolean {
 
 export function hasStoredCodexSubscription(contents: string): boolean {
   try {
-    const auth = JSON.parse(contents) as StoredCodexAuth | null
+    const auth: unknown = JSON.parse(contents)
     return Boolean(
-      auth &&
+      isRecord(auth) &&
       (auth.auth_mode === 'chatgpt' ||
         auth.auth_mode === 'chatgptAuthTokens' ||
         (auth.auth_mode == null &&

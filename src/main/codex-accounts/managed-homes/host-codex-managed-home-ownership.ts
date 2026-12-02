@@ -1,5 +1,5 @@
-import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { lstat, readFile, realpath, stat } from 'node:fs/promises'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
@@ -21,7 +21,7 @@ export const LINKED_MANAGED_HOME_MARKER = '.orca-managed-home-linked'
 
 // The linked marker is read second: a share pass renames the first into it, never back, so a
 // rename landing between the two reads still finds one of them.
-type HomeRead = { kind: 'stat' | 'realpath' | 'lstat' | 'contents'; path: string }
+type HomeRead = { kind: 'realpath' | 'lstat' | 'contents'; path: string }
 type HomeProbe<T> = Generator<HomeRead, T, string | undefined>
 
 function* readMarker(home: string): HomeProbe<string | undefined> {
@@ -100,7 +100,6 @@ function* evaluate({
   // Avoid existsSync: it conflates a missing home with transient permission failures.
   let canonicalCandidate: string
   try {
-    yield { kind: 'stat', path: resolvedCandidate }
     canonicalCandidate = (yield { kind: 'realpath', path: resolvedCandidate })!
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
@@ -193,10 +192,6 @@ export function resolveHostCodexManagedHomeVerdict(
     const { kind, path } = step.value
     try {
       const value = {
-        stat: () => {
-          statSync(path)
-          return undefined
-        },
         realpath: () => realpathSync(path),
         lstat: () => (lstatSync(path).isFile() ? 'file' : undefined),
         contents: () => readFileSync(path, 'utf8')
@@ -218,7 +213,6 @@ export async function readOwnedHostCodexManagedHome(
     const { kind, path } = step.value
     try {
       const value = await {
-        stat: () => stat(path).then(() => undefined),
         realpath: () => realpath(path),
         lstat: () => lstat(path).then((entry) => (entry.isFile() ? 'file' : undefined)),
         contents: () => readFile(path, 'utf8')

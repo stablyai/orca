@@ -18,11 +18,7 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
-import {
-  getObservedAccountUsage,
-  type AccountUsageObservations
-} from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAccountHomePath } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -47,19 +43,12 @@ export type AccountRecoveryRead = LimitedChat & {
   signal?: AbortSignal
 }
 
-type RecoverySettings = Pick<
-  Partial<GlobalSettings>,
-  | 'claudeManagedAccounts'
-  | 'codexManagedAccounts'
-  | 'providerAccountOrder'
-  | 'managedAccountDisplayNames'
->
-
 type RecoveryDeps = {
-  settings: () => RecoverySettings
+  settings: () => Partial<GlobalSettings>
   rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
   now: number
 }
+type CachedAccountUsage = ReturnType<RateLimitService['cachedAccountUsage']>
 
 type RecoveryHistory = 'blocked' | 'reachable' | { projects: string }
 
@@ -94,7 +83,7 @@ async function readRecoveryHistory(
 }
 
 function freshAccountReading(
-  observations: AccountUsageObservations<ProviderRateLimits> | undefined,
+  observations: CachedAccountUsage | undefined,
   accountId: string | null,
   now: number
 ) {
@@ -104,17 +93,11 @@ function freshAccountReading(
   return reading && now - reading.updatedAt <= STALE_THRESHOLD_MS ? reading : null
 }
 
-function modelWindowFor(chats: readonly LimitedChat[]) {
-  return chats.some(({ record }) => /^(?:claude-)?fable(?:-|$)/i.test(record.options?.model ?? ''))
-    ? ('fableWeekly' as const)
-    : undefined
-}
-
 async function readAccountCandidates(input: {
   provider: OrderedAccountProvider
   launchEnv: NodeJS.ProcessEnv
-  settings: RecoverySettings
-  observations: AccountUsageObservations<ProviderRateLimits> | undefined
+  settings: Partial<GlobalSettings>
+  observations: CachedAccountUsage | undefined
   now: number
   currentHome: string | null
   currentId?: string | null
@@ -131,7 +114,10 @@ async function readAccountCandidates(input: {
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const history = await readRecoveryHistory(provider, chats)
-  const modelWindow = modelWindowFor(chats)
+  const hasFable = chats.some(({ record }) =>
+    /^(?:claude-)?fable(?:-|$)/i.test(record.options?.model ?? '')
+  )
+  const modelWindow = hasFable ? 'fableWeekly' : undefined
   const accounts: AccountRecoveryCandidate[] = []
   let current: Pick<AccountRecoveryCandidate, 'id' | 'label' | 'spentUntil'> | undefined
   for (const account of normalizeProviderAccountOrder(
