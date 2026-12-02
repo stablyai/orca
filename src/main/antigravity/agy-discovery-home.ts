@@ -35,14 +35,16 @@ export async function agyDiscoveryFolder(dataDirectory: string) {
   }
 }
 
+function isMissing(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  )
+}
+
 function ignoreMissing(error: unknown): void {
-  if (
-    !(
-      error instanceof Error &&
-      'code' in error &&
-      (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-    )
-  ) {
+  if (!isMissing(error)) {
     throw error
   }
 }
@@ -61,12 +63,19 @@ export async function agyDiscoveryHomeArgs(folder: string, sourceHome?: string):
     const from = join(sourceHome, appData)
     for (const path of [join('config', 'skills'), 'skills', join(appData, 'skills')]) {
       const directory = join(sourceHome, path)
-      if ((await stat(directory).catch(ignoreMissing))?.isDirectory()) {
-        await symlink(
-          directory,
-          join(home, path),
-          process.platform === 'win32' ? 'junction' : 'dir'
-        )
+      try {
+        if ((await stat(directory)).isDirectory()) {
+          await symlink(
+            directory,
+            join(home, path),
+            process.platform === 'win32' ? 'junction' : 'dir'
+          )
+        }
+      } catch (error) {
+        // A junction cannot target a network home; the probe still answers without those skills.
+        if (!isMissing(error)) {
+          console.warn('[antigravity] user skills not linked into the discovery home:', error)
+        }
       }
     }
     for (const file of ['settings.json', 'antigravity-oauth-token']) {
