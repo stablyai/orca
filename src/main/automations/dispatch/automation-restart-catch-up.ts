@@ -4,6 +4,10 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationTriggerRunContext } from '../automation-trigger-runs'
 import { describeStrandedAutomationRun } from '../observation/run-completion-watcher'
 import { missedBeyondGrace } from './dispatch-refusal'
+import {
+  automationScheduleSpreadMs,
+  scheduledRunIsDue
+} from '../../../shared/automations/scheduling/automation-schedule-spread'
 
 /**
  * Per automation, its newest scheduled run when Orca stopped before claiming it. Its occurrence
@@ -60,13 +64,14 @@ export function restartCatchUpDecision(input: {
       automation,
       scheduledFor: run.scheduledFor,
       now: input.now,
-      wakeGateDelayMs: input.wakeGateDelayMs
+      wakeGateDelayMs: input.wakeGateDelayMs,
+      spreadMs: automationScheduleSpreadMs(automation, run.scheduledFor)
     })
   ) {
     return 'strand'
   }
   // A due occurrence starts this pass: the same one reuses this row, a newer one replaces it.
-  if (automation.nextRunAt <= input.now) {
+  if (scheduledRunIsDue(automation, input.now)) {
     return input.latestOccurrence === run.scheduledFor ? 'due' : 'strand'
   }
   return 'launch'

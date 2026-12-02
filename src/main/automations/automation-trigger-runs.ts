@@ -10,6 +10,7 @@ import {
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed } from '../../shared/automation-once'
+import { automationScheduleSpreadMs } from '../../shared/automations/scheduling/automation-schedule-spread'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -54,7 +55,15 @@ export async function runScheduledOccurrence(
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
-  if (missedBeyondGrace({ automation, scheduledFor, now, wakeGateDelayMs: ctx.wakeGateDelayMs })) {
+  if (
+    missedBeyondGrace({
+      automation,
+      scheduledFor,
+      now,
+      wakeGateDelayMs: ctx.wakeGateDelayMs,
+      spreadMs: automationScheduleSpreadMs(automation, scheduledFor)
+    })
+  ) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
     await ctx.runs.advanceNextRun(automation.id, now)
     return
