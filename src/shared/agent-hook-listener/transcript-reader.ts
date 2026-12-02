@@ -1,4 +1,5 @@
 import { closeSync, openSync, readSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { parseAgentHookJson } from './request-body'
 import { CopilotReplyLineReader } from './providers/copilot/copilot-transcript-reply'
 import { extractAssistantTextFromLine } from './transcript-entry-text'
@@ -38,6 +39,40 @@ export function readFirstTranscriptRecord(transcriptPath: string): unknown {
   return undefined
 }
 
+/** Async twin of readFirstTranscriptRecord for event-loop callers. */
+export async function readFirstTranscriptRecordAsync(
+  transcriptPath: string,
+  keepReading: () => boolean = () => true
+): Promise<unknown> {
+  let handle: Awaited<ReturnType<typeof open>> | undefined
+  try {
+    handle = await open(transcriptPath, 'r')
+    const chunks: Buffer[] = []
+    let bytesRead = 0
+    while (bytesRead < TRANSCRIPT_MAX_SCAN_BYTES && keepReading()) {
+      const buffer = Buffer.alloc(
+        Math.min(TRANSCRIPT_CHUNK_BYTES, TRANSCRIPT_MAX_SCAN_BYTES - bytesRead)
+      )
+      const { bytesRead: count } = await handle.read(buffer, 0, buffer.length, bytesRead)
+      if (count === 0) {
+        return parseAgentHookJson(Buffer.concat(chunks).toString('utf8'))
+      }
+      bytesRead += count
+      const chunk = buffer.subarray(0, count)
+      const newline = chunk.indexOf(10)
+      chunks.push(newline === -1 ? chunk : chunk.subarray(0, newline))
+      if (newline !== -1) {
+        return parseAgentHookJson(Buffer.concat(chunks).toString('utf8'))
+      }
+    }
+  } catch {
+    // Missing, partial or unreadable origin is re-observed on the next ordinary hook.
+  } finally {
+    await handle?.close().catch(() => {})
+  }
+  return undefined
+}
+
 /** Copilot's events.jsonl has its own turn records; every other transcript reads with the shared rules. */
 export type AssistantTranscriptFormat = 'shared' | 'copilot'
 
@@ -65,6 +100,23 @@ export function readLastTextFromTranscriptOnce(
   )
 }
 
+/** Async twin of readLastTextFromTranscriptOnce for event-loop callers. */
+export function readLastTextFromTranscriptAsync(
+  transcriptPath: string,
+  extractLineText: (line: string) => string | undefined,
+  keepReading?: () => boolean,
+  floor?: number,
+  onError?: () => void
+): Promise<string | undefined> {
+  return scanFileRegionsBackwardAsync(
+    transcriptPath,
+    { chunkBytes: TRANSCRIPT_CHUNK_BYTES, maxScanBytes: TRANSCRIPT_MAX_SCAN_BYTES, floor },
+    (region) => findLastExtractedTranscriptLineText(region.toString('utf8'), extractLineText),
+    keepReading,
+    onError
+  )
+}
+
 /** For event-loop callers: the same scan as readLastAssistantFromTranscriptOnce, without blocking. */
 export async function readLastAssistantFromTranscriptAsync(
   transcriptPath: string,
@@ -74,12 +126,11 @@ export async function readLastAssistantFromTranscriptAsync(
   onError?: () => void,
   format: AssistantTranscriptFormat = 'shared'
 ): Promise<string | undefined> {
-  const extractLineText = assistantLineExtractor(format)
-  const text = await scanFileRegionsBackwardAsync(
+  const text = await readLastTextFromTranscriptAsync(
     transcriptPath,
-    { chunkBytes: TRANSCRIPT_CHUNK_BYTES, maxScanBytes: TRANSCRIPT_MAX_SCAN_BYTES, floor },
-    (region) => findLastExtractedTranscriptLineText(region.toString('utf8'), extractLineText),
+    assistantLineExtractor(format),
     keepReading,
+    floor,
     onError
   )
   return text || undefined
