@@ -9,6 +9,7 @@ describe('listUnreadBotGroupRoomMail', () => {
         id: `mail-${index}`,
         thread_id: null
       }))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the method's database seam is exercised.
       const db = {
         db: { prepare: () => ({ all: () => rows }) }
       } as unknown as OrchestrationDb
