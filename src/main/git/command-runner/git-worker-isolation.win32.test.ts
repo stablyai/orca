@@ -29,7 +29,11 @@ it.skipIf(process.platform !== 'win32')(
         external: ['electron'],
         logLevel: 'silent'
       })
-      const { ELECTRON_RUN_AS_NODE: _runAsNode, ...env } = process.env
+      const {
+        ELECTRON_RUN_AS_NODE: _runAsNode,
+        ORCA_CHILD_PROCESS_WORKER_DISABLED: _workerDisabled,
+        ...env
+      } = process.env
       const result = await runProcess({
         program: electron,
         args: [join(directory, 'git-isolation.js'), process.execPath, directory],
