@@ -128,7 +128,7 @@ export function AutomationDetail(props: {
   const unavailable = t('automations.mobile.unavailable', 'Unavailable')
   const editable = !props.disabled && item.selector.kind !== 'orphan'
   const drill = (section: AutomationEditorSection) =>
-    editable ? { navigates: true, onPress: () => props.onEdit(section) } : {}
+    editable ? { picker: true, onPress: () => props.onEdit(section) } : {}
   return (
     <>
       {item.selector.kind === 'orphan' ? (

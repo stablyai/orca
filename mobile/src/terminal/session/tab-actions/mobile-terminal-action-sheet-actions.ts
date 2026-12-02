@@ -1,4 +1,4 @@
-import { Eraser, Monitor, Pencil, Smartphone, X } from 'lucide-react-native'
+import { Eraser, Monitor, Pencil, Smartphone } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { MobileNativeChatTab } from '../../../session/native-chat/conversation/mobile-native-chat-eligibility'
@@ -15,7 +15,6 @@ export function getMobileTerminalActionSheetActions<
   isTabChatView: (tabId: string) => boolean
   hostCapabilities?: readonly string[] | null
   nativeChatTranscriptIsLocalReadable: boolean
-  onDismiss: () => void
   onToggleChat: (tabId: string) => void
   /** Continue in chat, for a terminal whose conversation a chat can take over. */
   chatContinuationActions: ActionSheetAction[]
@@ -23,13 +22,6 @@ export function getMobileTerminalActionSheetActions<
   onToggleDisplayMode: (handle: string) => void
   onRename: (target: Target) => void
   onClear: (target: Target) => void
-  /** Fallback for a live handle with no matching session tab. */
-  onClose: (target: Target) => void
-  /** Preferred path runs host teardown and records the local tombstone. */
-  onCloseSessionTab: (tab: Tab) => void
-  bulkCloseActions?: (anchorTabId: string | undefined) => ActionSheetAction[]
-  /** Allow Auto-Close, on a worker the user kept open. */
-  workerActions?: ActionSheetAction[]
   t: Translate
 }): ActionSheetAction[] {
   const { target, t } = args
@@ -37,7 +29,6 @@ export function getMobileTerminalActionSheetActions<
     return []
   }
   const phoneMode = args.isPhoneMode(target.handle)
-  const sessionTab = args.tabs.find((tab) => tab.terminal === target.handle)
   return [
     ...getMobileNativeChatToggleActions({
       terminalHandle: target.handle,
@@ -45,7 +36,6 @@ export function getMobileTerminalActionSheetActions<
       tabs: args.tabs,
       isTabChatView: args.isTabChatView,
       nativeChatTranscriptIsLocalReadable: args.nativeChatTranscriptIsLocalReadable,
-      onClose: args.onDismiss,
       onToggle: args.onToggleChat,
       t
     }),
@@ -57,7 +47,6 @@ export function getMobileTerminalActionSheetActions<
         : t('session.terminalActionSheetActions.switchToPhone', 'Switch to phone'),
       icon: phoneMode ? Monitor : Smartphone,
       onPress: () => {
-        args.onDismiss()
         args.onToggleDisplayMode(target.handle)
       }
     },
@@ -75,25 +64,8 @@ export function getMobileTerminalActionSheetActions<
       label: t('session.terminalActionSheetActions.clearTerminal', 'Clear terminal'),
       icon: Eraser,
       onPress: () => {
-        args.onDismiss()
         args.onClear(target)
       }
-    },
-    ...(args.workerActions ?? []),
-    {
-      id: 'close',
-      label: t('session.tabMenu.closeTab', 'Close tab'),
-      icon: X,
-      destructive: true,
-      onPress: () => {
-        args.onDismiss()
-        if (sessionTab) {
-          args.onCloseSessionTab(sessionTab)
-          return
-        }
-        args.onClose(target)
-      }
-    },
-    ...(args.bulkCloseActions?.(sessionTab?.id) ?? [])
+    }
   ]
 }

@@ -251,6 +251,14 @@ export function getEagerPtyBufferHandle(ptyId: string): EagerPtyHandle | undefin
   return eagerPtyHandles.get(ptyId)
 }
 
+export function getEagerPtyBufferIds(): Iterable<string> {
+  return eagerPtyHandles.keys()
+}
+
+export function hasEagerPtyBuffers(): boolean {
+  return eagerPtyHandles.size > 0
+}
+
 // Why: cap matches TerminalPane's scrollback serialization limit so a restored shell (e.g. tail -f) can't grow unbounded.
 const EAGER_BUFFER_MAX_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
 

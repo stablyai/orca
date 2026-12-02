@@ -3,7 +3,11 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
-import { worktreePassesSidebarFilters } from '@/components/sidebar/worktree-list/listing/worktree-filter-visibility'
+import {
+  isWorktreeListingDecidedByDefaultBranchHide,
+  worktreePassesSidebarFilters
+} from '@/components/sidebar/worktree-list/listing/worktree-filter-visibility'
+import { showDefaultBranchForReveal } from '@/components/sidebar/workspace-visibility/default-branch-visibility-actions'
 import { sidebarHasActiveFilters } from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -64,6 +68,17 @@ export function jumpToWorktreeFromSidebar(
   })
   if (activated === false) {
     return false
+  }
+  // Jumping to a default branch the saved hide removes is asking to see it. Checked after
+  // activation: waking a Hide-sleeping target can leave the saved hide as its only exclusion.
+  const activatedState = useAppStore.getState()
+  const target = activatedState.getKnownWorktreeById?.(worktreeId, options?.executionHostId)
+  if (
+    activatedState.hideDefaultBranchWorkspace &&
+    target &&
+    isWorktreeListingDecidedByDefaultBranchHide(target)
+  ) {
+    showDefaultBranchForReveal()
   }
 
   const hiddenAfterActivation =
