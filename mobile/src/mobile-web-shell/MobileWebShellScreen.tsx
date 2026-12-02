@@ -175,8 +175,8 @@ export function MobileWebShellScreen({
   const serveNativeVerb = (verb: BridgeNativeVerb, params: unknown): Promise<unknown> =>
     verb === 'native.storage.read'
       ? readWorkspaceKey(storageReadParamsSchema.parse(params).key).then((value) => ({ value }))
-      : verb === 'native.pdf.view' || verb === 'native.file.share'
-        ? serveHostFile(verb, params)
+      : serveHostFile.handles(verb)
+        ? serveHostFile.serve(verb, params)
         : verb === 'native.image.act'
           ? serveImageAction(params)
           : verb === BRIDGE_STORE_VERB
