@@ -131,7 +131,9 @@ export function useRouteHandoff(): RouteHandoff {
           router.back()
           return true
         }
-      : null
+      : null,
+    // Every caller holds one of these, so a late-mounted one must not pop past its screen's leave guard or open sheet.
+    'default-pop'
   )
 
   return useMemo<RouteHandoff>(() => {

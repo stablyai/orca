@@ -193,7 +193,9 @@ export function MobileBotItemsTab({
         onPress={() =>
           selecting ? toggle(item) : onOpen(item, botItemWalkOf(groups, closedTotal, item.uid))
         }
-        onLongPress={() => (selecting ? toggle(item) : setSheet({ kind: 'row', item }))}
+        onLongPress={(anchor) =>
+          selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
+        }
       />
     )
     // Paused and offline say so elsewhere, as on the desktop.
@@ -312,16 +314,21 @@ export function ItemGroup({
   return (
     <View>
       <SectionHeader
-        title={`${botItemGroupName(id, t)} ${total}`}
+        title={botItemGroupName(id, t)}
+        count={total}
+        accessibilityLabel={`${botItemGroupName(id, t)} ${total}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
-        trailing={
+        action={
           onCancelAll && !folded ? (
             <MobileBotTextButton
               label={t('bots.items.stale.cancelAll', 'Cancel all')}
               onPress={onCancelAll}
             />
-          ) : fresh.length > 0 && folded ? (
+          ) : undefined
+        }
+        trailing={
+          fresh.length > 0 && folded ? (
             <View style={styles.fresh}>
               <View style={styles.unseen} />
               <Text style={styles.freshText}>

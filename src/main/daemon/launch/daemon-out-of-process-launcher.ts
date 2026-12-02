@@ -167,7 +167,9 @@ export function createOutOfProcessLauncher(
         if (handedOver) {
           adoptionClient = handedOver.client
           return await preserveDaemon().catch(async (error) => {
-            await terminateLaunchedDaemonChild(handedOver.child)
+            if (!handedOver.ownsTransferredSessions) {
+              await terminateLaunchedDaemonChild(handedOver.child)
+            }
             throw error
           })
         }

@@ -127,63 +127,65 @@ export function renderFloatingTerminalPanelSurface(
               onDoubleClick={handleTitlebarDoubleClick}
             >
               <div className="flex h-full min-w-0 flex-1">
-                <TabBar
-                  tabs={terminalItems}
-                  activeTabId={
-                    activeTab?.contentType === 'agent-session' ? activeTab.id : activeTerminalId
-                  }
-                  groupId={activeGroup?.id}
-                  worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
-                  expandedPaneByTabId={expandedPaneByTabId}
-                  onActivate={model.commands.activateTerminal}
-                  onClose={closeFloatingItemConfirmed}
-                  onCloseOthers={closeOthers}
-                  onCloseToRight={closeToRight}
-                  onCloseToLeft={closeToLeft}
-                  onNewTerminalTab={() => createFloatingTerminalTab()}
-                  onNewTerminalWithShell={createFloatingTerminalTab}
-                  onNewBrowserTab={createFloatingBrowserTab}
-                  onNewFileTab={createFloatingMarkdownTab}
-                  onOpenFileTab={openFloatingMarkdownTab}
-                  newTabMenuSurface="floating-panel"
-                  onSetCustomTitle={setTabCustomTitle}
-                  onSetTabColor={setTabColor}
-                  onTogglePaneExpand={(tabId) =>
-                    setTabPaneExpanded(tabId, expandedPaneByTabId[tabId] !== true)
-                  }
-                  editorFiles={model.editorItems}
-                  browserTabs={model.browserItems}
-                  agentSessionTabs={model.agentSessionItems}
-                  groupActiveTabId={activeTab?.id ?? null}
-                  activeFileId={activeEditorUnifiedId}
-                  activeBrowserTabId={activeBrowserId}
-                  activeSimulatorTabId={
-                    activeTab?.contentType === 'simulator' ? activeTab.id : null
-                  }
-                  activeTabType={activeTabType}
-                  onActivateFile={model.commands.activateEditor}
-                  onCloseFile={closeFloatingItemConfirmed}
-                  onActivateBrowserTab={model.commands.activateBrowser}
-                  onActivateAgentSession={model.commands.activateAgentSession}
-                  onCloseBrowserTab={closeFloatingItemConfirmed}
-                  onDuplicateBrowserTab={(browserTabId, sourceUnifiedTabId) => {
-                    const source = model.browserItems.find((tab) => tab.id === browserTabId)
-                    if (!source) {
-                      return
+                {open ? (
+                  <TabBar
+                    tabs={terminalItems}
+                    activeTabId={
+                      activeTab?.contentType === 'agent-session' ? activeTab.id : activeTerminalId
                     }
-                    createBrowserTab(FLOATING_TERMINAL_WORKTREE_ID, source.url, {
-                      ...buildDuplicatedBrowserTabOptions(source),
-                      afterTabId: sourceUnifiedTabId,
-                      browserRuntimeEnvironmentId: null
-                    })
-                  }}
-                  onCloseAllFiles={closeAllFiles}
-                  onMakePreviewFilePermanent={makePreviewFilePermanent}
-                  onPinFile={pinFile}
-                  tabBarOrder={model.tabBarOrder}
-                  hoveredTabInsertion={hoveredTabInsertion}
-                  tabStripChrome="floating-panel"
-                />
+                    groupId={activeGroup?.id}
+                    worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
+                    expandedPaneByTabId={expandedPaneByTabId}
+                    onActivate={model.commands.activateTerminal}
+                    onClose={closeFloatingItemConfirmed}
+                    onCloseOthers={closeOthers}
+                    onCloseToRight={closeToRight}
+                    onCloseToLeft={closeToLeft}
+                    onNewTerminalTab={() => createFloatingTerminalTab()}
+                    onNewTerminalWithShell={createFloatingTerminalTab}
+                    onNewBrowserTab={createFloatingBrowserTab}
+                    onNewFileTab={createFloatingMarkdownTab}
+                    onOpenFileTab={openFloatingMarkdownTab}
+                    newTabMenuSurface="floating-panel"
+                    onSetCustomTitle={setTabCustomTitle}
+                    onSetTabColor={setTabColor}
+                    onTogglePaneExpand={(tabId) =>
+                      setTabPaneExpanded(tabId, expandedPaneByTabId[tabId] !== true)
+                    }
+                    editorFiles={model.editorItems}
+                    browserTabs={model.browserItems}
+                    agentSessionTabs={model.agentSessionItems}
+                    groupActiveTabId={activeTab?.id ?? null}
+                    activeFileId={activeEditorUnifiedId}
+                    activeBrowserTabId={activeBrowserId}
+                    activeSimulatorTabId={
+                      activeTab?.contentType === 'simulator' ? activeTab.id : null
+                    }
+                    activeTabType={activeTabType}
+                    onActivateFile={model.commands.activateEditor}
+                    onCloseFile={closeFloatingItemConfirmed}
+                    onActivateBrowserTab={model.commands.activateBrowser}
+                    onActivateAgentSession={model.commands.activateAgentSession}
+                    onCloseBrowserTab={closeFloatingItemConfirmed}
+                    onDuplicateBrowserTab={(browserTabId, sourceUnifiedTabId) => {
+                      const source = model.browserItems.find((tab) => tab.id === browserTabId)
+                      if (!source) {
+                        return
+                      }
+                      createBrowserTab(FLOATING_TERMINAL_WORKTREE_ID, source.url, {
+                        ...buildDuplicatedBrowserTabOptions(source),
+                        afterTabId: sourceUnifiedTabId,
+                        browserRuntimeEnvironmentId: null
+                      })
+                    }}
+                    onCloseAllFiles={closeAllFiles}
+                    onMakePreviewFilePermanent={makePreviewFilePermanent}
+                    onPinFile={pinFile}
+                    tabBarOrder={model.tabBarOrder}
+                    hoveredTabInsertion={hoveredTabInsertion}
+                    tabStripChrome="floating-panel"
+                  />
+                ) : null}
               </div>
               {/* Keep a grab area even when the tab strip overflows. */}
               <div

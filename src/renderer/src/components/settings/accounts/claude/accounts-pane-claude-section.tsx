@@ -257,7 +257,7 @@ export function renderClaudeAccountsSection(
               getSearchText={(account) => {
                 const runtimeView = getProviderAccountRuntime(account)
                 const plan = getObservedAccountPlan(
-                  model.claudeAccountPlans,
+                  model.claudeAccountUsage,
                   account.id,
                   runtimeView
                 )
