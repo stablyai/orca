@@ -54,13 +54,14 @@ function readCachedOriginKey(repo: Repo | null): string | null {
 type ReferenceSourceLookup = {
   originKey: string
   expiresAt: number
-  request: Promise<string | null>
+  /** Undefined means the read failed and can be retried. */
+  request: Promise<string | null | undefined>
 }
 
 const ISSUE_SOURCE_TTL_MS = 30_000
 const issueSourceLookups = new WeakMap<Repo, ReferenceSourceLookup>()
 
-function resolveReferenceSource(repo: Repo, originKey: string): Promise<string | null> {
+function resolveReferenceSource(repo: Repo, originKey: string): Promise<string | null | undefined> {
   const lookup = issueSourceLookups.get(repo)
   if (lookup?.originKey === originKey && lookup.expiresAt > Date.now()) {
     return lookup.request
@@ -85,7 +86,7 @@ function resolveReferenceSource(repo: Repo, originKey: string): Promise<string |
       ) {
         return repoUpstreamIdentityKey(repo, originKey) ?? originKey
       }
-      return null
+      return undefined
     })
     .finally(() => {
       entry.expiresAt = Date.now() + ISSUE_SOURCE_TTL_MS
@@ -199,13 +200,26 @@ export function useNativeChatGitHubRepo(
       return
     }
     let cancelled = false
-    void resolveReferenceSource(repo, originKey).then((sourceKey) => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const publish = (sourceKey: string | null | undefined): void => {
       if (!cancelled) {
-        setIssueSource({ repo, originKey, sourceKey })
+        setIssueSource({ repo, originKey, sourceKey: sourceKey ?? null })
+      }
+    }
+    void resolveReferenceSource(repo, originKey).then((sourceKey) => {
+      if (cancelled) {
+        return
+      }
+      publish(sourceKey)
+      if (sourceKey === undefined) {
+        retryTimer = setTimeout(() => {
+          void resolveReferenceSource(repo, originKey).then(publish)
+        }, ISSUE_SOURCE_TTL_MS)
       }
     })
     return () => {
       cancelled = true
+      clearTimeout(retryTimer)
     }
   }, [isVisible, repo, originKey, needsIssueSource])
 
