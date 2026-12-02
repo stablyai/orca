@@ -200,6 +200,9 @@ export type ExportSessionsRequest = {
     targetSocketPath: string
     targetToken: string
     senderBinPath?: string
+    // Refuse up front unless the daemon is idle apart from live sessions, then retire atomically
+    // after a full export. Older daemons ignore it and omit `retiring` from the response.
+    retire?: boolean
   }
 }
 

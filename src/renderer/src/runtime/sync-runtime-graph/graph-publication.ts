@@ -1,28 +1,20 @@
 import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
-import { getEagerPtyBufferHandle } from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import { warnTerminalLifecycleAnomaly } from '@/components/terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
-import {
-  collectParkedTerminalWatcherPtyIds,
-  getParkedTerminalWatcherPaneIdsByPtyId
-} from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { serializePaneTree } from '@/components/terminal-pane/layout/terminal-layout-dom-serialization'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import { applyNativeChatLaunchDraftResolved } from '../native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
-import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
 import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
-import { withAcknowledgedBrowserPageInventory } from './browser-page-inventory'
+import {
+  commitMobileSessionPublication,
+  partitionMobileSessionPublication
+} from './mobile-session-publication-diff'
 import { isWebOnlyMirroredTerminalTab } from './mobile-session-surfaces'
 import { resolveRuntimeTerminalTitle } from './sync-projections'
 import { getCachedTerminalGroupGridSizes } from './terminal-group-grid-sizes'
 import { deliveredAgentSenderRevision } from '../native-chat/agent-senders/agent-sender-publication-patch'
 import { getProjectSectionCatalogFromState } from './project-section-catalog'
-import {
-  addMountedPanes,
-  addParkedPanes,
-  mainListsWorkspaceTerminals
-} from './main-owned-terminal-list'
+import { addMountedPanes, mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import {
   collectAmbiguousTerminalTabIds,
   graphState,
@@ -30,23 +22,24 @@ import {
   mobilePublicationEpoch,
   NO_TRANSPORT_GRACE_MS
 } from './graph-state'
+import { appendParkedTerminalTabsToGraph } from './parked-terminal-tab-publication'
 import {
-  findRegisteredTerminalTab,
   getMountedTerminalTabRegisteredAt,
   mountedTerminalTabEntries
 } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import {
+  readLiveRuntimePaneTitle,
+  readLiveRuntimePaneTitles,
+  readLiveTerminalTabTitle
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { changedActiveGroups } from './active-group-publication'
 import {
   appliedOrchestrationRevision,
   applyOrchestrationReply
 } from './orchestration-graph-revision'
-import type {
-  RuntimeMobileSessionTabsPublication,
-  RuntimeMobileSessionTabsSnapshot,
-  RuntimeRendererSyncWindowGraph
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRendererSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export async function syncRuntimeGraph(): Promise<void> {
   if (!graphState.syncEnabled || !graphState.getStoreState) {
@@ -142,7 +135,8 @@ export async function syncRuntimeGraph(): Promise<void> {
           ptyId: savedPtyId
         })
       }
-      const paneTitles = state.runtimePaneTitlesByTabId[registeredTab.tabId] ?? {}
+      const paneTitles =
+        readLiveRuntimePaneTitles(state.runtimePaneTitlesByTabId, registeredTab.tabId) ?? {}
       const paneTitleRevs =
         state.runtimePaneTitleAuthoritativeRevisionByTabId?.[registeredTab.tabId]
       graph.leaves.push({
@@ -155,83 +149,14 @@ export async function syncRuntimeGraph(): Promise<void> {
         title: resolveRuntimeTerminalTitle(
           tab,
           generatedTitlesEnabled,
-          state.runtimePaneTitlesByTabId[registeredTab.tabId]?.[pane.id] ?? tab.title
+          readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, registeredTab.tabId, pane.id) ??
+            readLiveTerminalTabTitle(tab.id, tab.title)
         )
       })
     }
   }
 
-  // Unmounted automation/parked tabs publish saved leaves only with live eager-buffer/watcher proof.
-  const parkedWatcherPtyIds = collectParkedTerminalWatcherPtyIds()
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
-    for (const tab of tabs) {
-      if (ambiguousTerminalTabIds.has(tab.id)) {
-        continue
-      }
-      const layout = state.terminalLayoutsByTabId[tab.id]
-      if (
-        findRegisteredTerminalTab(tab.id, worktreeId) !== null ||
-        isWebOnlyMirroredTerminalTab(tab, layout)
-      ) {
-        continue
-      }
-      const savedPtyIdsByLeafId = layout?.ptyIdsByLeafId
-      if (!savedPtyIdsByLeafId) {
-        continue
-      }
-      const liveLeaves = Object.entries(savedPtyIdsByLeafId).filter(
-        ([leafId, ptyId]) =>
-          typeof ptyId === 'string' &&
-          ptyId.length > 0 &&
-          isTerminalLeafId(leafId) &&
-          (Boolean(getEagerPtyBufferHandle(ptyId)) || parkedWatcherPtyIds.has(ptyId))
-      )
-      if (liveLeaves.length === 0) {
-        continue
-      }
-      // Switch point: main lists this workspace's panes; the window says only which it parks.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, worktreeId)) {
-        addParkedPanes(graph, tab.id, liveLeaves, state)
-        continue
-      }
-      const title = resolveRuntimeTerminalTitle(tab, generatedTitlesEnabled)
-      const publishedLeafIds = new Set(liveLeaves.map(([leafId]) => leafId))
-      const savedActiveLeafId = layout?.activeLeafId
-      const parkedPaneIdsByPtyId = getParkedTerminalWatcherPaneIdsByPtyId(tab.id)
-      const parkedPaneTitles = state.runtimePaneTitlesByTabId[tab.id] ?? {}
-      const parkedPaneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tab.id]
-      graph.tabs.push({
-        tabId: tab.id,
-        worktreeId,
-        title,
-        activeLeafId:
-          savedActiveLeafId && publishedLeafIds.has(savedActiveLeafId)
-            ? savedActiveLeafId
-            : liveLeaves[0][0],
-        layout: resolveTerminalLayoutRoot({
-          authoritativeRoot: layout?.root,
-          leafIds: liveLeaves.map(([leafId]) => leafId),
-          onSynthesize: (leafCount) =>
-            console.warn(
-              `[sync-runtime-graph] synthesized a split direction for ${leafCount} unmounted leaves no saved tree placed`
-            )
-        })
-      })
-      liveLeaves.forEach(([leafId, ptyId], index) => {
-        const parkedPaneId = parkedPaneIdsByPtyId.get(ptyId)
-        graph.leaves.push({
-          tabId: tab.id,
-          worktreeId,
-          leafId,
-          paneRuntimeId: parkedPaneId ?? index + 1,
-          ptyId,
-          parked: true,
-          ...syncedPaneTitleFields(parkedPaneTitles, parkedPaneTitleRevs, parkedPaneId),
-          title
-        })
-      })
-    }
-  }
+  appendParkedTerminalTabsToGraph(graph, state, ambiguousTerminalTabIds, generatedTitlesEnabled)
 
   try {
     const result = await window.api.runtime.syncWindowGraph(graph)
@@ -267,40 +192,4 @@ export async function syncRuntimeGraph(): Promise<void> {
 let scheduleTrailingGraphSync: () => void = () => undefined
 export function setTrailingGraphSyncScheduler(scheduler: () => void): void {
   scheduleTrailingGraphSync = scheduler
-}
-
-function partitionMobileSessionPublication(snapshots: RuntimeMobileSessionTabsSnapshot[]): {
-  changed: RuntimeMobileSessionTabsPublication[]
-  unchangedWorktrees: string[]
-} {
-  const changed: RuntimeMobileSessionTabsPublication[] = []
-  const unchangedWorktrees: string[] = []
-  for (const snapshot of snapshots) {
-    const published = graphState.publishedMobileSessionSnapshotByWorktree.get(snapshot.worktree)
-    if (published === snapshot) {
-      unchangedWorktrees.push(snapshot.worktree)
-    } else {
-      changed.push(withAcknowledgedBrowserPageInventory(snapshot, published))
-    }
-  }
-  return { changed, unchangedWorktrees }
-}
-
-function commitMobileSessionPublication(
-  snapshots: RuntimeMobileSessionTabsSnapshot[],
-  resyncWorktrees: string[] | undefined
-): void {
-  const published = new Set<string>()
-  for (const snapshot of snapshots) {
-    published.add(snapshot.worktree)
-    graphState.publishedMobileSessionSnapshotByWorktree.set(snapshot.worktree, snapshot)
-  }
-  for (const worktreeId of graphState.publishedMobileSessionSnapshotByWorktree.keys()) {
-    if (!published.has(worktreeId)) {
-      graphState.publishedMobileSessionSnapshotByWorktree.delete(worktreeId)
-    }
-  }
-  for (const worktreeId of resyncWorktrees ?? []) {
-    graphState.publishedMobileSessionSnapshotByWorktree.delete(worktreeId)
-  }
 }

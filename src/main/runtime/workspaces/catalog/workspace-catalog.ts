@@ -212,10 +212,12 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
         this.listRepoWorktreesForListing(repo, projectRuntimeByRepoId),
       getCachedSuccessfulScan: (repo) => {
         const known = this.peekRepoWorktreeObservation(repo)
-        const listing = known?.current
-          ? runtimeWorktreeListingFor(runtimeResultForObservation(known.observation))
-          : undefined
-        return listing?.ok ? listing : undefined
+        if (!known?.current) {
+          return undefined
+        }
+        const result = runtimeResultForObservation(known.observation)
+        const listing = runtimeWorktreeListingFor(result) ?? result
+        return listing.ok ? listing : undefined
       },
       claimLineagePrune: claimRuntimeLineagePrune,
       listFolderWorkspaces: (repo, repoOwnerCount) =>

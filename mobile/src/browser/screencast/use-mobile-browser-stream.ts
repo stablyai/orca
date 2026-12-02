@@ -26,6 +26,7 @@ import {
   type ScreencastEvent
 } from './mobile-browser-stream-events'
 import { createBrowserFramePacer } from './browser-frame-pacer'
+import { createBrowserScreencastAckScheduler } from './browser-screencast-ack-scheduler'
 import { useMobileBrowserRequest } from '../page-interaction/use-mobile-browser-request'
 
 type MobileBrowserStreamArgs = {
@@ -220,8 +221,11 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
       }
     }
     const worktree = `id:${worktreeId}`
-    // Set once `ready` echoes frameAck; hosts that strip the opt-in never get an ack.
-    let ackSubscriptionId: string | null = null
+    const ackScheduler = createBrowserScreencastAckScheduler({
+      client,
+      worktree,
+      isCurrent: () => streamGenerationRef.current === generation
+    })
     const unsubscribe = client.subscribe(
       'browser.screencast',
       {
@@ -238,7 +242,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         }
         const ready = readScreencastReady(payload)
         if (ready) {
-          ackSubscriptionId = ready.frameAck === true ? ready.subscriptionId : null
+          ackScheduler.setSubscriptionId(ready.frameAck === true ? ready.subscriptionId : null)
         }
         if (handlePageEvent(payload)) {
           return
@@ -265,16 +269,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
             timedOut = false
             setStreamStopped(null)
           }
-          if (ackSubscriptionId) {
-            // Cumulative, so a frame the shell dropped is covered by the next one's ack.
-            void client
-              .sendRequest('browser.screencast.ack', {
-                worktree,
-                subscriptionId: ackSubscriptionId,
-                seq: frame.seq
-              })
-              .catch(() => {})
-          }
+          ackScheduler.ack(frame.seq)
           if (cacheKey) {
             framePacer.push(frame, cacheKey)
           }
@@ -283,6 +278,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     )
     return () => {
       clearStartupTimer()
+      ackScheduler.dispose()
       framePacer.reset()
       unsubscribe()
     }
@@ -303,8 +299,8 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     worktreeId
   ])
 
-  // Why: only mounts the layers; the pacer re-points them natively, which a re-render must not undo.
-  const renderedFrameSource = frameUri ? { uri: frameUri } : null
+  // Why: only mounts the layers; memoized so parent re-renders never hand Image a fresh source object pointing at frame #0.
+  const renderedFrameSource = useMemo(() => (frameUri ? { uri: frameUri } : null), [frameUri])
 
   return {
     frameGeometry,

@@ -19,6 +19,7 @@ import type { AgentSessionAccountKind } from '../../../../../shared/agent-sessio
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import {
   useNativeChatHostCommandTerminal,
   type NativeChatHostCommandTerminal
@@ -175,7 +176,9 @@ function useNativeChatSignIn(
         hostTerminalWindowsShell:
           input.target.kind === 'local'
             ? s.settings?.terminalWindowsShell
-            : status?.terminalWindowsShell
+            : status?.terminalWindowsShell,
+        gitBashAvailable:
+          input.target.kind === 'local' ? readLocalGitBashAvailability() : status?.gitBashAvailable
       }) ?? (platform === 'win32' ? null : 'posix')
     )
   })

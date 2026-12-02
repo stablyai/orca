@@ -360,7 +360,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onClose={onClose}
         onOpenExternalUrl={openExternalUrl}
         onOpenProject={() => openPicker('project')}
-        onOpenRunTarget={() => !group && openPicker('runTarget')}
+        onOpenRunTarget={group ? undefined : () => openPicker('runTarget')}
         onOpenSource={navigation.openSourceDrawer}
         onClearError={() => setError('')}
         onConnect={() => void executionTarget.connect()}
