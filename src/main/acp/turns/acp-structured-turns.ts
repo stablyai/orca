@@ -180,12 +180,7 @@ export class AcpStructuredTurns {
       return
     }
     this.steers.unsettled.add(send.clientMessageId)
-    if (
-      !this.running &&
-      !this.steers.held &&
-      this.preparingSteers === 0 &&
-      !this.steerCancel.is('recycling')
-    ) {
+    if (!this.running && !this.steers.held && !this.steerCancel.is('recycling')) {
       this.flight.start(send)
       return
     }

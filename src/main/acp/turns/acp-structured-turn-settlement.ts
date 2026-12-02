@@ -33,7 +33,7 @@ export function openAcpPromptTurn(
 }
 
 export function sendAcpTurnPrompt(
-  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'lane'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'>,
   entry: AcpInFlightTurn,
   promptId: string,
   handlers: {
@@ -60,8 +60,12 @@ export function sendAcpTurnPrompt(
     settled = true
     handlers.onError(error)
   }
-  // Handle replies synchronously so steering settles and promotes in wire frame order.
-  const answered = earlier ?? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
+  // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
+  const answered =
+    earlier ??
+    (deps.dialect?.promptSteers
+      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
+      : deps.connection.prompt(entry.send.prompt, meta))
   entry.sent = true
   answered.then(onResult, onError)
 }
