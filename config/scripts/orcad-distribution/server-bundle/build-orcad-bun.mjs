@@ -40,6 +40,9 @@ function argValue(flag) {
 
 const bunTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
 const enableAot = argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1'
+const allowAotCodeFromDisk =
+  argv.includes('--aot-allow-code-from-disk') ||
+  process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1'
 const outDir = resolve(
   argValue('--out') ?? process.env.ORCAD_BUN_OUT_DIR ?? join(ROOT, 'out', 'orcad-bun')
 )
@@ -73,16 +76,20 @@ rmSync(outDir, { recursive: true, force: true })
 mkdirSync(join(outDir, 'bin'), { recursive: true })
 
 // 1. Compile the main `orcad` executable via `bun build --compile`.
+// Disable CWD `.env` and `bunfig.toml` autoloading so an untrusted working directory cannot inject preload scripts or env vars.
+const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
 const bunArgs = [
   'build',
   join(ROOT, ORCAD_ENTRY_POINT),
   '--compile',
   '--minify',
-  ...(enableAot ? ['--aot'] : []),
+  '--no-compile-autoload-dotenv',
+  '--no-compile-autoload-bunfig',
+  ...(enableAot ? ['--aot', ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : [])] : []),
   '--outfile',
   orcadBinPath,
   ...(bunTarget ? [`--target=${bunTarget}`] : []),
-  ...ORCAD_EXTERNAL_MODULES.flatMap((mod) => ['--external', mod])
+  ...bunExternalModules.flatMap((mod) => ['--external', mod])
 ]
 const compileResult = spawnSync('bun', bunArgs, { cwd: ROOT, stdio: 'inherit' })
 if (compileResult.status !== 0) {
