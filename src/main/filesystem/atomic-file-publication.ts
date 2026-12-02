@@ -323,21 +323,20 @@ export function publishFileWithoutOverwrite(
   targetPath: string,
   options?: { repairWindowsAcl?: boolean }
 ): boolean {
-  try {
-    linkSync(sourcePath, targetPath)
-    return true
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      return false
-    }
-    if (
-      options?.repairWindowsAcl !== false &&
-      isPermissionError(error) &&
-      process.platform === 'win32'
-    ) {
+  let repairWindowsAcl = options?.repairWindowsAcl !== false && process.platform === 'win32'
+  for (;;) {
+    try {
+      linkSync(sourcePath, targetPath)
+      return true
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        return false
+      }
+      if (!repairWindowsAcl || !isPermissionError(error)) {
+        throw error
+      }
       grantDirAcl(dirname(targetPath))
-      return publishFileWithoutOverwrite(sourcePath, targetPath, { repairWindowsAcl: false })
+      repairWindowsAcl = false
     }
-    throw error
   }
 }

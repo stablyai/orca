@@ -94,10 +94,12 @@ export function writeTomlConfigAtomically(
         observeFilePublication(writePath, contents)
         return true
       } catch (error) {
-        if (!isHardLinkUnsupported(error) && !isPermissionError(error)) {
+        const sharingViolation =
+          process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EBUSY'
+        if (!isHardLinkUnsupported(error) && !isPermissionError(error) && !sharingViolation) {
           throw error
         }
-        // Some mounts and permissions allow rename but reject hard links.
+        // Keep the rename retry for unavailable links and Windows sharing violations.
       }
     }
     renamed = renameFileWithWindowsRetry(temporaryPath, writePath, stillCurrent)
