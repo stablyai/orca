@@ -1,5 +1,8 @@
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import {
+  createWarningFields,
+  type CreateWarning
+} from '../../../../shared/worktree/creation/create-warning-details'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -25,7 +28,9 @@ import type {
 } from '../startup/runtime-worktree-agent-startup'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local-worktree-terminal-startup'
+import { appendTerminalStartFailure } from '../startup/terminal-start-failure-warning'
 import {
+  folderSetupCreateWarning,
   isPreparedFolderSetup,
   prepareFolderWorktreeSetup,
   startRuntimeFolderWorktreeSetupTerminals,
@@ -197,17 +202,19 @@ export async function createRuntimeFolderWorktree(args: {
     }
   }
   const shouldActivate = request.activate === true || request.runHooks === true
-  let warning: string | undefined = setupResult?.warning
+  let createWarning: CreateWarning = folderSetupCreateWarning(setupResult)
   let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
   if (args.startup && (deps.terminals.canSpawn || ORCA_LAYOUT_OWNER_IS_MAIN)) {
+    let terminal: RuntimeTerminalCreate | undefined
+    // Why only the create: a spawned terminal must never be reported as failed because a later callback threw.
     try {
       const launchRuntime = args.startupLaunchRuntime
       if (launchRuntime instanceof Error && !ORCA_LAYOUT_OWNER_IS_MAIN) {
         throw launchRuntime
       }
-      const terminal = await deps.terminals.createTerminal(`id:${worktree.id}`, {
+      terminal = await deps.terminals.createTerminal(`id:${worktree.id}`, {
         command: args.startup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
         ...paneIdentity(request.startupPaneKey),
@@ -226,13 +233,17 @@ export async function createRuntimeFolderWorktree(args: {
         ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
         ...(shouldActivate ? {} : { surfaceOwner: false })
       })
-      request.onStartupTerminalCreated?.(terminal)
-      if (args.draftPaste) {
-        deps.terminals.pasteDraft(terminal.handle, args.draftPaste)
-      }
-      if (args.startupFollowup) {
-        deps.terminals.sendFollowup(terminal.handle, args.startupFollowup, terminal)
-      }
+    } catch (error) {
+      // Appended, not assigned: a setup note before it is kept.
+      createWarning = appendTerminalStartFailure(
+        createWarning,
+        worktree.path,
+        'startup',
+        error,
+        args.createdWithAgent
+      )
+    }
+    if (terminal) {
       didSpawnStartup = true
       startupTerminal = {
         spawned: true,
@@ -242,13 +253,17 @@ export async function createRuntimeFolderWorktree(args: {
         ...(terminal.ptyId ? { ptyId: terminal.ptyId } : {}),
         surface: 'background'
       }
-    } catch (error) {
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
-      )
-      warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
-      console.warn(`[worktree-create] ${warning}`)
+      try {
+        request.onStartupTerminalCreated?.(terminal)
+        if (args.draftPaste) {
+          deps.terminals.pasteDraft(terminal.handle, args.draftPaste)
+        }
+        if (args.startupFollowup) {
+          deps.terminals.sendFollowup(terminal.handle, args.startupFollowup, terminal)
+        }
+      } catch (error) {
+        console.warn('[worktree-create] startup follow-up failed:', error)
+      }
     }
   }
   if (
@@ -266,15 +281,7 @@ export async function createRuntimeFolderWorktree(args: {
     try {
       await deps.terminals.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
-      )
-      const initialWarning = `Failed to create the initial terminal for ${worktree.path}: ${message}`
-      warning = warning
-        ? `${warning} Also failed to create the initial terminal for ${worktree.path}: ${message}`
-        : initialWarning
-      console.warn(`[worktree-create] ${warning}`)
+      createWarning = appendTerminalStartFailure(createWarning, worktree.path, 'initial', error)
     }
   }
   if (shouldActivate) {
@@ -301,6 +308,6 @@ export async function createRuntimeFolderWorktree(args: {
     ...(preparedSetup?.setupTrustMismatch
       ? { setupTrustMismatch: preparedSetup.setupTrustMismatch }
       : {}),
-    ...(warning ? { warning } : {})
+    ...createWarningFields(createWarning)
   }
 }

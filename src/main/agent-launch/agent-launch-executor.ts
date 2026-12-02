@@ -10,10 +10,7 @@ import {
   withoutReservedAgentCreateFields,
   type AgentLaunchModeReceipt
 } from '../../shared/agent-launch/contracts/agent-launch-intent'
-import {
-  combineLaunchWarnings,
-  ignoredStructuredLaunchInputsWarning
-} from './agent-launch-warnings'
+import { ignoredStructuredLaunchInputsWarning, launchWarningFields } from './agent-launch-warnings'
 import {
   launchPromptCreateInputs,
   deliverTerminalLaunchPrompt,
@@ -184,13 +181,13 @@ export async function openAgentLaunch(
       settled = downgradeAgentLaunchModeForStructuredRefusal(settled, vocabulary, settlement)
       created = await createTerminalSurface(execution, placed)
     }
-    // Create warnings are untyped strings, so startup-failure warnings may remain stale after recovery.
-    const warning = combineLaunchWarnings(placed.warning, created.warning)
+    // Startup-failure warnings from the create may remain stale after recovery.
+    const warning = launchWarningFields(placed, created)
     const surface = published(execution, {
       outcome: created.outcome,
       worktreeId: placed.worktreeId,
       receipt: settled,
-      ...createdWorkspaceReport({ warning, setupTrustMismatch: placed.setupTrustMismatch }),
+      ...createdWorkspaceReport({ ...warning, setupTrustMismatch: placed.setupTrustMismatch }),
       ...promptReceipt(intent, settledAtCreation(intent, created))
     })
     surfacePublished = true
@@ -259,9 +256,8 @@ async function resolveWorkspace(
 }
 
 /** Keep the structured create receipt for prompt settlement. */
-export type CreatedSurface = {
+export type CreatedSurface = Pick<AgentLaunchResult, 'warning' | 'warningDetails'> & {
   outcome: AgentLaunchResult['outcome']
-  warning?: string
   terminalCreation?: RuntimeTerminalCreate
   structured?: AgentLaunchStructuredSurface
   promptRodeLaunchCommand?: boolean
@@ -320,7 +316,7 @@ async function createTerminalSurface(
       ...(terminal.paneKey ? { paneKey: terminal.paneKey } : {})
     },
     terminalCreation: terminal.terminalCreation,
-    ...(terminal.warning ? { warning: terminal.warning } : {}),
+    ...launchWarningFields(terminal),
     ...(carried ? { promptRodeLaunchCommand: true } : {})
   }
 }

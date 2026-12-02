@@ -1,4 +1,12 @@
-import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { terminalStartFailureWarning } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure-cause'
+import {
+  NO_CREATE_WARNING,
+  appendCreateWarning,
+  appendCreateWarningNote,
+  combineCreateWarnings,
+  createWarningFields,
+  type CreateWarning
+} from '../../../shared/worktree/creation/create-warning-details'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
 /* eslint-disable max-lines */
 
@@ -235,7 +243,7 @@ type StagedStartupResult = {
   startupTerminal?: CreateWorktreeResult['startupTerminal']
   activationSetup?: CreateWorktreeResult['setup']
   didSpawnSetup: boolean
-  warning?: string
+  createWarning?: CreateWarning
 }
 
 function appendWorktreeCreateWarning(current: string | undefined, next: string): string {
@@ -440,7 +448,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
     return { didSpawnSetup: false }
   }
 
-  let warning: string | undefined
+  let createWarning = NO_CREATE_WARNING
   let startupTerminalHandle: string | null = null
   let startupTerminal: CreateWorktreeResult['startupTerminal']
 
@@ -491,12 +499,19 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       surface: terminal.surface
     }
   } catch (error) {
-    const message = readableWslDistroHoldText(
-      error instanceof Error ? error.message : String(error)
+    const { legacyMessage, item } = terminalStartFailureWarning(error, {
+      terminal: 'startup',
+      worktreePath: worktree.path,
+      ...(isTuiAgent(createdWithAgent) ? { agent: createdWithAgent } : {})
+    })
+    createWarning = appendCreateWarning(
+      createWarning,
+      `Failed to create the startup terminal for ${worktree.path}: ${legacyMessage}`,
+      item,
+      appendWorktreeCreateWarning
     )
-    warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
-    console.warn(`[worktree-create] ${warning}`)
-    return { didSpawnSetup: false, warning }
+    console.warn(`[worktree-create] ${createWarning.warning}`)
+    return { didSpawnSetup: false, createWarning }
   }
 
   let didSpawnSetup = false
@@ -526,12 +541,17 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       )
       didSpawnSetup = true
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        error instanceof Error ? error.message : String(error)
+      const { legacyMessage, item } = terminalStartFailureWarning(error, {
+        terminal: 'setup',
+        worktreePath: worktree.path
+      })
+      createWarning = appendCreateWarning(
+        createWarning,
+        `failed to create the setup terminal for ${worktree.path}: ${legacyMessage}`,
+        item,
+        appendWorktreeCreateWarning
       )
-      const nextWarning = `failed to create the setup terminal for ${worktree.path}: ${message}`
-      warning = appendWorktreeCreateWarning(warning, nextWarning)
-      console.warn(`[worktree-create] ${warning}`)
+      console.warn(`[worktree-create] ${createWarning.warning}`)
     }
   }
 
@@ -548,7 +568,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       : {}),
     ...(startupTerminal ? { startupTerminal } : {}),
     didSpawnSetup,
-    ...(warning ? { warning } : {})
+    ...(createWarning.warning ? { createWarning } : {})
   }
 }
 
@@ -2064,14 +2084,14 @@ async function performLocalWorktreeCreate(
     repo.id,
     worktreeLineage?.parentWorktreeId
   )
-  const createWarning = [
-    staleBaseWarning,
-    includeCopyWarning,
-    addResult.upstreamWarning,
-    stagedStartup.warning
-  ]
-    .filter((warning): warning is string => Boolean(warning))
-    .reduce<string | undefined>(appendWorktreeCreateWarning, undefined)
+  const createWarning = combineCreateWarnings(
+    [staleBaseWarning, includeCopyWarning, addResult.upstreamWarning].reduce<CreateWarning>(
+      (acc, note) => (note ? appendCreateWarningNote(acc, note, appendWorktreeCreateWarning) : acc),
+      NO_CREATE_WARNING
+    ),
+    stagedStartup.createWarning ?? NO_CREATE_WARNING,
+    appendWorktreeCreateWarning
+  )
   return {
     worktree: {
       ...worktree,
@@ -2102,7 +2122,7 @@ async function performLocalWorktreeCreate(
     ...(stagedStartup.startupTerminal ? { startupTerminal: stagedStartup.startupTerminal } : {}),
     ...(baseFallback ? { baseFallback } : {}),
     ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-    ...(createWarning ? { warning: createWarning } : {}),
+    ...createWarningFields(createWarning),
     timing: timing.finish()
   }
 }

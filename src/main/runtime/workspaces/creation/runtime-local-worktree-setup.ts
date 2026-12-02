@@ -24,6 +24,14 @@ import { scopeHooksToRepoKind } from '../../../../shared/folder-workspaces/folde
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import {
+  NO_CREATE_WARNING,
+  appendCreateWarningNote,
+  type CreateWarning
+} from '../../../../shared/worktree/creation/create-warning-details'
+
+const joinWithAlso = (current: string | undefined, next: string): string =>
+  current ? `${current} Also ${next}` : next
 
 /** Share setup decision between pre-add admission and post-add execution so allowed creates cannot fail after making the worktree. */
 export function resolveRuntimeSetupDecision(
@@ -43,12 +51,15 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   runtimeTarget: { wslDistro?: string } | undefined
   shouldUseSetupRunner: boolean
   warning?: string
+  /** Earlier notes with their typed items; takes precedence over `warning`. */
+  createWarning?: CreateWarning
   /** Required for folder workspaces, whose shared directory can't name the workspace. */
   identity?: HookWorkspaceIdentity
 }): Promise<{
   setup?: CreateWorktreeResult['setup']
   defaultTabs?: CreateWorktreeResult['defaultTabs']
   warning?: string
+  createWarning: CreateWarning
   effectiveDecision: SetupDecision
   setupTrustMismatch?: SetupTrustMismatch
   hookFound: boolean
@@ -56,7 +67,11 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   didStartInProcessSetupHook: boolean
 }> {
   const { request, repo, worktreePath, settings } = args
-  let warning = args.warning
+  let acc =
+    args.createWarning ??
+    (args.warning
+      ? appendCreateWarningNote(NO_CREATE_WARNING, args.warning, joinWithAlso)
+      : NO_CREATE_WARNING)
   let setup: CreateWorktreeResult['setup']
   const yamlHooks = scopeHooksToRepoKind(repo, await loadHooksAsync(worktreePath))
   // One parse feeds both the trust check and the runner, so approved bytes are the bytes that run.
@@ -80,7 +95,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   if (lacksFolderApproval) {
     const skipped =
       'orca.yaml setup skipped for this folder workspace because it was not approved; pass --setup run to run it.'
-    warning = warning ? `${warning} Also ${skipped}` : skipped
+    acc = appendCreateWarningNote(acc, skipped, joinWithAlso)
   }
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   try {
@@ -118,7 +133,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
         console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
         if (isFolderRepo(repo)) {
           const failed = `Setup did not run: Orca could not write its setup file in ${worktreePath}.`
-          warning = warning ? `${warning} Also ${failed}` : failed
+          acc = appendCreateWarningNote(acc, failed, joinWithAlso)
         }
       }
     } else {
@@ -134,13 +149,14 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     }
   } else if (hooks?.scripts.setup && runDecision !== 'skip') {
     const skipped = `orca.yaml setup hook skipped for ${worktreePath}; pass --setup run to run it.`
-    warning = warning ? `${warning} Also ${skipped}` : skipped
+    acc = appendCreateWarningNote(acc, skipped, joinWithAlso)
     console.warn(`[hooks] ${skipped}`)
   }
   return {
     ...(setup ? { setup } : {}),
     ...(defaultTabs ? { defaultTabs } : {}),
-    ...(warning ? { warning } : {}),
+    ...(acc.warning ? { warning: acc.warning } : {}),
+    createWarning: acc,
     effectiveDecision,
     ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
     hookFound: Boolean(hooks?.scripts.setup),

@@ -6,6 +6,7 @@ import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import { launchWarningFields } from '../../../../agent-launch/agent-launch-warnings'
 
 type FolderWorkspaceCreateParams = Extract<
   AgentLaunchParams['target'],
@@ -74,7 +75,7 @@ export function agentLaunchFolderWorkspaceCreator(
       startupTerminalCreation,
       startupTerminalPaneKey: result.startupTerminal?.paneKey ?? undefined,
       promptRodeLaunchCommand,
-      warning: result.warning
+      ...launchWarningFields(result)
     }
   }
 }

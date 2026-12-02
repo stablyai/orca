@@ -22,6 +22,12 @@ import {
 } from '../startup/runtime-local-worktree-terminal-startup'
 import { resolveManagedWorktreeCreateStartup } from '../startup/managed-worktree-create-startup'
 import { waitForStructuredSetup } from '../../rpc/methods/agent-launch/agent-launch-worktree-creation'
+import {
+  NO_CREATE_WARNING,
+  createWarningFields,
+  createWarningNote,
+  type CreateWarning
+} from '../../../../shared/worktree/creation/create-warning-details'
 
 export type RuntimeGroupFolderCreateInput = FolderWorkspaceCreateInput &
   Pick<
@@ -63,6 +69,7 @@ export async function prepareGroupFolderCreation(args: {
   const owner = projectGroupHookOwner(group)
   const skip = resolveRuntimeSetupDecision(input) === 'skip'
   let prepared: Awaited<ReturnType<typeof prepareRuntimeLocalWorktreeSetup>> | undefined
+  let createWarning: CreateWarning = NO_CREATE_WARNING
   if (owner && isRepoOnCatalogHost(owner) && !skip) {
     try {
       if (
@@ -88,16 +95,18 @@ export async function prepareGroupFolderCreation(args: {
       if (prepared.setup) {
         prepared.setup = { ...prepared.setup, cwd: owner.path }
       }
-      result.warning = prepared.warning
+      createWarning = prepared.createWarning
       result.setupTrustMismatch = prepared.setupTrustMismatch
     } catch (error) {
       console.warn('[hooks] group setup preparation failed:', error)
-      result.warning = 'Setup did not run. Check the group’s workspace hooks and try Setup again.'
+      createWarning = createWarningNote(
+        'Setup did not run. Check the group’s workspace hooks and try Setup again.'
+      )
     }
   }
   if (input.rendererOwnsSetup && input.agentLaunchMode !== 'structured') {
     result.setup = prepared?.setup
-    return result
+    return { ...result, ...createWarningFields(createWarning) }
   }
   const request = {
     ...input,
@@ -132,11 +141,13 @@ export async function prepareGroupFolderCreation(args: {
     startupLaunchRuntime: built.startupLaunchRuntime,
     createdWithAgent: built.effectiveCreatedWithAgent,
     promisedAgentChat: input.agentLaunchMode === 'structured',
+    // Seeded so a startup failure appends to the setup note instead of replacing it.
+    createWarning,
     ports: args.ports
   })
   // Host-owned provisioning is never retried by renderer activation.
   result.setup = undefined
-  result.warning = started.warning ?? result.warning
+  Object.assign(result, createWarningFields(started.createWarning))
   if (prepared) {
     result.setupReceipt = buildRuntimeSetupReceipt(
       prepared,

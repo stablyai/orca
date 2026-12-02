@@ -1,0 +1,133 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  CREATE_WARNING_DISTRO,
+  CREATE_WARNING_MAX_ITEMS,
+  CREATE_WARNING_MAX_TEXT_CODE_POINTS,
+  CREATE_WARNING_MAX_UTF8_BYTES,
+  NO_CREATE_WARNING,
+  boundCreateWarningText,
+  codePointLength,
+  createWarningUtf8Bytes,
+  type CreateWarning,
+  type CreateWarningItem,
+  type CreateWarningTerminalCause
+} from './create-warning-details'
+
+const AGENT = /^[a-z0-9][a-z0-9-]{0,63}$/
+
+const knownCause = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('wsl_distro_hold'),
+      distro: z.string().regex(CREATE_WARNING_DISTRO),
+      state: z.enum(['stopped', 'unverifiable'])
+    }),
+    z.object({
+      kind: z.literal('terminal_host_cap'),
+      inUse: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+      limit: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
+    }),
+    z.object({ kind: z.literal('git_bash_console_capacity') }),
+    z.object({ kind: z.literal('pty_allocation_limit') }),
+    z.object({ kind: z.literal('terminal_process_limit') }),
+    z.object({ kind: z.literal('unknown') })
+  ])
+)
+
+function boundedText(min: number) {
+  return z
+    .string()
+    .min(min)
+    .refine((text) => codePointLength(text) <= CREATE_WARNING_MAX_TEXT_CODE_POINTS)
+}
+
+// The outer item parses on its own; cause and agent are read apart so a bad cause degrades, not drops.
+const terminalItemShell = lazyZodSchema(() =>
+  z.looseObject({
+    kind: z.literal('terminal_start_failed'),
+    terminal: z.enum(['startup', 'setup', 'initial']),
+    detail: boundedText(0),
+    cause: z.unknown(),
+    agent: z.unknown().optional(),
+    unconfirmed: z.unknown().optional()
+  })
+)
+
+const noteItem = lazyZodSchema(() =>
+  z.looseObject({
+    kind: z.literal('note'),
+    text: boundedText(1)
+  })
+)
+
+const detailsShell = lazyZodSchema(() =>
+  z.looseObject({
+    boundWarning: z.string(),
+    items: z.array(z.unknown()).min(1).max(CREATE_WARNING_MAX_ITEMS)
+  })
+)
+
+function readItem(value: unknown): CreateWarningItem | null {
+  const note = noteItem.safeParse(value)
+  if (note.success) {
+    return { kind: 'note', text: note.data.text }
+  }
+  const shell = terminalItemShell.safeParse(value)
+  if (!shell.success) {
+    return null
+  }
+  const cause = knownCause.safeParse(shell.data.cause)
+  const { agent, unconfirmed } = shell.data
+  return {
+    kind: 'terminal_start_failed',
+    terminal: shell.data.terminal,
+    cause: cause.success ? (cause.data satisfies CreateWarningTerminalCause) : { kind: 'unknown' },
+    detail: shell.data.detail,
+    ...(typeof agent === 'string' && AGENT.test(agent) ? { agent } : {}),
+    ...(unconfirmed === true ? { unconfirmed: true as const } : {})
+  }
+}
+
+/** Typed parts bound to exactly this `warning`, or null for the legacy path. Never throws. */
+export function readCreateWarningItems(result: unknown): CreateWarningItem[] | null {
+  if (typeof result !== 'object' || result === null) {
+    return null
+  }
+  const warning = 'warning' in result ? result.warning : undefined
+  if (typeof warning !== 'string' || warning === '' || !('warningDetails' in result)) {
+    return null
+  }
+  const details = detailsShell.safeParse(result.warningDetails)
+  if (!details.success || details.data.boundWarning !== warning) {
+    return null
+  }
+  const items: CreateWarningItem[] = []
+  for (const value of details.data.items) {
+    const item = readItem(value)
+    if (!item) {
+      return null
+    }
+    items.push(item)
+  }
+  return createWarningUtf8Bytes({ boundWarning: warning, items }) > CREATE_WARNING_MAX_UTF8_BYTES
+    ? null
+    : items
+}
+
+/** Lifts a received pair: its items when bound and valid, else the whole legacy string as one note. */
+export function createWarningOf(result: {
+  warning?: string
+  warningDetails?: unknown
+}): CreateWarning {
+  if (!result.warning) {
+    return NO_CREATE_WARNING
+  }
+  return {
+    warning: result.warning,
+    items: readCreateWarningItems(result) ?? [
+      { kind: 'note', text: boundCreateWarningText(result.warning) }
+    ],
+    complete: true
+  }
+}
