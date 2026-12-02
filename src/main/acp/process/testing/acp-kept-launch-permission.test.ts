@@ -42,5 +42,19 @@ describe('kept ACP launch permission', () => {
     expect(granted).toMatchObject({ permission: 'full-access', launchArgsGrantFullAccess: true })
     const asked = await keptAcpLaunchPermission(spec, noted('ask'), chat, ask, read)
     expect(asked).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+
+    // Under `own`, a mismatch between the kept relay's flags and current settings forces a restart.
+    const own = { permissionMode: 'own' as const }
+    const staleAsk = await keptAcpLaunchPermission(spec, noted('ask'), { fullAccess: true }, own)
+    expect(staleAsk).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    const staleFull = await keptAcpLaunchPermission(spec, noted('full-access'), chat, own)
+    expect(staleFull).toMatchObject({ permission: 'full-access', launchArgsGrantFullAccess: true })
+    const matchingOwn = await keptAcpLaunchPermission(
+      spec,
+      noted('full-access'),
+      { fullAccess: true },
+      own
+    )
+    expect(matchingOwn).toMatchObject({ permission: 'own', launchArgsGrantFullAccess: true })
   })
 })

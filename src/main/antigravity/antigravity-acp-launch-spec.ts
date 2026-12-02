@@ -2,7 +2,6 @@
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
 import { join } from 'node:path'
-import { homedir } from 'node:os'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import type { AcpSessionModelDiscovery } from '../acp/discovery/acp-model-discovery-policy'
 import {
@@ -48,6 +47,11 @@ import {
   antigravityHostAccountHome,
   isAntigravityHostAccountHome
 } from './antigravity-host-acp'
+import { antigravityUserHome } from './antigravity-chat-user-skills'
+import {
+  antigravityOwnPermissionGrantsFullAccess,
+  resolveAntigravityUserLaunchArgs
+} from './antigravity-cli-settings'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -101,6 +105,9 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   command: 'agy',
   ignoreAgentCommandSetting: true,
   args: ({ fullAccess }) => ['acp', ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])],
+  userLaunchArgs: (tokens, env) =>
+    resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env)),
+  ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
@@ -123,8 +130,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   modelDiscovery: AGY_SESSION_MODEL_DISCOVERY,
   account: {
     pin: { accountHomeVariable: 'GEMINI_HOME' },
-    resolve: async ({ launchEnv }) =>
-      antigravityHostAccountHome(launchEnv.HOME ?? launchEnv.USERPROFILE ?? homedir()),
+    resolve: async ({ launchEnv }) => antigravityHostAccountHome(antigravityUserHome(launchEnv)),
     environment: (home, env) => {
       if (!isAntigravityHostAccountHome(home)) {
         throw new Error("this chat runs on the host's agy")

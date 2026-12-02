@@ -82,6 +82,10 @@ export type AcpLaunchSpec = {
   ignoreAgentCommandSetting?: true
   /** `model` is the chat's saved model, passed only to specs that launch with it. */
   args(input: { fullAccess: boolean; pluginDirs: readonly string[]; model?: string }): string[]
+  /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
+  userLaunchArgs?(tokens: readonly string[], env: Readonly<Record<string, string>>): string[]
+  /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
+  ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
