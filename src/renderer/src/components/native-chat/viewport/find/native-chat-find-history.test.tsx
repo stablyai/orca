@@ -90,6 +90,7 @@ function mount(scrollHeight: number) {
         >
           <div ref={transcript}>
             <div data-native-chat-row-key="first">A loaded update</div>
+            <div style={{ overflowY: 'auto' }}>Nested update log</div>
             {findActive ? <div>A second loaded update</div> : null}
           </div>
         </NativeChatFindLayoutAnchor>
@@ -143,4 +144,25 @@ it('keeps a short page following and leaves its history sentinel idle through a 
   expect(chat.scrollToEnd.mock.calls.length).toBeGreaterThan(1)
   await act(async () => callbacks[0]!())
   expect(chat.loadEarlier).not.toHaveBeenCalled()
+})
+
+it('resumes history paging only when a wheel gesture can reach the transcript', async () => {
+  const chat = mount(2200)
+  chat.find(true, 'loaded')
+  chat.find(false)
+  const log = chat.view.getByText('Nested update log')
+  Object.defineProperties(log, {
+    scrollHeight: { value: 300 },
+    clientHeight: { value: 100 }
+  })
+  log.scrollTop = 40
+  fireEvent.wheel(log, { deltaY: 30 })
+  expect(callbacks).toHaveLength(1)
+  expect(chat.loadEarlier).not.toHaveBeenCalled()
+
+  log.scrollTop = 200
+  fireEvent.wheel(log, { deltaY: 30 })
+  expect(callbacks).toHaveLength(2)
+  await act(async () => callbacks.at(-1)!())
+  expect(chat.loadEarlier).toHaveBeenCalledTimes(1)
 })

@@ -8,7 +8,7 @@ import {
   type DomTextSearchScope
 } from '@/lib/text-search/dom-text-search-highlights'
 import { nativeChatFindGeometry } from './native-chat-find-visibility'
-import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE } from './native-chat-find-query'
+import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE, nativeChatFindQuery } from './native-chat-find-query'
 
 // Must match the ::highlight() selectors in native-chat-find.css.
 const chatFindHighlights = createDomTextSearchHighlights({
@@ -122,7 +122,7 @@ export type NativeChatFindMatches = {
 export function useNativeChatFindMatches({
   rootRef,
   barRef,
-  query,
+  query: inputQuery,
   isVisible,
   revealMatch,
   restoredQuery = null,
@@ -138,13 +138,16 @@ export function useNativeChatFindMatches({
   /** After each search, with its matches: a caller picks its own match among them. */
   onSearched?: (matches: readonly Range[], allMatches: readonly Range[]) => void
 }): NativeChatFindMatches {
+  const query = nativeChatFindQuery(inputQuery)
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
   const matchesRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
-  const searchedQueryRef = useRef<string | null>(restoredQuery)
+  const searchedQueryRef = useRef(
+    restoredQuery === null ? null : nativeChatFindQuery(restoredQuery)
+  )
   // Text nodes holding a match: React rewrites a growing node whole, which collapses its ranges.
   const matchNodesRef = useRef<ReadonlySet<Node>>(new Set())
   // Kept with the chat tab, so a chat switched back to resumes Next/Previous from the match it left on.

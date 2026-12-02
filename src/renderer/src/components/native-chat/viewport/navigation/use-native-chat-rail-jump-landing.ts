@@ -5,6 +5,13 @@ import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-tran
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { botUpdateMemberIds } from '../../conversation/slots/native-chat-bot-chat-folds'
 
+export type NativeChatRailJump = {
+  messageId: string
+  requestId: number
+  offset?: number
+  signal: AbortSignal
+}
+
 /** The transcript window's own slot row; an expanded tool run nests rows with the same `data-index`. */
 export function nativeChatTranscriptSlotRow(
   scrollRoot: HTMLElement | null,
@@ -29,7 +36,7 @@ export function useNativeChatRailJumpLanding({
   onScroll,
   release
 }: {
-  railJump: { messageId: string; requestId: number; offset?: number } | null
+  railJump: NativeChatRailJump | null
   slots: readonly NativeChatTranscriptSlot[]
   scrollRef: React.RefObject<HTMLDivElement | null>
   isVisible: boolean
@@ -41,7 +48,13 @@ export function useNativeChatRailJumpLanding({
   const servicedRef = useRef(0)
   useLayoutEffect(() => {
     const root = scrollRef.current
-    if (!isVisible || !root || railJump === null || servicedRef.current === railJump.requestId) {
+    if (
+      !isVisible ||
+      !root ||
+      railJump === null ||
+      railJump.signal.aborted ||
+      servicedRef.current === railJump.requestId
+    ) {
       return
     }
     const index = nativeChatSlotIndexOf(slots, railJump.messageId)
@@ -73,7 +86,9 @@ export function useNativeChatRailJumpLanding({
         target.focus({ preventScroll: true })
       }
       onActivate(railJump.messageId)
-      release(null)
+      if (!railJump.signal.aborted) {
+        release(null)
+      }
       return true
     }
     if (land()) {
@@ -81,11 +96,16 @@ export function useNativeChatRailJumpLanding({
     }
     // Keep the virtualizer pin while the fold mounts its requested member.
     const observer = new MutationObserver(() => {
-      if (land()) {
-        observer.disconnect()
+      if (!railJump.signal.aborted && land()) {
+        disconnect()
       }
     })
+    const disconnect = (): void => observer.disconnect()
     observer.observe(root, { childList: true, subtree: true })
-    return () => observer.disconnect()
+    railJump.signal.addEventListener('abort', disconnect, { once: true })
+    return () => {
+      railJump.signal.removeEventListener('abort', disconnect)
+      disconnect()
+    }
   }, [isVisible, onActivate, onScroll, railJump, release, scrollMessageToTop, scrollRef, slots])
 }

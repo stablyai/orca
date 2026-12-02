@@ -9,7 +9,13 @@ export function useNativeChatFindQuery(): string {
   return useContext(NativeChatFindQueryContext)
 }
 
+/** Ignore a blank input without changing the literal spacing of a search. */
+export function nativeChatFindQuery(query: string): string {
+  return query.trim() ? query : ''
+}
+
 /** Case-insensitive, as the Find bar matches. */
 export function nativeChatFindHits(text: string, query: string): boolean {
-  return query.length > 0 && text.toLocaleLowerCase().includes(query.toLocaleLowerCase())
+  const search = nativeChatFindQuery(query)
+  return search.length > 0 && text.toLocaleLowerCase().includes(search.toLocaleLowerCase())
 }

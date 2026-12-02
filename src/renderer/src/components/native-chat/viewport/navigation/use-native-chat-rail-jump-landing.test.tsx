@@ -43,7 +43,7 @@ function land(slots: NativeChatTranscriptSlot[], messageId: string, root: HTMLDi
   const release = vi.fn<(request: null) => void>()
   renderHook(() =>
     useNativeChatRailJumpLanding({
-      railJump: { messageId, requestId: 1 },
+      railJump: { messageId, requestId: 1, signal: new AbortController().signal },
       slots,
       scrollRef: { current: root },
       isVisible: true,
