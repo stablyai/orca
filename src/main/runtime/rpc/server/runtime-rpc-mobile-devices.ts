@@ -119,12 +119,11 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     }
     // Keep cleanup facts in the registry if the Relay outbox cannot accept the revoke.
     for (const device of plan) {
-      if (
-        device.scope === 'mobile' &&
-        device.relayBinding &&
-        !this.queueRelayDeviceRevoke(device.relayBinding)
-      ) {
-        return false
+      if (device.scope === 'mobile') {
+        if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
+          return false
+        }
+        this.queuePushUnregister(device.deviceId, device.pushRegistration?.registrationId)
       }
     }
     registry.removeDevices(revokedIds)
@@ -134,7 +133,6 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     for (const device of plan) {
       const { deviceId } = device
       if (device.scope === 'mobile') {
-        this.queuePushUnregister(deviceId, device.pushRegistration?.registrationId)
         this.mobileRelayPairingProvider?.onDemandStateChanged?.()
       }
       this.runtime.forgetClientNavigationState(deviceId)

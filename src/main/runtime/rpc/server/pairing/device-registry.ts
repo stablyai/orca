@@ -146,8 +146,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     if (nextDevices.length === this.devices.length) {
       return false
     }
-    // Revoke the entire set in one durable snapshot before invalidating live connections.
-    this.devices = this.save(nextDevices, { durable: true })
+    this.devices = this.save(nextDevices)
     return true
   }
 
