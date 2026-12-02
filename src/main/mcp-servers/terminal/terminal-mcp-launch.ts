@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
 import {
   tokenizeStartupCommand,
@@ -21,7 +22,7 @@ import { readBotToolsSnapshot } from '../../bots/bot-tools-file'
 import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
-import { codexArgsMcpServerNames } from '../../codex/structured/launch/codex-structured-launch-args'
+import { codexArgsMcpConfig } from '../../codex/structured/launch/codex-structured-launch-args'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
 import { noteTerminalMcpDelivery } from '../mcp-agent-problems'
 import {
@@ -31,6 +32,7 @@ import {
   type TerminalMcpDelivery
 } from './terminal-mcp-adapters'
 import { effectiveLaunchEnv, resolveAgentCommandCwd } from './terminal-mcp-delivery'
+import { codexTerminalAncestorMcpNames } from './codex-terminal-project-mcp'
 
 /** What a pane got, so a later change to the list can tell whether it still matches. */
 export type TerminalMcpPaneLaunch = {
@@ -215,9 +217,6 @@ export async function withTerminalMcpServers(
   if (!resolvedCwd.ok) {
     return { command: input.command, pane: pane(null) }
   }
-  const ownConfig = !wsl
-    ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null)
-    : null
   // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
     adapter.agent === 'codex'
@@ -226,9 +225,21 @@ export async function withTerminalMcpServers(
           input.shell
         )
       : null
+  const codexArgs = parsed?.ok ? codexArgsMcpConfig(parsed.tokens) : null
+  const [ownConfig, ancestorNames] = await Promise.all([
+    !wsl ? agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null) : null,
+    !wsl && workspaceId && codexArgs && !codexArgs.overridesProjectConfig
+      ? codexTerminalAncestorMcpNames(
+          resolvedCwd.cwd,
+          splitWorktreeIdForFilesystem(workspaceId)?.worktreePath,
+          ownEnv
+        )
+      : []
+  ])
   const { tools, skipped } = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
-    ...(parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
+    ...ancestorNames,
+    ...(codexArgs?.serverNames ?? [])
   ])
   if (skipped.length > 0) {
     console.warn(
