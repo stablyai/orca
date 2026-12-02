@@ -231,6 +231,39 @@ describe('classifyTerminalStartFailure', () => {
     ).toEqual({ kind: 'unknown' })
   })
 
+  it('reads no hint after a wrapper whose paths leave its end ambiguous', () => {
+    // A shell path holding the terminator and a hint, then the real terminator later on the line.
+    expect(
+      causeOf(
+        new Error(
+          `Failed to spawn shell "/tmp/a": ${PTY_ALLOCATION_HINT} private/zsh": posix_spawnp failed`
+        )
+      )
+    ).toEqual({ kind: 'unknown' })
+    // A daemon path holding a quote.
+    expect(
+      causeOf(
+        new Error(
+          `Daemon failed to spawn shell "/bin/zsh" with cwd "/Users/alice/team" Private Folder": ${PTY_ALLOCATION_HINT}`
+        )
+      )
+    ).toEqual({ kind: 'unknown' })
+    expect(
+      causeOf(
+        new Error(
+          `Daemon failed to spawn shell "/a" with cwd "/b": ${PTY_ALLOCATION_HINT} with cwd "/c"`
+        )
+      )
+    ).toEqual({ kind: 'pty_allocation_limit' })
+    expect(
+      causeOf(
+        new Error(
+          `Daemon failed to spawn shell "/a" with cwd "/b": ${PTY_ALLOCATION_HINT}" with cwd "/c": x`
+        )
+      )
+    ).toEqual({ kind: 'unknown' })
+  })
+
   it('reads a worded refusal only where its advice ends at its colon or a boundary', () => {
     for (const refusal of [
       { code: 'terminal_host_cap', inUse: 3, limit: 4 } as const,
@@ -258,5 +291,12 @@ describe('classifyTerminalStartFailure', () => {
     expect(padded.detail).toBe('')
     // Only the exact code marks a start as unconfirmed.
     expect(padded.unconfirmed).toBe(false)
+    // Nor when the code is all that is left once stack frames go.
+    const framed = classifyTerminalStartFailure(
+      new Error('agent_session_operation_unknown\n    at foo (/home/u/x.ts:1:1)'),
+      { worktreePath }
+    )
+    expect(framed.detail).toBe('')
+    expect(framed.unconfirmed).toBe(false)
   })
 })

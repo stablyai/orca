@@ -1,5 +1,6 @@
 import { redactString } from '../../../observability/redactor'
 import { boundCreateWarningText } from '../../../worktree/creation/create-warning-details'
+import { TERMINAL_SPAWN_ISSUE_REQUEST } from './terminal-spawn-error-copy'
 import {
   DAEMON_CWD,
   DAEMON_SHELL_WRAPPER,
@@ -10,40 +11,33 @@ import {
 
 const STACK_FRAME = /^\s*at\s/
 const ERROR_PREFIX = 'Error: '
-/** Shown instead of a detail whose host paths cannot be told apart from the text around them. */
+/** Shown instead of a detail that may name host paths it cannot be told apart from. */
 export const HIDDEN_HOST_PATHS_DETAIL =
-  "The error named this host's files, so its details are hidden."
+  "The error may name this host's files, so its details are hidden."
 
-// Absolute POSIX, drive-letter and UNC path starts.
 const ABSOLUTE = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/
-const ABSOLUTE_SOURCE = String.raw`(?:\/|[A-Za-z]:[\\/]|\\\\)`
-// A quoted path closes at its own quote kind, and only where a boundary follows that quote.
-const QUOTED_PATH = new RegExp(
-  ['"', "'", '`']
-    .map((quote) => `${quote}${ABSOLUTE_SOURCE}[^${quote}\\r\\n]*${quote}(?=$|[\\s.,;:!?)\\]}])`)
-    .join('|'),
-  'g'
-)
-// A quote still opening a path after the quoted pass never closed where a path could end.
-const UNCLOSED_QUOTED_PATH = new RegExp(`["'\`]${ABSOLUTE_SOURCE}`)
-// A bare path starts after whitespace or a delimiter; an apostrophe inside a word and balanced
-// parentheses stay in it. Windows paths often hold spaces, so one runs to the next separator.
-const BARE_PATH = new RegExp(
-  [
-    String.raw`(^|[\s(\[{=,:])`,
-    String.raw`(?:\/(?:[^\s"'\x60()\[\]{},;]|'(?=\w)|\([^()\s]*\))+`,
-    String.raw`|(?:[A-Za-z]:[\\/]|\\\\)(?:[^"'\x60,;()\r\n]|'(?=\w)|\([^()\r\n]*\))*)`
-  ].join(''),
-  'g'
-)
-// A bare path stopped by one of these may run on past it: an unclosed delimiter, or a quote.
-const OPENS_AFTER_PATH = new Set(['(', '[', '{', '"', "'", '`'])
+// What makes unknown text unsafe to show: a path start (absolute, home, drive, or any backslash),
+// or a quote, backtick or bracket that could delimit one. An apostrophe inside a word is not a quote.
+const UNSAFE_FREE_TEXT = /(?:^|[^\w./])\/\S|~[\\/]|[A-Za-z]:[\\/]|\\|["`([{]|(?:^|\W)'|'(?:\W|$)/
+// The redactor's own markers, such as [redacted:github-token], delimit no path.
+const REDACTED_MARKER = /\[redacted:[\w-]+\]/g
 
-// Spawn diagnostics (formatLocalPtyEnvironmentDiag) list unquoted fields, ending at the next known key.
-const DIAGNOSTIC_START = /\((shell|cwd): /g
-const HAS_DIAGNOSTIC_START = /\((?:shell|cwd): /
-const DIAGNOSTIC_CWD = ', cwd: '
-const DIAGNOSTIC_END = ', arch: '
+function escapedSource(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// The host facts formatLocalPtyEnvironmentDiag and the daemon append: never a path.
+const ARCH = String.raw`arch: [a-z0-9_]+`
+const PLATFORM = String.raw`platform: [a-z0-9]+ [\w.+-]+`
+const ORCA = String.raw`orca: [\w.+-]+`
+const LOCAL_FACTS = `, ${ARCH}, ${PLATFORM}, ${ORCA}\\)`
+const DAEMON_FACTS = String.raw` \(${ORCA}, ${ARCH}, ${PLATFORM}\)$`
+const WORKING_DIRECTORY_TAIL = new RegExp(`^${LOCAL_FACTS}\\.$`)
+const LOCAL_SPAWN_TAIL = new RegExp(
+  `^${LOCAL_FACTS}\\. ${escapedSource(TERMINAL_SPAWN_ISSUE_REQUEST)}$`
+)
+const DAEMON_TAIL = new RegExp(`^${DAEMON_FACTS}`)
+const MISSING_DAEMON_PATH_TAIL = new RegExp(`^'${DAEMON_FACTS}`)
 
 // working-directory/validation's messages.
 const WORKING_DIRECTORY = 'Working directory "'
@@ -52,130 +46,76 @@ const WORKING_DIRECTORY_MISSING =
 const WORKING_DIRECTORY_NOT_DIRECTORY = '" is not a directory.'
 const WORKING_DIRECTORY_CANCELED_START = 'Working directory validation for "'
 const WORKING_DIRECTORY_CANCELED = '" was canceled.'
-// spawn-preflight's formatMissingDaemonPathError.
+// spawn-preflight's formatMissingDaemonPathError, up to its quoted path.
 const MISSING_DAEMON_PATH_START = "Daemon's "
-const MISSING_DAEMON_PATH_KEYS = [" - helper='", " - cwd='"]
+const MISSING_DAEMON_PATH_HEAD =
+  /^Daemon's (?:node-pty install|working directory) is gone \(worktree deleted\?\)\. Restart Orca\. node-pty: (?:posix_spawn|daemon_cwd) failed: ENOENT \(errno 2, No such file or directory\) - (?:helper|cwd)='/
 const MISSING_DAEMON_PATH_END = "' (orca: "
+// The local spawn's diagnostic keys, which no path inside it may repeat.
+const SHELL_FIELD = ' (shell: '
+const CWD_FIELD = ', cwd: '
+const ARCH_FIELD = ', arch: '
 
-/** Where a run of trailing periods and colons starts, walking back once. */
-function trailingPunctuationStart(text: string): number {
-  let start = text.length
-  while (start > 0 && (text[start - 1] === '.' || text[start - 1] === ':')) {
-    start--
-  }
-  return start
+function isSafeFreeText(text: string): boolean {
+  return !UNSAFE_FREE_TEXT.test(text.replace(REDACTED_MARKER, ' '))
 }
 
-/** Diagnostic `(shell: …, cwd: …, arch: …)` fields with absolute values masked; null when ambiguous. */
-function withoutDiagnosticPaths(text: string): string | null {
-  let out = ''
-  let from = 0
-  DIAGNOSTIC_START.lastIndex = 0
-  for (let field = DIAGNOSTIC_START.exec(text); field; field = DIAGNOSTIC_START.exec(text)) {
-    const valueStart = field.index + field[0].length
-    const end = text.indexOf(DIAGNOSTIC_END, valueStart)
-    // A value holding ", arch: " ends at its own copy and leaves the real key after it.
-    const next = end === -1 ? -1 : text.indexOf(DIAGNOSTIC_END, end + 1)
-    if (end === -1 || (next !== -1 && !HAS_DIAGNOSTIC_START.test(text.slice(end, next)))) {
-      return null
-    }
-    let fields = `cwd: ${maskedValue(text.slice(valueStart, end))}`
-    if (field[1] === 'shell') {
-      const cwd = text.lastIndexOf(DIAGNOSTIC_CWD, end)
-      if (cwd < valueStart) {
-        return null
-      }
-      fields = `shell: ${maskedValue(text.slice(valueStart, cwd))}, cwd: ${maskedValue(text.slice(cwd + DIAGNOSTIC_CWD.length, end))}`
-    }
-    out += `${text.slice(from, field.index)}(${fields}`
-    from = end
-    DIAGNOSTIC_START.lastIndex = end
-  }
-  return out + text.slice(from)
-}
-
-function maskedValue(value: string): string {
-  return ABSOLUTE.test(value) ? '…' : value
-}
-
-/** Free text with every host path masked; null when one cannot be told apart from the text around it. */
-function withoutFreePaths(text: string): string | null {
-  const fielded = withoutDiagnosticPaths(text)
-  if (fielded === null) {
-    return null
-  }
-  const quoted = fielded.replace(QUOTED_PATH, (match) => `${match[0]}…${match[0]}`)
-  if (UNCLOSED_QUOTED_PATH.test(quoted)) {
-    return null
-  }
-  let ambiguous = false
-  const bare = quoted.replace(BARE_PATH, (match: string, lead: string, offset: number) => {
-    const after = offset + match.length
-    const next = quoted[after]
-    // A Windows path already runs over spaces, so a comma after it may still be inside it.
-    const windows = match[lead.length] !== '/'
-    if (
-      (next !== undefined && OPENS_AFTER_PATH.has(next)) ||
-      (next === ',' && (windows || (after + 1 < quoted.length && quoted[after + 1] !== ' ')))
-    ) {
-      ambiguous = true
-    }
-    // A sentence's closing period is not part of its path.
-    return `${lead}…${match.slice(trailingPunctuationStart(match))}`
-  })
-  return ambiguous ? null : bare
-}
-
-/** A path field a producer interpolated raw: masked whole, or kept when it is the worktree's own. */
+/** A path a producer interpolated raw: masked whole, or kept when it is the worktree's own folder. */
 function maskedPath(value: string): string | null {
   if (ABSOLUTE.test(value)) {
     return '…'
   }
-  return /["'`]/.test(value) ? null : withoutFreePaths(value)
+  return isSafeFreeText(value) ? value : null
 }
 
 function joined(parts: readonly (string | null)[]): string | null {
   return parts.includes(null) ? null : parts.join('')
 }
 
+/** A fixed start, a raw path, then a fixed end that closes the line: the whole span is the path. */
+function enclosedPath(body: string, start: string, end: string): string | null {
+  return body.length >= start.length + end.length && body.endsWith(end)
+    ? joined([start, maskedPath(body.slice(start.length, -end.length)), end])
+    : null
+}
+
 function workingDirectoryEnvelope(body: string): string | null {
   const missing = body.indexOf(WORKING_DIRECTORY_MISSING, WORKING_DIRECTORY.length)
-  if (missing !== -1) {
-    const cwd = body.slice(WORKING_DIRECTORY.length, missing)
-    const echoed = missing + WORKING_DIRECTORY_MISSING.length
-    // The diagnostic repeats the path, which proves where it ends even when it holds quotes or keys.
-    if (!body.startsWith(`${cwd}${DIAGNOSTIC_END}`, echoed)) {
-      return null
-    }
-    const path = maskedPath(cwd)
-    return joined([
-      WORKING_DIRECTORY,
-      path,
-      WORKING_DIRECTORY_MISSING,
-      path,
-      withoutFreePaths(body.slice(echoed + cwd.length))
-    ])
+  if (missing === -1) {
+    return enclosedPath(body, WORKING_DIRECTORY, WORKING_DIRECTORY_NOT_DIRECTORY)
   }
-  return body.endsWith(WORKING_DIRECTORY_NOT_DIRECTORY)
-    ? joined([
-        WORKING_DIRECTORY,
-        maskedPath(body.slice(WORKING_DIRECTORY.length, -WORKING_DIRECTORY_NOT_DIRECTORY.length)),
-        WORKING_DIRECTORY_NOT_DIRECTORY
-      ])
-    : null
+  const cwd = body.slice(WORKING_DIRECTORY.length, missing)
+  const echoed = missing + WORKING_DIRECTORY_MISSING.length
+  const tail = body.slice(echoed + cwd.length)
+  // The diagnostic echoes the path, then only host facts close the line: a path that forged either
+  // part leaves text the fixed tail cannot match.
+  if (!body.startsWith(cwd, echoed) || !WORKING_DIRECTORY_TAIL.test(tail)) {
+    return null
+  }
+  const path = maskedPath(cwd)
+  return joined([WORKING_DIRECTORY, path, WORKING_DIRECTORY_MISSING, path, tail])
 }
 
 function localSpawnEnvelope(body: string): string | null {
   const wrapper = readSpawnWrapper(body, 0)
-  if (!wrapper) {
+  if (!wrapper || wrapper.cwd !== undefined) {
     return null
   }
-  // The diagnostic repeats the shell, which proves the wrapper closed at the right terminator.
-  const fields = `(shell: ${wrapper.shell}${DIAGNOSTIC_CWD}`
-  const diagnostic = body.indexOf(fields, wrapper.end)
-  // Its cwd runs to the last key: what follows that key is fixed host facts, never a path.
-  const arch = body.lastIndexOf(DIAGNOSTIC_END)
-  if (diagnostic === -1 || arch < diagnostic + fields.length) {
+  const fieldsAt = body.indexOf(SHELL_FIELD, wrapper.end)
+  const fields = `${SHELL_FIELD}${wrapper.shell}${CWD_FIELD}`
+  const cwdStart = fieldsAt + fields.length
+  const tailAt = body.lastIndexOf(ARCH_FIELD)
+  if (fieldsAt === -1 || !body.startsWith(fields, fieldsAt) || tailAt < cwdStart) {
+    return null
+  }
+  const cwd = body.slice(cwdStart, tailAt)
+  const message = body.slice(wrapper.end, fieldsAt)
+  const tail = body.slice(tailAt)
+  // Neither path may repeat the diagnostic's keys, so neither can forge its echo.
+  const forged = [wrapper.shell, cwd].some(
+    (path) => path.includes(SHELL_FIELD) || path.includes(CWD_FIELD) || path.includes(ARCH_FIELD)
+  )
+  if (forged || !LOCAL_SPAWN_TAIL.test(tail) || !isSafeFreeText(message)) {
     return null
   }
   const shell = maskedPath(wrapper.shell)
@@ -183,12 +123,12 @@ function localSpawnEnvelope(body: string): string | null {
     LOCAL_SHELL_WRAPPER,
     shell,
     WRAPPER_END,
-    withoutFreePaths(body.slice(wrapper.end, diagnostic)),
-    '(shell: ',
+    message,
+    SHELL_FIELD,
     shell,
-    DIAGNOSTIC_CWD,
-    maskedPath(body.slice(diagnostic + fields.length, arch)),
-    withoutFreePaths(body.slice(arch))
+    CWD_FIELD,
+    maskedPath(cwd),
+    tail
   ])
 }
 
@@ -198,8 +138,12 @@ function daemonSpawnEnvelope(body: string): string | null {
     return null
   }
   const rest = body.slice(wrapper.end)
-  // A path holding the wrapper's own separators leaves no telling where it ends.
-  if (rest.includes(WRAPPER_END) || rest.includes(DAEMON_CWD)) {
+  const tailAt = rest.lastIndexOf(' (orca: ')
+  if (
+    tailAt === -1 ||
+    !DAEMON_TAIL.test(rest.slice(tailAt)) ||
+    !isSafeFreeText(rest.slice(0, tailAt))
+  ) {
     return null
   }
   return joined([
@@ -208,62 +152,53 @@ function daemonSpawnEnvelope(body: string): string | null {
     DAEMON_CWD,
     maskedPath(wrapper.cwd),
     WRAPPER_END,
-    withoutFreePaths(rest)
+    rest
   ])
 }
 
 function missingDaemonPathEnvelope(body: string): string | null {
-  const found = MISSING_DAEMON_PATH_KEYS.map((key) => ({ key, at: body.indexOf(key) })).filter(
-    ({ at }) => at !== -1
-  )
-  const first = found.sort((a, b) => a.at - b.at)[0]
-  if (!first) {
-    return withoutFreePaths(body)
-  }
-  const valueStart = first.at + first.key.length
-  // Fixed host facts follow the path's closing quote, so the last one closes it.
-  const end = body.lastIndexOf(MISSING_DAEMON_PATH_END)
-  if (end < valueStart) {
+  const head = MISSING_DAEMON_PATH_HEAD.exec(body)?.[0]
+  const tailAt = body.lastIndexOf(MISSING_DAEMON_PATH_END)
+  if (
+    head === undefined ||
+    tailAt < head.length ||
+    !MISSING_DAEMON_PATH_TAIL.test(body.slice(tailAt))
+  ) {
     return null
   }
-  return joined([
-    withoutFreePaths(body.slice(0, first.at)),
-    first.key,
-    maskedPath(body.slice(valueStart, end)),
-    withoutFreePaths(body.slice(end))
-  ])
+  return joined([head, maskedPath(body.slice(head.length, tailAt)), body.slice(tailAt)])
 }
 
 /**
- * Host paths other than the worktree's say who and where the user is; they become "…". A known
- * producer's message is read by its fixed parts, since it interpolates paths raw.
+ * One line made safe, or null. A known producer's line is read by its complete fixed structure,
+ * since it interpolates paths raw; any other line shows only when it can hold no path at all.
  */
-function withoutHostPaths(text: string): string | null {
-  const lead = text.startsWith(ERROR_PREFIX) ? ERROR_PREFIX : ''
-  const body = text.slice(lead.length)
+function maskedLine(line: string): string | null {
+  const lead = line.startsWith(ERROR_PREFIX) ? ERROR_PREFIX : ''
+  const body = line.slice(lead.length)
   const masked = body.startsWith(WORKING_DIRECTORY)
     ? workingDirectoryEnvelope(body)
     : body.startsWith(WORKING_DIRECTORY_CANCELED_START)
-      ? body.endsWith(WORKING_DIRECTORY_CANCELED)
-        ? joined([
-            WORKING_DIRECTORY_CANCELED_START,
-            maskedPath(
-              body.slice(
-                WORKING_DIRECTORY_CANCELED_START.length,
-                -WORKING_DIRECTORY_CANCELED.length
-              )
-            ),
-            WORKING_DIRECTORY_CANCELED
-          ])
-        : null
+      ? enclosedPath(body, WORKING_DIRECTORY_CANCELED_START, WORKING_DIRECTORY_CANCELED)
       : body.startsWith(LOCAL_SHELL_WRAPPER)
         ? localSpawnEnvelope(body)
         : body.startsWith(DAEMON_SHELL_WRAPPER)
           ? daemonSpawnEnvelope(body)
           : body.startsWith(MISSING_DAEMON_PATH_START)
             ? missingDaemonPathEnvelope(body)
-            : withoutFreePaths(body)
+            : isSafeFreeText(body)
+              ? body
+              : null
   return masked === null ? null : lead + masked
+}
+
+/** The path without its trailing separators, walking back once. */
+function withoutTrailingSeparators(path: string): string {
+  let end = path.length
+  while (end > 0 && (path[end - 1] === '/' || path[end - 1] === '\\')) {
+    end--
+  }
+  return path.slice(0, end)
 }
 
 function lastPathSegment(path: string): string {
@@ -272,22 +207,25 @@ function lastPathSegment(path: string): string {
 
 /**
  * Host English made safe to send and show: no credentials, stack frames, or host paths; the
- * worktree path becomes its folder name. One line of at most three source lines.
+ * worktree path becomes its folder name. Lines are judged one by one and joined only after, at
+ * most three; when any line may name a host path, the whole detail is hidden.
  */
 export function sanitizeCreateWarningDetail(text: string, worktreePath: string): string {
-  const root = worktreePath.replace(/[\\/]+$/, '')
+  const root = withoutTrailingSeparators(worktreePath)
   const base = lastPathSegment(root)
   // Literal split/join: the path may hold regex metacharacters.
   const forms = base === '' ? [] : [...new Set([root, root.replaceAll('\\', '/')])]
-  const detail = forms.reduce(
-    (current, form) => (form.length >= 2 ? current.split(form).join(base) : current),
-    redactString(text)
-      .split(/\r?\n/)
-      .filter((line) => line.trim() !== '' && !STACK_FRAME.test(line))
-      .slice(0, 3)
-      .map((line) => line.trim())
-      .join(' ')
-  )
-  const masked = withoutHostPaths(detail)
-  return masked === null ? HIDDEN_HOST_PATHS_DETAIL : boundCreateWarningText(masked)
+  const lines = redactString(text)
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '' && !STACK_FRAME.test(line))
+    .slice(0, 3)
+    .map((line) =>
+      maskedLine(
+        forms.reduce(
+          (current, form) => (form.length >= 2 ? current.split(form).join(base) : current),
+          line.trim()
+        )
+      )
+    )
+  return lines.includes(null) ? HIDDEN_HOST_PATHS_DETAIL : boundCreateWarningText(lines.join(' '))
 }
