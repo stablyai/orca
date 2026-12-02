@@ -258,12 +258,11 @@ impl DaemonState {
 }
 
 pub fn run_server(
-    mut listener: DaemonListener,
+    #[allow(unused_mut)] mut listener: DaemonListener,
     token: String,
     identity: DaemonEndpointIdentity,
     login_session_watch: bool,
 ) -> io::Result<()> {
-    listener.set_nonblocking(true)?;
     let state = Arc::new(DaemonState {
         token,
         identity,
@@ -282,36 +281,64 @@ pub fn run_server(
 
     spawn_login_session_watcher(&state, login_session_watch);
 
-    while !state.shutdown.load(Ordering::Acquire) {
-        if let Ok(mut pending) = state.pending_listener.lock() {
-            if let Some(next_listener) = pending.take() {
-                listener = next_listener;
-            }
-        }
-        // Drain all ready connections until WouldBlock before waiting; on Windows named pipes,
-        // each accept() consumes the armed pipe instance and the next accept() immediately creates
-        // the replacement instance so back-to-back clients never hit a transient ENOENT window.
-        loop {
-            match listener.accept() {
-                Ok(stream) => {
-                    let state_ref = state.clone();
-                    let _ = thread::Builder::new()
-                        .name("orca-daemon-conn".into())
-                        .spawn(move || handle_connection(stream, state_ref));
+    #[cfg(windows)]
+    {
+        // Blocking accept() in a dedicated thread wakes immediately via the Windows kernel and
+        // creates the replacement named-pipe instance with zero sleep gap so back-to-back clients
+        // (probeSocket -> ensureConnected -> preserveDaemon) never hit a transient ENOENT.
+        listener.set_nonblocking(false)?;
+        let accept_state = Arc::clone(&state);
+        let _ = thread::Builder::new()
+            .name("orca-daemon-accept".into())
+            .spawn(move || {
+                while !accept_state.shutdown.load(Ordering::Acquire) {
+                    match listener.accept() {
+                        Ok(stream) => {
+                            let state_ref = Arc::clone(&accept_state);
+                            let _ = thread::Builder::new()
+                                .name("orca-daemon-conn".into())
+                                .spawn(move || handle_connection(stream, state_ref));
+                        }
+                        Err(_) => thread::sleep(Duration::from_millis(10)),
+                    }
                 }
-                Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
-                Err(_) => {
-                    thread::sleep(Duration::from_millis(25));
-                    break;
+            });
+        while !state.shutdown.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        listener.set_nonblocking(true)?;
+        while !state.shutdown.load(Ordering::Acquire) {
+            if let Ok(mut pending) = state.pending_listener.lock() {
+                if let Some(next_listener) = pending.take() {
+                    listener = next_listener;
                 }
             }
-        }
-        if state.shutdown.load(Ordering::Acquire) {
-            break;
-        }
-        match listener.wait_readable(100) {
-            Ok(_) => {}
-            Err(_) => thread::sleep(Duration::from_millis(25)),
+            loop {
+                match listener.accept() {
+                    Ok(stream) => {
+                        let state_ref = state.clone();
+                        let _ = thread::Builder::new()
+                            .name("orca-daemon-conn".into())
+                            .spawn(move || handle_connection(stream, state_ref));
+                    }
+                    Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                    Err(_) => {
+                        thread::sleep(Duration::from_millis(25));
+                        break;
+                    }
+                }
+            }
+            if state.shutdown.load(Ordering::Acquire) {
+                break;
+            }
+            match listener.wait_readable(100) {
+                Ok(_) => {}
+                Err(_) => thread::sleep(Duration::from_millis(25)),
+            }
         }
     }
 
