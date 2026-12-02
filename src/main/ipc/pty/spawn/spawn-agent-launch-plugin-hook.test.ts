@@ -119,6 +119,19 @@ describe('agent.launch.before argv', () => {
     expect(launched.command).toBe('claude --x')
   })
 
+  it('ignores a returned PowerShell argv holding an empty element and keeps the command', async () => {
+    runnerReturning((payload) => ({
+      ...payload,
+      argv: ['claude', '--system-prompt', '', '--verbose']
+    }))
+    const launched = await applyAgentLaunchPluginHook(
+      { launchAgent: 'claude', command: 'claude --x' },
+      undefined,
+      () => 'powershell'
+    )
+    expect(launched.command).toBe('claude --x')
+  })
+
   it('offers no argv above the schema limit so plugin changes are not discarded', async () => {
     const seen = runnerReturning((payload) => ({ ...payload, command: 'claude --y' }))
     const many = `claude ${Array.from({ length: LAUNCH_ARGV_MAX_ENTRIES }, () => 'a').join(' ')}`
