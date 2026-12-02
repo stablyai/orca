@@ -2,21 +2,32 @@ import { expect, it } from 'vitest'
 import { emptySplitGroup } from '@/store/slices/tabs/tabs-group-actions'
 import { captureDeferredEditorOpen } from './deferred-file-open'
 
-it('preserves an open promoted during lookup without displacing newer selection', () => {
-  const group = { ...emptySplitGroup('worktree', 'group'), activeTabId: 'first' }
+it.each([
+  { pane: 'the same pane', targetGroupId: 'active' },
+  { pane: 'another pane', targetGroupId: 'editor' }
+])('keeps a promoted open in $pane without displacing newer selection', ({ targetGroupId }) => {
+  const active = { ...emptySplitGroup('worktree', 'active'), activeTabId: 'first' }
+  const editor = { ...emptySplitGroup('worktree', 'editor'), activeTabId: 'editor-tab' }
   const state = {
     activeWorktreeId: 'worktree',
-    activeGroupIdByWorktree: { worktree: 'group' },
-    groupsByWorktree: { worktree: [group] },
+    activeGroupIdByWorktree: { worktree: 'active' },
+    groupsByWorktree: { worktree: [active, editor] },
     layoutByWorktree: {},
     unifiedTabsByWorktree: {}
   }
-  const settle = captureDeferredEditorOpen(state, 'worktree', { preview: true, focusEditor: true })
-  const later = { ...state, groupsByWorktree: { worktree: [{ ...group, activeTabId: 'other' }] } }
+  const settle = captureDeferredEditorOpen(state, 'worktree', {
+    targetGroupId,
+    preview: true,
+    focusEditor: true
+  })
+  const later = {
+    ...state,
+    groupsByWorktree: { worktree: [{ ...active, activeTabId: 'other' }, editor] }
+  }
 
   expect(settle(later)).toBeNull()
   expect(settle(later, false)).toEqual({
-    targetGroupId: 'group',
+    targetGroupId,
     preview: false,
     selection: 'none',
     focusEditor: false
