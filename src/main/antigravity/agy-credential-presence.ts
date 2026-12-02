@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { antigravityKeyringFallbackMarker } from './native-credential-backend'
 import { antigravityUsesFileStoreAsync } from './native-file-credentials'
-import { hasAntigravityMacOSCredential } from './native-macos-credentials'
+import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
   readAntigravityLinuxCredential
@@ -16,15 +16,25 @@ import { hasAntigravityWindowsCredential } from './native-windows-credentials'
  *  could prompt. */
 export type AgyCredentialPresence = 'present' | 'absent' | 'locked'
 
+export type AgyCredentialPresenceOptions = {
+  env?: NodeJS.ProcessEnv
+  /** True for chat readiness probes; false for background usage polling so a stale marker never spawns agy without a stored login. */
+  trustKeyringFallbackMarker?: boolean
+}
+
 const exists = (path: string): Promise<boolean> =>
   stat(path).then(
     () => true,
     () => false
   )
 
-export async function agyCredentialPresence(homePath: string): Promise<AgyCredentialPresence> {
+export async function agyCredentialPresence(
+  homePath: string,
+  options: AgyCredentialPresenceOptions = {}
+): Promise<AgyCredentialPresence> {
+  const { env: envInput = process.env, trustKeyringFallbackMarker = true } = options
   // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
-  if (await exists(antigravityKeyringFallbackMarker(homePath))) {
+  if (trustKeyringFallbackMarker && (await exists(antigravityKeyringFallbackMarker(homePath)))) {
     return 'present'
   }
   const tokenFile = (): Promise<AgyCredentialPresence> =>
@@ -35,23 +45,20 @@ export async function agyCredentialPresence(homePath: string): Promise<AgyCreden
   const env =
     process.platform === 'win32'
       ? Object.fromEntries(
-          Object.entries(process.env).map(([key, value]) => [key.toUpperCase(), value])
+          Object.entries(envInput).map(([key, value]) => [key.toUpperCase(), value])
         )
-      : process.env
+      : envInput
   // The same store choice agy's credential backends make.
   if (await antigravityUsesFileStoreAsync(env)) {
     return tokenFile()
   }
-  // macOS reads the item's attributes, which would not ask for keychain access as its secret would;
-  // Credential Manager reads never prompt. A failed read can't say the login is absent.
-  const item =
-    process.platform === 'darwin'
-      ? hasAntigravityMacOSCredential
-      : process.platform === 'win32'
-        ? hasAntigravityWindowsCredential
-        : null
-  if (item) {
-    const found = await item().then(
+  if (process.platform === 'darwin') {
+    const macPresence = await readAntigravityMacOSCredentialPresence()
+    // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
+    return macPresence === 'absent' ? tokenFile() : macPresence
+  }
+  if (process.platform === 'win32') {
+    const found = await hasAntigravityWindowsCredential().then(
       (present) => (present ? 'present' : 'absent'),
       () => 'unread' as const
     )
