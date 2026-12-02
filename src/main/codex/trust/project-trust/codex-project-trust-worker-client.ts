@@ -1,3 +1,4 @@
+import { prepareCodexHookStatus } from '../../hooks/reconciliation/codex-hook-status'
 import { join } from 'node:path'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
@@ -103,6 +104,25 @@ export async function runCodexHookPassOnTrustWorker(
         }
       : {})
   }
+}
+
+/**
+ * Codex's hook status with its config parsing on the worker, queued behind any hook pass writing it.
+ * Rejects when the worker can't answer: unknown, not absent.
+ */
+export async function readCodexHookStatusOffMain(): Promise<AgentHookInstallStatus> {
+  const target = await prepareCodexHookStatus()
+  if ('agent' in target) {
+    return target
+  }
+  // Twice: a worker retiring after its idle teardown refuses one request; `request` waits it out.
+  const response = await request((id) => ({ id, kind: 'hookStatus', target })).catch(() =>
+    request((id) => ({ id, kind: 'hookStatus', target }))
+  )
+  if (!response.hookStatus) {
+    throw new Error('Codex project trust worker returned no hook status')
+  }
+  return response.hookStatus
 }
 
 /** Agent hook statuses read on this worker (every agent but Codex, whose read main prepares). */

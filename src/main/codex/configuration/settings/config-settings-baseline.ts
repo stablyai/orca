@@ -7,6 +7,7 @@ import {
   readAgentStateJsonFile,
   readAgentStateJsonFileSync
 } from '../agent-state-file-reader'
+import { writeGuardedFileAsync } from '../../../filesystem/guarded-file-publication-async'
 import { writeTextAtomicallyAsync } from '../../../filesystem/atomic-text-write-async'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
 
@@ -294,11 +295,7 @@ export async function retireCodexNativeSourceMark(runtimeHomePath: string): Prom
   }
   const { nativeSource: _retired, ...next } = parsed
   // Its content comes from this read, so a baseline another thread saved since must win.
-  await writeTextAtomicallyAsync(baselinePath, `${JSON.stringify(next, null, 2)}\n`, {
-    expectedRaw: existing,
-    backup: false,
-    mode: 0o600
-  })
+  await writeGuardedFileAsync(baselinePath, existing, `${JSON.stringify(next, null, 2)}\n`, 0o600)
 }
 
 export function getCodexSettingsBaselinePath(runtimeHomePath: string): string {

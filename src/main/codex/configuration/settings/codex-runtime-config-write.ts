@@ -1,6 +1,8 @@
 import { join } from 'node:path'
-import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
-import { writeTextAtomicallyAsync } from '../../../filesystem/atomic-text-write-async'
+import {
+  recoverGuardedFileAsync,
+  writeGuardedFileAsync
+} from '../../../filesystem/guarded-file-publication-async'
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { observeAgentStateFileAsync } from '../codex-path-observation'
 import { codexDaemonSocketPathExceedsLimitAsync } from '../shared-server/codex-daemon-socket-path-guard'
@@ -10,7 +12,11 @@ export function ensureCodexDaemonSocketGuard(runtimeHomePath: string): Promise<v
   const path = join(runtimeHomePath, 'config.toml')
   return runExclusivelyForCodexTrustConfig(path, async () => {
     try {
-      const observation = await observeAgentStateFileAsync(path)
+      let observation = await observeAgentStateFileAsync(path)
+      if (observation.kind === 'absent') {
+        await recoverGuardedFileAsync(path)
+        observation = await observeAgentStateFileAsync(path)
+      }
       if (observation.kind !== 'indeterminate') {
         await writeCodexDaemonSocketGuard(
           runtimeHomePath,
@@ -44,17 +50,6 @@ export async function publishRuntimeConfig(
   expectedRaw: string | null,
   text: string
 ): Promise<boolean> {
-  try {
-    await writeTextAtomicallyAsync(path, text, {
-      mode: 0o600,
-      expectedRaw,
-      backup: false
-    })
-    return true
-  } catch (error) {
-    if (error instanceof ConcurrentFileEditError) {
-      return false
-    }
-    throw error
-  }
+  // Mirrored MCP environment tokens require owner-only writes.
+  return writeGuardedFileAsync(path, expectedRaw, text, 0o600)
 }

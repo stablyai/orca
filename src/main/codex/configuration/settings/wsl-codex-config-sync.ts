@@ -101,31 +101,31 @@ async function runPass({
 }: Parameters<typeof syncWslCodexConfigInDistro>[0]): Promise<void> {
   let stdout: string
   try {
-    const run = () =>
-      runWslGuestNodeHelper({
-        distro,
-        helperFilename: WSL_CODEX_CONFIG_SYNC_HELPER_FILENAME,
-        helperLabel: 'Codex settings sync',
-        helperArgs: [
-          'sync',
-          '--system-home',
-          linuxSystemHome,
-          ...homes.flatMap((home) => ['--runtime-home', home.linuxRuntimeHome]),
-          '--protocol',
-          String(CODEX_CONFIG_SYNC_WSL_PROTOCOL)
-        ],
-        timeoutMs: HELPER_TIMEOUT_MS,
-        requireRunning: forLaunch ? undefined : () => assertWslUncPathRunning('', distro)
-      })
     const paths = [
       ...new Set(homes.map((home) => join(home.runtimeHomePath, 'config.toml')))
     ].sort()
     const systemConfigPath = join(toWindowsWslPath(linuxSystemHome, distro), 'config.toml')
-    const runWithLocks = paths.reduceRight(
-      (next, path) => () => runExclusivelyForCodexTrustConfig(path, next),
-      () => runExclusivelyForCodexTrustConfig(systemConfigPath, run)
-    )
-    stdout = await runWithLocks()
+    const runPrepared = (execute: () => Promise<string>): Promise<string> =>
+      paths.reduceRight(
+        (next, path) => () => runExclusivelyForCodexTrustConfig(path, next),
+        () => runExclusivelyForCodexTrustConfig(systemConfigPath, execute)
+      )()
+    stdout = await runWslGuestNodeHelper({
+      distro,
+      helperFilename: WSL_CODEX_CONFIG_SYNC_HELPER_FILENAME,
+      helperLabel: 'Codex settings sync',
+      helperArgs: [
+        'sync',
+        '--system-home',
+        linuxSystemHome,
+        ...homes.flatMap((home) => ['--runtime-home', home.linuxRuntimeHome]),
+        '--protocol',
+        String(CODEX_CONFIG_SYNC_WSL_PROTOCOL)
+      ],
+      timeoutMs: HELPER_TIMEOUT_MS,
+      runPrepared,
+      requireRunning: forLaunch ? undefined : () => assertWslUncPathRunning('', distro)
+    })
   } catch (error) {
     if (!(error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError)) {
       console.warn(

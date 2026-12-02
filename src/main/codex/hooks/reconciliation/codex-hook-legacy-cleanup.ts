@@ -3,7 +3,7 @@ import {
   resolveTextWritePath,
   writeTextAtomicallyAsync
 } from '../../../filesystem/atomic-text-write-async'
-import { removeGuardedFileAsync } from '../../../filesystem/recover-guarded-file-async'
+import { removeGuardedFileAsync } from '../../../filesystem/guarded-file-publication-async'
 import { join } from 'node:path'
 import {
   hookDefinitionHasManagedCommand,

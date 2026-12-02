@@ -80,13 +80,12 @@ async function linkInGuest(
   const output = parseHelperOutput(stdout)
   if (output?.editSqliteHome) {
     const configPath = join(toWindowsWslPath(target.accountHome, target.distro), 'config.toml')
-    await runExclusivelyForCodexTrustConfig(configPath, () =>
-      dependencies.runHelper({
-        ...helper,
-        helperArgs: ['sqlite-home', target.accountHome, target.shared ? target.storeHome : ''],
-        timeoutMs: CLEAR_TIMEOUT_MS
-      })
-    )
+    await dependencies.runHelper({
+      ...helper,
+      helperArgs: ['sqlite-home', target.accountHome, target.shared ? target.storeHome : ''],
+      timeoutMs: CLEAR_TIMEOUT_MS,
+      runPrepared: (execute) => runExclusivelyForCodexTrustConfig(configPath, execute)
+    })
   }
   return output
 }

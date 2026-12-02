@@ -1,6 +1,5 @@
 import { join } from 'node:path'
-import { writeTextAtomicallyAsync } from '../../../filesystem/atomic-text-write-async'
-import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
+import { publishRuntimeConfig } from './codex-runtime-config-write'
 import {
   writeCodexSettingsBaseline,
   type CodexGuestCarryForward,
@@ -22,19 +21,11 @@ export async function migrateGuestCarryForward(
 ): Promise<void> {
   const stripped = stripCarryForwardMarkers(runtimeConfig)
   // Stripped first: a baseline without the field over marked lines would promote the marks.
-  if (stripped !== runtimeConfig) {
-    try {
-      await writeTextAtomicallyAsync(join(runtimeHomePath, 'config.toml'), stripped, {
-        expectedRaw: runtimeConfig,
-        backup: false,
-        mode: 0o600
-      })
-    } catch (error) {
-      if (error instanceof ConcurrentFileEditError) {
-        return
-      }
-      throw error
-    }
+  if (
+    stripped !== runtimeConfig &&
+    !(await publishRuntimeConfig(join(runtimeHomePath, 'config.toml'), runtimeConfig, stripped))
+  ) {
+    return
   }
   const settings = new Map(baseline.settings)
   for (const [key, { system }] of carry.settings) {

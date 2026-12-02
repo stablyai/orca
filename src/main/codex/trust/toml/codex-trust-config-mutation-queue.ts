@@ -39,17 +39,24 @@ export async function runExclusivelyForCodexTrustConfig<T>(
         lease.active = false
       }
     })
-  const previous = tailByTomlPath.get(key) ?? Promise.resolve()
-  // A rejected predecessor must not cancel the queue.
-  const result = previous.then(enter, enter)
+  // Keep the spelling reserved even when its symlink is retargeted during a transaction.
+  const keys = spelledKey === key ? [key] : [spelledKey, key]
+  const previous = keys
+    .map((path) => tailByTomlPath.get(path))
+    .filter((tail): tail is Promise<void> => tail !== undefined)
+  const result = Promise.all(previous).then(enter)
   const tail = result.then(
     () => undefined,
     () => undefined
   )
-  tailByTomlPath.set(key, tail)
+  for (const path of keys) {
+    tailByTomlPath.set(path, tail)
+  }
   void tail.then(() => {
-    if (tailByTomlPath.get(key) === tail) {
-      tailByTomlPath.delete(key)
+    for (const path of keys) {
+      if (tailByTomlPath.get(path) === tail) {
+        tailByTomlPath.delete(path)
+      }
     }
   })
   return result

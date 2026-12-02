@@ -1,7 +1,7 @@
 import { readMcpServerTomlOwnership } from '../toml/config-toml-mcp-servers'
 import { join } from 'node:path'
 import { observeAgentStateFileAsync } from '../codex-path-observation'
-import { recoverGuardedFileAsync } from '../../../filesystem/recover-guarded-file-async'
+import { recoverGuardedFileAsync } from '../../../filesystem/guarded-file-publication-async'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { resolveOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'

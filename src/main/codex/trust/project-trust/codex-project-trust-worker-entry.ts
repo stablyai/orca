@@ -1,3 +1,4 @@
+import { readCodexHookStatusAt } from './codex-hook-status-worker-read'
 import { parentPort, workerData } from 'node:worker_threads'
 import {
   runCodexHookPassRequest,
@@ -38,6 +39,11 @@ export function handleCodexProjectTrustRequest(
       case 'removeOwned':
         removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
         return { id: request.id, ok: true }
+      case 'hookStatus':
+        return readCodexHookStatusAt(request.target).then(
+          (hookStatus) => ({ id: request.id, ok: true, hookStatus }),
+          (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
+        )
       case 'agentHookStatuses':
         return readAgentHookStatusesHere(request.agents).then(
           (hookStatuses) => ({ id: request.id, ok: true, hookStatuses }),

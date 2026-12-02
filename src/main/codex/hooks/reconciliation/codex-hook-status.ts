@@ -33,21 +33,29 @@ import type {
   CodexHookAnswer,
   CodexHookHashes
 } from '../../trust/hooks/codex-hook-trust-derivation'
-import { readKnownCodexHookAnswer } from '../../trust/hooks/codex-hook-hash-lookup'
+import {
+  readAnsweredCodexHookHashes,
+  readKnownCodexHookAnswer
+} from '../../trust/hooks/codex-hook-hash-lookup'
 import { resolveCodexHookStatusHome } from './codex-hook-reconcile'
 import {
   getRealHomeHooksJsonPath,
   readRealHomeHooksFileProblem
 } from './codex-real-home-hooks-json'
 
-/** Default to the next native pane's home, or ~/.codex outside the app. */
-export async function readCurrentCodexHookStatus(
-  runtimeHomePath?: string
-): Promise<AgentHookInstallStatus> {
+/** What only main knows for a status read; the file reads that remain can run on a worker. */
+export type CodexHookStatusTarget = {
+  home: { kind: 'real' } | { kind: 'managed'; path: string }
+  answer: CodexHookAnswer | null
+  /** Main's in-memory Codex answers; a worker has none of its own. */
+  answeredHashes: CodexHookHashes[]
+}
+
+/** The selected home and Codex's answer from main's memory, or the status when the home is unknown. */
+export async function prepareCodexHookStatus(): Promise<
+  CodexHookStatusTarget | AgentHookInstallStatus
+> {
   const answer = await readKnownCodexHookAnswer()
-  if (runtimeHomePath !== undefined) {
-    return readCodexHookHomeStatus(runtimeHomePath, answer)
-  }
   const home = resolveCodexHookStatusHome()
   if (home.kind === 'unknown') {
     return {
@@ -58,9 +66,23 @@ export async function readCurrentCodexHookStatus(
       detail: "The selected Codex account's home is not available yet"
     }
   }
-  return home.kind === 'real'
-    ? readRealHomeCodexHookStatus(answer)
-    : readCodexHookHomeStatus(home.path, answer)
+  return { home, answer, answeredHashes: readAnsweredCodexHookHashes() }
+}
+
+/** Default to the next native pane's home, or ~/.codex outside the app. */
+export async function readCurrentCodexHookStatus(
+  runtimeHomePath?: string
+): Promise<AgentHookInstallStatus> {
+  if (runtimeHomePath !== undefined) {
+    return readCodexHookHomeStatus(runtimeHomePath, await readKnownCodexHookAnswer())
+  }
+  const target = await prepareCodexHookStatus()
+  if ('agent' in target) {
+    return target
+  }
+  return target.home.kind === 'real'
+    ? readRealHomeCodexHookStatus(target.answer)
+    : readCodexHookHomeStatus(target.home.path, target.answer)
 }
 
 export async function readCodexHookHomeStatus(
@@ -71,7 +93,7 @@ export async function readCodexHookHomeStatus(
   return readHomeStatus(await getManagedCodexHookHome(runtimeHomePath), answer, knownHashes)
 }
 
-async function readRealHomeCodexHookStatus(
+export async function readRealHomeCodexHookStatus(
   answer: CodexHookAnswer | null,
   knownHashes?: CodexHookHashes[]
 ): Promise<AgentHookInstallStatus> {

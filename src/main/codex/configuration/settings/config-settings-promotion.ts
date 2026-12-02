@@ -11,7 +11,7 @@ import {
   PROMOTED_STRUCTURED_KEYS,
   readPromotedSettingValuesFromContent
 } from '../toml/config-toml-promoted-setting-values'
-import { recoverGuardedFileAsync } from '../../../filesystem/recover-guarded-file-async'
+import { recoverGuardedFileAsync } from '../../../filesystem/guarded-file-publication-async'
 import {
   getCodexSettingsBaselinePath,
   isGuestCarryForwardEmpty,
@@ -145,7 +145,11 @@ async function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (resolve(runtimeTomlPath) === resolve(systemTomlPath)) {
     return emptyPromotionPlan()
   }
-  const runtimeTomlObservation = await observeAgentStateFileAsync(runtimeTomlPath)
+  let runtimeTomlObservation = await observeAgentStateFileAsync(runtimeTomlPath)
+  if (runtimeTomlObservation.kind === 'absent') {
+    await recoverGuardedFileAsync(runtimeTomlPath)
+    runtimeTomlObservation = await observeAgentStateFileAsync(runtimeTomlPath)
+  }
   if (runtimeTomlObservation.kind === 'indeterminate') {
     // Throw to stall the mirror rather than overwrite unreadable runtime changes.
     throw runtimeTomlObservation.error

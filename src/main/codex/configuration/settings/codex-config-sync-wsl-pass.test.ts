@@ -10,15 +10,30 @@ import {
   writeFileSync
 } from 'node:fs'
 import type * as Os from 'node:os'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 
-const { home } = vi.hoisted(() => ({ home: { path: '' } }))
+const { home, fault } = vi.hoisted(() => {
+  const fault: { beforeRename?: (from: string, to: string) => void } = {}
+  return { home: { path: '' }, fault }
+})
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof Os>()
   return { ...actual, homedir: () => home.path }
+})
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    rename: async (...args: Parameters<typeof actual.rename>) => {
+      fault.beforeRename?.(String(args[0]), String(args[1]))
+      return actual.rename(...args)
+    }
+  }
 })
 
 import { runCodexConfigSyncWslPass } from './codex-config-sync-wsl-pass'
@@ -38,6 +53,7 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
   })
 
   afterEach(() => {
+    fault.beforeRename = undefined
     rmSync(home.path, { recursive: true, force: true })
   })
 
@@ -87,6 +103,36 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
     expect(statSync(join(systemHome, 'config.toml')).ino).not.toBe(inodeBefore)
     expect(runtimeToml()).toContain('model = "gpt-b"')
     expect(runtimeToml()).toContain('model_reasoning_effort = "high"')
+  })
+
+  it('recovers a pending tab edit from an interrupted runtime config write', async () => {
+    writeFileSync(join(systemHome, 'config.toml'), 'model = "gpt-a"\n')
+    writeFileSync(join(runtimeHome, 'config.toml.orca-guarded'), 'model = "gpt-b"\n')
+    writeBaseline({})
+
+    expect((await sync()).homes[0]).toMatchObject({ complete: true, error: null })
+    expect(systemToml()).toBe('model = "gpt-b"\n')
+    expect(runtimeToml()).toContain('model = "gpt-b"')
+  })
+
+  it('preserves a save arriving just as the mirror publishes', async () => {
+    const runtimePath = join(runtimeHome, 'config.toml')
+    writeFileSync(join(systemHome, 'config.toml'), 'model = "gpt-b"\n')
+    writeFileSync(runtimePath, 'model = "gpt-a"\n')
+    writeBaseline({})
+    fault.beforeRename = (from, to) => {
+      if (to === runtimePath || from === runtimePath) {
+        fault.beforeRename = undefined
+        writeFileSync(
+          runtimePath,
+          'model = "gpt-a"\n\n[projects."/project"]\ntrust_level = "untrusted"\n'
+        )
+      }
+    }
+
+    await sync()
+    expect(runtimeToml()).toContain('[projects."/project"]\ntrust_level = "untrusted"')
+    expect(systemToml()).toBe('model = "gpt-b"\n')
   })
 
   it('turns kept values into pending edits: a newer tab edit and a distro edit both still win', async () => {

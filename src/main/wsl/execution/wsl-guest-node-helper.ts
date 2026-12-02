@@ -60,6 +60,8 @@ export async function runWslGuestNodeHelper(args: {
   maxOutputBytes?: number
   /** Optional overall deadline, including runtime and helper resolution. */
   signal?: AbortSignal
+  /** Wrap only the prepared helper command, after runtime setup has completed. */
+  runPrepared?: (execute: () => Promise<string>) => Promise<string>
   /** Throws once the distro stopped; `wsl -d` would boot it again. */
   requireRunning?: () => Promise<void>
 }): Promise<string> {
@@ -74,18 +76,21 @@ export async function runWslGuestNodeHelper(args: {
   }
   const key = args.distro.toLowerCase()
   const runHelper = async (node: string, guestHelper: string): Promise<string> => {
-    await requireRunning()
-    return runGuest(
-      args.distro,
-      {
-        program: '/usr/bin/env',
-        args: ['-u', 'NODE_OPTIONS', node, guestHelper, ...args.helperArgs],
-        loginPath: 'none',
-        signal: args.signal
-      },
-      args.timeoutMs,
-      args.maxOutputBytes
-    )
+    const execute = async (): Promise<string> => {
+      await requireRunning()
+      return runGuest(
+        args.distro,
+        {
+          program: '/usr/bin/env',
+          args: ['-u', 'NODE_OPTIONS', node, guestHelper, ...args.helperArgs],
+          loginPath: 'none',
+          signal: args.signal
+        },
+        args.timeoutMs,
+        args.maxOutputBytes
+      )
+    }
+    return args.runPrepared ? args.runPrepared(execute) : execute()
   }
   const cached = resolvedGuests.get(key)
   const cachedHelper = cached?.helpers.get(helper)
