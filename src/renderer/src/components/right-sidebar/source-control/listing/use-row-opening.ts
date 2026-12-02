@@ -107,7 +107,7 @@ export function useSourceControlRowOpening({
       const openAsPreview = shouldOpenSourceControlRowAsPreview(event, targetGroupId)
       const sequence = ++rowOpenSequence.current
       void openUncommittedEntry(
-        useAppStore.getState(),
+        useAppStore.getState,
         activeWorktreeId,
         worktreePath,
         entry,

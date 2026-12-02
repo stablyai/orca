@@ -3,18 +3,20 @@ import type { AppState } from '@/store/types'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { captureDeferredEditorOpen } from '@/lib/editor/file-operations/deferred-file-open'
+import { getFileExplorerOperationOwnerFromState } from '../../file-explorer/navigation/file-explorer-operation-owner'
 import { NON_ASCII } from '../../../../../../shared/quick-open/quick-open-path-search'
-import { resolveListedGitFilePath } from './listed-git-file-path'
+import { isLocalWorktreeEdit, resolveListedGitFilePath } from './listed-git-file-path'
 
 export async function openUncommittedEntry(
-  state: AppState,
+  getState: () => AppState,
   worktreeId: string,
   worktreePath: string,
   entry: GitStatusEntry,
   options: Parameters<AppState['openDiff']>[5] = {},
   stillWanted: () => boolean = () => true
 ): Promise<void> {
+  const state = getState()
   const language = detectLanguage(entry.path)
   if (entry.conflictKind && entry.conflictStatus) {
     if (entry.conflictStatus === 'unresolved') {
@@ -29,7 +31,16 @@ export async function openUncommittedEntry(
     entry.area !== 'staged' &&
     (entry.status === 'added' || entry.status === 'untracked')
   ) {
-    const relativePath =
+    let openPath = filePath
+    let openOptions = options
+    const isLocal = (current: AppState) =>
+      getFileExplorerOperationOwnerFromState(current, worktreeId, options.executionHostId).kind ===
+      'local'
+    const isOpen = (current: AppState) =>
+      current.openFiles.some(
+        (file) => file.filePath === filePath && isLocalWorktreeEdit(file, worktreeId)
+      )
+    if (
       NON_ASCII.test(entry.path) &&
       typeof navigator !== 'undefined' &&
       navigator.userAgent.includes('Mac') &&
@@ -37,23 +48,31 @@ export async function openUncommittedEntry(
       (options.runtimeEnvironmentId === null ||
         (options.runtimeEnvironmentId === undefined &&
           !state.settings?.activeRuntimeEnvironmentId)) &&
-      (options.executionHostId === undefined || options.executionHostId === 'local') &&
-      getConnectionIdForFileFromState(state, worktreeId, filePath) === null
-        ? await resolveListedGitFilePath(window.api.fs, worktreePath, entry.path)
-        : entry.path
-    if (!stillWanted()) {
-      return
+      isLocal(state) &&
+      !isOpen(state)
+    ) {
+      const resolvePlacement = captureDeferredEditorOpen(state, worktreeId, options)
+      const relativePath = await resolveListedGitFilePath(window.api.fs, worktreePath, entry.path)
+      const latest = getState()
+      const placement = resolvePlacement(latest)
+      if (!placement || !stillWanted() || !isLocal(latest)) {
+        return
+      }
+      openOptions = placement
+      if (!isOpen(latest)) {
+        openPath = joinPath(worktreePath, relativePath)
+      }
     }
     state.openFile(
       {
-        filePath: joinPath(worktreePath, relativePath),
+        filePath: openPath,
         relativePath: entry.path,
         worktreeId,
         language,
         mode: 'edit',
         runtimeEnvironmentId: options.runtimeEnvironmentId
       },
-      options
+      openOptions
     )
     return
   }

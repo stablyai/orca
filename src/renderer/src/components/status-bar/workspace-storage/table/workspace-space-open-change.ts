@@ -80,7 +80,7 @@ export async function revealWorkspaceSpaceChange(
     if (activated === false) {
       return
     }
-    await openUncommittedEntry(useAppStore.getState(), worktreeId, worktree.path, entry, {
+    await openUncommittedEntry(useAppStore.getState, worktreeId, worktree.path, entry, {
       preview: true,
       runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null
     })

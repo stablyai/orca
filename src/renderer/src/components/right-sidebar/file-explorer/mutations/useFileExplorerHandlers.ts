@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type React from 'react'
 import type { RefObject } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
@@ -12,6 +12,15 @@ import {
 } from '../navigation/file-explorer-operation-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import { useAppStore } from '@/store'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { captureDeferredEditorOpen } from '@/lib/editor/file-operations/deferred-file-open'
+import type { OpenFileOptions } from '@/store/slices/editor/types/editor-files-slice'
+import { NON_ASCII } from '../../../../../../shared/quick-open/quick-open-path-search'
+import {
+  isLocalWorktreeEdit,
+  matchesListedFilePath
+} from '../../source-control/listing/listed-git-file-path'
 
 type UseFileExplorerHandlersParams = {
   activeWorktreeId: string | null
@@ -25,12 +34,8 @@ type UseFileExplorerHandlersParams = {
       mode: 'edit'
       runtimeEnvironmentId?: string | null
     },
-    options?: {
-      preview?: boolean
-      suppressActiveRuntimeFallback?: boolean
-      focusEditor?: boolean
-    }
-  ) => void
+    options?: OpenFileOptions
+  ) => string | void
   makePreviewFilePermanent: (filePath: string) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   canToggleDirectories?: boolean
@@ -52,13 +57,12 @@ type UseFileExplorerHandlersReturn = {
 }
 
 type OpenFileParams = Parameters<UseFileExplorerHandlersParams['openFile']>[0]
-type OpenFileOptions = Parameters<UseFileExplorerHandlersParams['openFile']>[1]
 
 export async function activateFileExplorerNode(args: {
   node: TreeNode
   activeWorktreeId: string | null
   runtimeEnvironmentId?: string | null
-  openFile: (params: OpenFileParams, options?: OpenFileOptions) => void
+  openFile: UseFileExplorerHandlersParams['openFile']
   toggleDir: (worktreeId: string, dirPath: string) => void
   canToggleDirectories?: boolean
   loadDir: UseFileExplorerHandlersParams['loadDir']
@@ -129,24 +133,66 @@ export async function activateFileExplorerNode(args: {
     toast.error(getFileExplorerOwnerUnresolvedMessage())
     return
   }
-  openFile(
-    {
-      filePath: node.path,
-      // Outside-project links use user-named absolute paths so reopening after restart preserves authorization.
-      relativePath: escapesWorktree ? node.path : fileExplorerNodeTabRelativePath(node),
-      worktreeId: activeWorktreeId,
-      runtimeEnvironmentId: fileRuntimeEnvironmentId ?? undefined,
-      language: detectLanguage(node.name),
-      mode: 'edit'
-    },
-    {
-      preview: true,
-      // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
-      focusEditor: true,
-      // Suppress runtime fallback for explicit local opens.
-      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
+  const file: OpenFileParams = {
+    filePath: node.path,
+    // Outside-project links use user-named absolute paths so reopening after restart preserves authorization.
+    relativePath: escapesWorktree ? node.path : fileExplorerNodeTabRelativePath(node),
+    worktreeId: activeWorktreeId,
+    runtimeEnvironmentId: fileRuntimeEnvironmentId ?? undefined,
+    language: detectLanguage(node.name),
+    mode: 'edit'
+  }
+  let options: OpenFileOptions = {
+    preview: true,
+    focusEditor: true,
+    suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
+  }
+  if (
+    node.operationOwner?.kind === 'local' &&
+    !escapesWorktree &&
+    NON_ASCII.test(node.path) &&
+    typeof navigator !== 'undefined' &&
+    navigator.userAgent.includes('Mac') &&
+    !isPairedWebClientWindow()
+  ) {
+    const state = useAppStore.getState()
+    const localTabs = state.openFiles.filter((tab) => isLocalWorktreeEdit(tab, activeWorktreeId))
+    const composedPath = node.path.normalize('NFC')
+    const alias = localTabs.some((tab) => tab.filePath === node.path)
+      ? undefined
+      : localTabs.find((tab) => tab.filePath.normalize('NFC') === composedPath)
+    if (alias) {
+      const resolvePlacement = captureDeferredEditorOpen(state, activeWorktreeId, options)
+      const matches = await matchesListedFilePath(window.api.fs, node.path, alias.filePath)
+      const latest = useAppStore.getState()
+      const placement = resolvePlacement(latest)
+      if (!placement) {
+        return
+      }
+      try {
+        requireMatchingFileExplorerOperationRoute(activeWorktreeId, node.operationOwner)
+      } catch {
+        return
+      }
+      options = placement
+      if (
+        matches &&
+        !latest.openFiles.some(
+          (tab) => tab.filePath === node.path && isLocalWorktreeEdit(tab, activeWorktreeId)
+        ) &&
+        latest.openFiles.some(
+          (tab) =>
+            tab.id === alias.id &&
+            tab.filePath === alias.filePath &&
+            isLocalWorktreeEdit(tab, activeWorktreeId)
+        )
+      ) {
+        file.filePath = alias.filePath
+        file.relativePath = alias.relativePath
+      }
     }
-  )
+  }
+  openFile(file, options)
 }
 
 export function useFileExplorerHandlers({
@@ -162,13 +208,20 @@ export function useFileExplorerHandlers({
   setSelectedPath,
   scrollRef
 }: UseFileExplorerHandlersParams): UseFileExplorerHandlersReturn {
+  const currentOpen = useRef<{ path: string; fileId?: string; keep: boolean } | null>(null)
   const handleClick = useCallback(
     (node: TreeNode) => {
+      const request = { path: node.path, fileId: undefined as string | undefined, keep: false }
+      currentOpen.current = request
       void activateFileExplorerNode({
         node,
         activeWorktreeId,
         runtimeEnvironmentId,
-        openFile,
+        openFile: (file, options) => {
+          if (currentOpen.current === request) {
+            request.fileId = openFile(file, { ...options, preview: !request.keep }) ?? file.filePath
+          }
+        },
         toggleDir,
         canToggleDirectories,
         loadDir,
@@ -195,7 +248,13 @@ export function useFileExplorerHandlers({
       if (!activeWorktreeId || node.isDirectory) {
         return
       }
-      makePreviewFilePermanent(node.path)
+      const request = currentOpen.current
+      if (request?.path === node.path) {
+        request.keep = true
+      }
+      makePreviewFilePermanent(
+        request?.path === node.path ? (request.fileId ?? node.path) : node.path
+      )
     },
     [activeWorktreeId, makePreviewFilePermanent]
   )
