@@ -57,9 +57,7 @@ export const EVENT_WORDS: EventWords = {
   gmail: { new_email: 'a new email arrives' },
   calendar: { starting_soon: 'an event on your calendar starts soon' },
   item: {
-    needs_you: "a bot's item needs you: it moves to Needs you, or asks you again while it is",
-    status_changed: 'a bot moves one of its items to another status',
-    commented: 'a bot comments on one of its items'
+    needs_you: "a bot's item needs you: it moves to Needs you, or asks you again while it is"
   }
 }
 

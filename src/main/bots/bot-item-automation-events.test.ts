@@ -46,11 +46,10 @@ function automation(id: string, on: AutomationEventTrigger[]) {
 }
 
 describe('item rules', () => {
-  it('starts a needs_you rule on a new ask, but not a status_changed rule', () => {
+  it('starts a needs_you rule on a new ask, only for the bots it names', () => {
     const starts = botItemAutomationStarts({
       automations: [
         automation('a-ask', [{ id: 'r1', source: 'item', event: 'needs_you', bots: ['ops'] }]),
-        automation('a-move', [{ id: 'r2', source: 'item', event: 'status_changed' }]),
         automation('a-other', [{ id: 'r3', source: 'item', event: 'needs_you', bots: ['b-x'] }])
       ],
       bots,
