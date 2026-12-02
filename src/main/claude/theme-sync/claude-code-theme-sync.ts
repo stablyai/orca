@@ -199,31 +199,34 @@ async function restoreConfigDir(
     (error: unknown) => (isDefinitiveAbsence(error) ? ('gone' as const) : ('unreadable' as const))
   )
   const settingsPath = join(configDir, 'settings.json')
-  return await withClaudeThemeOwnership(configDir, async ({ entry, save }) => {
-    if (!entry || entry.owner !== recorded.owner) {
-      return { restored: true, replaced: [] }
-    }
-    const reverted = await withSettingsWriteTurn(configDir, recorded.owner, async () =>
-      revertSettings(settingsPath, entry, dirState)
-    )
-    if (!reverted.restored) {
-      return { restored: false, replaced: [] }
-    }
-    // Why: account homes can share the default's themes folder; the first restored look wins.
-    const themeFile = await realpath(themeFilePath(configDir)).catch(() => themeFilePath(configDir))
-    let replaced: string[] = []
-    if (reverted.previousTheme !== undefined && !publishedThemeFiles.has(themeFile)) {
-      // Under the lock and before the record goes, so a failed write is retried and cannot
-      // overwrite the theme another Orca selects right after.
-      replaced = await writeThemeFile(
-        configDir,
-        releasedTheme(reverted.previousTheme, terminalBase)
+  // Same order as applyToConfigDir: the writer turn, then the cross-process record lock.
+  return await withSettingsWriteTurn(configDir, recorded.owner, () =>
+    withClaudeThemeOwnership(configDir, async ({ entry, save }) => {
+      if (!entry || entry.owner !== recorded.owner) {
+        return { restored: true, replaced: [] }
+      }
+      const reverted = revertSettings(settingsPath, entry, dirState)
+      if (!reverted.restored) {
+        return { restored: false, replaced: [] }
+      }
+      // Why: account homes can share the default's themes folder; the first restored look wins.
+      const themeFile = await realpath(themeFilePath(configDir)).catch(() =>
+        themeFilePath(configDir)
       )
-      publishedThemeFiles.add(themeFile)
-    }
-    await save(undefined)
-    return { restored: true, replaced }
-  }).catch((error: unknown) => {
+      let replaced: string[] = []
+      if (reverted.previousTheme !== undefined && !publishedThemeFiles.has(themeFile)) {
+        // Under the lock and before the record goes, so a failed write is retried and cannot
+        // overwrite the theme another Orca selects right after.
+        replaced = await writeThemeFile(
+          configDir,
+          releasedTheme(reverted.previousTheme, terminalBase)
+        )
+        publishedThemeFiles.add(themeFile)
+      }
+      await save(undefined)
+      return { restored: true, replaced }
+    })
+  ).catch((error: unknown) => {
     console.warn(`[claude-theme] Could not restore ${settingsPath} yet:`, error)
     return { restored: false, replaced: [] }
   })

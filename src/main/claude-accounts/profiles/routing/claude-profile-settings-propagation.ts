@@ -1,5 +1,4 @@
 import { resolveClaudeDefaultHome, type ClaudeProfileDescriptor } from '../claude-profile-paths'
-import type { ClaudeProfileReport } from '../claude-profile-report'
 import type {
   ClaudeProfileSettingsSessionData,
   ClaudeProfileSettingsSessionOutput
@@ -7,18 +6,13 @@ import type {
 import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
 import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-writes'
 import { ClaudeSettingsSourceWatch } from './claude-settings-source-watch'
+import {
+  ClaudeProfileSettingsWaiters,
+  type ClaudeProfileSettingsResult
+} from './claude-profile-settings-waiters'
 
 // A session that reports nothing for this long is stopped; its writer turn ends only at exit.
 const STALL_MS = 60_000
-
-/** null: not synced, because the account is being removed, Orca is quitting, or the worker died. */
-export type ClaudeProfileSettingsResult = ClaudeProfileReport | null
-
-type Waiter = {
-  /** The first request that can answer it: one sent after the caller asked. */
-  seq: number
-  resolve: (result: ClaudeProfileSettingsResult) => void
-}
 
 type Session = {
   handle: ClaudeProfileSettingsSessionHandle
@@ -56,7 +50,7 @@ export type ClaudeProfileSettingsPropagationDeps = {
  * an earlier read, and nothing is cached between requests.
  */
 export class ClaudeProfileSettingsPropagation {
-  private readonly waiters = new Map<string, Waiter[]>()
+  private readonly waiters = new ClaudeProfileSettingsWaiters()
   private readonly outgoing = new Map<
     string,
     { profile: ClaudeProfileDescriptor; priority: boolean }
@@ -87,6 +81,7 @@ export class ClaudeProfileSettingsPropagation {
     void this.deps.ready
       .then(async () => {
         await this.watch.bind()
+        await this.watch.noteSynced()
         await this.syncAll()
       })
       .catch((error: unknown) => {
@@ -130,11 +125,15 @@ export class ClaudeProfileSettingsPropagation {
   beginRemoval(accountId: string): Promise<void> {
     this.removing.add(accountId)
     this.outgoing.delete(accountId)
-    this.settleWaiters(accountId, () => true, null)
+    this.waiters.settle(accountId, Infinity, null)
     const session = this.session
-    if (!session || session.closing) {
-      // A closing session has drained; one still waiting for its turn sends only `outgoing`.
+    if (!session) {
+      // A session still waiting for its turn sends only `outgoing`.
       return Promise.resolve()
+    }
+    if (session.closing) {
+      // It may still be finishing an account, at quit or after a stall.
+      return session.handle.exited
     }
     return new Promise<void>((resolve) => {
       const drops = session.drops.get(accountId) ?? []
@@ -173,9 +172,7 @@ export class ClaudeProfileSettingsPropagation {
     this.disposed = true
     this.watch.dispose()
     this.outgoing.clear()
-    for (const accountId of this.waiters.keys()) {
-      this.settleWaiters(accountId, () => true, null)
-    }
+    this.waiters.settleAll(Infinity, null)
     this.close(this.session)
   }
 
@@ -189,10 +186,7 @@ export class ClaudeProfileSettingsPropagation {
     }
     const queued = this.outgoing.get(id)
     this.outgoing.set(id, { profile, priority: priority || queued?.priority === true })
-    const { promise, resolve } = Promise.withResolvers<ClaudeProfileSettingsResult>()
-    const list = this.waiters.get(id) ?? []
-    list.push({ seq: this.nextSeq, resolve })
-    this.waiters.set(id, list)
+    const promise = this.waiters.add(id, this.nextSeq)
     if (!this.flushScheduled) {
       this.flushScheduled = true
       // Requests made in the same turn share one message.
@@ -224,32 +218,42 @@ export class ClaudeProfileSettingsPropagation {
         session.handle.post({ type: 'sync', seq: session.lastSent, profiles, priority })
       }
     }
-    this.armStall(session)
+    // Only progress extends the deadline; new requests do not.
+    if (!session.stall) {
+      this.armStall(session)
+    }
   }
 
   private ensureSession(): void {
     if (this.running || this.disposed) {
       return
     }
-    this.running = this.runSession()
+    let opened = false
+    this.running = this.runSession(() => {
+      opened = true
+    })
       .catch((error: unknown) => {
         console.warn('[claude-profile] Account settings sync failed:', error)
       })
       .finally(() => {
         this.running = null
         this.session = null
-        // Requests the ended session received and never answered.
-        const sent = this.nextSeq
-        for (const accountId of this.waiters.keys()) {
-          this.settleWaiters(accountId, (waiter) => waiter.seq < sent, null)
+        if (!opened) {
+          // The worker never started: answer these callers now instead of retrying in a loop.
+          for (const accountId of this.outgoing.keys()) {
+            this.waiters.settle(accountId, Infinity, null)
+          }
+          this.outgoing.clear()
         }
+        // Requests the ended session received and never answered.
+        this.waiters.settleAll(this.nextSeq - 1, null)
         if (this.outgoing.size > 0) {
           this.ensureSession()
         }
       })
   }
 
-  private async runSession(): Promise<void> {
+  private async runSession(markOpened: () => void): Promise<void> {
     await this.deps.ready
     const hooks = this.deps.hooksEnabled()
     const data: ClaudeProfileSettingsSessionData = {
@@ -269,6 +273,7 @@ export class ClaudeProfileSettingsPropagation {
         lastSent: 0,
         drops: new Map()
       }
+      markOpened()
       this.session = session
       session.handle.onMessage((message) => this.receive(session, message))
       if (this.disposed) {
@@ -284,8 +289,7 @@ export class ClaudeProfileSettingsPropagation {
   private receive(session: Session, message: ClaudeProfileSettingsSessionOutput): void {
     if (message.type === 'account') {
       this.armStall(session)
-      const { report, seq } = message
-      this.settleWaiters(message.accountId, (waiter) => waiter.seq <= seq, report)
+      this.waiters.settle(message.accountId, message.seq, message.report)
       return
     }
     if (message.type === 'dropped') {
@@ -295,9 +299,14 @@ export class ClaudeProfileSettingsPropagation {
       session.drops.delete(message.accountId)
       return
     }
+    // An earlier drain, such as the one a new worker sends first, says nothing about later requests.
+    if (message.seq !== session.lastSent) {
+      return
+    }
     // Waiting for requests is not a stall.
     clearTimeout(session.stall)
-    if (message.seq === session.lastSent && this.outgoing.size === 0) {
+    session.stall = undefined
+    if (this.outgoing.size === 0) {
       this.close(session)
     }
   }
@@ -313,30 +322,10 @@ export class ClaudeProfileSettingsPropagation {
     clearTimeout(session.stall)
     session.stall = setTimeout(() => {
       console.warn('[claude-profile] Account settings sync stalled; stopping its worker')
+      // New requests wait for the next session instead of going to this one.
+      session.closing = true
       session.handle.terminate()
     }, this.deps.stallMs ?? STALL_MS)
     session.stall.unref?.()
-  }
-
-  private settleWaiters(
-    accountId: string,
-    answers: (waiter: Waiter) => boolean,
-    result: ClaudeProfileSettingsResult
-  ): void {
-    const list = this.waiters.get(accountId)
-    if (!list) {
-      return
-    }
-    const rest = list.filter((waiter) => !answers(waiter))
-    for (const waiter of list) {
-      if (answers(waiter)) {
-        waiter.resolve(result)
-      }
-    }
-    if (rest.length > 0) {
-      this.waiters.set(accountId, rest)
-    } else {
-      this.waiters.delete(accountId)
-    }
   }
 }

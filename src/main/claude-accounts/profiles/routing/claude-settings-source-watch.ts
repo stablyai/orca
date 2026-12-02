@@ -1,6 +1,6 @@
 import { watch, type FSWatcher } from 'node:fs'
-import { realpath, stat } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { readFile, readlink, realpath, stat } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 
 // Editors save in bursts; one pass covers them.
 const SETTLE_MS = 300
@@ -14,6 +14,8 @@ export class ClaudeSettingsSourceWatch {
   private readonly watchers = new Map<string, { watcher: FSWatcher; names: Set<string> }>()
   private settle: ReturnType<typeof setTimeout> | undefined
   private disposed = false
+  /** The file's text at the last pass, so saves that change nothing start none. */
+  private lastText: string | null | undefined
 
   constructor(
     private readonly home: () => string,
@@ -27,6 +29,15 @@ export class ClaudeSettingsSourceWatch {
     }
   }
 
+  /** Records the text the caller is about to sync, so an unchanged save is skipped later. */
+  async noteSynced(): Promise<void> {
+    this.lastText = await this.readText()
+  }
+
+  private readText(): Promise<string | null> {
+    return readFile(join(this.home(), 'settings.json'), 'utf8').catch(() => null)
+  }
+
   async bind(): Promise<void> {
     const home = this.home()
     const targets = new Map<string, Set<string>>()
@@ -37,9 +48,12 @@ export class ClaudeSettingsSourceWatch {
       targets.set(dir, names)
     }
     if ((await stat(home).catch(() => null))?.isDirectory()) {
+      const file = join(home, 'settings.json')
       add(home, 'settings.json')
-      const target = await realpath(join(home, 'settings.json')).catch(() => null)
-      if (target && dirname(target) !== home) {
+      // A link's target, even one in the same folder or not created yet.
+      const link = await readlink(file).catch(() => null)
+      if (link !== null) {
+        const target = (await realpath(file).catch(() => null)) ?? resolve(home, link)
         add(dirname(target), basename(target))
       }
     } else {
@@ -86,6 +100,8 @@ export class ClaudeSettingsSourceWatch {
         if (this.watchers.get(dir)?.watcher === watcher) {
           this.watchers.delete(dir)
         }
+        // Rebind, and sync in case the error hid a save.
+        this.schedule()
       })
       this.watchers.set(dir, { watcher, names })
     } catch (error) {
@@ -101,7 +117,14 @@ export class ClaudeSettingsSourceWatch {
     this.settle = setTimeout(() => {
       this.settle = undefined
       void this.bind()
-        .then(this.changed)
+        .then(async () => {
+          const text = await this.readText()
+          if (text === this.lastText) {
+            return
+          }
+          this.lastText = text
+          await this.changed()
+        })
         .catch((error: unknown) => {
           console.warn('[claude-profile] Account settings sync failed:', error)
         })

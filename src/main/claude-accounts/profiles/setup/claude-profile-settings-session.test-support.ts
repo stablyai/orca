@@ -15,7 +15,8 @@ export type InProcessSettingsSessions = {
 
 /**
  * The worker's settings session run in this process, with messages delivered asynchronously as
- * between threads. `beforeRead` runs before each read of the System default settings.json.
+ * between threads. `beforeRead` runs before each read of Orca's theme record, which happens right after the
+ * System default settings.json is read while it holds Orca's theme.
  */
 export function inProcessSettingsSessions(
   options: {

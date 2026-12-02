@@ -31,6 +31,7 @@ import {
   createClaudeProfileSettingsPropagation,
   logSettingsResult,
   refreshClaudeProfileInBackground,
+  syncSettingsAfterSetUp,
   runClaudeProfileAccountSetup
 } from './claude-profile-router-settings'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
@@ -163,7 +164,7 @@ export class ClaudeProfileRouter {
     // Create missing or covered folders without a login so they can sign in separately.
     const profile = this.selectedProfile()
     if (profile) {
-      this.setUpInBackground(profile)
+      this.setUpInBackground(profile, true)
     }
   }
 
@@ -181,8 +182,9 @@ export class ClaudeProfileRouter {
     return true
   }
 
-  private setUpInBackground(profile: ClaudeProfileDescriptor): void {
-    refreshClaudeProfileInBackground(this.setUp(profile), this.settings, profile)
+  /** Settings too on a selection change; terminal launches sync them in launch preparation. */
+  private setUpInBackground(profile: ClaudeProfileDescriptor, settings = false): void {
+    refreshClaudeProfileInBackground(this.setUp(profile), settings && this.settings, profile)
   }
 
   /** Initial setup must succeed; later refreshes may time out without blocking launch. */
@@ -217,6 +219,8 @@ export class ClaudeProfileRouter {
     if (report?.outcome !== 'prepared') {
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
     }
+    // Sign-in uses the folder right away.
+    await syncSettingsAfterSetUp(report, this.settings, profile)
     return profile.home
   }
 

@@ -102,11 +102,13 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>(
 
 /** Saved copies of settings or logins, like `settings.json.bak`, can carry old provider keys. */
 function isClaudeSettingsBackup(lower: string): boolean {
+  if (lower === 'settings.local.json') {
+    return false
+  }
   return (
-    lower.includes('.json') &&
-    lower !== 'settings.local.json' &&
-    (lower.startsWith('settings') ||
-      lower.includes('credential') ||
+    lower.startsWith('settings') ||
+    lower.includes('credential') ||
+    (lower.includes('.json') &&
       /(^|[.\-_ ])(bak|backup|orig|old|corrupt|copy)([.\-_ \d]|$)/.test(lower))
   )
 }

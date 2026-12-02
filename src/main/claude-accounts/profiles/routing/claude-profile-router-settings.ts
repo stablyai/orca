@@ -1,16 +1,14 @@
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
-import { access } from 'node:fs/promises'
+import { access, lstat } from 'node:fs/promises'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { openClaudeProfileSettingsSessionInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouterSettings } from './claude-profile-router'
-import {
-  ClaudeProfileSettingsPropagation,
-  type ClaudeProfileSettingsResult
-} from './claude-profile-settings-propagation'
+import { ClaudeProfileSettingsPropagation } from './claude-profile-settings-propagation'
+import type { ClaudeProfileSettingsResult } from './claude-profile-settings-waiters'
 
 /** Settings propagation for the router's host accounts and System default. */
 export function createClaudeProfileSettingsPropagation(
@@ -73,10 +71,19 @@ export async function runClaudeProfileAccountSetup(
   dataRoot: string,
   run: () => Promise<ClaudeProfileSetupReport>
 ): Promise<ClaudeProfileSetupReport> {
-  const firstSetup = await access(claudeProfileMarkerPath(profile)).then(
-    () => false,
-    () => true
+  // As launch preparation decides: a missing home or marker means setup builds the folder.
+  const prepared = await Promise.all([
+    access(claudeProfileMarkerPath(profile)),
+    lstat(profile.home).then((info) => {
+      if (!info.isDirectory()) {
+        throw new Error('not a directory')
+      }
+    })
+  ]).then(
+    () => true,
+    () => false
   )
+  const firstSetup = !prepared
   const report = await run()
   if (report.outcome === 'prepared' && firstSetup) {
     // Setup leaves settings.json and hooks to the settings worker, in turn with other writers.
@@ -94,17 +101,28 @@ export async function runClaudeProfileAccountSetup(
 /** A refresh that does not delay its caller; hooks follow a newly enabled setting this way. */
 export function refreshClaudeProfileInBackground(
   setUp: Promise<ClaudeProfileSetupReport>,
-  settings: ClaudeProfileSettingsPropagation,
+  settings: ClaudeProfileSettingsPropagation | false,
   profile: ClaudeProfileDescriptor
 ): void {
   setUp
     .then(async (report) => {
-      // First setup already synced settings and hooks.
-      if (report.outcome === 'prepared' && !report.surfaces['settings.json']) {
-        logSettingsResult(await settings.sync(profile, false))
+      if (settings && report.outcome === 'prepared') {
+        await syncSettingsAfterSetUp(report, settings, profile, false)
       }
     })
     .catch((error: unknown) => {
       console.warn('[claude-profile] Account setup failed:', error)
     })
+}
+
+/** Settings for a folder setup just refreshed; first setup already synced them. */
+export async function syncSettingsAfterSetUp(
+  report: ClaudeProfileSetupReport,
+  settings: ClaudeProfileSettingsPropagation,
+  profile: ClaudeProfileDescriptor,
+  priority = true
+): Promise<void> {
+  if (!report.surfaces['settings.json']) {
+    logSettingsResult(await settings.sync(profile, priority))
+  }
 }

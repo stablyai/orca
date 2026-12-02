@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
+import { CLAUDE_ORCA_THEME_SETTING } from '../../../claude/theme-sync/claude-code-theme-setting'
 import { ClaudeHookService } from '../../../claude/hook-service'
 import {
   claudeProfileMarkerPath,
@@ -62,7 +63,8 @@ export async function syncClaudeProfileAccountSettings(
   data: ClaudeProfileSettingsSessionData,
   profile: ClaudeProfileDescriptor,
   source: ClaudeProfileSettingsSource,
-  installHooks: ((configDir: string) => void) | null
+  installHooks: ((configDir: string) => void) | null,
+  background = false
 ): Promise<ClaudeProfileReport> {
   const report = createClaudeProfileReport()
   const home = profile.home
@@ -82,7 +84,7 @@ export async function syncClaudeProfileAccountSettings(
   const defaultHome = resolveClaudeDefaultHome(data.userHome, data.userConfigDir)
   const [, target, record] = claudeProfileSettingsPaths(home, defaultHome)
   await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(source, target, record)
+    syncClaudeProfileSettings(source, target, record, { background })
   )
   const settings = report.surfaces['settings.json']
   // Hooks after the copy so entries it replaced are put back; never through a linked file.
@@ -104,7 +106,9 @@ export async function syncClaudeProfileAccountSettings(
  * result always reflects settings read after the request it answers was sent.
  */
 export class ClaudeProfileSettingsSession {
-  private readonly pending: ClaudeProfileDescriptor[] = []
+  /** Launch requests, first come first served; Maps keep order with O(1) updates. */
+  private readonly urgent = new Map<string, ClaudeProfileDescriptor>()
+  private readonly background = new Map<string, ClaudeProfileDescriptor>()
   private received = 0
   private readSeq = -1
   private source: ClaudeProfileSettingsSource | null = null
@@ -133,27 +137,20 @@ export class ClaudeProfileSettingsSession {
   receive(message: ClaudeProfileSettingsSessionInput): void {
     if (message.type === 'sync') {
       this.received = message.seq
-      const fresh = message.profiles.filter((profile) => {
-        const index = this.pending.findIndex((entry) => entry.accountId === profile.accountId)
-        if (index === -1) {
-          return true
-        }
+      for (const profile of message.profiles) {
+        const id = profile.accountId
         if (message.priority) {
-          this.pending.splice(index, 1)
-          return true
+          this.background.delete(id)
+          if (!this.urgent.has(id)) {
+            this.urgent.set(id, profile)
+          }
+        } else if (!this.urgent.has(id) && !this.background.has(id)) {
+          this.background.set(id, profile)
         }
-        return false
-      })
-      if (message.priority) {
-        this.pending.unshift(...fresh)
-      } else {
-        this.pending.push(...fresh)
       }
     } else if (message.type === 'drop') {
-      const index = this.pending.findIndex((entry) => entry.accountId === message.accountId)
-      if (index !== -1) {
-        this.pending.splice(index, 1)
-      }
+      this.urgent.delete(message.accountId)
+      this.background.delete(message.accountId)
       if (this.current === message.accountId) {
         this.droppedDuringCurrent.add(message.accountId)
       } else {
@@ -170,8 +167,8 @@ export class ClaudeProfileSettingsSession {
       if (this.closing) {
         return
       }
-      const profile = this.pending.shift()
-      if (!profile) {
+      const next = this.next()
+      if (!next) {
         this.deps.post({ type: 'drained', seq: this.received })
         await new Promise<void>((resolve) => {
           this.wake = resolve
@@ -179,8 +176,8 @@ export class ClaudeProfileSettingsSession {
         this.wake = null
         continue
       }
-      this.current = profile.accountId
-      await this.syncAccount(profile)
+      this.current = next.profile.accountId
+      await this.syncAccount(next.profile, next.background)
       this.current = null
       for (const accountId of this.droppedDuringCurrent) {
         this.deps.post({ type: 'dropped', accountId })
@@ -191,15 +188,35 @@ export class ClaudeProfileSettingsSession {
     }
   }
 
-  private async syncAccount(profile: ClaudeProfileDescriptor): Promise<void> {
+  private next(): { profile: ClaudeProfileDescriptor; background: boolean } | null {
+    for (const [queue, background] of [
+      [this.urgent, false],
+      [this.background, true]
+    ] as const) {
+      for (const [id, profile] of queue) {
+        queue.delete(id)
+        return { profile, background }
+      }
+    }
+    return null
+  }
+
+  private async syncAccount(profile: ClaudeProfileDescriptor, background: boolean): Promise<void> {
     if (this.readSeq !== this.received || !this.source) {
       const defaultHome = resolveClaudeDefaultHome(this.data.userHome, this.data.userConfigDir)
-      const themeBeforeOrca = await this.deps.readThemeBeforeOrca().catch(() => undefined)
-      // Labelled after the await: requests that arrived during it are covered by this read.
+      const path = claudeProfileSettingsPaths('', defaultHome)[0]
+      // Labelled before the read: requests that arrive later get a later read.
       this.readSeq = this.received
+      const input = readClaudeProfileObject(path)
+      const mode = statSync(path, { throwIfNoEntry: false })?.mode
+      // The theme record matters only while Orca's theme is in the System default.
+      const orcaTheme = input.kind === 'present' && input.value.theme === CLAUDE_ORCA_THEME_SETTING
       this.source = {
-        input: readClaudeProfileObject(claudeProfileSettingsPaths('', defaultHome)[0]),
-        themeBeforeOrca
+        input,
+        mode: mode === undefined ? undefined : mode & 0o777,
+        themeBeforeOrca: orcaTheme
+          ? await this.deps.readThemeBeforeOrca().catch(() => undefined)
+          : undefined
       }
     }
     let report: ClaudeProfileReport
@@ -208,7 +225,8 @@ export class ClaudeProfileSettingsSession {
         this.data,
         profile,
         this.source,
-        this.installHooks
+        this.installHooks,
+        background
       )
     } catch (error) {
       report = createClaudeProfileReport()

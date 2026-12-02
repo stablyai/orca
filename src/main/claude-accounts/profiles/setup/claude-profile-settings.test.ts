@@ -47,12 +47,17 @@ function preparedProfile(id = 'a') {
 
 const read = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
 
-function sync(home: string, themeBeforeOrca?: string | null) {
+function sync(home: string, themeBeforeOrca?: string | null, background = false) {
   const [source, target, record] = claudeProfileSettingsPaths(home, base)
   return syncClaudeProfileSettings(
-    { input: readClaudeProfileObject(source), themeBeforeOrca },
+    {
+      input: readClaudeProfileObject(source),
+      mode: existsSync(source) ? statSync(source).mode : undefined,
+      themeBeforeOrca
+    },
     target,
-    record
+    record,
+    { background }
   )
 }
 
@@ -114,6 +119,62 @@ it("keeps an account's own theme when the replaced theme is unknown", () => {
   expect(read(target)).toEqual({ theme: 'daltonized' })
 })
 
+it('keeps the theme Orca restored in an account after its theme sync turns off', () => {
+  const profile = preparedProfile()
+  const target = join(profile.home, 'settings.json')
+  writeFileSync(join(base, 'settings.json'), '{"theme":"light"}')
+  sync(profile.home)
+  writeFileSync(target, '{"theme":"auto"}')
+  // Theme sync selects its theme in both folders, then restores both.
+  writeFileSync(join(base, 'settings.json'), '{"theme":"custom:orca"}')
+  writeFileSync(target, '{"theme":"custom:orca"}')
+  sync(profile.home, 'light')
+  writeFileSync(join(base, 'settings.json'), '{"theme":"light"}')
+  writeFileSync(target, '{"theme":"auto"}')
+  sync(profile.home)
+  expect(read(target)).toEqual({ theme: 'auto' })
+})
+
+it('keeps a theme picked in an account created while Orca’s theme was selected', () => {
+  const profile = preparedProfile()
+  const target = join(profile.home, 'settings.json')
+  writeFileSync(join(base, 'settings.json'), '{"theme":"custom:orca"}')
+  sync(profile.home, 'light')
+  writeFileSync(target, '{"theme":"daltonized"}')
+  writeFileSync(join(base, 'settings.json'), '{"theme":"custom:orca","model":"m"}')
+  sync(profile.home, 'light')
+  expect(read(target)).toEqual({ theme: 'daltonized', model: 'm' })
+  writeFileSync(join(base, 'settings.json'), '{"theme":"light","model":"m"}')
+  sync(profile.home)
+  expect(read(target)).toEqual({ theme: 'daltonized', model: 'm' })
+})
+
+it('never wipes an idle account from a missing System file or a folder without a record', () => {
+  const profile = preparedProfile()
+  const target = join(profile.home, 'settings.json')
+  writeFileSync(join(base, 'settings.json'), '{"model":"base"}')
+  sync(profile.home)
+  writeFileSync(target, '{"model":"account-only"}')
+  rmSync(join(base, 'settings.json'))
+  sync(profile.home, undefined, true)
+  writeFileSync(join(base, 'settings.json'), '{"model":"base"}')
+  sync(profile.home, undefined, true)
+  expect(read(target)).toEqual({ model: 'account-only' })
+  rmSync(join(profile.home, '..', 'settings-sync.json'))
+  writeFileSync(target, '{"own":true}')
+  sync(profile.home, undefined, true)
+  expect(read(target)).toEqual({ own: true })
+})
+
+it.skipIf(process.platform === 'win32')('never widens an account copy past the System file', () => {
+  const profile = preparedProfile()
+  const target = join(profile.home, 'settings.json')
+  writeFileSync(join(base, 'settings.json'), '{"model":"one"}', { mode: 0o600 })
+  writeFileSync(target, '{}', { mode: 0o644 })
+  sync(profile.home)
+  expect(statSync(target).mode & 0o777).toBe(0o600)
+})
+
 it('gives a new account the System default theme, including Orca’s', () => {
   const profile = preparedProfile()
   writeFileSync(join(base, 'settings.json'), '{"theme":"custom:orca"}')
@@ -129,6 +190,8 @@ it('does not share settings backups or a differently cased settings.json', async
     'settings.json.bak.1',
     'settings copy.json',
     'credentials-old.json',
+    'credentials.bak',
+    'settings.bak',
     'keybindings.json.orig'
   ]) {
     writeFileSync(join(base, name), '{"env":{"ANTHROPIC_API_KEY":"old"}}')

@@ -67,6 +67,8 @@ export function createOrcadAccountServices(args: {
   })
   args.registerCleanup(() => {
     services.rateLimits.stop()
+    // No new account settings writes once the host is going down.
+    services.claudeRuntimeAuth.router.settings.dispose()
     args.setClaudeStatusLineListener(null)
   })
   const { codexRuntimeHome } = services

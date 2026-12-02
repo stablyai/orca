@@ -1,9 +1,19 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { claudeProfileMarkerPath, describeClaudeProfile } from '../claude-profile-paths'
+import type { ClaudeProfileSettingsSessionOutput } from '../setup/claude-profile-settings-session'
 import { inProcessSettingsSessions } from '../setup/claude-profile-settings-session.test-support'
 import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
 import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-writes'
@@ -13,7 +23,8 @@ import { ClaudeProfileSettingsPropagation } from './claude-profile-settings-prop
 let root: string
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'claude-profile-settings-propagation-'))
+  // Real path: the watch must match link targets without the temp folder's own link.
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'claude-profile-settings-propagation-')))
 })
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -78,7 +89,10 @@ function setUp(
     userHome,
     env: {},
     // Account setup (history, shared files) is a stand-in; settings run the worker's real code.
-    runSetup: async () => ({ outcome: 'prepared', surfaces: {}, warnings: [] }),
+    runSetup: async ({ profile: setUpProfile }) => {
+      mkdirSync(setUpProfile.home, { recursive: true })
+      return { outcome: 'prepared', surfaces: {}, warnings: [] }
+    },
     openSettingsSession: sessions.open,
     refreshWaitMs: 5_000
   })
@@ -146,19 +160,20 @@ it('launches with the restored settings after A, B, A while a pass holds its res
       }
     }
   })
+  // The gate is the theme-record read, which happens only while Orca's theme is selected.
   const { router, homes, editBase, accountSettings } = setUp({
     ids: ['a'],
     activeId: 'a',
     sessions
   })
-  editBase({ permissions: { deny: ['A'] } })
+  editBase({ theme: 'custom:orca', permissions: { deny: ['A'] } })
   await router.settings.syncAll()
   holding = true
-  editBase({ permissions: { deny: ['B'] } })
+  editBase({ theme: 'custom:orca', permissions: { deny: ['B'] } })
   const pass = router.settings.syncAll()
-  await expect.poll(() => accountSettings(homes[0])).toEqual({ permissions: { deny: ['B'] } })
+  await expect.poll(() => accountSettings(homes[0])).toMatchObject({ permissions: { deny: ['B'] } })
   holding = false
-  editBase({ permissions: { deny: ['A'] } })
+  editBase({ theme: 'custom:orca', permissions: { deny: ['A'] } })
   let launched = false
   const launch = router.prepareLaunch().then(() => {
     launched = true
@@ -170,7 +185,7 @@ it('launches with the restored settings after A, B, A while a pass holds its res
   expect(launched).toBe(false)
   readGate.resolve()
   await launch
-  expect(accountSettings(homes[0])).toEqual({ permissions: { deny: ['A'] } })
+  expect(accountSettings(homes[0])).toMatchObject({ permissions: { deny: ['A'] } })
 })
 
 it('restores a deleted account copy at launch', async () => {
@@ -210,7 +225,8 @@ it('holds a removal until the worker lets go of the account, then forgets it', a
     }
   })
   const { router, homes, editBase, profile } = setUp({ ids: ['a'], sessions })
-  editBase({ model: 'x' })
+  // The gate is the theme-record read, which happens only while Orca's theme is selected.
+  editBase({ theme: 'custom:orca' })
   const pending = router.settings.sync(profile('a'))
   // The worker is about to read and write `a` when removal starts.
   await expect.poll(() => held).toBe(true)
@@ -231,38 +247,43 @@ it('holds a removal until the worker lets go of the account, then forgets it', a
   expect(await router.settings.sync(profile('a'))).not.toBeNull()
 })
 
+function bareChain(
+  openSession: () => Promise<ClaudeProfileSettingsSessionHandle>,
+  stallMs = 10
+): ClaudeProfileSettingsPropagation {
+  return new ClaudeProfileSettingsPropagation({
+    ready: Promise.resolve(),
+    dataRoot: root,
+    userHome: () => join(root, 'personal'),
+    userConfigDir: () => undefined,
+    accountIds: () => ['a'],
+    describe: (id) =>
+      describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' }),
+    hooksEnabled: () => false,
+    claudeVersion: async () => undefined,
+    openSession,
+    stallMs
+  })
+}
+
 it('keeps the writer turn until a stalled worker has exited', async () => {
   const exit = deferred()
   let terminated = false
+  const listeners: ((message: ClaudeProfileSettingsSessionOutput) => void)[] = []
   const stalled: ClaudeProfileSettingsSessionHandle = {
-    post: () => {},
-    onMessage: () => {},
+    // A real worker reports `drained` for the empty queue it starts with, after main has posted.
+    post: (message) => {
+      if (message.type === 'sync') {
+        setImmediate(() => listeners.forEach((listener) => listener({ type: 'drained', seq: 0 })))
+      }
+    },
+    onMessage: (listener) => listeners.push(listener),
     terminate: () => {
       terminated = true
     },
     exited: exit.promise
   }
-  const settings: ClaudeProfileRouterSettings = {
-    claudeManagedAccounts: [account('a')],
-    activeClaudeManagedAccountId: null,
-    activeClaudeManagedAccountIdsByRuntime: undefined,
-    agentStatusHooksEnabled: false,
-    disabledTuiAgents: []
-  }
-  const propagation = new ClaudeProfileSettingsPropagation({
-    ready: Promise.resolve(),
-    dataRoot: root,
-    userHome: () => join(root, 'personal'),
-    userConfigDir: () => undefined,
-    accountIds: () => settings.claudeManagedAccounts.map((entry) => entry.id),
-    describe: (id) =>
-      describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' }),
-    hooksEnabled: () => false,
-    claudeVersion: async () => undefined,
-    openSession: async () => stalled,
-    stallMs: 10
-  })
-  const result = propagation.syncAll()
+  const result = bareChain(async () => stalled).syncAll()
   await expect.poll(() => terminated).toBe(true)
   let themeWrote = false
   const theme = serializeClaudeAccountSettingsWrites(async () => {
@@ -274,6 +295,50 @@ it('keeps the writer turn until a stalled worker has exited', async () => {
   await Promise.all([theme, result])
   expect(themeWrote).toBe(true)
 })
+
+it('answers callers instead of retrying when the worker cannot start', async () => {
+  let attempts = 0
+  const chain = bareChain(async () => {
+    attempts++
+    throw new Error('ERR_WORKER_INIT_FAILED')
+  })
+  const profile = describeClaudeProfile(root, 'a', { executionHostId: 'local', runtime: 'host' })
+  expect(await chain.sync(profile)).toBeNull()
+  await settleMessages()
+  expect(attempts).toBe(1)
+})
+
+it('gives a recreated home its settings when only the marker survived', async () => {
+  const { router, homes, editBase, accountSettings } = setUp({ ids: ['a'], activeId: 'a' })
+  editBase({ permissions: { deny: ['Artifact'] } })
+  rmSync(homes[0], { recursive: true })
+  await router.prepareLaunch()
+  expect(accountSettings(homes[0])).toEqual({ permissions: { deny: ['Artifact'] } })
+})
+
+it.skipIf(process.platform === 'win32')(
+  'follows a link to a file beside it, and skips saves that change nothing',
+  async () => {
+    const { router, homes, accountSettings, sessions } = setUp({ activeId: null })
+    const base = join(root, 'personal', '.claude')
+    writeFileSync(join(base, 'real-settings.json'), '{"model":"one"}')
+    symlinkSync('real-settings.json', join(base, 'settings.json'))
+    router.settings.start()
+    await expect.poll(() => existsSync(join(homes[1], 'settings.json'))).toBe(true)
+    writeFileSync(join(base, 'real-settings.json'), '{"model":"two"}')
+    await expect
+      .poll(() => homes.map(accountSettings), { timeout: 5_000 })
+      .toEqual([{ model: 'two' }, { model: 'two' }])
+    await expect.poll(() => sessions.opened).toBe(2)
+    writeFileSync(join(base, 'real-settings.json'), '{"model":"two"}')
+    writeFileSync(join(base, 'real-settings.json'), '{"model":"three"}')
+    writeFileSync(join(base, 'real-settings.json'), '{"model":"two"}')
+    // ast-grep-ignore: test-no-real-time-wait -- the watch's 300ms settle must pass with no pass to observe
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(sessions.opened).toBe(2)
+    router.settings.dispose()
+  }
+)
 
 it('admits no work after quit', async () => {
   const { router, editBase, profile, sessions } = setUp({ ids: ['a'] })
