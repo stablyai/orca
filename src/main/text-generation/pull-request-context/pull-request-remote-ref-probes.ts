@@ -77,14 +77,16 @@ async function listExactRemoteBaseRefs(
   execGit: PullRequestGitExec,
   base: string,
   remotes: readonly string[],
+  literalBranch: boolean,
   options: ExactRefProbeExecOptions
 ): Promise<{ refs: string[]; probeUnknown: boolean }> {
   // Only configured remote prefixes qualify a base; slash-containing branch names still need remote candidate probes.
+  const canUseRemoteShorthand = !literalBranch && base.includes('/')
   const isConfiguredQualifiedBase =
-    base.includes('/') && remotes.some((remote) => base.startsWith(`${remote}/`))
+    canUseRemoteShorthand && remotes.some((remote) => base.startsWith(`${remote}/`))
   // Bare names are suffixes, not complete remote-tracking refs; probe exact spelling only for qualified candidates.
   const exactRefNames = new Set<string>([
-    ...(base.includes('/') ? [base] : []),
+    ...(canUseRemoteShorthand ? [base] : []),
     ...(isConfiguredQualifiedBase
       ? []
       : [`origin/${base}`, `upstream/${base}`, ...remotes.map((remote) => `${remote}/${base}`)])
@@ -99,7 +101,12 @@ async function listExactRemoteBaseRefs(
   }
 }
 
-function parseSuffixRemoteRefs(output: string, base: string, remotes: readonly string[]): string[] {
+function parseSuffixRemoteRefs(
+  output: string,
+  base: string,
+  remotes: readonly string[],
+  literalBranch: boolean
+): string[] {
   const refs = new Set<string>()
   for (const line of iterateGitOutputLines(output)) {
     const separator = line.indexOf(' ')
@@ -119,7 +126,7 @@ function parseSuffixRemoteRefs(output: string, base: string, remotes: readonly s
       isRemoteHeadRef(shortRef, remotes) ||
       // Bare HEAD denotes the remote symbolic slot, not feature/HEAD.
       (base === 'HEAD' && shortRef.endsWith('/HEAD')) ||
-      (shortRef !== base && !shortRef.endsWith(`/${base}`))
+      (!shortRef.endsWith(`/${base}`) && (literalBranch || shortRef !== base))
     ) {
       continue
     }
@@ -136,11 +143,12 @@ async function listSuffixRemoteBaseRefs(
   execGit: PullRequestGitExec,
   base: string,
   remotes: readonly string[],
+  literalBranch: boolean,
   options: ExactRefProbeExecOptions
 ): Promise<string[]> {
   try {
     const { stdout } = await execGit(['show-ref', '--', base], options)
-    return parseSuffixRemoteRefs(stdout, base, remotes)
+    return parseSuffixRemoteRefs(stdout, base, remotes, literalBranch)
   } catch {
     // Overflow/transport failure is inconclusive; preserve the bare candidate rather than block generation.
     return []
@@ -151,13 +159,14 @@ function shouldSearchSuffixRemoteRefs(
   base: string,
   remotes: readonly string[],
   refs: readonly string[],
-  probeUnknown: boolean
+  probeUnknown: boolean,
+  literalBranch: boolean
 ): boolean {
   if (
     probeUnknown ||
     refs.length >= 2 ||
-    refs.includes(base) ||
-    remotes.some((remote) => base.startsWith(`${remote}/`))
+    (!literalBranch &&
+      (refs.includes(base) || remotes.some((remote) => base.startsWith(`${remote}/`))))
   ) {
     return false
   }
@@ -169,18 +178,25 @@ function shouldSearchSuffixRemoteRefs(
 export async function getPullRequestRemoteRefState(
   execGit: PullRequestGitExec,
   base: string,
-  maxBuffer: number
+  maxBuffer: number,
+  literalBranch: boolean
 ): Promise<PullRequestRemoteRefState> {
   const probeOptions: ExactRefProbeExecOptions = { maxBuffer }
   const queryable = canQueryRemoteBaseRefs(base)
   const remotes = splitGitLines(await safeExec(execGit, ['remote'], probeOptions))
   const exactResult = queryable
-    ? await listExactRemoteBaseRefs(execGit, base, remotes, probeOptions)
+    ? await listExactRemoteBaseRefs(execGit, base, remotes, literalBranch, probeOptions)
     : { refs: [], probeUnknown: false }
   const suffixRefs =
     queryable &&
-    shouldSearchSuffixRemoteRefs(base, remotes, exactResult.refs, exactResult.probeUnknown)
-      ? await listSuffixRemoteBaseRefs(execGit, base, remotes, probeOptions)
+    shouldSearchSuffixRemoteRefs(
+      base,
+      remotes,
+      exactResult.refs,
+      exactResult.probeUnknown,
+      literalBranch
+    )
+      ? await listSuffixRemoteBaseRefs(execGit, base, remotes, literalBranch, probeOptions)
       : []
   return {
     remotes,

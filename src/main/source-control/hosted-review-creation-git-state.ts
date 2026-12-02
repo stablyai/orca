@@ -155,7 +155,7 @@ export async function baseRefExistsOnRemote(
   options: HostedReviewExecutionOptions = {}
 ): Promise<boolean> {
   const base = normalizeHostedReviewBaseRef(candidate)
-  const allowRemoteShorthand = !candidate.startsWith('refs/')
+  const allowRemoteShorthand = candidate === base
   if (!base) {
     return false
   }

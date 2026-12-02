@@ -6,15 +6,20 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { createHostedReview } from './hosted-review-creation'
 import { getPullRequestDraftContext } from '../text-generation/pull-request-context/pull-request-context'
 
+let root: string
 let repoPath: string
+let remotePath: string
 let submissions: unknown[]
 
 beforeAll(() => {
-  repoPath = mkdtempSync(join(tmpdir(), 'orca-review-refs-'))
+  root = mkdtempSync(join(tmpdir(), 'orca-review-refs-'))
+  repoPath = join(root, 'worktree')
+  remotePath = join(root, 'published.git')
+  execFileSync('git', ['init', '--initial-branch=Feature', repoPath], { stdio: 'pipe' })
+  execFileSync('git', ['init', '--bare', remotePath], { stdio: 'pipe' })
   const git = (...args: string[]): void => {
     execFileSync('git', args, { cwd: repoPath, stdio: 'pipe' })
   }
-  git('init', '--initial-branch=Feature')
   git(
     '-c',
     'user.name=Fixture',
@@ -41,13 +46,16 @@ beforeAll(() => {
   git('update-ref', 'refs/remotes/origin/feature', 'HEAD')
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   git('update-ref', 'refs/remotes/origin/origin/topic', 'refs/heads/origin/topic')
+  git('update-ref', 'refs/remotes/origin/topic', 'HEAD')
+  git('push', remotePath, 'refs/heads/origin/topic', 'HEAD:refs/heads/topic')
+  git('update-ref', '-d', 'refs/heads/origin/topic')
   git('update-ref', 'refs/remotes/origin/other', 'HEAD')
   git('update-ref', 'refs/remotes/upstream/Feature', 'HEAD')
   git('config', 'branch.Feature.remote', 'origin')
   git('config', 'branch.Feature.merge', 'refs/heads/published-head')
 })
 
-afterAll(() => rmSync(repoPath, { recursive: true, force: true }))
+afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 beforeEach(() => {
   submissions = []
@@ -99,18 +107,19 @@ it.each([
 
 it.each([
   ['refs/heads/Feature', 'default_branch'],
-  ['refs/heads/origin/other', 'base_not_on_remote']
+  ['refs/heads/origin/other', 'base_not_on_remote'],
+  ['origin/origin/other', 'base_not_on_remote']
 ])('rejects %s without submitting a review', async (base, reason) => {
   expect(await submitReview(base)).toMatchObject({ ok: false, reason })
   expect(submissions).toEqual([])
 })
 
 it.each(['refs/heads/origin/topic', 'refs/remotes/origin/origin/topic'])(
-  'generates review context against %s',
+  'generates review context against published base %s without a local branch',
   async (base) => {
     const context = await getPullRequestDraftContext(
       async (args) => ({
-        stdout: execFileSync('git', ['-c', 'remote.origin.url=.', ...args], {
+        stdout: execFileSync('git', ['-c', `remote.origin.url=${remotePath}`, ...args], {
           cwd: repoPath,
           encoding: 'utf8',
           stdio: 'pipe'
