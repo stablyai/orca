@@ -3,21 +3,26 @@ import type { RawGiteaPullRequest } from './pull-request-mappers'
 
 export type GiteaPullRequestPageFetcher = (page: number) => Promise<RawGiteaPullRequest[] | null>
 
+type GiteaPullRequestScanResult = {
+  pullRequests: RawGiteaPullRequest[]
+  complete: boolean
+}
+
 type GiteaPullRequestScanEntry = {
   expiresAt: number
   expirationTimer: ReturnType<typeof setTimeout>
-  pullRequests: RawGiteaPullRequest[]
+  result: GiteaPullRequestScanResult
 }
 
 // Absorb card-refresh bursts while promptly discovering externally created PRs.
 const SCAN_TTL_MS = 30_000
-// Retry failures sooner than successful listings so outages do not look like durable misses.
-const FAILED_SCAN_RETRY_MS = 3_000
+// Retry incomplete listings sooner so uncertain misses clear promptly.
+const INCOMPLETE_SCAN_RETRY_MS = 3_000
 // Each payload can retain hundreds of PRs; TTL alone does not bound session memory.
 const MAX_SCAN_CACHE_ENTRIES = 32
 
 const scanCache = new Map<string, GiteaPullRequestScanEntry>()
-const inFlightScans = new Map<string, Promise<RawGiteaPullRequest[]>>()
+const inFlightScans = new Map<string, Promise<GiteaPullRequestScanResult>>()
 // Fence in-flight scans so invalidation cannot recache pre-create listings.
 const scanGenerations = new Map<string, number>()
 const activeScanCounts = new Map<string, number>()
@@ -31,11 +36,8 @@ function removeScanCacheEntry(repoKey: string, expected?: GiteaPullRequestScanEn
   scanCache.delete(repoKey)
 }
 
-function rememberScanCacheEntry(
-  repoKey: string,
-  pullRequests: RawGiteaPullRequest[],
-  ttlMs: number
-): void {
+function rememberScanCacheEntry(repoKey: string, result: GiteaPullRequestScanResult): void {
+  const ttlMs = result.complete ? SCAN_TTL_MS : INCOMPLETE_SCAN_RETRY_MS
   removeScanCacheEntry(repoKey)
   let entry!: GiteaPullRequestScanEntry
   const expirationTimer = setTimeout(() => removeScanCacheEntry(repoKey, entry), ttlMs)
@@ -43,7 +45,7 @@ function rememberScanCacheEntry(
   entry = {
     expiresAt: Date.now() + ttlMs,
     expirationTimer,
-    pullRequests
+    result
   }
   scanCache.set(repoKey, entry)
   while (scanCache.size > MAX_SCAN_CACHE_ENTRIES) {
@@ -76,11 +78,11 @@ export async function scanGiteaPullRequests(
   fetchPage: GiteaPullRequestPageFetcher,
   pageLimit: number,
   maxPages: number
-): Promise<RawGiteaPullRequest[]> {
+): Promise<GiteaPullRequestScanResult> {
   const cached = reusableScanCacheEntry(repoKey)
   if (cached) {
     noteProviderCacheAnswer()
-    return cached.pullRequests
+    return cached.result
   }
   const running = inFlightScans.get(repoKey)
   if (running) {
@@ -91,22 +93,23 @@ export async function scanGiteaPullRequests(
   activeScanCounts.set(repoKey, (activeScanCounts.get(repoKey) ?? 0) + 1)
   const scan = (async () => {
     const pullRequests: RawGiteaPullRequest[] = []
-    let completed = true
+    let complete = false
     for (let page = 1; page <= maxPages; page++) {
       const list = await fetchPage(page)
       if (!list) {
-        completed = false
         break
       }
       pullRequests.push(...list)
       if (list.length < pageLimit) {
+        complete = true
         break
       }
     }
+    const result = { pullRequests, complete }
     if ((scanGenerations.get(repoKey) ?? 0) === generation) {
-      rememberScanCacheEntry(repoKey, pullRequests, completed ? SCAN_TTL_MS : FAILED_SCAN_RETRY_MS)
+      rememberScanCacheEntry(repoKey, result)
     }
-    return pullRequests
+    return result
   })()
   inFlightScans.set(repoKey, scan)
   try {
