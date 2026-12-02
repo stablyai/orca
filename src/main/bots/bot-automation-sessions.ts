@@ -157,8 +157,7 @@ export function runtimeBotAutomationSessions(
 
 /** A bot conversation's turn, stopped with the chat's own Stop; no installed host runs none. */
 export const botTurns = {
-  stop: async (sessionId: string): Promise<void> => {
-    await stopChat(getStructuredAgentSessionHost(), { sessionId })
-  },
+  stop: (sessionId: string, signal?: AbortSignal) =>
+    stopChat(getStructuredAgentSessionHost(), { sessionId }, signal),
   running: (sessionId: string): boolean => !chatIsIdle(getStructuredAgentSessionHost(), sessionId)
 }

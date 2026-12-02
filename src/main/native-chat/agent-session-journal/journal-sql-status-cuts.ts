@@ -215,12 +215,18 @@ function readUsageLimitChain(state: JournalSqlStatusContext, turnItemId: string)
         }
       }
     }
+    if (!limit) {
+      break
+    }
+    const reset =
+      limit.resetsAt ??
+      (input.usageLimitContinuation?.resetFromSwitch === true &&
+      input.usageLimitContinuation.turnItemId === previous.item.itemId
+        ? input.usageLimitContinuation.resetsAt
+        : undefined)
     if (
-      limit?.resetsAt === undefined ||
-      usageLimitContinueTag({
-        turnItemId: previous.item.itemId,
-        resetsAt: limit.resetsAt
-      }) !== tag
+      reset === undefined ||
+      usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag
     ) {
       break
     }
