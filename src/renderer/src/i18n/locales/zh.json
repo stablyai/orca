@@ -30403,7 +30403,8 @@
         "tryIt": "在任意 Linear 议题上试试",
         "orLabel": "或添加标签",
         "actsOnHost": "Orca 会在 {{host}} 上以该 Linear 用户的身份操作",
-        "actsAsYou": "Orca 会从此电脑以你的身份在 Linear 中操作"
+        "actsAsYou": "Orca 会从此电脑以你的身份在 Linear 中操作",
+        "whoCanAsk": "谁可以提问"
       },
       "whoCanAsk": {
         "outsiders": "{{workspace}} 中的其他人会收到一条公开回复，可借此向你申请访问权限",
@@ -30440,10 +30441,10 @@
         "who": "{{workspace}} 中的 {{name}}",
         "button": "连接 Linear",
         "waiting": "请在浏览器中完成 Linear 登录…",
-        "turnOn": "启用 {{name}}",
+        "turnOn": "启用",
         "connected": "已连接 Linear",
         "stuck": "卡在显示“Could not find OAuth client”的 Linear 页面上？Orca 的 Linear 应用尚未向此工作区开放。拥有该应用的工作区的管理员必须将其设为公开",
-        "another": "使用其他工作区",
+        "another": "其他工作区",
         "pick": "选择一个 Linear 工作区",
         "pickWorkspace": "登录并选择 {{name}} 要在其中工作的 Linear 工作区"
       },

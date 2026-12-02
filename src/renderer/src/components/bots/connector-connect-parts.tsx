@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ExternalLink, Loader2, Plus } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
@@ -58,59 +58,6 @@ export function ConnectWaiting({
     </div>
   ) : (
     waiting
-  )
-}
-
-/** A link that opens the browser to add more of a service, e.g. another workspace. */
-export type ConnectorMore = { label: string; onClick: () => void }
-
-export function ConnectorMoreLink({ more }: { more: ConnectorMore }): React.JSX.Element {
-  return (
-    <Button variant="ghost" size="xs" className="-ml-2" onClick={more.onClick}>
-      <Plus />
-      {more.label}
-      <ExternalLink />
-    </Button>
-  )
-}
-
-/**
- * Who the trip signed in as, before anything is turned on; "Not you?" follows the last word and
- * starts over with another account (none when several are linked, as each is the owner). `more`
- * adds without signing out, on the line below.
- */
-export function SignedInAs({
-  who,
-  onNotYou,
-  more,
-  disabled
-}: {
-  who: string
-  onNotYou: (() => void) | null
-  more?: ConnectorMore
-  disabled?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const signedIn = (
-    <p className="break-words text-sm">
-      {t('bots.connect.signedInAs', 'Signed in as {{who}}', { who })}
-      {onNotYou ? (
-        <>
-          {' '}
-          <Button variant="link" size="inlineText" disabled={disabled} onClick={onNotYou}>
-            {t('bots.connect.notYou', 'Not you?')}
-          </Button>
-        </>
-      ) : null}
-    </p>
-  )
-  return more ? (
-    <div className="space-y-1.5">
-      {signedIn}
-      <ConnectorMoreLink more={more} />
-    </div>
-  ) : (
-    signedIn
   )
 }
 

@@ -28124,7 +28124,8 @@
         "tryIt": "아무 Linear 이슈에서 사용해 보세요",
         "orLabel": "또는 라벨 추가",
         "actsOnHost": "Orca는 {{host}}에서 해당 Linear 사용자로 작업합니다.",
-        "actsAsYou": "Orca는 이 컴퓨터에서 내 Linear 계정으로 작업합니다."
+        "actsAsYou": "Orca는 이 컴퓨터에서 내 Linear 계정으로 작업합니다.",
+        "whoCanAsk": "요청할 수 있는 사람"
       },
       "whoCanAsk": {
         "outsiders": "{{workspace}}의 그 밖의 사람에게는 나에게 요청하라는 공개 답글이 달립니다.",
@@ -28161,10 +28162,10 @@
         "who": "{{workspace}}의 {{name}}",
         "button": "Linear 연결",
         "waiting": "브라우저에서 Linear 로그인을 마무리하세요…",
-        "turnOn": "{{name}} 켜기",
+        "turnOn": "켜기",
         "connected": "Linear가 연결되었습니다.",
         "stuck": "Linear 페이지에 “Could not find OAuth client”가 표시되고 넘어가지 않나요? Orca의 Linear 앱이 아직 이 워크스페이스에 공개되지 않았습니다. 앱을 소유한 워크스페이스의 관리자가 앱을 공개로 설정해야 합니다.",
-        "another": "다른 워크스페이스 사용",
+        "another": "다른 워크스페이스",
         "pick": "Linear 워크스페이스를 선택하세요.",
         "pickWorkspace": "로그인한 뒤 {{name}}이(가) 작업할 Linear 워크스페이스를 선택하세요."
       },

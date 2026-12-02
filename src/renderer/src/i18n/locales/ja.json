@@ -27836,7 +27836,8 @@
         "tryIt": "任意の Linear の Issue で試してください",
         "orLabel": "またはラベルを追加",
         "actsOnHost": "Orca は {{host}} からその Linear ユーザーとして動作します。",
-        "actsAsYou": "Orca はこのコンピュータから、あなたとして Linear で動作します。"
+        "actsAsYou": "Orca はこのコンピュータから、あなたとして Linear で動作します。",
+        "whoCanAsk": "質問できる人"
       },
       "whoCanAsk": {
         "outsiders": "{{workspace}} のそれ以外のユーザーには、あなたにアクセスをリクエストするよう案内する公開返信が届きます。",
@@ -27873,10 +27874,10 @@
         "who": "{{workspace}} の {{name}}",
         "button": "Linear に接続",
         "waiting": "ブラウザで Linear へのサインインを完了してください…",
-        "turnOn": "{{name}} をオンにする",
+        "turnOn": "オンにする",
         "connected": "Linear に接続しました。",
         "stuck": "Linear のページで「Could not find OAuth client」と表示されて進めませんか？Orca の Linear アプリはまだこのワークスペースに公開されていません。アプリを所有するワークスペースの管理者がアプリを公開する必要があります。",
-        "another": "別のワークスペースを使用",
+        "another": "別のワークスペース",
         "pick": "Linear ワークスペースを選択してください。",
         "pickWorkspace": "サインインして、{{name}} が作業する Linear ワークスペースを選択してください。"
       },

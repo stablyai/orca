@@ -25,12 +25,11 @@ import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-sl
 import { botErrorMessage } from '../bot-presentation'
 import {
   ConnectWaiting,
-  ConnectorMoreLink,
   ConnectorSetupHeader,
   ConnectorWorkspacePicker,
-  SignedInAs,
   connectorSetupFor
 } from '../connector-connect-parts'
+import { GitHubSignedInLine } from '../github/github-setup-header'
 import { ConnectorTryIt } from '../ConnectorTryIt'
 import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
 import type { useSetupStepAside } from '../connector-setup-surface'
@@ -140,8 +139,8 @@ export function BotLinearSetupFlow({
   )
   // Linear's consent screen again, to pick another workspace; the ones linked stay linked.
   const addAnotherWorkspace = (): void => void signIn.start({ switchAccount: true, bot })
-  const anotherWorkspaceLabel = t('bots.linear.connect.another', 'Use another workspace')
-  // A failed "Use another workspace" trip keeps what is linked, and says why.
+  const anotherWorkspaceLabel = t('bots.linear.connect.another', 'Other workspace')
+  // A failed "Other workspace" trip keeps what is linked, and says why.
   const tripError =
     connect.status === 'failed' ? (
       <p role="alert" className="text-sm text-destructive">
@@ -149,7 +148,7 @@ export function BotLinearSetupFlow({
       </p>
     ) : null
   const signedIn = (workspace: ConnectorLinearWorkspace): React.JSX.Element => (
-    <SignedInAs
+    <GitHubSignedInLine
       who={t('bots.linear.connect.who', '{{name}} in {{workspace}}', {
         name: workspace.userName || workspace.userId,
         workspace: linearWorkspaceLabel(workspace.name, workspace.urlKey)
@@ -171,11 +170,11 @@ export function BotLinearSetupFlow({
       }
     />
   )
-  const anotherWorkspace = (
-    <div className="space-y-1">
-      <ConnectorMoreLink more={{ label: anotherWorkspaceLabel, onClick: addAnotherWorkspace }} />
-      {tripError}
-    </div>
+  const otherWorkspaceButton = (
+    <Button variant="ghost" size="xs" className="mr-auto -ml-1.5" onClick={addAnotherWorkspace}>
+      {anotherWorkspaceLabel}
+      <ExternalLink />
+    </Button>
   )
 
   // This computer's sign-in lapsed while open: the same ask, then setup again. A server's failed
@@ -299,7 +298,6 @@ export function BotLinearSetupFlow({
       case 'needs-admin':
         return (
           <div className="space-y-4">
-            {anotherWorkspace}
             <p className="break-words text-sm text-muted-foreground">
               {t(
                 'bots.linear.setup.install',
@@ -317,28 +315,31 @@ export function BotLinearSetupFlow({
                 {t('bots.linear.setup.noInstallYet', 'Orca isn’t installed there yet.')}
               </p>
             ) : null}
+            {tripError}
             {/* The label lives in the text above: inside a button, a long one pushed this off the dialog. */}
-            <DialogFooter>
-              {closeButton}
-              <Button
-                variant="outline"
-                onClick={() => {
-                  void window.api.ui.writeClipboardText(step.installUrl).then(() => {
-                    void awaitLinearChange(bot.hostId)
-                    toast.success(t('bots.linear.setup.copied', 'Link copied.'))
-                  })
-                }}
-              >
-                <Copy />
-                {t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
-              </Button>
+            <DialogFooter className="flex-row flex-wrap items-center justify-end gap-2">
+              {otherWorkspaceButton}
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                {closeButton}
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    void window.api.ui.writeClipboardText(step.installUrl).then(() => {
+                      void awaitLinearChange(bot.hostId)
+                      toast.success(t('bots.linear.setup.copied', 'Link copied.'))
+                    })
+                  }}
+                >
+                  <Copy />
+                  {t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
+                </Button>
+              </div>
             </DialogFooter>
           </div>
         )
       case 'turn-on':
         return (
           <div className="space-y-4">
-            {anotherWorkspace}
             <div>
               <LinkedPeople
                 bot={bot}
@@ -349,17 +350,21 @@ export function BotLinearSetupFlow({
                 }}
               />
             </div>
-            <DialogFooter>
-              {on ? null : closeButton}
-              {on ? (
-                <Button autoFocus onClick={onClose}>
-                  {t('bots.linear.setup.finish', 'Done')}
-                </Button>
-              ) : (
-                <Button autoFocus disabled={saving} onClick={() => void turnOn(step.workspace)}>
-                  {t('bots.linear.connect.turnOn', 'Turn on {{name}}', { name: bot.name })}
-                </Button>
-              )}
+            {tripError}
+            <DialogFooter className="flex-row flex-wrap items-center justify-end gap-2">
+              {otherWorkspaceButton}
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                {on ? null : closeButton}
+                {on ? (
+                  <Button autoFocus onClick={onClose}>
+                    {t('bots.linear.setup.finish', 'Done')}
+                  </Button>
+                ) : (
+                  <Button autoFocus disabled={saving} onClick={() => void turnOn(step.workspace)}>
+                    {t('bots.linear.connect.turnOn', 'Turn on')}
+                  </Button>
+                )}
+              </div>
             </DialogFooter>
           </div>
         )

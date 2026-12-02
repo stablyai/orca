@@ -28870,7 +28870,8 @@
         "tryIt": "Try it on any Linear issue",
         "orLabel": "or add the label",
         "actsOnHost": "Orca acts as that Linear user from {{host}}.",
-        "actsAsYou": "Orca acts as you in Linear from this computer."
+        "actsAsYou": "Orca acts as you in Linear from this computer.",
+        "whoCanAsk": "Who can ask"
       },
       "whoCanAsk": {
         "outsiders": "Everyone else in {{workspace}} gets a public reply to ask you.",
@@ -28907,10 +28908,10 @@
         "who": "{{name}} in {{workspace}}",
         "button": "Connect Linear",
         "waiting": "Finish signing in to Linear in your browser…",
-        "turnOn": "Turn on {{name}}",
+        "turnOn": "Turn on",
         "connected": "Linear connected.",
         "stuck": "Stuck on a Linear page that says “Could not find OAuth client”? Orca’s Linear app isn’t open to this workspace yet. An admin of the workspace that owns the app must make it public.",
-        "another": "Use another workspace",
+        "another": "Other workspace",
         "pick": "Choose a Linear workspace.",
         "pickWorkspace": "Sign in and pick the Linear workspace {{name}} works in."
       },

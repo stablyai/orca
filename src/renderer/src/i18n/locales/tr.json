@@ -30515,7 +30515,8 @@
         "tryIt": "Herhangi bir Linear sorununda deneyin",
         "orLabel": "veya etiketi ekleyin",
         "actsOnHost": "Orca, {{host}} üzerinden bu Linear kullanıcısı adına işlem yapar.",
-        "actsAsYou": "Orca bu bilgisayardan Linear’da sizin adınıza işlem yapar."
+        "actsAsYou": "Orca bu bilgisayardan Linear’da sizin adınıza işlem yapar.",
+        "whoCanAsk": "Kimler sorabilir"
       },
       "whoCanAsk": {
         "outsiders": "{{workspace}} çalışma alanındaki diğer kişilere, size başvurmalarını isteyen herkese açık bir yanıt gönderilir.",
@@ -30552,10 +30553,10 @@
         "who": "{{workspace}} çalışma alanında {{name}}",
         "button": "Linear'ı bağla",
         "waiting": "Linear oturumunu açma işlemini tarayıcınızda tamamlayın…",
-        "turnOn": "{{name}} özelliğini aç",
+        "turnOn": "Aç",
         "connected": "Linear bağlandı.",
         "stuck": "Linear’da “Could not find OAuth client” hatasını mı görüyorsunuz? Orca’nın Linear uygulaması henüz bu çalışma alanına açık değil. Uygulamanın sahibi olan çalışma alanının bir yöneticisi, uygulamayı herkese açık hâle getirmeli.",
-        "another": "Başka bir çalışma alanı kullan",
+        "another": "Diğer çalışma alanı",
         "pick": "Bir Linear çalışma alanı seçin.",
         "pickWorkspace": "Oturum açıp {{name}} botunun çalışacağı Linear çalışma alanını seçin."
       },

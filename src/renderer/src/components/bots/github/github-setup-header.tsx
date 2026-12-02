@@ -26,7 +26,7 @@ export function GitHubSignedInLine({
       {onNotYou ? (
         <>
           <span aria-hidden>·</span>
-          <Button variant="link-muted" size="inlineText" onClick={onNotYou}>
+          <Button variant="link-muted" size="inlineInherit" onClick={onNotYou}>
             {t('bots.connect.notYou', 'Not you?')}
           </Button>
         </>

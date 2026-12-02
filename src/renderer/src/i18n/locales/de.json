@@ -28026,7 +28026,8 @@
         "tryIt": "Probiere es an einem beliebigen Linear-Issue aus",
         "orLabel": "oder füge das Label hinzu",
         "actsOnHost": "Orca handelt von {{host}} aus als dieser Linear-Benutzer.",
-        "actsAsYou": "Orca handelt in Linear von diesem Computer aus in deinem Namen."
+        "actsAsYou": "Orca handelt in Linear von diesem Computer aus in deinem Namen.",
+        "whoCanAsk": "Wer fragen darf"
       },
       "whoCanAsk": {
         "outsiders": "Alle anderen in {{workspace}} erhalten eine öffentliche Antwort mit dem Hinweis, dich um Zugriff zu bitten.",
@@ -28063,10 +28064,10 @@
         "who": "{{name}} in {{workspace}}",
         "button": "Linear verbinden",
         "waiting": "Schließe die Anmeldung bei Linear in deinem Browser ab…",
-        "turnOn": "{{name}} einschalten",
+        "turnOn": "Einschalten",
         "connected": "Linear verbunden.",
         "stuck": "Hängst du auf einer Linear-Seite fest, auf der „Could not find OAuth client“ steht? Die Linear-App von Orca ist für diesen Arbeitsbereich noch nicht freigegeben. Ein Admin des Arbeitsbereichs, dem die App gehört, muss sie öffentlich machen.",
-        "another": "Anderen Arbeitsbereich verwenden",
+        "another": "Anderer Arbeitsbereich",
         "pick": "Wähle einen Linear-Arbeitsbereich.",
         "pickWorkspace": "Melde dich an und wähle den Linear-Arbeitsbereich, in dem {{name}} arbeitet."
       },

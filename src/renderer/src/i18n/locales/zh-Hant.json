@@ -27691,7 +27691,8 @@
         "tryIt": "在任意 Linear 議題上試試",
         "orLabel": "或新增標籤",
         "actsOnHost": "Orca 會從 {{host}} 以該 Linear 使用者的身分操作。",
-        "actsAsYou": "Orca 會從這台電腦以你的身分在 Linear 中操作。"
+        "actsAsYou": "Orca 會從這台電腦以你的身分在 Linear 中操作。",
+        "whoCanAsk": "誰可以提問"
       },
       "whoCanAsk": {
         "outsiders": "{{workspace}} 中的其他所有人會收到一則公開回覆，可藉此向你申請存取權限。",
@@ -27728,10 +27729,10 @@
         "who": "{{workspace}} 中的 {{name}}",
         "button": "連線 Linear",
         "waiting": "請在瀏覽器中完成 Linear 登入…",
-        "turnOn": "開啟 {{name}}",
+        "turnOn": "開啟",
         "connected": "Linear 已連線。",
         "stuck": "卡在顯示「Could not find OAuth client」的 Linear 頁面上？Orca 的 Linear 應用程式尚未向此工作區開放。擁有該應用程式的工作區的管理員必須將其設為公開。",
-        "another": "使用其他工作區",
+        "another": "其他工作區",
         "pick": "選擇一個 Linear 工作區。",
         "pickWorkspace": "請登入並選擇 {{name}} 工作所在的 Linear 工作區。"
       },

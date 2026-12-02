@@ -31336,7 +31336,8 @@
         "tryIt": "Experimente em qualquer issue do Linear",
         "orLabel": "ou adicione o rótulo",
         "actsOnHost": "O Orca age como aquele usuário do Linear a partir de {{host}}.",
-        "actsAsYou": "O Orca age como você no Linear a partir deste computador."
+        "actsAsYou": "O Orca age como você no Linear a partir deste computador.",
+        "whoCanAsk": "Quem pode pedir"
       },
       "whoCanAsk": {
         "outsiders": "Todas as outras pessoas em {{workspace}} recebem uma resposta pública dizendo para falar com você.",
@@ -31373,10 +31374,10 @@
         "who": "{{name}} em {{workspace}}",
         "button": "Conectar Linear",
         "waiting": "Conclua o login no Linear no seu navegador…",
-        "turnOn": "Ativar {{name}}",
+        "turnOn": "Ativar",
         "connected": "Linear conectado.",
         "stuck": "Travou em uma página do Linear que diz “Could not find OAuth client”? O app do Orca no Linear ainda não está liberado para este workspace. Um admin do workspace dono do app precisa torná-lo público.",
-        "another": "Usar outro workspace",
+        "another": "Outro workspace",
         "pick": "Escolha um workspace do Linear.",
         "pickWorkspace": "Entre e escolha o workspace do Linear em que {{name}} trabalha."
       },

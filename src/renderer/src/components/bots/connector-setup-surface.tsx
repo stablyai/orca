@@ -127,7 +127,13 @@ export function ConnectorSetupDialog({
         />
       ) : null}
       {/* It ends on who signed in and who gets access: a trust decision. */}
-      <DialogContent surface="security" className={cn('sm:max-w-lg', aside.away && 'hidden')}>
+      <DialogContent
+        surface="security"
+        className={cn(
+          'sm:max-w-lg [&>[data-slot=dialog-close]]:top-6 [&>[data-slot=dialog-close]]:right-6',
+          aside.away && 'hidden'
+        )}
+      >
         {open ? children : null}
       </DialogContent>
     </Dialog>
