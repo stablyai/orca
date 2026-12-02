@@ -196,7 +196,7 @@ declare module 'orca/host' {
       result: { lines: string[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Starts an agent in the background using the user's Chat or CLI preference unless `surface` is specified. Returns `sessionId` for chat or `terminalId` for CLI. On Host API 1.11 or newer, pass `surface: 'terminal'` to use terminal methods on the result. A `prompt` can still be waiting for the agent when the launch returns. Delivery failures are logged without changing the launch result. A chat launch without a prompt creates an idle session without opening a tab. Since host API 1.3; `surface` since 1.11. */
+    /** Starts an agent in the background using the user's Chat or CLI preference unless `surface` is specified. Returns `sessionId` for chat or `terminalId` for CLI. If Orca cannot confirm Chat support, even `surface: 'chat'` can open a terminal. On Host API 1.11 or newer, pass `surface: 'terminal'` to use terminal methods on the result. A `prompt` can still be waiting for the agent when the launch returns. Delivery failures are logged without changing the launch result. A chat launch without a prompt creates an idle session without opening a tab. Since host API 1.3; `surface` since 1.11. */
     "agent.launch": {
       params: { workspaceId: string; agent: string; prompt?: string; surface?: "chat" | "terminal" }
       result: { terminalId: string } | { sessionId: string }
