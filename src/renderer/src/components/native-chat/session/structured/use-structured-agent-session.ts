@@ -123,7 +123,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     capturePresentation,
     ...(launch ? { launch } : {})
   })
-  const sendOptions = useStructuredAgentSessionSendOptions(sessionId, launch, sendSource)
+  const sendOptions = useStructuredAgentSessionSendOptions(args, sendSource)
   // Only a capable host may see `delivery`; a card any host publishes shows, with its actions.
   const queueCapability = useStructuredAgentSessionHostQueuesMessagesState(target)
   const queuedMessageIds = useMemo(
@@ -158,7 +158,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sendSelection: sendOptions
   })
 
-  const usage = useStructuredAgentSessionContextUsage(journalItems, usageSupport, state.epoch)
+  const usage = useStructuredAgentSessionContextUsage(transportState, usageSupport, state.epoch)
 
   const contextFloor = usageSupport?.contextFloor ?? threadGoalSupport?.contextFloor
   const railOutline = useStructuredAgentSessionRailOutline({
@@ -292,6 +292,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     promptSuggestion: transportState.promptSuggestion,
     backgroundTasks: transportState.backgroundTasks,
     turnId: transportState.turnId,
+    fence: transportState.fence,
     ...structuredAgentSessionStopControl({
       published: transportEnabled,
       ...legacyLaunchStop,

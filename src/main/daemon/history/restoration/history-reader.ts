@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { access, stat } from 'node:fs/promises'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { decodeTerminalHistoryLog, LOG_HEADER_BYTES } from '../storage/terminal-history-log'
@@ -18,11 +18,13 @@ import {
 } from './terminal-history-restorable-retention'
 import {
   hasTerminalHistoryRecoveryProtection,
+  hasTerminalHistoryRecoveryProtectionAsync,
   isTerminalHistoryQuarantineEntry
 } from '../storage/terminal-history-recovery-quarantine'
 import { isTerminalHistoryPendingDeleteEntry } from '../storage/terminal-history-session-tombstone'
 import {
   readTerminalHistoryMeta,
+  readTerminalHistoryMetaAsync,
   type SessionMeta,
   type SessionMetaRead
 } from '../storage/terminal-history-metadata'
@@ -33,13 +35,13 @@ import {
   type IncrementalLogRestore
 } from './terminal-history-cold-restore-info'
 import { readTerminalHistoryCheckpoint } from './terminal-history-checkpoint-reader'
-import { isValidTerminalHistorySize } from './terminal-history-dimensions'
 import { openDirectorySync, type DirectoryHandle } from '../../../../shared/open-directory'
-
-export type RestorableHistoryProbe =
-  | { status: 'none' }
-  | { status: 'restorable'; sessionId: string }
-  | { status: 'unreadable'; sessionId: string }
+import {
+  probeRestorableTerminalHistoryAsync,
+  replayIncrementalLogBatches,
+  type RestorableHistoryProbe
+} from './terminal-history-probe'
+export type { RestorableHistoryProbe } from './terminal-history-probe'
 
 // Serialize restore replays so parallel pane mounts cannot multiply main-process work per turn.
 const coldRestoreReplaySemaphore = new PrioritySemaphore(1)
@@ -60,10 +62,13 @@ export class HistoryReader {
     if (metaRead.status === 'unreadable') {
       return { status: 'unreadable', sessionId }
     }
-    if (metaRead.status === 'missing' || metaRead.meta.endedAt !== null) {
-      return { status: 'none' }
-    }
-    return { status: 'restorable', sessionId }
+    return metaRead.status === 'missing' || metaRead.meta.endedAt !== null
+      ? { status: 'none' }
+      : { status: 'restorable', sessionId }
+  }
+
+  probeRestorableHistoryAsync(sessionId: string): Promise<RestorableHistoryProbe> {
+    return probeRestorableTerminalHistoryAsync(this.basePath, sessionId)
   }
 
   hasRestorableHistory(sessionId: string): boolean {
@@ -82,10 +87,10 @@ export class HistoryReader {
     sessionId: string,
     opts?: { ignoreCleanEnd?: boolean; wslDistro?: string }
   ): Promise<ColdRestoreDetection> {
-    if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
+    if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
       return { status: 'unreadable', sessionId }
     }
-    const metaRead = this.readMetaState(sessionId)
+    const metaRead = await readTerminalHistoryMetaAsync(this.basePath, sessionId)
     if (metaRead.status === 'missing') {
       return { status: 'none' }
     }
@@ -230,7 +235,11 @@ export class HistoryReader {
         return { restoreInfo: null, readFailed: false }
       }
     } catch {
-      return { restoreInfo: null, readFailed: existsSync(logPath) }
+      const exists = await access(logPath).then(
+        () => true,
+        () => false
+      )
+      return { restoreInfo: null, readFailed: exists }
     }
     const release = await coldRestoreReplaySemaphore.acquire(0)
     try {
@@ -276,21 +285,8 @@ export class HistoryReader {
             emulator.setLastTitle(checkpoint.lastTitle)
           }
         }
-        for (const batch of log.batches) {
-          for (const record of batch.records) {
-            if (record.kind === 'output') {
-              if (!(await replay.write(record.data))) {
-                return { restoreInfo: null, readFailed: true }
-              }
-            } else if (record.kind === 'resize') {
-              if (!isValidTerminalHistorySize(record.cols, record.rows)) {
-                return { restoreInfo: null, readFailed: true }
-              }
-              await replay.resize(record.cols, record.rows)
-            } else {
-              await replay.clearScrollback()
-            }
-          }
+        if (!(await replayIncrementalLogBatches(replay, log.batches))) {
+          return { restoreInfo: null, readFailed: true }
         }
         const snapshot = emulator.getSnapshot()
         const lastBatch = log.batches.at(-1)!

@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { workerDockScope } from './WorkerDockPill'
 
 // A pointer passing over the pill on its way elsewhere does not open the panel.
 export const WORKER_DOCK_OPEN_DELAY = 150
 export const WORKER_DOCK_CLOSE_DELAY = 240
 // Matches the panel's exit animation (duration-150).
 const EXIT_MS = 150
-// A row's dialog or menu is portalled out of the dock, so leaving the dock to use it must not close it.
+// A row's dialog or menu is portalled out of the dock: one focus moved into from the dock keeps a
+// keyboard-opened panel. Pointer leave ignores dialogs.
 const KEEPS_OPEN = '[role="dialog"],[role="alertdialog"],[role="menu"]'
 
 /** A dialog or menu open in this pane, or portalled outside every pane; one in another pane's
@@ -39,11 +41,22 @@ export function useWorkerDockPresence(open: boolean): boolean {
   return open || leaving
 }
 
-/** Hover intent over the pill and its panel, one zone (the panel bridges the gap to the pill): a
- *  mouse resting on the pill opens the panel; leaving the zone closes it after a beat, unless a
- *  click opened it. */
+/** How the panel opened: a mouse resting on the pill (closes once the pointer is off the pill and
+ *  panel, whatever happened meanwhile), a pointer press on it (pinned until dismissed), or a key on
+ *  it (kept while focus is in the dock or in a dialog opened from it). */
+type WorkerDockOpener = 'hover' | 'press' | 'key'
+
+const pointer = (event: { pointerType: string }) =>
+  event.pointerType === 'mouse' || event.pointerType === 'pen'
+
+/** Hover intent over the pill and its panel, one zone (the panel bridges the gap to the pill), and
+ *  the one owner of when the panel closes by itself: a mouse resting on the pill opens it, and
+ *  leaving the zone closes it after a beat. A press on the pill pins what it opens until dismissed;
+ *  a key's stays while focus is in the dock. */
 export function useWorkerDockHoverIntent({
   root,
+  shown,
+  placement,
   expanded,
   onOpen,
   onClose,
@@ -51,6 +64,10 @@ export function useWorkerDockHoverIntent({
   onLeave
 }: {
   root: RefObject<HTMLElement | null>
+  /** The pill is drawn: hidden under the pointer, it never reports the pointer leaving. */
+  shown: boolean
+  /** The slot the chip draws in: moved to another, this pane's Jump to latest is looked up again. */
+  placement: HTMLElement | null
   expanded: boolean
   onOpen: () => void
   onClose: () => void
@@ -59,7 +76,13 @@ export function useWorkerDockHoverIntent({
   onLeave: () => void
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const byHover = useRef(false)
+  const opener = useRef<WorkerDockOpener | null>(null)
+  // The pointer on the dock, or on Jump to latest above the open panel: each reports its own leave.
+  const pointerInside = useRef(false)
+  const pointerOnJump = useRef(false)
+  const inside = () => pointerInside.current || pointerOnJump.current
+  // A dialog or menu focus moved into straight from the dock: a row's, not the page's (a tour card).
+  const dockDialog = useRef<Element | null>(null)
   const cancel = () => {
     if (timer.current) {
       clearTimeout(timer.current)
@@ -68,31 +91,45 @@ export function useWorkerDockHoverIntent({
   }
   const open = useLatestHandler(() => {
     timer.current = null
-    byHover.current = true
+    opener.current = 'hover'
     onOpen()
   })
-  const close = useLatestHandler(() => {
+  const dismiss = useLatestHandler(() => {
+    cancel()
+    opener.current = null
+    onClose()
+  })
+  const settle = useLatestHandler(() => {
     timer.current = null
     const element = root.current
-    // A keyboard user inside the panel, or a row's dialog, keeps it open.
+    if (!element || inside()) {
+      return
+    }
+    const active = document.activeElement
+    const dialog = dockDialog.current
     if (
-      !element ||
-      element.querySelector(':focus-visible:not([data-worker-dock-pill])') ||
-      heldOpen(element)
+      opener.current === 'key' &&
+      (element.contains(active) || (dialog?.isConnected && dialog.contains(active)))
     ) {
       return
     }
-    byHover.current = false
-    onClose()
+    dismiss()
   })
-  const escape = useLatestHandler(() => {
+  // Each time something that holds the panel lets go, it closes a beat later unless another holds.
+  const recheck = useLatestHandler(() => {
     cancel()
-    byHover.current = false
-    onClose()
+    if (expanded && (opener.current === 'hover' || opener.current === 'key')) {
+      timer.current = setTimeout(settle, WORKER_DOCK_CLOSE_DELAY)
+    }
   })
   useEffect(() => {
     if (!expanded) {
-      byHover.current = false
+      // Closed some other way (outside press, Escape, the pill): no close is left to run.
+      if (opener.current) {
+        cancel()
+      }
+      opener.current = null
+      dockDialog.current = null
       return
     }
     // Opened by the pointer while focus stays elsewhere: Escape closes it first, before the message
@@ -100,47 +137,118 @@ export function useWorkerDockHoverIntent({
     const key = (event: KeyboardEvent) => {
       if (
         event.key === 'Escape' &&
-        byHover.current &&
+        opener.current === 'hover' &&
         root.current &&
         !root.current.contains(document.activeElement) &&
         !heldOpen(root.current)
       ) {
         event.preventDefault()
         event.stopPropagation()
-        escape()
+        dismiss()
+      }
+    }
+    // A keyboard-opened panel follows focus: into the dock, into a dialog opened from it, or away
+    // (a dialog closing moves focus too).
+    const focusMoved = (event: FocusEvent) => {
+      if (opener.current !== 'key') {
+        return
+      }
+      if (event.type === 'focusin' && event.target instanceof Element) {
+        const dialog = event.target.closest(KEEPS_OPEN)
+        const from = event.relatedTarget
+        if (
+          dialog &&
+          from instanceof Node &&
+          (root.current?.contains(from) || dockDialog.current?.contains(from))
+        ) {
+          dockDialog.current = dialog
+        }
+      }
+      if (!inside()) {
+        recheck()
       }
     }
     document.addEventListener('keydown', key, true)
-    return () => document.removeEventListener('keydown', key, true)
-  }, [expanded, escape, root])
+    document.addEventListener('focusin', focusMoved, true)
+    document.addEventListener('focusout', focusMoved, true)
+    return () => {
+      document.removeEventListener('keydown', key, true)
+      document.removeEventListener('focusin', focusMoved, true)
+      document.removeEventListener('focusout', focusMoved, true)
+    }
+  }, [expanded, dismiss, recheck, root])
+  useEffect(() => {
+    if (shown) {
+      return
+    }
+    // Hidden under the pointer: no leave will come, and nothing is left to open or keep open.
+    pointerInside.current = false
+    pointerOnJump.current = false
+    cancel()
+    if (expanded && (opener.current === 'hover' || opener.current === 'key')) {
+      dismiss()
+    }
+  }, [shown, expanded, dismiss])
   useEffect(() => cancel, [])
-  const pointer = (event: PointerEvent) =>
-    event.pointerType === 'mouse' || event.pointerType === 'pen'
+  const enterZone = (event: { pointerType: string }, zone: RefObject<boolean>) => {
+    onEnter()
+    if (!pointer(event)) {
+      return
+    }
+    zone.current = true
+    cancel()
+    if (!expanded) {
+      timer.current = setTimeout(open, WORKER_DOCK_OPEN_DELAY)
+    }
+  }
+  const leaveZone = (event: { pointerType: string }, zone: RefObject<boolean>) => {
+    onLeave()
+    if (!pointer(event)) {
+      return
+    }
+    zone.current = false
+    recheck()
+  }
+  const enter = useLatestHandler((event: { pointerType: string }) =>
+    enterZone(event, pointerInside)
+  )
+  const leave = useLatestHandler((event: { pointerType: string }) =>
+    leaveZone(event, pointerInside)
+  )
+  const enterJump = useLatestHandler((event: PointerEvent) => enterZone(event, pointerOnJump))
+  const leaveJump = useLatestHandler((event: PointerEvent) => leaveZone(event, pointerOnJump))
+  // Jump to latest rides just above the open panel: the pointer on it is still in the zone, so
+  // reaching for it never closes the panel out from under it.
+  useEffect(() => {
+    const jump =
+      expanded && shown
+        ? workerDockScope(root.current)?.querySelector<HTMLElement>(
+            '[data-native-chat-jump-latest]'
+          )
+        : null
+    if (!jump) {
+      return
+    }
+    jump.addEventListener('pointerenter', enterJump)
+    jump.addEventListener('pointerleave', leaveJump)
+    return () => {
+      jump.removeEventListener('pointerenter', enterJump)
+      jump.removeEventListener('pointerleave', leaveJump)
+      // Its leave can no longer arrive (closed, or the chip moved to another slot's button).
+      if (pointerOnJump.current) {
+        pointerOnJump.current = false
+        recheck()
+      }
+    }
+  }, [expanded, shown, placement, root, enterJump, leaveJump, recheck])
   return {
-    enter(event: PointerEvent) {
-      onEnter()
-      if (!pointer(event)) {
-        return
-      }
+    enter,
+    leave,
+    /** A press on the pill toggles the panel: a pointer's pins what it opens, a key's is kept while
+     *  focus stays in the dock. */
+    press(by: 'pointer' | 'key') {
       cancel()
-      if (!expanded) {
-        timer.current = setTimeout(open, WORKER_DOCK_OPEN_DELAY)
-      }
-    },
-    leave(event: PointerEvent) {
-      onLeave()
-      if (!pointer(event)) {
-        return
-      }
-      cancel()
-      if (expanded && byHover.current) {
-        timer.current = setTimeout(close, WORKER_DOCK_CLOSE_DELAY)
-      }
-    },
-    /** A press on the pill toggles the panel; one it opens stays until closed. */
-    press() {
-      cancel()
-      byHover.current = false
+      opener.current = expanded ? null : by === 'key' ? 'key' : 'press'
     }
   }
 }

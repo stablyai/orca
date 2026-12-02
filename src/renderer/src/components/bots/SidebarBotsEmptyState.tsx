@@ -7,15 +7,17 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { BotAvatarTile } from './BotAvatar'
 import { BOT_MASCOT_URLS } from './bot-mascots'
-import { openBotTemplates } from './templates/bot-templates-open'
 
 // Three faces hint at a team of bots, the intro's fleet story in miniature.
 const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
 
-/** The Bots section before the first bot: a raised card with the ways to make one; right-click hides it for good. */
+/** The Bots section before the first bot: a raised card to make one, or skip/right-click to hide it. */
 export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element {
   const t = useTranslate()
   const updateSettings = useAppStore((s) => s.updateSettings)
+  const hideCard = (): void => {
+    void updateSettings({ botsOnboardingCardHidden: true })
+  }
 
   return (
     <ContextMenu>
@@ -38,18 +40,18 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
               {t('bots.section.emptyCardTitle', 'Your AI teammate')}
             </div>
           </div>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <Button type="button" size="xs" onClick={onNewBot}>
               <Plus />
               {t('bots.section.newBot', 'New bot')}
             </Button>
-            <Button type="button" size="xs" variant="outline" onClick={() => openBotTemplates()}>
-              {t('bots.section.emptyTemplates', 'Templates')}
+            <Button type="button" size="xs" variant="ghost-muted" onClick={hideCard}>
+              {t('bots.section.emptySkip', 'Skip')}
             </Button>
           </div>
         </div>
       </ContextMenuTrigger>
-      <HideSidebarMenu onHide={() => void updateSettings({ botsOnboardingCardHidden: true })} />
+      <HideSidebarMenu onHide={hideCard} />
     </ContextMenu>
   )
 }

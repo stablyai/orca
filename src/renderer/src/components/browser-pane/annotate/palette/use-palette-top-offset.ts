@@ -55,14 +55,42 @@ function observePaletteEdgeClearance(
       updateBottomInset(bottomInset)
     }
   }
-  const resize = new ResizeObserver(measure)
+  let pendingFrame: number | null = null
+  let disposed = false
+  const cancelScheduledMeasure = (): void => {
+    if (pendingFrame !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(pendingFrame)
+    }
+    pendingFrame = null
+  }
+  // Coalesce observer-driven reads to one animation frame so inline style writes during drag
+  // never trigger synchronous forced layout per pointermove.
+  const scheduleMeasure = (): void => {
+    if (disposed) {
+      return
+    }
+    if (typeof requestAnimationFrame === 'undefined') {
+      measure()
+      return
+    }
+    if (pendingFrame !== null) {
+      return
+    }
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = null
+      if (!disposed) {
+        measure()
+      }
+    })
+  }
+  const resize = new ResizeObserver(scheduleMeasure)
   resize.observe(bounds)
   resize.observe(labelProbe)
   resize.observe(palette)
   let observedFind: HTMLElement | null | undefined
   let observedBubbles: HTMLElement[] = []
   let observingPalette = false
-  const paletteStyles = new MutationObserver(measure)
+  const paletteStyles = new MutationObserver(scheduleMeasure)
   const syncPaletteObserver = (find: HTMLElement | null, bubbles: HTMLElement[]): void => {
     const needed =
       find !== null ||
@@ -80,9 +108,9 @@ function observePaletteEdgeClearance(
   }
   const styles = new MutationObserver(() => {
     syncPaletteObserver(observedFind ?? null, observedBubbles)
-    measure()
+    scheduleMeasure()
   })
-  const refresh = (): void => {
+  const refresh = (immediate = false): void => {
     const find = bounds.querySelector<HTMLElement>(`[${BROWSER_FIND_BAR_ATTRIBUTE}]`)
     const bubbles = Array.from(
       bounds.querySelectorAll<HTMLElement>(`[${BROWSER_LINK_STATUS_ATTRIBUTE}]`)
@@ -113,19 +141,25 @@ function observePaletteEdgeClearance(
       }
     }
     syncPaletteObserver(observedFind ?? null, observedBubbles)
-    measure()
+    if (immediate) {
+      measure()
+    } else {
+      scheduleMeasure()
+    }
   }
-  refresh()
-  const observer = new MutationObserver(refresh)
+  refresh(true)
+  const observer = new MutationObserver(() => refresh())
   observer.observe(bounds, { childList: true })
   const onTransitionEnd = (event: TransitionEvent): void => {
     if (event.propertyName === 'left' || event.propertyName === 'top') {
-      measure()
+      scheduleMeasure()
     }
   }
   palette.addEventListener('transitionend', onTransitionEnd)
   palette.addEventListener('transitioncancel', onTransitionEnd)
   return () => {
+    disposed = true
+    cancelScheduledMeasure()
     palette.removeEventListener('transitionend', onTransitionEnd)
     palette.removeEventListener('transitioncancel', onTransitionEnd)
     resize.disconnect()

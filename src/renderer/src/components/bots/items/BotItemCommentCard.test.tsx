@@ -266,3 +266,128 @@ it('opens an answered ask whole from its answer line, with no Show more', () => 
   const card = document.querySelector('[data-bot-item-comment-id="q1"]')!
   expect(card.querySelector('[class*="max-h-[152px]"]')).toBeNull()
 })
+
+it('keeps an owner answer chronological under You and never shows it under the bot name', () => {
+  const asked = askOf('q1', ['Approve the release plan?'], 1)
+  const followUp: BotItemEvent = {
+    id: 'c2',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { text: 'Uploaded the latest staging log.' },
+    at: 2
+  }
+  const ownerAnswer: BotItemEvent = {
+    id: 'r1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'No, stop all work on this', answers: 'q1' },
+    at: 3
+  }
+  const item = makeTestBotItem(1, {
+    owner: { botId: fixtureCos.id, name: fixtureCos.name },
+    status: 'working',
+    question: null
+  })
+  render(<Activity item={item} events={[asked, followUp, ownerAnswer]} />)
+
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-bot-item-comment-id]')]
+  expect(cards.map((node) => node.getAttribute('data-bot-item-comment-id'))).toEqual([
+    'q1',
+    'c2',
+    'r1'
+  ])
+  const askCard = cards[0]!
+  const answerCard = cards[2]!
+  expect(askCard.textContent).toContain(fixtureCos.name)
+  expect(askCard.querySelector('button[aria-expanded="false"]')?.textContent).toContain(
+    'Approve the release plan?'
+  )
+  expect(askCard.querySelector('button[aria-expanded="false"]')?.textContent).not.toContain(
+    'No, stop all work on this'
+  )
+  expect(answerCard.textContent).toContain('You')
+  expect(answerCard.textContent).toContain('No, stop all work on this')
+  expect(
+    answerCard.querySelector('button[aria-label^="Replying to: Approve the release plan?"]')
+  ).toBeTruthy()
+})
+
+it('shows a pending owner answer immediately under You while the host read is in flight', () => {
+  const asked = askOf('q1', ['Have you scanned the QR?'], 1)
+  const followUp: BotItemEvent = {
+    id: 'c2',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { text: 'Fresh QR generated.' },
+    at: 2
+  }
+  const shape = botItemQuestionShape(asked.data)
+  const pendingEvent: BotItemEvent = {
+    id: 'pending:1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Done' },
+    at: 3
+  }
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={makeTestBotItem(1, {
+          status: 'needs_you',
+          question: { eventId: 'q1', text: 'Have you scanned the QR?' }
+        })}
+        events={[asked, followUp]}
+        pending={{
+          shown: [
+            {
+              event: pendingEvent,
+              paths: [],
+              after: 2,
+              eventId: null,
+              requestId: 'req-1',
+              questionId: 'q1',
+              plain: false,
+              intent: { askId: 'q1', shape, answers: ['Done'] },
+              failed: false
+            }
+          ],
+          send: () => {},
+          retry: () => {},
+          discard: () => {}
+        }}
+        quickReplies={{
+          ...NO_ACTIONS,
+          sent: new Map([['q1', ['Done']]])
+        }}
+      />
+    </TooltipProvider>
+  )
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-bot-item-comment-id]')]
+  expect(cards.map((node) => node.getAttribute('data-bot-item-comment-id'))).toEqual([
+    'q1',
+    'c2',
+    'pending:1'
+  ])
+  expect(cards[2]!.textContent).toContain('You')
+  expect(cards[2]!.textContent).toContain('Done')
+})
+
+it('folds a multi-question ask as answered count while keeping the owner reply card under You', () => {
+  const asked = askOf('q1', ['Region?', 'Ship now?'], 1)
+  const ownerAnswer: BotItemEvent = {
+    id: 'r1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Region? → Yes\nShip now? → No', answers: 'q1' },
+    at: 2
+  }
+  render(<Activity item={asking(null)} events={[asked, ownerAnswer]} />)
+  const askCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="q1"]')!
+  const answerCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="r1"]')!
+  expect(askCard.querySelector('button[aria-expanded="false"]')?.textContent).toContain(
+    '2 of 2 answered'
+  )
+  expect(answerCard.textContent).toContain('You')
+  expect(answerCard.textContent).toContain('Region? → Yes')
+})

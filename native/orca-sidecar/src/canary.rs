@@ -185,7 +185,7 @@ impl DeliveryCanary {
         let p_seq = canary_delivery_seq.clone();
         let p_stop = stop.clone();
         let p_wake = wake.clone();
-        let probe_handle = thread::Builder::new()
+        let probe_handle = match thread::Builder::new()
             .name("orca-canary".into())
             .spawn(move || {
                 run_canary_loop(
@@ -198,8 +198,32 @@ impl DeliveryCanary {
                     p_wake,
                     emitter,
                 );
-            })
-            .ok();
+            }) {
+            Ok(h) => Some(h),
+            Err(_) => {
+                stop.store(true, Ordering::Release);
+                #[cfg(target_os = "linux")]
+                {
+                    let val: u64 = 1;
+                    // SAFETY: wake_fd is a valid eventfd.
+                    unsafe {
+                        libc::write(
+                            wake_fd,
+                            (&val as *const u64).cast(),
+                            std::mem::size_of::<u64>(),
+                        );
+                    }
+                    if let Some(h) = reader_handle {
+                        let _ = h.join();
+                    }
+                    // SAFETY: wake_fd is owned by this function and reader has exited.
+                    unsafe {
+                        libc::close(wake_fd);
+                    }
+                }
+                return None;
+            }
+        };
 
         Some(Self {
             live_subscriptions,
@@ -325,7 +349,13 @@ fn run_linux_canary_reader(
         ];
         // SAFETY: pfds is a valid 2-element array of live fds.
         let ready = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
-        if ready < 0 || stop.load(Ordering::Acquire) || (pfds[1].revents & libc::POLLIN) != 0 {
+        if ready < 0 {
+            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            break;
+        }
+        if stop.load(Ordering::Acquire) || (pfds[1].revents & libc::POLLIN) != 0 {
             break;
         }
         if (pfds[0].revents & libc::POLLIN) != 0 && inotify.read_events(&mut buf).is_ok() {

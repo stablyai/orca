@@ -1,9 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Animated, Easing, Platform, View, type LayoutChangeEvent } from 'react-native'
-import {
-  SHEET_CURVE,
-  SHEET_HEIGHT_DURATION_MS
-} from '../../../../components/motion/sheet-motion-values'
+import { SHEET_CURVE, CONTENT_RESIZE_MS } from '../../../../components/motion/sheet-motion-values'
 import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
@@ -17,6 +14,10 @@ import type { MobileChatPermission } from './mobile-native-chat-permission'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 import { MobileNativeChatTerminalAsk } from './MobileNativeChatTerminalAsk'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
+import {
+  MobileNativeChatPromptCardHeaderContext,
+  type MobileNativeChatPromptCardHeader
+} from './MobileNativeChatPromptCardTitle'
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
 import { activeMobileNativeChatPrompt } from './use-mobile-prompt-typing-deferral'
 import {
@@ -44,7 +45,9 @@ export function MobileNativeChatPromptCard({
   onRespondPermission,
   question,
   onAnswerQuestion,
-  notice
+  notice,
+  asker,
+  queue
 }: {
   ask?: AskPrompt | null
   askSendSource?: NativeChatAnswerSource
@@ -71,7 +74,7 @@ export function MobileNativeChatPromptCard({
   onAnswerQuestion?: (text: string, prompt?: MobileChatQuestion['prompt']) => Promise<boolean>
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
-}): React.JSX.Element | null {
+} & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const card =
     ask && requiresTerminal ? (
@@ -97,7 +100,8 @@ export function MobileNativeChatPromptCard({
           }
           return accepted
         }}
-        onCollapse={onCollapseAsk}
+        // The agent isn't waiting on an async question, so Not now skips it rather than folding.
+        onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
         autoFocus={!collapsedPrompt}
         notice={notice}
       />
@@ -140,7 +144,9 @@ export function MobileNativeChatPromptCard({
         pointerEvents={arrival.arriving ? 'none' : 'auto'}
         style={[styles.arrivalLayer, arrival.style]}
       >
-        {card}
+        <MobileNativeChatPromptCardHeaderContext value={asker || queue ? { asker, queue } : null}>
+          {card}
+        </MobileNativeChatPromptCardHeaderContext>
       </Animated.View>
     </PromptCardSlot>
   )
@@ -243,7 +249,7 @@ function usePromptCardArrival(arrivalKey: string | null) {
     } else if (wasShown && lastHeightRef.current > 0) {
       // Back-to-back replacement may keep the same height (skipping onLayout); slide immediately.
       setTravel(lastHeightRef.current)
-      startTiming(SHEET_HEIGHT_DURATION_MS)
+      startTiming(CONTENT_RESIZE_MS)
     } else {
       // Release if ResizeObserver skips onLayout after a rapid collapse/expand toggle.
       fallbackRef.current = setTimeout(() => {
@@ -251,7 +257,7 @@ function usePromptCardArrival(arrivalKey: string | null) {
           progress.setValue(1)
           setTravel(0)
         }
-      }, SHEET_HEIGHT_DURATION_MS)
+      }, CONTENT_RESIZE_MS)
     }
     return () => {
       clearTimeout(fallbackRef.current)
@@ -272,7 +278,7 @@ function usePromptCardArrival(arrivalKey: string | null) {
     setTravel(height)
     Animated.timing(progress, {
       toValue: 1,
-      duration: SHEET_HEIGHT_DURATION_MS,
+      duration: CONTENT_RESIZE_MS,
       easing: ARRIVAL_EASING,
       useNativeDriver: Platform.OS !== 'web'
     }).start(() => {
