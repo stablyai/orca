@@ -82,10 +82,7 @@ export function getStateTone(state: HostedReviewState | undefined): string {
   if (state === 'open') {
     return 'text-emerald-600 dark:text-emerald-500/80'
   }
-  if (state === 'closed' || state === 'draft') {
-    return 'text-muted-foreground/80 dark:text-muted-foreground/65'
-  }
-  return 'text-muted-foreground opacity-70'
+  return 'text-muted-foreground/80 dark:text-muted-foreground/65'
 }
 
 export function getReviewIconTone(
