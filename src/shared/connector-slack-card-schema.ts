@@ -1,113 +1,15 @@
-// Mirror of cloud/packages/connector-contract/src/slack-card.ts schemas for the machine side
+// Mirror of cloud/packages/connector-contract/src/slack-card-schema.ts for the machine side
 // (the CLI project keeps rootDir at src/). Parity is enforced in connector-slack-card-parity.test.ts.
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
-
-export const SLACK_CARD_LIMITS = {
-  maxBlocks: 50,
-  maxTitleChars: 150,
-  maxSubtitleChars: 3_000,
-  maxTextChars: 3_000,
-  maxFields: 10,
-  maxFieldFormattedChars: 2_000,
-  maxTables: 1,
-  maxTableCaptionChars: 150,
-  maxTableColumns: 20,
-  maxTableRows: 100,
-  maxTableChars: 10_000,
-  maxCharts: 2,
-  maxChartTitleChars: 50,
-  maxChartLabelChars: 20,
-  maxChartAxisLabelChars: 50,
-  maxChartPieSegments: 12,
-  maxChartPoints: 20,
-  maxChartSeries: 12,
-  maxImageUrlChars: 3_000,
-  maxImageAltChars: 2_000,
-  maxLinks: 25,
-  maxLinkLabelChars: 75,
-  maxLinkUrlChars: 3_000,
-  maxFallbackTextChars: 39_000,
-  maxIssues: 20
-} as const
-
-export const SLACK_CARD_BLOCK_TYPES = [
-  'text',
-  'fields',
-  'table',
-  'chart',
-  'image',
-  'divider',
-  'links'
-] as const
-export const SLACK_CARD_SERIES_CHART_KINDS = ['bar', 'line', 'area'] as const
-
-export const codePointLength = (value: string): number => Array.from(value).length
-
-export function trimmedString(maxChars: number, label = 'value') {
-  return z
-    .string()
-    .transform((value) => value.trim())
-    .superRefine((value, ctx) => {
-      const length = codePointLength(value)
-      if (length === 0) {
-        ctx.addIssue({ code: 'custom', message: `${label} cannot be empty` })
-        return
-      }
-      if (length > maxChars) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `at most ${maxChars} characters (it has ${length})`
-        })
-      }
-    })
-}
-
-function validUrl(protocols: readonly string[], maxChars: number, protocolHint: string) {
-  return z
-    .string()
-    .transform((value) => value.trim())
-    .superRefine((value, ctx) => {
-      const length = codePointLength(value)
-      if (length === 0) {
-        ctx.addIssue({ code: 'custom', message: 'URL cannot be empty' })
-        return
-      }
-      if (length > maxChars) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `at most ${maxChars} characters (it has ${length})`
-        })
-        return
-      }
-      let parsed: URL
-      try {
-        parsed = new URL(value)
-      } catch {
-        return ctx.addIssue({ code: 'custom', message: protocolHint })
-      }
-      if (!protocols.includes(parsed.protocol) || parsed.hostname.length === 0) {
-        ctx.addIssue({ code: 'custom', message: protocolHint })
-      }
-    })
-}
-
-function checkUnique(
-  values: readonly string[],
-  ctx: z.RefinementCtx,
-  pathOf: (index: number) => PropertyKey[],
-  messageOf: (value: string) => string
-) {
-  const seen = new Set<string>()
-  for (let index = 0; index < values.length; index++) {
-    const value = values[index]!
-    if (seen.has(value)) {
-      ctx.addIssue({ code: 'custom', path: pathOf(index), message: messageOf(value) })
-    } else {
-      seen.add(value)
-    }
-  }
-}
+import {
+  checkUnique,
+  codePointLength,
+  SLACK_CARD_LIMITS,
+  SLACK_CARD_SERIES_CHART_KINDS,
+  trimmedString,
+  validUrl
+} from './connector-slack-card-limits'
 
 function buildSlackCardBlockSchema() {
   const finiteNumber = z
@@ -282,7 +184,12 @@ function buildSlackCardBlockSchema() {
   const imageBlock = z
     .object({
       type: z.literal('image'),
-      url: validUrl(['https:'], SLACK_CARD_LIMITS.maxImageUrlChars, 'must start with https://'),
+      url: validUrl(
+        ['https:'],
+        SLACK_CARD_LIMITS.maxImageUrlChars,
+        'must start with https://',
+        true
+      ),
       alt: trimmedString(SLACK_CARD_LIMITS.maxImageAltChars, 'alt')
     })
     .strict()

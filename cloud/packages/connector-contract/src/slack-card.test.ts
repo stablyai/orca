@@ -416,6 +416,20 @@ describe('validateSlackCard', () => {
       false
     ],
     [
+      'image with loopback IP rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://127.0.0.1/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with localhost rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://localhost/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
       'image with 2001-char alt rejected',
       minimalCard({
         blocks: [{ type: 'image', url: 'https://example.com/a.png', alt: 'a'.repeat(2_001) }]
