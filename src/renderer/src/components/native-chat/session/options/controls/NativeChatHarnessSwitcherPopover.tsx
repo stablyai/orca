@@ -5,7 +5,11 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
-import { AgentPickerAgentRail } from '../../../../agent/AgentPickerAgentRail'
+import {
+  AgentPickerAgentRail,
+  returnToAgentRail,
+  useAgentPickerRailPane
+} from '../../../../agent/AgentPickerAgentRail'
 import { AgentLaunchSetupPanel } from '../../../../agent/AgentLaunchSetupPanel'
 import {
   useAgentPickerDraftScope,
@@ -193,35 +197,24 @@ function HarnessSwitcherBody({
 
   // Picking a rail agent browses its models without committing until the user picks a model,
   // effort, Enter, or Switch — matching the launch picker.
-  const frame = (pane: ReactNode): ReactNode =>
-    chatEntries.length > 0 ? (
-      <AgentPickerAgentRail entries={chatEntries} pane={currentPaneAgent} onSelect={onSelectPane}>
-        {pane}
-      </AgentPickerAgentRail>
-    ) : (
-      pane
-    )
+  const railPane = useAgentPickerRailPane()
+  const hasRail = chatEntries.length > 0
+  const frame = (pane: ReactNode): ReactNode => (hasRail ? railPane.frame(pane) : pane)
 
   return (
     <div
       className="scrollbar-sleek flex min-h-0 flex-col overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
       data-agent-launch-picker="true"
-      onKeyDownCapture={(event) => {
-        // Shift+Tab from search returns focus to the selected rail agent.
-        if (
-          event.key === 'Tab' &&
-          event.shiftKey &&
-          event.target instanceof HTMLElement &&
-          event.target.matches('[cmdk-input]')
-        ) {
-          event.preventDefault()
-          event.stopPropagation()
-          event.currentTarget
-            .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-            ?.focus()
-        }
-      }}
+      onKeyDownCapture={returnToAgentRail}
     >
+      {hasRail ? (
+        <AgentPickerAgentRail
+          entries={chatEntries}
+          pane={currentPaneAgent}
+          onSelect={onSelectPane}
+          paneRef={railPane.paneRef}
+        />
+      ) : null}
       {showingLiveActive || !paneEntry ? (
         <>
           {frame(

@@ -197,8 +197,8 @@ export function AgentLaunchSetupPanel({
       : []
   return (
     <div
-      // Why min-h-0: in a height-capped picker only the model list gives up room.
-      className="flex min-h-0 w-full flex-col"
+      // Why: in a height-capped picker only the model list gives up room, beside the rail too.
+      className={`flex w-full flex-col ${frame === unframed ? 'min-h-0' : 'shrink-0'}`}
       data-agent-launch-setup=""
       onKeyDownCapture={(event) => {
         if (isScreenSubmitShortcut(event)) {

@@ -2,7 +2,11 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { AgentPickerAgentRail } from './AgentPickerAgentRail'
+import {
+  AgentPickerAgentRail,
+  useAgentPickerRailPane,
+  type AgentPickerAgentRailProps
+} from './AgentPickerAgentRail'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 afterEach(cleanup)
@@ -20,21 +24,29 @@ const entry = (agent: 'claude' | 'codex' | 'grok', label: string): AgentPickerEn
 })
 const ENTRIES = [entry('claude', 'Claude'), entry('codex', 'Codex'), entry('grok', 'Grok')]
 
-function renderRail(props: Partial<Parameters<typeof AgentPickerAgentRail>[0]> = {}) {
+function RailWithSearch(props: AgentPickerAgentRailProps & { searchDisabled?: boolean }) {
+  const { searchDisabled, ...rail } = props
+  const railPane = useAgentPickerRailPane()
+  return (
+    <div data-agent-launch-picker="">
+      <AgentPickerAgentRail {...rail} paneRef={railPane.paneRef} />
+      {railPane.frame(<input cmdk-input="" aria-label="Search models" disabled={searchDisabled} />)}
+      <button type="button">Switch</button>
+    </div>
+  )
+}
+
+function renderRail(props: Partial<AgentPickerAgentRailProps> & { searchDisabled?: boolean } = {}) {
   const onSelect = vi.fn()
   const onLeaveUp = vi.fn()
   render(
-    <div data-agent-launch-picker="">
-      <AgentPickerAgentRail
-        entries={ENTRIES}
-        pane="codex"
-        onSelect={onSelect}
-        onLeaveUp={onLeaveUp}
-        {...props}
-      >
-        <input cmdk-input="" aria-label="Search models" />
-      </AgentPickerAgentRail>
-    </div>
+    <RailWithSearch
+      entries={ENTRIES}
+      pane="codex"
+      onSelect={onSelect}
+      onLeaveUp={onLeaveUp}
+      {...props}
+    />
   )
   return { onSelect, onLeaveUp }
 }
@@ -100,4 +112,11 @@ it('selects the clicked agent without moving focus out of the search', () => {
   fireEvent.click(grok)
   expect(onSelect).toHaveBeenCalledWith('grok')
   expect(document.activeElement).toBe(search)
+})
+
+it('lets Tab move on when the pane has no usable search', () => {
+  renderRail({ searchDisabled: true })
+  tab('Codex').focus()
+  expect(fireEvent.keyDown(tab('Codex'), { key: 'Tab' })).toBe(true)
+  expect(fireEvent.keyDown(tab('Codex'), { key: 'ArrowRight' })).toBe(false)
 })

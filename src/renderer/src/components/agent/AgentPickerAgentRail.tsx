@@ -1,4 +1,5 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, SquareTerminal } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
@@ -10,12 +11,14 @@ import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/ag
 
 type Agent = AgentPickerEntry['agent']
 
-// The Blank Terminal pane has no search; its list takes focus instead.
-const focusSearch = (from: Element) =>
-  from
+// The Blank Terminal pane has no search; its list takes focus instead. False when the pane has neither.
+const focusSearch = (from: Element) => {
+  const target = from
     .closest('[data-agent-launch-picker]')
-    ?.querySelector<HTMLElement>('[cmdk-input], [data-agent-picker-blank-terminal]')
-    ?.focus({ preventScroll: true })
+    ?.querySelector<HTMLElement>('[cmdk-input]:not(:disabled), [data-agent-picker-blank-terminal]')
+  target?.focus({ preventScroll: true })
+  return Boolean(target)
+}
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
 
@@ -37,11 +40,37 @@ export type AgentPickerAgentRailProps = {
   onLeaveUp?: () => void
 }
 
+/**
+ * Where a pane puts its search and models: beside the rail. The rail stays mounted while keyed
+ * panes swap, so its focus and scroll survive a change of agent.
+ */
+export function useAgentPickerRailPane() {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  return {
+    paneRef: setSlot,
+    frame: (pane: ReactNode) => (slot ? createPortal(pane, slot) : null)
+  }
+}
+
+/** The picker's capture handler: Shift+Tab from the pane's search goes back to the browsed agent. */
+export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
+  if (
+    event.key === 'Tab' &&
+    event.shiftKey &&
+    event.target instanceof HTMLElement &&
+    event.target.matches('[cmdk-input], [data-agent-picker-blank-terminal]')
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+  }
+}
+
 /** Agents in a left rail beside their pane (search and models); picking one only browses it. */
 export function AgentPickerAgentRail({
-  children,
+  paneRef,
   ...rail
-}: AgentPickerAgentRailProps & { children: ReactNode }) {
+}: AgentPickerAgentRailProps & { paneRef: (node: HTMLElement | null) => void }) {
   const rows = rail.entries.length + (rail.blankTerminal ? 1 : 0)
   const railHeight =
     rows * RAIL_ROW_HEIGHT + RAIL_PADDING + (rail.blankTerminal ? RAIL_DIVIDER_HEIGHT : 0)
@@ -54,10 +83,11 @@ export function AgentPickerAgentRail({
     >
       <AgentPickerAgentList {...rail} />
       <div className="relative min-w-0 flex-1">
-        {/* Why: the pane's model list fills the rail's height rather than its own cap. */}
-        <div className="absolute inset-0 flex flex-col [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:min-h-0 [&_[cmdk-list]]:flex-1">
-          {children}
-        </div>
+        {/* Why: the model list fills the rail's height; at the smallest height the pane scrolls whole. */}
+        <div
+          ref={paneRef}
+          className="absolute inset-0 flex flex-col [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:min-h-0 [&_[cmdk-list]]:flex-1 [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
+        />
       </div>
     </div>
   )
@@ -103,8 +133,10 @@ function AgentPickerAgentList({
         } else if (event.key === 'End') {
           move(tabs.length - 1)
         } else if ((event.key === 'Tab' && !event.shiftKey) || event.key === 'ArrowRight') {
-          event.preventDefault()
-          focusSearch(event.currentTarget)
+          // Without a search to take focus, Tab moves on as usual.
+          if (focusSearch(event.currentTarget) || event.key === 'ArrowRight') {
+            event.preventDefault()
+          }
         } else if (onLeaveUp && event.key === 'Tab' && event.shiftKey) {
           event.preventDefault()
           onLeaveUp()

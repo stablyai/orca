@@ -6,6 +6,8 @@ import { AgentLaunchSurfaceButtons } from './AgentLaunchSetupFooter'
 import {
   AgentPickerAgentRail,
   AgentPickerBlankTerminalPane,
+  returnToAgentRail,
+  useAgentPickerRailPane,
   type AgentPickerAgentRailProps
 } from './AgentPickerAgentRail'
 import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-search-rows'
@@ -71,6 +73,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
   const [paneAgent, setPaneAgent] = useState(agent)
+  const railPane = useAgentPickerRailPane()
   // A typed-in query opens on an agent's search instead.
   const [terminalPane, setTerminalPane] = useState(
     () => Boolean(blankTerminal) && agent === null && !props.initialQuery
@@ -129,21 +132,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       // Why: search and two model rows stay whole in a short window; the menu scrolls instead.
       className="scrollbar-sleek flex min-h-0 flex-col overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
       data-agent-launch-picker="true"
-      onKeyDownCapture={(event) => {
-        // Shift+Tab from the search goes back to the agent rail.
-        if (
-          event.key === 'Tab' &&
-          event.shiftKey &&
-          event.target instanceof HTMLElement &&
-          event.target.matches('[cmdk-input], [data-agent-picker-blank-terminal]')
-        ) {
-          event.preventDefault()
-          event.stopPropagation()
-          event.currentTarget
-            .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-            ?.focus()
-        }
-      }}
+      onKeyDownCapture={returnToAgentRail}
     >
       {leadingChoices?.length ? (
         <AgentPickerChoiceRows
@@ -158,14 +147,15 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           }
         />
       ) : null}
+      <AgentPickerAgentRail {...rail} paneRef={railPane.paneRef} />
       {terminalPane && blankTerminal ? (
-        <AgentPickerAgentRail {...rail}>
+        railPane.frame(
           <AgentPickerBlankTerminalPane
             label={blankTerminal.label}
             disabled={props.disabled}
             onClose={props.onClose}
           />
-        </AgentPickerAgentRail>
+        )
       ) : (
         // Why keyed: each agent's pane owns its own kept setup and search.
         <AgentLaunchPickerPane
@@ -176,7 +166,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           initialQuery={switched ? '' : props.initialQuery}
           entry={pane}
           onShowAgent={showPane}
-          frame={(search) => <AgentPickerAgentRail {...rail}>{search}</AgentPickerAgentRail>}
+          frame={railPane.frame}
         />
       )}
     </div>
