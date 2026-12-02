@@ -2283,6 +2283,13 @@
         "open": "{{file}} öffnen"
       }
     },
+    "pairedServerAccess": {
+      "thisServer": "diesem Server",
+      "sectionTitle": "Nachrichten von anderen Computern",
+      "tooltip": "Agenten auf erlaubten Computern können Bots hier Nachrichten und Anfragen senden.",
+      "switchLabel": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden",
+      "updateServer": "Orca auf {{server}} aktualisieren"
+    },
     "about": {
       "star": {
         "starred": "Stern vergeben"
@@ -22977,7 +22984,10 @@
         "once": "Einmal zulassen",
         "thisServer": "diesen Server",
         "title": "{{from}} möchte {{to}} auf diesem Computer eine Nachricht senden",
-        "titlePills": "<from>{{from}}</from> möchte <to>{{to}}</to> auf diesem Computer eine Nachricht senden"
+        "allow": "Erlauben",
+        "notNow": "Nicht jetzt",
+        "serverTitle": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
+        "serverTitlePills": "Agenten auf <server>{{server}}</server> erlauben, Bots hier Nachrichten zu senden?"
       },
       "clientAsk": {
         "declined": "Abgelehnt",
@@ -28645,7 +28655,8 @@
       "waitingCount": "Ausstehende Ereignisse: {{count}}",
       "settings": "Bot-Einstellungen…",
       "waitingFor": "Wartet auf {{label}}",
-      "waitingForUntil": "Wartet auf {{label}} · bis {{time}}"
+      "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
+      "permissionNeeded": "Berechtigung erforderlich"
     },
     "items": {
       "view": {
@@ -28917,17 +28928,6 @@
       "itemsNeedYou_one": "{{count}} Element für dich markiert",
       "itemsNeedYou_other": "{{count}} Elemente für dich markiert"
     },
-    "pairedServers": {
-      "add": "Gekoppelten Server hinzufügen",
-      "allAdded": "Alle gekoppelten Server sind hinzugefügt",
-      "heading": "Gekoppelte Server",
-      "info": "Über gekoppelte Server",
-      "none": "Keine gekoppelten Server",
-      "remove": "Entfernen",
-      "search": "Gekoppelte Server durchsuchen",
-      "tooltip": "Bots und Agenten auf diesen Servern können {{name}} fragen, ohne dich jedes Mal zu fragen.",
-      "removeServer": "{{server}} entfernen"
-    },
     "chats": {
       "replying": "Antwortet…",
       "replyingState": "Antwortet",
@@ -28998,7 +28998,8 @@
       "permissionTool": "Berechtigung · {{tool}}",
       "whereItRuns": "{{need}} · dort öffnen, wo es läuft",
       "pairedAsk": "{{from}} möchte {{name}} eine Nachricht senden",
-      "pairedAskDetail": "Berechtigung · {{name}} eine Nachricht senden"
+      "pairedAskThisServer": "diesem Server",
+      "pairedServerAccess": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?"
     },
     "panel": {
       "idle": "Inaktiv",

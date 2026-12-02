@@ -8,6 +8,7 @@ import {
   pairedOrchestrationPeers,
   type OrchestrationEnvironmentTransport
 } from '../../../runtime/orchestration/federation/environment-transport'
+import { onRemoteRuntimeConnectionReady } from '../connections/runtime-environment-connection-ready'
 import { onRuntimeEnvironmentRemoved } from '../catalog/runtime-environment-removal-hooks'
 
 /** Dials this host's paired servers for cross-server orchestration; host-free, so desktop and orcad share it. */
@@ -15,6 +16,7 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
   // Read per call: the desktop settles userData casing only after app.setName.
   const registryRoot = (): string => getAppEnvironment().getPath('userData')
   return {
+    onEnvironmentReady: onRemoteRuntimeConnectionReady,
     resolve: async (selector) => {
       const environment = await resolveEnvironment(registryRoot(), selector)
       const connection = getPreferredPairedRuntimeConnection(environment)

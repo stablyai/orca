@@ -1294,7 +1294,11 @@
       "once": "Einmal zulassen",
       "always": "{{server}} immer zulassen",
       "deny": "Ablehnen",
-      "thisServer": "diesen Server"
+      "thisServer": "diesen Server",
+      "onThisServer": "diesem Server",
+      "serverAccess": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
+      "allow": "Erlauben",
+      "notNow": "Nicht jetzt"
     },
     "mcp": {
       "status": {
@@ -7476,13 +7480,6 @@
       "composioKeyNeedsPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung. Er benötigt {{permission}}.",
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt."
     },
-    "pairedServers": {
-      "heading": "Gekoppelte Server",
-      "remove": "Entfernen",
-      "removeServer": "{{server}} entfernen",
-      "unnamed": "Gekoppelter Server",
-      "footer": "Agenten dieser Server können ohne deine Genehmigung fragen."
-    },
     "automations": {
       "couldNotFinish": "Fehlgeschlagen",
       "runNow": "Jetzt ausführen",
@@ -7504,7 +7501,8 @@
       "waitingCount": "Ausstehende Ereignisse: {{count}}",
       "waitingFor": "Wartet auf {{label}}",
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
-      "idle": "Inaktiv"
+      "idle": "Inaktiv",
+      "permissionNeeded": "Berechtigung erforderlich"
     },
     "apps": {
       "line": {

@@ -1290,7 +1290,11 @@
       "once": "1 回だけ許可",
       "always": "{{server}} を常に許可",
       "deny": "拒否",
-      "thisServer": "このサーバー"
+      "thisServer": "このサーバー",
+      "onThisServer": "このサーバー",
+      "serverAccess": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
+      "allow": "許可",
+      "notNow": "今はしない"
     },
     "mcp": {
       "status": {
@@ -7443,13 +7447,6 @@
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。"
     },
-    "pairedServers": {
-      "heading": "ペアリング済みサーバー",
-      "remove": "削除",
-      "removeServer": "{{server}} を削除",
-      "unnamed": "ペアリング済みサーバー",
-      "footer": "これらのサーバーの Agent はあなたの承認なしで質問できます。"
-    },
     "automations": {
       "couldNotFinish": "完了できませんでした",
       "runNow": "今すぐ実行",
@@ -7471,7 +7468,8 @@
       "waitingCount": "{{count}} 件のイベント待ち",
       "waitingFor": "{{label}} 待ち",
       "waitingForUntil": "{{label}} 待ち · {{time}} まで",
-      "idle": "アイドル"
+      "idle": "アイドル",
+      "permissionNeeded": "許可が必要です"
     },
     "apps": {
       "line": {

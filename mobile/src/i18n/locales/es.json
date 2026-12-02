@@ -1394,7 +1394,11 @@
       "once": "Permitir una vez",
       "always": "Permitir siempre {{server}}",
       "deny": "Denegar",
-      "thisServer": "este servidor"
+      "thisServer": "este servidor",
+      "onThisServer": "este servidor",
+      "serverAccess": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
+      "allow": "Permitir",
+      "notNow": "Ahora no"
     }
   },
   "common": {
@@ -7658,13 +7662,6 @@
       "composioKeyNeedsPermission": "A esta clave de Composio le falta un permiso. Necesita {{permission}}.",
       "composioKeyMissingPermission": "A esta clave de Composio le falta un permiso que Orca necesita."
     },
-    "pairedServers": {
-      "heading": "Servidores emparejados",
-      "remove": "Quitar",
-      "removeServer": "Quitar {{server}}",
-      "unnamed": "Servidor emparejado",
-      "footer": "Sus agentes pueden preguntar sin tu aprobación."
-    },
     "automations": {
       "couldNotFinish": "No pudo terminar",
       "runNow": "Ejecutar ahora",
@@ -7686,7 +7683,8 @@
       "waitingCount": "Eventos pendientes: {{count}}",
       "waitingFor": "Esperando {{label}}",
       "waitingForUntil": "Esperando {{label}} · hasta {{time}}",
-      "idle": "Inactivo"
+      "idle": "Inactivo",
+      "permissionNeeded": "Se necesita permiso"
     },
     "apps": {
       "line": {

@@ -79,8 +79,9 @@ export function readClientAskOutcome(
     mailIds,
     chatId: null
   })
-  if (replies.some((reply) => reply.id === `${messageId}_declined`)) {
-    return reading('dropped')
+  const declined = replies.find((reply) => reply.id === `${messageId}_declined`)
+  if (declined) {
+    return reading('dropped', declined.body)
   }
   // The newest answer: a result can follow the acceptance.
   const answer = question

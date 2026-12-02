@@ -3,7 +3,10 @@ import {
   installDesktopWorkspaceVmWaker,
   configureDesktopCloudServices
 } from '../../runtime/construction/desktop-workspace-services'
-import { setBeforeRuntimeEnvironmentRemoval } from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
+import {
+  setAfterRuntimeEnvironmentRemoval,
+  setBeforeRuntimeEnvironmentRemoval
+} from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
 import { wireGitHubIssueLinkTitleFill } from '../../github/workspace-links/github-issue-link-title-wiring'
 import {
@@ -167,11 +170,15 @@ export function initializeMainProcessRuntime(
   runtime.rehydrateClientHostedBrowserPages()
   deps.attachBrowserHost(runtime)
   runtime.startupWorkerAuthority.begin()
-  setBeforeRuntimeEnvironmentRemoval(async (environmentId) => {
-    const { settlePairedServerAsksOnRemoval } =
-      await import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
-    return settlePairedServerAsksOnRemoval(runtime, environmentId)
-  })
+  const pairedServerAskRemoval = () =>
+    import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
+  // Best effort while the credential still exists: what is owed goes back and the server hears it.
+  setBeforeRuntimeEnvironmentRemoval(async (environmentId) =>
+    (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
+  )
+  setAfterRuntimeEnvironmentRemoval(async (environmentId) =>
+    (await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
+  )
   return runtime
 }
 

@@ -47,7 +47,8 @@ export class RemoteRuntimeRequestConnection {
 
   constructor(
     private readonly connection: PairedRuntimeConnection,
-    private readonly additionalClientCapabilities: readonly RuntimeCapability[] = []
+    private readonly additionalClientCapabilities: readonly RuntimeCapability[] = [],
+    private readonly onReady?: () => void
   ) {}
 
   isReady(): boolean {
@@ -250,7 +251,7 @@ export class RemoteRuntimeRequestConnection {
       return
     }
     this.state = 'ready'
-    resolveRemoteRuntimeRequestReadyWaiters(this.readyWaiters)
+    resolveRemoteRuntimeRequestReadyWaiters(this.readyWaiters, this.onReady)
     this.scheduleIdleCloseIfUnused()
   }
 
