@@ -34,7 +34,7 @@ describe('CrashReportStore', () => {
 
     const readSpy = vi
       .spyOn(fs, 'readFile')
-      .mockRejectedValueOnce(Object.assign(new Error('sharing violation'), { code: 'EBUSY' }))
+      .mockRejectedValue(Object.assign(new Error('sharing violation'), { code: 'EBUSY' }))
     const attached = await store.attachDetails(first.id, { ptyTreeMemoryAtDeathMemoryMB: 120 })
     expect(attached).toBeNull()
     readSpy.mockRestore()
