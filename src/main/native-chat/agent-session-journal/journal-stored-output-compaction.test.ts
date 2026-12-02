@@ -863,7 +863,7 @@ it('skips direct writeCappedRow updates whose payload+wire_blob+output_blob exce
     wireVersion: JOURNAL_COMPRESSED_WIRE_VERSION,
     wireBytes: cappedWire.wireBytes,
     wireJson: null,
-    wireBlob: cappedWire.wireBlob
+    wireBlob: null
   })
   const rowid = Number(
     db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('direct-write-over-512k')!

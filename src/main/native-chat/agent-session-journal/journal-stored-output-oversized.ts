@@ -1,6 +1,10 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { journalDomainItemWire } from './journal-domain-item-wire'
+import {
+  journalItemReplaceableSizesFromRow,
+  journalItemReplaceableSizesSql,
+  type JournalItemReplaceableBytes
+} from './journal-item-record-bytes'
 import {
   capJournalToolOutput,
   capJournalToolOutputEdges,
@@ -10,19 +14,21 @@ import {
   hasJournalStoredOutput,
   hydrateJournalItemOutput,
   journalStoredOutputMarker,
-  journalStoredOutputWrites,
-  MAX_STORED_TEXT_BYTES
+  journalStoredOutputWrites
 } from './journal-stored-output'
 import {
+  buildCappedStoredOutputColumns,
+  buildPreparedStoredOutputUpdateColumns,
   hasStoredOutputWireCache,
+  isStoredOutputEligibleHeader,
   JOURNAL_STORED_OUTPUT_CURSOR,
   preparedStoredOutputBytes,
+  preparedStoredOutputRewriteBytes,
   saveStoredOutputCursor,
   STORED_OUTPUT_WRITER_MAX_BYTES,
   storedOutputMayExceedCap,
-  storedOutputPayloadText,
   storeVerifiedOutput,
-  stripStoredOutputPreview,
+  stripVerifiedStoredOutputPreview,
   type JournalStoredOutputPreparedRow,
   type StoredOutputRowIdentity
 } from './journal-stored-output-rewrite'
@@ -35,12 +41,39 @@ const MAX_READER_PARSE_BYTES = 16 * 1024 * 1024
 // Extra edge margin past half the 64 KiB cap so UTF-8 boundary cuts never reach kept bytes.
 const SQLITE_EDGE_SLICE_BYTES = JOURNAL_TOOL_OUTPUT_CAP_BYTES / 2 + 64
 
+const headerSqlByDb = new WeakMap<Database.Database, string>()
+const commitSizesSqlByDb = new WeakMap<Database.Database, string>()
+
+function oversizedHeaderSql(db: Database.Database): string {
+  const cached = headerSqlByDb.get(db)
+  if (cached !== undefined) {
+    return cached
+  }
+  const sql = `SELECT session_id, epoch, item_id, revision, kind, lifecycle_state, wire_version, wire_bytes,
+      octet_length(output_blob) IS NULL AS inline, ${journalItemReplaceableSizesSql(db)}
+    FROM journal_items WHERE rowid=?`
+  headerSqlByDb.set(db, sql)
+  return sql
+}
+
+function commitSizesSql(db: Database.Database): string {
+  const cached = commitSizesSqlByDb.get(db)
+  if (cached !== undefined) {
+    return cached
+  }
+  const sql = `SELECT ${journalItemReplaceableSizesSql(db)}
+    FROM journal_items WHERE rowid=? AND session_id=? AND epoch=? AND item_id=? AND revision=?`
+  commitSizesSqlByDb.set(db, sql)
+  return sql
+}
+
 function skipped(rowid: number): JournalStoredOutputPreparedRow {
   return { kind: 'stored-output-prepared', rowid, action: 'skip' }
 }
 
 function preparedUpdate(
   id: StoredOutputRowIdentity,
+  sizes: JournalItemReplaceableBytes,
   payloadJson: string,
   wireVersion: number | null,
   extras: {
@@ -65,46 +98,33 @@ function preparedUpdate(
     outputBlob: extras.outputBlob ?? null,
     updateWireColumns: extras.updateWireColumns ?? false
   }
-  return preparedStoredOutputBytes(row) > STORED_OUTPUT_WRITER_MAX_BYTES ? skipped(id.rowid) : row
+  return preparedStoredOutputRewriteBytes(sizes, row) > STORED_OUTPUT_WRITER_MAX_BYTES
+    ? skipped(id.rowid)
+    : row
 }
 
 function preparedCappedUpdate(
   id: StoredOutputRowIdentity,
+  sizes: JournalItemReplaceableBytes,
   wireVersion: number | null,
   capped: AgentJournalRenderItem
 ): JournalStoredOutputPreparedRow {
-  const cappedPayload = JSON.stringify(capped)
-  const stored = storeVerifiedOutput(capped)
-  const wire = journalDomainItemWire(capped, cappedPayload)
-  const isCurrentWire = hasStoredOutputWireCache(wireVersion)
-  return preparedUpdate(
-    id,
-    stored ? stored.payload : cappedPayload,
-    isCurrentWire ? wire.wireVersion : wireVersion,
-    {
-      wireBytes: isCurrentWire
-        ? stored
-          ? (wire.wireBytes ?? Buffer.byteLength(cappedPayload, 'utf8'))
-          : wire.wireBytes
-        : null,
-      wireJson: isCurrentWire ? wire.wireJson : null,
-      wireBlob: isCurrentWire ? wire.wireBlob : null,
-      detailJson: wire.detailJson,
-      outputBlob: stored ? stored.blob : null,
-      updateWireColumns: true
-    }
-  )
+  const next = buildCappedStoredOutputColumns(capped, wireVersion)
+  return preparedUpdate(id, sizes, next.payloadJson, next.wireVersion, {
+    ...next,
+    updateWireColumns: true
+  })
 }
 
 function prepareHugeInlineToolRow(
   db: Database.Database,
   id: StoredOutputRowIdentity,
+  sizes: JournalItemReplaceableBytes,
   wireVersion: number | null
 ): JournalStoredOutputPreparedRow {
   const sliced = db
     .prepare(
-      `SELECT
-        json_type(payload_json, '$.body.output.head') AS head_type,
+      `SELECT json_type(payload_json, '$.body.output.head') AS head_type,
         json_type(payload_json, '$.body.output.stored') AS stored_type,
         json_set(payload_json, '$.body.output.head', '') AS shell_json,
         octet_length(json_set(payload_json, '$.body.output.head', '')) AS shell_bytes,
@@ -137,7 +157,7 @@ function prepareHugeInlineToolRow(
     String(sliced.head_suffix),
     shell.body.output.byteLength
   )
-  return preparedCappedUpdate(id, wireVersion, {
+  return preparedCappedUpdate(id, sizes, wireVersion, {
     ...shell,
     body: { ...shell.body, output: { ...shell.body.output, head, truncated: true } }
   })
@@ -146,13 +166,15 @@ function prepareHugeInlineToolRow(
 function prepareOversizedInline(
   db: Database.Database,
   id: StoredOutputRowIdentity,
+  sizes: JournalItemReplaceableBytes,
   kind: string,
   wireVersion: number | null,
-  existingWireBytes: unknown,
-  payloadBytes: number
+  existingWireBytes: unknown
 ): JournalStoredOutputPreparedRow {
-  if (payloadBytes > MAX_READER_PARSE_BYTES) {
-    return kind === 'tool-call' ? prepareHugeInlineToolRow(db, id, wireVersion) : skipped(id.rowid)
+  if (sizes.payloadBytes > MAX_READER_PARSE_BYTES) {
+    return kind === 'tool-call'
+      ? prepareHugeInlineToolRow(db, id, sizes, wireVersion)
+      : skipped(id.rowid)
   }
   const row = db.prepare('SELECT payload_json FROM journal_items WHERE rowid=?').get(id.rowid)
   if (!row) {
@@ -165,7 +187,7 @@ function prepareOversizedInline(
   }
   const capped = capJournalToolOutput(item, undefined)
   if (capped !== item) {
-    return preparedCappedUpdate(id, wireVersion, capped)
+    return preparedCappedUpdate(id, sizes, wireVersion, capped)
   }
   const stored = storeVerifiedOutput(item)
   if (!stored) {
@@ -176,7 +198,10 @@ function prepareOversizedInline(
       ? Buffer.byteLength(rawPayload, 'utf8')
       : Number(existingWireBytes)
     : null
-  return preparedUpdate(id, stored.payload, wireVersion, { wireBytes, outputBlob: stored.blob })
+  return preparedUpdate(id, sizes, stored.payload, wireVersion, {
+    wireBytes,
+    outputBlob: stored.blob
+  })
 }
 
 /**
@@ -187,14 +212,7 @@ export function prepareOversizedStoredOutputRow(
   db: Database.Database,
   rowid: number
 ): JournalStoredOutputPreparedRow {
-  const header = db
-    .prepare(
-      `SELECT session_id, epoch, item_id, revision, kind, lifecycle_state, wire_version, wire_bytes,
-        octet_length(output_blob) IS NULL AS inline,
-        octet_length(payload_json) AS bytes
-      FROM journal_items WHERE rowid=?`
-    )
-    .get(rowid)
+  const header = db.prepare(oversizedHeaderSql(db)).get(rowid)
   if (!header) {
     return skipped(rowid)
   }
@@ -208,32 +226,30 @@ export function prepareOversizedStoredOutputRow(
   const kind = String(header.kind)
   const inline = Boolean(header.inline)
   const wireVersion = header.wire_version === null ? null : Number(header.wire_version)
-  const payloadBytes = Number(header.bytes)
+  const sizes = journalItemReplaceableSizesFromRow(header)
   if (
-    (kind !== 'tool-call' && kind !== 'diff') ||
-    (!hasStoredOutputWireCache(wireVersion) && wireVersion !== null) ||
-    (inline &&
-      (header.lifecycle_state === 'running' ||
-        (kind === 'diff' && payloadBytes > MAX_STORED_TEXT_BYTES * 2)))
+    !isStoredOutputEligibleHeader(
+      kind,
+      wireVersion,
+      inline,
+      header.lifecycle_state,
+      sizes.payloadBytes
+    )
   ) {
     return skipped(rowid)
   }
   try {
     if (inline) {
-      return prepareOversizedInline(db, id, kind, wireVersion, header.wire_bytes, payloadBytes)
+      return prepareOversizedInline(db, id, sizes, kind, wireVersion, header.wire_bytes)
     }
-    // Check payload_json before fetching output_blob so already-stripped rows read zero blob bytes.
     const row = db.prepare('SELECT payload_json FROM journal_items WHERE rowid=?').get(rowid)
     if (!row) {
       return skipped(rowid)
     }
     const item: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
     const info = journalStoredOutputMarker(item)
-    if (!info) {
-      return skipped(rowid)
-    }
-    const mayExceedCap = storedOutputMayExceedCap(item)
-    if (!mayExceedCap && info.payload.head === '') {
+    const mayExceedCap = info ? storedOutputMayExceedCap(item) : false
+    if (!info || (!mayExceedCap && info.payload.head === '')) {
       return skipped(rowid)
     }
     const blobRow = db.prepare('SELECT output_blob FROM journal_items WHERE rowid=?').get(rowid)
@@ -244,23 +260,19 @@ export function prepareOversizedStoredOutputRow(
     }
     const capped = mayExceedCap ? capJournalToolOutput(hydrated, undefined) : hydrated
     if (capped === hydrated) {
-      const text = storedOutputPayloadText(hydrated)
-      const jsonBytes =
-        info.marker.jsonBytes ??
-        (text !== undefined ? Buffer.byteLength(JSON.stringify(text), 'utf8') : undefined)
-      const stripped = stripStoredOutputPreview(item, jsonBytes)
+      const stripped = stripVerifiedStoredOutputPreview(item, hydrated)
       return stripped === item
         ? skipped(rowid)
-        : preparedUpdate(id, JSON.stringify(stripped), wireVersion)
+        : preparedUpdate(id, sizes, JSON.stringify(stripped), wireVersion)
     }
-    return preparedCappedUpdate(id, wireVersion, capped)
+    return preparedCappedUpdate(id, sizes, wireVersion, capped)
   } catch (error) {
     console.warn('[agent-session-journal] kept an oversized tool output as-is', error)
     return skipped(rowid)
   }
 }
 
-/** Commits a bounded reader-prepared update guarded by logical identity and revision. */
+/** Commits a bounded reader-prepared update guarded by logical identity, revision, and full record size. */
 export function commitPreparedStoredOutputRow(
   db: Database.Database,
   prepared: JournalStoredOutputPreparedRow,
@@ -273,37 +285,27 @@ export function commitPreparedStoredOutputRow(
     prepared.action === 'update' &&
     preparedStoredOutputBytes(prepared) <= STORED_OUTPUT_WRITER_MAX_BYTES
   ) {
-    const curWire = hasStoredOutputWireCache(prepared.wireVersion)
-    const cols: [string, string | number | Uint8Array | null][] = [
-      ['payload_json', prepared.payloadJson]
-    ]
-    if (prepared.updateWireColumns) {
-      if (curWire) {
-        cols.push(
-          ['wire_version', prepared.wireVersion],
-          ['wire_bytes', prepared.wireBytes],
-          ['wire_json', prepared.wireJson],
-          ['wire_blob', prepared.wireBlob]
-        )
-      }
-      cols.push(['detail_json', prepared.detailJson], ['output_blob', prepared.outputBlob])
-    } else if (prepared.outputBlob !== null) {
-      if (curWire) {
-        cols.push(['wire_bytes', prepared.wireBytes])
-      }
-      cols.push(['output_blob', prepared.outputBlob])
+    const live = db
+      .prepare(commitSizesSql(db))
+      .get(prepared.rowid, prepared.sessionId, prepared.epoch, prepared.itemId, prepared.revision)
+    if (
+      live &&
+      preparedStoredOutputRewriteBytes(journalItemReplaceableSizesFromRow(live), prepared) <=
+        STORED_OUTPUT_WRITER_MAX_BYTES
+    ) {
+      const cols = buildPreparedStoredOutputUpdateColumns(prepared)
+      const sets = cols.map(([col]) => `${col}=?`).join(',')
+      db.prepare(
+        `UPDATE journal_items SET ${sets} WHERE rowid=? AND session_id=? AND epoch=? AND item_id=? AND revision=?`
+      ).run(
+        ...cols.map(([, val]) => val),
+        prepared.rowid,
+        prepared.sessionId,
+        prepared.epoch,
+        prepared.itemId,
+        prepared.revision
+      )
     }
-    const sets = cols.map(([col]) => `${col}=?`).join(',')
-    db.prepare(
-      `UPDATE journal_items SET ${sets} WHERE rowid=? AND session_id=? AND epoch=? AND item_id=? AND revision=?`
-    ).run(
-      ...cols.map(([, val]) => val),
-      prepared.rowid,
-      prepared.sessionId,
-      prepared.epoch,
-      prepared.itemId,
-      prepared.revision
-    )
   }
   const saved = db
     .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
