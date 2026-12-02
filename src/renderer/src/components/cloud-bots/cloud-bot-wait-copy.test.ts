@@ -4,10 +4,11 @@ import { PUBLISH_WAIT_CODES, WAIT_REASONS } from '../../../../shared/cloud-bots/
 import { cloudBotPublishWaitCopy, cloudBotWaitCopy } from './cloud-bot-wait-copy'
 
 // The default text with {{vars}} filled, as the English catalog would read.
-const t = ((_key: string, fallback: string, vars?: Record<string, unknown>) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) =>
-    String(vars?.[name] ?? '')
-  )) as unknown as Translate
+const t: Translate = (_key, fallback, vars) =>
+  fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => {
+    const value: unknown = vars?.[name]
+    return value === undefined || value === null ? '' : String(value)
+  })
 
 // Wording a person reads: no wire codes, no internal component names.
 const plain = (text: string | null) => {
