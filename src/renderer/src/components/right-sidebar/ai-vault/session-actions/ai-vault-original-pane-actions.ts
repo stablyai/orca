@@ -99,10 +99,7 @@ export function useAiVaultOriginalPaneActions(): {
         if (result.kind !== 'opened') {
           return false
         }
-        // Wait for workspace activation to reveal the retained chat pane.
-        requestAnimationFrame(() => {
-          flashChatPaneRim(result.tab.id)
-        })
+        flashChatPaneRim(result.tab.id)
         return true
       }
       const target = findOriginalAiVaultSessionPane(useAppStore.getState(), session)

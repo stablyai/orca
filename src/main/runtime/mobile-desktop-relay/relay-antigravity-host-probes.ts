@@ -133,12 +133,17 @@ async function probeStatus(
   if (!status.success) {
     throw new Error(PREFLIGHT_CONFIRM_FAILED_MSG)
   }
+  const resultRuntimeId = status.data.result.runtimeId || null
+  const metaRuntimeId = status.data._meta?.runtimeId || null
+  if (resultRuntimeId && metaRuntimeId && resultRuntimeId !== metaRuntimeId) {
+    throw new Error(PREFLIGHT_CONFIRM_FAILED_MSG)
+  }
   return {
     supported:
       status.data.result.capabilities?.includes(
         ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY
       ) === true,
-    runtimeId: status.data.result.runtimeId ?? status.data._meta?.runtimeId ?? null
+    runtimeId: resultRuntimeId ?? metaRuntimeId
   }
 }
 
