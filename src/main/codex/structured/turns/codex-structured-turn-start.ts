@@ -19,8 +19,18 @@ import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-ses
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
+import {
+  CODEX_TURN_OPEN_WAIT_MS,
+  codexRunningOrOpeningTurn,
+  codexStopTarget
+} from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+
+class CodexAbortedTurnOpenError extends Error {
+  constructor(readonly turnId: string) {
+    super('an interrupted Codex turn is still open')
+  }
+}
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
@@ -40,6 +50,12 @@ export async function startCodexTurn(
   let runningTurnId: string | null
   try {
     runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
+    // `turn/start` can join an aborted turn, so wait for its terminal boundary before sending.
+    while (runningTurnId && host.abortedTurnIds?.has(runningTurnId)) {
+      await host.turnOpenWaits.wait(runningTurnId, CODEX_TURN_OPEN_WAIT_MS, input.signal)
+      checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
+    }
   } catch (error) {
     host.dispatchEchoes.disarm(input.clientMessageId)
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
@@ -126,6 +142,10 @@ export async function startCodexTurn(
     // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
     // start: an echo in one of these joined it.
     const open = host.activeTurnIds ?? new Set<string>()
+    const aborted = [...open].find((turnId) => host.abortedTurnIds?.has(turnId))
+    if (aborted) {
+      throw new CodexAbortedTurnOpenError(aborted)
+    }
     const opening = [
       host.dispatchEchoes.answeredUnopenedTurn(host.threadId, open),
       host.dispatchEchoes.answeredTurnLeftUnopened(host.threadId, open)
@@ -190,25 +210,33 @@ export async function startCodexTurn(
     }
   }
   let answer: unknown
-  try {
-    answer = await admitCodexTurnPermission(host, input.admitFreshInput, enqueue, input.signal)
-  } catch (error) {
-    if (!enqueued) {
-      host.dispatchEchoes.disarm(input.clientMessageId)
-      checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-    }
-    if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
-      discardSettingsAttempt?.()
-      host.appliedTurnOptions = previousApplied
-      host.appliedTurnInputOptions = previousInput
-      if (previousOptions) {
-        host.options.clear()
-        for (const [key, value] of previousOptions) {
-          host.options.set(key, value)
+  for (;;) {
+    try {
+      answer = await admitCodexTurnPermission(host, input.admitFreshInput, enqueue, input.signal)
+      break
+    } catch (error) {
+      if (error instanceof CodexAbortedTurnOpenError && !enqueued) {
+        await host.turnOpenWaits.wait(error.turnId, CODEX_TURN_OPEN_WAIT_MS, input.signal)
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+        continue
+      }
+      if (!enqueued) {
+        host.dispatchEchoes.disarm(input.clientMessageId)
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      }
+      if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
+        discardSettingsAttempt?.()
+        host.appliedTurnOptions = previousApplied
+        host.appliedTurnInputOptions = previousInput
+        if (previousOptions) {
+          host.options.clear()
+          for (const [key, value] of previousOptions) {
+            host.options.set(key, value)
+          }
         }
       }
+      throw error
     }
-    throw error
   }
   host.appliedTurnOptions = { ...previousApplied, ...requested }
   host.appliedTurnInputOptions = codexMessageInputOptions(

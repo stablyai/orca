@@ -13,6 +13,7 @@ const { running } = vi.hoisted((): { running: { turnId: string | null } } => ({
 }))
 // The provider's own answers: whether a turn runs, and (below) the turn/start reply.
 vi.mock('./codex-structured-turn-open-wait', () => ({
+  CODEX_TURN_OPEN_WAIT_MS: 5_000,
   codexRunningOrOpeningTurn: async () => running.turnId,
   codexStopTarget: () => null
 }))
@@ -29,16 +30,23 @@ import { startCodexTurn } from './codex-structured-turn-start'
 
 const body = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
 
-/** A host with one turn running that takes no steer (interrupt-acknowledged), so the send falls
- *  back to turn/start; Codex answers it with `replyTurnId`. */
+/** A host with one turn running that takes no steer, so the send falls back to turn/start. */
 function hostWith(runningTurnId: string | null, replyTurnId: string) {
   running.turnId = runningTurnId
   const dispatchEchoes = createCodexDispatchEchoes()
-  const request = vi.fn(async () => ({ turn: { id: replyTurnId } }))
+  const request = vi.fn(async (method: string) => {
+    if (method === 'turn/steer') {
+      const error = new Error('refused')
+      error.name = 'CodexAppServerRequestError'
+      throw error
+    }
+    return { turn: { id: replyTurnId } }
+  })
   const host = {
     threadId: 'thread',
     activeTurnIds: new Set(runningTurnId ? [runningTurnId] : []),
-    abortedTurnIds: new Set(runningTurnId ? [runningTurnId] : []),
+    abortedTurnIds: new Set<string>(),
+    turnOpenWaits: { wait: vi.fn(async () => {}) },
     options: new Map<string, string>(),
     dispatchEchoes,
     connection: { request }
@@ -71,6 +79,25 @@ describe('a turn/start written while a turn runs', () => {
     const { answer, echo } = await started('turn-1', 'turn-1')
     expect(answer).toMatchObject({ via: 'start' })
     expect(echo('turn-1').answeredInTurn).toMatchObject({ via: 'steer' })
+  })
+
+  it('waits for an interrupted turn to end before starting another', async () => {
+    const { host, request } = hostWith('turn-1', 'turn-2')
+    host.abortedTurnIds.add('turn-1')
+    host.turnOpenWaits.wait.mockImplementation(async () => {
+      host.activeTurnIds.clear()
+      host.abortedTurnIds.clear()
+      running.turnId = null
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start path reads only these host fields here.
+    const codexHost = host as unknown as Parameters<typeof startCodexTurn>[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with only the fields the start reads.
+    const send = { clientMessageId: 'c3', body, requestedAt: 1 } as unknown as Parameters<
+      typeof startCodexTurn
+    >[1]
+    await startCodexTurn(codexHost, send)
+    expect(host.turnOpenWaits.wait).toHaveBeenCalledWith('turn-1', 5_000, undefined)
+    expect(request).toHaveBeenCalledTimes(1)
   })
 
   it('joins a turn Codex answered before Orca saw it start', async () => {
