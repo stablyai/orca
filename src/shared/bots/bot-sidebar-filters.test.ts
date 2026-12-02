@@ -5,7 +5,11 @@ import {
   normalizeBotSidebarView,
   type BotSidebarEntryActivity
 } from './bot-sidebar-view'
-import { filterBotSidebarEntriesByHost, shouldShowBotHostFilter } from './bot-sidebar-host-filter'
+import {
+  botSidebarHostOptions,
+  filterBotSidebarEntriesByHost,
+  shouldShowBotHostFilter
+} from './bot-sidebar-host-filter'
 import { BotSidebarViewParam } from '../rpc-contract/client-ui/client-ui-bot-params'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 
@@ -46,10 +50,20 @@ describe('Bots host filter', () => {
     ])
   })
 
-  it('shows Hosts only once bots run on two computers, or while it filters', () => {
-    expect(shouldShowBotHostFilter([bot('a', 'local'), bot('b', 'local')], null)).toBe(false)
-    expect(shouldShowBotHostFilter([bot('a', 'local'), group('r', 'runtime:g16')], null)).toBe(true)
-    expect(shouldShowBotHostFilter([bot('a', 'local')], ['local'])).toBe(true)
+  it('Hosts lists only computers that run a bot, and shows from two of them', () => {
+    const hosts = [
+      { id: 'local' as const },
+      { id: 'runtime:g16' as const },
+      { id: 'runtime:idle' as const },
+      { id: 'runtime:merged' as const, aliasHostIds: ['runtime:win' as const] }
+    ]
+    const listed = botSidebarHostOptions(hosts, entries).map((host) => host.id)
+    expect(listed).toEqual(['local', 'runtime:g16', 'runtime:merged'])
+    expect(botSidebarHostOptions(hosts, [bot('a', 'local')]).length).toBe(1)
+    expect(shouldShowBotHostFilter(1, null)).toBe(false)
+    expect(shouldShowBotHostFilter(2, null)).toBe(true)
+    // While it filters it stays, so it can be undone.
+    expect(shouldShowBotHostFilter(1, ['local'])).toBe(true)
   })
 })
 

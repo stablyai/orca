@@ -7,7 +7,16 @@ import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/contro
 import { SidebarHostScopeMenuSection } from '@/components/sidebar/worktree-list/controls/SidebarHostScopeMenuSection'
 import { SectionHeading } from '@/components/sidebar/worktree-list/controls/workspace-options-menu-items'
 import { useSidebarHostScopeOptions } from '@/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options'
-import { getSidebarHostVisibilityLabel } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
+import {
+  getSidebarHostVisibilityLabel,
+  type SidebarHostOption
+} from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
+import { pickerExecutionHosts } from '../../../../shared/execution-host/managed-orcad-execution-host'
+import {
+  botSidebarHostOptions,
+  shouldShowBotHostFilter,
+  type HostedEntry
+} from '../../../../shared/bots/bot-sidebar-host-filter'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import {
@@ -31,13 +40,14 @@ const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => stri
     t('bots.options.sortSmartDescription', 'Bots that need you, then most recent activity.')
 }
 
-/** Bots can run on this computer and paired servers; SSH hosts run none yet. */
-function BotHostsOptionItem(): React.JSX.Element {
+function BotHostsOptionItem({
+  botHostOptions
+}: {
+  botHostOptions: readonly SidebarHostOption[]
+}): React.JSX.Element {
   const t = useTranslate()
   const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
   const setVisibleHostIds = useAppStore((s) => s.setBotsVisibleHostIds)
-  const { hostOptions } = useSidebarHostScopeOptions()
-  const botHostOptions = hostOptions.filter((host) => host.kind !== 'ssh')
   return (
     <SidebarHostScopeMenuSection
       hostVisibilityLabel={getSidebarHostVisibilityLabel(visibleHostIds, botHostOptions, t)}
@@ -52,8 +62,18 @@ function BotHostsOptionItem(): React.JSX.Element {
 }
 
 /** The Bots header's options: which computers' bots list, how they order and what they leave out. */
-export function BotSidebarOptionsMenu({ showHosts }: { showHosts: boolean }): React.JSX.Element {
+export function BotSidebarOptionsMenu({
+  entries
+}: {
+  entries: readonly HostedEntry[]
+}): React.JSX.Element {
   const t = useTranslate()
+  // Hosts lists only the computers that run a bot.
+  const { hostOptions } = useSidebarHostScopeOptions()
+  const botHostOptions = botSidebarHostOptions(hostOptions, entries)
+  const showHosts = useAppStore((s) =>
+    shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, s.botsVisibleHostIds)
+  )
   const view = useAppStore((s) => s.botSidebarView)
   const setView = useAppStore((s) => s.setBotSidebarView)
   const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
@@ -80,7 +100,7 @@ export function BotSidebarOptionsMenu({ showHosts }: { showHosts: boolean }): Re
       {showHosts ? (
         <>
           <SectionHeading section="show" />
-          <BotHostsOptionItem />
+          <BotHostsOptionItem botHostOptions={botHostOptions} />
           <DropdownMenuSeparator />
         </>
       ) : null}

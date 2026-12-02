@@ -1,6 +1,6 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 
-type HostedEntry =
+export type HostedEntry =
   | { kind: 'bot'; bot: { hostId: ExecutionHostId } }
   | { kind: 'group'; group: { hostId: ExecutionHostId } }
 
@@ -26,10 +26,20 @@ export function filterBotSidebarEntriesByHost<E extends HostedEntry>(
     : entries
 }
 
+/** The host picker's options that run at least one of the rows; a merged row counts by any id it stands for. */
+export function botSidebarHostOptions<
+  H extends { id: ExecutionHostId; aliasHostIds?: readonly ExecutionHostId[] }
+>(hosts: readonly H[], entries: readonly HostedEntry[]): H[] {
+  const running = new Set(entries.map(entryHostId))
+  return hosts.filter(
+    (host) => running.has(host.id) || (host.aliasHostIds ?? []).some((id) => running.has(id))
+  )
+}
+
 /** Hosts shows once bots run on two computers, and stays while it filters so it can be undone. */
 export function shouldShowBotHostFilter(
-  entries: readonly HostedEntry[],
+  botHostRowCount: number,
   visibleHostIds: readonly ExecutionHostId[] | null
 ): boolean {
-  return visibleHostIds !== null || new Set(entries.map(entryHostId)).size >= 2
+  return visibleHostIds !== null || botHostRowCount >= 2
 }

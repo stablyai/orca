@@ -21,7 +21,6 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
 import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
-import { shouldShowBotHostFilter } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotGroupRow } from './BotGroupRow'
@@ -127,9 +126,6 @@ export function SidebarBotsSection({
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
   const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
-  const showHostFilter = useAppStore((s) =>
-    shouldShowBotHostFilter(savedEntries, s.botsVisibleHostIds)
-  )
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
@@ -276,7 +272,7 @@ export function SidebarBotsSection({
                   onToggle={search.toggleOpen}
                 />
               ) : null}
-              {hasEntries ? <BotSidebarOptionsMenu showHosts={showHostFilter} /> : null}
+              {hasEntries ? <BotSidebarOptionsMenu entries={savedEntries} /> : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
                 onOpenChange={setNewMenuOpen}
