@@ -145,17 +145,17 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   useEffect(() => {
     dragHandlersRef.current = { begin: dragBegin, follow: dragFollow, end: dragEnd }
   })
-  const makeDrag = (activeOffsetX: number | [number, number]) =>
+  const makeDrag = (activeOffsetX: number | [number, number], enabled: boolean) =>
     Gesture.Pan()
       .runOnJS(true)
-      .enabled(!docked)
+      .enabled(enabled)
       .activeOffsetX(activeOffsetX)
       .failOffsetY([-DRAG_SLOP, DRAG_SLOP])
       .onStart(() => dragHandlersRef.current.begin())
       .onUpdate((event) => dragHandlersRef.current.follow(event.translationX))
       .onEnd((event, success) => dragHandlersRef.current.end(event.velocityX, success))
   // Memoized so toggling shown/open on drag start never tears down RNGH handlers or re-renders chat content.
-  const cardDrag = useMemo(() => makeDrag([-DRAG_SLOP, DRAG_SLOP]), [docked])
+  const cardDrag = useMemo(() => makeDrag([-DRAG_SLOP, DRAG_SLOP], !docked), [docked])
   const pageDrag = useMemo(
     () =>
       docked
