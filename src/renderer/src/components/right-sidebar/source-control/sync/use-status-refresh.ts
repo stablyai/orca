@@ -63,7 +63,10 @@ export function useSourceControlStatusRefresh({
     })
   )
   const refreshActiveGitStatus = useCallback(
-    async (signal?: AbortSignal): Promise<void> => {
+    async (
+      signal?: AbortSignal,
+      origin: 'manual-refresh' | 'post-mutation' = 'manual-refresh'
+    ): Promise<void> => {
       if (!activeWorktreeId || !worktreePath || isFolder || !activeRepoTarget) {
         return
       }
@@ -80,14 +83,14 @@ export function useSourceControlStatusRefresh({
         connectionId: copy.connectionId,
         pushTarget: activePushTarget,
         deps: useAppStore.getState(),
-        request: { admissionTier: 'interactive', ...(signal ? { signal } : {}) }
+        request: { admissionTier: 'interactive', origin, ...(signal ? { signal } : {}) }
       })
     },
     [activeCopyHostId, activeRepoTarget, activeWorktreeId, activePushTarget, isFolder, worktreePath]
   )
   const refreshActiveGitStatusAfterMutation = useCallback(async (): Promise<void> => {
     try {
-      await refreshActiveGitStatus()
+      await refreshActiveGitStatus(undefined, 'post-mutation')
     } catch (error) {
       console.warn('[SourceControl] post-mutation git status refresh failed', error)
     }
@@ -135,7 +138,7 @@ export function useSourceControlStatusRefresh({
                 }
                 void window.api.git
                   .appendGitignore({ worktreePath, folderName })
-                  .then(() => refreshActiveGitStatus())
+                  .then(() => refreshActiveGitStatus(undefined, 'post-mutation'))
                   .catch((error) => console.warn('[SourceControl] add to .gitignore failed', error))
               }
             }
@@ -177,7 +180,8 @@ export function useSourceControlStatusRefresh({
             context.worktreeId,
             context.ownerHostId ?? null
           ),
-          deps: useAppStore.getState()
+          deps: useAppStore.getState(),
+          request: { origin: 'review' }
         })
       } catch (error) {
         console.warn('[SourceControl] post-generation git status refresh failed', error)

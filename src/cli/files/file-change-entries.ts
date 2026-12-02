@@ -1,4 +1,5 @@
 import { isRemoteExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { GitStatusOrigin } from '../../shared/git/status/git-status-origin'
 import type { GitStatusEntry, GitStatusResult } from '../../shared/git/status/git-status-types'
 import type {
   MultiRepoRepositoryStatus,
@@ -49,7 +50,11 @@ function memberEntries(repo: MultiRepoRepositoryStatus): GitStatusEntry[] {
 }
 
 /** Only for commands the user runs: it may start the checkout's stopped WSL distro. */
-export async function readFileChanges(client: RuntimeClient, selector: string) {
+export async function readFileChanges(
+  client: RuntimeClient,
+  selector: string,
+  origin?: GitStatusOrigin
+) {
   const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
     worktree: selector
   })
@@ -58,7 +63,8 @@ export async function readFileChanges(client: RuntimeClient, selector: string) {
     const status = await client.call<GitStatusResult>('git.status', {
       worktree: selector,
       includeUpstreamStatus: false,
-      wakeWslDistro: true
+      wakeWslDistro: true,
+      ...(origin ? { origin } : {})
     })
     return { status, worktree: selector }
   }

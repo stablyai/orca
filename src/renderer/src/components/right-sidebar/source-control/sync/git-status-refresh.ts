@@ -1,3 +1,4 @@
+import type { GitStatusOrigin } from '../../../../../../shared/git/status/git-status-origin'
 import { getRuntimeGitStatusNotingWslRefusal } from './wsl-status-refusals'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { getBranchLineTotalMergeBase } from './branch-line-total-request-gate'
@@ -115,6 +116,7 @@ export async function refreshGitStatusForWorktree({
   pushTarget?: GitPushTarget
   deps: GitStatusRefreshDeps
   request?: {
+    origin?: GitStatusOrigin
     admissionTier?: 'interactive' | 'status' | 'background'
     reuseLineStats?: boolean
     signal?: AbortSignal
@@ -131,6 +133,7 @@ export async function refreshGitStatusForWorktree({
       { target, worktreeId, worktreePath, connectionId },
       {
         admissionTier: request?.admissionTier ?? 'status',
+        ...(request?.origin ? { origin: request.origin } : {}),
         ...(request?.reuseLineStats === true ? { reuseLineStats: true } : {}),
         ...(request?.signal ? { signal: request.signal } : {}),
         ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {}),
@@ -253,6 +256,7 @@ export async function refreshGitStatusForWorktreeStrict({
     },
     {
       admissionTier: 'interactive',
+      origin: 'review',
       // User-triggered reconciliation bypasses automatic polling's no-upstream backoff.
       bypassEffectiveUpstreamNegativeCache: true,
       // Keep the total gate after commit/push so missing totals cannot blank the updated chip.

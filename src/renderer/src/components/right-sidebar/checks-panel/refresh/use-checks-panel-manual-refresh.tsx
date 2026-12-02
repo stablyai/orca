@@ -29,6 +29,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 // The manual Refresh is a user act: it may start a stopped WSL distro.
 const MANUAL_STATUS_READ = {
   admissionTier: 'interactive',
+  origin: 'checks-manual-refresh',
   wakeWslDistro: true,
   bypassEffectiveUpstreamNegativeCache: true
 } as const
