@@ -236,7 +236,7 @@ export const getAccountsCopilotSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.copilot.title', 'Copilot usage'),
     description: translate(
       'auto.components.settings.accounts.search.copilot.description',
-      'AI credit balance. Copilot CLI is the primary source and GitHub CLI is the fallback.'
+      'Copilot account and remaining AI credits are unconfirmed.'
     ),
     keywords: [
       ...translateSearchKeyword(

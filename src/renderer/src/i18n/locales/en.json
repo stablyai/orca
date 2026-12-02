@@ -11441,7 +11441,7 @@
             "9b6ce52c36": "MiniMax usage",
             "copilot": {
               "title": "Copilot usage",
-              "description": "AI credit balance. Copilot CLI is the primary source and GitHub CLI is the fallback.",
+              "description": "Copilot account and remaining AI credits are unconfirmed.",
               "kw": {
                 "copilot": "copilot",
                 "aic": "aic"
