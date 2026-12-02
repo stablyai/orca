@@ -20,6 +20,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 export const ORCAD_ACTIVATION_TRANSACTION_FILENAME = 'transaction.json'
 export const ORCAD_ACTIVATION_TRANSACTION_DIRNAME = '.orcad-activation-transaction'
@@ -87,6 +88,7 @@ export type OrcadRollbackTransaction = {
   recordBefore: OrcadActivationRecord
   recordAfter: OrcadActivationRecord
   rescue: OrcadSnapshotVerdict
+  stopRequest?: OrcadManagedStopRequest
 }
 
 export type OrcadActivationTransaction =

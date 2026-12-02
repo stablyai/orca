@@ -39,6 +39,10 @@ export class TerminalUpdateAdmission {
 
   /** Closes admission for `durationMs` (0 reopens); returns when it reopens on its own. */
   close(durationMs: number, fenceId?: string): number {
+    // A legacy close or release cannot replace a live fence owned by another operation.
+    if (this.fenceId && this.isClosed() && this.fenceId !== fenceId) {
+      return 0
+    }
     if (fenceId && (durationMs === 0 ? fenceId !== this.fenceId : this.isClosed())) {
       return 0
     }

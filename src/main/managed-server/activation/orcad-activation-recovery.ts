@@ -16,6 +16,7 @@ import {
 import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
 import { ensureOrcadSlotServing, resolveOrcadSlotIdentity } from './orcad-recovery-slot'
 import { reconcileOrcadDecommission } from '../lifecycle/orcad-decommission-recovery'
+import { recoverFencedOrcadStop } from '../lifecycle/orcad-decommission-stop'
 import {
   recoverOrcadIncumbent,
   type OrcadIncumbentRecoveryOptions
@@ -100,6 +101,22 @@ async function reconcileOrcadTransaction(
   const plan = planOrcadTransactionRecovery(transaction, await readOrcadActivationRecord(options))
   if (plan.action === 'refuse') {
     return { outcome: 'refused', verdict: 'unverifiable', code: plan.code, reason: plan.reason }
+  }
+  if (plan.action === 'undo' && transaction.operation === 'rollback' && transaction.stopRequest) {
+    const stop = await recoverFencedOrcadStop(options, transaction.stopRequest)
+    if (stop.state === 'unsettled') {
+      return {
+        outcome: 'refused',
+        verdict: stop.verdict,
+        code: 'orcad_recovery_rollback_stop_unsettled',
+        reason: stop.reason
+      }
+    }
+    // Recovery resumes the incumbent without applying the older snapshot.
+    return reconcileOrcadDecommission(options, {
+      action: 'keep-serving',
+      version: transaction.incumbentVersion
+    })
   }
   if (
     plan.action === 'confirm-decommissioned' ||

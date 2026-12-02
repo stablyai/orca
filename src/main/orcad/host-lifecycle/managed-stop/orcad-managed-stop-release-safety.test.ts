@@ -11,6 +11,7 @@ import {
   readOrcadManagedStopDecision
 } from './orcad-managed-stop-decision'
 import { orcadManagedStopRequestPath } from './orcad-managed-stop-request'
+import { completeOrcadManagedStop } from './orcad-managed-stop-completion'
 import { prepareOrcadManagedStop } from './orcad-managed-stop-admission'
 import { installOrcadStopRequestListeners } from './orcad-stop-request-listener'
 import {
@@ -121,8 +122,16 @@ describe('managed stop admission', () => {
     try {
       await vi.advanceTimersByTimeAsync(110)
       ;(await admission.admit(undefined)).release()
-      writeFileSync(requestPath, JSON.stringify(request))
-      await vi.advanceTimersByTimeAsync(100)
+      await expect(
+        completeOrcadManagedStop(request, {
+          probeProcess: () => 'alive',
+          startedAtMs: () => request.instance.startedAtMs,
+          sleep: async () => {
+            await vi.advanceTimersByTimeAsync(100)
+          },
+          attempts: 1
+        })
+      ).resolves.toBe('live')
       expect(readOrcadManagedStopDecision(request)).toBe('canceled')
       expect(stopped).toEqual([])
 
@@ -133,6 +142,8 @@ describe('managed stop admission', () => {
         admissionDeadline: admission.close(500, transactionId)
       }
       admission.close(0, request.transactionId)
+      admission.close(0)
+      admission.close(2_000)
       writeFileSync(requestPath, JSON.stringify(replacement))
       await vi.advanceTimersByTimeAsync(100)
       expect(stopped).toEqual([replacement])

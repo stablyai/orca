@@ -38,6 +38,23 @@ import {
 
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
 
+export class OrcadManagedStopDispatchExpiredError extends Error {
+  constructor() {
+    super('The admission fence went stale before the stop could be sent. Orcad keeps serving.')
+  }
+}
+
+export function createOrcadManagedStopRequest(
+  context: OrcadManagedStopContext,
+  transactionId: string,
+  admissionDeadline?: number
+): OrcadManagedStopRequest {
+  const request = { ...context, transactionId, retireIdleDaemon: true as const }
+  return admissionDeadline === undefined
+    ? { ...request, schemaVersion: 1 }
+    : { ...request, schemaVersion: 2, admissionDeadline }
+}
+
 export type OrcadManagedStopTarget =
   | { state: 'ready'; context: OrcadManagedStopContext; fencedManagedStop: boolean }
   | { state: 'refused'; verdict: 'unverifiable'; code: string; reason: string }
@@ -99,10 +116,18 @@ export async function readRemoteOrcadManagedStopTarget(
 
 export async function completeRemoteOrcadManagedStop(
   options: OrcadSlotOptions,
-  request: OrcadManagedStopRequest
+  request: OrcadManagedStopRequest,
+  stillFenced?: () => boolean
 ): Promise<OrcadManagedStopCompletion> {
+  const beforeDispatch =
+    stillFenced &&
+    (() => {
+      if (!stillFenced()) {
+        throw new OrcadManagedStopDispatchExpiredError()
+      }
+    })
   return OrcadManagedStopCompletionSchema.parse(
-    await runSlotCommand(options, request, ORCAD_COMPLETE_MANAGED_STOP_FLAG)
+    await runSlotCommand(options, request, ORCAD_COMPLETE_MANAGED_STOP_FLAG, beforeDispatch)
   )
 }
 
@@ -119,16 +144,19 @@ export async function cancelRemoteOrcadManagedStop(
 async function runSlotCommand(
   options: OrcadSlotOptions,
   request: OrcadManagedStopRequest,
-  flag: string
+  flag: string,
+  beforeDispatch?: () => void
 ): Promise<unknown> {
   const slotDir = orcadSlotDir(options, request.version)
   const output = isWindowsRemoteHost(options.host)
-    ? await runWindowsSlotCommand(options, slotDir, request, flag)
+    ? await runWindowsSlotCommand(options, slotDir, request, flag, beforeDispatch)
     : await execOrcadRemote(
         options,
         `${selectOrcadSlotRuntimeCommand(options.host, slotDir, options.nodePath)} && ` +
           `${selectOrcadSlotEntryCommand(options.host, slotDir)}; ` +
-          `"$orcad_runtime" \${orcad_entry:+"$orcad_entry"} ${flag} ${quotePosixShell(JSON.stringify(request))}`
+          `"$orcad_runtime" \${orcad_entry:+"$orcad_entry"} ${flag} ${quotePosixShell(JSON.stringify(request))}`,
+        options.signal,
+        beforeDispatch
       )
   const line = output
     .trim()
@@ -153,6 +181,13 @@ async function runSlotCommand(
   ) {
     throw new Error('orcad managed stop command did not confirm the admission deadline')
   }
+  if (
+    request.schemaVersion === 2 &&
+    flag === ORCAD_CANCEL_MANAGED_STOP_FLAG &&
+    (!('outcome' in parsed) || (parsed.outcome !== 'canceled' && parsed.outcome !== 'dispatched'))
+  ) {
+    throw new Error('orcad managed stop command did not confirm the stop decision')
+  }
   return parsed
 }
 
@@ -161,7 +196,8 @@ async function runWindowsSlotCommand(
   options: OrcadSlotOptions,
   slotDir: string,
   request: OrcadManagedStopRequest,
-  flag: string
+  flag: string,
+  beforeDispatch?: () => void
 ): Promise<string> {
   const slotAnswer = await execOrcadRemote(
     options,
@@ -186,7 +222,9 @@ async function runWindowsSlotCommand(
         flag,
         ORCAD_MANAGED_STOP_REQUEST_FILE_FLAG,
         staged
-      ])
+      ]),
+      options.signal,
+      beforeDispatch
     )
   } catch (error) {
     // Unconfirmed commands may still be reading the staged request.

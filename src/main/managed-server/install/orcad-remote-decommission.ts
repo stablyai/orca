@@ -16,7 +16,10 @@ import {
   withOrcadDecommissionProcessExited,
   withOrcadDecommissionStopDispatched
 } from '../lifecycle/orcad-decommission-transaction'
-import { readRemoteOrcadManagedStopTarget } from '../lifecycle/orcad-managed-remote-stop'
+import {
+  createOrcadManagedStopRequest,
+  readRemoteOrcadManagedStopTarget
+} from '../lifecycle/orcad-managed-remote-stop'
 import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type { OrcadDecommissionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-decommission'
@@ -99,13 +102,6 @@ export async function decommissionRemoteOrcad(
         now: now()
       })
       const prepared = transaction
-      const request = {
-        schemaVersion: 1 as const,
-        transactionId: transaction.transactionId,
-        ...target.context,
-        // Idle daemon retirement is best-effort; busy daemons retain their terminals.
-        retireIdleDaemon: true as const
-      }
       const prepare = () => writeOrcadActivationTransaction(options, prepared)
       const stale = (): Refusal =>
         refuse(
@@ -114,14 +110,12 @@ export async function decommissionRemoteOrcad(
           'The terminal count may have gone stale before stopping the server. Retry when ready.'
         )
       const dispatch = async (admissionDeadline?: number, stillFenced?: () => boolean) => {
-        if (stillFenced && !admissionDeadline) {
-          return { state: 'stale' as const }
-        }
         lock.retainOnError()
-        const stopRequest =
-          admissionDeadline === undefined
-            ? request
-            : { ...request, schemaVersion: 2 as const, admissionDeadline }
+        const stopRequest = createOrcadManagedStopRequest(
+          target.context,
+          transaction.transactionId,
+          admissionDeadline
+        )
         // Persist the exact request before the command may deliver it.
         transaction = withOrcadDecommissionStopDispatched(prepared, stopRequest, now())
         await writeOrcadActivationTransaction(options, transaction)
@@ -129,27 +123,23 @@ export async function decommissionRemoteOrcad(
           await prepare()
           return { state: 'stale' as const }
         }
-        return settleOrcadDecommissionStop(options, stopRequest)
+        return settleOrcadDecommissionStop(options, stopRequest, stillFenced)
       }
       let settlement: Awaited<ReturnType<typeof dispatch>>
       const count = options.fencedCensus
       if (target.fencedManagedStop && count) {
-        let deadline: number | undefined
-        const admissionFenceId = request.transactionId
         const fenced = await runFencedStop({
-          recountCensus: () =>
+          admissionFenceId: transaction.transactionId,
+          recountCensus: (admissionFenceId) =>
             count({ admissionFenceId, closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS }),
-          releaseIncumbentAdmission: async () => {
+          releaseIncumbentAdmission: async (admissionFenceId) => {
             await count({ admissionFenceId, closeAdmissionForMs: 0 })
           },
           now: () => now().getTime(),
-          refuse: (recount) => {
-            deadline = recount.admissionClosedUntil
-            return censusRefusal(recount) ?? fencedCensusRefusal(recount)
-          },
+          refuse: (recount) => censusRefusal(recount) ?? fencedCensusRefusal(recount),
           prepare,
           stale,
-          stop: (stillFenced) => dispatch(deadline, stillFenced),
+          stop: (stillFenced, deadline) => dispatch(deadline, stillFenced),
           stopMayHaveBeenSent: (result) => result.state === 'unsettled' || result.state === 'exited'
         })
         if ('refused' in fenced) {
