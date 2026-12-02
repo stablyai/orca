@@ -85,6 +85,7 @@ export function normalizeProviderEvent(input: {
 
   switch (source) {
     case 'codebuddy':
+    case 'killi':
       payload = normalizeCompatibleLifecycleEvent(
         source,
         state,

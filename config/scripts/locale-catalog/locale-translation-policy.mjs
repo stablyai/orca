@@ -77,6 +77,7 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   'gh',
   'idle',
   'jcode',
+  'killi',
   'anthropic',
   'Discord',
   'Gmail',
