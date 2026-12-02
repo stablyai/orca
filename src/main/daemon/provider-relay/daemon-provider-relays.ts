@@ -36,6 +36,7 @@ export function createDaemonProviderRelays(options: DaemonProviderRelayOptions):
     entryPath: options.entryPath ?? null,
     daemonInstance: options.daemonInstance,
     toolRelayFront: advertised.includes('toolRelayFront'),
+    flowControl: advertised.includes('providerRelayFlowControl'),
     acceptsWork: options.acceptsWork,
     onLiveCountChanged: options.onLiveCountChanged,
     log: (event, details) => options.log.log(event, details)

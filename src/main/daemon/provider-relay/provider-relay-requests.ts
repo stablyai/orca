@@ -68,9 +68,10 @@ export function answerProviderRelayRequest(
         { socket: client.streamSocket, framing: client.streamFraming },
         relayId,
         payload.fromSeq,
-        payload.policy,
-        payload.kept
+        payload
       )
+    case 'relayCredit':
+      return Promise.resolve(relays.credit(clientId, payload))
     case 'relayWrite':
       // A notification can't hear a refusal, so a refused write would vanish; only requests may write.
       if (request.id.startsWith(NOTIFY_PREFIX)) {

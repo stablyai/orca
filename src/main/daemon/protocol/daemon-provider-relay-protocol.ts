@@ -3,12 +3,21 @@
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
+export const PROVIDER_RELAY_FLOW_CONTROL_PROTOCOL_VERSION = 68
+
+/** Default per-attachment credit window, refill threshold, ceiling, and fixed record overhead. */
+export const RELAY_FLOW_INITIAL_CREDIT_BYTES = 256 * 1024
+export const RELAY_FLOW_REFILL_THRESHOLD_BYTES = 64 * 1024
+export const RELAY_FLOW_MAX_IN_FLIGHT_BYTES = 512 * 1024
+export const RELAY_FLOW_RECORD_OVERHEAD_BYTES = 64
+export const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
 
 export type ProviderRelayCapability =
   | 'providerRelay'
   | 'providerRelayKeep'
   | 'providerRelayAcks'
   | 'toolRelayFront'
+  | 'providerRelayFlowControl'
 
 /**
  * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
@@ -21,7 +30,14 @@ export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
 > = {
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
-  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  68: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayFlowControl'
+  ]
 }
 
 /** What a relaying daemon of this protocol advertises: its newest row at or below it. */
@@ -79,6 +95,21 @@ export type ProviderRelayRequest =
         policy?: ProviderRelayDetachPolicy
         /** Send the kept lines (`relayKept`): the app's first reattach is the one that reads them. */
         kept?: true
+        /** Opaque per-attach lease ID (v68+, `providerRelayFlowControl`); absent on legacy attaches. */
+        attachmentId?: string
+        /** Initial delivery byte credit for this attachment (clamped to the window ceiling). */
+        initialCreditBytes?: number
+      }
+    }
+  /** Idempotent bounded credit grant for an active flow-controlled attachment (v68+). */
+  | {
+      id: string
+      type: 'relayCredit'
+      payload: {
+        relayId: string
+        attachmentId: string
+        grantId: number
+        creditBytes: number
       }
     }
   /**
@@ -121,6 +152,7 @@ export const PROVIDER_RELAY_REQUEST_TYPES: ReadonlySet<string> = new Set<
 >([
   'relaySpawn',
   'relayAttach',
+  'relayCredit',
   'relayWrite',
   'relayAck',
   'relayAcks',
@@ -128,6 +160,12 @@ export const PROVIDER_RELAY_REQUEST_TYPES: ReadonlySet<string> = new Set<
   'relayList',
   'relayDetach'
 ])
+
+export type ProviderRelayCreditResult = {
+  applied: boolean
+  availableBytes: number
+  lastGrantId: number
+}
 
 export type ProviderRelayAckPayload = {
   relayId: string
@@ -138,6 +176,8 @@ export type ProviderRelayAckPayload = {
   cutKeys?: string[]
   /** Every line through here is in the client's journal. */
   savedThrough?: number
+  /** Active flow-control attachment ID; stale IDs are ignored. */
+  attachmentId?: string
 }
 
 /** More acks than this in one `relayAcks` is refused whole. */
@@ -357,7 +397,7 @@ export type ProviderRelayDataEvent = {
    */
   event: 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
   sessionId: string
-  payload: { seq: number; line: string; more?: true }
+  payload: { seq: number; line: string; more?: true; attachmentId?: string }
 }
 
 /**
@@ -370,14 +410,14 @@ export type ProviderRelayAckWantedEvent = {
   type: 'event'
   event: 'relayAckWanted'
   sessionId: string
-  payload: { seq: number }
+  payload: { seq: number; attachmentId?: string }
 }
 
 export type ProviderRelayExitEvent = {
   type: 'event'
   event: 'relayExit'
   sessionId: string
-  payload: ProviderRelayExit
+  payload: ProviderRelayExit & { attachmentId?: string }
 }
 
 /**

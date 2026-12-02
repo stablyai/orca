@@ -20,3 +20,20 @@ export type ProviderRelayOptions = {
   /** Detached and idle but for output no app took. */
   onIdleUnread?: () => void
 }
+
+export type RelayHostOptions = {
+  /** `<daemon runtime dir>`; spools and the ownership journal live under its `chat-relay/`. */
+  runtimeDir: string
+  appVersion: string | null
+  entryPath: string | null
+  /** Echoed in spawn and list replies so a client knows which daemon start holds an agent. */
+  daemonInstance?: string | null
+  /** Holds a tool relay front (only where the relay protocol is advertised). */
+  toolRelayFront?: boolean
+  /** Accepts attachment-scoped flow control (`relayCredit`, `attachmentId`). */
+  flowControl?: boolean
+  platform?: NodeJS.Platform
+  acceptsWork: () => boolean
+  onLiveCountChanged: () => void
+  log: (event: string, details?: Record<string, unknown>) => void
+}

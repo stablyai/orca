@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
-  readProviderRelayCutKeys,
   type ProviderRelayAttachResult,
+  type ProviderRelayCreditResult,
   type ProviderRelayListResult,
   type ProviderRelaySpawnResult,
   type ProviderRelaySpawnSpec,
   TOOL_RELAY_FRONT_REQUIREMENT
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
+import type { RelayHostOptions } from './provider-relay-options'
+import { readProviderRelayAckOptions, type ProviderRelayAckFlagsInput } from './provider-relay-cut'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
@@ -20,25 +22,11 @@ import {
   prepareProviderRelayDirectory,
   type ProviderRelayDirectory as Prepared
 } from './provider-relay-directory'
+import { readRelayCreditGrant, readRelayFlowAttachOptions } from './relay-delivery-window'
 
 const MAX_CHAT_KEY_CHARS = 1024
 /** Relay cleanup is disk work; shutdown waits for it only this long. */
 const DISPOSE_WAIT_MS = 3000
-
-type RelayHostOptions = {
-  /** `<daemon runtime dir>`; spools and the ownership journal live under its `chat-relay/`. */
-  runtimeDir: string
-  appVersion: string | null
-  entryPath: string | null
-  /** Echoed in spawn and list replies so a client knows which daemon start holds an agent. */
-  daemonInstance?: string | null
-  /** Holds a tool relay front (only where the relay protocol is advertised). */
-  toolRelayFront?: boolean
-  platform?: NodeJS.Platform
-  acceptsWork: () => boolean
-  onLiveCountChanged: () => void
-  log: (event: string, details?: Record<string, unknown>) => void
-}
 
 /** Agents this daemon owns for chats; nothing here runs until a client's first `relaySpawn`. */
 export class ProviderRelayHost {
@@ -89,11 +77,7 @@ export class ProviderRelayHost {
   }
 
   get runningCount(): number {
-    let running = 0
-    for (const relay of this.relays.values()) {
-      running += relay.live ? 1 : 0
-    }
-    return running
+    return [...this.relays.values()].filter((relay) => relay.live).length
   }
 
   async spawn(
@@ -193,28 +177,46 @@ export class ProviderRelayHost {
     stream: ProviderRelayStream,
     relayId: unknown,
     fromSeq: unknown,
-    policy?: unknown,
-    kept?: unknown
+    options?: {
+      policy?: unknown
+      kept?: unknown
+      attachmentId?: unknown
+      initialCreditBytes?: unknown
+    }
   ): Promise<ProviderRelayAttachResult> {
-    // An ended relay's expiry keeps running through attaches: it lives at most a day after it ends.
+    const flow = readRelayFlowAttachOptions(
+      options?.attachmentId,
+      options?.initialCreditBytes,
+      this.options.flowControl === true
+    )
     const relay = this.requireRelay(relayId)
-    relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
-    relay.pending.kept.sendOnAttach = kept === true
+    relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(options?.policy))
+    relay.pending.kept.sendOnAttach = options?.kept === true
     try {
       const attached = await relay.attach(
         clientId,
         stream,
-        typeof fromSeq === 'number' ? fromSeq : 0
+        typeof fromSeq === 'number' ? fromSeq : 0,
+        flow
       )
-      // Only an attach that held counts: a failed one leaves the detach's deadline in place.
       if (relay.attachedClientId !== null) {
         this.cap.forget(relay)
       }
       return attached
     } finally {
-      // An ended relay with nothing left to ack is done once a client has seen its outcome.
       this.removeIfFinished(relay)
     }
+  }
+
+  credit(clientId: string, payload: Record<string, unknown>): ProviderRelayCreditResult {
+    const grant = readRelayCreditGrant(
+      payload.attachmentId,
+      payload.grantId,
+      payload.creditBytes,
+      this.options.flowControl === true
+    )
+    const relay = typeof payload.relayId === 'string' ? this.relays.get(payload.relayId) : undefined
+    return relay?.credit(clientId, grant) ?? { applied: false, availableBytes: 0, lastGrantId: 0 }
   }
 
   write(clientId: string, relayId: unknown, data: unknown): void {
@@ -229,20 +231,13 @@ export class ProviderRelayHost {
     relayId: unknown,
     seq: unknown,
     keepFrom?: unknown,
-    flags?: { cut?: unknown; held?: unknown; cutKeys?: unknown; savedThrough?: unknown }
+    flags?: ProviderRelayAckFlagsInput
   ): { ackedThrough: number; truncatedThrough: number } {
     const relay = this.requireAttached(clientId, relayId)
     const acked = relay.ack(
       typeof seq === 'number' ? seq : 0,
       typeof keepFrom === 'number' ? keepFrom : undefined,
-      {
-        cut: flags?.cut === true,
-        held: flags?.held === true,
-        cutKeys: flags?.cutKeys === undefined ? undefined : readProviderRelayCutKeys(flags.cutKeys),
-        ...(Number.isSafeInteger(flags?.savedThrough)
-          ? { savedThrough: Number(flags?.savedThrough) }
-          : {})
-      }
+      readProviderRelayAckOptions(flags)
     )
     this.removeIfFinished(relay)
     return acked
@@ -263,23 +258,21 @@ export class ProviderRelayHost {
 
   /** `named`: those relays alone (skipping gone ones), so a few chats' check costs a few rows. */
   list(named?: readonly string[]): ProviderRelayListResult {
-    const relays = named
-      ? named.flatMap((relayId) => this.relays.get(relayId) ?? [])
+    const list = named
+      ? named.flatMap((id) => this.relays.get(id) ?? [])
       : [...this.relays.values()]
     return {
-      relays: relays.map((relay) =>
-        // Its tools answer only through this start's front, which an older app can't serve.
-        this.toolRelayFront?.kept.holds(relay.relayId)
-          ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
-          : relay.info()
+      relays: list.map((r) =>
+        this.toolRelayFront?.kept.holds(r.relayId)
+          ? { ...r.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
+          : r.info()
       )
     }
   }
 
   /** Every caller waits for the same cleanup, so a second shutdown path can't overtake the first. */
   dispose(): Promise<void> {
-    this.disposing ??= this.disposeOnce()
-    return this.disposing
+    return (this.disposing ??= this.disposeOnce())
   }
 
   private async disposeOnce(): Promise<void> {
@@ -308,10 +301,6 @@ export class ProviderRelayHost {
     return relay
   }
 
-  private registered(relay: ProviderRelay): boolean {
-    return this.relays.get(relay.relayId) === relay
-  }
-
   private removeIfFinished(relay: ProviderRelay): void {
     if (relay.finished) {
       this.remove(relay)
@@ -321,7 +310,7 @@ export class ProviderRelayHost {
   private remove(relay: ProviderRelay): void {
     this.retention.clear(relay)
     this.toolRelayFront?.forgetKept(relay.relayId)
-    if (this.registered(relay)) {
+    if (this.relays.get(relay.relayId) === relay) {
       this.relays.delete(relay.relayId)
       void relay.dispose()
       this.options.onLiveCountChanged()
@@ -329,9 +318,7 @@ export class ProviderRelayHost {
   }
 
   private expireWhenAbandoned(relay: ProviderRelay): void {
-    // A late stdout end on an already removed relay must not pin it with a timer.
-    // Attached or not: a client that stops acking can't keep an ended agent's output forever.
-    if (this.registered(relay)) {
+    if (this.relays.get(relay.relayId) === relay) {
       this.retention.schedule(relay)
     }
   }

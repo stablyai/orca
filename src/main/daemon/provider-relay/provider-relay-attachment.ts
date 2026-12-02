@@ -1,4 +1,8 @@
-import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import type {
+  ProviderRelayCreditResult,
+  ProviderRelayExit,
+  ProviderRelayRecord
+} from '../protocol/daemon-provider-relay-protocol'
 import { streamFramesFor } from '../transport/framing/daemon-stream-data-split'
 import {
   BINARY_STREAM_FRAMING,
@@ -6,6 +10,7 @@ import {
   type DaemonStreamFraming
 } from '../transport/framing/daemon-stream-binary-framing'
 import { isHighSurrogate } from './provider-relay-input'
+import type { RelayDeliveryWindow } from './relay-delivery-window'
 
 /** Keeps each event frame well under the stream's line cap even after JSON escaping. */
 const EVENT_PIECE_CHARS = 1024 * 1024
@@ -38,18 +43,45 @@ export class ProviderRelayAttachment {
   /** Drain waits in flight; release settles them so a client that stops reading holds nothing. */
   private readonly waits = new Set<() => void>()
   private released = false
+  deliveredSeq = 0
 
   constructor(
     readonly clientId: string,
     private readonly stream: ProviderRelayStream,
     private readonly relayId: string,
-    private readonly onClose: () => void
+    private readonly onClose: () => void,
+    readonly window: RelayDeliveryWindow | null = null
   ) {
     stream.socket.once('close', onClose)
   }
 
   get active(): boolean {
     return !this.released
+  }
+
+  get attachmentId(): string | undefined {
+    return this.window?.attachmentId
+  }
+
+  get flowControlled(): boolean {
+    return this.window !== null
+  }
+
+  recordDelivered(seq: number): void {
+    if (seq > this.deliveredSeq) {
+      this.deliveredSeq = seq
+    }
+  }
+
+  grantCredit(
+    attachmentId: string,
+    grantId: number,
+    creditBytes: number
+  ): ProviderRelayCreditResult | null {
+    if (this.released || !this.window || this.window.attachmentId !== attachmentId) {
+      return null
+    }
+    return this.window.grant(grantId, creditBytes)
   }
 
   private nudge: ReturnType<typeof setTimeout> | null = null
@@ -61,6 +93,7 @@ export class ProviderRelayAttachment {
       return
     }
     this.released = true
+    this.window?.invalidate()
     this.whilePaused(false, () => null)
     this.stream.socket.off('close', this.onClose)
     for (const settle of this.waits) {
@@ -176,7 +209,28 @@ export class ProviderRelayAttachment {
   }
 
   askForAck(seq: number): void {
-    this.send({ type: 'event', event: 'relayAckWanted', sessionId: this.relayId, payload: { seq } })
+    const payload = this.attachmentId ? { seq, attachmentId: this.attachmentId } : { seq }
+    this.send({ type: 'event', event: 'relayAckWanted', sessionId: this.relayId, payload })
+  }
+
+  /** Clamps flow-controlled ack prompts to records actually delivered on this attachment. */
+  askForAckIfDue(seq: number, ackedSeq: number): void {
+    const target = this.flowControlled ? Math.min(seq, this.deliveredSeq) : seq
+    if (!this.flowControlled || target > ackedSeq) {
+      this.askForAck(target)
+    }
+  }
+
+  askedSeq(ackedSeq: number, streaming: boolean, nextSeq: number): number | null {
+    if (this.flowControlled) {
+      return this.deliveredSeq > ackedSeq ? this.deliveredSeq : null
+    }
+    return streaming ? nextSeq - 1 : null
+  }
+
+  sendExit(exit: ProviderRelayExit): boolean {
+    const payload = this.attachmentId ? { ...exit, attachmentId: this.attachmentId } : exit
+    return this.send({ type: 'event', event: 'relayExit', sessionId: this.relayId, payload })
   }
 
   /** A binary stream carries the piece as raw bytes; an NDJSON one gets the JSON event. */
@@ -190,7 +244,11 @@ export class ProviderRelayAttachment {
     if (this.released || socket.destroyed) {
       return
     }
-    const payload = more ? { seq, more: true as const } : { seq }
+    const payload = {
+      seq,
+      ...(more ? { more: true as const } : {}),
+      ...(this.attachmentId ? { attachmentId: this.attachmentId } : {})
+    }
     const frame =
       framing === BINARY_STREAM_FRAMING
         ? encodeBinaryRelayLineFrame(this.relayId, event, payload, piece)

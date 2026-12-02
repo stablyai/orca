@@ -1,6 +1,7 @@
 import type { ProviderRelayOptions as RelayOptions } from './provider-relay-options'
 import type {
   ProviderRelayAttachResult,
+  ProviderRelayCreditResult,
   ProviderRelayDetachPolicy,
   ProviderRelayExit,
   ProviderRelayFailure,
@@ -12,11 +13,11 @@ import { ProviderRelayCut, type ProviderRelayAckOptions } from './provider-relay
 import { providerRelayStopFlags, type ProviderRelayStop } from './provider-relay-detached-cap'
 import { ProviderRelaySpool } from './provider-relay-spool'
 import { ProviderRelayLineReader } from './provider-relay-line-reader'
-import { ProviderRelayAttachment, type ProviderRelayStream } from './provider-relay-attachment'
+import type { ProviderRelayAttachment, ProviderRelayStream } from './provider-relay-attachment'
 import { ProviderRelayInput } from './provider-relay-input'
 import { ProviderRelayIdleStop } from './provider-relay-idle-stop'
-
-const RELAY_TAKEN_OVER = 'Relay attach superseded by a detach or another attach'
+import type { RelayCreditGrant, RelayFlowAttachOptions } from './relay-delivery-window'
+import { executeProviderRelayAttach } from './provider-relay-flow-pump'
 
 /** One daemon-owned agent: its stdout spool, unanswered requests, and the one client attached. */
 export class ProviderRelay {
@@ -44,8 +45,8 @@ export class ProviderRelay {
   /** The attachment the exit last went to, so one client never gets it twice. */
   private exitSentTo: ProviderRelayAttachment | null = null
   private readonly idleStop: ProviderRelayIdleStop
-  /** What a paused relay asks its client to ack: only while streaming live, never mid-replay. */
-  private readonly askedSeq = () => (this.spool.streaming ? this.spool.nextSeq - 1 : null)
+  private readonly askedSeq = (): number | null =>
+    this.attachment?.askedSeq(this.spool.ackedSeq, this.spool.streaming, this.spool.nextSeq) ?? null
 
   constructor(private readonly options: RelayOptions) {
     this.relayId = options.relayId
@@ -64,7 +65,7 @@ export class ProviderRelay {
       },
       drained: () => this.attachment?.drained() ?? Promise.resolve(),
       onFileLost: () => this.fail('spool-unreadable'),
-      onAckWanted: (seq) => this.attachment?.askForAck(seq),
+      onAckWanted: (seq) => this.attachment?.askForAckIfDue(seq, this.spool.ackedSeq),
       // Deferred, so the host's cleanup never runs inside a spool method.
       onDrained: () => queueMicrotask(() => options.onSettled())
     })
@@ -82,20 +83,18 @@ export class ProviderRelay {
     })
     stdout.on('data', (chunk: Buffer) => this.lines.push(chunk))
     let ending = false
-    stdout.once('end', () => {
-      if (!ending) {
-        ending = true
-        void this.lines.end().then(() => this.stdoutDone())
+    const endStdout = (failed: boolean): void => {
+      if (ending) {
+        return
       }
-    })
-    // A read error loses output: no fragment is published, and the agent is ended with the reason.
-    stdout.on('error', () => {
-      if (!ending) {
-        ending = true
+      ending = true
+      if (failed) {
         this.fail('line-unreadable')
-        void this.lines.dispose().then(() => this.stdoutDone())
       }
-    })
+      void (failed ? this.lines.dispose() : this.lines.end()).then(this.onStdoutEnd)
+    }
+    stdout.once('end', () => endStdout(false))
+    stdout.on('error', () => endStdout(true))
     options.managed.child.stdin.on('error', () => {})
     options.managed.onExit((exit) => {
       this.exitStatus = {
@@ -141,66 +140,42 @@ export class ProviderRelay {
     )
   }
 
-  get idleStopPolicy(): Pick<
-    ProviderRelayIdleStop,
-    'configure' | 'tracking' | 'unaccounted' | 'onlyWaiting' | 'unread' | 'finished'
-  > {
+  get idleStopPolicy(): ProviderRelayIdleStop {
     return this.idleStop
   }
 
-  async attach(
+  attach(
     clientId: string,
     stream: ProviderRelayStream,
-    fromSeq: number
+    fromSeq: number,
+    flow?: RelayFlowAttachOptions
   ): Promise<ProviderRelayAttachResult> {
-    // Clamped before any wait: output arriving during the attach must stay above the cursor.
-    const cursor = Math.min(fromSeq, this.spool.nextSeq - 1)
-    this.idleStop.disarm()
-    // Read before the replay: lines released later through this client's own acks reached it.
-    const cut = this.cut.report(this.spool.truncatedThrough)
-    this.options.log?.('relay-attached', { relayId: this.relayId, cursor, ...cut })
-    this.release()
-    // Live records wait for this attach's own replay, or they would reach the new client twice.
-    this.spool.suspend()
-    const gone = () => void this.detach(clientId)
-    const attachment = new ProviderRelayAttachment(clientId, stream, this.relayId, gone)
-    this.attachment = attachment
-    const { initializeResult } = this.pending
-    const { records: kept, lines: keptLines } = this.pending.kept.snapshot()
-    const pending = this.pending.records()
-    const sent = await attachment.sendPreamble(initializeResult, kept, pending)
-    // A detach or takeover during the preamble owns the spool now; this attach must not touch it.
-    if (!sent || this.attachment !== attachment) {
-      throw new Error(RELAY_TAKEN_OVER)
-    }
-    let replayThroughSeq: number
-    try {
-      replayThroughSeq = await this.spool.attach(cursor)
-    } catch (error) {
-      if (this.attachment === attachment) {
-        void this.detach(clientId)
-      }
-      throw error
-    }
-    // A superseded attach claims nothing: its client must not save a cursor past what it was sent.
-    if (this.attachment !== attachment) {
-      throw new Error(RELAY_TAKEN_OVER)
-    }
-    attachment.whilePaused(this.spoolPaused, this.askedSeq)
-    if (this.exitAnnounced) {
-      this.sendExit()
-    }
-    return {
-      ...this.pending.kept.attachDetails(Math.max(cursor, this.spool.ackedSeq), keptLines),
-      replayThroughSeq,
-      pending: pending.map((record) => record.seq),
-      maxClientRequestId: this.pending.maxClientRequestId,
-      initializeResultSent: initializeResult !== null,
-      stderrTail: this.options.managed.stderrTail(),
-      exit: this.exitStatus,
-      ...cut,
-      ...this.idleStop.carriedWork()
-    }
+    const state = () => ({
+      exitStatus: this.exitStatus,
+      exitAnnounced: this.exitAnnounced,
+      spoolPaused: this.spoolPaused
+    })
+    return executeProviderRelayAttach(
+      {
+        relayId: this.relayId,
+        spool: this.spool,
+        pending: this.pending,
+        idleStop: this.idleStop,
+        cut: this.cut,
+        options: this.options,
+        getAttachment: () => this.attachment,
+        setAttachment: (value) => void (this.attachment = value),
+        state,
+        askedSeq: this.askedSeq,
+        release: () => this.release(),
+        detach: (id) => this.detach(id),
+        sendExit: () => this.sendExit()
+      },
+      clientId,
+      stream,
+      fromSeq,
+      flow
+    )
   }
 
   detach(clientId?: string, policy?: ProviderRelayDetachPolicy | null): Promise<void> {
@@ -232,15 +207,30 @@ export class ProviderRelay {
     })
   }
 
-  /** How far the spool released; past `keepFrom` once its file cap let a held replay go. */
-  /** `truncatedThrough`: how far the spool let kept lines go on its own, at either cap. */
-  ack(seq: number, keepFrom?: number, options: ProviderRelayAckOptions = {}) {
-    this.cut.record(seq, keepFrom, options)
-    const ackedThrough = this.spool.ack(seq, keepFrom, options.held === true)
-    return { ackedThrough, truncatedThrough: this.spool.truncatedThrough }
+  credit(clientId: string, grant: RelayCreditGrant): ProviderRelayCreditResult {
+    const applied =
+      this.attachment?.clientId === clientId
+        ? this.attachment.grantCredit(grant.attachmentId, grant.grantId, grant.creditBytes)
+        : null
+    return applied ?? { applied: false, availableBytes: 0, lastGrantId: 0 }
   }
 
-  close(grace?: 'brief'): Promise<unknown> {
+  ack(seq: number, keepFrom?: number, options: ProviderRelayAckOptions = {}) {
+    if (this.attachment?.attachmentId !== options.attachmentId) {
+      return { ackedThrough: this.spool.ackedSeq, truncatedThrough: this.spool.truncatedThrough }
+    }
+    this.cut.record(seq, keepFrom, options)
+    return {
+      ackedThrough: this.spool.ack(seq, keepFrom, options.held === true),
+      truncatedThrough: this.spool.truncatedThrough
+    }
+  }
+
+  async close(grace?: 'brief'): Promise<unknown> {
+    if (this.attachment?.flowControlled) {
+      this.release()
+      await this.spool.detach()
+    }
     this.input.flush()
     return this.options.managed.close(this.options.tree, grace === 'brief' ? { grace } : undefined)
   }
@@ -264,8 +254,8 @@ export class ProviderRelay {
     this.idleStop.disarm()
     this.release()
     if (this.live) {
-      // stdin end starts provider-exec's own close ladder; owner death would start the same one.
-      void this.close().catch(() => {})
+      this.input.flush()
+      void this.options.managed.close(this.options.tree).catch(() => {})
     }
     await Promise.all([this.spool.dispose(), this.lines.dispose()])
   }
@@ -273,22 +263,20 @@ export class ProviderRelay {
   /** Output was lost, so the agent is ended with the reason rather than left to a chat that waits forever. */
   private fail(reason: ProviderRelayFailure): void {
     this.failure ??= reason
-    // The agent may have exited already; its exit must still say why output stopped.
     if (this.exitStatus && !this.exitStatus.error) {
       this.exitStatus = { ...this.exitStatus, error: reason }
     }
     this.options.log?.('relay-output-lost', { relayId: this.relayId, reason })
-    void this.close().catch(() => {})
+    this.input.flush()
+    void this.options.managed.close(this.options.tree).catch(() => {})
   }
 
-  private stdoutDone(): void {
+  private readonly onStdoutEnd = (): void => {
     this.stdoutEnded = true
     this.announceExitIfDone()
-    // A trailing line flushed after exit may have reopened the spool.
     if (!this.live && !this.attachment) {
       this.spool.closeHandle()
     }
-    // Exit usually lands first; the ended relay is only settled once its output has ended too.
     this.options.onSettled()
   }
 
@@ -331,22 +319,22 @@ export class ProviderRelay {
       return
     }
     this.exitAnnounced = true
-    if (this.attachment && this.spool.streaming) {
+    if (this.attachment?.flowControlled) {
+      this.spool.wakeDelivery()
+    } else if (this.attachment && this.spool.streaming) {
       this.sendExit()
     }
   }
 
   private sendExit(): void {
-    if (this.attachment === null || this.exitSentTo === this.attachment) {
+    const a = this.attachment
+    if (!a || this.exitSentTo === a || !this.exitStatus) {
       return
     }
-    this.exitSentTo = this.attachment
-    const sent = this.attachment.send({
-      type: 'event',
-      event: 'relayExit',
-      sessionId: this.relayId,
-      payload: { ...this.exitStatus, stderrTail: this.options.managed.stderrTail() }
+    this.exitSentTo = a
+    this.exitDelivered ||= a.sendExit({
+      ...this.exitStatus,
+      stderrTail: this.options.managed.stderrTail()
     })
-    this.exitDelivered ||= sent === true
   }
 }

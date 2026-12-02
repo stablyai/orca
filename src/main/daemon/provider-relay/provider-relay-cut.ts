@@ -1,10 +1,39 @@
-import type { ProviderRelayAttachResult } from '../protocol/daemon-provider-relay-protocol'
+import {
+  readProviderRelayCutKeys,
+  type ProviderRelayAttachResult
+} from '../protocol/daemon-provider-relay-protocol'
+import { readRelayAckAttachmentId } from './relay-delivery-window'
 
 export type ProviderRelayAckOptions = {
   cut?: boolean
   held?: boolean
   cutKeys?: string[]
   savedThrough?: number
+  attachmentId?: string
+}
+
+export type ProviderRelayAckFlagsInput = {
+  cut?: unknown
+  held?: unknown
+  cutKeys?: unknown
+  savedThrough?: unknown
+  attachmentId?: unknown
+}
+
+export function readProviderRelayAckOptions(
+  flags?: ProviderRelayAckFlagsInput
+): ProviderRelayAckOptions {
+  return {
+    cut: flags?.cut === true,
+    held: flags?.held === true,
+    cutKeys: flags?.cutKeys === undefined ? undefined : readProviderRelayCutKeys(flags.cutKeys),
+    ...(Number.isSafeInteger(flags?.savedThrough)
+      ? { savedThrough: Number(flags?.savedThrough) }
+      : {}),
+    ...(flags?.attachmentId !== undefined
+      ? { attachmentId: readRelayAckAttachmentId(flags.attachmentId) }
+      : {})
+  }
 }
 
 /** Kept lines the client gave up through its own acks, and the items it said the cut split. */
