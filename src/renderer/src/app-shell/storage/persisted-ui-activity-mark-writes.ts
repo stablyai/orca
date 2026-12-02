@@ -5,9 +5,11 @@ import {
   ACTIVITY_MARK_FIELDS,
   diffActivityMarks,
   isActivityMarkPatchEmpty,
+  type ActivityMarkPatch,
   type ActivityMarks
 } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { PersistedUIWriteBaseline } from '../../store/slices/ui/persisted-ui-write-baseline'
+import { useAppStore } from '@/store'
 import { requireActiveEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session'
 import { hostSupportsActivityMarks } from '@/runtime/activity-marks/activity-mark-host-sync'
 
@@ -33,7 +35,7 @@ export function sendDesktopPersistedUIUpdates(
       next[field] = value
     }
   }
-  const patch = diffActivityMarks(previous, next)
+  const patch = withoutClosedPaneDeletions(diffActivityMarks(previous, next))
   const writes: Promise<void>[] = []
   if (Object.keys(rest).length > 0) {
     writes.push(send(rest))
@@ -42,6 +44,29 @@ export function sendDesktopPersistedUIUpdates(
     writes.push(patchMarks.call(window.api.ui, patch))
   }
   return Promise.all(writes).then(() => undefined)
+}
+
+/**
+ * A mark dropped with its pane (tab closed here) is this window's cleanup, not a change other devices should get:
+ * such a pane has no status left. Unread and undo delete marks of panes that still have one.
+ */
+function withoutClosedPaneDeletions(patch: ActivityMarkPatch): ActivityMarkPatch {
+  const statuses = useAppStore.getState().agentStatusByPaneKey
+  const kept: ActivityMarkPatch = {}
+  for (const field of ACTIVITY_MARK_FIELDS) {
+    const changes = patch[field]
+    if (!changes) {
+      continue
+    }
+    const record: Record<string, number | null> = {}
+    for (const [key, value] of Object.entries(changes)) {
+      if (value !== null || statuses.has(key)) {
+        record[key] = value
+      }
+    }
+    kept[field] = record
+  }
+  return kept
 }
 
 /** A web client's host keeps its read marks itself (activity-mark-host-sync), so ui.set must not resend them. */

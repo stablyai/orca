@@ -14,7 +14,10 @@ import {
   type AgentActivityMarksResult
 } from '../../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import { activityMarkRegistryForStore } from '../../../client/activity-marks/activity-mark-registry'
-import type { ActivityMarkPatch } from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type {
+  ActivityMarkPatch,
+  ActivityMarks
+} from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import type { AgentPaneActivityChange } from '../../../../../shared/agent-status/presentation/agent-list-status'
 
@@ -44,17 +47,42 @@ async function applyOrMarkWithoutWindow(
     applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void>
   },
   change: AgentPaneActivityChange,
-  fallback: () => ActivityMarkPatch | null
+  /** The marks to apply without a window, stamped at `requestedAt`, given the host's marks now. */
+  fallback: (requestedAt: number, marks: ActivityMarks) => ActivityMarkPatch | null
 ): Promise<void> {
+  // Stamped when asked, not when the window timed out: activity between the two was never seen.
+  const requestedAt = Date.now()
   try {
     await runtime.applyAgentPaneActivity(change)
   } catch (error) {
-    const patch = error instanceof Error && WINDOWLESS_ERRORS.has(error.message) ? fallback() : null
+    if (!(error instanceof Error && WINDOWLESS_ERRORS.has(error.message))) {
+      throw error
+    }
+    const registry = requireActivityMarks(runtime)
+    const patch = fallback(requestedAt, registry.marks())
     if (!patch) {
       throw error
     }
-    requireActivityMarks(runtime).apply(patch)
+    registry.apply(patch)
   }
+}
+
+/** A window's read: the read cutoff, and dropping a manual unread at or before it (one past it marks a later turn). */
+function windowlessReadPatch(
+  paneKeys: readonly string[],
+  cutoff: number,
+  marks: ActivityMarks
+): ActivityMarkPatch {
+  const acknowledged: Record<string, number> = {}
+  const unread: Record<string, null> = {}
+  for (const key of paneKeys) {
+    acknowledged[key] = cutoff
+    const marked = marks.manuallyUnreadTurnsByPaneKey[key]
+    if (marked !== undefined && marked <= cutoff) {
+      unread[key] = null
+    }
+  }
+  return { acknowledgedAgentsByPaneKey: acknowledged, manuallyUnreadTurnsByPaneKey: unread }
 }
 
 // Desktop Agents-list read and clear for paired clients; the next worktree.ps already reflects them.
@@ -71,14 +99,14 @@ export const AGENT_ACTIVITY_METHODS = [
           ? { upToTimestamp: params.upToTimestamp }
           : {})
       }
-      await applyOrMarkWithoutWindow(runtime, change, () =>
+      await applyOrMarkWithoutWindow(runtime, change, (requestedAt, marks) =>
         // Read up to the turn the phone showed; the host clamps to its own clock either way.
         params.read
-          ? {
-              acknowledgedAgentsByPaneKey: Object.fromEntries(
-                params.paneKeys.map((key) => [key, params.upToTimestamp ?? Date.now()])
-              )
-            }
+          ? windowlessReadPatch(
+              params.paneKeys,
+              Math.min(params.upToTimestamp ?? requestedAt, requestedAt),
+              marks
+            )
           : null
       )
       return { applied: true }
@@ -89,11 +117,18 @@ export const AGENT_ACTIVITY_METHODS = [
     permission: 'workspace',
     params: AgentActivityClearParams,
     handler: async (params, { runtime }) => {
-      await applyOrMarkWithoutWindow(runtime, { kind: 'clear', paneKeys: params.paneKeys }, () => ({
-        activityClearedAtByPaneKey: Object.fromEntries(
-          params.paneKeys.map((key) => [key, Date.now()])
-        )
-      }))
+      await applyOrMarkWithoutWindow(
+        runtime,
+        { kind: 'clear', paneKeys: params.paneKeys },
+        (requestedAt, marks) => ({
+          // A window that cleared late already holds a cutoff at or past the request: leave it.
+          activityClearedAtByPaneKey: Object.fromEntries(
+            params.paneKeys
+              .filter((key) => (marks.activityClearedAtByPaneKey[key] ?? 0) < requestedAt)
+              .map((key) => [key, requestedAt])
+          )
+        })
+      )
       return { applied: true }
     }
   }),

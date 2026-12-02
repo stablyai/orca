@@ -55,6 +55,11 @@ export class ActivityMarkRegistry {
     return () => this.listeners.delete(listener)
   }
 
+  /** The marks as this host holds them now. */
+  marks(): ActivityMarks {
+    return this.current
+  }
+
   /** Applies a device's per-key changes; values are capped at this host's clock. */
   apply(patch: ActivityMarkPatch): { epoch: string; revision: number } {
     const { marks, applied } = applyActivityMarkPatch(this.current, patch, Date.now())

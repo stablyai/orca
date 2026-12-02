@@ -11,6 +11,7 @@ import {
   ACTIVITY_MARK_FIELDS,
   diffActivityMarks,
   isActivityMarkPatchEmpty,
+  type ActivityMarkField,
   type ActivityMarkPatch,
   type ActivityMarks
 } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
@@ -23,11 +24,13 @@ import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/termin
 
 // Auto-acks land in bursts as focus moves; one send per host covers the burst.
 const SEND_DEBOUNCE_MS = 100
+const RETRY_MAX_MS = 60_000
 
 /** What this window last sent or received for each mark, so a received change is never sent back. */
 let synced: ActivityMarks | null = null
 const pendingByHost = new Map<string, ActivityMarkPatch>()
 let sendTimer: ReturnType<typeof setTimeout> | null = null
+let retryDelayMs = 0
 
 export function readStoreActivityMarks(state: AppState): ActivityMarks {
   return {
@@ -95,6 +98,27 @@ function chunks(patch: ActivityMarkPatch): ActivityMarkPatch[] {
   return parts
 }
 
+/** A failed send goes back in the queue, unless a newer change of the same mark is already there. */
+function requeue(environmentId: string, part: ActivityMarkPatch): void {
+  let patch = pendingByHost.get(environmentId)
+  if (!patch) {
+    patch = {}
+    pendingByHost.set(environmentId, patch)
+  }
+  for (const field of ACTIVITY_MARK_FIELDS) {
+    for (const [key, value] of Object.entries(part[field] ?? {})) {
+      const queued = (patch[field] ??= {})
+      if (!Object.hasOwn(queued, key)) {
+        queued[key] = value
+      }
+    }
+  }
+  retryDelayMs = Math.min(RETRY_MAX_MS, Math.max(1_000, retryDelayMs * 2))
+  if (sendTimer === null) {
+    sendTimer = setTimeout(flush, retryDelayMs)
+  }
+}
+
 function flush(): void {
   sendTimer = null
   const batches = [...pendingByHost]
@@ -109,14 +133,29 @@ function flush(): void {
         AGENT_ACTIVITY_MARK_METHOD,
         { patch: part },
         { suppressFeatureInteraction: true, background: true }
-      ).catch((error: unknown) => {
-        // An older host keeps its marks as before; anything else is retried by the next change or read.
-        if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
-          console.warn('[activity-marks] sending marks to the host failed', error)
-        }
-      })
+      )
+        .then(() => {
+          retryDelayMs = 0
+        })
+        .catch((error: unknown) => {
+          // An older host keeps its marks as before; anything else is resent with backoff.
+          if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
+            console.warn('[activity-marks] sending marks to the host failed; retrying', error)
+            requeue(environmentId, part)
+          }
+        })
     }
   }
+}
+
+/** Whether this window still has a change of the mark queued for the host (in the host's pane key). */
+export function hasQueuedActivityMark(
+  environmentId: string,
+  field: ActivityMarkField,
+  paneKey: string
+): boolean {
+  const queued = pendingByHost.get(environmentId)?.[field]
+  return queued !== undefined && Object.hasOwn(queued, toHostSessionPaneKey(paneKey))
 }
 
 /**
@@ -171,6 +210,7 @@ export function startActivityMarkHostSync(): () => void {
     stop()
     synced = null
     pendingByHost.clear()
+    retryDelayMs = 0
     if (sendTimer !== null) {
       clearTimeout(sendTimer)
       sendTimer = null

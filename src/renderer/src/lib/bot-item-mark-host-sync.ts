@@ -15,12 +15,16 @@ type Marks = Readonly<Record<string, BotItemActivityMark>>
 type BotOnHost = Pick<Bot, 'id' | 'hostId'>
 
 const SEND_DEBOUNCE_MS = 100
+const RETRY_MAX_MS = 60_000
 const MARK_METHOD = 'bots.items.owner.mark'
 
 /** The marks this window last sent or adopted, so an adopted change is never sent back. */
 let synced: Marks | null = null
-/** Keys sent and not yet answered: a bot list read from before the send must not undo them. */
-const inFlight = new Set<string>()
+/** Sends per key not yet answered: a bot list read from before the send must not undo them. */
+const inFlight = new Map<string, number>()
+/** True while host marks are being adopted, so the store change they cause is not sent back. */
+let adopting = false
+let retryDelayMs = 0
 const pending = new Map<
   string,
   { bot: BotOnHost; marks: Record<string, BotItemActivityMark | null> }
@@ -34,21 +38,60 @@ function splitKey(key: string): { hostId: string; botId: string; uid: string } |
   return hostId && botId && uid ? { hostId, botId, uid } : null
 }
 
+function pendingEntry(hostId: string, botId: string) {
+  const botKey = `${hostId}\u0000${botId}`
+  let entry = pending.get(botKey)
+  if (!entry) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hostId is the bot's own host id, split from a key built from it.
+    entry = { bot: { id: botId, hostId: hostId as Bot['hostId'] }, marks: {} }
+    pending.set(botKey, entry)
+  }
+  return entry
+}
+
 function queue(key: string, mark: BotItemActivityMark | null): void {
   const parts = splitKey(key)
   if (!parts || unsupportedHosts.has(parts.hostId)) {
     return
   }
-  const botKey = `${parts.hostId}\u0000${parts.botId}`
-  let entry = pending.get(botKey)
-  if (!entry) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hostId is the bot's own host id, split from a key built from it.
-    entry = { bot: { id: parts.botId, hostId: parts.hostId as Bot['hostId'] }, marks: {} }
-    pending.set(botKey, entry)
-  }
-  entry.marks[parts.uid] = mark
-  inFlight.add(key)
+  pendingEntry(parts.hostId, parts.botId).marks[parts.uid] = mark
   sendTimer ??= setTimeout(flush, SEND_DEBOUNCE_MS)
+}
+
+/** A key stays this window's while an edit for it is queued or a send of it is unanswered. */
+function isProtected(key: string): boolean {
+  if (inFlight.has(key)) {
+    return true
+  }
+  const parts = splitKey(key)
+  if (!parts) {
+    return false
+  }
+  const entry = pending.get(`${parts.hostId}\u0000${parts.botId}`)
+  return entry !== undefined && Object.hasOwn(entry.marks, parts.uid)
+}
+
+function release(key: string): void {
+  const count = inFlight.get(key) ?? 0
+  if (count <= 1) {
+    inFlight.delete(key)
+  } else {
+    inFlight.set(key, count - 1)
+  }
+}
+
+/** A failed send goes back in the queue, unless a newer edit of the same item is already there. */
+function requeue(bot: BotOnHost, marks: Record<string, BotItemActivityMark | null>): void {
+  const entry = pendingEntry(bot.hostId, bot.id)
+  for (const [uid, mark] of Object.entries(marks)) {
+    if (!Object.hasOwn(entry.marks, uid)) {
+      entry.marks[uid] = mark
+    }
+  }
+  retryDelayMs = Math.min(RETRY_MAX_MS, Math.max(1_000, retryDelayMs * 2))
+  if (sendTimer === null) {
+    sendTimer = setTimeout(flush, retryDelayMs)
+  }
 }
 
 function flush(): void {
@@ -56,16 +99,24 @@ function flush(): void {
   const batches = [...pending.values()]
   pending.clear()
   for (const { bot, marks } of batches) {
+    if (unsupportedHosts.has(bot.hostId)) {
+      continue
+    }
     const keys = Object.keys(marks).map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
+    keys.forEach((key) => inFlight.set(key, (inFlight.get(key) ?? 0) + 1))
     callBotRpc(bot, MARK_METHOD, { botId: bot.id, marks }, { background: true })
+      .then(() => {
+        retryDelayMs = 0
+      })
       .catch((error: unknown) => {
         if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
           unsupportedHosts.add(bot.hostId)
         } else {
-          console.warn('[bots] items: saving Activity marks on the host failed', error)
+          console.warn('[bots] items: saving Activity marks on the host failed; retrying', error)
+          requeue(bot, marks)
         }
       })
-      .finally(() => keys.forEach((key) => inFlight.delete(key)))
+      .finally(() => keys.forEach(release))
   }
 }
 
@@ -81,14 +132,14 @@ function adoptHostMarks(): void {
     const prefix = botItemActivityMarkKey(bot.hostId, bot.id, '')
     for (const [uid, mark] of Object.entries(hostMarks)) {
       const key = prefix + uid
-      if (!inFlight.has(key) && !sameMark(current[key], mark)) {
+      if (!isProtected(key) && !sameMark(current[key], mark)) {
         patch[key] = mark
       }
     }
     for (const key of Object.keys(current)) {
       if (
         key.startsWith(prefix) &&
-        !inFlight.has(key) &&
+        !isProtected(key) &&
         !Object.hasOwn(hostMarks, key.slice(prefix.length))
       ) {
         patch[key] = null
@@ -98,7 +149,12 @@ function adoptHostMarks(): void {
   if (Object.keys(patch).length === 0) {
     return
   }
-  useAppStore.getState().applyBotItemActivityMarks(patch)
+  adopting = true
+  try {
+    useAppStore.getState().applyBotItemActivityMarks(patch)
+  } finally {
+    adopting = false
+  }
   synced = useAppStore.getState().botItemActivityMarks
 }
 
@@ -116,6 +172,9 @@ export function startBotItemMarkHostSync(): () => void {
     }
     const previous = synced ?? {}
     synced = current
+    if (adopting) {
+      return
+    }
     for (const [key, mark] of Object.entries(current)) {
       if (!sameMark(previous[key], mark)) {
         queue(key, mark)
@@ -134,6 +193,7 @@ export function startBotItemMarkHostSync(): () => void {
     stopBots()
     synced = null
     pending.clear()
+    retryDelayMs = 0
     if (sendTimer !== null) {
       clearTimeout(sendTimer)
       sendTimer = null

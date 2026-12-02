@@ -55,9 +55,11 @@ export function readBotItemMarkPatch(
   item: BotItem
 ): BotItemActivityMark | null {
   const othersLast = botItemOthersLast(item)
-  const { unread: _unread, ...rest } = mark ?? {}
+  const { unread, ...rest } = mark ?? {}
   const next = othersLast > (rest.seen ?? 0) ? { ...rest, seen: othersLast } : rest
-  return Object.keys(next).length > 0 ? next : null
+  // A manual unread on an event newer than the row read (another window's, on a list this one hasn't read) stays.
+  const kept = unread !== undefined && unread > othersLast ? { ...next, unread } : next
+  return Object.keys(kept).length > 0 ? kept : null
 }
 
 export function unreadBotItemMarkPatch(

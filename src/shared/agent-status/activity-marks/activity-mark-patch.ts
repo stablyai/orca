@@ -53,7 +53,11 @@ export function applyActivityMarkPatch(
         value = raw
       } else {
         const capped = Math.min(raw, hostNow)
-        value = field === 'acknowledgedAgentsByPaneKey' ? Math.max(previous ?? 0, capped) : capped
+        // A stored read past the host clock (a fast device's or a whole-record write) is bounded first.
+        value =
+          field === 'acknowledgedAgentsByPaneKey'
+            ? Math.max(Math.min(previous ?? 0, hostNow), capped)
+            : capped
       }
       if (value === previous) {
         continue

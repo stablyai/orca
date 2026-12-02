@@ -18,7 +18,11 @@ import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
 } from '../../../../shared/workspace-layout/terminal-surface-id'
-import { applyReceivedActivityMarks, hostSupportsActivityMarks } from './activity-mark-host-sync'
+import {
+  applyReceivedActivityMarks,
+  hasQueuedActivityMark,
+  hostSupportsActivityMarks
+} from './activity-mark-host-sync'
 
 type HostRead = {
   reading: boolean
@@ -125,7 +129,12 @@ function toClientPatch(raw: unknown): ActivityMarkPatch {
   return patch
 }
 
-function applyResult(read: HostRead, result: AgentActivityMarksResult, generation: number): void {
+function applyResult(
+  environmentId: string,
+  read: HostRead,
+  result: AgentActivityMarksResult,
+  generation: number
+): void {
   read.epoch = result.epoch
   read.revision = result.revision
   read.revisionAt = generation
@@ -152,6 +161,20 @@ function applyResult(read: HostRead, result: AgentActivityMarksResult, generatio
         const field = ACTIVITY_MARK_FIELDS.find((candidate) => candidate === id.slice(0, split))
         if (field) {
           ;(patch[field] ??= {})[id.slice(split + 1)] = null
+        }
+      }
+    }
+    // Marks restored from this device's last run that belong to the host's panes are answered by this read too,
+    // so an undo made elsewhere while this device was closed lands. Changes still queued for the host stay.
+    const state = useAppStore.getState()
+    for (const field of ACTIVITY_MARK_FIELDS) {
+      for (const key of Object.keys(state[field])) {
+        if (
+          !reported.has(`${field}\u0000${key}`) &&
+          state.agentStatusByPaneKey.get(key)?.connectionId === environmentId &&
+          !hasQueuedActivityMark(environmentId, field, key)
+        ) {
+          ;(patch[field] ??= {})[key] = null
         }
       }
     }
@@ -183,7 +206,7 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
       { suppressFeatureInteraction: true, background: true }
     )
     if (isRecord(result) && typeof result.epoch === 'string') {
-      applyResult(read, result, generation)
+      applyResult(environmentId, read, result, generation)
     }
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {

@@ -20,6 +20,10 @@ describe('applyActivityMarkPatch', () => {
     const ba = applyActivityMarkPatch(applyActivityMarkPatch(EMPTY, b, NOW).marks, a, NOW).marks
     expect(ab.acknowledgedAgentsByPaneKey).toEqual({ p: NOW })
     expect(ba.acknowledgedAgentsByPaneKey).toEqual({ p: NOW })
+    // A stored read already past the host clock is bounded, so it can't keep hiding turns until then.
+    const ahead = { ...EMPTY, acknowledgedAgentsByPaneKey: { p: 2_000 } }
+    const read = applyActivityMarkPatch(ahead, { acknowledgedAgentsByPaneKey: { p: 500 } }, NOW)
+    expect(read.marks.acknowledgedAgentsByPaneKey).toEqual({ p: NOW })
   })
 
   it('lets unread delete a read and undo lower a clear, and reports only effective changes', () => {
