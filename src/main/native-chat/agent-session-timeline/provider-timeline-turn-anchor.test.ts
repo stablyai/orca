@@ -11,6 +11,7 @@ import { structuredAgentSessionForkBoundary } from '../agent-session-wire/acquis
 import { nativeCopyCoverage } from '../agent-session-journal/context-epochs/journal-history-origin'
 import { SqlAgentSessionJournal } from '../agent-session-journal/journal-sql-store'
 import {
+  closeTestAgentSessionDatabase,
   closeTestAgentSessionRecordStores,
   openTestAgentSessionDatabase,
   openTestAgentSessionRecordStore
@@ -275,6 +276,8 @@ describe('turn anchor, checkpoint latest, and pi-entry copy coverage contracts',
     const openJournals: SqlAgentSessionJournal[] = []
     tempCleanups.push(async () => {
       await Promise.allSettled(openJournals.map((j) => j.close()))
+      // The open database holds SQLite handles, so Windows cannot remove the directory until it closes.
+      await closeTestAgentSessionDatabase(dir)
       await rm(dir, { recursive: true, force: true })
     })
 

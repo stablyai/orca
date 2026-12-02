@@ -161,7 +161,10 @@ async function currentLeaf(
   return (hinted ?? (await read(null))).leafId
 }
 
-/** Resolve Pi's authoritative leaf at turn end; fall back to the transcript tail without blocking settlement. */
+/**
+ * Resolve Pi's authoritative leaf at turn end; the transcript tail is only a read hint and never an
+ * anchor on its own. Lookup failures settle without an anchor so a fork cannot copy a guessed point.
+ */
 export async function resolvePiTurnLeaf(input: {
   connection: Pick<PiRpcConnection, 'request'>
   sessionId: string
@@ -175,7 +178,7 @@ export async function resolvePiTurnLeaf(input: {
       return answer.leafId
     }
   } catch (error) {
-    input.logger.warn('Pi turn leaf lookup via RPC failed; falling back to transcript tail', {
+    input.logger.warn('Pi turn leaf lookup via RPC failed; retrying from the transcript tail hint', {
       scope: 'pi-turn-leaf',
       sessionId: input.sessionId,
       error
@@ -190,5 +193,7 @@ export async function resolvePiTurnLeaf(input: {
       return hinted.leafId
     }
   }
-  return tailId
+  // No leaf was confirmed: an unanchored checkpoint is honest, while a guessed tail would let a
+  // fork copy the wrong point after bypassing the latest-boundary check.
+  return null
 }
