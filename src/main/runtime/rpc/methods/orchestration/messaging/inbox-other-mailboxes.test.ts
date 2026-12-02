@@ -11,14 +11,11 @@ describe('orchestration.inbox --terminal names the Run and Dispatch mailboxes ho
   it('points an empty worker read at its dispatch mailbox and a coordinator read at its run mailbox, and leaves an unknown handle bare', async () => {
     const { db, ctx, activeRunId } = harness.setup()
     const task = db.createTask({ spec: 'Do the work' })
-    const receipt = (await harness.call(
-      'orchestration.dispatch',
-      { task: task.id, to: 'term_worker' },
-      ctx
-    )) as { dispatch: { id: string } }
-    const dispatch = receipt.dispatch
+    await harness.call('orchestration.dispatch', { task: task.id, to: 'term_worker' }, ctx)
+    const dispatch = db.getActiveDispatchForIdentity('term_worker')
+    expect(dispatch?.task_id).toBe(task.id)
 
-    db.insertMessage({ from: 'term_helper', to: `dispatch:${dispatch.id}`, subject: 'for worker' })
+    db.insertMessage({ from: 'term_helper', to: `dispatch:${dispatch?.id}`, subject: 'for worker' })
     db.insertMessage({ from: 'term_helper', to: `run:${activeRunId}`, subject: 'for coordinator' })
 
     await expect(
@@ -26,7 +23,7 @@ describe('orchestration.inbox --terminal names the Run and Dispatch mailboxes ho
     ).resolves.toEqual({
       messages: [],
       count: 0,
-      otherMailboxes: [`dispatch:${dispatch.id}`]
+      otherMailboxes: [`dispatch:${dispatch?.id}`]
     })
     await expect(
       harness.call('orchestration.inbox', { terminal: 'term_coord' }, ctx)
