@@ -1,20 +1,17 @@
 import type { LinearSearchResult } from '../../../../shared/linear/agent-result-types'
 import { clampLinearSearchLimit } from '../../../../shared/linear/agent-access'
 import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
-import { acquire, release } from '../../requests/linear-request-concurrency'
-import { clearToken } from '../../accounts/linear-token-store'
 import {
   getClients,
   getPublicFileUrlClient,
   getStatus,
-  isAuthError,
   type LinearClientForWorkspace
 } from '../../accounts/linear-account-client'
 import { ISSUE_QUERY, SEARCH_QUERY, mapIssue, pickSearchIssue } from './issue-context-graphql'
 import type { RawIssueResponse } from './issue-context-graphql'
 import { LinearAgentAccessError, linearError, toLinearAccessError } from './linear-access-errors'
 import { linearNotConnectedError } from './linear-not-connected-error'
-import { getFanoutClientEntries, workspaceFailure } from './workspace-read-fanout'
+import { getFanoutClientEntries, withLinearRead, workspaceFailure } from './workspace-read-fanout'
 import type { WorkspaceReadFailure } from './workspace-read-fanout'
 import { sumSearchTotals, type WorkspaceSearchResult } from './linear-search-totals'
 import {
@@ -80,7 +77,11 @@ export async function searchLinearIssuesForAgents(args: {
 
 export async function resolveIssue(
   identifier: string,
-  selectors: { workspaceId?: string | null; organizationUrlKey?: string | null },
+  selectors: {
+    workspaceId?: string | null
+    organizationUrlKey?: string | null
+    freshIssue?: boolean
+  },
   signal?: AbortSignal
 ): Promise<ResolvedIssue> {
   const workspace = resolveWorkspaceSelector(selectors, await getConnectedWorkspaces())
@@ -97,7 +98,14 @@ export async function resolveIssue(
     throw linearNotConnectedError()
   }
 
-  const results = await readIssueWorkspaces(entries, identifier, selection, entryFailures, signal)
+  const results = await readIssueWorkspaces(
+    entries,
+    identifier,
+    selection,
+    entryFailures,
+    signal,
+    selectors.freshIssue
+  )
 
   if (results.length === 0) {
     throw linearError('linear_issue_not_found', `Linear issue ${identifier} was not found.`)
@@ -169,46 +177,22 @@ async function throwIfExplicitWorkspaceHasConnectedAlternatives(
   }
 }
 
-export async function withLinearRead<T>(
-  entry: LinearClientForWorkspace,
-  read: () => Promise<T>,
-  selection?: (string & {}) | 'all',
-  signal?: AbortSignal
-): Promise<T> {
-  void selection
-  await acquire(signal)
-  try {
-    signal?.throwIfAborted()
-    return await read()
-  } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-      throw linearError('linear_auth_expired', 'Linear authentication expired.', {
-        nextSteps: ['Reconnect Linear from Orca settings.']
-      })
-    }
-    throw toLinearAccessError(error)
-  } finally {
-    release()
-  }
-}
-
 async function readIssueWorkspace(
   entry: LinearClientForWorkspace,
   identifier: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  freshIssue?: boolean
 ): Promise<ResolvedIssue | null> {
   const response = await withLinearRead(
     entry,
     async () => {
-      const client = getPublicFileUrlClient(entry, signal)
+      const client = getPublicFileUrlClient(entry, signal, freshIssue)
       const raw = await client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
         ISSUE_QUERY,
         { id: identifier }
       )
       return raw.data?.issue ?? null
     },
-    undefined,
     signal
   )
   return response ? { issue: mapIssue(response), workspace: entry.workspace } : null
@@ -219,15 +203,16 @@ async function readIssueWorkspaces(
   identifier: string,
   selection: (string & {}) | 'all',
   initialFailures: WorkspaceReadFailure[] = [],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  freshIssue?: boolean
 ): Promise<ResolvedIssue[]> {
   if (selection !== 'all') {
-    const selected = await readIssueWorkspace(entries[0], identifier, signal)
+    const selected = await readIssueWorkspace(entries[0], identifier, signal, freshIssue)
     return selected ? [selected] : []
   }
 
   const settled = await Promise.allSettled(
-    entries.map((entry) => readIssueWorkspace(entry, identifier, signal))
+    entries.map((entry) => readIssueWorkspace(entry, identifier, signal, freshIssue))
   )
   const results: ResolvedIssue[] = []
   const failures: LinearAgentAccessError[] = initialFailures.map((failure) => failure.error)
@@ -254,20 +239,15 @@ async function readIssueWorkspaces(
 async function readSearchWorkspace(
   entry: LinearClientForWorkspace,
   query: string,
-  limit: number,
-  workspaceId?: (string & {}) | 'all'
+  limit: number
 ): Promise<WorkspaceSearchResult> {
-  const response = await withLinearRead(
-    entry,
-    async () => {
-      const raw = await entry.client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
-        SEARCH_QUERY,
-        { term: query, first: limit }
-      )
-      return raw.data?.searchIssues
-    },
-    workspaceId
-  )
+  const response = await withLinearRead(entry, async () => {
+    const raw = await entry.client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
+      SEARCH_QUERY,
+      { term: query, first: limit }
+    )
+    return raw.data?.searchIssues
+  })
   return {
     issues: (response?.nodes ?? []).map((issue) => ({
       ...pickSearchIssue(mapIssue(issue)),
@@ -292,12 +272,12 @@ async function readSearchWorkspaces(
   total?: number
 }> {
   if (workspaceId && workspaceId !== 'all') {
-    const results = [await readSearchWorkspace(entries[0], query, limit, workspaceId)]
+    const results = [await readSearchWorkspace(entries[0], query, limit)]
     return { results, failures: [], total: sumSearchTotals(results, 1) }
   }
 
   const settled = await Promise.allSettled(
-    entries.map(async (entry) => readSearchWorkspace(entry, query, limit, workspaceId))
+    entries.map((entry) => readSearchWorkspace(entry, query, limit))
   )
   const attemptedWorkspaceCount = entries.length + initialFailures.length
   const results: WorkspaceSearchResult[] = []

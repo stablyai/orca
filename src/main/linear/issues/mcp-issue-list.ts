@@ -7,7 +7,7 @@ import {
   getStatus,
   type LinearClientForWorkspace
 } from '../accounts/linear-account-client'
-import { withLinearRead } from './context/issue-context-resolution'
+import { withLinearRead } from './context/workspace-read-fanout'
 import { linearNotConnectedError } from './context/linear-not-connected-error'
 import {
   getFanoutClientEntries,

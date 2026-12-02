@@ -38,16 +38,27 @@ import type {
 export type LinearClientForWorkspace = {
   workspace: LinearWorkspace
   client: LinearClient
-  credential: LinearCredential
+  credential: LinearCredential & { rateLimitAccount?: string }
 }
 
 export const LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS = 60 * 60
+
+function withRateLimitAccount(credential: LinearCredential, workspace?: LinearWorkspace) {
+  const email = workspace?.email?.trim().toLowerCase()
+  return email && workspace
+    ? { ...credential, rateLimitAccount: `${workspace.id}\0${email}` }
+    : credential
+}
 
 // User-initiated Linear actions may decrypt credentials and trigger keychain prompts.
 export async function getClient(workspaceId?: string | null): Promise<LinearClient | null> {
   const resolved = await resolveWorkspaceId(workspaceId)
   const credential = resolved ? await loadCredential(resolved) : null
-  return credential ? createLinearClient(credential) : null
+  if (!credential) {
+    return null
+  }
+  const workspace = (await getWorkspaceState()).workspaces.find(({ id }) => id === resolved)
+  return createLinearClient(withRateLimitAccount(credential, workspace))
 }
 
 export async function getClients(
@@ -76,10 +87,11 @@ export async function getClients(
     if (!credential) {
       continue
     }
+    const workspaceCredential = withRateLimitAccount(credential, workspace)
     clients.push({
       workspace,
-      client: createLinearClient({ ...credential, ...(signal ? { signal } : {}) }),
-      credential
+      client: createLinearClient({ ...workspaceCredential, ...(signal ? { signal } : {}) }),
+      credential: workspaceCredential
     })
   }
   return clients
@@ -87,11 +99,13 @@ export async function getClients(
 
 export function getPublicFileUrlClient(
   entry: LinearClientForWorkspace,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  freshIssue?: boolean
 ): LinearClient {
   return createLinearClient({
     ...entry.credential,
     ...(signal ? { signal } : {}),
+    freshIssue,
     headers: {
       'public-file-urls-expire-in': String(LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS)
     }
@@ -216,7 +230,10 @@ export async function testConnection(
   }
 
   try {
-    const client = createLinearClient(credential)
+    const record = (await getWorkspaceState()).workspaces.find(
+      ({ id }) => id === resolvedWorkspaceId
+    )
+    const client = createLinearClient(withRateLimitAccount(credential, record))
     const me = await client.viewer
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)

@@ -10,7 +10,12 @@ import { withLinearRpcCaller } from './linear-request-caller'
 import { createLinearClient } from './linear-sdk'
 
 const { workspace, loadCredential, callRuntime } = vi.hoisted(() => ({
-  workspace: { id: 'workspace', organizationName: 'Example', organizationUrlKey: 'example' },
+  workspace: {
+    id: 'workspace',
+    organizationName: 'Example',
+    organizationUrlKey: 'example',
+    email: ''
+  },
   loadCredential: vi.fn(),
   callRuntime: vi.fn()
 }))
@@ -51,6 +56,7 @@ function neverCalled(): never {
 }
 
 function fixture(apiKey: string) {
+  workspace.email = `${apiKey}@example.invalid`
   loadCredential.mockResolvedValue({ apiKey })
   vi.stubEnv('ORCA_AGENT_SESSION_TOOL_TOKEN', undefined)
   vi.stubEnv('ORCA_TERMINAL_HANDLE', undefined)
@@ -136,7 +142,15 @@ function fixture(apiKey: string) {
     expect(result.stdout).not.toBe('')
     return result.operations
   }
-  return { fetch, run, invoke, runtime }
+  return {
+    fetch,
+    run,
+    invoke,
+    runtime,
+    reopenIssue: () => {
+      currentState = states[0]
+    }
+  }
 }
 
 afterEach(() => {
@@ -149,7 +163,7 @@ afterEach(() => {
 
 // Guards the CLI request amplification fixed in #54969.
 it('counts GraphQL requests through the CLI against a mocked Linear endpoint', async () => {
-  const { run, invoke } = fixture('request-count-test')
+  const { run, invoke, reopenIssue } = fixture('request-count-test')
   vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2))
   const spans: unknown[] = []
   setActiveSink({ push: (record) => spans.push(record), flush() {}, close() {} })
@@ -167,9 +181,14 @@ it('counts GraphQL requests through the CLI against a mocked Linear endpoint', a
   const readback = await invoke('issue', 'ENG-123', '--json')
   expect(readback.operations).toEqual(['OrcaAgentLinearIssue'])
   expect(JSON.parse(readback.stdout).result.issue.state.id).toBe('done')
-  expect(await run('status', 'set', 'ENG-123', '--to', 'Open', '--json')).toEqual([
+  reopenIssue()
+  expect(await run('status', 'set', 'ENG-123', '--to', 'Done', '--json')).toEqual([
+    'OrcaAgentLinearIssue',
     'updateIssue',
     'OrcaLinearIssueByUuid'
+  ])
+  expect(await run('status', 'set', 'ENG-123', '--to', 'Done', '--json')).toEqual([
+    'OrcaAgentLinearIssue'
   ])
 
   loadCredential.mockResolvedValue({ apiKey: 'count-cold-team' })
@@ -285,6 +304,46 @@ it('shares the cooldown with new clients after a login token refresh', async () 
   const refreshedClient = createLinearClient({ accessToken: 'refreshed-oauth-token' })
   await expect(refreshedClient.viewer).rejects.toThrow('Linear rate limit, retry after 11:14 UTC')
   expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('keeps both cached and in-flight viewer reads scoped to the credential that authorized them', async () => {
+  const { fetch } = fixture('login-isolation-test')
+  const unauthorized = () => new Response('Authentication required', { status: 401 })
+  const pending = Promise.withResolvers<Response>()
+  fetch.mockReturnValueOnce(pending.promise)
+  fetch.mockResolvedValueOnce(Response.json({ data: { viewer: { id: 'refreshed-viewer' } } }))
+  fetch.mockResolvedValueOnce(unauthorized())
+
+  const accessToken = 'initial-token'
+  const authorized = createLinearClient({
+    accessToken,
+    reauthorize: async () => 'Bearer new-token'
+  }).viewer
+  const unauthorizedClient = createLinearClient({ accessToken, reauthorize: async () => null })
+  const sibling = expect(unauthorizedClient.viewer).rejects.toThrow('Authentication required')
+  pending.resolve(unauthorized())
+
+  await expect(authorized).resolves.toMatchObject({ id: 'refreshed-viewer' })
+  await sibling
+  await expect(unauthorizedClient.viewer).rejects.toThrow('Authentication required')
+  expect(fetch).toHaveBeenCalledTimes(3)
+})
+
+it('shares a connected account cooldown across keys while keeping their successful reads separate', async () => {
+  const { fetch, invoke, run } = fixture('first-key')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2, 11, 13))
+  expect(await run('issue', 'ENG-123', '--json')).toEqual(['OrcaAgentLinearIssue'])
+  loadCredential.mockResolvedValue({ apiKey: 'second-key' })
+  expect(await run('issue', 'ENG-123', '--json')).toEqual(['OrcaAgentLinearIssue'])
+  fetch.mockResolvedValueOnce(
+    new Response('Slow down', { status: 429, headers: { 'retry-after': '60' } })
+  )
+  await invoke('team', 'states', '--team', 'ENG', '--json')
+
+  loadCredential.mockResolvedValue({ apiKey: 'first-key' })
+  const blocked = await invoke('issue', 'ENG-123', '--json')
+  expect(JSON.parse(blocked.stdout).error.code).toBe('linear_rate_limited')
+  expect(fetch).toHaveBeenCalledTimes(3)
 })
 
 it.each([35, 350])(

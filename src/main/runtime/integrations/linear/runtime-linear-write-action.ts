@@ -5,6 +5,7 @@ import {
   type LinearAgentAccessError
 } from '../../../linear/issues/context/linear-access-errors'
 import { LinearWriteFailure } from '../../../linear/issues/linear-issue-write-support'
+import { findLinearRateLimitError } from '../../../linear/requests/linear-rate-limit'
 
 export async function runLinearWriteAction<Owner, Result>(
   resolveOwner: (signal: AbortSignal) => Promise<Owner>,
@@ -71,10 +72,19 @@ export async function runLinearWriteAction<Owner, Result>(
       (signal.aborted || (error instanceof LinearWriteFailure && error.kind === 'unconfirmed'))
     ) {
       const cause = error instanceof LinearWriteFailure ? (error.cause ?? error) : error
-      throw unconfirmed(
+      const unknownOutcome = unconfirmed(
         owner,
         sanitizeLinearErrorMessage(cause instanceof Error ? cause.message : String(cause))
       )
+      const throttle = findLinearRateLimitError(cause)
+      if (throttle) {
+        throw linearError(
+          unknownOutcome.code,
+          `${unknownOutcome.message} ${throttle.message}.`,
+          unknownOutcome.data
+        )
+      }
+      throw unknownOutcome
     }
     if (signal.aborted || discoveryExpired) {
       throw timeout()

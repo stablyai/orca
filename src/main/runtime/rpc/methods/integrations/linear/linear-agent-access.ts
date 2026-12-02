@@ -137,7 +137,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
       // Only a run a Linear issue woke pays for this read: its answer there is `orca bot reply`.
       const waking = wakingLinearIssue(write)
       if (waking) {
-        const { issue } = await runtime.resolveLinearAgentWriteTarget(params, signal)
+        const { issue } = await runtime.resolveLinearAgentWriteTarget(params, signal, 'cached')
         if (isSameLinearIssue(waking, issue.identifier)) {
           throw linearError('linear_waking_issue', WAKING_PLACE_REFUSAL)
         }

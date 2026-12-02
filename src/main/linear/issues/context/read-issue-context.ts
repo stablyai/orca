@@ -16,7 +16,8 @@ import { readOptionalIncludes } from './issue-context-sections'
 export async function readLinearIssueContext(
   request: LinearIssueRequest,
   resolveCurrent: (context?: LinearCurrentIssueContextHints) => Promise<CurrentIssueLink>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  freshIssue?: boolean
 ): Promise<LinearIssueContextResult> {
   signal?.throwIfAborted()
   if (request.workspaceId === 'all') {
@@ -46,7 +47,8 @@ export async function readLinearIssueContext(
     identifier,
     {
       workspaceId: request.workspaceId ?? currentLink?.workspaceId ?? undefined,
-      organizationUrlKey: parsed?.organizationUrlKey ?? currentLink?.organizationUrlKey
+      organizationUrlKey: parsed?.organizationUrlKey ?? currentLink?.organizationUrlKey,
+      freshIssue
     },
     signal
   )

@@ -4,7 +4,8 @@ import type {
 } from '../../../../shared/linear/agent-result-types'
 import { LINEAR_CHILDREN_NODE_CAP } from '../../../../shared/linear/agent-access'
 import { getPublicFileUrlClient } from '../../accounts/linear-account-client'
-import { getRequiredEntry, withLinearRead, type ResolvedIssue } from './issue-context-resolution'
+import { getRequiredEntry, type ResolvedIssue } from './issue-context-resolution'
+import { withLinearRead } from './workspace-read-fanout'
 import { readConnectionPages } from './linear-connection-pages'
 import {
   CHILDREN_QUERY,

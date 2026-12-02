@@ -255,7 +255,8 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
       workspaceId?: string
       context?: LinearCurrentIssueContextHints
     },
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    issueRead: 'fresh' | 'cached' = 'fresh'
   ): Promise<LinearAgentWriteTarget> {
     signal?.throwIfAborted()
     const result = await readLinearIssueContext(
@@ -274,7 +275,8 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
         context: params.context
       },
       (context) => this.linearResolveCurrentIssue(context, signal),
-      signal
+      signal,
+      issueRead === 'fresh'
     )
     return { issue: result.issue, workspaceId: result.meta.resolved.workspaceId }
   }

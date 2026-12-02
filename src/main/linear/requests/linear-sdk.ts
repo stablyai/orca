@@ -32,6 +32,8 @@ export function loadLinearSdk(): LinearSdkModule {
 // reauthorize: a login whose token Linear refused gets one new Authorization value, or null.
 export type LinearClientCreateOptions = LinearClientOptions & {
   reauthorize?: () => Promise<string | null>
+  freshIssue?: boolean
+  rateLimitAccount?: string
 }
 
 function isAuthFailure(error: unknown): boolean {
@@ -45,6 +47,8 @@ function linearRequestScope(url: string, authorization: string): string {
 
 export function createLinearClient({
   reauthorize,
+  freshIssue,
+  rateLimitAccount,
   ...options
 }: LinearClientCreateOptions): LinearClient {
   const sdk = loadLinearSdk()
@@ -54,6 +58,12 @@ export function createLinearClient({
   const authorization = requestHeaders.get('authorization') ?? ''
   const headerVariant = requestHeaders.get('public-file-urls-expire-in')
   let scope = linearRequestScope(requestOptions.apiUrl, authorization)
+  const accountScope = rateLimitAccount
+    ? linearRequestScope(
+        requestOptions.apiUrl,
+        `${options.accessToken ? 'oauth' : 'api-key'}\0${rateLimitAccount}`
+      )
+    : undefined
   const ownsDocument = !Object.hasOwn(options, 'body') && !Object.hasOwn(options, 'method')
   const supportsCache =
     ownsDocument &&
@@ -62,12 +72,7 @@ export function createLinearClient({
         (name) => name === 'public-file-urls-expire-in'
       ))
 
-  const invoke = async <T>(
-    run: () => Promise<T>,
-    signal: AbortSignal | null | undefined
-  ): Promise<T> => {
-    signal?.throwIfAborted()
-    const requestScope = scope
+  const invoke = async <T>(requestScope: string, run: () => Promise<T>): Promise<T> => {
     checkLinearRateLimit(requestScope)
     try {
       return await run()
@@ -76,31 +81,21 @@ export function createLinearClient({
     }
   }
 
-  // A token that expired (say, while the Mac slept) is refreshed and the call tried once more.
-  const withLogin = <T>(
-    run: () => Promise<T>,
-    transport = client.client,
-    signal = requestOptions.signal
-  ) =>
-    reauthorize
-      ? async (): Promise<T> => {
-          try {
-            return await invoke(run, signal)
-          } catch (error) {
-            signal?.throwIfAborted()
-            const authorization = isAuthFailure(error) ? await reauthorize() : null
-            if (authorization === null) {
-              throw error
-            }
-            client.client.setHeader('Authorization', authorization)
-            if (transport !== client.client) {
-              transport.setHeader('Authorization', authorization)
-            }
-            scope = linearRequestScope(requestOptions.apiUrl, authorization)
-            return await invoke(run, signal)
-          }
-        }
-      : () => invoke(run, signal)
+  // Reauthorize each reader outside the shared request so only callers with the new token can join its flight.
+  async function withLogin<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run()
+    } catch (error) {
+      requestOptions.signal?.throwIfAborted()
+      const authorization = reauthorize && isAuthFailure(error) ? await reauthorize() : null
+      if (authorization === null) {
+        throw error
+      }
+      client.client.setHeader('Authorization', authorization)
+      scope = linearRequestScope(requestOptions.apiUrl, authorization)
+      return run()
+    }
+  }
   const request = client.client.request.bind(client.client)
   const rawRequest = client.client.rawRequest.bind(client.client)
 
@@ -111,11 +106,12 @@ export function createLinearClient({
   ) => {
     const operation = typeof query === 'string' ? /^\s*query\s+(\w+)/.exec(query)?.[1] : undefined
     const ttl = operation && supportsCache && !headers ? linearReadTtl(operation) : undefined
-    if (!operation || !ttl) {
+    if (!operation || !ttl || (freshIssue && operation === 'OrcaAgentLinearIssue')) {
       return undefined
     }
     options.signal?.throwIfAborted()
-    checkLinearRateLimit(scope)
+    const requestScope = accountScope ?? scope
+    checkLinearRateLimit(requestScope)
     return cachedLinearRead<Data>(
       scope,
       operation,
@@ -133,43 +129,41 @@ export function createLinearClient({
         const transport = new sdk.LinearGraphQLClient(requestOptions.apiUrl, transportOptions)
         return recoverLinearQuery(
           query,
-          withLogin(
-            () => transport.rawRequest<Data, Variables>(query, variables),
-            transport,
-            signal
-          ),
+          () => invoke(requestScope, () => transport.rawRequest<Data, Variables>(query, variables)),
           transportOptions
         )
       }
     )
   }
 
-  client.client.request = async <Data, Variables extends Record<string, unknown>>(
+  client.client.request = <Data, Variables extends Record<string, unknown>>(
     query: string,
     variables?: Variables,
     headers?: RequestInit['headers']
-  ): Promise<Data> => {
-    const cached = cacheRead<Data, Variables>(query, variables, headers)
-    if (cached) {
-      // The SDK only accepts successful envelopes with data.
-      return (await cached).data!
-    }
-    return runUncached(query, () => request<Data, Variables>(query, variables, headers))
-  }
+  ): Promise<Data> =>
+    withLogin(async () => {
+      const cached = cacheRead<Data, Variables>(query, variables, headers)
+      if (cached) {
+        // The SDK only accepts successful envelopes with data.
+        return (await cached).data!
+      }
+      return runUncached(query, () => request<Data, Variables>(query, variables, headers))
+    })
 
   async function runUncached<T>(query: string, send: () => Promise<T>): Promise<T> {
     requestOptions.signal?.throwIfAborted()
-    checkLinearRateLimit(scope)
+    checkLinearRateLimit(accountScope ?? scope)
+    const sendAttempt = () => invoke(accountScope ?? scope, send)
     if (
       !ownsDocument ||
       typeof query !== 'string' ||
       !/^\s*mutation\s+(?!(?:create|update|delete)Comment\b)/.test(query)
     ) {
-      return recoverLinearQuery(query, withLogin(send), requestOptions)
+      return recoverLinearQuery(query, sendAttempt, requestOptions)
     }
     const originalScope = scope
     try {
-      return await recoverLinearQuery(query, withLogin(send), requestOptions)
+      return await recoverLinearQuery(query, sendAttempt, requestOptions)
     } finally {
       // A cancelled or unconfirmed mutation may still have changed the issue.
       expireLinearIssues(scope)
@@ -179,12 +173,15 @@ export function createLinearClient({
     }
   }
 
-  client.client.rawRequest = async <Data, Variables extends Record<string, unknown>>(
+  client.client.rawRequest = <Data, Variables extends Record<string, unknown>>(
     query: string,
     variables?: Variables,
     headers?: RequestInit['headers']
   ) =>
-    cacheRead<Data, Variables>(query, variables, headers) ??
-    runUncached(query, () => rawRequest<Data, Variables>(query, variables, headers))
+    withLogin(
+      async () =>
+        cacheRead<Data, Variables>(query, variables, headers) ??
+        runUncached(query, () => rawRequest<Data, Variables>(query, variables, headers))
+    )
   return client
 }
