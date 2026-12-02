@@ -1,3 +1,4 @@
+import { orchestrationPointerInputDeps } from '../orchestration-pointer-input-deps'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { hostWorkerTurnStopDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-host-deps'
 import { CrewChanges } from '../orchestration/crew/crew-changes'
@@ -213,8 +214,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getTerminalProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
     onRoutedMessageTypes: (mailboxHandle, types) =>
       this.messageWaiters.notifyRouted(mailboxHandle, types),
-    onForeignMailboxRouted: (mailboxHandle, messageType) =>
-      this.notifyMessageArrived(mailboxHandle, messageType)
+    onForeignMailboxRouted: (handle, type) => this.notifyMessageArrived(handle, type)
   })
 
   protected readonly orchestrationMailboxDeliveryTarget = new OrchestrationMailboxDeliveryTarget({
@@ -243,9 +243,9 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       this.getTerminalOrchestrationCliTarget(terminalHandle).cliCommand,
     resolveSubmitTarget: (ptyId) => this.resolveOrchestrationPointerSubmitTarget(ptyId),
     isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
-    redriveMailbox: (mailboxHandle, reservedTypes) =>
-      this.deliverPendingMessagesForHandle(mailboxHandle, reservedTypes),
-    ...this.orchestrationPointerPty()
+    redriveMailbox: (handle, types) => this.deliverPendingMessagesForHandle(handle, types),
+    ...this.orchestrationPointerPty(),
+    ...orchestrationPointerInputDeps(this.terminalRunFacts)
   })
 
   protected readonly orchestrationStructuredMailboxPointerDelivery =
