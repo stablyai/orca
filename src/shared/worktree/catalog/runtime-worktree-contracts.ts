@@ -229,6 +229,7 @@ export type RuntimeWorktreeCreateResult = {
   crossStoreLineage?: CrossStoreWorkspaceLineage | null
   warnings: WorktreeLineageWarning[]
   warning?: string
+  warningDetails?: CreateWorktreeResult['warningDetails']
   startupTerminal?: CreateWorktreeResult['startupTerminal']
   agentTerminalHandle?: string
 }

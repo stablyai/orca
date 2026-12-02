@@ -9,11 +9,13 @@ import { getFolderWorkspaceInstanceId, mergeFolderWorkspace } from '../folder-wo
 import { resolveWorktreeCreateDisplayNameRequest } from '../creation/worktree-display-name'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import {
+  folderSetupCreateWarning,
   isPreparedFolderSetup,
   prepareFolderWorktreeSetup
 } from '../../../runtime/workspaces/creation/runtime-folder-worktree-setup'
 import { maybeMaterializePlainFolderTaskFolder } from '../../../runtime/workspaces/task-folder/plain-folder-task-folder-plan'
 import { cleanupCompanionMembersForWorktree } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import { createWarningFields } from '../../../../shared/worktree/creation/create-warning-details'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 
 export async function createFolderWorkspace(
@@ -129,6 +131,6 @@ export async function createFolderWorkspace(
     worktree,
     ...(setup?.setup ? { setup: setup.setup } : {}),
     ...(setup?.setupTrustMismatch ? { setupTrustMismatch: setup.setupTrustMismatch } : {}),
-    ...(prepared?.warning ? { warning: prepared.warning } : {})
+    ...createWarningFields(folderSetupCreateWarning(prepared))
   }
 }

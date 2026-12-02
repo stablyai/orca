@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import {
+  NO_CREATE_WARNING,
+  type CreateWarning
+} from '../../../../shared/worktree/creation/create-warning-details'
+import { appendTerminalStartFailure } from './terminal-start-failure-warning'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -49,7 +52,7 @@ export type RuntimeLocalWorktreeTerminalPorts = {
 }
 
 export type RuntimeLocalWorktreeTerminalStartupResult = {
-  warning?: string
+  createWarning: CreateWarning
   returnedSetup?: CreateWorktreeResult['setup']
   didSpawnSetup: boolean
   didSpawnStartup: boolean
@@ -73,13 +76,14 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   createdWithAgent?: TuiAgent
   promisedAgentChat?: boolean
   draftPaste?: WorktreeStartupDraftPaste
-  warning?: string
+  /** Earlier create notes; terminal failures are appended after them. */
+  createWarning?: CreateWarning
   ports: RuntimeLocalWorktreeTerminalPorts
 }): Promise<RuntimeLocalWorktreeTerminalStartupResult> {
   const { request, repo, worktree, defaultTabs, startup, ports } = args
   let { setup } = args
   const shouldActivate = request.activate === true || request.runHooks === true
-  let warning = args.warning
+  let createWarning = args.createWarning ?? NO_CREATE_WARNING
   let didSpawnStartup = false
   let didSpawnSetup = false
   let setupTerminalHandle: string | null = null
@@ -113,9 +117,11 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
 
   // Main owns failed agent startup too, keeping its reason visible without a terminal service.
   if (sequencedStartup) {
+    let terminal: RuntimeTerminalCreate | undefined
+    // Why only the create: a spawned terminal must never be reported as failed (or retried) because a later callback threw.
     try {
       const launchRuntime = args.startupLaunchRuntime
-      const terminal = await ports.createTerminal(`id:${worktree.id}`, {
+      terminal = await ports.createTerminal(`id:${worktree.id}`, {
         command: sequencedStartup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
         ...paneIdentity(request.startupPaneKey),
@@ -136,20 +142,32 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         keepPaneOnStartFailure: true as const,
         ...ownerSurfacing(shouldActivate)
       })
-      request.onStartupTerminalCreated?.(terminal)
-      if (args.draftPaste) {
-        ports.pasteDraft(terminal.handle, args.draftPaste)
-      }
-      if (args.startupFollowup) {
-        ports.sendFollowup(terminal.handle, args.startupFollowup, terminal)
-      }
+    } catch (error) {
+      createWarning = appendTerminalStartFailure(
+        createWarning,
+        worktree.path,
+        'startup',
+        error,
+        args.createdWithAgent
+      )
+    }
+    if (terminal) {
       didSpawnStartup = true
       startupTerminalHandle = terminal.handle
       startupTerminalTabId = terminal.tabId ?? null
       startupTerminalPaneKey = terminal.paneKey ?? null
       startupTerminalPtyId = terminal.ptyId ?? null
-    } catch (error) {
-      warning = appendFailure(warning, worktree.path, 'startup', error)
+      try {
+        request.onStartupTerminalCreated?.(terminal)
+        if (args.draftPaste) {
+          ports.pasteDraft(terminal.handle, args.draftPaste)
+        }
+        if (args.startupFollowup) {
+          ports.sendFollowup(terminal.handle, args.startupFollowup, terminal)
+        }
+      } catch (error) {
+        console.warn('[worktree-create] startup follow-up failed:', error)
+      }
     }
   }
 
@@ -211,7 +229,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     try {
       await ports.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
     } catch (error) {
-      warning = appendFailure(warning, worktree.path, 'initial', error)
+      createWarning = appendTerminalStartFailure(createWarning, worktree.path, 'initial', error)
     }
   }
   const returnedSetup = didSpawnSetup
@@ -223,7 +241,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         }
       : undefined
   return {
-    ...(warning ? { warning } : {}),
+    createWarning,
     ...(returnedSetup ? { returnedSetup } : {}),
     didSpawnSetup,
     didSpawnStartup,
@@ -275,21 +293,4 @@ function setupPlatform(
   fallback: 'windows' | 'posix'
 ): 'windows' | 'posix' {
   return getSetupRunnerCommandPlatformForPath(setup?.runnerScriptPath ?? '', fallback)
-}
-
-function appendFailure(
-  warning: string | undefined,
-  path: string,
-  kind: 'startup' | 'initial',
-  error: unknown
-): string {
-  const message = readableWslDistroHoldText(
-    formatTerminalStartFailure(error) ?? (error instanceof Error ? error.message : String(error))
-  )
-  const failure = `failed to create the ${kind} terminal for ${path}: ${message}`
-  const combined = warning
-    ? `${warning} Also ${failure}`
-    : `${failure[0].toUpperCase()}${failure.slice(1)}`
-  console.warn(`[worktree-create] ${combined}`)
-  return combined
 }

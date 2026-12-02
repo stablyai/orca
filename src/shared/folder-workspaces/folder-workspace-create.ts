@@ -32,5 +32,5 @@ export type FolderWorkspaceCreateResult = {
   folderWorkspace: FolderWorkspace
 } & Pick<
   CreateWorktreeResult,
-  'setup' | 'setupReceipt' | 'startupTerminal' | 'warning' | 'setupTrustMismatch'
+  'setup' | 'setupReceipt' | 'startupTerminal' | 'warning' | 'warningDetails' | 'setupTrustMismatch'
 >

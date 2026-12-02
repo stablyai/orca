@@ -14,6 +14,7 @@ import type { StructuredAgentId } from '../../shared/agent-session/lifecycle/pro
 import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { SetupTrustMismatch } from '../../shared/worktree/create-types'
+import type { CreateWarningDetails } from '../../shared/worktree/creation/create-warning-details'
 import type { AgentLaunchParams } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
 import {
@@ -63,6 +64,7 @@ export type AgentLaunchSurfaceFactory = {
     /** Omit when the runtime reports no pane; never invent one. */
     paneKey?: string
     warning?: string
+    warningDetails?: CreateWarningDetails
     terminalCreation?: RuntimeTerminalCreate
     promptRodeLaunchCommand?: boolean
   }>
@@ -132,6 +134,7 @@ export type AgentLaunchWorkspaceFactory = {
     startupTerminalPaneKey?: string
     setupTrustMismatch?: SetupTrustMismatch
     warning?: string
+    warningDetails?: CreateWarningDetails
     promptRodeLaunchCommand?: boolean
   }>
   /** Leave a usable workspace when chat creation has an indeterminate outcome. */

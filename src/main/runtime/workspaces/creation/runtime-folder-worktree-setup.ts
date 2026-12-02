@@ -21,6 +21,12 @@ import {
   resolveRuntimeSetupDecision
 } from './runtime-local-worktree-setup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  NO_CREATE_WARNING,
+  createWarningFields,
+  createWarningNote,
+  type CreateWarning
+} from '../../../../shared/worktree/creation/create-warning-details'
 
 export type RuntimeFolderWorktreeSetupDeps = {
   runtimeTarget: () => { wslDistro?: string } | undefined
@@ -75,6 +81,16 @@ export function isPreparedFolderSetup(
   return value !== undefined && 'effectiveDecision' in value
 }
 
+/** The setup step's notes, typed, whether it prepared setup or only explained why not. */
+export function folderSetupCreateWarning(
+  value: PreparedFolderSetup | { warning: string } | undefined
+): CreateWarning {
+  if (isPreparedFolderSetup(value)) {
+    return value.createWarning
+  }
+  return value ? createWarningNote(value.warning) : NO_CREATE_WARNING
+}
+
 /** Folder workspaces start setup and agents exactly as worktrees do, Setup-before-agent order included. */
 export async function startRuntimeFolderWorktreeSetupTerminals(args: {
   request: RuntimeManagedWorktreeCreateArgs
@@ -88,7 +104,12 @@ export async function startRuntimeFolderWorktreeSetupTerminals(args: {
   promisedAgentChat?: boolean
   draftPaste?: WorktreeStartupDraftPaste
   terminals: RuntimeLocalWorktreeTerminalPorts
-}): Promise<Pick<CreateWorktreeResult, 'setup' | 'setupReceipt' | 'startupTerminal' | 'warning'>> {
+}): Promise<
+  Pick<
+    CreateWorktreeResult,
+    'setup' | 'setupReceipt' | 'startupTerminal' | 'warning' | 'warningDetails'
+  >
+> {
   const { request, prepared } = args
   const started = await startRuntimeLocalWorktreeTerminals({
     request,
@@ -101,7 +122,7 @@ export async function startRuntimeFolderWorktreeSetupTerminals(args: {
     createdWithAgent: args.createdWithAgent,
     promisedAgentChat: args.promisedAgentChat,
     draftPaste: args.draftPaste,
-    warning: prepared.warning,
+    createWarning: prepared.createWarning,
     ports: args.terminals
   })
   return {
@@ -127,6 +148,6 @@ export async function startRuntimeFolderWorktreeSetupTerminals(args: {
           }
         }
       : {}),
-    ...(started.warning ? { warning: started.warning } : {})
+    ...createWarningFields(started.createWarning)
   }
 }

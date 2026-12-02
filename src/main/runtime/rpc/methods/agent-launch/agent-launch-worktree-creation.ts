@@ -13,7 +13,13 @@ import {
   resolveClientAutomationWorkspaceProvenance
 } from '../../../../automations/ownership/workspace-provenance'
 import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
-import { combineLaunchWarnings } from '../../../../agent-launch/agent-launch-warnings'
+import { joinLaunchWarnings } from '../../../../agent-launch/agent-launch-warnings'
+import {
+  appendCreateWarningNote,
+  createWarningFields,
+  type CreateWarning
+} from '../../../../../shared/worktree/creation/create-warning-details'
+import { createWarningOf } from '../../../../../shared/worktree/creation/create-warning-details-schema'
 import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
@@ -127,11 +133,13 @@ export function agentLaunchWorkspaceFactory(
           await waitForStructuredSetup(runtime, result.setupReceipt)
         }
         finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
-        const warning =
-          result.warnings?.reduce(
-            (combined, lineage) => combineLaunchWarnings(combined, lineage.message),
-            result.warning
-          ) ?? result.warning
+        const warning = (result.warnings ?? []).reduce<CreateWarning>(
+          (acc, lineage) =>
+            lineage.message
+              ? appendCreateWarningNote(acc, lineage.message, joinLaunchWarnings)
+              : acc,
+          createWarningOf(result)
+        )
         return {
           worktreeId: result.worktree.id,
           workspacePath: result.worktree.path,
@@ -142,7 +150,7 @@ export function agentLaunchWorkspaceFactory(
           ...(result.startupTerminal?.paneKey
             ? { startupTerminalPaneKey: result.startupTerminal.paneKey }
             : {}),
-          ...(warning ? { warning } : {}),
+          ...createWarningFields(warning),
           ...(result.setupTrustMismatch ? { setupTrustMismatch: result.setupTrustMismatch } : {})
         }
       } catch (error) {

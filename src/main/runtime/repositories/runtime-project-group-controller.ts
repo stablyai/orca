@@ -7,6 +7,10 @@ import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/wor
 import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
 import { getSetupConfig } from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { FolderWorkspaceCreateResult } from '../../../shared/folder-workspaces/folder-workspace-create'
+import {
+  createWarningFields,
+  createWarningNote
+} from '../../../shared/worktree/creation/create-warning-details'
 import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
@@ -221,7 +225,9 @@ export class RuntimeProjectGroupController {
       console.warn('[hooks] group workspace startup failed:', error)
       return {
         folderWorkspace: workspace,
-        warning: 'Setup or the agent could not start. Open the workspace and try again.'
+        ...createWarningFields(
+          createWarningNote('Setup or the agent could not start. Open the workspace and try again.')
+        )
       }
     }
   }
