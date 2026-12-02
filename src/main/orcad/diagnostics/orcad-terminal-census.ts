@@ -52,15 +52,20 @@ async function readInstalledGeneration(
     }
     listing = await listOrcadRelays(client, instance, signal)
   }
+  const outstanding = listing
+    ? countOutstandingOrcadRelays(listing)
+    : (inventory.outstandingRelays ?? inventory.liveRelays)
+  // A relay can disappear after the PTY snapshot while a new PTY starts in its place.
+  if (listing && inventory.liveRelays > 0 && outstanding === 0) {
+    throw new Error('Relay work changed during split inventory')
+  }
   return [
     {
       adapter,
       instance,
       sessions: inventory.sessions,
       recorded: listing?.relays.length ?? inventory.liveRelays,
-      outstanding: listing
-        ? countOutstandingOrcadRelays(listing)
-        : (inventory.outstandingRelays ?? inventory.liveRelays),
+      outstanding,
       listing
     }
   ]

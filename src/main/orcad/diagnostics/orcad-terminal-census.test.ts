@@ -1,5 +1,7 @@
+import '../../daemon/pty-subprocess/testing/mock-descendant-sweep'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { rename } from 'node:fs/promises'
+import { createConnection } from 'node:net'
 import { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
 import { registerReattachableProviderRelayAgent } from '../../provider-relay/provider-relay-launch-inventory'
@@ -13,6 +15,10 @@ import { createRelayCensusDaemon } from '../daemon/orcad-relay-census.test-fixtu
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { discoverNewerProtocolHolds } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { newerDaemonRelayClients } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { DaemonPtyRouter } from '../../daemon/providers/routing/daemon-pty-router'
+import { DaemonPtyAdapter } from '../../daemon/providers/adapter/daemon-pty-adapter'
+import { getDaemonSocketPath } from '../../daemon/launch/daemon-spawner'
+import type { ListSessionsResult } from '../../daemon/protocol/daemon-rpc-contract'
 import {
   disconnectDaemon,
   replaceDaemonProvider
@@ -25,8 +31,8 @@ import { retireOrcadDaemonIfIdle } from '../daemon/orcad-daemon-retirement'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
 
 const cleanups: (() => Promise<void>)[] = []
-async function daemon(protocol?: number) {
-  const fixture = await createRelayCensusDaemon(protocol)
+async function daemon(...options: Parameters<typeof createRelayCensusDaemon>) {
+  const fixture = await createRelayCensusDaemon(...options)
   cleanups.unshift(fixture.remove)
   return {
     dir: fixture.dir,
@@ -50,6 +56,176 @@ afterEach(async () => {
 })
 
 describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => {
+  it('closes a fixture that fails after its adapter authenticates', async () => {
+    const current = await (await daemon()).start()
+    const sibling = await daemon(PROTOCOL_VERSION - 1)
+    const connect = DaemonPtyAdapter.prototype.establishLifecycleLease
+    const partiallyConnected: DaemonClient[] = []
+    vi.spyOn(DaemonPtyAdapter.prototype, 'establishLifecycleLease').mockImplementationOnce(
+      async function (this: DaemonPtyAdapter) {
+        await connect.call(this)
+        const client = this.getProviderRelayClient()
+        if (client) {
+          partiallyConnected.push(client)
+        }
+        throw new Error('fixture failed after hello')
+      }
+    )
+    await expect(sibling.start()).rejects.toThrow('fixture failed after hello')
+    expect(partiallyConnected.map((client) => client.isConnected())).toEqual([false])
+    const connectAgain = new Promise<void>((resolve, reject) => {
+      const socket = createConnection(getDaemonSocketPath(sibling.dir, PROTOCOL_VERSION - 1))
+      socket.once('error', reject)
+      socket.once('connect', () => {
+        socket.destroy()
+        resolve()
+      })
+    })
+    await expect(connectAgain).rejects.toMatchObject({
+      code: expect.stringMatching(/^(ENOENT|ECONNREFUSED)$/)
+    })
+    await expect(current.client.request('listSessions', undefined)).resolves.toMatchObject({
+      sessions: []
+    })
+  })
+
+  it('refuses a legacy split census when a new PTY replaces the only relay between reads', async () => {
+    const current = await (await daemon()).start()
+    const legacy = await (
+      await daemon(PROTOCOL_VERSION - 1, () => {
+        let onExit: ((code: number) => void) | undefined
+        const exit = () => onExit?.(0)
+        return {
+          pid: 44_446,
+          getForegroundProcess: () => null,
+          write() {},
+          resize() {},
+          signal() {},
+          onData() {},
+          dispose() {},
+          kill: exit,
+          forceKill: exit,
+          terminateOwnedTree: () => 'unavailable',
+          onExit(callback) {
+            onExit = callback
+          }
+        }
+      })
+    ).start()
+    replaceDaemonProvider(
+      new DaemonPtyRouter({ current: current.adapter, legacy: [legacy.adapter] })
+    )
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
+      liveSessions: 0,
+      liveRelays: 0
+    })
+
+    const relay = await legacy.spawn('before-pty')
+    const request = legacy.client.request.bind(legacy.client)
+    let handoff = false
+    vi.spyOn(legacy.client, 'request').mockImplementation(
+      async (type, payload, timeout, signal) => {
+        if (type === 'listSessions') {
+          const reply = await request<ListSessionsResult>(type, payload, timeout, signal)
+          return { ...reply, outstandingRelays: undefined }
+        }
+        if (type === 'relayList' && handoff) {
+          await request('createOrAttach', { sessionId: 'handoff-pty', cols: 80, rows: 24 })
+          await request('relayClose', { relayId: relay.relayId })
+        }
+        return request(type, payload, timeout, signal)
+      }
+    )
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
+      liveSessions: 1,
+      liveRelays: 1
+    })
+    handoff = true
+    const census = await collectOrcadTerminalCensus(0)
+    expect(census).toMatchObject({ liveSessions: null, liveRelays: null })
+    expect(rollbackRecountRefusal(census)).toMatchObject({ outcome: 'refused' })
+    expect((await request<ListSessionsResult>('listSessions', undefined)).sessions).toMatchObject([
+      { sessionId: 'handoff-pty', isAlive: true }
+    ])
+  })
+
+  it.each(['same start', 'successor', 'revoked authority'])(
+    'scopes a pending router retirement receipt to its original authority with a %s',
+    async (owner) => {
+      const fixture = await daemon()
+      const current = await fixture.start()
+      const legacy = await (await daemon(PROTOCOL_VERSION - 1)).start()
+      const router = new DaemonPtyRouter({ current: current.adapter, legacy: [legacy.adapter] })
+      replaceDaemonProvider(router)
+      const expected = new Map<DaemonPtyAdapter, string>([
+        [current.adapter, current.launchNonce],
+        [legacy.adapter, legacy.launchNonce]
+      ])
+      const accepted = Promise.withResolvers<void>()
+      const waiting = Promise.withResolvers<void>()
+      const finish = Promise.withResolvers<void>()
+      const retire = current.adapter.requestIdleRetirement.bind(current.adapter)
+      vi.spyOn(current.adapter, 'requestIdleRetirement').mockImplementation(async (...args) => {
+        const result = await retire(...args)
+        expect(result.state).toBe('retiring')
+        accepted.resolve()
+        return result
+      })
+      const request = legacy.client.request.bind(legacy.client)
+      vi.spyOn(legacy.client, 'request').mockImplementation(
+        async (type, payload, timeout, signal) => {
+          if (type === 'shutdownIfIdle') {
+            waiting.resolve()
+            await finish.promise
+          }
+          return request(type, payload, timeout, signal)
+        }
+      )
+      let authorized = true
+      const authority = () => authorized
+      const first = router.requestIdleRetirement(expected, authority)
+      try {
+        await Promise.all([accepted.promise, waiting.promise])
+        await expect(router.requestIdleRetirement()).resolves.toEqual({ state: 'unverifiable' })
+        await expect(router.requestIdleRetirement(expected, () => true)).resolves.toEqual({
+          state: 'unverifiable'
+        })
+        await expect(
+          legacy.adapter.requestIdleRetirement(legacy.launchNonce, () => true)
+        ).resolves.toEqual({ state: 'unverifiable' })
+        router.releaseIdleRetirementFence()
+        expect(router.retirement.admissionClosed).toBe(true)
+        const matching = router.requestIdleRetirement(new Map(expected), authority)
+        if (owner === 'successor') {
+          await current.idled
+          current.client.disconnect()
+          const successor = await fixture.start()
+          await current.adapter.establishLifecycleLease()
+          expect(current.client.getDaemonIdentity()?.launchNonce).toBe(successor.launchNonce)
+          const replacement = new Map(expected).set(current.adapter, successor.launchNonce)
+          await expect(router.requestIdleRetirement(replacement, authority)).resolves.toEqual({
+            state: 'unverifiable'
+          })
+        }
+        if (owner === 'revoked authority') {
+          authorized = false
+          await expect(router.requestIdleRetirement(expected, authority)).resolves.toEqual({
+            state: 'unverifiable'
+          })
+        }
+        finish.resolve()
+        const state = owner === 'successor' ? 'unverifiable' : 'retiring'
+        await expect(matching).resolves.toEqual({
+          state: owner === 'revoked authority' ? 'unverifiable' : state
+        })
+        await expect(first).resolves.toEqual({ state })
+      } finally {
+        finish.resolve()
+        await first
+      }
+    }
+  )
+
   it('conserves a held newer relay across a primary restart and rejects a replacement with an identical count', async () => {
     const current = await daemon()
     const primary = await current.start()

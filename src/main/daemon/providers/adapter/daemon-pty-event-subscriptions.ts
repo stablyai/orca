@@ -16,6 +16,11 @@ import { settleRetiredProviderRelayStart } from '../../../provider-relay/provide
 
 export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInventory {
   private retiredInstance: string | undefined
+  private idleRetirement: {
+    expectedInstance: string | undefined
+    canDispatch: (() => boolean) | undefined
+    request: Promise<DaemonIdleRetirementResult>
+  } | null = null
 
   onData(callback: (payload: DaemonPtyRouterDataEvent) => void): () => void {
     this.dataListeners.push(callback)
@@ -99,9 +104,10 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     expectedInstance?: string,
     canDispatch?: () => boolean
   ): Promise<DaemonIdleRetirementResult> {
+    const instance = this.client.getDaemonIdentity()?.launchNonce
     if (
-      expectedInstance !== undefined &&
-      this.client.getDaemonIdentity()?.launchNonce !== expectedInstance
+      (expectedInstance !== undefined && instance !== expectedInstance) ||
+      canDispatch?.() === false
     ) {
       return { state: 'unverifiable' }
     }
@@ -109,15 +115,15 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       return { state: 'unsupported' }
     }
     if (this.idleRetirementState === 'retiring') {
-      return expectedInstance === undefined || expectedInstance === this.retiredInstance
-        ? { state: 'retiring' }
-        : { state: 'unverifiable' }
+      return this.hasRetiredForIdle() ? { state: 'retiring' } : { state: 'unverifiable' }
     }
-    if (this.idleRetirementPromise) {
-      const result = await this.idleRetirementPromise
-      return result.state === 'retiring' &&
-        expectedInstance !== undefined &&
-        expectedInstance !== this.retiredInstance
+    const pending = this.idleRetirement
+    if (pending) {
+      if (expectedInstance !== pending.expectedInstance || canDispatch !== pending.canDispatch) {
+        return { state: 'unverifiable' }
+      }
+      const result = await pending.request
+      return result.state === 'retiring' && (!this.hasRetiredForIdle() || canDispatch?.() === false)
         ? { state: 'unverifiable' }
         : result
     }
@@ -131,11 +137,11 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.respawnAdoptionClosed = true
     this.idleRetirementState = 'checking'
     const request = this.finishIdleRetirementRequest(expectedInstance, canDispatch).finally(() => {
-      if (this.idleRetirementPromise === request) {
-        this.idleRetirementPromise = null
+      if (this.idleRetirement?.request === request) {
+        this.idleRetirement = null
       }
     })
-    this.idleRetirementPromise = request
+    this.idleRetirement = { expectedInstance, canDispatch, request }
     return request
   }
 
@@ -166,7 +172,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
           settleRetiredProviderRelayStart(instance)
         }
         this.idleRetirementState = 'retiring'
-        return { state: 'retiring' }
+        return this.hasRetiredForIdle() ? { state: 'retiring' } : { state: 'unverifiable' }
       }
       let liveSessions: number | null = null
       try {
@@ -190,7 +196,11 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
 
   /** True once this daemon accepted idle retirement: it is leaving and never serves again. */
   hasRetiredForIdle(): boolean {
-    return this.idleRetirementState === 'retiring'
+    if (this.idleRetirementState !== 'retiring') {
+      return false
+    }
+    const latest = this.client.getDaemonIdentity() ?? this.getLastAuthenticatedDaemonIdentity()
+    return latest === null || latest.launchNonce === this.retiredInstance
   }
 
   /** Whether an idle-retirement attempt still refuses new terminals here. */
@@ -204,7 +214,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     if (
       this.idleRetirementState !== 'retiring' &&
       this.idleRetirementState !== 'unverifiable' &&
-      !this.idleRetirementPromise
+      !this.idleRetirement
     ) {
       this.reopenAfterRefusedIdleRetirement()
     }

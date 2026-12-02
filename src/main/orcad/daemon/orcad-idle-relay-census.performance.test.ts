@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import type { ListSessionsResult } from '../../daemon/protocol/daemon-rpc-contract'
 import { DaemonPtyRouter } from '../../daemon/providers/routing/daemon-pty-router'
@@ -21,10 +21,14 @@ it.skipIf(process.platform === 'win32')(
   'keeps scalar census work constant from N to 10N retained relays',
   async () => {
     const currentFixture = await createRelayCensusDaemon()
+    onTestFinished(currentFixture.remove)
     const legacyFixture = await createRelayCensusDaemon(PROTOCOL_VERSION - 1)
+    onTestFinished(legacyFixture.remove)
     const current = await currentFixture.start()
     const legacy = await legacyFixture.start()
     try {
+      current.advanceLifecycle(120_000)
+      legacy.advanceLifecycle(120_000)
       await legacy.spawn('old-relay')
       replaceDaemonProvider(
         new DaemonPtyRouter({ current: current.adapter, legacy: [legacy.adapter] })
@@ -65,10 +69,6 @@ it.skipIf(process.platform === 'win32')(
     } finally {
       vi.restoreAllMocks()
       await disconnectDaemon()
-      await legacy.stop()
-      await current.stop()
-      await legacyFixture.remove()
-      await currentFixture.remove()
     }
   }
 )
@@ -78,7 +78,9 @@ it.skipIf(process.platform === 'win32')(
   'releases successful and canceled held probes without disconnecting a consumer',
   async () => {
     const currentFixture = await createRelayCensusDaemon()
+    onTestFinished(currentFixture.remove)
     const retainedFixture = await createRelayCensusDaemon(PROTOCOL_VERSION + 1)
+    onTestFinished(retainedFixture.remove)
     const current = await currentFixture.start()
     const retained = await retainedFixture.start()
     const probes = new Set<DaemonClient>()
@@ -126,6 +128,7 @@ it.skipIf(process.platform === 'win32')(
       await consumer.ensureConnected()
       const relay = await retained.spawn('shared-consumer')
       await consumer.request('relayAttach', { relayId: relay.relayId, fromSeq: 0 })
+      retained.advanceLifecycle(120_000)
       await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveRelays: 1 })
       expect([...probes].filter((probe) => probe.isConnected())).toHaveLength(0)
       await expect(consumer.request('relayList', {})).resolves.toMatchObject({
@@ -134,6 +137,7 @@ it.skipIf(process.platform === 'win32')(
       await consumer.request('relayClose', { relayId: relay.relayId })
       consumer.disconnect()
       retained.client.disconnect()
+      // Idle after adoption is driven by socket disconnects, independent of the startup deadline.
       await retained.idled
     } finally {
       vi.restoreAllMocks()
@@ -141,10 +145,6 @@ it.skipIf(process.platform === 'win32')(
       await discoverNewerProtocolHolds('/no-orca-relay-census-test-endpoint')
       newerDaemonRelayClients()
       await disconnectDaemon()
-      await retained.stop()
-      await current.stop()
-      await retainedFixture.remove()
-      await currentFixture.remove()
     }
   }
 )

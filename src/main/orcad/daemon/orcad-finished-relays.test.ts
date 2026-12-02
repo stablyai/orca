@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import {
   disconnectDaemon,
@@ -17,6 +17,7 @@ describe.skipIf(process.platform === 'win32')('finished kept relays', () => {
 
   beforeEach(async () => {
     fixture = await createRelayCensusDaemon()
+    onTestFinished(fixture.remove)
     daemon = await fixture.start()
     replaceDaemonProvider(daemon.adapter)
   })
@@ -24,8 +25,6 @@ describe.skipIf(process.platform === 'win32')('finished kept relays', () => {
   afterEach(async () => {
     vi.restoreAllMocks()
     await disconnectDaemon()
-    await daemon.stop()
-    await fixture.remove()
   })
 
   it('keeps a relay while it drains or is attached, then reclaims it before atomic retirement', async () => {
