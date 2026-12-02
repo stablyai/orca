@@ -17,6 +17,10 @@ import { requirePeerMailCarrier } from '../identity/agent-server-route'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
 import { orchestrationCliName, printOrchestrationResult } from '../agent-view'
+import {
+  isLocalEnvironmentSelector,
+  LOCAL_ENVIRONMENT
+} from '../../hosts/local-environment-selector'
 import { describeRemoteServerSelection } from '../../hosts/remote-server-selection'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
 
@@ -118,7 +122,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-function emptyInboxText(
+export function emptyInboxText(
   terminal: string | undefined,
   flags: ReadonlyMap<string, string | boolean>,
   otherMailboxes: string[] = []
@@ -126,7 +130,10 @@ function emptyInboxText(
   if (otherMailboxes.length === 0) {
     return 'No messages.'
   }
-  const remote = describeRemoteServerSelection(flags)?.flag
+  // Why: the shared helper returns nothing for `local`, so an ambient ORCA_ENVIRONMENT would win on the rerun.
+  const remote = isLocalEnvironmentSelector(flags.get('environment'))
+    ? `--environment ${LOCAL_ENVIRONMENT}`
+    : describeRemoteServerSelection(flags)?.flag
   const command = `${orchestrationCliName()} orchestration inbox --terminal ${otherMailboxes[0]}${remote ? ` ${remote}` : ''}`
   return `No messages. Mail for ${terminal} is in ${otherMailboxes.join(', ')}; read it with ${command}.`
 }
