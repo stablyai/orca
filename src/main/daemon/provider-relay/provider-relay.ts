@@ -265,6 +265,7 @@ export class ProviderRelay {
       nextSeq: this.spool.nextSeq,
       ackedSeq: this.spool.ackedSeq,
       pendingCount: this.pending.size,
+      ...(this.stdoutEnded ? { outputEnded: true as const } : {}),
       ...(this.closeState.treeCloseUnproven ? { treeCloseUnproven: true as const } : {})
     }
   }

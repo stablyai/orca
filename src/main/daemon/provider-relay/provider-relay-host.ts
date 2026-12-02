@@ -2,6 +2,7 @@ import { ProviderRelayChatIndex } from './provider-relay-chat-index'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
+  countOutstandingProviderRelays,
   type ProviderRelayAttachResult,
   type ProviderRelayListResult,
   type ProviderRelaySpawnResult,
@@ -93,6 +94,10 @@ export class ProviderRelayHost {
 
   get runningCount(): number {
     return [...this.relays.values()].filter((relay) => relay.live).length
+  }
+
+  get outstandingCount(): number {
+    return countOutstandingProviderRelays(this.relays.values())
   }
 
   async spawn(

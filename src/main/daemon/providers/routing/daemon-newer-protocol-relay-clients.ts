@@ -30,7 +30,8 @@ const NEWER_DAEMON_RELAY_REQUESTS: ReadonlySet<string> = new Set([
 class NewerDaemonRelayClient extends DaemonClient {
   constructor(
     options: ConstructorParameters<typeof DaemonClient>[0],
-    private readonly protocol: number
+    private readonly protocol: number,
+    readonly expectedInstance: string | null
   ) {
     super(options)
   }
@@ -79,14 +80,16 @@ export function newerDaemonRelayClients(): DaemonClient[] {
   if (protocols.length === 0 && generations.size === 0) {
     return []
   }
+  const heldSet = new Set(protocols)
   for (const [protocolVersion, generation] of generations) {
-    if (!protocols.includes(protocolVersion)) {
+    if (!heldSet.has(protocolVersion)) {
       generation.client.disconnect()
       generations.delete(protocolVersion)
     }
   }
   for (const protocolVersion of runtimeDir ? protocols : []) {
     if (runtimeDir && !generations.has(protocolVersion)) {
+      const instance = instances.get(protocolVersion) ?? null
       generations.set(protocolVersion, {
         client: new NewerDaemonRelayClient(
           {
@@ -94,9 +97,10 @@ export function newerDaemonRelayClients(): DaemonClient[] {
             tokenPath: getDaemonTokenPath(runtimeDir, protocolVersion),
             protocolVersion
           },
-          protocolVersion
+          protocolVersion,
+          instance
         ),
-        instance: instances.get(protocolVersion) ?? null
+        instance
       })
     }
   }
@@ -120,10 +124,5 @@ export function isNewerDaemonRelayClient(client: DaemonClient): boolean {
 
 /** The daemon start a newer-daemon client's pid record named at launch; null for any other client. */
 export function newerDaemonRelayClientInstance(client: DaemonClient): string | null {
-  for (const generation of generations.values()) {
-    if (generation.client === client) {
-      return generation.instance
-    }
-  }
-  return null
+  return client instanceof NewerDaemonRelayClient ? client.expectedInstance : null
 }

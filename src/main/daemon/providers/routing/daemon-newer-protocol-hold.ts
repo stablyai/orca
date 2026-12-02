@@ -7,6 +7,12 @@ import {
   classifyDaemonGeneration,
   listDaemonPidFileProtocols
 } from '../../launch/daemon-generation-liveness'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect,
+  type SocketProbeOutcome
+} from '../../endpoint/publication/daemon-endpoint-probe'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { getDaemonHistoryDir, getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
 import { readFile } from 'node:fs/promises'
 import {
@@ -23,7 +29,9 @@ let heldProtocols: readonly number[] = []
 /** Where the held generations live, and each one's daemon start as its pid record named it at launch. */
 let heldRuntimeDir: string | null = null
 let heldInstances: ReadonlyMap<number, string> = new Map()
+let holdEpoch = 0
 let reopenInFlight: Promise<NewerDaemonReopenResult> | null = null
+let pruneInFlight: Promise<boolean> | null = null
 
 /** Holds restores for every live or unverifiable newer daemon in this profile's runtime dir. */
 export async function discoverNewerProtocolHolds(runtimeDir: string): Promise<void> {
@@ -33,6 +41,7 @@ export async function discoverNewerProtocolHolds(runtimeDir: string): Promise<vo
   const verdicts = await Promise.all(
     versions.map((version) => classifyDaemonGeneration(runtimeDir, version))
   )
+  holdEpoch++
   heldProtocols = versions.filter((_, index) => verdicts[index] !== 'exited')
   heldRuntimeDir = runtimeDir
   const records = await Promise.all(
@@ -59,6 +68,57 @@ export function heldNewerDaemonGenerations(): {
   instances: ReadonlyMap<number, string>
 } {
   return { runtimeDir: heldRuntimeDir, protocols: heldProtocols, instances: heldInstances }
+}
+
+/**
+ * Drops held newer generations whose endpoint is proven dead (missing/refused) so an exited newer
+ * daemon cannot block idle retirement forever; live or timed-out endpoints stay held.
+ */
+export async function pruneDeadNewerProtocolHolds(
+  probe: (socketPath: string) => Promise<SocketProbeOutcome> = probeSocketConnect
+): Promise<boolean> {
+  if (heldProtocols.length === 0) {
+    return false
+  }
+  const runtimeDir = heldRuntimeDir
+  if (!runtimeDir) {
+    return true
+  }
+  const run = async (): Promise<boolean> => {
+    const startEpoch = holdEpoch
+    const snapshot = heldProtocols
+    if (snapshot.length === 0) {
+      return false
+    }
+    const outcomes = await mapWithConcurrency(snapshot, 8, (version) =>
+      probe(getDaemonSocketPath(runtimeDir, version))
+    )
+    const dead = new Set(snapshot.filter((_, index) => endpointIsProvenDead(outcomes[index])))
+    if (dead.size > 0 && holdEpoch === startEpoch && heldRuntimeDir === runtimeDir) {
+      heldProtocols = heldProtocols.filter((version) => !dead.has(version))
+      if (heldInstances.size > 0) {
+        const nextInstances = new Map(heldInstances)
+        for (const version of dead) {
+          nextInstances.delete(version)
+        }
+        heldInstances = nextInstances
+      }
+    }
+    return heldProtocols.length > 0
+  }
+  if (probe !== probeSocketConnect) {
+    return run()
+  }
+  if (pruneInFlight) {
+    return pruneInFlight
+  }
+  const pending = run().finally(() => {
+    if (pruneInFlight === pending) {
+      pruneInFlight = null
+    }
+  })
+  pruneInFlight = pending
+  return pending
 }
 
 /** Read the held session's saved screen without spawning. */

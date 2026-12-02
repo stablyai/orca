@@ -312,6 +312,8 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  /** Its agent's output has all reached the spool; an older daemon never says so. */
+  outputEnded?: true
   /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
   treeCloseUnproven?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
@@ -349,6 +351,32 @@ export type ProviderRelayListResult = {
   daemonInstance?: string
   /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */
   listsChats?: true
+  /** Its relays carry `outputEnded`; an older daemon's exited relays may still be draining. */
+  reportsOutputEnded?: true
+}
+
+/** True while a relay is running, attached, draining, unread, pending, or has unproven tree exit. */
+export function isProviderRelayInfoOutstanding(info: ProviderRelayInfo): boolean {
+  return (
+    info.exit === null ||
+    info.attached ||
+    info.treeCloseUnproven === true ||
+    info.outputEnded !== true ||
+    info.pendingCount > 0 ||
+    info.nextSeq - 1 > info.ackedSeq
+  )
+}
+
+export function countOutstandingProviderRelays(
+  relays: Iterable<{ info(): ProviderRelayInfo }>
+): number {
+  let count = 0
+  for (const relay of relays) {
+    if (isProviderRelayInfoOutstanding(relay.info())) {
+      count++
+    }
+  }
+  return count
 }
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */
