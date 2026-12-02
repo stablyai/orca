@@ -20,6 +20,8 @@ export type AgyCredentialPresenceOptions = {
   env?: NodeJS.ProcessEnv
   /** True for chat readiness probes; false for background usage polling so a stale marker never spawns agy without a stored login. */
   trustKeyringFallbackMarker?: boolean
+  /** Require a confirmed stored credential; fail closed to `locked` when Linux `secret-tool` is missing and no token file exists. */
+  requireConfirmedCredentials?: boolean
 }
 
 const exists = (path: string): Promise<boolean> =>
@@ -32,7 +34,11 @@ export async function agyCredentialPresence(
   homePath: string,
   options: AgyCredentialPresenceOptions = {}
 ): Promise<AgyCredentialPresence> {
-  const { env: envInput = process.env, trustKeyringFallbackMarker = true } = options
+  const {
+    env: envInput = process.env,
+    trustKeyringFallbackMarker = true,
+    requireConfirmedCredentials = false
+  } = options
   // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
   if (trustKeyringFallbackMarker && (await exists(antigravityKeyringFallbackMarker(homePath)))) {
     return 'present'
@@ -67,13 +73,20 @@ export async function agyCredentialPresence(
   }
   // The read refuses a locked collection rather than unlocking it. Without gdbus Orca can't tell
   // whether it is locked, so it stays `locked`; secret-tool is only needed after gdbus found the
-  // collection unlocked, where asking agy can't prompt.
+  // collection unlocked, where asking agy can't prompt (though background usage polling still needs
+  // a confirmed login so signed-out hosts never launch browser OAuth).
   const keyring = await readAntigravityLinuxCredential().then(
-    (credential): AgyCredentialPresence | 'tokenFile' => (credential ? 'present' : 'tokenFile'),
-    (error: unknown): AgyCredentialPresence =>
+    (credential): AgyCredentialPresence | 'tokenFile' | 'unconfirmed' =>
+      credential ? 'present' : 'tokenFile',
+    (error: unknown): AgyCredentialPresence | 'unconfirmed' =>
       error instanceof AntigravityKeyringToolMissingError && error.program === 'secret-tool'
-        ? 'present'
+        ? requireConfirmedCredentials
+          ? 'unconfirmed'
+          : 'present'
         : 'locked'
   )
+  if (keyring === 'unconfirmed') {
+    return (await tokenFile()) === 'present' ? 'present' : 'locked'
+  }
   return keyring === 'tokenFile' ? tokenFile() : keyring
 }

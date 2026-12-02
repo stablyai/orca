@@ -71,7 +71,11 @@ export async function checkHostAntigravityUsageCredentials(options: {
   const checkPresence =
     options.checkCredentialPresence ??
     (({ homePath, env }) =>
-      agyCredentialPresence(homePath, { env, trustKeyringFallbackMarker: false }))
+      agyCredentialPresence(homePath, {
+        env,
+        trustKeyringFallbackMarker: false,
+        requireConfirmedCredentials: true
+      }))
   const presence = await checkPresence({
     homePath: options.homePath,
     env: options.env,
