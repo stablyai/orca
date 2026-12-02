@@ -13,6 +13,9 @@ import type {
   CodexRolloutHistoryReferences
 } from './codex-rollout-history-references'
 import type {
+  CodexHistoryHomes,
+  CodexHistorySettings,
+  CodexHistoryThread,
   CodexRolloutReferencesRequest,
   CodexRolloutReferencesResponse,
   CodexRolloutReferencesWorkerData
@@ -32,7 +35,8 @@ export function codexRolloutHistoryCachePath(): string {
   return join(getOrcaUserDataPath(), 'codex-rollout-history-bases.json')
 }
 
-type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void }
+type WorkerValue = Extract<CodexRolloutReferencesResponse, { ok: true }>['value']
+type Pending = { resolve: (value: WorkerValue) => void; reject: (error: Error) => void }
 type Call = Exclude<CodexRolloutReferencesRequest, { op: 'abort' }>
 type CallBody = Call extends infer C ? (C extends Call ? Omit<C, 'id'> : never) : never
 
@@ -103,7 +107,21 @@ export function createCodexRolloutHistoryReferencesClient(
       resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME),
       { name: 'orca-codex-rollout-references', workerData: data }
     )
-): CodexRolloutHistoryReferences & { close(): Promise<void> } {
+): CodexRolloutHistoryReferences & {
+  readHistoryThread(home: string, sessionId: string): Promise<CodexHistoryThread | null>
+  resolveHistoryCommand(): Promise<string>
+  listHistoryHomes(
+    settings: CodexHistorySettings,
+    additionalHomes: readonly string[]
+  ): Promise<CodexHistoryHomes>
+  isHistoryThreadSafe(
+    thread: CodexHistoryThread,
+    home: string,
+    sessionId: string,
+    ownership: CodexHistoryHomes
+  ): Promise<boolean>
+  close(): Promise<void>
+} {
   const pending = new Map<number, Pending>()
   let nextId = 0
   let worker: ReferencesWorker | null = null
@@ -143,7 +161,7 @@ export function createCodexRolloutHistoryReferencesClient(
   const onAbort = (): void => worker?.postMessage({ op: 'abort' })
   signal.addEventListener('abort', onAbort, { once: true })
 
-  const call = (body: CallBody): Promise<unknown> => {
+  const call = (body: CallBody): Promise<WorkerValue> => {
     if (failure) {
       return Promise.reject(failure)
     }
@@ -202,6 +220,29 @@ export function createCodexRolloutHistoryReferencesClient(
       const freed = await call({ op: 'forget', rolloutId, threadId })
       return isFreedForkParents(freed) ? freed : { base: null, attachedParent: null }
     },
+    readHistoryThread: async (home, sessionId) => {
+      const row = await call({ op: 'readHistoryThread', home, sessionId })
+      if (typeof row !== 'object' || (row !== null && !('archived' in row))) {
+        throw new Error('Invalid Codex history thread response')
+      }
+      return row
+    },
+    resolveHistoryCommand: async () => {
+      const program = await call({ op: 'resolveHistoryCommand' })
+      if (typeof program !== 'string') {
+        throw new Error('Invalid Codex history command response')
+      }
+      return program
+    },
+    listHistoryHomes: async (settings, additionalHomes) => {
+      const ownership = await call({ op: 'listHistoryHomes', settings, additionalHomes })
+      if (!ownership || typeof ownership !== 'object' || !('homes' in ownership)) {
+        throw new Error('Invalid Codex history homes response')
+      }
+      return ownership
+    },
+    isHistoryThreadSafe: async (thread, home, sessionId, ownership) =>
+      (await call({ op: 'isHistoryThreadSafe', thread, home, sessionId, ownership })) === true,
     save: async () => {
       if (worker && !failure) {
         await call({ op: 'save' }).catch((error: unknown) => {

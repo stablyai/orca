@@ -1,3 +1,4 @@
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { botPanelPage, fixtureCos } from '../../../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../../../component-fixtures/fixture-bots'
@@ -175,7 +176,7 @@ function completionFixture(isBot: boolean) {
       }
     },
     render: () => (
-      <>
+      <ConfirmationDialogProvider>
         <Button onClick={() => finish()}>Complete fixture worker</Button>
         <div className="h-[640px]">
           <NativeChatView
@@ -188,7 +189,7 @@ function completionFixture(isBot: boolean) {
             isFocusedGroup
           />
         </div>
-      </>
+      </ConfirmationDialogProvider>
     )
   })
 }

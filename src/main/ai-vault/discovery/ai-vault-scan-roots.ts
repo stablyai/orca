@@ -16,10 +16,14 @@ import { journalDomainDatabasePath } from '../../native-chat/agent-session-journ
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { prepareOpenCodeWslReaders } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
-import { getAiVaultSessionSources } from './ai-vault-session-sources-registry'
+import {
+  configuredAdditionalCodexHomePaths,
+  getAiVaultSessionSources
+} from './ai-vault-session-sources-registry'
 
 export {
   configureAiVaultSessionSources,
+  configuredAdditionalCodexHomePaths,
   resetAiVaultSessionSourcesForTests,
   type AiVaultSessionSources
 } from './ai-vault-session-sources-registry'
@@ -93,11 +97,6 @@ function managedDevinCliDirectories(): string[] {
     console.warn('[ai-vault] Could not read Devin managed accounts:', error)
     return []
   }
-}
-
-/** Resume validation must use the same extra Codex homes that discovery lists. */
-export function configuredAdditionalCodexHomePaths(): readonly string[] {
-  return getAiVaultSessionSources().getAdditionalCodexHomePaths?.() ?? []
 }
 
 /** Trust cached absence of any distro; otherwise a confirmed running list (E9). */

@@ -1,8 +1,10 @@
 // Delete chat, the one flow every chat row's menu uses: the host that owns the chat deletes it.
-import { useCallback } from 'react'
+import { useCallback, useId } from 'react'
+import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -22,8 +24,13 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   AGENT_SESSION_DELETE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PROVIDER_HISTORY_RUNTIME_CAPABILITY,
+  isProviderHistoryChange,
   orcaChatDeleteRefusalText,
-  type OrcaChatDeleteResult
+  type OrcaChatDeleteOptions,
+  type OrcaChatDeleteResult,
+  type ProviderHistoryAction,
+  type ProviderHistoryChange
 } from '../../../../../shared/agent-session/chat-deletion/orca-chat-delete'
 
 export type OrcaChatDeleteTarget = {
@@ -61,6 +68,40 @@ export function useOrcaChatDeleteHostReason(hostId: ExecutionHostId): string | n
   return lacksDelete ? hostUpdateReason(label) : null
 }
 
+function ProviderHistoryChoices({
+  actions,
+  onChoice
+}: {
+  actions: readonly ProviderHistoryChange[]
+  onChoice: (action: ProviderHistoryAction) => void
+}): React.JSX.Element {
+  const id = useId()
+  const t = useTranslate()
+  const labels = {
+    keep: t('chats.delete.keepHistory', 'Keep saved agent session'),
+    archive: t('chats.delete.archiveHistory', 'Archive saved agent session'),
+    delete: t('chats.delete.deleteHistory', 'Delete saved agent session')
+  }
+  return (
+    <RadioGroup
+      aria-label={t('chats.delete.providerHistory', 'Saved agent session')}
+      defaultValue="keep"
+      onValueChange={(value) => {
+        if (value === 'keep' || isProviderHistoryChange(value)) {
+          onChoice(value)
+        }
+      }}
+    >
+      {(['keep', ...actions] as const).map((action) => (
+        <div key={action} className="flex items-center gap-2">
+          <RadioGroupItem value={action} id={`${id}-${action}`} />
+          <Label htmlFor={`${id}-${action}`}>{labels[action]}</Label>
+        </div>
+      ))}
+    </RadioGroup>
+  )
+}
+
 /** Confirms, unless the owner chose not to be asked, then deletes on the chat's host. True once deleted. */
 export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<boolean> {
   const confirm = useConfirmationDialog()
@@ -95,7 +136,24 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         toast.error(hostUpdateReason(hostLabel))
         return false
       }
-      if (!state.settings?.skipDeleteChatConfirm) {
+      const callOptions =
+        pairingRevision !== undefined ? { expectedEnvironmentPairingRevision: pairingRevision } : {}
+      const offersProviderHistory =
+        !environmentId ||
+        (await runtimeEnvironmentSupportsCapability(
+          environmentId,
+          AGENT_SESSION_PROVIDER_HISTORY_RUNTIME_CAPABILITY
+        ).catch(() => false))
+      const { actions } = offersProviderHistory
+        ? await callStructuredAgentSession<OrcaChatDeleteOptions>(
+            callTarget,
+            'agentSession.deleteOptions',
+            { sessionId: target.sessionId },
+            callOptions
+          ).catch((): OrcaChatDeleteOptions => ({ actions: [] }))
+        : { actions: [] }
+      const choice: { action: ProviderHistoryAction } = { action: 'keep' }
+      if (actions.length > 0 || !state.settings?.skipDeleteChatConfirm) {
         const confirmed = await confirm({
           title: translate('chats.delete.title', 'Delete this chat?'),
           description: hostLabel
@@ -107,40 +165,84 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
             : translate('chats.delete.undone', "This can't be undone."),
           confirmLabel: translate('chats.delete.action', 'Delete'),
           confirmVariant: 'destructive',
-          dontAskAgain: {
-            onConfirmed: () =>
-              persistConfirmationSkipPreference({
-                updates: { skipDeleteChatConfirm: true },
-                settingsSectionId: SETTINGS_SECTION_ID,
-                // The throwing write, so a failed save says so instead of claiming it.
-                updateSettings: state.updateSettingsOrThrow,
-                openSettingsPage: state.openSettingsPage,
-                openSettingsTarget: state.openSettingsTarget
+          ...(actions.length > 0
+            ? {
+                details: (
+                  <ProviderHistoryChoices
+                    actions={actions}
+                    onChoice={(action) => {
+                      choice.action = action
+                    }}
+                  />
+                )
+              }
+            : {
+                dontAskAgain: {
+                  onConfirmed: () =>
+                    persistConfirmationSkipPreference({
+                      updates: { skipDeleteChatConfirm: true },
+                      settingsSectionId: SETTINGS_SECTION_ID,
+                      // The throwing write, so a failed save says so instead of claiming it.
+                      updateSettings: state.updateSettingsOrThrow,
+                      openSettingsPage: state.openSettingsPage,
+                      openSettingsTarget: state.openSettingsTarget
+                    })
+                }
               })
-          }
         })
         if (!confirmed) {
           return false
         }
       }
-      try {
-        const result = await callStructuredAgentSession<OrcaChatDeleteResult>(
-          callTarget,
-          'agentSession.delete',
-          { sessionId: target.sessionId },
-          pairingRevision !== undefined
-            ? { expectedEnvironmentPairingRevision: pairingRevision }
-            : {}
-        )
-        // Not found: another delete got there first, so the chat is gone all the same.
-        if (result.outcome === 'deleted' || result.reason === 'not-found') {
-          return true
+      const providerAction = choice.action
+      const runDelete = async (): Promise<boolean> => {
+        try {
+          const result = await callStructuredAgentSession<OrcaChatDeleteResult>(
+            callTarget,
+            'agentSession.delete',
+            {
+              sessionId: target.sessionId,
+              ...(providerAction === 'keep' ? {} : { providerAction })
+            },
+            callOptions
+          )
+          if (result.outcome === 'deleted') {
+            if (result.providerHistory === 'pending') {
+              toast.error(
+                translate(
+                  'chats.delete.providerHistoryPending',
+                  'Chat deleted. The saved agent session could not be fully cleaned up.'
+                ),
+                {
+                  duration: Infinity,
+                  action: {
+                    label: translate('common.retry', 'Retry'),
+                    onClick: () => void runDelete()
+                  }
+                }
+              )
+            } else if (result.providerHistory === 'complete') {
+              toast.success(
+                providerAction === 'archive'
+                  ? translate(
+                      'chats.delete.historyArchived',
+                      'Chat deleted and saved session archived'
+                    )
+                  : translate('chats.delete.historyDeleted', 'Chat and saved session deleted')
+              )
+            }
+            return true
+          }
+          if (result.reason === 'not-found') {
+            return true
+          }
+          toast.error(orcaChatDeleteRefusalText(translate, result.reason))
+        } catch {
+          toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
         }
-        toast.error(orcaChatDeleteRefusalText(translate, result.reason))
-      } catch {
-        toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+        return false
       }
-      return false
+      return runDelete()
     },
     [confirm]
   )

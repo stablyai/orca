@@ -1,5 +1,6 @@
 // A deleted chat's tombstone, written in the commit that forgets its records and kept for good: Orca
 // never lists, resumes or adopts its agent conversations again. The transcripts stay the CLI's own.
+import { isProviderHistoryChange } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
 import type Database from '../../sqlite/sync-database'
 import type { DeletedChat } from '../chat-deletion/deleted-chats'
 
@@ -52,7 +53,12 @@ export function readDeletedChats(db: Database.Database): DeletedChat[] {
     .flatMap((row) => {
       try {
         const value: unknown = JSON.parse(String(row.value))
-        return isDeletedChat(value) ? [value] : []
+        if (!isDeletedChat(value)) {
+          return []
+        }
+        // Every readable tombstone still hides the chat even if its provider action is unreadable.
+        const { providerAction, ...chat } = value
+        return [{ ...chat, ...(isProviderHistoryChange(providerAction) ? { providerAction } : {}) }]
       } catch {
         return []
       }
