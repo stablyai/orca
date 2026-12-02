@@ -90,8 +90,12 @@ export function installWorkerStatusNotice(
       FROM main.dispatch_contexts d INDEXED BY idx_dispatch_active_task
       WHERE d.task_id = NEW.id AND d.status IN ('pending', 'dispatched');
       SELECT ${NOTICE_FUNCTION}(rd.dispatch_id, 'written')
-      FROM main.remote_dispatches rd INDEXED BY idx_remote_dispatch_active_task
-      WHERE rd.task_id = NEW.id AND rd.status IN ('pending', 'dispatched');
+      FROM main.remote_placements p
+      JOIN main.remote_dispatches rd ON rd.dispatch_id = p.dispatch_id
+      WHERE p.task_id = NEW.id AND p.state = 'accepted'
+        AND rd.status IN ('pending', 'dispatched') AND rd.task_settled_here <> 2
+        AND (rd.worker_state IS NULL
+          OR rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'));
     END;
   `)
 }

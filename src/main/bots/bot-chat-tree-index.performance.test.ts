@@ -130,6 +130,14 @@ it.each([10, 100, 1_000])(
       SELECT 'prior_' || i, ?, ?, ?, 'failed', 'Previous attempt' FROM history
     `)
         .run(count, task.id, run.id, session)
+      db.db
+        .prepare(`
+      INSERT INTO remote_dispatches(dispatch_id, conversation_id, run_id, environment_id,
+         task_id, status, task_settled_here)
+      SELECT 'remote_' || id, 'peer_run', run_id, 'peer', task_id, 'dispatched', 2
+      FROM dispatch_contexts WHERE task_id = ?
+      `)
+        .run(task.id)
       const dispatch = db.createDispatchContext({
         taskId: task.id,
         assigneeHandle: 'term_worker',

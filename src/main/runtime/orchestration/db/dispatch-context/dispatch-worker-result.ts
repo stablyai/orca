@@ -10,8 +10,15 @@ export function encodeTurnFailureResult(
   return JSON.stringify({ provenance: TURN_FAILURE_PROVENANCE, ...report })
 }
 
-function ownsTurnFailure(result: string | null | undefined): boolean {
+export function ownsTurnFailure(result: string | null | undefined): boolean {
   return result?.startsWith(TURN_FAILURE_PREFIX) === true
+}
+
+/** Explicit edits retain their content but release the automatic report's ownership. */
+export function explicitTaskResult(result: string | undefined): string | undefined {
+  return ownsTurnFailure(result)
+    ? result?.replace(TURN_FAILURE_PREFIX, '{"provenance":"task_update",')
+    : result
 }
 
 export function dispatchWorkerResult(

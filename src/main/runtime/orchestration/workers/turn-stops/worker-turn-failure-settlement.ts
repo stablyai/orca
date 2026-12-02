@@ -8,6 +8,7 @@ import {
   PROVIDER_TURN_FAILURE_KIND
 } from '../../db/dispatch-context/dispatch-worker-result'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
+import { workerReportObservation } from '../reports/worker-report-observation'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { isWorkerStateIn, SETTLEABLE_WORKER_STATES } from '../reports/worker-report-admission'
 import { describeStop } from './worker-turn-stop-wording'
@@ -158,6 +159,7 @@ function settleLocalAttempt(
         taskId: dispatch.task_id,
         dispatchId,
         outcome: 'failed',
+        observation: workerReportObservation(message),
         result: encodeTurnFailureResult({
           outcome: 'failed',
           messageId: id,

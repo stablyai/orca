@@ -37,11 +37,11 @@ function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettl
   if (!params.observation) {
     return
   }
-  const existing = db
-    .getAttemptObservationFacts(params.dispatchId)
-    .find((fact) => fact.id === params.observation?.id)
+  const existing = db.db
+    .prepare('SELECT sequence FROM attempt_observation_facts WHERE id = ? AND dispatch_id = ?')
+    .get(params.observation.id, params.dispatchId)
   const sequence =
-    existing?.sequence ??
+    (typeof existing?.sequence === 'number' ? existing.sequence : undefined) ??
     ((
       db.db
         .prepare(

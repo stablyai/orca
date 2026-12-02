@@ -91,6 +91,11 @@ describe('settleFailedWorkerTurn', () => {
     expect(payload).toMatchObject({ dispatchId, outcome: 'failed' })
     expect(record).toMatchObject({ messageId: mail.id, outcome: 'failed' })
     expect(record.completedAt).toBe(payload.failedAt)
+    expect(
+      database.db
+        .prepare('SELECT report_id, reason FROM worker_dock_facts WHERE dispatch_id = ?')
+        .get(dispatchId)
+    ).toEqual({ report_id: mail.id, reason: mail.body.slice(0, 512) })
   })
 
   it('replays the same failure 100 times with one settlement, one mail and no further writes', () => {
