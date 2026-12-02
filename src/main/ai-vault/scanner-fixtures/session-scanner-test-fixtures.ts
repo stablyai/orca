@@ -55,7 +55,6 @@ export function isolatedScanRoots(root: string) {
     codebuddyProjectsDir: join(root, 'codebuddy-projects'),
     qoderProjectsDir: join(root, 'qoder-projects'),
     codexSessionsDir: join(root, 'codex-sessions'),
-    geminiSessionsDir: join(root, 'gemini-sessions'),
     antigravityBrainDir: join(root, 'antigravity-brain'),
     copilotSessionsDir: join(root, 'copilot-sessions'),
     cursorProjectsDir: join(root, 'cursor-projects'),
@@ -78,7 +77,9 @@ export function isolatedScanRoots(root: string) {
     kimiSessionsDir: join(root, 'kimi-sessions'),
     museSessionsDir: join(root, 'muse-sessions'),
     jcodeSessionsDir: join(root, 'jcode-sessions'),
-    kiroSessionsDir: join(root, 'kiro-sessions')
+    kiroSessionsDir: join(root, 'kiro-sessions'),
+    kiroV3SessionsDir: join(root, 'kiro-v3-sessions'),
+    orcaJournalDbPath: join(root, 'agent-session-domain.db')
   }
 }
 

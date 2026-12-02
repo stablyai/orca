@@ -66,6 +66,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'automations remove',
       'automations run',
       'automations runs',
+      'automations cancel-run',
       'automations trigger-options'
     ],
     load: async () => (await import('../automations/automations.js')).AUTOMATION_HANDLERS
@@ -207,6 +208,16 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../computer/computer.js')).COMPUTER_HANDLERS
   },
   {
+    name: 'mcp',
+    keys: ['mcp connect'],
+    load: async () => (await import('../mcp/mcp-connect.js')).MCP_HANDLERS
+  },
+  {
+    name: 'mcp-exec',
+    keys: ['mcp exec', 'mcp env'],
+    load: async () => (await import('../mcp/mcp-exec.js')).MCP_EXEC_HANDLERS
+  },
+  {
     name: 'agent-hooks',
     keys: ['agent hooks prepare-codex', 'agent hooks status', 'agent hooks off', 'agent hooks on'],
     load: async () => (await import('../agents/agent-hooks.js')).AGENT_HOOK_HANDLERS
@@ -225,6 +236,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'agent-conversations',
     keys: ['agent list', 'agent show', 'agent read'],
     load: async () => (await import('../agents/agent-conversations.js')).AGENT_CONVERSATION_HANDLERS
+  },
+  {
+    name: 'agent-send-wait',
+    keys: ['agent send', 'agent wait'],
+    load: async () => (await import('../agents/agent-send-wait.js')).AGENT_SEND_WAIT_HANDLERS
   },
   {
     name: 'chat',

@@ -39,6 +39,8 @@ export async function launchConversationInAgentTaskGroup(args: {
     requestId: createNonSecureContextUuid(),
     agent,
     worktreeId: args.worktreeId,
+    // Why: activation awaits IPC, so the selection can change before the launch reads it.
+    ...(args.executionHostId ? { workspaceExecutionHostId: args.executionHostId } : {}),
     launchSource: 'sidebar',
     ...taskGroupFolderLaunchArgs(args.folderPath, args.executionHostId)
   })

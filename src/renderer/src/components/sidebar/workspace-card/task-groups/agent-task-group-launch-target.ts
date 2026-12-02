@@ -27,10 +27,11 @@ export function resolveTaskGroupLaunchTarget(
   state: AppState,
   worktreeId: string
 ): TaskGroupLaunchTarget {
-  const executionHostId = findFirstIndexedWorktree(
-    selectWorktreesByRepo(state) ?? {},
-    worktreeId
-  )?.hostId
+  // The copy in front is the one the tab bar launches on; another host can share its id.
+  const executionHostId =
+    state.activeWorktreeId === worktreeId && state.activeWorkspaceExecutionHostId
+      ? state.activeWorkspaceExecutionHostId
+      : findFirstIndexedWorktree(selectWorktreesByRepo(state) ?? {}, worktreeId)?.hostId
   const workspaceKey = agentTaskGroupWorkspaceKey(worktreeId, executionHostId)
   const record = selectWorkspaceAgentTaskGroups(state, worktreeId, executionHostId)
   const active = selectActiveTabForWorktree(state, worktreeId)

@@ -16,4 +16,14 @@ describe('launchDirectoryInsideWorkspace', () => {
       launchDirectoryInsideWorkspace('/home/me/repo', '/home/me/repo-sibling/x', false)
     ).toThrow()
   })
+
+  it('refuses a folder that leaves the workspace through a dot segment', () => {
+    expect(() =>
+      launchDirectoryInsideWorkspace('/home/me/repo', '/home/me/repo/../outside', false)
+    ).toThrow()
+    expect(() =>
+      launchDirectoryInsideWorkspace('C:\\Users\\me\\repo', 'C:\\Users\\me\\repo\\..\\x', false)
+    ).toThrow()
+    expect(() => launchDirectoryInsideWorkspace('/home/me/repo', '/home/me/repo/./a', false)).toThrow()
+  })
 })

@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspacePath } from '@/components/terminal-pane/account-restart/detached/detached-pane-restart-spawn-context'
+import { agentTaskGroupHostRow } from '@/store/slices/ui/agent-task-group-source'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { checkTaskGroupFolder, folderBaseName } from './agent-task-group-folder'
 
 export type AgentTaskGroupModalData = {
@@ -49,7 +51,17 @@ const AgentTaskGroupDialog = React.memo(function AgentTaskGroupDialog() {
   const modalData = useAppStore((s) => s.modalData)
   const closeModal = useAppStore((s) => s.closeModal)
   const [data] = useState(() => readModalData(modalData))
-  const workspaceRoot = useAppStore((s) => (data ? getWorkspacePath(s, data.worktreeId) : null))
+  // The clicked copy's host decides the root: another host can list a workspace with the same id.
+  const workspaceRoot = useAppStore((s) =>
+    data
+      ? (agentTaskGroupHostRow(
+          s,
+          data.worktreeId,
+          getExecutionHostIdFromWorktreeHostIdentity(data.workspaceKey)
+        )?.path ?? getWorkspacePath(s, data.worktreeId))
+      : null
+  )
+  const [createFailed, setCreateFailed] = useState(false)
   const defaultName = t(
     'auto.components.sidebar.AgentTaskGroupDialog.defaultName',
     'New Task Group'
@@ -89,7 +101,12 @@ const AgentTaskGroupDialog = React.memo(function AgentTaskGroupDialog() {
         state.setAgentTaskGroupFolder(data.workspaceKey, data.groupId, folderPath)
       } else {
         const groupId = state.createAgentTaskGroup(data.workspaceKey, name, folderPath)
-        if (groupId && data.assignTabId) {
+        if (!groupId) {
+          // The workspace (or this device) is at its task group limit; keep the dialog and say so.
+          setCreateFailed(true)
+          return
+        }
+        if (data.assignTabId) {
           state.assignTabToAgentTaskGroup(data.workspaceKey, data.assignTabId, groupId)
         }
       }
@@ -166,6 +183,14 @@ const AgentTaskGroupDialog = React.memo(function AgentTaskGroupDialog() {
                   )}
             </p>
           </div>
+          {createFailed ? (
+            <p role="alert" className="text-2xs text-destructive">
+              {t(
+                'auto.components.sidebar.AgentTaskGroupDialog.createFailed',
+                "Couldn't create the task group: this workspace has as many as it can hold."
+              )}
+            </p>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="ghost" size="sm" onClick={closeModal}>
               {t('auto.components.sidebar.AgentTaskGroupDialog.cancel', 'Cancel')}

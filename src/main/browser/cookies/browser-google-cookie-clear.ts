@@ -3,11 +3,11 @@ import { browserSessionRegistry } from '../sessions/profiles/browser-session-reg
 import { session, type Cookies } from 'electron'
 import type { GoogleCookieClearResult } from '../../../shared/browser/cookies/browser-google-cookie-clear'
 import { withCookieMutationLock } from './mutation/cookie-mutation-lock'
-import { persistBrowserCookieClear } from './session-restore/browser-session-cookie-clear'
-import { sessionCookieTrackerFor } from './session-restore/browser-session-cookie-tracker'
+import { clearCookiesDurably } from './session-restore/browser-session-cookie-clear'
+import { snapshotPath } from './session-restore/browser-session-cookie-snapshot-file'
 import { cookieRemovalUrl } from './storage/cookie-removal-url'
 import { isNonTransplantableCookieDomain } from './policy/cookie-import-exclusions'
-import { normalizeCookieDomain } from './policy/cookie-domain'
+import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 
 export async function clearGoogleCookies(
   target: { cookies: Pick<Cookies, 'get' | 'remove'> },
@@ -19,6 +19,7 @@ export async function clearGoogleCookies(
       const googleCookies = (await target.cookies.get({})).filter((cookie) =>
         isNonTransplantableCookieDomain(cookie.domain ?? '')
       )
+      validate()
       if (googleCookies.length === 0) {
         return 'empty'
       }
@@ -39,6 +40,7 @@ export async function clearGoogleCookies(
       const remaining = (await target.cookies.get({})).some((cookie) =>
         isNonTransplantableCookieDomain(cookie.domain ?? '')
       )
+      validate()
       return remaining ? 'remaining' : 'cleared'
     } catch {
       return 'unverified'
@@ -48,15 +50,31 @@ export async function clearGoogleCookies(
 
 export async function clearGoogleCookiesFromPartition(
   partition: string,
-  validate?: () => void
+  validate?: () => void,
+  filePath?: string
 ): Promise<GoogleCookieClearResult> {
   const target = session.fromPartition(partition)
-  await sessionCookieTrackerFor(target)?.restored
-  const result = await clearGoogleCookies(target, validate)
-  await persistBrowserCookieClear(target, (cookie) =>
-    isNonTransplantableCookieDomain(cookie.domain ?? '')
+  const isAuthorized = (): boolean => {
+    if (!validate) {
+      return true
+    }
+    try {
+      validate()
+      return true
+    } catch {
+      return false
+    }
+  }
+  // A clear revoked midway (the profile or route changed) reports 'unverified' and persists nothing.
+  const { result, persisted } = await clearCookiesDurably(
+    target,
+    (cookie) => isNonTransplantableCookieDomain(cookie.domain ?? ''),
+    () => clearGoogleCookies(target, validate),
+    (live) => live !== 'unverified',
+    { isAuthorized, filePath }
   )
-  return result
+  // The saved session cookies may still sign Google back in on restart: not a success.
+  return persisted || (result !== 'cleared' && result !== 'empty') ? result : 'unverified'
 }
 
 export function clearGoogleCookiesForRuntimeProfile(
@@ -70,9 +88,13 @@ export function clearGoogleCookiesForRuntimeProfile(
   if (!profile) {
     throw new BrowserError('invalid_argument', 'Browser profile not found')
   }
-  return clearGoogleCookiesFromPartition(profile.partition, () => {
-    if (browserSessionRegistry.getProfile(params.profileId)?.partition !== profile.partition) {
-      throw new BrowserError('invalid_argument', 'Browser profile not found')
-    }
-  })
+  return clearGoogleCookiesFromPartition(
+    profile.partition,
+    () => {
+      if (browserSessionRegistry.getProfile(params.profileId)?.partition !== profile.partition) {
+        throw new BrowserError('invalid_argument', 'Browser profile not found')
+      }
+    },
+    snapshotPath(profile.id)
+  )
 }

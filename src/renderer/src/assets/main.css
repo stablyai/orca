@@ -62,6 +62,7 @@
   --color-foreground: var(--foreground);
   --color-chat-canvas: var(--chat-canvas);
   --color-chat-pane: var(--chat-pane);
+  --color-chat-sheet: var(--chat-sheet);
   --color-chat-foreground: var(--chat-foreground);
   --color-chat-foreground-strong: var(--chat-foreground-strong);
   --color-chat-foreground-faint: var(--chat-foreground-faint);
@@ -72,7 +73,7 @@
   --color-chat-code-surface: var(--chat-code-surface);
   --color-chat-code-border: var(--chat-code-border);
   --color-chat-inline-code-surface: var(--chat-inline-code-surface);
-  --color-chat-inline-code-border: var(--chat-inline-code-border);
+  --color-chat-inline-code-border: var(--chat-inline-code-border-color);
   --color-chat-composer-surface: var(--chat-composer-surface);
   --color-chat-composer-border: var(--chat-composer-border);
   --color-chat-warning: var(--chat-warning);
@@ -100,6 +101,9 @@
   --color-editor-surface: var(--editor-surface);
   --color-floating-surface: var(--floating-surface);
   --color-dialog-surface: var(--dialog-surface);
+  --color-floating-border: var(--floating-border, var(--floating-border-default));
+  --color-menu-border: var(--floating-border, var(--menu-border-default));
+  --color-menu-separator: var(--menu-separator, var(--menu-separator-default));
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
   --color-agent-question-text: var(--agent-question-text);
@@ -108,6 +112,8 @@
   --color-chat-focus-ring: var(--chat-focus-ring);
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
+  --color-unread-bell: var(--unread-bell);
+  --color-activity-bell-dot: var(--activity-bell-dot);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -127,6 +133,8 @@
     var(--worktree-sidebar-foreground) 15%,
     var(--worktree-sidebar-border)
   );
+  /* Bots/Projects split line; stronger than --worktree-sidebar-border so the seam reads. */
+  --color-worktree-sidebar-section-divider: var(--worktree-sidebar-section-divider);
   --color-worktree-sidebar-ring: var(--worktree-sidebar-ring);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
@@ -174,15 +182,33 @@
   /* Public tokens a theme may omit; resolved per element so unthemed tabs paint exactly as before. */
   --color-tab-bar: var(--tab-bar, var(--card));
   --color-tab-active-foreground: var(--tab-active-foreground, var(--foreground));
+  --color-tab-unfocused-active-foreground: var(
+    --tab-unfocused-active-foreground,
+    color-mix(in srgb, var(--tab-active-foreground, var(--foreground)) 70%, var(--tab-active) 30%)
+  );
   --color-tab-active-indicator: var(
     --tab-active-indicator,
     var(--tab-active-foreground, var(--foreground))
   );
-  --color-tab-inactive-foreground: var(--tab-inactive-foreground, var(--muted-foreground));
+  /* --tab-inactive-label is set only in a light unfocused split group (below). */
+  --color-tab-inactive-foreground: var(
+    --tab-inactive-foreground,
+    var(--tab-inactive-label, var(--muted-foreground))
+  );
   /* Active right sidebar tool line: the theme's tab indicator, else the foreground it always used. */
   --color-activity-bar-indicator: var(--tab-active-indicator, var(--foreground));
   /* The theme's accent where one is set (link color); the built-in note blue otherwise. */
   --color-theme-accent: var(--text-link, var(--callout-note));
+  /* A theme-accent button's fill: the accent, unless no label reads on it (then the built-in accent). */
+  --color-theme-accent-fill: var(--theme-accent-fill, var(--text-link, var(--callout-note)));
+  /* Its hover: 12% toward the neutral opposite of the label, so the label keeps 4.5:1 either way. */
+  --color-theme-accent-fill-hover: color-mix(
+    in srgb,
+    var(--theme-accent-fill, var(--text-link, var(--callout-note))) 88%,
+    oklch(from var(--theme-accent-foreground) calc(1 - l) 0 0)
+  );
+  /* The label on a theme-accent fill: derived from the accent (near-black or white, whichever reads better). */
+  --color-theme-accent-foreground: var(--theme-accent-foreground);
   --color-git-graph-ref: var(--git-graph-ref);
   --color-git-graph-remote-ref: var(--git-graph-remote-ref);
   --color-git-graph-base-ref: var(--git-graph-base-ref);
@@ -204,8 +230,26 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Why: react-remove-scroll-bar sets this on body per modal and nothing reads it; inheriting it restyles the whole app. */
+@property --removed-body-scroll-bar-size {
+  syntax: '*';
+  inherits: false;
+}
+
 /* Why: only the drawer that carries it reads the live sidebar width; don't restyle its subtree per drag frame. */
 @property --workspace-sidebar-live-width {
+  syntax: '*';
+  inherits: false;
+}
+
+/* Why: only the docked board sheets read their right edge; don't restyle their subtrees on every resize. */
+@property --workspace-board-right-edge {
+  syntax: '*';
+  inherits: false;
+}
+
+/* Why: non-inherited and keyed on .app-layout, so a modal toggle restyles only its direct children, not the whole app. */
+@property --app-layout-modal-blur {
   syntax: '*';
   inherits: false;
 }
@@ -272,6 +316,10 @@
   /* Glass tints for menus and dialogs; a plugin theme replaces both with its --popover. */
   --floating-surface: rgba(255, 255, 255, 0.82);
   --dialog-surface: color-mix(in srgb, var(--background) 96%, transparent);
+  /* Built-in floating outlines and menu separators; app themes override via --floating-border / --menu-separator. */
+  --floating-border-default: rgb(0 0 0 / 0.14);
+  --menu-border-default: rgb(0 0 0 / 0.07);
+  --menu-separator-default: rgb(0 0 0 / 0.07);
   --primary: #171717;
   --primary-foreground: #fafafa;
   --secondary: #f5f5f5;
@@ -298,6 +346,10 @@
   --unread: var(--color-blue-500);
   /* The unread dot on an inverted surface (tips): blue-500 keeps 3:1 on both the near-black and near-white inverse. */
   --unread-inverse: var(--color-blue-500);
+  /* The amber unread bell, shared by both themes. */
+  --unread-bell: var(--color-amber-500);
+  /* The sidebar activity bell's dot: a muted blue so a standing hint never shouts. */
+  --activity-bell-dot: hsl(215 40% 55%);
   /* Keep PR-state hues stable across theme changes. */
   --workspace-status-done: #c7a594;
   --workspace-status-review: #16a34a;
@@ -312,6 +364,7 @@
   --worktree-sidebar-accent: #eaeaea;
   --worktree-sidebar-accent-foreground: #171717;
   --worktree-sidebar-border: #e5e5e5;
+  --worktree-sidebar-section-divider: #d4d4d8;
   --worktree-sidebar-ring: #a1a1a1;
   --sidebar: #fafafa;
   --sidebar-foreground: #0a0a0a;
@@ -349,10 +402,38 @@
   /* Split dividers must clear 3:1 against --card even before hover; --border is too faint. */
   --split-divider: #868690;
   --split-divider-hover: #71717a;
+  --split-divider-hover-line-mix: 85%;
+  --split-divider-hover-band-mix: 6%;
   /* `--tab-bar` is set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
-  /* White --card can't be lifted, so light mode recesses inactive tabs to keep the active one lighter. */
+  /* White --card can't be lifted, so light mode recesses inactive tabs to keep the active one lighter.
+     Why 8%: 4% left tabs ~2% apart on tinted bars; past 8% muted tab text drops under 4.5:1.
+     An app theme lowers the mix where its tab text would read worse (tab-contrast-mix.ts). */
+  --tab-contrast-mix: 8%;
   --tab-active: var(--tab-bar, var(--card));
-  --tab-inactive: color-mix(in srgb, var(--foreground) 4%, var(--tab-bar, var(--card)));
+  --tab-inactive: color-mix(
+    in srgb,
+    var(--foreground) var(--tab-contrast-mix),
+    var(--tab-bar, var(--card))
+  );
+}
+
+.light {
+  --tab-decoration-added: color-mix(in srgb, black 15%, var(--git-decoration-added));
+  --tab-decoration-renamed: color-mix(in srgb, black 20%, var(--git-decoration-renamed));
+  --tab-decoration-copied: color-mix(in srgb, black 20%, var(--git-decoration-copied));
+}
+
+/* The split's 95% opacity can take the muted label under 4.5:1. Themes check their actual fill. */
+.light [data-unfocused-split-group] {
+  --tab-inactive-label: var(
+    --tab-unfocused-inactive-label,
+    color-mix(in srgb, black 10%, var(--muted-foreground))
+  );
+}
+
+.light .bg-tab-inactive,
+.dark .bg-tab-active {
+  --tab-status-ink: var(--tab-status-mixed-ink);
 }
 
 .dark {
@@ -402,6 +483,9 @@
   --popover-foreground: #f0f0f0;
   --floating-surface: rgba(0, 0, 0, 0.72);
   --dialog-surface: rgba(23, 23, 23, 0.96);
+  --floating-border-default: rgb(255 255 255 / 0.14);
+  --menu-border-default: rgb(255 255 255 / 0.09);
+  --menu-separator-default: rgb(255 255 255 / 0.1);
   --primary: #e5e5e5;
   --primary-foreground: #171717;
   --secondary: #262626;
@@ -420,6 +504,7 @@
   --question-card-border-mix: 16%;
   --question-option-border-mix: 12%;
   --unread: var(--color-blue-400);
+  --activity-bell-dot: hsl(215 40% 62%);
   --workspace-status-done: #c7a594;
   --workspace-status-review: #16a34a;
   --workspace-status-progress: #d4a300;
@@ -436,6 +521,7 @@
   /* Match --border / --sidebar-border (7%) so the left sidebar's divider lines
      aren't brighter than the rest of the UI in dark mode (#5906). */
   --worktree-sidebar-border: rgb(255 255 255 / 0.07);
+  --worktree-sidebar-section-divider: rgb(255 255 255 / 0.14);
   --worktree-sidebar-ring: #737373;
   --sidebar: #171717;
   --sidebar-foreground: #f0f0f0;
@@ -473,8 +559,16 @@
   /* Brighter than terminal defaults so the always-visible line clears 3:1 on `--card`. */
   --split-divider: #71717a;
   --split-divider-hover: #a1a1aa;
-  --tab-active: color-mix(in srgb, var(--foreground) 6%, var(--tab-bar, var(--card)));
+  --split-divider-hover-line-mix: 100%;
+  --split-divider-hover-band-mix: 14%;
+  --tab-contrast-mix: 11%;
+  --tab-active: color-mix(
+    in srgb,
+    var(--foreground) var(--tab-contrast-mix),
+    var(--tab-bar, var(--card))
+  );
   --tab-inactive: var(--tab-bar, var(--card));
+  --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
 }
 
 /* Status and diff colors follow the chat scheme without copying the app palette. */
@@ -482,6 +576,7 @@
 .native-chat-appearance[data-native-chat-scheme='light'] {
   /* Native scrollbars and form controls follow the scheme instead of Chromium's light default. */
   color-scheme: light;
+  --chat-sheet-mix: 0%;
   --destructive: #e40014;
   --destructive-foreground: #fff;
   --status-success: #147638;
@@ -500,6 +595,8 @@
   --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
   /* GitHub's own hues for the two callout kinds no status token covers. */
   --callout-note: #0969da;
+  /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): white reads better on this accent. */
+  --theme-accent-foreground: #fafafa;
   --callout-important: #8250df;
   --git-decoration-added: #587c0c;
   --git-decoration-modified: #895503;
@@ -521,6 +618,7 @@
 .dark,
 .native-chat-appearance[data-native-chat-scheme='dark'] {
   color-scheme: dark;
+  --chat-sheet-mix: 3%;
   --destructive: #ff6568;
   /* Dark --destructive is a light red, so its label needs dark ink to clear AA. */
   --destructive-foreground: #450a0a;
@@ -537,6 +635,8 @@
   /* Warning text on a plain surface; the bare hue is ~3:1 on light backgrounds. */
   --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
   --callout-note: #4493f8;
+  /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): near-black reads better on this accent. */
+  --theme-accent-foreground: #171717;
   --callout-important: #ab7df8;
   --git-decoration-added: #81b88b;
   --git-decoration-modified: #e2c08d;
@@ -577,6 +677,8 @@
   /* A plugin theme copies its --popover into these, so trust dialogs would paint on it. */
   --floating-surface: var(--orca-security-floating-surface);
   --dialog-surface: var(--orca-security-dialog-surface);
+  --floating-border: var(--floating-border-default);
+  --menu-separator: var(--menu-separator-default);
 }
 
 .linear-priority-bars {
@@ -701,16 +803,48 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   gap: 6px;
 }
 
+/* Why: sonner fades a folded toast's content only for styled toasts; a custom card is its own surface, so fade its rows. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-sonner-toaster] [data-toast-card] > * {
+    transition:
+      opacity 400ms,
+      visibility 0s;
+  }
+
+  [data-sonner-toaster]
+    [data-sonner-toast][data-expanded='false'][data-front='false']
+    [data-toast-card]
+    > * {
+    transition:
+      opacity 400ms,
+      visibility 0s 400ms;
+  }
+}
+
+/* Why visibility: hidden rows also leave the tab order, so focus can't land on an invisible control. */
+[data-sonner-toaster]
+  [data-sonner-toast][data-expanded='false'][data-front='false']
+  [data-toast-card]
+  > * {
+  opacity: 0;
+  visibility: hidden;
+}
+
 /* Clip folded toast overflow to prevent hover/re-expansion loops; hidden would create a focus-scrollable container. */
 [data-sonner-toaster] [data-sonner-toast][data-expanded='false'][data-front='false'] {
   overflow: clip;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
-  /* Move Sonner actions below copy to avoid squeezing long notices; align footer text after the icon. */
+  /* Move Sonner actions below copy to avoid squeezing long notices, on the copy's left edge. */
   margin-top: 2px;
-  margin-left: 26px;
+  margin-left: 0;
   margin-right: 0;
+}
+
+/* A toast with an icon starts its copy after it, so its first action does too. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-icon] ~ [data-button] {
+  margin-left: 26px;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] ~ [data-button] {
@@ -811,6 +945,12 @@ body[data-modal-overlay-open]
   );
   /* Full-bleed strips; clear where the chat root alone paints over a theme image (native-chat-appearance.css). */
   --chat-pane: var(--chat-canvas);
+  /* Lifted over the pane so a subagent sheet's edge reads on a near-black canvas. */
+  --chat-sheet: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--chat-sheet-mix),
+    var(--chat-canvas)
+  );
   --chat-foreground: color-mix(
     in srgb,
     var(--chat-source-foreground) var(--chat-foreground-mix),
@@ -852,10 +992,13 @@ body[data-modal-overlay-open]
       var(--chat-inline-code-base)
     )
   );
-  --chat-inline-code-border: color-mix(
-    in srgb,
-    var(--chat-source-foreground) var(--chat-inline-code-border-mix),
-    transparent
+  --chat-inline-code-border-color: var(
+    --chat-inline-code-border,
+    color-mix(
+      in srgb,
+      var(--chat-source-foreground) var(--chat-inline-code-border-mix),
+      transparent
+    )
   );
   --chat-composer-surface: color-mix(
     in srgb,
@@ -988,49 +1131,164 @@ body[data-modal-overlay-open]
   }
 }
 
-/* Reserve scrollbar space only while overflowing; fitting Windows lists must omit gutters and arrow buttons. */
-.worktree-sidebar-scrollbar {
-  padding-right: 4px;
-  scrollbar-color: transparent transparent;
+/* Why: a fixed 8px custom lane on every platform. It doubles as the right inset that keeps cards off
+   the resize seam (matching the 8px left inset), and since it is always reserved, rows never change
+   width when a list starts or stops overflowing. Custom bars draw no track or arrow buttons, so a
+   list that fits shows only empty space. Chromium ignores ::-webkit-scrollbar while either standard
+   scrollbar property is set, so both stay auto (overriding .scrollbar-sleek, hover included) and
+   the thumb stays visible at rest whenever the list overflows. */
+.worktree-sidebar-scrollbar,
+.worktree-sidebar-scrollbar:hover,
+.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar,
+.bot-sidebar-scrollbar {
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
 }
 
-.worktree-sidebar-scrollbar::-webkit-scrollbar {
+.worktree-sidebar-scrollbar::-webkit-scrollbar,
+.bot-sidebar-scrollbar::-webkit-scrollbar {
   width: 8px;
 }
 
-.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  /* Why: no right inset — a 3px transparent right border left a visible strip
-     beside the sidebar resize seam that read like a gap in the drag handle. */
-  border-width: 3px 0 3px 0;
+.worktree-sidebar-scrollbar::-webkit-scrollbar-track,
+.bot-sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar,
-.worktree-sidebar-scrollbar:hover {
-  scrollbar-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent) transparent;
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
+.bot-sidebar-scrollbar::-webkit-scrollbar-thumb {
+  min-height: 28px;
+  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 32%, transparent);
+  background-clip: padding-box;
+  border: 1.5px solid transparent;
+  border-radius: 9999px;
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 28%, transparent);
-}
-
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb:hover {
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover,
+.bot-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb:active {
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active,
+.bot-sidebar-scrollbar::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
 }
 
-/* The Bots list's own always-visible 6px bar: macOS overlay bars hid that more bots sit below the fold. */
-.bot-sidebar-scrollbar {
+/* Why: a drag shouldn't flash the thumb; the lane keeps its width so nothing reflows. */
+.worktree-sidebar-scrollbar[data-sidebar-drag-active]::-webkit-scrollbar-thumb,
+[data-sidebar-drag-active] .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
+[data-sidebar-drag-active] .bot-sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background-color: transparent !important;
+}
+
+/* Always-visible 6px scrollbar: macOS overlay bars hide that more items sit below the fold. */
+.account-list-scrollbar {
   scrollbar-gutter: stable;
   /* Chromium ignores ::-webkit-scrollbar while either standard property is set. */
   scrollbar-width: auto;
   scrollbar-color: auto;
+}
+
+/* Resources popover lists: a 4px bar in the list's reserved 4px end gutter, so rows keep one right edge. */
+.resource-list-scrollbar {
+  scrollbar-gutter: stable;
+  /* Chromium ignores ::-webkit-scrollbar while either standard property is set. */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.resource-list-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.resource-list-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.resource-list-scrollbar::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 28%, transparent);
+  border-radius: 4px;
+}
+
+.resource-list-scrollbar:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
+}
+
+@utility rail-page-row-gutter {
+  padding-inline-start: var(--rail-page-gutter);
+  padding-inline-end: var(--rail-page-row-end, var(--rail-page-gutter));
+}
+
+.rail-page-scroll-region {
+  --rail-page-row-end: max(
+    0px,
+    calc(var(--rail-page-gutter) - var(--rail-page-scrollbar-width, 0px))
+  );
+  --list-table-gutter-end: var(--rail-page-row-end);
+  scrollbar-gutter: stable;
+}
+
+[data-rail-page-container-gutter] {
+  /* The difference is the scrollbar's reserved width in a full-width row. */
+  --rail-page-row-end: max(0px, calc(var(--rail-page-gutter) - 100cqi + 100%));
+}
+
+.rail-page-container {
+  container: rail-page / inline-size;
+}
+
+[data-rail-page-search] {
+  inline-size: calc(var(--spacing) * 51);
+}
+
+[data-rail-page-search-trigger],
+[data-rail-page-search-close] {
+  display: none;
+}
+
+@container rail-page (width < 40rem) {
+  [data-rail-page-search] {
+    inline-size: calc(var(--spacing) * 7);
+  }
+
+  [data-rail-page-search-trigger] {
+    display: inline-flex;
+  }
+
+  [data-rail-page-search-close] {
+    display: inline-flex;
+  }
+
+  [data-rail-page-toolbar]:has(
+      [data-rail-page-search-field]:is(:focus-within, [data-expanded='true'])
+    )
+    [data-rail-page-views] {
+    visibility: hidden;
+  }
+
+  [data-rail-page-search-field] {
+    display: none;
+    position: absolute;
+    inset-inline: var(--rail-page-gutter);
+    top: 50%;
+    z-index: 10;
+    inline-size: auto;
+    gap: calc(var(--spacing) * 1);
+    translate: 0 -50%;
+    border-radius: var(--radius-md);
+    background: var(--background);
+  }
+
+  [data-rail-page-search-field]:focus-within,
+  [data-rail-page-search-field][data-expanded='true'] {
+    display: flex;
+  }
+
+  [data-rail-page-search-hint] {
+    display: none;
+  }
 }
 
 [data-bot-search-field-only] [data-bot-sidebar-list],
@@ -1038,26 +1296,53 @@ body[data-modal-overlay-open]
   overscroll-behavior-y: auto;
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar {
+.account-list-scrollbar::-webkit-scrollbar {
   width: 6px;
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar-track {
+.account-list-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar-thumb {
+.account-list-scrollbar::-webkit-scrollbar-thumb {
   min-height: 28px;
+  border: 0;
   border-radius: 9999px;
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 36%, transparent);
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+.account-list-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar-thumb:active {
+.account-list-scrollbar::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
+}
+
+/* Vertically fade overflowing cards while keeping the 6px scrollbar column unmasked. */
+[data-account-scroll-list][data-scroll-fade] {
+  mask-position:
+    left top,
+    right top;
+  mask-size:
+    calc(100% - 8px) 100%,
+    8px 100%;
+  mask-repeat: no-repeat, no-repeat;
+}
+
+[data-account-scroll-list][data-scroll-fade='bottom'] {
+  mask-image:
+    linear-gradient(to bottom, #000 calc(100% - 24px), transparent), linear-gradient(#000, #000);
+}
+
+[data-account-scroll-list][data-scroll-fade='top'] {
+  mask-image: linear-gradient(to bottom, transparent, #000 24px), linear-gradient(#000, #000);
+}
+
+[data-account-scroll-list][data-scroll-fade='both'] {
+  mask-image:
+    linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 24px), transparent),
+    linear-gradient(#000, #000);
 }
 
 /* The field owns its separator so scrolling cards and scrollbar gutters cannot cover pieces of it. */
@@ -1196,7 +1481,7 @@ body[data-modal-overlay-open]
 }
 
 /* Why: tabs only draw a right border, so a tab docked at the end has no seam against the tab it covers. */
-.terminal-tab-strip[data-active-tab-docked='end'] > [data-active-tab-dock]::before {
+.terminal-tab-strip[data-active-tab-docked-at-end] > [data-active-tab-dock]::before {
   content: '';
   position: absolute;
   inset-block: 0;
@@ -1263,7 +1548,7 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
-/* Only terminal bodies are translucent; other tabs, empty groups and split gutters keep the old base. */
+/* Only terminal, agent-chat and room bodies are translucent; other tabs, empty groups and split gutters keep the old base. */
 :root:is([data-window-material], [data-theme-background])
   [data-tab-group-body-id]:not([data-translucent-tab-body]),
 :root:is([data-window-material], [data-theme-background]) .tab-group-split-resize-handle {
@@ -1284,9 +1569,14 @@ body[data-modal-overlay-open]
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
 :root:not([data-reduce-effects])
   body:is([data-modal-overlay-open], [data-onboarding-overlay-open])
-  .app-layout
-  > :not(.window-controls) {
-  filter: blur(2px);
+  .app-layout {
+  --app-layout-modal-blur: blur(2px);
+}
+
+/* Always applies, so it overrides any filter utility on a direct child of .app-layout. */
+.app-layout > :not(.window-controls) {
+  --app-layout-modal-blur: inherit;
+  filter: var(--app-layout-modal-blur);
 }
 
 :root:not([data-reduce-effects])
@@ -1339,7 +1629,7 @@ html.native-shell .app-layout {
   cursor: row-resize;
 }
 
-.tab-group-split-resize-handle::after {
+.tab-group-split-resize-handle:not(.is-thin)::after {
   content: '';
   position: absolute;
   border-radius: 1px;
@@ -1348,7 +1638,7 @@ html.native-shell .app-layout {
   transition: background 100ms ease;
 }
 
-.tab-group-split-resize-handle.is-vertical::after {
+.tab-group-split-resize-handle:not(.is-thin).is-vertical::after {
   top: 0;
   bottom: 0;
   left: 50%;
@@ -1356,7 +1646,7 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-.tab-group-split-resize-handle.is-horizontal::after {
+.tab-group-split-resize-handle:not(.is-thin).is-horizontal::after {
   left: 0;
   right: 0;
   top: 50%;
@@ -1398,28 +1688,140 @@ html.native-shell .app-layout {
   bottom: 0;
 }
 
-.tab-group-split-resize-handle.is-thin::after {
-  inset: 0;
-  width: auto;
-  height: auto;
-  transform: none;
-  border-radius: 0;
-  pointer-events: none;
-}
-
-.tab-group-split-resize-handle:hover::after,
-.tab-group-split-resize-handle.is-dragging::after {
+.tab-group-split-resize-handle:not(.is-thin):hover::after,
+.tab-group-split-resize-handle:not(.is-thin).is-dragging::after {
   background: var(--split-divider-hover);
 }
 
+/* Shared drag-handle visual (tab-group thin splits + right side panel):
+   quiet 1px line at rest; on hover/drag/focus-visible, a 10px tinted band and 2px accent line. */
+.panel-drag-handle-band {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 4px;
+  background-color: transparent;
+  transition: background-color 120ms ease;
+}
+
+.panel-drag-handle.is-vertical > .panel-drag-handle-band {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 10px;
+  transform: translateX(-50%);
+}
+
+/* Right sidebar handle overlays the panel's left border (x = 0..1px); center the band on that 1px seam. */
+.panel-drag-handle.is-vertical.is-edge-left > .panel-drag-handle-band {
+  left: 0.5px;
+}
+
+.panel-drag-handle.is-horizontal > .panel-drag-handle-band {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 10px;
+  transform: translateY(-50%);
+}
+
+.panel-drag-handle-band::before {
+  content: '';
+  position: absolute;
+  background-color: var(--split-divider-setting, var(--split-divider));
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease,
+    width 120ms ease,
+    height 120ms ease;
+}
+
+.panel-drag-handle.is-vertical > .panel-drag-handle-band::before {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+}
+
+.panel-drag-handle.is-horizontal > .panel-drag-handle-band::before {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-50%);
+}
+
+/* The right sidebar's borderLeft paints the resting 1px line; reveal the handle line only when active. */
+.panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-line-mix),
+    var(--card)
+  );
+  opacity: 0;
+}
+
+.panel-drag-handle:hover > .panel-drag-handle-band,
+.panel-drag-handle:focus-visible > .panel-drag-handle-band,
+.panel-drag-handle.is-dragging > .panel-drag-handle-band,
+.panel-drag-handle[data-seam-hover] > .panel-drag-handle-band,
+.panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band {
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-band-mix),
+    transparent
+  );
+}
+
+.panel-drag-handle:hover > .panel-drag-handle-band::before,
+.panel-drag-handle:focus-visible > .panel-drag-handle-band::before,
+.panel-drag-handle.is-dragging > .panel-drag-handle-band::before,
+.panel-drag-handle[data-seam-hover] > .panel-drag-handle-band::before,
+.panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band::before {
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-line-mix),
+    var(--card)
+  );
+  opacity: 1;
+}
+
+.panel-drag-handle.is-vertical:hover > .panel-drag-handle-band::before,
+.panel-drag-handle.is-vertical:focus-visible > .panel-drag-handle-band::before,
+.panel-drag-handle.is-vertical.is-dragging > .panel-drag-handle-band::before,
+.panel-drag-handle.is-vertical[data-seam-hover] > .panel-drag-handle-band::before,
+.panel-drag-handle.is-vertical[data-gutter-hover] > .panel-drag-handle-band::before {
+  width: 2px;
+}
+
+.panel-drag-handle.is-horizontal:hover > .panel-drag-handle-band::before,
+.panel-drag-handle.is-horizontal:focus-visible > .panel-drag-handle-band::before,
+.panel-drag-handle.is-horizontal.is-dragging > .panel-drag-handle-band::before,
+.panel-drag-handle.is-horizontal[data-seam-hover] > .panel-drag-handle-band::before,
+.panel-drag-handle.is-horizontal[data-gutter-hover] > .panel-drag-handle-band::before {
+  height: 2px;
+}
+
 /* Crossing a thin seam should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
-.tab-group-split-resize-handle.is-thin:hover::after {
+.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
+.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
   transition-delay: var(--divider-hover-delay);
 }
 
-.tab-group-split-resize-handle.is-thin.is-dragging::after {
+.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band,
+.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::before {
   /* Dropping the transition also cancels a hover delay still pending from a quick grab. */
   transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-drag-handle-band,
+  .panel-drag-handle-band::before,
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
+    transition: none;
+    transition-delay: 0s;
+  }
 }
 
 /* Electron drag hit-testing ignores z-index; every overlapping Radix portal needs explicit no-drag. */
@@ -1433,6 +1835,7 @@ html.native-shell .app-layout {
 
 /* Modal inline pointer styles must not turn noninteractive labels into hit targets. */
 [data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content'].pointer-events-none),
+[data-radix-popper-content-wrapper]:has(> [data-workspace-board-moved-hint]),
 [data-slot='tooltip-content'].pointer-events-none {
   pointer-events: none !important;
 }
@@ -1448,6 +1851,17 @@ html.native-shell .app-layout {
   border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
   user-select: none;
+}
+
+/* Rail pages: titlebar and rail form one tray, so the page card's own border is the only seam and its rounded
+   corner meets plain tray. */
+[data-rail-page-active] .titlebar {
+  background: var(--worktree-sidebar);
+  border-bottom-color: transparent;
+}
+
+[data-rail-page-active] [data-app-rail-nav] {
+  border-right-color: transparent;
 }
 
 /* Reserve the same 36px baseline (4px drag strip + 32px tabs) for macOS traffic lights and sidebar chrome. */
@@ -1583,6 +1997,12 @@ html.native-shell .app-layout {
   -webkit-app-region: no-drag;
 }
 
+/* The resize band at the panel's edge outranks row and button cursors under it. */
+[data-right-sidebar-seam-hover],
+[data-right-sidebar-seam-hover] * {
+  cursor: col-resize !important;
+}
+
 /* Reserve the fixed window-controls overlay width so the right-sidebar close button stays reachable. */
 .right-sidebar-header-inset {
   padding-right: var(--window-controls-width, 0px);
@@ -1715,6 +2135,16 @@ html.native-shell .app-layout {
   overflow: hidden;
 }
 
+/* A send-notes slot after the path takes the free space, so the path keeps its own width. */
+.editor-header-text:has(+ [data-send-notes-slot]) {
+  flex: 0 1 auto;
+}
+
+/* The send button sits right after the path, so the hidden copy toast must not hold space before it. */
+.editor-header-text:has(+ [data-send-notes-slot]) .editor-header-copy-toast:not(.is-visible) {
+  display: none;
+}
+
 .editor-header-path {
   display: flex;
   align-items: center;
@@ -1741,8 +2171,12 @@ html.native-shell .app-layout {
   text-align: left;
 }
 
+/* The folder prefix gives up its space first; the file name only ellipsizes once the prefix is gone. */
+/* Only the folder prefix shrinks; the file name keeps its full width (capped at the row) and ellipsizes
+   only once the prefix is gone. */
 .path-display-prefix,
 .editor-header-path-prefix {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1752,7 +2186,24 @@ html.native-shell .app-layout {
 .path-display-file,
 .editor-header-path-file {
   flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A narrow diff header gives its line counts (also in the file list and gutter) to the file name, then
+   tightens spacing. The unsaved marker, actions and chevron stay; the header height is fixed. */
+@container (width < 16rem) {
+  .diff-section-header-counts {
+    display: none;
+  }
+}
+
+@container (width < 10rem) {
+  .diff-section-header-actions {
+    margin-left: 0.25rem;
+  }
 }
 
 .editor-header-path:hover,
@@ -1797,6 +2248,13 @@ html.native-shell .app-layout {
 .editor-header-copy-toast.is-visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+@starting-style {
+  .editor-header-copy-toast.is-visible {
+    opacity: 0;
+    transform: translateY(2px);
+  }
 }
 
 .content-area {
@@ -1982,14 +2440,66 @@ html.native-shell .app-layout {
   border-color: var(--worktree-lineage-guide-color);
 }
 
+/* Tall compact cards top-align the legacy 16px status button below the border, card padding and 2px lane padding.
+   Connectors stop 7px below and 8px left of the lane glyph's ink, the gaps the workspace list leaves at its branch
+   icon; the extents are the glyph's ink distance from its center. */
+[data-worktree-lineage-row][data-worktree-lineage-compact] {
+  --worktree-lineage-title-center: 16px;
+  --worktree-lineage-glyph-left: 4px;
+  --worktree-lineage-glyph-bottom: 4px;
+  --worktree-lineage-stem-clearance: calc(var(--worktree-lineage-glyph-bottom) + 7px);
+  --worktree-lineage-tick-trim: calc(var(--worktree-lineage-glyph-left) + 8px);
+}
+
+[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
+    [data-worktree-card-status-slot] [data-status-glyph-ink='question']
+  ) {
+  --worktree-lineage-glyph-left: 6px;
+  --worktree-lineage-glyph-bottom: 6px;
+}
+
+[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
+    [data-worktree-card-status-slot] [data-status-glyph-ink='activity']
+  ) {
+  --worktree-lineage-glyph-left: 5.5px;
+  --worktree-lineage-glyph-bottom: 5.4px;
+}
+
+[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
+    [data-worktree-card-status-slot] [data-status-glyph-ink='bell']
+  ) {
+  --worktree-lineage-glyph-left: 4.4px;
+  --worktree-lineage-glyph-bottom: 4.9px;
+}
+
+[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
+    [data-worktree-card-status-slot] [data-status-glyph-ink='small']
+  ) {
+  --worktree-lineage-glyph-left: 3px;
+  --worktree-lineage-glyph-bottom: 3px;
+}
+
+/* The unread dot sits on the 16px button's bottom-right corner, below any status glyph. */
+[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
+    [data-worktree-card-status-slot] [data-worktree-unread-alert]
+  ) {
+  --worktree-lineage-glyph-bottom: 8px;
+}
+
+/* Single-line cards center the lane. Only its top padding moves the dot off center. */
+[data-worktree-lineage-row][data-worktree-lineage-compact]:has([data-worktree-card-single-line]) {
+  --worktree-lineage-title-center: calc(50% + 1px);
+}
+
 /* Why: title-only cards use py-2 instead of pt-1.25, which drops the title center by 3px. */
 [data-worktree-lineage-row]:has(> * [data-worktree-card-single-line]) {
   --worktree-lineage-title-center: 19px;
 }
 
-/* Continuous segments must not cast a horizontal shadow at every virtual boundary. */
-[data-worktree-family-segment],
-.dark [data-worktree-family-segment] {
+/* Continuous segments must not cast a horizontal shadow at every virtual boundary.
+   A closed family is one segment covering one card, so it keeps the card's shadow. */
+[data-worktree-family-segment]:not([data-worktree-family-closed]),
+.dark [data-worktree-family-segment]:not([data-worktree-family-closed]) {
   box-shadow: none;
 }
 
@@ -2304,6 +2814,28 @@ html.native-shell .app-layout {
   animation: none;
 }
 
+/* The worker chip's running dot grid: an opacity-only wave (compositor), each cell delayed by its diagonal. */
+@keyframes worker-dock-dot-wave {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+  25% {
+    opacity: 0.9;
+  }
+}
+
+.worker-dock-dot-grid > * {
+  opacity: 0.9;
+  animation: worker-dock-dot-wave 2s ease-in-out infinite both;
+}
+
+/* Offscreen, the cells drop the wave instead of pausing it, so the reveal re-anchors their phase. */
+.worker-dock-dot-grid[data-animation-offscreen] > * {
+  animation: none;
+}
+
 /* Virtual-list rows outside the viewport (overscan included) pause only endless loops; finite animations still finish. */
 [data-row-offscreen] .animate-spin,
 [data-row-offscreen] .animate-pulse,
@@ -2316,7 +2848,8 @@ html.native-shell .app-layout {
   .agent-working-spinner,
   .loading-spinner,
   .animate-spin,
-  .animate-pulse {
+  .animate-pulse,
+  .worker-dock-dot-grid > * {
     animation: none;
   }
 }
@@ -2361,6 +2894,13 @@ html.native-shell .app-layout {
 
 .native-chat-quiet-turn-leave[data-gap='row'] {
   --native-chat-quiet-leave-top: calc(-20px * var(--chat-estimated-spacing-scale, 1));
+}
+
+/* Why CanvasText: plugin path icons opt out of forced-color adjustment, so name the system text color. */
+@media (forced-colors: active) {
+  .plugin-panel-icon {
+    color: CanvasText;
+  }
 }
 
 /* Why: keyframes run when the content mounts already in its final state. */
@@ -2637,6 +3177,28 @@ html.native-shell .app-layout {
   animation: settings-shell-enter 180ms ease-out;
 }
 
+/* A capped list flush with its card's rounded corner keeps the square thumb out of the curve,
+   directly in the card or inside a setting's wrapper row (search can leave that row alone). */
+[data-settings-group-body]
+  > [data-settings-scroll-rows]:first-child
+  > [data-settings-scroller]::-webkit-scrollbar-track,
+[data-settings-group-body]
+  > :first-child
+  > [data-settings-scroll-rows]:first-child
+  > [data-settings-scroller]::-webkit-scrollbar-track {
+  margin-top: var(--radius-xl);
+}
+
+[data-settings-group-body]
+  > [data-settings-scroll-rows]:last-child
+  > [data-settings-scroller]::-webkit-scrollbar-track,
+[data-settings-group-body]
+  > :last-child
+  > [data-settings-scroll-rows]:last-child
+  > [data-settings-scroller]::-webkit-scrollbar-track {
+  margin-bottom: var(--radius-xl);
+}
+
 /* Shared row primitives also render outside Settings; their density stays local to this page. */
 .settings-view-shell > :not(aside) [data-slot='label'],
 .settings-view-shell > :not(aside) [data-source-title] {
@@ -2691,6 +3253,24 @@ html.native-shell .app-layout {
 /* The library sets `font-family: sans-serif` on every descendant, so inheriting from the root never lands. */
 .repo-icon-emoji-picker .EmojiPickerReact * {
   font-family: var(--font-sans);
+}
+
+/* Inside the sidebar project card: no inner card, tighter header, smaller emoji. */
+.repo-icon-emoji-picker[data-compact] .EmojiPickerReact {
+  --epr-bg-color: transparent;
+  --epr-category-label-bg-color: var(--popover);
+  --epr-horizontal-padding: 0px;
+  --epr-header-padding: 0 0 6px;
+  --epr-category-navigation-button-size: 20px;
+  --epr-category-label-height: 22px;
+  --epr-emoji-size: 20px;
+  --epr-emoji-padding: 4px;
+}
+
+.repo-icon-emoji-picker[data-compact] .epr-emoji-category-label {
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  color: var(--muted-foreground);
 }
 
 .repo-icon-emoji-picker .epr-body {
@@ -3498,7 +4078,7 @@ html.native-shell .app-layout {
     border-width: 0;
   }
   57% {
-    max-width: 90px;
+    max-width: 104px;
     padding-inline: 8px;
     border-width: 1px;
   }
@@ -3865,9 +4445,9 @@ html.native-shell .app-layout {
   animation: feature-wall-meta-pulse 1100ms ease-out 1;
 }
 
-/* Let users choose a tab before showing the next agent lesson. */
-body:has([data-contextual-tour-target='tab-create-menu'][data-state='open'])
-  [data-contextual-tour-overlay='workspace-agent-sessions'] {
+/* Let users choose a tab before showing the next agent lesson.
+   Mirrored onto body via data-tab-create-menu-open (never body:has(), which restyles the whole document). */
+body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-sessions'] {
   display: none;
 }
 
@@ -4267,28 +4847,12 @@ body:has([data-contextual-tour-target='tab-create-menu'][data-state='open'])
   color: var(--muted-foreground);
 }
 
-.workspace-reference-stack-front,
-.workspace-reference-stack-ghost {
+.workspace-reference-stack-front {
   position: absolute;
   inset: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.workspace-reference-stack-front {
-  z-index: 2;
-}
-
-.workspace-reference-stack-ghost[data-depth='1'] {
-  transform: translate(-1.5px, 2px);
-  opacity: 0.45;
-  z-index: 1;
-}
-
-.workspace-reference-stack-ghost[data-depth='2'] {
-  transform: translate(-3px, 4px);
-  opacity: 0.25;
 }
 
 .workspace-reference-stack svg {
@@ -4300,19 +4864,6 @@ body:has([data-contextual-tour-target='tab-create-menu'][data-state='open'])
   position: absolute;
   top: -8px;
   right: -5px;
-}
-
-.icon-superscript-count {
-  z-index: 3;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 11px;
-  color: var(--worktree-sidebar-foreground);
-  text-shadow: 0px 1px 1px var(--background);
-}
-
-.icon-superscript-count[data-multiple-digits='true'] {
-  letter-spacing: -0.02em;
 }
 
 /* HoverScrollText: the outer span clips; the middle shifts right by the clip width, the inner back by
@@ -4437,4 +4988,9 @@ body:has([data-contextual-tour-target='tab-create-menu'][data-state='open'])
   .browser-agent-cursor-layer[data-agent-active]::before {
     animation: none;
   }
+}
+
+/* Holding Alt fades the browser annotate palette so the page under it can be picked; its own tooltips go too. */
+:root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
+  display: none;
 }

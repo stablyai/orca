@@ -7,7 +7,7 @@ const GROUPS = {
 }
 
 describe('task groups written with worktree meta', () => {
-  it('stores a normalized set and clears it on null or an empty set', () => {
+  it('stores a normalized set and keeps a clear as an empty set', () => {
     const saved = mergeWorktreeMetaForWrite(undefined, { agentTaskGroups: GROUPS })
     expect(saved.agentTaskGroups).toEqual({
       groups: [{ id: 'g1', name: 'stage4', createdAt: 1 }],
@@ -16,11 +16,17 @@ describe('task groups written with worktree meta', () => {
     expect(mergeWorktreeMetaForWrite(saved, { comment: 'x' }).agentTaskGroups).toEqual(
       saved.agentTaskGroups
     )
-    expect(mergeWorktreeMetaForWrite(saved, { agentTaskGroups: null })).not.toHaveProperty(
-      'agentTaskGroups'
+    // Why: an empty set tells devices the host cleared its groups; an absent one means never set.
+    const cleared = { groups: [], groupIdByTabId: {} }
+    expect(mergeWorktreeMetaForWrite(saved, { agentTaskGroups: null }).agentTaskGroups).toEqual(
+      cleared
     )
     expect(
       mergeWorktreeMetaForWrite(saved, { agentTaskGroups: { groups: [], groupIdByTabId: {} } })
-    ).not.toHaveProperty('agentTaskGroups')
+        .agentTaskGroups
+    ).toEqual(cleared)
+    expect(mergeWorktreeMetaForWrite(undefined, { comment: 'x' })).not.toHaveProperty(
+      'agentTaskGroups'
+    )
   })
 })

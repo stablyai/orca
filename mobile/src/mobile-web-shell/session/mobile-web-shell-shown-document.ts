@@ -131,6 +131,14 @@ export function onActivated(
     session,
     {
       ...CLEAR_PAGE_DOCUMENT_STATE,
+      ...(!fromCache
+        ? {
+            verifiedDownloadBuildId: event.buildId,
+            redownloadBuildId: null,
+            retryingSameBuildId: null,
+            sameBuildReopened: false
+          }
+        : {}),
       state: {
         kind: 'ready',
         generationDirectory: event.generationDirectory,

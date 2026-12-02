@@ -78,6 +78,7 @@ export async function writeResult(
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
+  runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)

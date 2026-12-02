@@ -7,7 +7,8 @@ import {
   getProjectIdentityKey,
   getProjectProviderIdentity
 } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
-import { getHostContextLabel } from '../../../../../src/shared/worktree/row-display/host-context-labels'
+import type { Translate } from '../../../i18n/mobile-i18n'
+import { getTranslatedHostContextLabel } from '../../../worktree/row-presentation/worktree-host-context-labels'
 
 type WorkspaceRepo = Pick<Repo, 'id' | 'displayName' | 'path'> &
   Partial<
@@ -58,9 +59,10 @@ export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
   })
 }
 
-/** Named like the host list's badge; the desktop's picker shows the bare host label too. */
+/** The bare host label, as the desktop's picker shows; this computer's built-in name is translated. */
 export function getNewWorkspaceRunTarget(
   repo: WorkspaceRepo,
+  t: Translate,
   localPlatform: NodeJS.Platform | null = null,
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
 ): {
@@ -71,10 +73,7 @@ export function getNewWorkspaceRunTarget(
   const hostId = getRepoExecutionHostId(repo)
   return {
     hostId,
-    label: getHostContextLabel(hostId, {
-      hostLabelById,
-      hostPlatform: localPlatform
-    }),
+    label: getTranslatedHostContextLabel(hostId, { hostLabelById, hostPlatform: localPlatform }, t),
     detail: repo.path
   }
 }
@@ -82,6 +81,7 @@ export function getNewWorkspaceRunTarget(
 export function buildNewWorkspaceRunTargetOptions<TRepo extends WorkspaceRepo>(
   repos: readonly TRepo[],
   projectId: string | null,
+  t: Translate,
   localPlatform: NodeJS.Platform | null = null,
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
 ): NewWorkspaceRunTargetOption<TRepo>[] {
@@ -98,7 +98,7 @@ export function buildNewWorkspaceRunTargetOptions<TRepo extends WorkspaceRepo>(
       // Keyed by host: a repo id names one repo per host, so two hosts can share one.
       options.set(hostId, {
         id: hostId,
-        ...getNewWorkspaceRunTarget(repo, localPlatform, hostLabelById),
+        ...getNewWorkspaceRunTarget(repo, t, localPlatform, hostLabelById),
         repo
       })
     }

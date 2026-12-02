@@ -2,6 +2,7 @@ import { OrcaRuntimeWithCaptureProviderTerminalBuffer } from './provider-buffer-
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import type { RuntimeTerminalProjection } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { buildPreview } from './tail/terminal-tail-state'
+import { MAX_PREVIEW_LINES } from './tail/terminal-tail-limits'
 import type {
   RuntimeHeadlessTerminal,
   RuntimeVisibleTerminalState
@@ -10,7 +11,11 @@ import {
   VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS,
   VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
 } from './provider-snapshot-budget'
-import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import {
+  projectTerminalTailLines,
+  projectTerminalVisibleLines
+} from '../../../daemon/emulation/terminal-screen-projection'
+import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import { visibleNonBlankTerminalLines } from './tail/terminal-tail-read'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
@@ -36,6 +41,19 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       projection = await this.readRendererVisibleSnapshotLines(ptyId)
     }
     return projection.lines.length > 0 ? buildPreview(projection.lines, '') : preview
+  }
+
+  /** The byte tail cannot follow an alternate-screen TUI's absolute cursor moves, so summarize its painted grid. */
+  protected alternateScreenGridPreview(ptyId: string | null, preview: string): string {
+    const emulator = this.readWholeScreenModel(ptyId)?.emulator
+    // Why raw rows, not the read projection: it blanks a draft, so a typed prompt would read as empty.
+    // The row cap bounds a near-empty screen painted with spaces, where each blank row is a full read.
+    return emulator?.isAlternateScreen
+      ? buildPreview(
+          emulator.getBottomVisibleLines(MAX_PREVIEW_LINES, 4 * MAX_PREVIEW_LINES),
+          ''
+        ) || preview
+      : preview
   }
 
   protected async readVisibleTerminalState(
@@ -209,6 +227,14 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     const state = this.readWholeScreenModel(ptyId)
     // Why unawaited writeChain: callers are synchronous; a grid one chunk behind is re-read next poll.
     return state ? projectTerminalVisibleLines(state.emulator).lines : null
+  }
+
+  /** Logical (soft-wraps joined) tail lines of the live emulator, for width-invariant screen checks. */
+  protected readLiveTerminalLogicalScreenLines(ptyId: string | null | undefined): string[] | null {
+    const state = this.readWholeScreenModel(ptyId)
+    // Bounded tail keeps earlier reply rows visible when a narrow resize pushes them above the viewport.
+    const proj = state ? projectTerminalTailLines(state.emulator, 200) : null
+    return proj ? unwrapTerminalLines(proj.lines, proj.tailRows) : null
   }
 
   /** The ruled grid only once it has applied every PTY chunk; a lagging grid could miss a new dialog. */

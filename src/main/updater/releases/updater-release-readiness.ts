@@ -1,5 +1,8 @@
 import { net } from 'electron'
 import { parse } from 'yaml'
+import { WINDOWS_ARM64_UPDATE_CHANNEL } from '../../../shared/updater/release-channel'
+import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
+import { isWindowsArm64 } from '../../windows-arm64'
 
 const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
 export const FETCH_TIMEOUT_MS = 5000
@@ -15,6 +18,9 @@ function getPlatformManifestName(): string {
   if (process.platform === 'linux') {
     // Match electron-updater getChannelFilePrefix(): non-x64 Linux appends -${arch}.
     return process.arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${process.arch}.yml`
+  }
+  if (isWindowsArm64()) {
+    return `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`
   }
   return 'latest.yml'
 }
@@ -32,12 +38,12 @@ type ManifestAssetEntry = {
   path?: unknown
 }
 
-function getManifestAssetNames(manifestText: string): string[] {
-  const parsed = parse(manifestText) as {
+function getManifestAssetNames(
+  parsed: {
     files?: ManifestAssetEntry[]
     path?: unknown
   } | null
-
+): string[] {
   const names = new Set<string>()
   for (const file of Array.isArray(parsed?.files) ? parsed.files : []) {
     const value = typeof file.url === 'string' ? file.url : file.path
@@ -53,11 +59,19 @@ function getManifestAssetNames(manifestText: string): string[] {
 
 type ReleaseReadiness = 'ready' | 'not-ready' | 'unavailable'
 
+export type PlatformManifestStatus = {
+  readiness: ReleaseReadiness
+  daemonProtocolVersion: number | null
+}
+
 type ReleaseHeadResponse = { statusCode: number; redirectUrl?: string }
 
-export function requestGitHubReleaseHead(assetUrl: string): Promise<ReleaseHeadResponse | null> {
+export function requestReleaseHead(
+  assetUrl: string,
+  redirect: 'manual' | 'follow' = 'manual'
+): Promise<ReleaseHeadResponse | null> {
   return new Promise((resolve) => {
-    const request = net.request({ method: 'HEAD', url: assetUrl, redirect: 'manual' })
+    const request = net.request({ method: 'HEAD', url: assetUrl, redirect })
     let settled = false
     const settle = (response: ReleaseHeadResponse | null): void => {
       if (settled) {
@@ -76,11 +90,17 @@ export function requestGitHubReleaseHead(assetUrl: string): Promise<ReleaseHeadR
       settle(null)
     }, FETCH_TIMEOUT_MS)
 
-    request.on('redirect', (statusCode, _method, redirectUrl) => {
-      // GitHub's redirect proves existence without fetching the signed storage URL.
-      settle({ statusCode, redirectUrl })
+    if (redirect === 'manual') {
+      request.on('redirect', (statusCode, _method, redirectUrl) => {
+        // GitHub's redirect proves existence without fetching the signed storage URL.
+        settle({ statusCode, redirectUrl })
+      })
+    }
+    request.on('response', (response) => {
+      settle({ statusCode: response.statusCode })
+      // Release the unread response: a later loader error (e.g. a proxy 407's tunnel failure) would be unhandled on it.
+      request.abort()
     })
-    request.on('response', (response) => settle({ statusCode: response.statusCode }))
     request.on('error', () => settle(null))
     try {
       request.end()
@@ -88,18 +108,6 @@ export function requestGitHubReleaseHead(assetUrl: string): Promise<ReleaseHeadR
       settle(null)
     }
   })
-}
-
-async function getGitHubReleaseAssetReadiness(assetUrl: string): Promise<ReleaseReadiness> {
-  const response = await requestGitHubReleaseHead(assetUrl)
-  if (!response) {
-    return 'unavailable'
-  }
-  const ready =
-    response.redirectUrl !== undefined
-      ? response.statusCode >= 300 && response.statusCode < 400
-      : response.statusCode >= 200 && response.statusCode < 300
-  return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
 }
 
 async function getReleaseAssetReadiness(tag: string, assetName: string): Promise<ReleaseReadiness> {
@@ -111,54 +119,55 @@ async function getReleaseAssetReadiness(tag: string, assetName: string): Promise
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName
-  if (isGitHubReleaseAsset) {
-    return getGitHubReleaseAssetReadiness(assetUrl)
-  }
-
-  try {
-    const res = await net.fetch(assetUrl, {
-      method: 'HEAD',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    })
-    if (res.status === 404) {
-      return 'not-ready'
-    }
-    return res.ok ? 'ready' : 'unavailable'
-  } catch {
+  // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
+  const response = await requestReleaseHead(assetUrl, isGitHubReleaseAsset ? 'manual' : 'follow')
+  if (!response) {
     return 'unavailable'
   }
+  const ready =
+    response.redirectUrl !== undefined
+      ? response.statusCode >= 300 && response.statusCode < 400
+      : response.statusCode >= 200 && response.statusCode < 300
+  return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
 }
 
-export async function getPlatformManifestReadiness(tag: string): Promise<ReleaseReadiness> {
+export async function getPlatformManifestStatus(tag: string): Promise<PlatformManifestStatus> {
+  const status = (readiness: ReleaseReadiness, daemonProtocolVersion: number | null = null) => ({
+    readiness,
+    daemonProtocolVersion
+  })
   try {
     // Feed entries may precede manifests or installer assets; do not offer downloads that would 404.
     const manifestUrl = getReleaseManifestUrl(tag)
     const res = await net.fetch(manifestUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
     if (res.status === 404) {
-      return 'not-ready'
+      return status('not-ready')
     }
     if (!res.ok) {
-      return 'unavailable'
+      return status('unavailable')
     }
     const manifestText = await res.text()
+    let manifest: Parameters<typeof getManifestAssetNames>[0]
     let assetNames: string[]
     try {
-      assetNames = getManifestAssetNames(manifestText)
+      manifest = parse(manifestText)
+      assetNames = getManifestAssetNames(manifest)
     } catch {
-      return 'not-ready'
+      return status('not-ready')
     }
     if (assetNames.length === 0) {
-      return 'not-ready'
+      return status('not-ready')
     }
     const assetResults = await Promise.all(
       assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName))
     )
+    const daemonProtocolVersion = readManifestDaemonProtocolVersion(manifest)
     return assetResults.includes('not-ready')
-      ? 'not-ready'
+      ? status('not-ready', daemonProtocolVersion)
       : assetResults.includes('unavailable')
-        ? 'unavailable'
-        : 'ready'
+        ? status('unavailable', daemonProtocolVersion)
+        : status('ready', daemonProtocolVersion)
   } catch {
-    return 'unavailable'
+    return status('unavailable')
   }
 }

@@ -15,23 +15,26 @@ import type { TerminalAgent } from '../../../../shared/agent-status/identity/ter
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RetainedTailRedrawCursor } from '../output/tail/terminal-tail-redraw-buffer'
+import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
 import type { TerminalTailWaitState } from '../wait/terminal-wait-tail-state'
 import type { TerminalCommandPaint } from '../input/terminal-command-paint'
 import type { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
 import type { LaunchEvidence } from '../launch/launch-evidence'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
 type RuntimeTerminalTailState = {
-  tailBuffer: string[]
-  tailTranscriptBuffer: string[]
+  tailBuffer: TerminalLineRing
+  tailTranscriptBuffer: TerminalLineRing
   tailTranscriptChars: number
   tailPartialLine: string
   tailPendingAnsi: string
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
-  preview: string
+  /** Cached preview string; null means stale and must be derived via `readTerminalTailPreview`. */
+  tailPreview: string | null
   waitBlockedAt: number | null
   tailWaitState?: TerminalTailWaitState
 }
@@ -89,8 +92,14 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
     launchToken: string | null
     result: TerminalLaunchResult
   }
+  /** Terminals on its host as its own spawn left them; absent for reattaches, older and remote hosts. */
+  spawnHostTerminalUsage?: HostTerminalUsage
   /** The ORCA_PANE_KEY the execution host reports this PTY's env exported; absent when unreported. */
   spawnPaneKey?: string | null
+  /** The line count its released transcript reached, where a slept agent's cursors continue from. */
+  releasedLinesTotal?: number
+  /** The stopped process whose handle (and line cursors) this one took over, counted once. */
+  linesContinuedFrom?: string
   launchConfig: SleepingAgentLaunchConfig | null
   launchToken: string | null
   launchIncarnationId: PtyIncarnationId | null
@@ -182,12 +191,21 @@ export type RuntimeHeadlessTerminal = {
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror
+  /** True when the owning daemon holds authoritative scrollback, so main mirrors only the viewport. */
+  providerOwnsScrollback?: boolean
   /** Output seq a renderer hydration seed already painted; queued live chunks at/below it are not rewritten. */
   rendererSeedSeq?: number
   /** Unfinished escape from skipped seed-covered chunks, written before the next uncovered chunk. */
   rendererSeedEscapeTail?: string
   /** The grid a reattach reflowed the model onto, until a PTY resize off it repaints the TUI. */
   unrepaintedReflowGrid?: { cols: number; rows: number }
+  launchUnexpectedComposerCache?: {
+    outputSequence: number
+    cols: number
+    rows: number
+    agent: TuiAgent | null
+    result: boolean
+  }
 }
 
 export type RuntimeVisibleTerminalState = {

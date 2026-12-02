@@ -1,10 +1,15 @@
 import { useState } from 'react'
-import { BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import {
+  BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
+  BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
+} from '../../../src/shared/bot-runtime-capabilities'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../src/shared/worktree/removal/removal'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botAvatarUpload, botDelete, botUpdate } from './bot-sheet-operations'
 import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
@@ -12,6 +17,7 @@ import { phoneAccessHost } from './bot-access-request-copy'
 import type { BotAccessRequests } from './use-bot-access-requests'
 import type { RouteBot } from './use-route-bot'
 import { readConnectionStatusProbe } from '../transport/connection/runtime-status-probe'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import {
@@ -62,8 +68,11 @@ export function MobileBotSettingsTab(props: {
   initialPage?: BotSettingsTarget
 }) {
   const t = useMobileTranslation()
+  const hostUpdateLine = useHostUpdateToast().message
   const { bot, applyBot } = props.routeBot
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
+  const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
+  const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status) }
   const [saving, setSaving] = useState(false)
   const locked = saving || !props.online
@@ -131,7 +140,7 @@ export function MobileBotSettingsTab(props: {
         node: (
           <DrillRow
             label={t('bots.settings.whoCanAsk', 'Who can ask')}
-            value={whoCanAskLine(bot.members, access?.requests.length ?? 0)}
+            value={whoCanAskLine(bot.members, access?.requests.length ?? 0, t)}
             detail
             onPress={() => setPage('who-can-ask')}
           />
@@ -178,12 +187,15 @@ export function MobileBotSettingsTab(props: {
 
   const deleteBot = async (client: RpcClient) => {
     setSaving(true)
+    // The destructive confirm press is also the send's start: one buzz, the confirm kind.
+    triggerMediumImpact()
     try {
       botDelete.interpret(
         await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })
       )
       props.home.onDeleted()
     } catch (error) {
+      triggerError()
       props.showToast(
         isHostNotConnectedError(error)
           ? errorMessage(error)
@@ -236,7 +248,8 @@ export function MobileBotSettingsTab(props: {
       <MobileBotIdentityPage
         bot={bot}
         avatar={props.routeBot.avatar}
-        takesColor={status?.capabilities?.includes(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY) === true}
+        takesColor={takesColor}
+        takesOutfit={takesOutfit}
         disabled={!props.online}
         banner={offlineBanner}
         onCancel={closePage}
@@ -259,8 +272,8 @@ export function MobileBotSettingsTab(props: {
         onSwitch={async (agent) => {
           // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
           if ((await save({ agent, launch: null })) && props.client) {
-            await ensureBotHomeChat(props.client, bot.id).then(
-              (refusal) => refusal && props.showToast(refusal, 3000)
+            await ensureBotHomeChat(props.client, bot.id, undefined, hostUpdateLine).then(
+              ({ refusal }) => refusal && props.showToast(refusal, 3000)
             )
           }
         }}

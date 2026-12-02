@@ -1,54 +1,57 @@
+import { getWindowsNativeHookAgent } from './windows-native-hook-executable'
+import { parseWindowsNativeHookGuard } from './windows-native-hook-guard-command'
 import {
-  getWindowsNativeHookAgent,
-  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
-} from './windows-native-hook-executable'
+  isManagedScriptPathValue,
+  isOwnedManagedHookCommand,
+  NATIVE_EXE_SUFFIX
+} from './managed-hook-command-ownership'
 
 import type { HookCommandConfig, HookDefinition } from '../configuration/hook-config-schema'
+import { isPlainObject } from '../configuration/hooks-json-read'
 
-// Match script names so reinstalls sweep entries from old and parallel installations.
-export function createManagedCommandMatcher(scriptFileName: string): (command: unknown) => boolean {
-  const scriptStem = scriptFileName.replace(/\.(?:cmd|ps1|sh)$/, '')
-  // Sweep every platform suffix after a platform switch.
-  const needles = [
-    `agent-hooks/${scriptFileName}`,
-    `agent-hooks/${scriptStem}.cmd`,
-    `agent-hooks/${scriptStem}.ps1`,
-    `agent-hooks/${scriptStem}.sh`
-  ]
-  // The native executable selects its provider through argv[1].
-  const nativeHook = `agent-hooks/${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME} ${getWindowsNativeHookAgent(scriptFileName)} `
-  // hooks.json is user-editable, so a command may not be a string.
-  return (command) => {
-    if (typeof command !== 'string' || !command) {
-      return false
-    }
-    const decodedCommand = decodePowerShellEncodedCommand(command)
-    const searchText = decodedCommand ? `${command}\n${decodedCommand}` : command
-    const normalizedCommand = searchText.replaceAll('\\', '/')
-    return (
-      needles.some((needle) => normalizedCommand.includes(needle)) ||
-      normalizedCommand.split('\n').some((line) => `${line} `.includes(nativeHook))
-    )
-  }
+const POSIX_SIMPLE_SHELL_EXECUTABLE = /^(?:\/bin\/sh|sh|bash|cmd|cmd\.exe)$/i
+const CMD_EXECUTABLE = /^cmd(?:\.exe)?$/i
+const POWERSHELL_EXECUTABLE = /(?:^|\/)(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)$/i
+
+/** `execForm` matches an exec-form native exe entry's argv, which must not be re-split. */
+export type ManagedCommandPredicate = ((command: string | undefined) => boolean) & {
+  readonly execForm?: (nativeExecutableArgs: readonly string[]) => boolean
 }
 
-function decodePowerShellEncodedCommand(command: string): string | null {
-  const match = command.match(/\s-EncodedCommand\s+(\S+)/i)
-  if (!match) {
-    return null
-  }
-  try {
-    return Buffer.from(match[1], 'base64').toString('utf16le')
-  } catch {
-    return null
-  }
+// Match only commands whose ownership by Orca is established, so user-maintained or composite
+// commands that merely reference an Orca hook are never removed.
+export function createManagedCommandMatcher(scriptFileName: string): ManagedCommandPredicate {
+  const scriptStem = scriptFileName.replace(/\.(?:cmd|ps1|sh)$/, '')
+  // Sweep every platform suffix after a platform switch.
+  const scriptNames = new Set([
+    scriptFileName,
+    `${scriptStem}.cmd`,
+    `${scriptStem}.ps1`,
+    `${scriptStem}.sh`
+  ])
+  const agentName = getWindowsNativeHookAgent(scriptFileName)
+  // hooks.json is user-editable, so a command may not be a string.
+  const matches = (command: unknown): boolean =>
+    typeof command === 'string' &&
+    command.trim().length > 0 &&
+    isOwnedManagedHookCommand(command, scriptNames, agentName)
+  // Kept off the call signature so point-free `.filter(matcher)` never passes an index as argv.
+  const execForm = ([agent, scriptPath, ...extra]: readonly string[]): boolean =>
+    agent === agentName &&
+    extra.length === 0 &&
+    (scriptPath === undefined || isManagedScriptPathValue(scriptPath, scriptNames))
+  return Object.assign(matches, { execForm })
 }
 
 export function removeManagedCommands(
   definitions: HookDefinition[],
-  isManagedCommand: (command: string | undefined) => boolean
+  isManagedCommand: ManagedCommandPredicate
 ): HookDefinition[] {
   return definitions.flatMap((definition) => {
+    // hooks.json is user-editable, so an entry may not be an object; keep it untouched.
+    if (!isPlainObject(definition)) {
+      return [definition]
+    }
     const directCommandKeys = ['command', 'bash', 'powershell'] as const
     const directManagedKeys = directCommandKeys.filter((key) => isManagedCommand(definition[key]))
     const hasNestedHooks = Array.isArray(definition.hooks)
@@ -87,16 +90,55 @@ export function removeManagedCommands(
   })
 }
 
-function hookHasManagedCommand(hook: HookCommandConfig, matches: (value?: string) => boolean) {
+function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandPredicate) {
+  if (!isPlainObject(hook) || typeof hook.command !== 'string') {
+    return false
+  }
   const args = Array.isArray(hook.args) ? hook.args : []
-  return matches(hook.command) || args.some((arg) => typeof arg === 'string' && matches(arg))
+  if (args.length === 0) {
+    return matches(hook.command)
+  }
+  if (!args.every((arg): arg is string => typeof arg === 'string')) {
+    return false
+  }
+  const guard = parseWindowsNativeHookGuard(hook.command, args)
+  if (guard) {
+    return (
+      NATIVE_EXE_SUFFIX.test(guard.exePath.replaceAll('\\', '/')) &&
+      matches.execForm?.([guard.agent]) === true
+    )
+  }
+  const normalizedCommand = hook.command.trim().replaceAll('\\', '/')
+  if (POSIX_SIMPLE_SHELL_EXECUTABLE.test(normalizedCommand)) {
+    if (args.length === 1) {
+      return matches(args[0])
+    }
+    const commandFlag = CMD_EXECUTABLE.test(normalizedCommand) ? '/c' : '-c'
+    if (args.length === 2 && args[0] === commandFlag) {
+      return matches(args[1])
+    }
+    if (commandFlag === '/c' && args.length === 3 && args[0] === '/d' && args[1] === '/c') {
+      return matches(args[2])
+    }
+    return false
+  }
+  const isNativeExecutable = NATIVE_EXE_SUFFIX.test(normalizedCommand)
+  if (isNativeExecutable && matches.execForm) {
+    // A spaced exe or script path cannot survive joining and re-splitting.
+    return matches.execForm(args)
+  }
+  if (isNativeExecutable || POWERSHELL_EXECUTABLE.test(normalizedCommand)) {
+    // Joining is only faithful when each configured argument is a single token.
+    return args.every((arg) => /^\S+$/.test(arg)) && matches(`${hook.command} ${args.join(' ')}`)
+  }
+  return false
 }
 
 // Users may opt a managed hook into async; keep that choice when the hook is rewritten.
 export function withPreviousManagedAsync(
   hook: HookCommandConfig,
   definitions: HookDefinition[],
-  matches: (command: string | undefined) => boolean
+  matches: ManagedCommandPredicate
 ): HookCommandConfig {
   const async = definitions
     .flatMap((definition) => (Array.isArray(definition.hooks) ? definition.hooks : []))
@@ -106,13 +148,14 @@ export function withPreviousManagedAsync(
 
 export function hookDefinitionHasManagedCommand(
   definition: HookDefinition,
-  isManagedCommand: (command: string | undefined) => boolean
+  isManagedCommand: ManagedCommandPredicate
 ): boolean {
   return (
-    isManagedCommand(definition.command) ||
-    isManagedCommand(definition.bash) ||
-    isManagedCommand(definition.powershell) ||
-    (Array.isArray(definition.hooks) &&
-      definition.hooks.some((hook) => hookHasManagedCommand(hook, isManagedCommand)))
+    isPlainObject(definition) &&
+    (isManagedCommand(definition.command) ||
+      isManagedCommand(definition.bash) ||
+      isManagedCommand(definition.powershell) ||
+      (Array.isArray(definition.hooks) &&
+        definition.hooks.some((hook) => hookHasManagedCommand(hook, isManagedCommand))))
   )
 }

@@ -1,4 +1,5 @@
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
+import { hasDotPathSegment } from '../../../../../../shared/agent-task-groups/agent-task-groups'
 
 export type TaskGroupFolderCheck =
   | { kind: 'root' }
@@ -13,6 +14,9 @@ export function checkTaskGroupFolder(
   const folderPath = raw.trim()
   if (!folderPath) {
     return { kind: 'root' }
+  }
+  if (hasDotPathSegment(folderPath)) {
+    return { kind: 'outside' }
   }
   if (!workspaceRoot) {
     return { kind: 'inside', folderPath, label: folderPath }

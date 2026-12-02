@@ -7,7 +7,7 @@ import { isRefOf } from '../../../../shared/connector-place-names'
 
 type Rule = Pick<
   AutomationConnectorEventTrigger,
-  'source' | 'in' | 'subject' | 'from' | 'fromOwner' | 'names'
+  'source' | 'in' | 'project' | 'subject' | 'from' | 'exceptFrom' | 'fromOwner' | 'names'
 >
 
 // Ids that read as themselves: "owner/name" repos, "ENG" teams, "ENG-42" or "owner/name#4" subjects.
@@ -79,6 +79,25 @@ export function placesPhrase(rule: Rule): string | null {
   })
 }
 
+/** "in project Web App", or "in a Linear project" for a rule saved without names. */
+export function projectPhrase(rule: Rule): string | null {
+  if (!rule.project?.length) {
+    return null
+  }
+  const names = rule.project.flatMap((project) => rule.names?.[project] ?? [])
+  const unnamed = rule.project.length - names.length
+  const unnamedWords = translate(
+    'automations.botEvents.unnamed.linearProject',
+    '{{count}} Linear projects',
+    { count: unnamed, defaultValue_one: 'a Linear project' }
+  )
+  return names.length === 0
+    ? translate('automations.botEvents.in', 'in {{places}}', { places: unnamedWords })
+    : translate('automations.botEvents.project', 'in project {{projects}}', {
+        projects: listed(names, unnamed, unnamedWords)
+      })
+}
+
 /** "in a thread in #orca" for a Slack thread; "on ENG-42" or "on stablyai/orca#12" otherwise. */
 export function subjectPhrase(rule: Rule): string | null {
   if (!rule.subject) {
@@ -116,6 +135,26 @@ export function peoplePhrase(rule: Rule): string | null {
   const unnamed = from.length + (own ? 1 : 0) - names.length
   return translate('automations.botEvents.from', 'from {{people}}', {
     people: eitherOf(
+      names,
+      unnamed,
+      translate('automations.botEvents.unnamed.people', '{{count}} people', {
+        count: unnamed,
+        defaultValue_one: '{{count}} person'
+      })
+    )
+  })
+}
+
+/** "except Sam", or "except 2 people" for a rule saved before names. */
+export function exceptPhrase(rule: Rule): string | null {
+  const except = rule.exceptFrom ?? []
+  if (except.length === 0) {
+    return null
+  }
+  const names = except.flatMap((person) => rule.names?.[person] ?? [])
+  const unnamed = except.length - names.length
+  return translate('automations.botEvents.except', 'except {{people}}', {
+    people: listed(
       names,
       unnamed,
       translate('automations.botEvents.unnamed.people', '{{count}} people', {

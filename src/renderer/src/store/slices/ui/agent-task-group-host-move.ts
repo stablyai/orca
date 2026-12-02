@@ -30,7 +30,16 @@ export function moveDeviceAgentTaskGroupsToHosts(store: GroupStore): void {
       continue
     }
     offeredToHost.add(workspaceKey)
-    if (row.agentTaskGroups) {
+    if (row.agentTaskGroups !== undefined) {
+      // The host's set (even an emptied one) wins; a kept device copy could later bring cleared groups back.
+      store.setState((s) => {
+        if (!(workspaceKey in s.agentTaskGroupsByWorkspace)) {
+          return s
+        }
+        const map = { ...s.agentTaskGroupsByWorkspace }
+        delete map[workspaceKey]
+        return { agentTaskGroupsByWorkspace: map }
+      })
       continue
     }
     void state

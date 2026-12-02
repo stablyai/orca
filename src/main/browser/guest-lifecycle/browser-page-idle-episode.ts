@@ -1,0 +1,34 @@
+import type { BrowserGuestIdleDiscardRequest } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+
+/** One page's current visibility episode, as Memory Saver's scheduler tracks it. */
+export type IdleDiscardEpisode = {
+  rendererId: number
+  guestId: number
+  generation: number
+  visible: boolean | null
+  visibilityKnown: boolean
+  revisits: number
+  /** Awake-clock time the page went hidden; the deadline follows the live Memory Saver hours. */
+  hiddenAt: number | null
+  consumed: boolean
+  /** Sent because system memory ran critically low, before its Memory Saver hours were up. */
+  urgent: boolean
+  /** Refused an urgent free this hidden episode; it still gets its normal Memory Saver attempt. */
+  urgentRefused: boolean
+  /** Counts the requests sent this visibility episode; each request's token carries its number. */
+  attempt: number
+  send: (request: BrowserGuestIdleDiscardRequest) => void
+}
+
+/** Hidden, not yet sent or freed this episode, and not revisited too often to be worth freeing. */
+export function isWaitingHiddenEpisode(
+  episode: IdleDiscardEpisode
+): episode is IdleDiscardEpisode & { hiddenAt: number } {
+  return (
+    episode.visibilityKnown &&
+    episode.visible === false &&
+    episode.revisits <= 15 &&
+    !episode.consumed &&
+    episode.hiddenAt !== null
+  )
+}

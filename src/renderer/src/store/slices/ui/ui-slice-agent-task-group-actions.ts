@@ -16,6 +16,8 @@ import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { agentTaskGroupHostRow, selectWorkspaceAgentTaskGroups } from './agent-task-group-source'
 
 type AgentTaskGroupActions = Pick<
@@ -59,18 +61,25 @@ export function createAgentTaskGroupActions(
     const state = get()
     const worktreeId = getWorktreeIdFromHostIdentity(workspaceKey)
     const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
+    const hostRow = agentTaskGroupHostRow(state, worktreeId, executionHostId)
     const current = selectWorkspaceAgentTaskGroups(state, worktreeId, executionHostId)
-    const before: AgentTaskGroupsByWorkspace = current ? { [workspaceKey]: current } : {}
+    // Groups kept on this device are checked against all of them, so the workspace cap holds.
+    const before: AgentTaskGroupsByWorkspace = !hostRow
+      ? state.agentTaskGroupsByWorkspace
+      : current
+        ? { [workspaceKey]: current }
+        : {}
     // Pure updates return the same map for no-ops, so unchanged state never schedules a write.
     const after = update(before)
     if (after === before) {
       return false
     }
     const next = after[workspaceKey] ?? null
-    if (!agentTaskGroupHostRow(state, worktreeId, executionHostId)) {
+    if (!hostRow) {
       setOnThisDevice(workspaceKey, next)
       return true
     }
+    const hostKeepsGroups = hostRow.agentTaskGroups !== undefined
     // The meta update shows the change at once and reverts it itself if the host refuses.
     void state
       .updateWorktreeMeta(
@@ -78,10 +87,25 @@ export function createAgentTaskGroupActions(
         { agentTaskGroups: next },
         executionHostId ? { executionHostId } : undefined
       )
-      .then((result) =>
-        // The host's copy now stands for this device's; a host too old to keep groups leaves them here.
-        setOnThisDevice(workspaceKey, result.ok ? null : next)
-      )
+      .then((result) => {
+        if (result.ok) {
+          // The host's copy now stands for this device's.
+          setOnThisDevice(workspaceKey, null)
+          return
+        }
+        if (hostKeepsGroups) {
+          // Why: the sidebar shows the host's groups, so a device copy of a refused edit would stay hidden.
+          toast.error(
+            translate(
+              'auto.store.slices.ui.agentTaskGroupActions.saveRefused',
+              "Couldn't save the task group change on this workspace's host."
+            )
+          )
+          return
+        }
+        // A host too old to keep groups leaves them on this device.
+        setOnThisDevice(workspaceKey, next)
+      })
     return true
   }
 

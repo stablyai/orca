@@ -191,6 +191,10 @@ function registerPassiveCallHandler(
         timeoutMs?: number
         expectedEnvironmentPairingRevision?: number
         expectedEnvironmentRuntimeId?: string
+        background?: boolean
+        wake?: boolean
+        /** An orchestration write's retry key, as local IPC's `orchestration.requestId`. */
+        orchestrationRequestId?: string
       }
     ): Promise<RuntimeRpcResponse<unknown>> => {
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
@@ -212,7 +216,16 @@ function registerPassiveCallHandler(
         params: args.params,
         hostSupports: (capability) =>
           wslOrcadHostSupports(environment.id, capability, () =>
-            callRuntimeEnvironment(getUserDataPath(), environment.id, 'status.get', undefined)
+            callRuntimeEnvironment(
+              getUserDataPath(),
+              environment.id,
+              'status.get',
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              { wake: args.wake === true }
+            )
           )
       })
       if (!accounts.ok) {
@@ -232,8 +245,12 @@ function registerPassiveCallHandler(
           accounts.params,
           args.timeoutMs,
           args.expectedEnvironmentPairingRevision,
-          rendererOrchestrationEnvelope(args.method, accounts.params),
-          { expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId }
+          rendererOrchestrationEnvelope(args.method, accounts.params, args.orchestrationRequestId),
+          {
+            expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+            background: args.background === true,
+            wake: args.wake === true
+          }
         )
       } catch (error) {
         const failure = runtimeEnvironmentCallFailure(environment, args.method, error)

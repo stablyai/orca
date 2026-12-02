@@ -1,6 +1,7 @@
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { hasDotPathSegment } from '../../../../shared/agent-task-groups/agent-task-groups'
 
 /** A floating workspace, or a create that names a folder, runs where this resolves; others need no pin. */
 export async function launchDirectoryForCreate(
@@ -28,7 +29,8 @@ export function launchDirectoryInsideWorkspace(
   floating: boolean
 ): string | undefined {
   const relative = requested ? relativePathInsideRoot(workspacePath, requested) : ''
-  if (relative === null) {
+  // Why: the containment check compares strings, so `repo/../elsewhere` would pass it.
+  if (relative === null || (requested && hasDotPathSegment(requested))) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'
     })

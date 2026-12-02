@@ -1,6 +1,10 @@
 // Shared host/command/plan notice presentation: desktop translates the copy; mobile renders it directly.
 
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
+import {
+  readAgentAccountSwitchFrame,
+  type AgentAccountSwitchNotice
+} from './agent-account-switch-notice'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import {
   isAgentSessionHostStatusPresentation,
@@ -9,6 +13,7 @@ import {
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../pending-sends/native-chat-stopped-before-start'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/records/agent-session-fork'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
 import {
   readCodexAutoReviewDenialFrame,
@@ -38,12 +43,21 @@ export type NativeChatNoticeLook =
       /** The host has no readable record of the source: nothing to open, no name to show. */
       sourceMissing: boolean
     }
+  /** The quiet rule in the transcript marking an in-chat switch from one agent harness to another. */
+  | {
+      kind: 'harness-switched'
+      fromAgent: string
+      toAgent: string
+      toModel?: string
+    }
   /** Laid out in columns, so drawn in monospace. */
   | { kind: 'command-output' }
   /** The host's line in the reader's words, drawn faint. */
   | { kind: 'host-status'; presentation: AgentSessionHostStatusPresentation }
   | { kind: 'plan' }
   | { kind: 'model-fallback'; from: string; to: string }
+  /** A turn finishing on the account it started on, or a chat that couldn't start on the selected one. */
+  | ({ kind: 'account-switch' } & AgentAccountSwitchNotice)
   /** Faint, as a system row with no notice of its own is. */
   | { kind: 'aside' }
   | {
@@ -57,13 +71,19 @@ export type NativeChatNoticeLook =
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
 
-/** The block a system row draws as its notice. A system row without one reads as a faint aside. */
+/** An agent's advisor card (OMP): an aside about the work that ends the reply it directly follows. */
+export const NATIVE_CHAT_ADVISOR_PRESENTATION = 'advisor'
+
+/** The block a system row draws as its notice. A system row without one, or an advisor card, reads as a faint aside. */
 export function nativeChatNoticeBlock(
   blocks: readonly NativeChatBlock[]
 ): NativeChatTextBlock | undefined {
   return blocks.find(
     (block): block is NativeChatTextBlock =>
-      block.type === 'text' && (block.presentation !== undefined || block.tone !== undefined)
+      block.type === 'text' &&
+      ((block.presentation !== undefined &&
+        block.presentation !== NATIVE_CHAT_ADVISOR_PRESENTATION) ||
+        block.tone !== undefined)
   )
 }
 
@@ -82,6 +102,14 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
       sourceName: forkedFromSourceName(block.text),
       sourceForked: block.forkedFrom.sourceForked === true,
       sourceMissing: block.forkedFrom.sourceMissing === true
+    }
+  }
+  if (presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION && block.harnessSwitch) {
+    return {
+      kind: 'harness-switched',
+      fromAgent: block.harnessSwitch.fromAgent,
+      toAgent: block.harnessSwitch.toAgent,
+      ...(block.harnessSwitch.toModel ? { toModel: block.harnessSwitch.toModel } : {})
     }
   }
   if (presentation === 'command-output') {
@@ -109,6 +137,13 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
       : null
   if (modelFallback) {
     return { kind: 'model-fallback', ...modelFallback }
+  }
+  const accountSwitch =
+    presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION && !block.failure
+      ? readAgentAccountSwitchFrame(block.providerFrame)
+      : null
+  if (accountSwitch) {
+    return { kind: 'account-switch', ...accountSwitch }
   }
   // Declared notification kinds select disclosure; prose and nested failures do not.
   if (presentation === undefined && !block.failure && !block.orcaStop) {
