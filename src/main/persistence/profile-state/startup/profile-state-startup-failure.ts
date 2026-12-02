@@ -61,6 +61,15 @@ export function isDivergedProfileStateFailure(error: unknown): boolean {
   return isProfileStateAuthorityFailure(error) && error.divergence === 'diverged-json'
 }
 
+export function formatProfileStateNewerSchema(
+  translate: ProfileStateDialogTranslate = english
+): string {
+  return translate(
+    'profileState.startupFailure.newerSchema',
+    'This profile was saved by a newer version of Orca. Open it with that version or a newer release. Your profile has not been changed.'
+  )
+}
+
 export function formatProfileStateStartupFailure(
   error: unknown,
   translate: ProfileStateDialogTranslate = english
@@ -182,10 +191,7 @@ export function formatProfileStateStartupFailure(
     }
   }
   if (failureClass === 'newer-schema') {
-    return translate(
-      'profileState.startupFailure.newerSchema',
-      'This profile was saved by a newer version of Orca. Open it with that version or a newer release. Your profile has not been changed.'
-    )
+    return formatProfileStateNewerSchema(translate)
   }
   if (failureClass === 'revision-conflict') {
     return translate(

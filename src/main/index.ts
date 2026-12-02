@@ -16,6 +16,10 @@ import {
 import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
+import {
+  beginMainProcessProfilePreflight,
+  completeMainProcessProfilePreflight
+} from './startup/profile-startup/desktop-profile-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
@@ -167,6 +171,8 @@ const preflightReady =
 
 // Skip userData writes after losing the single-instance lock.
 if (preflightReady) {
+  const profileUserDataPath = getProfileUserDataPath()
+  const floorRead = beginMainProcessProfilePreflight(profileUserDataPath)
   enableLinearRegexpFallback()
   void leaseAppImageGenerationForCurrentProcess()
   // Before any gate check: saved WSL work keeps a closed gate serving it.
@@ -211,6 +217,9 @@ if (preflightReady) {
   registerMainProcessIpcHandlers()
   installMainProcessQuitHandlers()
   void app.whenReady().then(async () => {
+    if (!(await completeMainProcessProfilePreflight(profileUserDataPath, floorRead))) {
+      return
+    }
     try {
       await wslHostsGateReady
       await initializeMainProcessReady({

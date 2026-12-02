@@ -1,7 +1,6 @@
 // One connection per profile; instance locks exclude other processes and host teardown closes it last.
 
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import type Database from '../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import {
@@ -13,16 +12,9 @@ import { journalOpenRefusalError } from '../replay/journal-open-failure'
 import { JournalCheckpointOwner } from './journal-checkpoint-owner'
 import { readJournalSessionEpoch } from '../durable-rows/journal-row-table'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
+import { journalDatabasePath } from './journal-database-paths'
 
-const JOURNAL_DATABASE_FILE = 'agent-session-journal.db'
-
-export function journalDatabasePath(stateDirectory: string): string {
-  return join(stateDirectory, JOURNAL_DATABASE_FILE)
-}
-
-export function journalDomainDatabasePath(stateDirectory: string): string {
-  return join(stateDirectory, 'agent-session-domain.db')
-}
+export { journalDatabasePath, journalDomainDatabasePath } from './journal-database-paths'
 
 /** The Orca version that copied this profile; its original journal stays until a later version runs. */
 export const JOURNAL_LEGACY_CONVERTED_BY = 'journal.legacy-converted-by.v1'
