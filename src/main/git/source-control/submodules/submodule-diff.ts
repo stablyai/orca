@@ -1,7 +1,12 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { buildDiffResult } from '../diffs/diff-result'
-import { type BlobConversion, blobConversion, readGitBlobAtOidPath } from '../diffs/git-blob-read'
+import {
+  type BlobConversion,
+  blobConversion,
+  readGitBlobAtOidPath,
+  type GitDiffReadOptions
+} from '../diffs/git-blob-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
@@ -48,7 +53,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   innerPath: string,
   fromOid: string,
   toOid: string,
-  options: GitRuntimeOptions,
+  options: GitDiffReadOptions,
   mode: BlobConversion['mode']
 ): Promise<GitDiffResult> {
   const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
@@ -57,6 +62,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   let originalIsBinary = false
   let modifiedIsBinary = false
   let tooLarge = false
+  let modifiedUtf8DiskSignature: string | undefined
   try {
     const left = await readGitBlobAtOidPath(
       submoduleWorktreePath,
@@ -77,8 +83,9 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     modifiedContent = right.content
     modifiedIsBinary = right.isBinary
     tooLarge = left.tooLarge === true || right.tooLarge === true
+    modifiedUtf8DiskSignature = right.utf8DiskSignature
   } catch {}
-  return buildDiffResult(
+  const result = buildDiffResult(
     originalContent,
     modifiedContent,
     originalIsBinary,
@@ -86,4 +93,8 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     innerPath,
     tooLarge
   )
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = modifiedUtf8DiskSignature
+  }
+  return result
 }

@@ -50,6 +50,8 @@ export type GitDiffTextResult = {
   modifiedContent: string
   originalIsBinary: false
   modifiedIsBinary: false
+  /** The writer's UTF-8 baseline for a working-tree side displayed in another encoding. */
+  modifiedUtf8DiskSignature?: string
   largeDiffRenderLimit?: LargeDiffRenderLimit
 }
 

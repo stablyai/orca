@@ -57,6 +57,7 @@ export type FileContent = {
 }
 
 export type DiffContent = GitDiffResult & {
+  encodingKey?: string
   /** Set when the diff read failed; the cache must not keep it. */
   loadError?: string
   /** Superseded by an external change; still rendered until the lazy reload lands. */

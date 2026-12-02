@@ -14,6 +14,10 @@ import type {
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useQuickOpenHistoryVisit } from '../panel/use-quick-open-history-visit'
+import {
+  getGitDiffEncodingOptions,
+  gitDiffEncodingKey
+} from '../../../../../shared/git/diff/git-diff-encoding'
 
 // Showing a tab is a user act: its first load may start a stopped WSL distro. Re-runs from
 // polls (git status, overview views) are not, so they read without waking.
@@ -83,6 +87,13 @@ export function useEditorPanelActiveTabContentLoad({
       ? ''
       : conflictOverviewViewsKey(state, overviewWorktreeId, overviewPaths)
   )
+  const encodingKey = useAppStore(({ settings }) =>
+    gitDiffEncodingKey(
+      getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
+    )
+  )
+  const selectedDiff = diffContents[selectedConflictReviewFile?.id ?? activeFile?.id ?? '']
+  const hasSelectedDiff = selectedDiff !== undefined
   const needsFileRead = (fileId: string): boolean => {
     const cached = fileContents[fileId]
     return (
@@ -90,11 +101,12 @@ export function useEditorPanelActiveTabContentLoad({
       !hasLiveRead(fileReadGenerationRef.current, outstandingFileReadsRef.current, fileId)
     )
   }
-  const needsDiffRead = (fileId: string): boolean => {
+  const needsDiffRead = (fileId: string, isDirty: boolean | undefined): boolean => {
     const cached = diffContents[fileId]
     return (
-      (!cached || cached.isStale === true) &&
-      !hasLiveRead(diffReadGenerationRef.current, outstandingDiffReadsRef.current, fileId)
+      (!!cached && !isDirty && !cached.loadError && cached.encodingKey !== encodingKey) ||
+      ((!cached || cached.isStale === true) &&
+        !hasLiveRead(diffReadGenerationRef.current, outstandingDiffReadsRef.current, fileId))
     )
   }
 
@@ -157,22 +169,29 @@ export function useEditorPanelActiveTabContentLoad({
           load
         )
       }
-      if (isChangesMode && needsDiffRead(fileToLoad.id)) {
+      if (isChangesMode && needsDiffRead(fileToLoad.id, fileToLoad.isDirty)) {
         void loadDiffContent(fileToLoad, load)
       }
-    } else if (isReloadableSingleFileDiffTab(fileToLoad) && needsDiffRead(fileToLoad.id)) {
+    } else if (
+      isReloadableSingleFileDiffTab(fileToLoad) &&
+      needsDiffRead(fileToLoad.id, fileToLoad.isDirty)
+    ) {
       void loadDiffContent(fileToLoad, load)
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
     activeFile?.id,
     activeFile?.mode,
+    activeFile?.isDirty,
     activeFile?.conflictReview?.selectedFileId,
     activeFile?.conflictReview?.snapshotTimestamp,
     selectedConflictReviewFile?.id,
     isChangesMode,
     isVisible,
     gitStatusEntries,
-    overviewViewsKey
+    encodingKey,
+    overviewViewsKey,
+    selectedDiff?.encodingKey,
+    hasSelectedDiff
   ])
 }

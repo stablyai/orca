@@ -74,6 +74,22 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.foldKw', 'fold')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.diffFileEncoding, {
+    title: translate('settings.general.diffFileEncoding', 'File encoding'),
+    description: translate(
+      'settings.general.diffFileEncodingDescription',
+      'Choose how Git diffs display files saved in a legacy encoding such as GBK.'
+    ),
+    keywords: ['diff', 'encoding', 'charset', 'gbk', 'gb18030']
+  }),
+  generalSetting(GENERAL_SETTING_ANCHORS.diffGuessFileEncoding, {
+    title: translate('settings.general.diffGuessFileEncoding', 'Guess file encoding'),
+    description: translate(
+      'settings.general.diffGuessFileEncodingDescription',
+      'Try to detect the encoding of non-UTF-8 files when opening Git diffs.'
+    ),
+    keywords: ['diff', 'encoding', 'charset', 'gbk', 'gb18030']
+  }),
   generalSetting(GENERAL_SETTING_ANCHORS.diffView, {
     title: translate('auto.components.settings.general.search.aa1c06eb2c', 'Default diff view'),
     description: translate(

@@ -15,6 +15,10 @@ import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-
 import { translate } from '@/i18n/i18n'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
+import {
+  getGitDiffEncodingOptions,
+  gitDiffEncodingKey
+} from '../../../../../shared/git/diff/git-diff-encoding'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
 
@@ -85,12 +89,19 @@ export function useEditorPanelDiffContentLoader({
               file.mode === 'edit' ? 'unstaged' : file.diffSource
             const compareAgainstHead = file.mode === 'edit'
             const wake = options?.wakeWslDistro ? { wakeWslDistro: true } : undefined
+            const settings = useAppStore.getState().settings
+            const encoding = getGitDiffEncodingOptions(
+              settings?.diffFileEncoding,
+              settings?.diffGuessFileEncoding
+            )
+            const readOptions = encoding ? { ...wake, encoding } : wake
+            const encodingKey = gitDiffEncodingKey(encoding)
             // A background reload must not join (and inherit the refusal of) a wake, or vice versa.
             const key = `${inFlightDiffKey(
               { ...file, diffSource: effectiveDiffSource },
               gitScope ?? undefined,
               compareAgainstHead
-            )}${wake ? '::wake' : ''}`
+            )}${wake ? '::wake' : ''}::${encodingKey ?? ''}`
             const registeredRead = inFlightDiffReads.get(key)
             if (
               options?.force &&
@@ -118,7 +129,7 @@ export function useEditorPanelDiffContentLoader({
                           filePath: file.relativePath,
                           oldPath: file.branchOldPath
                         },
-                        wake
+                        readOptions
                       )
                     : Promise.reject(new Error('Missing commit comparison for diff tab.'))
                   : effectiveDiffSource === 'branch' && branchCompare
@@ -139,7 +150,7 @@ export function useEditorPanelDiffContentLoader({
                           filePath: file.relativePath,
                           oldPath: file.branchOldPath
                         },
-                        wake
+                        readOptions
                       )
                     : getRuntimeGitDiff(
                         {
@@ -156,7 +167,7 @@ export function useEditorPanelDiffContentLoader({
                             ? { oldPath: file.branchOldPath }
                             : {})
                         },
-                        wake
+                        readOptions
                       )
               pending = { externalEventGeneration: options?.externalEventGeneration, promise }
               inFlightDiffReads.set(key, pending)
@@ -170,17 +181,21 @@ export function useEditorPanelDiffContentLoader({
             if (diffReadGenerationRef.current[file.id] !== generation) {
               return
             }
-            setDiffContents((prev) => ({ ...prev, [file.id]: result }))
+            setDiffContents((prev) => ({
+              ...prev,
+              [file.id]: encodingKey ? { ...result, encodingKey } : result
+            }))
             // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.
             if (
               file.diffSource === 'unstaged' &&
               result.kind === 'text' &&
               result.largeDiffRenderLimit === undefined
             ) {
-              stampCleanTabDiskBaseline(file.id, {
-                content: result.modifiedContent,
-                isBinary: false
-              })
+              stampCleanTabDiskBaseline(
+                file.id,
+                { content: result.modifiedContent, isBinary: false },
+                result.modifiedUtf8DiskSignature
+              )
             }
           } catch (err) {
             if (diffReadGenerationRef.current[file.id] !== generation) {
