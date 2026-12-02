@@ -307,9 +307,9 @@ impl PtySession {
             .env
             .as_ref()
             .and_then(|env| env.get("ORCA_PANE_KEY").cloned());
-        let build_command = |program: &str| {
+        let build_command = |program: &str, args: &[String]| {
             let mut cmd = CommandBuilder::new(program);
-            for arg in &shell_args {
+            for arg in args {
                 cmd.arg(arg);
             }
             if wsl_distro.is_none() {
@@ -336,7 +336,7 @@ impl PtySession {
             }
             cmd
         };
-        let mut child = match pair.slave.spawn_command(build_command(&shell)) {
+        let mut child = match pair.slave.spawn_command(build_command(&shell, &shell_args)) {
             Ok(child) => child,
             Err(err) => match windows_pwsh::powershell_spawn_fallback(
                 &shell,
@@ -347,7 +347,10 @@ impl PtySession {
                 // Node's chain also retries inbox PowerShell, so a missing pwsh never leaves a dead tab.
                 Some(fallback) => {
                     pair.slave
-                        .spawn_command(build_command(&fallback))
+                        .spawn_command(build_command(
+                            &fallback,
+                            &powershell_fallback_args(req.command.as_deref()),
+                        ))
                         .map_err(|retry| {
                             format!("spawn PTY command failed: {err}; {fallback} fallback: {retry}")
                         })?
@@ -1692,6 +1695,21 @@ fn resolve_windows_shell_command_args(
     (chosen, args)
 }
 
+/// Args for the inbox PowerShell retry: Orca's own startup args, without the user's custom shell
+/// args, which may be pwsh-only (e.g. `-WorkingDirectory`) and make 5.1 exit at once.
+fn powershell_fallback_args(command: Option<&str>) -> Vec<String> {
+    resolve_windows_shell_command_args(
+        "powershell.exe",
+        command,
+        None,
+        None,
+        None,
+        None,
+        &|| None,
+    )
+    .1
+}
+
 /// Returns the program, its args, and whether a missing Unix shell was replaced by a fallback.
 fn resolve_shell(
     req: &CreateOrAttachPayload,
@@ -1778,7 +1796,10 @@ fn resolve_unix_shell_path(shell: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_utf8_stream, filter_startup_queries, resolve_windows_shell_command_args};
+    use super::{
+        decode_utf8_stream, filter_startup_queries, powershell_fallback_args,
+        resolve_windows_shell_command_args,
+    };
 
     fn next_rand(state: &mut u64) -> u64 {
         *state ^= *state << 13;
@@ -1908,6 +1929,27 @@ mod tests {
         assert_eq!(resolve(pwsh, "pwsh.exe", None), pwsh);
         assert_eq!(resolve(inbox, "powershell.exe", Some(pwsh)), inbox);
         assert_eq!(resolve(inbox, "auto", Some(pwsh)), inbox);
+    }
+
+    #[test]
+    fn powershell_fallback_drops_user_shell_args_but_keeps_the_startup_command() {
+        let user_args = vec!["-WorkingDirectory".to_string(), "~".to_string()];
+        let pwsh = r"C:\Program Files\PowerShell\7\pwsh.exe";
+        let (_, primary) = resolve_windows_shell_command_args(
+            pwsh,
+            None,
+            Some(&user_args),
+            None,
+            None,
+            None,
+            &|| None,
+        );
+        assert_eq!(primary, user_args);
+        assert_eq!(powershell_fallback_args(None), vec!["-NoLogo"]);
+        assert_eq!(
+            powershell_fallback_args(Some("claude")),
+            vec!["-NoLogo", "-Command", "claude"]
+        );
     }
 
     #[test]
