@@ -15,9 +15,9 @@ import { fingerprintCodexSync } from './codex-hook-trust-derivation'
 import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
 import { getManagedScriptPath } from '../../hooks/definitions/codex-hook-definition'
 
-const memoRead = vi.hoisted(() => ({
-  hold: undefined as { path: string; pause: () => Promise<void> } | undefined
-}))
+const memoRead = vi.hoisted(
+  (): { hold: { path: string; pause: () => Promise<void> } | undefined } => ({ hold: undefined })
+)
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof fs>()
