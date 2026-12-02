@@ -66,7 +66,6 @@ describe('mobile tab selection exposure marker', () => {
     })
     await write
     await Promise.resolve()
-    expect(readdirSync(dir)).toEqual([])
     expect(restarted()).toEqual({})
   })
 
@@ -87,6 +86,17 @@ describe('mobile tab selection exposure marker', () => {
     rmSync(dir, { recursive: true, force: true })
     expect(() => lost.setMobileClientTabSelections(exposure, { durable: true })).toThrow()
     expect(lost.getMobileClientTabSelections()).toEqual({})
+  })
+
+  it('does not bring back a client or worktree forgotten while its marker was pending', () => {
+    const host = persistence(() => new Promise<void>(() => {}))
+    host.setMobileClientTabSelections(
+      { phone: { 'wt-1': exposed, 'wt-2': exposed }, tablet: { 'wt-1': exposed } },
+      { durable: true }
+    )
+    // forgetWorktree and forgetClient persist without the durable flag.
+    host.setMobileClientTabSelections({ phone: { 'wt-1': exposed } })
+    expect(restarted()).toEqual({ phone: { 'wt-1': exposed } })
   })
 
   it('writes no marker for a routine selection', () => {

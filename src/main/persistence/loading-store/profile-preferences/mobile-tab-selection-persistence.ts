@@ -1,7 +1,6 @@
-import { readFileSync, rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
-import { writeFileDurableSync } from '../../../filesystem/durable-file-write'
+import { markerOf, pruneMarker, readMarker, writeMarker } from './mobile-exposure-marker'
+import type { ExposureMarker } from './mobile-exposure-marker'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
@@ -9,14 +8,14 @@ import type { WriteFlushBarrierOperations } from '../profile-writing/write-flush
 
 type MobileTabSelectionRuntime = Pick<StoreRuntimeState, 'state' | 'dataFile'>
 
-const EXPOSURE_MARKER_FILE_NAME = 'mobile-exposure-marker.json'
-
 const mobileTabSelectionPersistenceContext = Symbol('MobileTabSelectionPersistence')
 type MobileTabSelectionPersistenceContext = {
   runtime: MobileTabSelectionRuntime
   scheduling: WriteSchedulingOperations
   flushBarriers: WriteFlushBarrierOperations
   markerWrites: number
+  /** What the marker file holds; read once, then kept in step with every write. */
+  marker: ExposureMarker | null
 }
 
 export class MobileTabSelectionPersistence {
@@ -31,15 +30,16 @@ export class MobileTabSelectionPersistence {
       runtime,
       scheduling,
       flushBarriers,
-      markerWrites: 0
+      markerWrites: 0,
+      marker: null
     }
   }
 
   getMobileClientTabSelections(): PersistedMobileClientTabSelections {
-    const { runtime } = this[mobileTabSelectionPersistenceContext]
-    const saved = runtime.state.mobileClientTabSelectionsByDeviceId ?? {}
+    const context = this[mobileTabSelectionPersistenceContext]
+    const saved = context.runtime.state.mobileClientTabSelectionsByDeviceId ?? {}
     // A crash may have lost an exposure the marker still holds; it only fills gaps, never replaces a pick.
-    const lost = readExposureMarker(runtime.dataFile)
+    const lost = (context.marker ??= readMarker(context.runtime.dataFile))
     if (Object.keys(lost).length === 0) {
       return saved
     }
@@ -70,52 +70,36 @@ export class MobileTabSelectionPersistence {
     // A marker that cannot be written throws before anything changes: the caller must not show the exposure.
     const mark = options.durable ? ++context.markerWrites : 0
     if (options.durable) {
-      writeExposureMarker(runtime.dataFile, next)
+      writeMarker(runtime.dataFile, markerOf(next))
+      context.marker = markerOf(next)
     }
     runtime.state.mobileClientTabSelectionsByDeviceId = next
     scheduleSave(scheduling, ['mobileClientTabSelectionsByDeviceId'])
     if (!options.durable) {
+      // A client or worktree forgotten while a marker is pending must not come back from it after a restart.
+      context.marker ??= readMarker(runtime.dataFile)
+      this.settleMarker(pruneMarker(context.marker, next))
       return
     }
     flushBarriers.flushTracked()
     flushBarriers.flushPendingOrThrowAsync({ trackedOnly: true }).then(
-      () => {
-        if (context.markerWrites === mark) {
-          rmSync(exposureMarkerFile(runtime.dataFile), { force: true })
-        }
-      },
+      () => context.markerWrites === mark && this.settleMarker({}),
       () => {}
     )
   }
-}
 
-function exposureMarkerFile(dataFile: string): string {
-  return join(dirname(dataFile), EXPOSURE_MARKER_FILE_NAME)
-}
-
-function writeExposureMarker(
-  dataFile: string,
-  selections: PersistedMobileClientTabSelections
-): void {
-  const file = exposureMarkerFile(dataFile)
-  const worktreesByClient = Object.fromEntries(
-    Object.entries(selections).map(([clientId, byWorktree]) => [clientId, Object.keys(byWorktree)])
-  )
-  writeFileDurableSync(`${file}.tmp`, file, JSON.stringify(worktreesByClient))
-}
-
-function readExposureMarker(dataFile: string): Record<string, string[]> {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(exposureMarkerFile(dataFile), 'utf8'))
-    if (!parsed || typeof parsed !== 'object') {
-      return {}
+  /** Best effort: a marker left behind only keeps an extra exposure, which fails closed. */
+  private settleMarker(marker: ExposureMarker): void {
+    const context = this[mobileTabSelectionPersistenceContext]
+    const held = JSON.stringify(context.marker)
+    if (JSON.stringify(marker) === held) {
+      return
     }
-    return Object.fromEntries(
-      Object.entries(parsed).flatMap(([clientId, ids]) =>
-        Array.isArray(ids) ? [[clientId, ids.filter((id) => typeof id === 'string')]] : []
-      )
-    )
-  } catch {
-    return {}
+    try {
+      writeMarker(context.runtime.dataFile, marker)
+      context.marker = marker
+    } catch (error) {
+      console.error('[persistence] Failed to update the mobile exposure marker:', error)
+    }
   }
 }
