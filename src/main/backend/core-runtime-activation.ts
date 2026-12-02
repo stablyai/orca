@@ -244,7 +244,7 @@ export async function activateBackendRuntime(
   )
   registerCleanup(runtime.attachAgentStatusStore(agentHookServer))
 
-  // Discovered before PTY registration and restores: hook dispatch does not wait for discovery.
+  // Uncapped: hook dispatch reads discovery's result, so no launch may start before it settles.
   const { startOrcadPluginHost } = await import('../orcad/host-runtime/orcad-plugin-host')
   const { discovered } = startOrcadPluginHost({
     runtime,
@@ -253,7 +253,7 @@ export async function activateBackendRuntime(
     userDataPath: runtimeUserDataPath,
     registerCleanup
   })
-  await waitForPluginDiscovery(discovered)
+  await discovered
 
   // Headless registration threads Store into persistence; account homes prefer client then host selection.
   // WSL has no host selection and keeps the desktop-prepared environment.
@@ -357,20 +357,4 @@ export async function activateBackendRuntime(
     registerCleanup
   })
   return { readiness }
-}
-
-const PLUGIN_DISCOVERY_STARTUP_WAIT_MS = 10_000
-
-async function waitForPluginDiscovery(discovered: Promise<void>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timedOut = new Promise<'timeout'>((resolve) => {
-    timer = setTimeout(() => resolve('timeout'), PLUGIN_DISCOVERY_STARTUP_WAIT_MS)
-  })
-  const result = await Promise.race([discovered, timedOut])
-  clearTimeout(timer)
-  if (result === 'timeout') {
-    console.warn(
-      '[plugins] plugin discovery is slow; starting terminals before plugin hooks are ready'
-    )
-  }
 }
