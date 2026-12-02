@@ -31,7 +31,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     repeatableFlags: ['worktree'],
     notes: [
       ...BOT_NOTES,
-      "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first); a Not now comes back as a message.",
+      "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first).",
       '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
       "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several.",
       '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.'
@@ -60,6 +60,19 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Earlier Home Chats, closed when a new one started, take no mail and are hidden; --all shows them too.',
       '`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the Home Chat, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, and with no --chat it lands in the Home Chat; only the chat you send from is refused.'
     ]
+  },
+  {
+    path: ['bot', 'chats', 'open'],
+    summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",
+    usage: 'orca bot chats open <chat-id> [--bot <name>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat', 'focus'],
+    positionalArgs: ['chat'],
+    notes: [
+      ...BOT_NOTES,
+      "Gives the chat its tab in the bot's home again, for a chat that is still running but not shown (an Orca restart can drop its tab). --focus also makes it the active tab in the host's Orca window.",
+      'The id may carry its chat: prefix. Closed chats (orca bot chats --all) are not reopened.'
+    ],
+    examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
   },
   {
     path: ['bot', 'new-chat'],

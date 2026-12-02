@@ -5,7 +5,7 @@ import {
   type PRWatchReadValues
 } from '../../github/pr-watch/pr-watch-storage'
 import { loadAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
-import type { AgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
+import type { LoadedAgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
 import {
   storedAgentSessionBackground,
   type StoredAgentSessionBackground
@@ -36,7 +36,7 @@ import {
 } from './connector-replies/journal-connector-replies-read'
 import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
 
-export type JournalSqlStoredRecords = Omit<AgentSessionStoreState, 'sessionTabs'> & {
+export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
   backgroundSessions: StoredAgentSessionBackground | null
 }

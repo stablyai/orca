@@ -1,7 +1,11 @@
 import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
-import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../shared/connector-cloud-features'
+import {
+  CONNECTOR_CLOUD_MENTIONED_FEATURE,
+  CONNECTOR_REPLIES_STOP_COVERED_FEATURE
+} from '../../shared/connector-cloud-features'
+import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -76,6 +80,11 @@ export function createConnectorCloud({
   const purposes = new ConnectorBotPurposes({ bots: () => store.getBots?.() ?? [] })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.onBotsWritten(() => void purposes.refresh())
+  installConnectorStopCoverage(
+    () =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_REPLIES_STOP_COVERED_FEATURE) ===
+      true
+  )
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
@@ -129,6 +138,7 @@ export function createConnectorCloud({
     onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
     onAccountSwitched: cancelConnectorConnectsForAccountChange,
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+    botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,
       orcaVersion: environment.getVersion(),

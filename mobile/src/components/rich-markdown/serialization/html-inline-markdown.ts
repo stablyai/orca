@@ -1,5 +1,5 @@
 import { codeFenceFor } from './markdown-code-fence'
-import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
+import { BARE_URL_LINK_ATTRIBUTE, WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
 
 function renderedText(node: Node): string {
   if (node.nodeType === Node.COMMENT_NODE) {
@@ -163,7 +163,14 @@ export function inlineMarkdown(
     return codeMarkdown(inlineCodeText(node))
   }
   if (tag === 'a') {
-    return `[${inlineChildren(node, breaks)}](${node.getAttribute('href') ?? ''})`
+    const href = node.getAttribute('href') ?? ''
+    const label = inlineChildren(node, breaks)
+    // A bare URL saves as its typed text while it is still unmarked URL text; relabeled or marked text keeps the link.
+    const isBareUrl =
+      node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
+      node.childElementCount === 0 &&
+      /^https?:\/\/[^\s<]+$/.test(label)
+    return isBareUrl ? label : `[${label}](${href})`
   }
   if (tag === 'img') {
     const path = node.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? node.getAttribute('src')

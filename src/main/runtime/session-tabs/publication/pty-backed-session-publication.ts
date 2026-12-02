@@ -198,7 +198,10 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     for (const worktreeId of Array.from(
       this.mobileSessionTabsByWorktree.worktreeIdsForPty(ptyId)
     )) {
-      this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined }, options)
+      this.touchSessionTabList(
+        { workspaceId: worktreeId, holder: undefined },
+        { ...options, terminalOnly: true }
+      )
     }
   }
 }

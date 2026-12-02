@@ -15,6 +15,8 @@ import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
+import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
+export { requireStructuredHost } from './bot-structured-host'
 import {
   botMessageBody,
   deliver,
@@ -40,7 +42,6 @@ import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
@@ -211,8 +212,6 @@ export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): strin
   return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
 }
 
-export { requireStructuredHost } from './bot-structured-host'
-
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
  *  model, options and permission override, if any); the launch adds the preamble. With `message`, that message starts it,
  *  under the caller's id so its turn can be found. A `background` one (a thread's or a run's) gets no
@@ -277,6 +276,7 @@ export async function startBotSession(
           }
         }
       : {}),
+    userConversationName: input.userConversationName,
     beforeFirstMessage: input.beforeFirstMessage,
     beforeDelivery: input.beforeDelivery,
     atRest: true,

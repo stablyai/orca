@@ -40,11 +40,8 @@ import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-end
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
-import {
-  resolveRustDaemonBinary,
-  tryLaunchRustDaemon,
-  tryLiveHandoverToRustDaemon
-} from './rust-daemon-launch'
+import { resolveRustDaemonBinary, tryLaunchRustDaemon } from './rust-daemon-launch'
+import { tryLiveHandoverToRustDaemon } from './rust-daemon-handover'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null
@@ -170,7 +167,9 @@ export function createOutOfProcessLauncher(
         if (handedOver) {
           adoptionClient = handedOver.client
           return await preserveDaemon().catch(async (error) => {
-            await terminateLaunchedDaemonChild(handedOver.child)
+            if (!handedOver.ownsTransferredSessions) {
+              await terminateLaunchedDaemonChild(handedOver.child)
+            }
             throw error
           })
         }

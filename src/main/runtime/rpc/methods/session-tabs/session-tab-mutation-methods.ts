@@ -11,6 +11,7 @@ import {
 } from './session-tab-browser-placement-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { resolveSessionTabTarget, type SessionTabTarget } from './session-tab-target'
+import { budgetMobileSessionTabsReply } from './session-tabs-mobile-sender-budget'
 import {
   BotLinkActivateTab,
   MovePaneToNewTab,
@@ -26,7 +27,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     params: BotLinkActivateTab,
     handler: async (params, context) => {
-      const { runtime, clientKind, clientCapabilities } = context
+      const { runtime, requestId, clientKind, clientCapabilities } = context
       const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
       const inventory = await tabTarget.list()
@@ -60,7 +61,6 @@ export const SESSION_TAB_MUTATION_METHODS = [
               }
             }
           : {}),
-        includeAgentSenders: clientKind !== 'mobile',
         notifyClients: params.notifyClients !== false,
         clientNavigationId: tabTarget.clientNavigationId,
         ...(params.intent ? { intent: params.intent } : {}),
@@ -78,9 +78,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
         tabTarget.watched
       )
       // One reply's answer, outside the projection: the fallback is never part of the tab snapshot.
-      return result.startupCwdFallback
+      const reply = result.startupCwdFallback
         ? { ...projected, startupCwdFallback: result.startupCwdFallback }
         : projected
+      return budgetMobileSessionTabsReply(reply, clientKind, requestId, clientCapabilities)
     }
   }),
   defineMethod({

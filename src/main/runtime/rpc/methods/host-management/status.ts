@@ -7,6 +7,9 @@ import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-hos
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
 import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace-tracker'
+import { ensureBundledMobileWebBundleCheckedAsync } from '../mobile-delivery/bundled-mobile-web-bundle'
+import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
+import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
 
 export const STATUS_METHODS = [
   defineMethod({
@@ -15,7 +18,7 @@ export const STATUS_METHODS = [
     share: SHARE_SCOPED,
     params: StatusGetParams,
     handler: async (params, context) => {
-      const { runtime, pairedDeviceId } = context
+      const { runtime, pairedDeviceId, clientKind, clientCapabilities } = context
       // Why: a liveness probe needs only an answer; the full status is ~12 KB on every idle probe.
       if (params.probe === true) {
         return { runtimeId: runtime.getRuntimeId(), graphStatus: runtime.getGraphStatus() }
@@ -32,7 +35,9 @@ export const STATUS_METHODS = [
       // Hardware shares that bound; a slow first probe omits hostMachine until a later read.
       const [, hostMachine] = await Promise.all([
         runtime.machineNameReady(),
-        readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
+        readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
+        ensureBundledMobileWebBundleCheckedAsync(),
+        warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
       ])
       const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
@@ -41,6 +46,10 @@ export const STATUS_METHODS = [
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(hostMachine ? { hostMachine } : {}),
         ...(pairedDeviceId ? { pairedDeviceId } : {}),
+        // A phone holding a desktop pairing link sees no chats; this tells it why.
+        ...(sessionTabsHideAllAgentSessions(clientKind, clientCapabilities)
+          ? { agentSessionsHidden: true }
+          : {}),
         appVersion: snapshot.appVersion,
         ...(teammate ? {} : { remoteUpdateSupport: snapshot.support })
       }

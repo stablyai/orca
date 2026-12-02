@@ -66,11 +66,7 @@ function savedExtensionIds(path: string): string[] {
 describe('browser extension install store', () => {
   it.each([
     ['truncated JSON', '[{"id":"aaaa'],
-    ['non-array JSON', '{"version":2,"extensions":[]}'],
-    [
-      'partially unparseable newer-build list with legacy entry',
-      JSON.stringify([record(ID_A), { ...record(ID_B), source: 'enterprise' }])
-    ]
+    ['non-array JSON', '{"version":2,"extensions":[]}']
   ])(
     'refuses writes and preserves installed.json byte-for-byte on %s',
     async (_label, rawContents) => {
@@ -88,6 +84,28 @@ describe('browser extension install store', () => {
       expect(readFileSync(installedPath, 'utf8')).toBe(rawContents)
     }
   )
+
+  it('loads valid siblings of an unparseable newer-build row while writes and sweeps stay fail-closed', async () => {
+    const directory = makeTempDir('orca-extension-store-')
+    const installedPath = join(directory, 'installed.json')
+    const rawContents = JSON.stringify([record(ID_A), { ...record(ID_B), source: 'enterprise' }])
+    writeFileSync(installedPath, rawContents)
+
+    const store = new BrowserExtensionInstallStore(directory)
+    expect(store.list().map((entry) => entry.id)).toEqual([ID_A])
+    expect(store.get(ID_A)?.id).toBe(ID_A)
+    expect(store.get(ID_B)).toBeNull()
+    // Sweep callers must still skip: the skipped row's id is installed, not stale.
+    expect(store.listIfReadable()).toBeNull()
+    expect(() => store.getForWrite(ID_A)).toThrow(/could not be read/)
+    expect(() => store.save(record(ID_C))).toThrow(/could not be read/)
+    await expect(store.remove(ID_A)).rejects.toThrow(/could not be read/)
+    expect(readFileSync(installedPath, 'utf8')).toBe(rawContents)
+
+    // A repaired file recovers without a restart.
+    writeFileSync(installedPath, JSON.stringify([record(ID_A), record(ID_B)]))
+    expect(store.listIfReadable()?.map((entry) => entry.id)).toEqual([ID_A, ID_B])
+  })
 
   it('does not cache non-ENOENT read failures and preserves all entries once readable', () => {
     const directory = makeTempDir('orca-extension-store-')

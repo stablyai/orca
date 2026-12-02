@@ -18,7 +18,7 @@ import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addres
 
 export type BotConversationActsForSources = {
   getOrchestrationDb: () => OrchestrationDb
-  listAutomationRuns: () => AutomationRun[]
+  listAutomationRuns: () => readonly AutomationRun[]
   /** Throws when the automation is gone. */
   showAutomation: (id: string) => Automation
 }

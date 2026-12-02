@@ -158,7 +158,13 @@ export class OrcaAccountService {
   }): Promise<RefreshCurrentOrcaProfileAuthResult> {
     const previous = options?.notifyUnchanged === false ? this.getAuthStatus() : undefined
     const result = await refreshCurrentOrcaProfileAuth(this.userDataPath())
-    if (result.status === 'refreshed' && (!previous || authPolicyChanged(previous, result.auth))) {
+    const statusChanged =
+      result.status === 'refreshed' ||
+      (result.status === 'reconnect-required' && previous?.state !== result.auth.state) ||
+      (result.status === 'failed' &&
+        previous !== undefined &&
+        previous.managedGate?.blocked !== result.auth.managedGate?.blocked)
+    if (statusChanged && (!previous || authPolicyChanged(previous, result.auth))) {
       this.hooks.onAuthMutation?.()
     }
     return result
@@ -193,6 +199,8 @@ function authPolicyChanged(previous: OrcaProfileAuthStatus, next: OrcaProfileAut
   return (
     previous.cloud?.activeOrgId !== next.cloud?.activeOrgId ||
     previous.state !== next.state ||
+    previous.managedGate?.blocked !== next.managedGate?.blocked ||
+    previous.managedGate?.reason !== next.managedGate?.reason ||
     JSON.stringify(previous.capabilities?.flags) !== JSON.stringify(next.capabilities?.flags) ||
     JSON.stringify(previous.capabilities?.teamPolicy) !==
       JSON.stringify(next.capabilities?.teamPolicy)

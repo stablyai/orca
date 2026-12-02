@@ -166,20 +166,23 @@ export async function openBotHomeChat(
 }
 
 // The desktop's open: a bot that never ran has no Home Chat until the host starts one. Bots switched off refuse; the workspace still opens.
-/** Resolves with why the host refused to start the Home Chat, null when it opened or failed otherwise. */
+/** Resolves with the Home Chat's session once it opened, else why the host refused to start it
+ *  (null when it failed otherwise). */
 export async function ensureBotHomeChat(
   client: RpcClient,
   botId: string,
   options?: SendRequestOptions,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
-): Promise<string | null> {
+): Promise<{ sessionId: string | null; refusal: string | null }> {
   try {
     const opened = await openBotHomeChat(client, botId, options, hostUpdate)
-    return 'refusal' in opened ? opened.refusal : null
+    return 'refusal' in opened
+      ? { sessionId: null, refusal: opened.refusal }
+      : { sessionId: opened.sessionId, refusal: null }
   } catch {
     // Opening the workspace without the chat beats not opening it.
-    return null
+    return { sessionId: null, refusal: null }
   }
 }
 

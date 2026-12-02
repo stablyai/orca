@@ -15,6 +15,7 @@ import {
   sharedHostKey,
   sharedHostsReady
 } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
+import { onRuntimeEnvironmentRemoved } from '../catalog/runtime-environment-removal-hooks'
 
 /** Dials this host's paired servers for cross-server orchestration, and the hosts of agents shared
  *  with this computer, which take mail as paired servers do; host-free, so desktop and orcad share it. */
@@ -54,6 +55,7 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
       })),
     hasEnvironment: async (environmentId) =>
       (await servers()).some((environment) => environment.id === environmentId),
+    onEnvironmentRemoved: onRuntimeEnvironmentRemoved,
     // Loaded on first dial: the routing graph is large and most hosts never place remote workers.
     call: async (selector, method, params, timeoutMs, envelope, expectedPairingRevision, send) => {
       if (send?.readyOnly) {

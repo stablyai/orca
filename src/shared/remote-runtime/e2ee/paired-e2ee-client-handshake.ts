@@ -1,6 +1,6 @@
 import { encodeDeviceProofMessage } from '../pairing/device-key-proof'
 import type { TeammateViewAuth } from '../pairing/teammate-view-auth'
-import type { MobileE2EETransport } from './mobile-e2ee-v2-contract'
+import type { MobileE2EETransport, MobileE2EEV2Cipher } from './mobile-e2ee-v2-contract'
 import type { PairedE2EEKeyPair, PairedE2EEPrimitives } from './paired-e2ee-primitives'
 import { PairedE2EEV2ClientSession } from './paired-e2ee-v2-client-session'
 
@@ -72,6 +72,8 @@ export type PairedE2EEClientHandshake = {
     options?: { clientCapabilities?: readonly string[] }
   ) => Promise<string>
   classifyAuthReply: (plaintext: string) => PairedE2EEAuthReply
+  /** Optional host capability observer invoked when a status response arrives on this channel. */
+  observeStatusResult?: (result: unknown) => void
 }
 
 export type PairedE2EEClientHandshakeArgs = {
@@ -86,6 +88,7 @@ export type PairedE2EEClientHandshakeArgs = {
   serializeJson?: (value: unknown) => string
   // Runtime clients need capabilities on v2 token auth; hosts before this field answer bad_auth.
   v2TokenCapabilities?: boolean
+  ciphers?: readonly MobileE2EEV2Cipher[]
   clientKeyPair?: PairedE2EEKeyPair
   clientNonce?: Uint8Array
 }
@@ -183,6 +186,7 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
     desktopPublicKeyB64: args.hostPublicKeyB64,
     transport: args.transport,
     relayHostId: args.relayHostId,
+    ciphers: args.ciphers,
     clientKeyPair: args.clientKeyPair,
     clientNonce: args.clientNonce
   })

@@ -70,7 +70,7 @@ export function isWorkspaceHiddenBySidebarFilters(
     )
   }
   const lineage = Object.values(deps.store.getAllWorktreeLineage?.() ?? {})
-  const isRowHidden = (id: string): boolean => {
+  const isRowHiddenWith = (id: string, kindSwitches: WorkspaceKindSwitches): boolean => {
     const listed = deps.resolvedWorktrees?.find((worktree) => worktree.id === id)
     const meta = deps.store.getWorktreeMeta(id)
     if (!listed && !meta) {
@@ -96,7 +96,25 @@ export function isWorkspaceHiddenBySidebarFilters(
     return isHiddenByWorkspaceKindSwitch(
       kind,
       deps.store.getRepo(getRepoIdFromWorktreeId(id)),
-      switches
+      kindSwitches
+    )
+  }
+  const otherSwitches = { ...switches, hideDefaultBranchWorkspace: false }
+  const isRowHidden = (id: string): boolean => {
+    if (isRowHiddenWith(id, otherSwitches)) {
+      return true
+    }
+    if (!switches.hideDefaultBranchWorkspace || !isRowHiddenWith(id, switches)) {
+      return false
+    }
+    // As in the sidebar, the default-branch hide never empties a project.
+    const repoId = getRepoIdFromWorktreeId(id)
+    return (deps.resolvedWorktrees ?? []).some(
+      (other) =>
+        other.id !== id &&
+        !other.isArchived &&
+        getRepoIdFromWorktreeId(other.id) === repoId &&
+        !isRowHiddenWith(other.id, switches)
     )
   }
   const seen = new Set<string>()
