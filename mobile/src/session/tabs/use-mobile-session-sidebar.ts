@@ -109,7 +109,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   )
 
   // The card follows the finger 1:1 from where it was caught, and the release carries its speed.
-  // One set of phases for every drag: the bar and card (gesture handler) and the page's own swipe.
+  // One set of phases for every drag: the card (gesture handler) and the page's own swipe.
   const dragBegin = () => {
     cancelAnimation(progress)
     dragStart.value = progress.value
@@ -168,8 +168,6 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
     reducedMotion,
     toggle,
     close,
-    /** Dragging the top bar left opens it; there's nothing else sideways in the bar. */
-    barDrag: drag(-DRAG_SLOP),
     /** Dragging the card either way, once it's aside. */
     cardDrag: drag([-DRAG_SLOP, DRAG_SLOP]),
     /** A drag the page recognised itself (a swipe across the chat), driven through the same phases. */

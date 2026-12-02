@@ -8,7 +8,11 @@ import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../../../../antigravity/antigravit
 import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-fingerprint'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
-import { noteAgyLoginChanged } from '../../../../antigravity/antigravity-chat-route'
+import {
+  noteAgyLoginChanged,
+  noteAntigravityAgySignedIn,
+  savedChatAuthUsesAgyLogin
+} from '../../../../antigravity/antigravity-chat-route'
 import {
   antigravityHostCatalogFingerprints,
   forgetAntigravityHostAcpChecks
@@ -27,8 +31,17 @@ function antigravityOrcaHomeCatalogFingerprints(): string[] {
 
 /** What agy's own login served: the model lists taken with it, the chats running on it, and the
  *  checks that vouched for it. The catalog of the HOME chats launch with goes once that is known. */
-export function forgetAgyLogin(runtime: OrcaRuntimeService): void {
+export function forgetAgyLogin(
+  runtime: OrcaRuntimeService,
+  options?: { signedIn?: boolean }
+): void {
   noteAgyLoginChanged()
+  if (options?.signedIn) {
+    const antigravityChatAuth = runtime.requireStore().getSettings().antigravityChatAuth
+    if (savedChatAuthUsesAgyLogin(antigravityChatAuth)) {
+      noteAntigravityAgySignedIn({ antigravityChatAuth }, { publish: false })
+    }
+  }
   const launchHome = sharedAgyLaunchHome(runtime)
   // Orca's homes list with agy's Google login too (Enterprise, the retired server's chats).
   const own = [...antigravityHostCatalogFingerprints(), ...antigravityOrcaHomeCatalogFingerprints()]
