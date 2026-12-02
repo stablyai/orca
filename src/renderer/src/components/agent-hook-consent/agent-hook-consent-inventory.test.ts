@@ -9,7 +9,7 @@ it('keeps guest hook ownership visible for agents also installed on Windows', ()
         'wsl:Ubuntu': ['claude'],
         'project-id:wsl:Debian': ['codex'],
         'wsl:Stopped': null,
-        'project-id:repair:wsl-distro-required:default': null
+        'project-id:repair:wsl-distro-required:default': ['amp']
       }
     })
   ]).toEqual(['claude', 'codex'])

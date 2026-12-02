@@ -143,15 +143,15 @@ function AgentHookRowList({
         const pending = approved && agent === 'codex' && !inWsl
         // Approval counts as on even before the agent has installed its hooks.
         const installed = present || approved
-        const wslRemovalUnavailable = wslAgents?.has(agent) === true
+        // An unreadable config is unknown, not absent: offer a re-read instead of Install.
+        const unreadable = !present && status?.state === 'error'
+        const wslRemovalUnavailable = !unreadable && wslAgents?.has(agent) === true
         const wslRemovalMessage = wslRemovalUnavailable
           ? t(
               'agentHookConsent.settings.removeWslUnavailable',
               'Remove isn’t available for WSL yet'
             )
           : null
-        // An unreadable config is unknown, not absent: offer a re-read instead of Install.
-        const unreadable = !present && status?.state === 'error'
         const progress =
           busy?.agent === agent
             ? busy.decision === 'granted'
