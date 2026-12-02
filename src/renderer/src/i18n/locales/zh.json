@@ -13338,7 +13338,7 @@
               "description": "Bitbucket Cloud 的拉取请求和构建状态",
               "edit": "编辑凭据",
               "connect": "连接",
-              "accountUnknown": "比特桶云",
+              "accountUnknown": "Bitbucket Cloud",
               "authModeToken": "访问令牌",
               "authModeBasic": "电子邮件和 API 令牌",
               "disconnect": "断开 Bitbucket 连接",
