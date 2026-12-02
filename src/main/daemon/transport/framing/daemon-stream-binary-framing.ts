@@ -111,7 +111,7 @@ const RELAY_LINE_EVENTS = new Set(['relayData', 'relayPending', 'relayInitialize
 export function encodeBinaryRelayLineFrame(
   relayId: string,
   event: 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept',
-  payload: { seq: number; more?: true; attachmentId?: string },
+  payload: { seq: number; more?: true },
   line: string
 ): Buffer | null {
   if (!line.isWellFormed()) {
