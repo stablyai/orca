@@ -1,7 +1,10 @@
 import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
 import type { StateCreator } from 'zustand'
 import { appliedWorktreeCatalogVersionPatch } from './worktree-catalog-version-state'
-import { appliedWorktreeCatalogAuthorityPatch } from './worktree-catalog-absence'
+import {
+  appliedWorktreeCatalogAuthorityPatch,
+  isLocalWorktreeMetadataFallback
+} from './worktree-catalog-absence'
 import type { AppState } from '../../../types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -168,12 +171,10 @@ export function mergeFetchedWorktrees(
       retireNotices = captureWorkspaceTerminalNoticeRemoval(state, removedIds)
     }
   }
-  // Why a holder: the updater decides the outcome, and a narrowed `let` would hide that assignment.
   const decision: { outcome: WorktreeListingMergeOutcome } = { outcome: 'not-current' }
   let authoritativelyRemovedIds: readonly string[] = []
   let authoritativelySeenIds: readonly string[] = []
   get().updateAgentStatusState((s, changedPaneKeys) => {
-    // Check live applied catalog before any row/detection/purge merge so in-flight listings cannot undo newer create/remove replies.
     const refusal = worktreeListingRefusal(
       s,
       args.refresh,
@@ -188,6 +189,8 @@ export function mergeFetchedWorktrees(
     }
     decision.outcome = 'applied'
     const matchOptions = worktreeHostMatchOptions(s, args.repoId, args.hostId)
+    const matchesRefreshHost = (worktree: Worktree): boolean =>
+      worktreeMatchesHost(worktree, args.hostId, matchOptions)
     const currentWorktrees = s.worktreesByRepo[args.repoId]
     const refreshResult = {
       ...args.refresh.result,
@@ -196,30 +199,25 @@ export function mergeFetchedWorktrees(
           args.refresh.result.worktrees,
           args.requestStartedWorktrees,
           currentWorktrees,
-          (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions)
+          matchesRefreshHost
         ),
         args.requestStartedWorktrees,
         currentWorktrees,
-        (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions)
+        matchesRefreshHost
       )
     }
-    let incoming = toVisibleWorktrees(refreshResult, args.hostId, args.setup)
-    incoming = routeListingBranchSwitchesThroughGitIdentity({
+    const localFallback = isLocalWorktreeMetadataFallback(refreshResult, args.hostId)
+    const incoming = routeListingBranchSwitchesThroughGitIdentity({
       requestStarted: args.requestStartedWorktrees,
-      current: s.worktreesByRepo[args.repoId],
-      incoming,
+      current: currentWorktrees,
+      incoming: toVisibleWorktrees(refreshResult, args.hostId, args.setup),
       refreshHostId: args.hostId,
-      matchesRefreshHost: (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions),
+      localFallback,
+      matchesRefreshHost,
       hasBranchScopedReviewContext: hasBranchScopedHostedReviewContext,
       updateWorktreeGitIdentity: s.updateWorktreeGitIdentity
     })
-    const worktrees = sanitizeHostedReviewLinksForBranchClears(
-      incoming,
-      s.worktreesByRepo[args.repoId]
-    )
-    const currentForHost = (s.worktreesByRepo[args.repoId] ?? []).filter((worktree) =>
-      worktreeMatchesHost(worktree, args.hostId, matchOptions)
-    )
+    const worktrees = sanitizeHostedReviewLinksForBranchClears(incoming, currentWorktrees)
     const mergedDetected = mergeDetectedWorktreesForHost(
       s.detectedWorktreesByRepo[args.repoId],
       refreshResult,
@@ -235,9 +233,8 @@ export function mergeFetchedWorktrees(
       ? { detectedWorktreesByRepo: { ...s.detectedWorktreesByRepo, [args.repoId]: mergedDetected } }
       : null
     const authorityPatch = appliedWorktreeCatalogAuthorityPatch(s, args.repoId, args.refresh)
-    // Stored rows from a stopped WSL distro lack branch state the scanned rows already have.
-    const keepCurrent = worktrees.length === 0 || !!args.refresh.result.wslDistroStopped
-    if (!args.refresh.result.authoritative && keepCurrent && currentForHost.length > 0) {
+    const keepCurrent = worktrees.length === 0 || localFallback
+    if (!refreshResult.authoritative && keepCurrent && currentWorktrees?.some(matchesRefreshHost)) {
       return authorityPatch || detectedPatch ? { ...authorityPatch, ...detectedPatch } : s
     }
     const mergedWorktrees = mergeWorktreesForHost(

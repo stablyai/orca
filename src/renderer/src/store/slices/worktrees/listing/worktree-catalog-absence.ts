@@ -1,6 +1,10 @@
 import type { AppState } from '../../../types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { splitWorktreeId, worktreeIdsEqual } from '../../../../../../shared/worktree/id'
+import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
 import {
   selectDetectedWorktreesByRepo,
@@ -22,6 +26,17 @@ type CatalogAuthorityState = Pick<
   AppState,
   'runtimeEnvironments' | 'worktreeCatalogAuthorityByRepoHost'
 >
+
+export function isLocalWorktreeMetadataFallback(
+  result: DetectedWorktreeListResult,
+  hostId: ExecutionHostId
+): boolean {
+  return (
+    !result.authoritative &&
+    (!!result.wslDistroStopped ||
+      (hostId === LOCAL_EXECUTION_HOST_ID && result.source === 'metadata-fallback'))
+  )
+}
 
 function runtimePairingRevision(state: CatalogAuthorityState, environmentId?: string) {
   const runtime = state.runtimeEnvironments.find((environment) => environment.id === environmentId)

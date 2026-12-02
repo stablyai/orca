@@ -50,6 +50,7 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
   current: readonly Worktree[] | undefined
   incoming: Worktree[]
   refreshHostId: ExecutionHostId
+  localFallback?: boolean
   matchesRefreshHost: (worktree: Worktree) => boolean
   hasBranchScopedReviewContext: (worktree: Worktree) => boolean
   updateWorktreeGitIdentity: (
@@ -67,7 +68,8 @@ export function routeListingBranchSwitchesThroughGitIdentity(args: {
     hasBranchScopedReviewContext,
     updateWorktreeGitIdentity
   } = args
-  if (!requestStarted?.length || !current?.length) {
+  // Fallback rows carry no observed Git identity, so an empty branch cannot prove detachment.
+  if (args.localFallback || !requestStarted?.length || !current?.length) {
     return incoming
   }
 

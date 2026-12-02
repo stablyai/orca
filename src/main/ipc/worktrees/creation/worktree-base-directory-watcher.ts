@@ -1,4 +1,6 @@
 import type { BrowserWindow } from 'electron'
+import { join } from 'node:path'
+import { watchForPathAvailability } from '../../../filesystem/path-availability-watch'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   createWorktreeHeadIdentityRefreshState,
@@ -31,6 +33,10 @@ import {
   handleWatchOverflow,
   type ActiveWatch
 } from './worktree-base-directory-watch-events'
+import {
+  notifyGitStatusChangedForRemoteClients,
+  notifyWatchedWorktreeCatalogChanged
+} from '../listing/watched-worktree-catalog-notification'
 
 const activeWatches = new Map<string, ActiveWatch>()
 let syncGeneration = 0
@@ -130,6 +136,36 @@ async function replaceWatch(
     return
   }
   try {
+    if (target.kind === 'git-root-recovery') {
+      const ready = (): void => {
+        const watch = activeWatches.get(target.key)
+        if (!watch || watch.disposed) {
+          return
+        }
+        stopGitMarker()
+        stopBareHead()
+        for (const repoId of watch.repos.keys()) {
+          notifyWatchedWorktreeCatalogChanged(watch.mainWindow, repoId)
+          notifyGitStatusChangedForRemoteClients(repoId, null)
+        }
+        if (!watch.mainWindow.isDestroyed()) {
+          scheduleWorktreeBaseDirectoryWatcherSync(store, watch.mainWindow)
+        }
+      }
+      const stopGitMarker = watchForPathAvailability(join(target.path, '.git'), ready)
+      const stopBareHead = watchForPathAvailability(join(target.path, 'HEAD'), ready, (s) =>
+        s.isFile()
+      )
+      const unsubscribe = async (): Promise<void> => {
+        stopGitMarker()
+        stopBareHead()
+      }
+      activeWatches.set(
+        target.key,
+        createActiveWatch(target, mainWindow, store, { unsubscribe }, new Set())
+      )
+      return
+    }
     const activeWatch = await subscribeTarget(target, mainWindow, store)
     if (generation !== syncGeneration) {
       activeWatch.disposed = true

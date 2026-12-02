@@ -5,7 +5,7 @@ import {
   listVisibleWorktreeGraphSharedStrict,
   listWorktreeGraph,
   listWorktrees,
-  listWorktreesSharedStrictAllowingTrueEmpty
+  listWorktreesSharedStrict
 } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { peekWorktreeCatalog } from './repo-worktree-catalog-owner'
 import {
@@ -62,7 +62,7 @@ export async function listRepoWorktreesForDetectedScan(
   repo: Repo,
   options?: LocalRepoWorktreeListOptions
 ): Promise<GitWorktreeInfo[]> {
-  return listRoutedRepoWorktrees(repo, options, listWorktreesSharedStrictAllowingTrueEmpty)
+  return listRoutedRepoWorktrees(repo, options, listWorktreesSharedStrict)
 }
 
 function assertLocalGitRoute(repo: Repo): void {

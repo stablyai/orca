@@ -1,4 +1,8 @@
 import { stat } from 'node:fs/promises'
+import {
+  isUnavailablePathError,
+  watchForPathAvailability
+} from '../../../filesystem/path-availability-watch'
 import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
@@ -64,7 +68,17 @@ export async function installLocalWatcher(
         rememberUnwatchableRoot(rootKey)
         return 'unavailable'
       }
-    } catch {
+    } catch (error) {
+      if (!wslPath && isUnavailablePathError(error)) {
+        scheduleRetry(cancelToken.listeners, (retry) =>
+          watchForPathAvailability(
+            rootPath,
+            () => void retry(),
+            (stats) => stats.isDirectory()
+          )
+        )
+        return 'capacity'
+      }
       // A distro just started may not serve its share yet: retry a few times before giving up.
       const retryWslRoot = wslPath
         ? (await import('./filesystem-watcher-wsl-root-stat-retry')).nextWslRootStatRetry(rootKey)

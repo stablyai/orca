@@ -1,0 +1,155 @@
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, readdir, realpath, rename, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import type { BrowserWindow, WebContents } from 'electron'
+import { expect, it, vi } from 'vitest'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { Store } from '../../../persistence/loading-store/store'
+import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
+import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
+import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import {
+  disposeWorktreeBaseDirectoryWatchers,
+  syncWorktreeBaseDirectoryWatchers
+} from '../creation/worktree-base-directory-watcher'
+import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
+import { registerWorktreeChangeInvalidator } from './worktree-change-invalidators'
+import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-cache'
+import { closeAllWatchers } from '../../filesystem/watchers/filesystem-watcher-shutdown'
+import { registerFilesystemWatcherHandlers } from '../../filesystem/watchers/filesystem-watcher-handlers'
+
+vi.mock('electron', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ipcMain: { handle: vi.fn() }
+}))
+
+// Keep real filesystem and Git IO. Stub the native watcher child, which is hosted by Electron.
+vi.mock('../../filesystem/watcher-process/parcel-watcher-process', () => ({
+  subscribeViaWatcherProcess: async () => ({ unsubscribe: async () => {} }),
+  disposeWatcherProcess: async () => {},
+  setSharedWatcherDeliveryStallListener: () => {}
+}))
+
+import { ipcMain } from 'electron'
+
+const git = promisify(execFile)
+installRealWorkerThreadChildProcesses()
+
+it('re-lists the repo and resyncs Files when a missing drive appears', async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-volume-recovery-')))
+  const drive = join(scratch, 'drive')
+  const offline = join(scratch, 'offline')
+  const repoPath = join(drive, 'project')
+  const linkedPath = join(drive, 'linked')
+  const repo: Repo = {
+    id: 'volume-recovery',
+    path: repoPath,
+    displayName: 'Project',
+    badgeColor: 'blue',
+    addedAt: 0,
+    kind: 'git'
+  }
+  const store = partialRuntimeStore({
+    getRepos: () => [repo],
+    getRepo: (id) => (id === repo.id ? repo : undefined),
+    getSettings: () => ({ workspaceDir: join(scratch, 'orca-workspaces') })
+  }) as unknown as Store
+  const sender = {
+    id: 1,
+    isDestroyed: () => false,
+    on: vi.fn(),
+    removeListener: vi.fn(),
+    send: vi.fn()
+  }
+  const mainWindow = { isDestroyed: () => false, webContents: sender } as unknown as BrowserWindow
+  const list = () => listDetectedWorktreesForCapturedRepo(store, repo, () => true)
+  const stopInvalidation = registerWorktreeChangeInvalidator(invalidateDetectedWorktreeScanCache)
+  setWorktreeCatalogRouteResolver(null)
+  try {
+    await mkdir(repoPath, { recursive: true })
+    await git('git', ['init', '-qb', 'main'], { cwd: repoPath })
+    await git(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.invalid',
+        'commit',
+        '--allow-empty',
+        '-qm',
+        'seed'
+      ],
+      { cwd: repoPath }
+    )
+    await git('git', ['worktree', 'add', '-qb', 'task', linkedPath], { cwd: repoPath })
+    await writeFile(join(linkedPath, 'example.txt'), 'file on the drive')
+    await rename(drive, offline)
+
+    const initial = await list()
+    expect(initial).toMatchObject({
+      authoritative: false,
+      source: 'metadata-fallback',
+      worktrees: [expect.objectContaining({ path: repoPath })]
+    })
+    const linkedId = composeWorktreeId(repo.id, linkedPath)
+    const removeWorkspaceSessionStateForWorktree = vi.fn()
+    dropWorkspacesTheListingInvalidates(
+      {
+        getRepos: () => [repo],
+        getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
+        getWorkspaceSession: () => ({
+          activeRepoId: repo.id,
+          activeWorktreeId: linkedId,
+          activeTabId: null,
+          tabsByWorktree: { [linkedId]: [] },
+          terminalLayoutsByTabId: {}
+        }),
+        removeWorkspaceSessionStateForWorktree
+      },
+      initial
+    )
+    expect(removeWorkspaceSessionStateForWorktree).not.toHaveBeenCalled()
+    await syncWorktreeBaseDirectoryWatchers(store, mainWindow)
+    registerFilesystemWatcherHandlers()
+    const filesWatch = vi
+      .mocked(ipcMain.handle)
+      .mock.calls.find(([name]) => name === 'fs:watchWorktree')?.[1]
+    const request = { sender: sender as unknown as WebContents } as Electron.IpcMainInvokeEvent
+    expect(await filesWatch?.(request, { worktreePath: linkedPath })).toBe('deferred')
+    await expect(readdir(linkedPath)).rejects.toMatchObject({ code: 'ENOENT' })
+
+    await rename(offline, drive)
+    await vi.waitFor(
+      () => {
+        expect(sender.send).toHaveBeenCalledWith('worktrees:changed', { repoId: repo.id })
+        expect(sender.send).toHaveBeenCalledWith('fs:changed', {
+          worktreePath: linkedPath,
+          events: [{ kind: 'overflow', absolutePath: linkedPath }],
+          resync: true
+        })
+      },
+      { timeout: 12_000 }
+    )
+
+    expect(await list()).toMatchObject({
+      authoritative: true,
+      worktrees: expect.arrayContaining([
+        expect.objectContaining({ path: repoPath }),
+        expect.objectContaining({ path: linkedPath, branch: 'refs/heads/task' })
+      ])
+    })
+    expect(await readdir(linkedPath)).toContain('example.txt')
+  } finally {
+    await disposeWorktreeBaseDirectoryWatchers()
+    await closeAllWatchers()
+    stopInvalidation()
+    await removeTree(scratch)
+  }
+}, 20_000)

@@ -30,7 +30,7 @@ export type WorktreeBaseChangeClass = {
   gitStatusScope: WorktreeHeadIdentityScope
 }
 
-export type WorktreeBaseWatchKind = 'base' | 'git-common'
+export type WorktreeBaseWatchKind = 'base' | 'git-common' | 'git-root-recovery'
 
 export type WorktreeBaseRepoWatchConfig = {
   repoId: string

@@ -180,11 +180,11 @@ describe('scan failure cause across runtime and desktop catalog readers', () => 
     })
   })
 
-  it('keeps a confirmed non-repository an authoritative empty listing, not a failure', async () => {
+  it('keeps a non-repository result non-authoritative because the repository may be unmounted', async () => {
     const result = await listWhileGitSettles(freshRepo(), 'runtime-started', {
       error: gitExitError('fatal: not a git repository (or any of the parent directories): .git')
     })
-    expect(result).toMatchObject({ authoritative: true, worktrees: [] })
-    expect(result.unavailableReason).toBeUndefined()
+    expect(result).toMatchObject({ authoritative: false, source: 'metadata-fallback' })
+    expect(result.unavailableReason).toContain('not a git repository')
   })
 })

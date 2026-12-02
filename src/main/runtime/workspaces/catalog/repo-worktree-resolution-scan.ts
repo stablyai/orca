@@ -1,5 +1,5 @@
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { listWorktreesSharedStrictAllowingTrueEmpty } from '../../../git/worktrees/catalog/worktree-scan-cache'
+import { listWorktreesSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 
 export type RuntimeWorktreeScanResult =
@@ -17,8 +17,8 @@ export async function scanLocalRepoWorktreesForResolution(
   try {
     // Equivalent requests from other registrations of this path join one Git process.
     const worktrees = options.wslDistro
-      ? await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, options)
-      : await listWorktreesSharedStrictAllowingTrueEmpty(repoPath)
+      ? await listWorktreesSharedStrict(repoPath, options)
+      : await listWorktreesSharedStrict(repoPath)
     return worktrees.length > 0
       ? { ok: true, worktrees }
       : { ok: false, worktrees: [], trueEmpty: true }
