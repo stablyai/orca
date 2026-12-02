@@ -8,16 +8,41 @@
       "why": "Without a trusted grid, the folded text tail is all there is; a trailing caret there also belongs to trust, sign-in and model menus, which the named scan rules out.",
       "when": { "region": "text", "find": { "predicate": "antigravity-text-composer" } },
       "answer": { "state": "idle" }
+    },
+    {
+      "id": "signing_in_splash",
+      "why": "agy paints `Signing in...` before its composer mounts and drops input typed behind it; hold until the composer, trust dialog, or login menu replaces it, even without OSC 7501 (#54349).",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "not signed in." },
+        "after": {
+          "all": [{ "contains": "signing in..." }],
+          "none": [
+            {
+              "regex": "─{8,}|\\? for shortcuts|select login method|no authentication methods available|do you trust"
+            }
+          ]
+        }
+      },
+      "answer": { "state": "hold" }
     }
   ],
   "rules": [
     {
       "id": "composer_ready",
-      "why": "The bottom four rows at an idle composer. The hint row decides: the caret stays painted through a turn and behind the /model picker, but the hint reads `esc to cancel` mid-turn and in the palette, and the picker covers it. The caret row may carry the edit mode (`> Accept-edits mode: ...`), but never other text: menus prefix their highlighted row with `> ` too. Quiet because a submit repaints the composer for a moment mid-turn.",
+      "why": "The bottom four rows at an idle composer, without a dismissible announcement card directly above it. The hint row decides: the caret stays painted through a turn and behind the /model picker, but the hint reads `esc to cancel` mid-turn and in the palette, and the picker covers it. The caret row may carry the edit mode (`> Accept-edits mode: ...`), but never other text: menus prefix their highlighted row with `> ` too. Quiet because a submit repaints the composer for a moment mid-turn.",
       "priority": 500,
       "when": {
         "region": "screen",
         "rows": [
+          {
+            "none": [
+              {
+                "regex": "^(?:[┃│]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│])?$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
           { "regex": "^─{8,}$" },
@@ -33,6 +58,14 @@
       "when": {
         "region": "screen",
         "rows": [
+          {
+            "none": [
+              {
+                "regex": "^(?:[┃│]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│])?$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
           { "regex": "^─{8,}$" },
@@ -55,7 +88,15 @@
       "when": {
         "region": "screen",
         "rows": [
-          { "none": [{ "regex": "^[\\u2800-\\u28ff]" }] },
+          {
+            "none": [
+              { "regex": "^[\\u2800-\\u28ff]" },
+              {
+                "regex": "^(?:[┃│]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│])?$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
           { "regex": "^─{8,}$" },
@@ -94,6 +135,13 @@
       "priority": 100,
       "when": { "region": "screen" },
       "answer": { "state": "hold" }
+    },
+    {
+      "id": "idle_title",
+      "why": "A shell auto-title names agy from launch, over its sign-in splash or a busy turn alike, so a bare name counts only once quiet when no trusted screen is readable (#54349).",
+      "priority": 50,
+      "when": { "region": "title", "status": "idle" },
+      "answer": { "state": "idle", "strength": "weak", "requiresQuiet": true }
     }
   ]
 }

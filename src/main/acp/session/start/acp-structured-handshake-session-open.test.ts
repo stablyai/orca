@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
+import { noteAgyLoginChanged } from '../../../antigravity/antigravity-chat-route'
+import type { AntigravityChatAuthConfig } from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { CURSOR_LAUNCH_SPEC } from '../../../cursor/cursor-acp-launch-spec'
 import {
   ACP_PROTOCOL_VERSION,
@@ -446,6 +449,7 @@ describe('an Antigravity chat open', () => {
 describe('pre-session authenticate failure on reopen', () => {
   async function reopenAntigravityWithApiKey(options: {
     authMethods?: InitializeResponse['authMethods']
+    antigravityChatAuth?: AntigravityChatAuthConfig
     kept?: boolean
     cursor?: string
     request: (method: string, params: unknown) => Promise<unknown>
@@ -489,7 +493,7 @@ describe('pre-session authenticate failure on reopen', () => {
       spec: ANTIGRAVITY_LAUNCH_SPEC,
       cwd: tmpdir(),
       env: {},
-      antigravityChatAuth: { method: 'gemini-api-key' as const },
+      antigravityChatAuth: options.antigravityChatAuth ?? { method: 'gemini-api-key' as const },
       resume: {
         sessionId: 'saved-conv-1',
         key: 'k',
@@ -599,5 +603,20 @@ describe('pre-session authenticate failure on reopen', () => {
     })
     await tracked.result
     expect(tracked.calls).toEqual(['session/resume'])
+  })
+
+  it('clears stale signedOut Antigravity auth state once a Google-login session handshake succeeds', async () => {
+    antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
+    try {
+      const opened = await reopenAntigravityWithApiKey({
+        antigravityChatAuth: { method: 'oauth-personal' },
+        request: async () => ({})
+      })
+      await opened.result
+      expect(antigravityChatSignIn.get().value).toEqual({ auth: 'signedIn', flow: null })
+    } finally {
+      noteAgyLoginChanged()
+      antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+    }
   })
 })
