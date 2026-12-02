@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from 'react'
-import type { Element } from 'hast'
+import type { Element, ElementContent, Root } from 'hast'
 import type { Components } from 'react-markdown'
 
 export type MarkdownTextDirection = 'rtl' | 'ltr'
@@ -163,8 +163,10 @@ export function markdownNodeDirection(
 
 const MarkdownListDirectionContext = createContext<MarkdownTextDirection | undefined>(undefined)
 
-// Children that lay out as blocks (images and display math included) keep their own direction.
-const BLOCK_RENDERED_TAGS = new Set([
+// Structural blocks set their own direction. Media stays in the run: every image renderer emits
+// phrasing elements, inline fallbacks must keep reading order, and block-displayed ones lay out
+// against the <li> either way.
+const BLOCK_TAGS = new Set([
   'p',
   'pre',
   'ul',
@@ -183,38 +185,77 @@ const BLOCK_RENDERED_TAGS = new Set([
   'summary',
   'dl',
   'section',
-  'figure',
-  'img'
+  'figure'
 ])
 
-/** Stays outside an isolated run: blocks, images and the task checkbox, plus <br> so each line isolates. */
+/** Stays outside a run: blocks, display math and the task checkbox, plus <br> so each line isolates. */
 function endsInlineRun(child: Element): boolean {
   const className = child.properties.className
   return (
-    BLOCK_RENDERED_TAGS.has(child.tagName) ||
+    BLOCK_TAGS.has(child.tagName) ||
     child.tagName === 'input' ||
     child.tagName === 'br' ||
-    (Array.isArray(className) && className.includes('block')) ||
-    (child.tagName === 'a' &&
-      child.children.some(
-        (grandchild) => grandchild.type === 'element' && grandchild.tagName === 'img'
-      ))
+    (Array.isArray(className) && className.includes('block'))
   )
 }
 
 /** Whitespace, including the word groups streaming wraps it in. */
-function isBlank(child: Element['children'][number]): boolean {
+function isBlank(child: ElementContent): boolean {
   if (child.type === 'text') {
     return child.value.trim() === ''
   }
   return child.type === 'element' && child.tagName === 'span' && child.children.every(isBlank)
 }
 
-/** Wraps each run of inline children in an isolate with the item's direction; blocks set their own. */
-function isolateInlineRuns(
+function splitCheckboxGap(node: Root | Element): void {
+  for (const child of node.children) {
+    if (child.type === 'element') {
+      splitCheckboxGap(child)
+    }
+  }
+  if (node.type !== 'element') {
+    return
+  }
+  const index = node.children.findIndex((child, at) => {
+    const prior = node.children[at - 1]
+    return child.type === 'text' && prior?.type === 'element' && prior.tagName === 'input'
+  })
+  const text = node.children[index]
+  const gap = text?.type === 'text' ? /^\s+/.exec(text.value)?.[0] : undefined
+  if (text?.type !== 'text' || !gap || gap.length === text.value.length) {
+    return
+  }
+  const { start, end } = text.position ?? {}
+  // Word fade reads only offsets, and the gap is literal source text.
+  const at =
+    start?.offset === undefined
+      ? undefined
+      : { ...start, column: start.column + gap.length, offset: start.offset + gap.length }
+  node.children.splice(
+    index,
+    1,
+    { type: 'text', value: gap, ...(start && at ? { position: { start, end: at } } : {}) },
+    {
+      type: 'text',
+      value: text.value.slice(gap.length),
+      ...(at && end ? { position: { start: at, end } } : {})
+    }
+  )
+}
+
+/** Gives the space after a task checkbox its own text node (also before words fade), so it stays in
+ *  the list's direction beside the checkbox instead of moving to the far end of an isolated run. */
+export function rehypeTaskCheckboxGap(): (tree: Root) => void {
+  return (tree) => splitCheckboxGap(tree)
+}
+
+/** Groups each run of inline children in a span, isolated in `dir` when the item opposes its list.
+ *  Why always a span: a streamed sibling can flip the list's direction, and a span that only gains
+ *  or loses `dir` keeps its words mounted, so their fade does not replay and a selection holds. */
+function inlineRuns(
   node: Element,
   children: React.ReactNode,
-  dir: MarkdownTextDirection
+  dir: MarkdownTextDirection | undefined
 ): React.ReactNode {
   const rendered = Array.isArray(children) ? children : children === undefined ? [] : [children]
   // Why: the renderer drops only comments and doctypes, so the rest line up with rendered children one to one.
@@ -224,28 +265,27 @@ function isolateInlineRuns(
   }
   const out: React.ReactNode[] = []
   let run: React.ReactNode[] = []
-  let runHasContent = false
+  let runs = 0
   const flush = (): void => {
-    if (runHasContent) {
+    if (run.length > 0) {
       out.push(
-        <span key={`dir-run-${out.length}`} dir={dir}>
+        <span key={`inline-run-${runs++}`} dir={dir}>
           {run}
         </span>
       )
-    } else {
-      out.push(...run)
     }
     run = []
-    runHasContent = false
   }
   sources.forEach((source, index) => {
     if (source.type === 'element' && endsInlineRun(source)) {
       flush()
       out.push(rendered[index])
-      return
+    } else if (run.length === 0 && isBlank(source)) {
+      // Leading whitespace (the checkbox gap, a loose item's newlines) stays in the list's direction.
+      out.push(rendered[index])
+    } else {
+      run.push(rendered[index])
     }
-    run.push(rendered[index])
-    runHasContent ||= !isBlank(source)
   })
   flush()
   return out
@@ -295,11 +335,10 @@ export function MarkdownListItem({
   const listDir = useContext(MarkdownListDirectionContext)
   const itemDir = markdownNodeDirection(node, { skipNestedLists: true })
   // Why: the <li> keeps the list's direction so its marker, number and checkbox stay on the list's edge.
-  const mixedInList =
-    node !== undefined && itemDir !== undefined && listDir !== undefined && itemDir !== listDir
+  const mixedInList = itemDir !== undefined && listDir !== undefined && itemDir !== listDir
   return (
     <li value={value} className={className}>
-      {mixedInList ? isolateInlineRuns(node, children, itemDir) : children}
+      {node ? inlineRuns(node, children, mixedInList ? itemDir : undefined) : children}
     </li>
   )
 }

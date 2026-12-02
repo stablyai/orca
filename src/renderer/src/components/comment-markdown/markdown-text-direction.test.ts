@@ -2,10 +2,14 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Element } from 'hast'
-import { createElement } from 'react'
+import { createElement, type ComponentProps, type ReactNode } from 'react'
 import CommentMarkdown from './CommentMarkdown'
-import type { ComponentProps } from 'react'
-import { detectMarkdownTextDirection, markdownNodeDirection } from './markdown-text-direction'
+import {
+  detectMarkdownTextDirection,
+  MarkdownList,
+  MarkdownListItem,
+  markdownNodeDirection
+} from './markdown-text-direction'
 
 const el = (
   tagName: string,
@@ -63,29 +67,25 @@ describe('markdown-text-direction', () => {
     'Install dependencies before building the app',
     'Then open the pull request for review'
   ]
+  const list = (first: string, rest = EN, marker = '- '): string =>
+    [first, ...rest].map((line) => `${marker}${line}`).join('\n')
 
-  const renderItems = (
-    content: string,
-    props: Partial<ComponentProps<typeof CommentMarkdown>> = {}
-  ): HTMLLIElement[] => {
-    // A client render: streaming (`growing`) settles its block split with a state update during render.
-    const { container } = render(createElement(CommentMarkdown, { content, ...props }))
-    return [...container.querySelectorAll('li')].filter((li) => !li.parentElement?.closest('li'))
-  }
+  type Props = Partial<ComponentProps<typeof CommentMarkdown>>
+  const topItems = (root: HTMLElement): HTMLLIElement[] =>
+    [...root.querySelectorAll('li')].filter((li) => !li.parentElement?.closest('li'))
+  // A client render: streaming (`growing`) settles its block split with a state update during render.
+  const renderItems = (content: string, props: Props = {}): HTMLLIElement[] =>
+    topItems(render(createElement(CommentMarkdown, { content, ...props })).container)
 
-  // Direct children of an <li>: `tag[dir]: text` for directed elements, bare text for undirected text.
-  const shape = (li: HTMLLIElement): string[] =>
-    [...li.childNodes].flatMap((child) => {
-      const text = child.textContent?.trim() ?? ''
-      if (!(child instanceof HTMLElement)) {
-        return text ? [`text: ${text}`] : []
-      }
-      const tag = child.tagName.toLowerCase()
-      if (child.dir) {
-        return [`${tag}[${child.dir}]: ${text}`]
-      }
-      return text || ['input', 'img', 'br'].includes(tag) ? [tag] : []
-    })
+  /** The item's isolated runs: direct <span dir> children, as `dir: text`. */
+  const isolates = (li: HTMLLIElement, exact = false): string[] =>
+    [...li.children]
+      .filter((child) => child.tagName === 'SPAN' && child.hasAttribute('dir') && !child.className)
+      .map(
+        (run) => `${run.getAttribute('dir')}: ${exact ? run.textContent : run.textContent?.trim()}`
+      )
+  const directTags = (li: HTMLLIElement): string[] =>
+    [...li.children].map((child) => child.tagName.toLowerCase())
 
   const expectListOwnsItems = (items: HTMLLIElement[]): void => {
     for (const li of items) {
@@ -94,18 +94,14 @@ describe('markdown-text-direction', () => {
     }
   }
 
-  it('isolates an opposite-direction tight item in its own direction, inside the list-direction <li>', () => {
-    const items = renderItems(
-      [
-        `- ${AR}`,
-        '- `pnpm test` يشغل جميع الاختبارات في المشروع.',
-        ...EN.map((line) => `- ${line}`)
-      ].join('\n')
-    )
-    expect(items.map(shape)).toEqual([
-      [`span[rtl]: ${AR}`],
-      ['span[rtl]: pnpm test يشغل جميع الاختبارات في المشروع.'],
-      ...EN.map((line) => [`text: ${line}`])
+  it('isolates an opposite-direction tight item and leaves the <li> in the list direction', () => {
+    const items = renderItems(list(AR, ['`pnpm test` يشغل جميع الاختبارات في المشروع.', ...EN]))
+    expect(items.map((li) => isolates(li))).toEqual([
+      [`rtl: ${AR}`],
+      ['rtl: pnpm test يشغل جميع الاختبارات في المشروع.'],
+      [],
+      [],
+      []
     ])
     expectListOwnsItems(items)
 
@@ -116,62 +112,135 @@ describe('markdown-text-direction', () => {
         '3. أعد تشغيل التطبيق بعد الحفظ.'
       ].join('\n')
     )
-    expect(ordered.map(shape)).toEqual([
-      ['text: افتح الإعدادات ثم اختر اللغة العربية من القائمة.'],
-      ['span[ltr]: مرحبا is the Arabic greeting used in many examples.'],
-      ['text: أعد تشغيل التطبيق بعد الحفظ.']
+    expect(ordered.map((li) => isolates(li))).toEqual([
+      [],
+      ['ltr: مرحبا is the Arabic greeting used in many examples.'],
+      []
     ])
     expectListOwnsItems(ordered)
   })
 
-  it('keeps the checkbox, line breaks, and leading blocks outside the isolated runs', () => {
-    const [task] = renderItems([`- [ ] ${AR}`, ...EN.map((line) => `- [x] ${line}`)].join('\n'))
-    expect(shape(task)).toEqual(['input', `span[rtl]: ${AR}`])
-
-    const [broken] = renderItems(
-      [`- React هو إطار عمل`, '  لبناء واجهات المستخدم.', ...EN.map((line) => `- ${line}`)].join(
-        '\n'
+  it('keeps the task checkbox and the space after it outside the isolate, in either list direction', () => {
+    for (const props of [{}, { growing: true, fadeFrom: 0 }] satisfies Props[]) {
+      const [task] = renderItems(
+        list(
+          `[ ] ${AR}`,
+          EN.map((line) => `[x] ${line}`)
+        ),
+        props
       )
+      expect(task.firstChild?.nodeName).toBe('INPUT')
+      expect(task.childNodes[1].textContent).toBe(' ')
+      expect(isolates(task, true)).toEqual([`rtl: ${AR}`])
+      expect(task.textContent).toBe(` ${AR}`)
+    }
+    const [, english] = renderItems(
+      list('[ ] افتح الإعدادات ثم اختر اللغة العربية من القائمة.', [
+        '[ ] مرحبا is the Arabic greeting used in many examples.',
+        '[ ] أعد تشغيل التطبيق بعد الحفظ.'
+      ])
     )
-    expect(shape(broken)).toEqual([
-      'span[rtl]: React هو إطار عمل',
-      'br',
-      'span[rtl]: لبناء واجهات المستخدم.'
+    expect(english.childNodes[1].textContent).toBe(' ')
+    expect(isolates(english, true)).toEqual([
+      'ltr: مرحبا is the Arabic greeting used in many examples.'
     ])
+  })
 
-    const [nested] = renderItems(
-      [`- ${AR}`, `  - ${EN[0]}`, ...EN.slice(1).map((line) => `- ${line}`)].join('\n')
-    )
-    expect(shape(nested)).toEqual([`span[rtl]: ${AR}`, `ul[ltr]: ${EN[0]}`])
+  it('ends runs at line breaks and structural blocks, but keeps media in the reading-order run', () => {
+    const [broken] = renderItems(list('React هو إطار عمل\n  لبناء واجهات المستخدم.'))
+    expect(isolates(broken)).toEqual(['rtl: React هو إطار عمل', 'rtl: لبناء واجهات المستخدم.'])
 
-    const [imageFirst] = renderItems(
-      [`- ![شعار](https://example.com/logo.png) ${AR}`, ...EN.map((line) => `- ${line}`)].join(
-        '\n'
-      ),
-      { variant: 'document', onLinkClick: () => {} }
-    )
-    expect(shape(imageFirst)).toEqual(['img', `span[rtl]: ${AR}`])
+    const [nested] = renderItems(list(`${AR}\n  - ${EN[0]}`, EN.slice(1)))
+    expect(isolates(nested)).toEqual([`rtl: ${AR}`])
+    expect(directTags(nested)).toContain('ul')
 
-    const [detailsFirst] = renderItems(
-      [
-        `- <details><summary>تفاصيل</summary>مزيد من المعلومات</details> ${AR}`,
-        ...EN.map((line) => `- ${line}`)
-      ].join('\n')
+    const [details] = renderItems(
+      list(`<details><summary>تفاصيل</summary>مزيد من المعلومات</details> ${AR}`)
     )
-    expect(shape(detailsFirst)).toEqual(['details', `span[rtl]: ${AR}`])
+    expect(isolates(details)).toEqual([`rtl: ${AR}`])
+    expect(directTags(details)[0]).toBe('details')
+
+    // An untrusted compact image renders as an inline link; it keeps its place between the phrases.
+    const [fallback] = renderItems(
+      list('مرحبا ![شعار](https://example.com/logo.png) بالعالم في التطبيق')
+    )
+    expect(isolates(fallback)).toEqual(['rtl: مرحبا شعار بالعالم في التطبيق'])
+
+    const linked = '[**![شعار](https://example.com/logo.png)**](https://example.com/docs)'
+    const [nestedImage] = renderItems(list(`${linked} ${AR}`), {
+      variant: 'document',
+      onLinkClick: () => {}
+    })
+    expect(isolates(nestedImage)).toEqual([`rtl: ${AR}`])
+    expect(nestedImage.querySelector('span[dir] > a strong img')).not.toBeNull()
+
+    const [blockImage] = renderItems(list(`![شعار](https://example.com/logo.png) ${AR}`), {
+      variant: 'document'
+    })
+    expect(isolates(blockImage)).toEqual([`rtl: ${AR}`])
+    expect(blockImage.querySelector('span[dir] > button img')).not.toBeNull()
   })
 
   it('leaves a loose item to its directed paragraph, also while streaming words fade in', () => {
-    const loose = [`- ${AR}`, ...EN.map((line) => `- ${line}`)].join('\n\n')
-    const looseShapes = [[`p[rtl]: ${AR}`], ...EN.map((line) => [`p[ltr]: ${line}`])]
-    expect(renderItems(loose, { variant: 'document' }).map(shape)).toEqual(looseShapes)
-    expect(
-      renderItems(loose, { variant: 'document', growing: true, fadeFrom: 0 }).map(shape)
-    ).toEqual(looseShapes)
+    for (const props of [{}, { growing: true, fadeFrom: 0 }] satisfies Props[]) {
+      const items = renderItems(list(AR).replaceAll('\n', '\n\n'), {
+        variant: 'document',
+        ...props
+      })
+      expect(items.map((li) => isolates(li))).toEqual([[], [], [], []])
+      expect(
+        items.map((li) =>
+          [...li.children].find((child) => child.tagName === 'P')?.getAttribute('dir')
+        )
+      ).toEqual(['rtl', 'ltr', 'ltr', 'ltr'])
+    }
+  })
 
-    const tight = [`- ${AR}`, ...EN.map((line) => `- ${line}`)].join('\n')
-    expect(renderItems(tight, { growing: true, fadeFrom: 0 }).map(shape)[0]).toEqual([
-      `span[rtl]: ${AR}`
+  it('keeps streamed words mounted when a later sibling flips the list direction', () => {
+    const arabic = '- مرحبا بالعالم في هذا التطبيق الجديد'
+    const view = render(
+      createElement(CommentMarkdown, { content: arabic, growing: true, fadeFrom: 0 })
+    )
+    const [before] = topItems(view.container)
+    const word = before.querySelector('[data-word]')
+    expect(isolates(before)).toEqual([])
+
+    view.rerender(
+      createElement(CommentMarkdown, { content: list(arabic.slice(2)), growing: true, fadeFrom: 0 })
+    )
+    const [after] = topItems(view.container)
+    expect(isolates(after)).toEqual(['rtl: مرحبا بالعالم في هذا التطبيق الجديد'])
+    expect(after.querySelector('[data-word]')).toBe(word)
+  })
+
+  const renderItem = (item: Element, children: ReactNode[]): HTMLLIElement => {
+    const listNode = el('ul', [item, ...EN.map((line) => el('li', [txt(line)]))])
+    const { container } = render(
+      createElement(
+        MarkdownList,
+        { tag: 'ul', node: listNode, className: '' },
+        createElement(MarkdownListItem, { node: item, className: '' }, ...children)
+      )
+    )
+    return topItems(container)[0]
+  }
+
+  it('keeps display math outside the run, and renders children as given when they do not match the tree', () => {
+    const math = el('span', [txt('x + y = z')], { className: ['block', 'katex-display'] })
+    const prose = 'هو الناتج النهائي للمعادلة في React.'
+    const withMath = renderItem(el('li', [math, txt(prose)]), [
+      createElement('span', { key: 'math', className: 'block' }, 'x + y = z'),
+      prose
     ])
+    expect(directTags(withMath)[0]).toBe('span')
+    expect(withMath.firstElementChild?.className).toBe('block')
+    expect(isolates(withMath)).toEqual([`rtl: ${prose}`])
+
+    const mismatched = renderItem(
+      el('li', [txt('مرحبا '), el('em', [txt('بالعالم')]), txt(' في التطبيق')]),
+      ['مرحبا بالعالم في التطبيق']
+    )
+    expect(mismatched.children).toHaveLength(0)
+    expect(mismatched.textContent).toBe('مرحبا بالعالم في التطبيق')
   })
 })
