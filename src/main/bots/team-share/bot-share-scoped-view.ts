@@ -10,7 +10,7 @@ import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots-agent-choices'
 import { botShareListedBots } from './bot-share-access'
-import { botShareChatIsTheirs, botShareReachesSession, botShareScopeOf } from './bot-share-chats'
+import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotActivityRead } from '../../../shared/bots/bot-activity-schema'
 import { readBotShareActivity } from './bot-share-activity'
@@ -35,11 +35,10 @@ type EveryScopedMethod<T extends Record<BotShareScopedMethod, unknown>> = T
 export type BotShareScopedView = EveryScopedMethod<{
   'bots.list': (bots: readonly Bot[]) => Bot[]
   'bots.roster': () => BotRosterEntry[]
-  /** The shared agent's chats, kept by chat id (its /clear root); their own Home is read elsewhere. */
+  /** The shared agent's chats and work, as its reader's (their own, or the owner's on a view of his). */
   'bots.chats.own': {
     botIds: [string]
-    owns: (chatId: string) => boolean
-    home: BotHomeOf
+    reader: BotHomeOf
   }
   /** The agents the owner's + menu offers for a new chat; not those New bot offers. */
   'bots.agentChoices': (choices: HostBotAgentChoices) => Pick<HostBotAgentChoices, 'newChatAgents'>
@@ -91,8 +90,7 @@ export function botShareScopedView(
       })),
     'bots.chats.own': {
       botIds: [scope.botId],
-      owns: botShareChatIsTheirs(runtime, scope),
-      home: scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
+      reader: scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
     },
     'bots.agentChoices': ({ newChatAgents }) => ({ newChatAgents }),
     'agentSession.subscribeStatus': (sessionId) =>

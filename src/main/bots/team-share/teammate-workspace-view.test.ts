@@ -24,9 +24,14 @@ import type { RpcContext, RpcMethod } from '../../runtime/rpc/core'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { admitTeammateCall } from './teammate-call-admission'
+import { workspaceKeyOfRow } from '../../../shared/workspace/identity/workspace-scope'
 import { selectBotRowLine, type BotRowLineReader } from '../../../shared/bots/bot-row-line'
 import { countLiveBotWorkspaces } from '../../../shared/bots/bot-sidebar-workspaces'
-import { botStatusWorkers } from '../../../shared/bots/bot-status-workers'
+import {
+  botOthersWorkScope,
+  botStatusWorkers,
+  type BotOthersWork
+} from '../../../shared/bots/bot-others-work'
 
 // The owner's host: a shared bot whose home parents one worker worktree, and the owner's own repo,
 // worktree and folder beside it.
@@ -606,15 +611,25 @@ async function clientEvents(
 describe('an agent’s status for whoever views it', () => {
   const ALICES_WORKER = 'repo-agent::/work/alice-task'
   const UNSTAMPED = 'repo-agent::/work/before-stamps'
-  const workerOf = (id: string, starter: string | undefined) => {
-    const task = db.createTask({ runId: 'run_legacy_local', spec: id })
+  const attempt = (taskId: string, starter: string | undefined) =>
     db.createDispatchContext({
-      taskId: task.id,
-      assigneeHandle: `term-${id}`,
+      taskId,
+      assigneeHandle: `term-${taskId}-${starter}`,
       creator: { kind: 'system', ...(starter ? { starter } : {}) },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
+  const taskOf: Record<string, string> = {}
+  const workerOf = (id: string, starter: string | undefined) => {
+    const task = db.createTask({ runId: 'run_legacy_local', spec: id })
+    attempt(task.id, starter)
+    taskOf[id] = task.id
     return { ...workerRecord(id), taskId: task.id }
+  }
+  const shareWithAlice = (shared: boolean) => {
+    const share = { kind: 'account', shareId: 's-alice', accountId: 'acct-alice', name: 'Alice' }
+    vi.spyOn(runtime.bots, 'list').mockReturnValue([
+      { ...SHARED, ...(shared ? { shares: [fake(share)] } : {}) }
+    ])
   }
 
   beforeEach(() => {
@@ -627,8 +642,7 @@ describe('an agent’s status for whoever views it', () => {
     }
     vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
     // Shared with Alice's account, as her calls' scope says.
-    const share = { kind: 'account', shareId: 's-alice', accountId: 'acct-alice', name: 'Alice' }
-    vi.spyOn(runtime.bots, 'list').mockReturnValue([{ ...SHARED, shares: [fake(share)] }])
+    shareWithAlice(true)
     // The chats half reads automations and chat records, which this host has none of.
     vi.spyOn(runtime, 'listAutomationsForScope').mockReturnValue(fake({ automations: [] }))
     const rows = [HOME, WORKER, ALICES_WORKER, UNSTAMPED, OWNERS]
@@ -641,10 +655,16 @@ describe('an agent’s status for whoever views it', () => {
     )
   })
 
-  const othersWorkers = async (scope: RpcCallerScope) =>
-    z
-      .object({ result: z.object({ othersWorkers: z.record(z.string(), z.array(z.string())) }) })
-      .parse(await call(scope, 'bots.chats.own', {})).result.othersWorkers
+  /** The worker workspaces `bots.chats.own` names as someone else's, for the agent. */
+  const othersWorkers = async (scope: RpcCallerScope) => {
+    const answer = await call(scope, 'bots.chats.own', {})
+    const work = fake<{ result: { othersWork: Record<string, BotOthersWork | undefined> } }>(
+      z
+        .object({ result: z.object({ othersWork: z.record(z.string(), z.unknown()) }) })
+        .parse(answer)
+    ).result.othersWork[SHARED.id]
+    return work?.workspaces.map((workspace) => workspace.key) ?? []
+  }
 
   /** The row's line over the workers a viewer lists, the owner's one working, as the renderer picks it. */
   const rowLine = (listedWorkers: readonly string[], others: readonly string[] | undefined) =>
@@ -656,9 +676,20 @@ describe('an agent’s status for whoever views it', () => {
         links: [],
         waits: [],
         workers: countLiveBotWorkspaces(
-          botStatusWorkers(listedWorkers, (id) => id, others).map((id) =>
-            id === WORKER ? 'working' : 'inactive'
-          )
+          botStatusWorkers(
+            listedWorkers,
+            (id) => ({ id, hostId: undefined }),
+            'local',
+            botOthersWorkScope(
+              others && {
+                chatIds: [],
+                paneKeys: [],
+                dispatchIds: [],
+                automationIds: [],
+                workspaces: others.map((key) => ({ key: workspaceKeyOfRow(key) }))
+              }
+            )
+          ).map((id) => (id === WORKER ? 'working' : 'inactive'))
         ),
         now: 0
       },
@@ -669,15 +700,27 @@ describe('an agent’s status for whoever views it', () => {
     const listed = await listedWorkers(TEAMMATE)
     expect(listed).toEqual([WORKER, ALICES_WORKER, UNSTAMPED])
     const others = await othersWorkers(TEAMMATE)
-    expect(others).toEqual({ [SHARED.id]: [`worktree:${WORKER}`, `worktree:${UNSTAMPED}`] })
+    expect(others).toEqual([`worktree:${WORKER}`, `worktree:${UNSTAMPED}`])
     // Before: the owner's working worker read as the teammate's "1 working".
     expect(rowLine(listed, undefined)).toEqual({ kind: 'workingElsewhere', count: 1 })
-    expect(rowLine(listed, others[SHARED.id])).toBeNull()
+    expect(rowLine(listed, others)).toBeNull()
   })
 
   it('leaves a teammate’s worker out of the owner’s status, and counts unstamped work as his', async () => {
     expect(await listedWorkers(OWNER)).toEqual([WORKER, ALICES_WORKER, UNSTAMPED])
-    expect(await othersWorkers(OWNER)).toEqual({ [SHARED.id]: [`worktree:${ALICES_WORKER}`] })
+    expect(await othersWorkers(OWNER)).toEqual([`worktree:${ALICES_WORKER}`])
+  })
+
+  it('keeps a workspace the Run that made it’s after someone else retries its Task', async () => {
+    // Her attempt failed, and the owner retried it elsewhere.
+    db.failActiveDispatchForTask(taskOf[ALICES_WORKER]!, 'gone')
+    attempt(taskOf[ALICES_WORKER]!, 'owner')
+    expect(await othersWorkers(OWNER)).toEqual([`worktree:${ALICES_WORKER}`])
+  })
+
+  it('keeps a removed teammate’s workers out of the owner’s status', async () => {
+    shareWithAlice(false)
+    expect(await othersWorkers(OWNER)).toEqual([`worktree:${ALICES_WORKER}`])
   })
 
   it('lists the owner’s chat in a worker workspace to the teammate as before', async () => {

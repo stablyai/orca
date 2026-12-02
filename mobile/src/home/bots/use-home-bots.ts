@@ -10,6 +10,7 @@ import { compareHomeBotRows, homeBotRows } from './home-bot-rows'
 import { useHomeSharedAgentRows } from './use-home-shared-agent-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { homeBotsQuery, type HomeComputerBots } from './home-bots-query'
+import { homeBotOwnWorkQuery, type HomeBotOwnWork } from './home-bot-own-work-query'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
 import {
   foldKeptHomeComputer,
@@ -20,6 +21,8 @@ import {
 
 const combine = (results: QueryObserverResult<HomeComputerBots>[]) =>
   results.map((result) => result.data)
+const combineOwnWork = (results: QueryObserverResult<HomeBotOwnWork | null>[]) =>
+  results.map((result) => result.data ?? null)
 
 /** Home's bots: one read per paired computer, each computer's last answers kept, and the rows. */
 export function useHomeBots(args: {
@@ -48,6 +51,35 @@ export function useHomeBots(args: {
     [homeHosts]
   )
   const results = useQueries({ queries, combine, subscribed })
+  // Each computer's own agents' chats and other people's work, re-read on its own changes (workers too).
+  const ownWorkQueries = useMemo(
+    () =>
+      homeHosts.map((host) =>
+        hostObserverOptions(
+          homeBotOwnWorkQuery,
+          host.client,
+          host.hostId,
+          HOST_LIST_TARGET,
+          NO_HOST_LIST_INPUT
+        )
+      ),
+    [homeHosts]
+  )
+  const ownWorkResults = useQueries({
+    queries: ownWorkQueries,
+    combine: combineOwnWork,
+    subscribed
+  })
+  const ownWorkByHost = useMemo(
+    () =>
+      Object.fromEntries(
+        homeHosts.flatMap(({ hostId }, at) => {
+          const read = ownWorkResults[at]
+          return read ? [[hostId, read]] : []
+        })
+      ),
+    [homeHosts, ownWorkResults]
+  )
   // A read is live only on the connection it came over; one from before a reconnect is kept, not live.
   const { reads, fresh } = useMemo(() => {
     const byHost: Record<string, HomeComputerBots | undefined> = {}
@@ -91,6 +123,7 @@ export function useHomeBots(args: {
         hostStates,
         unreachableHosts,
         botsByHost: reads,
+        ownWorkByHost,
         freshHosts: fresh,
         kept,
         hydrated,
@@ -98,7 +131,19 @@ export function useHomeBots(args: {
         now,
         t
       }),
-    [hosts, hostStates, unreachableHosts, reads, fresh, kept, hydrated, worktreeInfo, now, t]
+    [
+      hosts,
+      hostStates,
+      unreachableHosts,
+      reads,
+      ownWorkByHost,
+      fresh,
+      kept,
+      hydrated,
+      worktreeInfo,
+      now,
+      t
+    ]
   )
   // Folds each live read into its computer's record; the record skips a read it already holds. Only a
   // shown Home folds: a hidden one's reads are frozen, and two Homes folding different reads never settle.

@@ -26,9 +26,9 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
-  /** Every worker, as the list shows them. */
-  workers: Worktree[]
-  /** The viewer's own workers' statuses (`useBotsStatusWorkers`), which its attention reads. */
+  /** The reader's own workers (`useBotsStatusWorkers`), whose activity orders it. */
+  workers: readonly Worktree[]
+  /** Those workers' statuses, which its attention reads. */
   workerStatuses: WorktreeStatus[]
 }
 
@@ -63,12 +63,12 @@ export function useBotHomeWorkers(
     () =>
       homes.map(({ home }, index) => ({
         own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
-        workers: workersByHome[index]!,
+        workers: statusWorkersByHome[index]!,
         workerStatuses: statusWorkersByHome[index]!.map(
           (worker) => workerStatuses.get(worker.id) ?? 'inactive'
         )
       })),
-    [homes, workersByHome, statusWorkersByHome, own, workerStatuses]
+    [homes, statusWorkersByHome, own, workerStatuses]
   )
 }
 

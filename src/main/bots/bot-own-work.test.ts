@@ -1,0 +1,177 @@
+// Whose work the host names as someone else's for each reader (`bots.chats.own` `othersWork`), from the
+// real stamps in a real orchestration database: Runs by `starter_person`, chats by acts-for.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotChatTreeDispatch } from '../../shared/bots/bot-chat-tree-model'
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { chatPaneKey } from '../../shared/agent-session/view/chat-pane-address'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { AgentWorkerWorkspace } from '../runtime/workspaces/process-listing/agent-workspace-set'
+import type { BotChatTreeHost } from './bot-chat-tree-host'
+import { readBotOwnWork } from './bot-own-chat-panes'
+import { makeTestBot } from './bot.test-fixture'
+
+const BOT = makeTestBot({ id: 'bot-1', folderWorkspaceId: 'home-1' })
+const alice: BotRequestAsker = {
+  kind: 'person',
+  source: 'orca',
+  userId: 'acct-alice',
+  workspaceId: null,
+  role: 'member'
+}
+const ALICE: BotHomeOf = { accountId: 'acct-alice' }
+
+let directory: string
+let db: OrchestrationDb
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'bot-own-work-'))
+  db = new OrchestrationDb(join(directory, 'orchestration.db'))
+})
+afterEach(() => {
+  db.close()
+  rmSync(directory, { recursive: true, force: true })
+})
+
+/** A live Run's Dispatch, stamped for `starter` (undefined: from before stamping). */
+function run(starter: string | undefined): string {
+  const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+  return db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: `term-${task.id}`,
+    creator: { kind: 'system', ...(starter ? { starter } : {}) },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  }).id
+}
+
+const chat = (chatId: string, whoseHome?: BotHomeOf) => ({
+  chatId,
+  paneKey: `pane-${chatId}`,
+  origin: whoseHome ? ('home' as const) : ('side' as const),
+  closed: false,
+  ...(whoseHome ? { whoseHome } : {})
+})
+
+const live = (fields: Partial<BotChatTreeDispatch> & { id: string }): BotChatTreeDispatch => ({
+  chatId: null,
+  settled: false,
+  failed: false,
+  at: 0,
+  worktreeId: null,
+  ...fields
+})
+
+/** The host as the chats tree reads it: the agent's built base, and the worker workspaces its
+ *  lineage names. Only what the read uses. */
+function read(
+  reader: BotHomeOf,
+  base: { chats: ReturnType<typeof chat>[]; dispatches: BotChatTreeDispatch[] },
+  workers: AgentWorkerWorkspace[] = []
+) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fake host carrying only what the read uses.
+  const host = {
+    sessionRecords: async () => ({ getRecord: () => undefined, listRecords: () => [] }),
+    db: () => db,
+    bots: () => [BOT],
+    externalConversations: () => [],
+    automations: () => [],
+    automationRuns: () => new Map(),
+    chatTabs: async () => [],
+    index: {
+      base: () => ({
+        chats: new Map(base.chats.map((entry) => [entry.chatId, entry])),
+        sessionOfChat: new Map(),
+        rootOf: (id: string) => id,
+        placement: { dispatches: () => base.dispatches }
+      })
+    }
+  } as unknown as BotChatTreeHost
+  return readBotOwnWork(host, undefined, {
+    reader,
+    sources: {
+      getOrchestrationDb: () => db,
+      listAutomationRuns: () => [],
+      showAutomation: () => {
+        throw new Error('gone')
+      },
+      readAgentWorkerWorkspaces: async () => new Map([[BOT.id, workers]])
+    }
+  }).then((answer) => answer.othersWork[BOT.id])
+}
+
+it('names each reader the other person’s chats and live work, and the owner his unstamped work', async () => {
+  db.recordBotConversationActsFor('chat-alice', { actsFor: [alice] })
+  // Several people's chat is no one's: neither reader counts it.
+  db.recordBotConversationActsFor('chat-both', { actsFor: [alice, { kind: 'owner' }] })
+  const base = {
+    chats: [
+      chat('home-owner', 'owner'),
+      chat('home-alice', ALICE),
+      chat('chat-alice'),
+      chat('chat-both'),
+      chat('chat-legacy')
+    ],
+    dispatches: [
+      // Started from the owner's chat for Alice: the Run's stamp wins over its chat's.
+      live({ id: run('account:acct-alice'), chatId: 'home-owner', worktreeId: 'repo::/a' }),
+      // From before stamping: the owner's.
+      live({ id: run(undefined), chatId: 'chat-alice', worktreeId: 'repo::/legacy' }),
+      // A paired server's own Dispatch has no row here: its chat says whose it is.
+      live({
+        id: 'remote-dispatch',
+        chatId: 'chat-alice',
+        worktreeId: 'repo::/remote',
+        serverEnvironmentId: 'env-server',
+        workerSessionId: 'worker-session'
+      })
+    ]
+  }
+  const owners = await read('owner', base)
+  expect(owners?.chatIds).toEqual(['home-alice', 'chat-alice', 'chat-both'])
+  expect(owners?.paneKeys).toContain('pane-home-alice')
+  expect(owners?.workspaces).toEqual([
+    { key: 'worktree:repo::/a' },
+    { key: 'worktree:repo::/remote', environmentId: 'env-server' }
+  ])
+  expect(owners?.paneKeys).toContain(chatPaneKey('worker-session'))
+
+  const alices = await read(ALICE, base)
+  expect(alices?.chatIds).toEqual(['home-owner', 'chat-both', 'chat-legacy'])
+  expect(alices?.workspaces).toEqual([{ key: 'worktree:repo::/legacy' }])
+})
+
+it('keeps a workspace someone else’s while only they work there, and the reader’s once they do too', async () => {
+  const mine = live({ id: run('owner'), worktreeId: 'repo::/shared' })
+  const hers = live({ id: run('account:acct-alice'), worktreeId: 'repo::/shared' })
+  expect((await read('owner', { chats: [], dispatches: [hers] }))?.workspaces).toEqual([
+    { key: 'worktree:repo::/shared' }
+  ])
+  expect((await read('owner', { chats: [], dispatches: [hers, mine] }))?.workspaces).toEqual([])
+})
+
+it('classes a workspace with no live Run by the Run that made it, unstamped as the owner’s', async () => {
+  const made = (starter: string | undefined) => {
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'made' })
+    db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: `term-${task.id}`,
+      creator: { kind: 'system', ...(starter ? { starter } : {}) },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    return task.id
+  }
+  const workers: AgentWorkerWorkspace[] = [
+    { key: 'worktree:repo::/hers', taskId: made('account:acct-alice') },
+    { key: 'worktree:repo::/old', taskId: made(undefined) },
+    { key: 'worktree:repo::/no-task' }
+  ]
+  expect((await read('owner', { chats: [], dispatches: [] }, workers))?.workspaces).toEqual([
+    { key: 'worktree:repo::/hers' }
+  ])
+  expect((await read(ALICE, { chats: [], dispatches: [] }, workers))?.workspaces).toEqual([
+    { key: 'worktree:repo::/old' },
+    { key: 'worktree:repo::/no-task' }
+  ])
+})

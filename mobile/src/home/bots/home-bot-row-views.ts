@@ -7,7 +7,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import type { BotRowLine } from '../../../../src/shared/bots/bot-row-line'
+import type { BotRowLine, BotRowLineChat } from '../../../../src/shared/bots/bot-row-line'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { agentStatusGroup, listedAgentVerdict } from '../../agents/agent-list-rows'
@@ -18,8 +18,10 @@ import {
   mobileBotGroupLine,
   mobileBotRowLine,
   mobileBotRowLineText,
-  mobileBotRowNeedsYou
+  mobileBotRowNeedsYou,
+  readersRows
 } from '../../bots/mobile-bot-row-line'
+import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
 import { waitsLine } from './home-bot-row-words'
@@ -97,10 +99,7 @@ const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
  *  its own rows only, so a relayed server's bot, and a worker on a server, count none here. */
 export function workersByHome(
   info: HostWorktreeInfo | undefined
-): (
-  homeWorktreeId: string,
-  othersWorkers?: readonly string[]
-) => BotWorkspaceLiveCounts | undefined {
+): (homeWorktreeId: string, others?: BotOthersWork) => BotWorkspaceLiveCounts | undefined {
   const rows = info?.rows ?? []
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
   const homes = new Map(
@@ -112,9 +111,9 @@ export function workersByHome(
     hostOf,
     new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
   )
-  return (homeWorktreeId, othersWorkers) => {
+  return (homeWorktreeId, others) => {
     const home = homes.get(homeWorktreeId)
-    return home && hostBotWorkerCounts(home, lineageOf(), othersWorkers)
+    return home && hostBotWorkerCounts(home, lineageOf(), others)
   }
 }
 
@@ -151,22 +150,33 @@ export function botRow(
   bot: PhoneBot,
   agents: readonly HomeAgentEntry[],
   now: number,
-  /** Its workers and the people asking for access, as its computer's Bots list reads them. */
-  asks: { workers?: BotWorkspaceLiveCounts; access: readonly ConnectorAccessRequest[] },
+  /** Its workers, the people asking for access, and its own chats and others' work (`bots.chats.own`),
+   *  as its computer's Bots list reads them. */
+  asks: {
+    workers?: BotWorkspaceLiveCounts
+    access: readonly ConnectorAccessRequest[]
+    own?: { chats?: readonly BotRowLineChat[]; others?: BotOthersWork }
+  },
   t: Translate
 ): HomeBotRow {
   const access = asks.access.filter((request) => request.botId === bot.id).length
+  const othersWork = asks.own?.others
   const facts = {
     paused: bot.paused,
+    ...(othersWork ? { othersWork } : {}),
     line: {
       chatSessionId: bot.chatSessionId ?? null,
       links: [],
+      ...(asks.own?.chats ? { chats: asks.own.chats } : {}),
       waits: answer.waits[bot.id] ?? [],
       ...(asks.workers ? { workers: asks.workers } : {}),
       itemsNeedingYou: (answer.needsYou[bot.id] ?? 0) + access
     }
   }
-  const rows = agents.map((entry) => entry.agent)
+  const rows = readersRows(
+    agents.map((entry) => entry.agent),
+    othersWork
+  )
   const line = mobileBotRowLine(facts, rows, now, t)
   const lineAt = line?.kind === 'activity' ? line.at : null
   const needsYou = mobileBotRowNeedsYou(facts.line, rows, now)
@@ -182,7 +192,11 @@ export function botRow(
     hostLabel: place.hostLabel,
     title: bot.name,
     bot,
-    dot: botDot(agents, bot.paused, now),
+    dot: botDot(
+      agents.filter(({ agent }) => readersRows([agent], othersWork).length > 0),
+      bot.paused,
+      now
+    ),
     line,
     asking,
     preview: asking

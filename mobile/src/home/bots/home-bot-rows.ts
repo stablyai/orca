@@ -6,6 +6,7 @@ import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { pairedNewBotComputers, type NewBotComputer } from '../../bots/new-bot-computers'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import type { HomeBotOwnWork } from './home-bot-own-work-query'
 import {
   bestHomeRoutes,
   foldComputerRead,
@@ -55,6 +56,8 @@ export type HomeBotRowsInput = {
   /** Paired computers that answer nothing until something changes, as their Home rows say. */
   unreachableHosts: ReadonlySet<string>
   botsByHost: Readonly<Record<string, HomeComputerBots | undefined>>
+  /** Each paired computer's own agents' chats and other people's work; absent unread. */
+  ownWorkByHost?: Readonly<Record<string, HomeBotOwnWork>>
   /** Paired computers whose read came after their latest connect. */
   freshHosts: ReadonlySet<string>
   /** Each paired computer's last answers, from this launch or the device. */
@@ -222,6 +225,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       const homes = homesOf(pairedHostId)
       const workersOf = own ? workersByHome(input.worktreeInfo[pairedHostId]) : null
       const access = input.botsByHost[pairedHostId]?.accessRequests[entry.key] ?? []
+      // Only the paired computer's own agents answered its own-work read.
+      const ownWork = own ? input.ownWorkByHost?.[pairedHostId] : undefined
       for (const bot of answer.bots) {
         const home = botHomeWorktreeId(bot)
         rows.push(
@@ -232,8 +237,11 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
             homes.get(home) ?? NO_AGENTS,
             input.now,
             {
-              workers: workersOf?.(home, input.botsByHost[pairedHostId]?.othersWorkers?.[bot.id]),
-              access
+              workers: workersOf?.(home, ownWork?.othersWork?.[bot.id]),
+              access,
+              ...(ownWork
+                ? { own: { chats: ownWork.chats[bot.id], others: ownWork.othersWork?.[bot.id] } }
+                : {})
             },
             input.t
           )

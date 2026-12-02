@@ -2,7 +2,7 @@
 // whose a chat is (whom it acts for) decides only how it lists, never whether they may read it.
 import type { BotRequestPerson } from '../../../shared/bots/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { actsForOwner, OWNER_ACTS_FOR, shareOwnsChat } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { tabListTeammate, teammateTabListKey, type TabPerson } from './teammate-rules'
 import type { Bot } from '../../../shared/bot-types'
@@ -23,6 +23,7 @@ import {
   readBotConversationActsFor,
   type BotConversationActsForSources
 } from '../bot-conversation-acts-for'
+import { chatWorkPerson, isWorkOf } from './work-person'
 
 export function botShareScopeOf(
   context: Pick<RpcContext, 'callerScope'>
@@ -161,22 +162,8 @@ export function botShareChatIsTheirs(
   scope: BotShareCallerScope
 ): (chatId: string) => boolean {
   // A view of the owner's own workspace reads his chats, as a view of a teammate's reads theirs.
-  if (scope.viewsOwnerList) {
-    return chatIsOwners(sources)
-  }
-  return (chatId) => {
-    const recorded = readBotConversationActsFor(sources, chatId)
-    return recorded !== undefined && shareOwnsChat(recorded.actsFor, scope.accountId)
-  }
-}
-
-/** Whether a chat is the owner's own: it acts for him, or Orca never recorded whom (chats from before
- *  records were kept, an automation's). */
-export function chatIsOwners(sources: BotConversationActsForSources): (chatId: string) => boolean {
-  return (chatId) => {
-    const recorded = readBotConversationActsFor(sources, chatId)
-    return recorded === undefined || actsForOwner(recorded.actsFor)
-  }
+  const reader: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
+  return (chatId) => isWorkOf(chatWorkPerson(readBotConversationActsFor(sources, chatId)), reader)
 }
 
 /** Whether a teammate reaches a session: any chat of the shared agent, whoever it is for (rule 1). */
@@ -205,7 +192,7 @@ export function emptyChatReusableBy(
     if (teammates) {
       return teammates(chatId)
     }
-    return recorded === undefined || actsForOwner(recorded.actsFor)
+    return isWorkOf(chatWorkPerson(recorded), 'owner')
   }
 }
 

@@ -15,7 +15,7 @@ import {
   conversationRecordReader,
   readAgentSessionRecordStore
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { readBotOwnChatPanes } from './bot-own-chat-panes'
+import { readBotOwnWork } from './bot-own-chat-panes'
 import { searchBotChats } from './bot-chat-search-host'
 import { readBotChatTreeParts, type BotChatTreeHost } from './bot-chat-tree-host'
 import { BotShareNameChanges } from './bot-share-name-changes'
@@ -297,7 +297,7 @@ describe('a Home Chat for each person', () => {
               ?.conversationName
           : undefined,
       tree: parts.tree.chats.find((chat) => chat.chatId === ALICE_HOME)?.title,
-      line: (await readBotOwnChatPanes(host))['bot-1']?.map((chat) => chat.title),
+      line: (await readBotOwnWork(host)).chats['bot-1']?.map((chat) => chat.title),
       search: found.chats.find((chat) => chat.chatId === ALICE_HOME)?.title
     }
   }

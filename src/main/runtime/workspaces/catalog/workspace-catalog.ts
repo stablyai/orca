@@ -57,7 +57,9 @@ import {
 } from './runtime-worktree-catalog-read'
 import * as ScanCache from './runtime-worktree-scan-cache'
 import {
+  collectAgentWorkerWorkspaces,
   collectAgentWorkspaceSet,
+  type AgentWorkerWorkspace,
   type AgentWorkspaceSet
 } from '../process-listing/agent-workspace-set'
 const RESOLVED_WORKTREE_CACHE_TTL_MS = 1000
@@ -119,6 +121,14 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
   /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */
   protected hasFreshResolvedWorktreeCache(): boolean {
     return this.resolvedWorktrees.isFresh(getWorktreeScanMutationRevision())
+  }
+
+  /** Each named agent's worker workspaces on this host, from one walk of the cached worktree snapshot. */
+  async readAgentWorkerWorkspaces(
+    botIds: readonly string[]
+  ): Promise<Map<string, AgentWorkerWorkspace[]>> {
+    const { worktrees } = await this.listResolvedWorktreeSnapshot()
+    return collectAgentWorkerWorkspaces(this.store, worktrees, botIds)
   }
 
   /** A shared agent's workspaces on this host, from the cached worktree snapshot; null for no such bot. */
