@@ -5,6 +5,8 @@ import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { probeInstallLockExistsCommand } from './remote-install-lock-commands'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { isRelayInstallLockStale } from './remote-install-lock'
+import { localInstallGateStatement } from './remote-install-local-gate'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   remoteInstallGcPermits,
   remoteInstallVersionDirRegex,
@@ -151,7 +153,18 @@ export async function removeRemoteInstallVersionDir(
       return false
     }
     const tombstone = `${dir}.gc-tombstone.${process.pid}.${Date.now()}`
-    const moved = await execHostCommand(conn, host, moveRemoteTreeCommand(host, dir, tombstone))
+    const lock = joinRemotePath(host, dir, RELAY_INSTALL_LOCK_NAME)
+    const guard = localInstallGateStatement(
+      host,
+      lock,
+      'exit 0',
+      `[ ! -e ${quotePosixShell(lock)} ] || exit 0;`
+    )
+    const moved = await execHostCommand(
+      conn,
+      host,
+      `${guard} ${moveRemoteTreeCommand(host, dir, tombstone)}`
+    )
     if (moved.trim() !== 'MOVED') {
       return false
     }

@@ -18,6 +18,7 @@ import type { OrcadHostTransport } from './orcad-host-transport'
 import { remoteNodeRuntimeDir } from './orcad-remote-node-runtime-commands'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
+import { localInstallGateFile } from './remote-install-local-gate'
 import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
 import type { RemoteInstallModel } from './remote-install-model'
 import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
@@ -31,10 +32,14 @@ export async function fenceLocalInstall(
   signal?: AbortSignal
 ) {
   const root = remoteDirname(slot, host)
-  const gateFile = quotePosixShell(join(root, '.local-install-fence'))
-  await execCommand(conn, `command -v flock >/dev/null && mkdir -p -- ${quotePosixShell(root)}`, {
-    signal
-  })
+  const gateFile = localInstallGateFile(host, slot)
+  await execCommand(
+    conn,
+    `umask 077; command -v flock >/dev/null && mkdir -p -- ${quotePosixShell(root)} && : >>${gateFile}`,
+    {
+      signal
+    }
+  )
   // The gate file stays in the store, outside every replaceable slot generation.
   const gate = `command exec 8>>${gateFile} && flock -x 8 || exit 1;`
   const ownerFile = quotePosixShell(join(slot, RELAY_INSTALL_LOCK_NAME, owner.fileName))
@@ -42,11 +47,7 @@ export async function fenceLocalInstall(
   if (!conn.withCommandFence) {
     throw new Error('The local install transport cannot fence publication.')
   }
-  return {
-    gate,
-    forLock: conn.withCommandFence(gate),
-    forOwner: conn.withCommandFence(`${gate} ${check}`)
-  }
+  return conn.withCommandFence(`${gate} ${check}`)
 }
 
 export async function referenceLocalNodeRuntime(options: {

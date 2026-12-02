@@ -136,11 +136,14 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
   )
   const token = randomBytes(8).toString('hex')
   const stageDir = nodeRuntimeStageDir(host, runtimeDir, token)
+  const posixProbe = options.bundledNodeExecutablePath
+    ? probeRemoteNodeRuntimeCommand
+    : (options.posixProbeCommand ?? probeRemoteNodeRuntimeCommand)
   // Stage during the Windows probe to avoid another powershell.exe spawn.
   const probe = await exec(
     windows
       ? windowsNodeRuntimeProbeCommand(runtimeDir, target, stageDir)
-      : (options.posixProbeCommand ?? probeRemoteNodeRuntimeCommand)(
+      : posixProbe(
           host,
           runtimeDir,
           target,

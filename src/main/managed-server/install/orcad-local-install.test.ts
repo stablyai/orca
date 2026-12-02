@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import {
   close,
   createReadStream,
@@ -28,9 +29,14 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
+import { fenceLocalInstall } from './orcad-local-install'
 import { installOrcadBundle } from './orcad-remote-install'
 import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
+import {
+  tryCreateInstallLockCommand,
+  tryStealInstallLockCommand
+} from './remote-install-lock-commands'
 import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
 import {
   ensureRemoteOrcadNodeRuntime,
@@ -115,6 +121,35 @@ async function stagedSources(standalone = true) {
 }
 
 describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
+  it.skipIf(process.platform !== 'linux')(
+    'blocks a POSIX contender while an owner holds the publication gate',
+    async () => {
+      const { slot } = await stagedSources()
+      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
+      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
+      const conn = createLocalOrcadHostTransport()
+      const fenced = await fenceLocalInstall(conn, host, slot, owner)
+      await mkdir(slot)
+      expect(await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).toBe('OK')
+      const aged = new Date('2000-01-01T00:00:00Z')
+      await utimes(lock, aged, aged)
+
+      const publishing = await fenced.exec('printf READY; IFS= read -r line')
+      const closed = once(publishing, 'close')
+      try {
+        expect(String((await once(publishing, 'data'))[0])).toBe('READY')
+        const contender = { ...owner, token: 'ssh-contender' }
+        expect(
+          await execCommand(conn, tryStealInstallLockCommand(host, lock, 1_200, contender))
+        ).toBe('BUSY')
+        expect(await readFile(join(lock, owner.fileName), 'utf8')).toBe(owner.token)
+      } finally {
+        publishing.stdin.end('\n')
+        await closed
+      }
+    }
+  )
+
   it('promotes a cross-version bundled Node binary under the store lock and rejects hash mismatches', async () => {
     const root = await makeTempDir('orca-bundled-node-')
     const transport = createLocalOrcadHostTransport()

@@ -16,6 +16,7 @@ import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/s
 import { ORCAD_INSTALL_MODEL, ORCAD_STANDALONE_INSTALL_MODEL } from './remote-install-model'
 import { acquireInstallLock, type InstallLockWait } from './remote-install-lock'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
+import { LOCAL_INSTALL_OWNER_PREFIX } from './remote-install-local-gate'
 import type { InstallLockHolder } from './remote-install-lock-holder'
 import { holdInstallLock } from './orcad-wsl-install-lock'
 import { ORCAD_FENCE_OWNER_FILENAME } from '../activation/orcad-activation-fence-scope'
@@ -113,7 +114,7 @@ export async function installOrcadBundle(
     return 'reused'
   }
   // Persist the token so a relaunch can prove ownership of an interrupted upload lock.
-  const token = randomUUID()
+  const token = `${cleanupConn ? LOCAL_INSTALL_OWNER_PREFIX : ''}${randomUUID()}`
   const owner = { fileName: ORCAD_FENCE_OWNER_FILENAME, token }
   rememberHeldOrcadFence(token)
   let waited = false
@@ -149,13 +150,12 @@ export async function installOrcadBundle(
     const localFence = cleanupConn
       ? await fenceLocalInstall(conn, options.host, remoteDir, owner, signal)
       : undefined
-    releaseGate = localFence?.gate
-    await acquireInstallLock(localFence?.forLock ?? conn, remoteDir, options.host, lockOptions)
+    await acquireInstallLock(conn, remoteDir, options.host, lockOptions)
     preserveInstallLock = false
     if (waited) {
       options.onInstallLockWait?.(null)
     }
-    conn = localFence?.forOwner ?? conn
+    conn = localFence ?? conn
     const held = localFence ? null : await holdInstallLock(options, remoteDir, owner)
     if (held) {
       ;({ holder, conn, signal, releaseGate, holderLost } = held)
@@ -224,7 +224,7 @@ export async function installOrcadBundle(
   } catch (error) {
     preserveInstallLock ||= isUnconfirmedSshCommandTermination(error)
     if (
-      releaseGate !== undefined &&
+      (releaseGate !== undefined || cleanupConn !== undefined) &&
       isSshCommandExitError(error) &&
       error.exitCode === INSTALL_LOCK_FENCE_EXIT_CODE
     ) {
