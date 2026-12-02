@@ -137,7 +137,7 @@ export async function checkCopyReadiness(
   }
   if (platform === null) {
     result.problems.push(
-      'Perforce copies need Windows 11 24H2 or later with the workspace on a Dev Drive, or macOS with the workspace on APFS, and the computer this workspace is on runs neither.'
+      'Perforce copies need Windows 11 24H2 or later with the workspace on a Dev Drive, and the computer this workspace is on does not run Windows.'
     )
     return result
   }

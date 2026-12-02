@@ -10,8 +10,9 @@ Git worktree on a branch of its own.
 - **Windows 11 24H2 or later** (build 26100+) and the workspace on a **ReFS volume**, normally a Dev
   Drive. There, Windows block-clones every copied file, so a copy of an ~80 GB Unity workspace takes
   about 1 GB until files change. On NTFS a copy would duplicate every byte, so Orca refuses.
-- Or **macOS** with the workspace on a **case-insensitive APFS volume**, and `<root>.wt` on the same
-  volume (the workspace root is not a mount point). Every file is an APFS clone (`clonefile`), so a
+- **macOS** is switched off (`MAC_COPIES_ENABLED` in `workspace-copy-platform.ts`) until a smoke
+  test passes on a Mac. When on, it needs the workspace on a **case-insensitive APFS volume**, and
+  `<root>.wt` on the same volume (the workspace root is not a mount point). Every file is an APFS clone (`clonefile`), so a
   copy costs metadata only. Perforce and Unity projects assume case-insensitive paths, so a
   case-sensitive volume is refused.
 - A **stream** client whose `P4CLIENT` comes from a **P4CONFIG file inside the client root**
@@ -27,8 +28,8 @@ the code map). Everywhere else (Linux, older
 Windows, a drive that does not clone) Perforce source control works as usual and a new
 workspace shares the project folder. The UI says so before anyone tries: the Create workspace option
 replaces its stream picker with the requirement when the host cannot make copies, and Manage Perforce
-copies and Settings › Perforce › Workspace Copies state it, with a **Set up a Dev Drive** link off
-macOS (`PerforceCopyRequirement`).
+copies and Settings › Perforce › Workspace Copies state it, with a **Set up a Dev Drive** link
+(`PerforceCopyRequirement`).
 
 ## Perforce projects
 

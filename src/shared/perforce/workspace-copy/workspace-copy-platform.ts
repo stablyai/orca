@@ -9,8 +9,15 @@ export const DEV_DRIVE_SETUP_URL = 'https://learn.microsoft.com/windows/dev-driv
 /** How a host clones files: robocopy onto a ReFS Dev Drive, or clonefile on APFS. */
 export type CopyPlatform = 'windows' | 'macos'
 
+// Why off: macOS copies have not yet been run on a Mac; enable once the smoke test in
+// perforce-workspace-copies.md passes there.
+const MAC_COPIES_ENABLED = false
+
 export function copyPlatformOf(platform: NodeJS.Platform): CopyPlatform | null {
-  return platform === 'win32' ? 'windows' : platform === 'darwin' ? 'macos' : null
+  if (platform === 'win32') {
+    return 'windows'
+  }
+  return platform === 'darwin' && MAC_COPIES_ENABLED ? 'macos' : null
 }
 
 /** The host's operating system cannot make copies at all, whatever its drives (Linux, older Windows). */
