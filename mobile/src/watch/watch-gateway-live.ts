@@ -20,7 +20,11 @@ import {
 } from './watch-host-snapshot-read'
 import { sendWatchStructuredChat } from './watch-structured-chat-send'
 import { sendWatchTerminalText } from './watch-terminal-send'
-import { readWatchPromptAction, type WatchPromptResponseInput } from './watch-prompt-actions'
+import {
+  readWatchPromptAction,
+  watchPromptNotificationCommand,
+  type WatchPromptResponseInput
+} from './watch-prompt-actions'
 
 export type WatchLiveHost = WatchHost & { client: RpcClient }
 
@@ -55,6 +59,7 @@ export function startWatchGateway(options: {
   const stops = new Map<string, () => void>()
   let gatewayStopped = false
   let controller: WatchGatewayController
+  const pendingNotifications: WatchPromptResponseInput[] = []
 
   function sources() {
     const entries = [...activity.values()]
@@ -209,6 +214,33 @@ export function startWatchGateway(options: {
     )
   })
 
+  async function deliverNotification(response: WatchPromptResponseInput): Promise<void> {
+    const command = watchPromptNotificationCommand(response)
+    if (!command) {
+      return
+    }
+    const reply = await controller.handleCommand(command)
+    if (!reply.ok) {
+      // The notification is already consumed. A known-down host leaves the prompt open in the app.
+      console.warn('[watch] prompt action was not delivered', reply.reason)
+    }
+  }
+
+  function flushPendingNotifications(): void {
+    const waiting: WatchPromptResponseInput[] = []
+    for (const response of pendingNotifications) {
+      const action = readWatchPromptAction(response)
+      const state = action ? hosts.get(action.hostId)?.connection : undefined
+      if (state === 'connected' || state === 'offline') {
+        void deliverNotification(response)
+      } else if (action) {
+        waiting.push(response)
+      }
+    }
+    pendingNotifications.length = 0
+    pendingNotifications.push(...waiting)
+  }
+
   return {
     setHosts(next) {
       if (gatewayStopped) {
@@ -243,31 +275,27 @@ export function startWatchGateway(options: {
         }
       }
       controller.publish()
+      flushPendingNotifications()
     },
     handleNotification(response) {
       const action = readWatchPromptAction(response)
       if (!action) {
         return
       }
-      const id = `notification:${response.notification.request.identifier}:${response.actionIdentifier}`
-      if (action.type === 'respond') {
-        void controller.handleCommand({
-          v: 1,
-          id,
-          type: 'respond',
-          hostId: action.hostId,
-          promptId: action.promptId,
-          optionId: action.optionId
-        })
+      const state = hosts.get(action.hostId)?.connection
+      if (state !== 'connected' && state !== 'offline') {
+        const identifier = response.notification.request.identifier
+        const index = pendingNotifications.findIndex(
+          (item) => item.notification.request.identifier === identifier
+        )
+        if (index !== -1) {
+          pendingNotifications[index] = response
+        } else {
+          pendingNotifications.push(response)
+        }
         return
       }
-      void controller.handleCommand({
-        v: 1,
-        id,
-        type: 'send',
-        sessionKey: action.sessionKey,
-        text: action.text
-      })
+      void deliverNotification(response)
     },
     stop() {
       gatewayStopped = true

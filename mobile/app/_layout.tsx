@@ -6,7 +6,7 @@ import {
   setNotificationViewingWorkspace
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
 import { useCallback, useEffect, useRef } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { Stack, useGlobalSearchParams, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
@@ -27,6 +27,8 @@ import {
 import { startPushTokenSync } from '../src/notifications/push-registration'
 import { ensureDesktopNotificationChannel } from '../src/notifications/foreground-delivery/desktop-notification-channel'
 import { WatchGatewayHost } from '../src/watch/watch-gateway-host'
+import { OrcaWatchConnectivity } from '../modules/orca-watch-connectivity/src'
+import { watchGatewayEnabled } from '../src/watch/watch-gateway-availability'
 import {
   dispatchWatchPromptResponse,
   ensureWatchPromptCategory
@@ -56,12 +58,20 @@ const appearanceReady = startMobileAppearance()
 const languageReady = startMobileUiLanguage()
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
+function registerWatchPromptCategory(): void {
+  // Builds without the watch module never mount a prompt handler, so they must not offer the actions.
+  if (!watchGatewayEnabled(Platform.OS, OrcaWatchConnectivity)) {
+    return
+  }
+  void ensureWatchPromptCategory().catch(() => {})
+}
+
 void ensureDesktopNotificationChannel().catch(() => {})
-void ensureWatchPromptCategory().catch(() => {})
+registerWatchPromptCategory()
 // Channel names and watch action titles show in system UI; rename them in the active language.
 subscribeMobileUiLanguage(() => {
   void ensureDesktopNotificationChannel().catch(() => {})
-  void ensureWatchPromptCategory().catch(() => {})
+  registerWatchPromptCategory()
 })
 void registerPushDismissalTask().catch(() => {})
 
