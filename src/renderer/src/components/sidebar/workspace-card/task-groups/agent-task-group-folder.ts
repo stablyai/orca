@@ -19,7 +19,8 @@ export function checkTaskGroupFolder(
     return { kind: 'outside' }
   }
   if (!workspaceRoot) {
-    return { kind: 'inside', folderPath, label: folderPath }
+    // Without a root the folder cannot be shown to sit inside the workspace, so Save stays off.
+    return { kind: 'outside' }
   }
   const relative = relativePathInsideRoot(workspaceRoot, folderPath)
   if (relative === null) {

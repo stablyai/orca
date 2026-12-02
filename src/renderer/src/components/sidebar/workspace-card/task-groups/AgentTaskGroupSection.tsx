@@ -37,6 +37,8 @@ type Props = {
   worktreeId: string
   executionHostId: ExecutionHostId | undefined
   conversationCount: number
+  /** Shows a folded group's agents while a prompt picks its target; the saved fold is unchanged. */
+  revealFolded?: boolean
   children: React.ReactNode
 }
 
@@ -48,6 +50,7 @@ export const AgentTaskGroupSection = React.memo(function AgentTaskGroupSection({
   worktreeId,
   executionHostId,
   conversationCount,
+  revealFolded = false,
   children
 }: Props): React.JSX.Element {
   const t = useTranslate()
@@ -221,7 +224,7 @@ export const AgentTaskGroupSection = React.memo(function AgentTaskGroupSection({
           </DropdownMenu>
         </div>
       </div>
-      {collapsed ? null : (
+      {collapsed && !revealFolded ? null : (
         <div role="group" className="ms-2.5 flex min-w-0 flex-col border-s border-border/60 ps-1">
           {conversationCount === 0 ? (
             <button

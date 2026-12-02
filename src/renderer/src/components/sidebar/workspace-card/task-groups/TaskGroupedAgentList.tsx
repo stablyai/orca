@@ -36,14 +36,23 @@ export function useAgentTaskGroupsList(
   })
 }
 
-/** A folded card hides its conversations; one with task groups shows them even before any agent runs. */
+/** While a prompt picks its target agent in this workspace, folded cards and groups show their agents. */
+function useChoosingSendTarget(worktreeId: string): boolean {
+  return useAppStore((s) => s.agentSendPopoverTargetMode?.worktreeId === worktreeId)
+}
+
+/**
+ * A folded card hides its conversations; one with task groups shows them even before any agent runs.
+ * Picking a send target unfolds it for the moment without changing the saved fold.
+ */
 export function useShowsAgentList(
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined,
   hasRoots: boolean
 ): boolean {
   const list = useAgentTaskGroupsList(worktreeId, executionHostId)
-  return list === 'open' || (list === 'none' && hasRoots)
+  const choosingTarget = useChoosingSendTarget(worktreeId)
+  return list === 'open' || (hasRoots && (list === 'none' || choosingTarget))
 }
 
 /** Root rows split by their conversation's task group; null keeps the ungrouped card layout. */
@@ -94,6 +103,7 @@ export function TaskGroupedAgentList<Context>({
     <Branches keysToRender={keys} context={context} timerActive={timerActive} root />
   )
   const workspaceKey = agentTaskGroupWorkspaceKey(worktreeId, executionHostId)
+  const choosingTarget = useChoosingSendTarget(worktreeId)
   return (
     <>
       {/* Task groups lead; standalone conversations follow them. */}
@@ -109,8 +119,9 @@ export function TaskGroupedAgentList<Context>({
             worktreeId={worktreeId}
             executionHostId={executionHostId}
             conversationCount={keys.length}
+            revealFolded={choosingTarget}
           >
-            {renderBranches(keys, !group.collapsed)}
+            {renderBranches(keys, !group.collapsed || choosingTarget)}
           </AgentTaskGroupSection>
         )
       })}
