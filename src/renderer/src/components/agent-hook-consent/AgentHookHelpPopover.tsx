@@ -58,11 +58,10 @@ export function AgentHookHelpPopover({
       </PopoverTrigger>
       <PopoverContent
         tone="panel"
-        side="top"
+        side="bottom"
         align="end"
-        sideOffset={28}
+        sideOffset={6}
         collisionPadding={12}
-        sticky="always"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <div className="w-72 max-w-[calc(100vw-1.5rem)] p-3 text-xs leading-relaxed">
