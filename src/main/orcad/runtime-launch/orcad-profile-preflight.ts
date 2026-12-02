@@ -17,6 +17,7 @@ import {
   ORCAD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { runProcess } from '@orca/process-host'
 import { preflightOrcadNativeRuntime } from '../native-runtime/orcad-runtime-native-preflight'
 import { orcadCompileCacheEnv } from './orcad-compile-cache'
@@ -86,7 +87,9 @@ async function runStartupPreflightChild(directory: string, identity: string): Pr
   // Keep disposable SQLite ownership and native state out of the serving process.
   const result = await runProcess({
     program: process.execPath,
-    args: [join(directory, ORCAD_SERVER_ENTRY_FILENAME), ORCAD_STARTUP_PREFLIGHT_FLAG, nonce],
+    args: isBunCompiledExecutable()
+      ? [ORCAD_STARTUP_PREFLIGHT_FLAG, nonce]
+      : [join(directory, ORCAD_SERVER_ENTRY_FILENAME), ORCAD_STARTUP_PREFLIGHT_FLAG, nonce],
     // Reuse the serving runtime code cache for this identical bundle.
     env: { ...process.env, ORCA_BACKGROUND_LAUNCH: '1', ...orcadCompileCacheEnv(directory) },
     timeoutMs: ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
