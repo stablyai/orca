@@ -9,7 +9,9 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  rmSync
+  readFileSync,
+  rmSync,
+  writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -17,6 +19,7 @@ import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { build } from 'esbuild'
 import {
+  buildOrcadCli,
   ORCAD_BUNDLE_PLUGINS,
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_COMMONJS_MODULE_OPTIONS,
@@ -26,6 +29,8 @@ import {
   orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
 import {
+  ORCAD_CLI_ENTRY_FILENAME,
+  ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_EMOJI_SHORTCODE_DATASET,
   orcadRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
@@ -122,9 +127,9 @@ for (const [crateName, binName, required] of [
   }
 }
 
-// 3. Build child worker scripts flat beside `orcad` (loaded by `new Worker()` and `fork()` with `BUN_BE_BUN=1`).
-await Promise.all(
-  Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entry) =>
+// 3. Build child worker scripts flat beside `orcad` and the bundled `orca` CLI entry.
+await Promise.all([
+  ...Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entry) =>
     build({
       ...ORCAD_COMMONJS_MODULE_OPTIONS,
       entryPoints: [join(ROOT, entry)],
@@ -143,7 +148,15 @@ await Promise.all(
       },
       logLevel: 'error'
     })
-  )
+  ),
+  buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
+])
+const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const cliPackagePath = join(outDir, ORCAD_CLI_PACKAGE_FILENAME)
+mkdirSync(dirname(cliPackagePath), { recursive: true })
+writeFileSync(
+  cliPackagePath,
+  `${JSON.stringify({ type: 'commonjs', private: true, version: cliVersion })}\n`
 )
 
 // 4. Stage static runtime assets (emoji shortcodes, ripgrep, native-chat visuals).
