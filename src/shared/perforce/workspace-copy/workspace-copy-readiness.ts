@@ -186,7 +186,8 @@ export async function checkCopyReadiness(
       `${copiesDir} is a file. Copies are made in a folder of that name, so move or rename the file first.`
     )
   }
-  if (platform === 'macos' && result.source) {
+  // Why only a folder or nothing: the volume probe writes inside the path and would throw on a file.
+  if (platform === 'macos' && result.source && (!existing || existing.isDirectory())) {
     result.problems.push(...(await macVolumeProblems(result.source.root, copiesDir)))
   }
   const free = await host.freeBytes(existing?.isDirectory() ? copiesDir : dirname(copiesDir))
