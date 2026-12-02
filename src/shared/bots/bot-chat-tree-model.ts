@@ -16,6 +16,7 @@ import {
   type BotChatTreeWorker
 } from './bot-chat-tree'
 import { botWorkspaceChats } from './bot-workspace-chats'
+import { dispatchWorkerChatIds } from './bot-chat-worker-chat-ids'
 
 /** A chat's own facts, before its workers are placed. */
 export type BotChatFacts = Omit<
@@ -305,11 +306,15 @@ export function buildBotChatTree(input: {
   homeWorkspaceIds?: readonly string[]
   page?: BotChatTreePage
 }): BotChatTreeRead {
-  const home = homeIdOf(input.chats)
+  // A dispatched worker that runs as a chat in the bot's home is already the parent chat's running
+  // worker; listing the same session as a top-level chat too makes one dispatch look like two rows.
+  const workerChatIds = dispatchWorkerChatIds(input.placed)
+  const listedChats = input.chats.filter((chat) => !workerChatIds.has(chat.chatId))
+  const home = homeIdOf(listedChats)
   const extras = input.extras ?? []
   const byChat = refsByChat(input.placed, extras, home, input.workers)
-  const facts = input.chats.some((chat) => chat.chatId === home)
-    ? input.chats
+  const facts = listedChats.some((chat) => chat.chatId === home)
+    ? listedChats
     : [
         {
           chatId: NO_HOME_CHAT_ID,
@@ -320,7 +325,7 @@ export function buildBotChatTree(input: {
           unread: false,
           closed: false
         },
-        ...input.chats
+        ...listedChats
       ]
   const chats = facts
     .filter((chat) => !input.page || chat.chatId === input.page.chatId)
