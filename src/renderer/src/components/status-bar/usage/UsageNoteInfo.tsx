@@ -17,6 +17,9 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
       return
     }
     const onFocus = (): void => setKeyboardOpen(isKeyboardOrVirtualFocus())
+    if (document.activeElement === item) {
+      onFocus()
+    }
     const onBlur = (): void => setKeyboardOpen(false)
     item.addEventListener('focus', onFocus)
     item.addEventListener('blur', onBlur)
@@ -36,8 +39,14 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
         setPinned(false)
       }
     }
+    const unpin = (): void => setPinned(false)
     document.addEventListener('pointerdown', onPointerDown, true)
-    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+    // Why: a wheel-scrolled roster moves the row away from a pinned note.
+    document.addEventListener('scroll', unpin, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('scroll', unpin, true)
+    }
   }, [pinned])
 
   return (
@@ -47,6 +56,8 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
           ref={iconRef}
           aria-hidden
           data-usage-note-info
+          // Why: a release here with no press on the row makes the menu item synthesize a click.
+          onPointerUp={(event) => event.stopPropagation()}
           // Why: the row is a menu item; pinning must not select it or close the menu.
           onClick={(event) => {
             event.preventDefault()
@@ -72,7 +83,9 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
         }}
         className="max-w-[240px]"
       >
-        <span className="text-[11px]">{note}</span>
+        <span aria-hidden className="text-[11px]">
+          {note}
+        </span>
       </TooltipContent>
     </Tooltip>
   )

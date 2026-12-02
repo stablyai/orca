@@ -188,7 +188,7 @@ export function UsageRow({
             {state.note ? (
               <>
                 <UsageNoteInfo note={state.note} />
-                <span id={noteId} className="sr-only">
+                <span id={noteId} hidden>
                   {state.note}
                 </span>
               </>
@@ -266,6 +266,7 @@ export function UsageRosterPanel({
   renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const panelId = React.useId()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
     providers.flatMap((provider) =>
@@ -343,7 +344,7 @@ export function UsageRosterPanel({
         const state = getUsageRosterRowState(p, hasAnyWindow, t)
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
-        const noteId = state.note ? `usage-note-${p.provider}` : undefined
+        const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
         const rowNode = (
           <UsageRow
             noteId={noteId}
