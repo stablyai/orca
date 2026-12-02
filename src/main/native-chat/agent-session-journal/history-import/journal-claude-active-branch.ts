@@ -118,6 +118,12 @@ export async function readClaudeActiveBranch(
         })
       const results =
         type === 'user' && record.parentUuid ? toolIds('tool_result', 'tool_use_id') : []
+      const compactBoundary = type === 'system' && record.subtype === 'compact_boundary'
+      const parent = typeof record.parentUuid === 'string' ? record.parentUuid : null
+      const logicalParent =
+        compactBoundary && parent === null && typeof record.logicalParentUuid === 'string'
+          ? record.logicalParentUuid
+          : null
       const flags =
         (record.isSidechain === true || record.teamName ? OFF_BRANCH : 0) |
         (record.isSidechain === true ? SIDECHAIN : 0) |
@@ -130,32 +136,38 @@ export async function readClaudeActiveBranch(
       branch?.add(
         [offset, bytes.length, lineOrdinal],
         record.uuid,
-        typeof record.parentUuid === 'string' ? record.parentUuid : null,
+        parent,
         type === 'assistant' ? extractString(message?.id) : null,
         flags,
         {
           uses: type === 'assistant' ? toolIds('tool_use', 'id') : [],
           results,
           source: results.length ? extractString(record.sourceToolAssistantUUID) : null
-        }
+        },
+        logicalParent
       )
+      if (!compactBoundary) {
+        return
+      }
       const kept = asRecord(record.compactMetadata)
       const messages = asRecord(kept?.preservedMessages)
       const segment = asRecord(kept?.preservedSegment)
-      if (type !== 'system' || record.subtype !== 'compact_boundary') {
-        return
-      }
       if (typeof messages?.anchorUuid === 'string' && Array.isArray(messages.uuids)) {
-        branch?.relink(messages.anchorUuid, messages.uuids.map(String))
+        branch?.relink(messages.anchorUuid, messages.uuids.map(String), logicalParent !== null)
       } else if (typeof segment?.anchorUuid === 'string') {
         const tail = extractString(segment.tailUuid)
-        branch?.relink(segment.anchorUuid, { head: String(segment.headUuid), tail })
+        branch?.relink(
+          segment.anchorUuid,
+          { head: String(segment.headUuid), tail },
+          logicalParent !== null
+        )
       }
     }
     // A record over the limit is never buffered; like a malformed line it drops off the branch.
     let carry: Buffer[] = []
     let oversized = false
     let lineStart = 0
+    let firstOversizedOffset = Infinity
     for (let position = 0; position < size;) {
       const length = Math.min(PAGE_BYTES, size - position)
       await read(page, length, position)
@@ -165,6 +177,7 @@ export async function readClaudeActiveBranch(
         const piece = view.subarray(from, newline)
         if (oversized || position + newline - lineStart > MAX_LEGACY_IMPORT_RECORD_BYTES) {
           conversation = true
+          firstOversizedOffset = Math.min(firstOversizedOffset, lineStart)
         } else {
           index(carry.length ? Buffer.concat([...carry, piece]) : piece, lineStart)
         }
@@ -186,12 +199,13 @@ export async function readClaudeActiveBranch(
     // A torn trailing write fails to parse and is skipped like any malformed line.
     if (oversized) {
       conversation = true
+      firstOversizedOffset = Math.min(firstOversizedOffset, lineStart)
     } else if (carry.length) {
       index(Buffer.concat(carry), lineStart)
     }
     carry = []
 
-    const selected = branch.select()
+    const selected = branch.select(firstOversizedOffset)
     // Free the index before decoding fills the retained budget.
     branch = null
 
