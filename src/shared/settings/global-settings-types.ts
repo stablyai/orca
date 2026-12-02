@@ -196,6 +196,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   openLinksInAppPreferencePrompted: boolean
   /** Opt-in: Shift+modifier click inverts openLinksInApp instead of always forcing the system browser. Off keeps the historical one-way escape hatch. */
   openLinksInAppModifierInverts?: boolean
+  /** Opt-in: route sign-in and OAuth links triggered inside Orca to Orca's built-in browser instead of the system browser. */
+  openSignInLinksInApp?: boolean
   /** Show link actions on plain click in the terminal and chat; off restores modifier-click-only terminal links. */
   terminalLinkActionPopoverEnabled?: boolean
   /** Plain-click behavior for terminal links; optional for profiles saved before this setting existed. */

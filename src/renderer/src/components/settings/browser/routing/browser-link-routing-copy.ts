@@ -119,3 +119,53 @@ export function getLinkRoutingBackgroundSearchEntry(t?: Translate): SettingsSear
     ]
   }
 }
+
+function getLinkRoutingSignInTitle(t: Translate = translate): string {
+  return t('settings.browser.linkRoutingSignIn.title', 'Open sign-in pages in Orca browser')
+}
+
+function getLinkRoutingSignInDescription(t: Translate = translate): string {
+  return t(
+    'settings.browser.linkRoutingSignIn.description',
+    "Open account, integration, and connector sign-in links in Orca's built-in browser instead of your system browser."
+  )
+}
+
+export function getLinkRoutingSignInSearchEntry(t?: Translate): SettingsSearchEntry {
+  return {
+    title: getLinkRoutingSignInTitle(t),
+    description: getLinkRoutingSignInDescription(t),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.2d2d995c58',
+        'browser',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.bea27bac4b',
+        'links',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'settings.browser.search.linkRoutingSignIn.signIn',
+        'sign in',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'settings.browser.search.linkRoutingSignIn.login',
+        'login',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'settings.browser.search.linkRoutingSignIn.oauth',
+        'oauth',
+        undefined,
+        t
+      )
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 // Settings › Google, read and changed on the host whose Google it is: this computer, or the paired
 // server Settings points at. That host keeps the sign-ins; this window sees emails and states only.
 import { botTarget, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
+import { openSignInHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
@@ -206,9 +207,9 @@ export async function disconnectGoogle(
   await refreshGoogle(target)
 }
 
-/** Google sign-in and "Open in my browser": the person's default browser, where their accounts are. */
+/** Google sign-in and "Open in my browser": routes per `openSignInLinksInApp`. */
 export function openInMyBrowser(url: string): void {
-  void window.api.shell.openUrl(url)
+  openSignInHttpLink(url)
 }
 
 const SIGN_IN_WAIT_MS = 60_000

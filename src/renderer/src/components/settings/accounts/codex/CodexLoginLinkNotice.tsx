@@ -1,5 +1,6 @@
 import { Check, Copy, ExternalLink } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { openSignInHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { Button } from '../../../ui/button'
 import { useCodexPendingLoginUrl } from './use-codex-pending-login-url'
@@ -30,7 +31,7 @@ export function CodexLoginLinkNotice(): React.JSX.Element | null {
             ? t('auto.components.settings.AccountsPane.codexLoginLinkCopied', 'Copied')
             : t('auto.components.settings.AccountsPane.codexLoginLinkCopy', 'Copy link')}
         </Button>
-        <Button variant="ghost" size="xs" onClick={() => void window.api.shell.openUrl(url)}>
+        <Button variant="ghost" size="xs" onClick={() => openSignInHttpLink(url)}>
           <ExternalLink />
           {t('auto.components.settings.AccountsPane.codexLoginLinkOpen', 'Open')}
         </Button>

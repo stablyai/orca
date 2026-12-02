@@ -1234,6 +1234,17 @@
       },
       "sessionHost": {
         "sshDetail": "Pages for this SSH host open on this computer."
+      },
+      "linkRoutingSignIn": {
+        "title": "Open sign-in pages in Orca browser",
+        "description": "Open account, integration, and connector sign-in links in Orca's built-in browser instead of your system browser."
+      },
+      "search": {
+        "linkRoutingSignIn": {
+          "signIn": "sign in",
+          "login": "login",
+          "oauth": "oauth"
+        }
       }
     },
     "agents": {

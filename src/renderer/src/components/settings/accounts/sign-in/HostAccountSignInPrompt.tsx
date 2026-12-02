@@ -1,6 +1,7 @@
 import { useId, useState, useSyncExternalStore } from 'react'
 import { Check, Copy, ExternalLink, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { openSignInHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import {
   cancelHostAccountSignIn,
@@ -144,7 +145,7 @@ export function HostAccountSignInPrompt(props: {
             {url}
           </span>
           <CopyButton text={url} label={t('accounts.hostSignIn.copyLink', 'Copy link')} />
-          <Button variant="ghost" size="xs" onClick={() => void window.api.shell.openUrl(url)}>
+          <Button variant="ghost" size="xs" onClick={() => openSignInHttpLink(url)}>
             <ExternalLink />
             {t('accounts.hostSignIn.open', 'Open')}
           </Button>
