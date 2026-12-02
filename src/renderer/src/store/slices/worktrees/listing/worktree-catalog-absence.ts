@@ -1,6 +1,11 @@
 import type { AppState } from '../../../types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { splitWorktreeId, worktreeIdsEqual } from '../../../../../../shared/worktree/id'
+import {
+  repoCatalogCoversWorktree,
+  splitWorktreeId,
+  worktreeIdsEqual
+} from '../../../../../../shared/worktree/id'
+import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
 import {
   selectDetectedWorktreesByRepo,
@@ -62,6 +67,10 @@ export function worktreeCatalogConfirmsAbsence(
     return false
   }
   const { repoId } = parsed
+  const repo = findRepoForHost(state.repos, repoId, { hostId })
+  if (!repo || !repoCatalogCoversWorktree(repo, worktreeId)) {
+    return false
+  }
   const authority =
     state.worktreeCatalogAuthorityByRepoHost[worktreeCatalogVersionKey(repoId, hostId)]
   const detected = selectDetectedWorktreesByRepo(state)[repoId]

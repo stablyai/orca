@@ -3,7 +3,11 @@ import type { ProjectHostSetup } from '../../../../../../shared/project/project-
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { reuseEqualCatalogRows } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import {
+  getRepoIdFromWorktreeId,
+  repoCatalogCoversWorktree
+} from '../../../../../../shared/worktree/id'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -285,7 +289,10 @@ export function getKnownWorktreeIdsForPurge(
       knownIds.add(id)
     }
   }
-  return [...knownIds]
+  const repo = findRepoForHost(state.repos, repoId, { hostId })
+  return repo && isFolderRepo(repo)
+    ? [...knownIds].filter((id) => repoCatalogCoversWorktree(repo, id))
+    : [...knownIds]
 }
 
 export function getRemovedWorktreeIdsAfterAuthoritativeScan(
@@ -302,21 +309,4 @@ export function getRemovedWorktreeIdsAfterAuthoritativeScan(
     detectedIds.add(worktree.id)
   }
   return getKnownWorktreeIdsForPurge(state, repoId, hostId).filter((id) => !detectedIds.has(id))
-}
-
-export function toLegacyDetectedWorktreeResult(
-  repoId: string,
-  result: { worktrees: Worktree[] }
-): DetectedWorktreeListResult {
-  return {
-    repoId,
-    authoritative: true,
-    source: 'session-fallback',
-    worktrees: result.worktrees.map((worktree) => ({
-      ...worktree,
-      ownership: 'orca-managed',
-      selectedCheckout: false,
-      visible: true
-    }))
-  }
 }

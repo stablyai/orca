@@ -50,7 +50,15 @@ export function worktreeListingRefusal(
   ) {
     return 'not-current'
   }
-  if (isStaleWorktreeCatalogPublication(state, repoId, hostId, refresh.result.catalogVersion)) {
+  if (
+    isStaleWorktreeCatalogPublication(
+      state,
+      repoId,
+      hostId,
+      refresh.result.catalogVersion,
+      refresh.repoKind
+    )
+  ) {
     return 'superseded'
   }
   return null

@@ -19,7 +19,6 @@ import type {
   DetectedWorktreeRefreshOptions
 } from './worktree-slice-types'
 import { isRuntimeMethodNotFoundError } from './runtime-worktree-rpc-errors'
-import { toLegacyDetectedWorktreeResult } from './worktree-host-ownership'
 import { isWorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
 
 /** The listing host is the one the caller asked about, never the focused one. */
@@ -59,7 +58,17 @@ export async function listDetectedWorktreesForRepo(
         reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
       }
     )
-    return toLegacyDetectedWorktreeResult(repoId, legacy)
+    return {
+      repoId,
+      authoritative: true,
+      source: 'session-fallback',
+      worktrees: legacy.worktrees.map((worktree) => ({
+        ...worktree,
+        ownership: 'orca-managed',
+        selectedCheckout: false,
+        visible: true
+      }))
+    }
   }
 }
 
@@ -73,6 +82,7 @@ export function detectedWorktreeRefreshKey(
     repoId,
     options.executionHostId,
     targetKey,
+    options.repoKind ?? 'git',
     options.requireAuthoritative === true ? 'authoritative' : 'best-effort'
   ]
   // Remote foreground refresh must re-probe instead of joining cached-failure background scans; local has no preflight and still coalesces.

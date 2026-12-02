@@ -1,6 +1,5 @@
 import { existsSync, statSync } from 'node:fs'
-import { lstat, stat } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
 import {
   isWslUncPath,
@@ -13,6 +12,8 @@ import { extractExecError } from '../../command-runner/process-capture/exec-erro
 import { isLocalGitRuntimeRouterInstalled } from '../../command-runner/host-routing/local-git-runtime-route'
 import {
   gitRepoOutput,
+  readGitPathOutput,
+  readGitWorktreeRootCommands,
   runGitRepoCommands,
   runGitRepoCommandsSync,
   type GitRepoCommands
@@ -25,7 +26,6 @@ type GitRepoProbe = {
   gitDir?: string
   commonDir?: string
   ownershipError?: string
-  discoveryMiss?: boolean
 }
 
 export type GitRepoAccess = {
@@ -101,44 +101,16 @@ function* probeGitRepo(path: string, includeLocation = false): GitRepoCommands<G
         : { gitDir, commonDir }
     return { result, insideWorkTree: insideWorkTree === 'true', ...location }
   } catch (error) {
-    const { stderr } = extractExecError(error)
-    const discoveryMiss =
-      /^fatal: not a git repository \(or any (?:of the parent directories\): \.git\r?$|parent up to mount point )/m.test(
-        stderr
-      )
-    return {
-      result: 'indeterminate',
-      ownershipError: readGitOwnershipError(path, stderr),
-      discoveryMiss
-    }
+    return { result: 'indeterminate', ownershipError: readGitOwnershipError(path, error) }
   }
 }
 
-export async function hasConfirmedNoGitRepository(path: string): Promise<boolean> {
-  const probe = await runGitRepoCommands(probeGitRepo(path))
-  if (!probe.discoveryMiss || !(await stat(path).catch(() => null))?.isDirectory()) {
-    return false
-  }
-
-  // Git can report a discovery miss for damaged metadata. Keep dangling symlinks and unreadable entries too.
-  const [dotGit, head, objects, refs] = await Promise.all(
-    ['.git', 'HEAD', 'objects', 'refs'].map(async (name) => {
-      try {
-        await lstat(join(path, name))
-        return true
-      } catch (error) {
-        return !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
-      }
-    })
-  )
-  return !dotGit && !head && !(objects && refs)
-}
-
-function readGitOwnershipError(path: string, stderr: string): string | undefined {
+function readGitOwnershipError(path: string, error: unknown): string | undefined {
   // Why: detection runs host Git, but with WSL hosts the project may run a distro's Git that trusts it.
   if (isLocalGitRuntimeRouterInstalled() || isWslUncPath(path)) {
     return undefined
   }
+  const { stderr } = extractExecError(error)
   const fatal = /^fatal: /m.exec(stderr)
   const message = fatal ? stderr.slice(fatal.index + fatal[0].length).trimEnd() : ''
   // Current "dubious ownership" and 2022 "unsafe repository" refusals both end with this command.
@@ -213,23 +185,12 @@ function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
     if (!existsSync(path) || !statSync(path).isDirectory()) {
       return path
     }
-    // A bare repo has no toplevel; keep its marker fallback separate from the boolean probes.
-    const output = yield* gitRepoOutput(['rev-parse', '--is-inside-work-tree', '--show-toplevel'], {
-      cwd: path
-    })
-    const firstNewline = output.indexOf('\n')
-    if (firstNewline !== -1 && output.slice(0, firstNewline).trim() === 'true') {
-      const toplevel = readGitPathOutput(output.slice(firstNewline + 1))
-      if (toplevel) {
-        return normalizeGitRepoRootForInputPath(path, toplevel)
-      }
+    const root = yield* readGitWorktreeRootCommands(path)
+    if (root) {
+      return normalizeGitRepoRootForInputPath(path, root)
     }
   } catch {}
   return rootPathFromMarker(path)
-}
-
-function readGitPathOutput(output: string): string {
-  return output.endsWith('\n') ? output.slice(0, -1) : output
 }
 
 function* readGitRepoDirectories(

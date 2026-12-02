@@ -26,6 +26,9 @@ afterEach(async () => {
 it.each(['desktop', 'runtime'])(
   'reopens the primary workspace after the checkout moves inside it (%s)',
   async (entryPoint) => {
+    if (entryPoint === 'runtime') {
+      await gitExecFileAsync(['init'], { cwd: sandbox })
+    }
     const project = join(sandbox, 'project')
     const child = join(project, 'tool')
     await mkdir(child, { recursive: true })
@@ -57,7 +60,12 @@ it.each(['desktop', 'runtime'])(
     const repo = await open('git')
     const worktreeId = `${repo.id}::${repo.path}`
     const worktree = `id:${worktreeId}`
+    const linkedWorktreeId = `${repo.id}::${join(sandbox, 'linked-checkout')}`
     store.setWorktreeMeta({ id: worktreeId, hostId: 'local' }, { instanceId: 'existing-workspace' })
+    store.setWorktreeMeta(
+      { id: linkedWorktreeId, hostId: 'local' },
+      { instanceId: 'linked-workspace' }
+    )
 
     const headPath = join(project, '.git', 'HEAD')
     const savedHeadPath = join(sandbox, 'head')
@@ -68,6 +76,16 @@ it.each(['desktop', 'runtime'])(
 
     expect(await open('folder')).toMatchObject({ id: repo.id, path: repo.path, kind: 'folder' })
     expect(store.getWorktreeMeta(worktreeId)?.instanceId).toBe('existing-workspace')
+    expect(
+      await runtime.teardownMissingManagedWorktreeTerminals(
+        `id:${repo.id}`,
+        [linkedWorktreeId],
+        null
+      )
+    ).toEqual({
+      stoppedWorktreeIds: []
+    })
+    expect(store.getWorktreeMeta(linkedWorktreeId)?.instanceId).toBe('linked-workspace')
     expect(await call('files.readDir', { worktree, relativePath: '' })).toMatchObject({
       ok: true,
       result: [
