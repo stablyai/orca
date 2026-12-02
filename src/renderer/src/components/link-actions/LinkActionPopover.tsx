@@ -14,11 +14,11 @@ import { openLinkSettings } from '@/lib/links/preferences/link-preference-notice
 import { usesHttpLinkMode } from '@/lib/links/preferences/http-link-mode'
 
 const MENU_ITEM_SELECTOR = '[data-link-popover-item]'
-const discoveryKeys = new WeakMap<object, number>()
+const discoveryKeys = new WeakMap<LinkActionRequest, number>()
 let nextDiscoveryKey = 0
 
 /** A replacement chooser remounts, so its open-time focus runs again. */
-function discoveryKeyOf(request: object): number {
+function discoveryKeyOf(request: LinkActionRequest): number {
   let key = discoveryKeys.get(request)
   if (key === undefined) {
     key = ++nextDiscoveryKey
