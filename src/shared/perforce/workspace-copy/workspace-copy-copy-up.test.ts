@@ -372,6 +372,17 @@ describe('copyUpWorkspaceCopy', () => {
     expect(result.warnings).toEqual([expect.stringContaining('Change(s) 43')])
   })
 
+  it('reports the submit with a warning when the later-changes check fails', async () => {
+    const run = server.run.bind(server)
+    server.run = (args, input) =>
+      server.submitted.length > 0 && args.includes('submitted')
+        ? { code: 1, stdout: '', stderr: 'Connect to server failed' }
+        : run(args, input)
+    const result = await copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead: 42 })
+    expect(result.submittedChange).toBe(1101)
+    expect(result.warnings).toEqual([expect.stringContaining('Connect to server failed')])
+  })
+
   it('removes its temporary folder', async () => {
     let root = ''
     const run = server.run.bind(server)

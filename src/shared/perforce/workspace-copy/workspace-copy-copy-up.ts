@@ -157,6 +157,28 @@ function defaultDescription(
     .trim()
 }
 
+/**
+ * Names submits the `head` pin left on the stream. Read after the submit, since one can land any
+ * time up to the copy; a failed read must not turn the parent's submit into an error.
+ */
+async function leftBehindWarning(
+  host: WorkspaceCopyHost,
+  target: CopyUpTarget,
+  head: number
+): Promise<string | undefined> {
+  try {
+    const later = (await submittedChanges(host, target))
+      .filter((c) => c.change > head)
+      .map((c) => c.change)
+    return later.length > 0
+      ? `Change(s) ${later.join(', ')} reached ${target.stream} after you reviewed it and were left there for the next copy-up.`
+      : undefined
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    return `Could not check ${target.stream} for changes submitted after your review, so some may still be there for the next copy-up: ${detail}`
+  }
+}
+
 /** Copies copy `name`'s own stream up into its parent and submits it; refuses on any resolve. */
 export async function copyUpWorkspaceCopy(
   host: WorkspaceCopyHost,
@@ -234,14 +256,9 @@ export async function copyUpWorkspaceCopy(
       ).find((record) => record.submittedChange)
       return { files, change: Number(done?.submittedChange ?? number) }
     })
-    // Why read again: a submit can land any time up to the copy, and the pin left it out.
-    const later = (await submittedChanges(host, target))
-      .filter((c) => c.change > head)
-      .map((c) => c.change)
-    if (later.length > 0) {
-      warnings.push(
-        `Change(s) ${later.join(', ')} reached ${target.stream} after you reviewed it and were left there for the next copy-up.`
-      )
+    const leftBehind = await leftBehindWarning(host, target, head)
+    if (leftBehind) {
+      warnings.push(leftBehind)
     }
     return {
       name,
