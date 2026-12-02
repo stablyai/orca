@@ -16,10 +16,15 @@ import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent
 import { AgentModelCatalogUnavailableError } from '../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 
 let credentialPresence: 'present' | 'absent' | 'locked' = 'absent'
+let lastPresenceEnv: NodeJS.ProcessEnv | undefined
 let refuseAuth = false
+let listSessionsGate: PromiseWithResolvers<void> | null = null
 
 vi.mock('./agy-credential-presence', () => ({
-  agyCredentialPresence: async () => credentialPresence
+  agyCredentialPresence: async (_homePath: string, options?: { env?: NodeJS.ProcessEnv }) => {
+    lastPresenceEnv = options?.env
+    return credentialPresence
+  }
 }))
 
 // agy 1.5.17 without a Google login: session/list answers only when AGY_LLM_GATEWAY_URL is set.
@@ -43,6 +48,9 @@ vi.mock('./antigravity-acp-runtime-probe', async (importOriginal) => ({
       }
     }
     const listSessions = async () => {
+      if (listSessionsGate) {
+        await listSessionsGate.promise
+      }
       if (refuseAuth || (!env.AGY_LLM_GATEWAY_URL && credentialPresence === 'absent')) {
         throw new AcpAuthRequiredError('Authentication required')
       }
@@ -55,7 +63,9 @@ vi.mock('./antigravity-acp-runtime-probe', async (importOriginal) => ({
 
 afterEach(() => {
   credentialPresence = 'absent'
+  lastPresenceEnv = undefined
   refuseAuth = false
+  listSessionsGate = null
   forgetAntigravityHostAcpChecks()
   noteAgyLoginChanged()
   antigravityChatSignIn.set({ auth: 'unknown', flow: null })
@@ -155,4 +165,34 @@ it('scopes live-session sign-in proof to the auth method and gateway context tha
   expect(await antigravityAgySignIn(personalGateway)).toBe('signedIn')
   expect(await antigravityAgySignIn(personalNoGateway)).toBe('signedOut')
   expect(await antigravityAgySignIn(enterprise)).toBe('signedOut')
+})
+
+it('does not return a stale signedOut answer when a live session or login change supersedes an in-flight probe', async () => {
+  credentialPresence = 'present'
+  refuseAuth = true
+  const withoutGateway = {
+    ...gatewayInput({ method: 'oauth-personal' }),
+    env: { ORCA_TEST_LAUNCH_ENV: '1' },
+    envToDelete: ['SSH_CONNECTION']
+  }
+
+  listSessionsGate = Promise.withResolvers<void>()
+  const probeDuringSession = antigravityAgySignIn(withoutGateway)
+  await vi.waitFor(() => expect(lastPresenceEnv?.ORCA_TEST_LAUNCH_ENV).toBe('1'))
+  expect(lastPresenceEnv?.SSH_CONNECTION).toBeUndefined()
+
+  ANTIGRAVITY_LAUNCH_SPEC.onAuthObserved?.(true, {
+    antigravityChatAuth: { method: 'oauth-personal' }
+  })
+  listSessionsGate.resolve()
+  expect(await probeDuringSession).toBe('signedIn')
+  expect(antigravityChatSignIn.get().value.auth).toBe('signedIn')
+
+  forgetAntigravityHostAcpChecks()
+  noteAgyLoginChanged()
+  listSessionsGate = Promise.withResolvers<void>()
+  const probeDuringSwitch = antigravityAgySignIn(withoutGateway)
+  noteAgyLoginChanged()
+  listSessionsGate.resolve()
+  expect(await probeDuringSwitch).toBe('unknown')
 })
