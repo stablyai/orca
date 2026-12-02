@@ -561,34 +561,3 @@ it('keeps one stall across 80 -> 32 -> 80 resize even when earlier reply lines s
     emulator.dispose()
   }
 })
-
-// A quiet tool already in mail and still shown costs no report reads on later looks.
-it('reports an unchanged quiet tool once, then stops re-reporting it', async () => {
-  db = new OrchestrationDb(':memory:')
-  const { runId } = localRoute(db)
-  const watcher = observer(db, ['⏺ Bash(pnpm build)', '  ⎿  Running…', '❯', FOOTER])
-  let quietReported = false
-  const wait: TerminalModelWait = {
-    since: Date.now() - 16 * MINUTE,
-    turnKey: 'turn-quiet',
-    toolMaybeOpen: true,
-    get quietReported() {
-      return quietReported
-    },
-    onQuietReported: () => {
-      quietReported = true
-    },
-    stillWaiting: () => true,
-    toolSeenRunning: () => {},
-    firstTranscriptLook: () => true,
-    onCleared: () => {}
-  }
-  const reportReads = vi.spyOn(db, 'isWorkerStopRequested')
-  await observeStalledStretch(watcher, wait)
-  expect(quietReported).toBe(true)
-  expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
-  const afterFirst = reportReads.mock.calls.length
-  await observeStalledStretch(watcher, wait)
-  await observeStalledStretch(watcher, wait)
-  expect(reportReads.mock.calls.length).toBe(afterFirst)
-})

@@ -10,8 +10,6 @@ export type PaneModelWait = {
   quietMark: HostSleepMark
   /** Held only while a lead tool is open, the one state whose silence is timed across sleep. */
   releaseSleepWatch?: () => void
-  /** The stretch (its `since`) whose quiet tool is already in mail. */
-  quietReportedSince?: number
   turnKey: string
   /** The lead's Claude session: a nested `claude -p` in its Bash tool shares the pane key. */
   session?: string
