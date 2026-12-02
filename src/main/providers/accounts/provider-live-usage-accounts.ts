@@ -16,10 +16,10 @@ export type LiveUsageAccountResolver = (
   provider: LiveUsageProvider,
   home: string | null
 ) =>
-  | { account: UsageReadingAccount; selectedOnHost: boolean; credentialRevision: number }
+  | { account: UsageReadingAccount; selectedOnHost: boolean; credentialRevision: number | string }
   | undefined
 
-type IndexedAccount = { id: string | null; credentialRevision: number }
+type IndexedAccount = { id: string | null; credentialRevision: number | string }
 
 // Launches and the account services already know these homes. Do no filesystem work on receipt.
 export function liveUsageHomeKey(home: string): string | undefined {
@@ -44,7 +44,7 @@ export function providerLiveUsageAccounts(
     provider: LiveUsageProvider,
     home: string,
     id: string | null,
-    credentialRevision = 0
+    credentialRevision: number | string = 0
   ): void => {
     const key = liveUsageHomeKey(home)
     if (key) {
@@ -92,7 +92,13 @@ export function providerLiveUsageAccounts(
             account.managedHomeRuntime !== 'wsl' &&
             liveUsageHomeKey(account.managedHomePath) !== shared
           ) {
-            add('codex', account.managedHomePath, account.id, account.lastAuthenticatedAt)
+            const revision = JSON.stringify([
+              account.lastAuthenticatedAt,
+              account.email,
+              account.providerAccountId,
+              account.workspaceAccountId
+            ])
+            add('codex', account.managedHomePath, account.id, revision)
           }
         }
       }

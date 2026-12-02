@@ -69,7 +69,7 @@ export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
 
 export function withoutKeptClaudeUsage<
   T extends Pick<ClaudeStreamJsonConnectionHandlers, 'onReattach'>
->(handlers: T, launch: ReturnType<typeof withClaudeAcquisitionUsage>): T {
+>(handlers: T, launch: ReturnType<typeof withClaudeAcquisitionUsage> | null): T {
   return {
     ...handlers,
     onReattach() {

@@ -184,9 +184,9 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     const settled = this.applyStalePolicy(fresh, live)
     return {
       ...settled,
-      session: live.session ?? settled.session,
-      weekly: live.weekly ?? settled.weekly,
-      monthly: live.session || live.weekly ? settled.monthly : (live.monthly ?? settled.monthly),
+      session: live.session && live.session !== before?.session ? live.session : settled.session,
+      weekly: live.weekly && live.weekly !== before?.weekly ? live.weekly : settled.weekly,
+      monthly: live.monthly && live.monthly !== before?.monthly ? live.monthly : settled.monthly,
       updatedAt: live.updatedAt,
       usageMetadata: {
         ...settled.usageMetadata,

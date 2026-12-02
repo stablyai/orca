@@ -2,6 +2,10 @@ import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { providerLiveUsageAccounts } from '../../providers/accounts/provider-live-usage-accounts'
+import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { RateLimitService } from './rate-limit-service'
 
@@ -10,6 +14,8 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 }))
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
+
+vi.mock('../providers/codex/codex-fetcher', () => ({ fetchCodexRateLimits: vi.fn() }))
 
 const now = Date.parse('2026-06-02T12:00:00Z')
 const resetsAt = now / 1_000 + 3_600
@@ -131,6 +137,81 @@ it('applies reports to the launch account until that home is reauthenticated', a
   } finally {
     service.stop()
     vi.restoreAllMocks()
+    vi.useRealTimers()
+  }
+})
+
+it('combines a live Codex window with a concurrent poll and fences adopted logins', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(now)
+  const service = new RateLimitService()
+  const finishPoll = Promise.withResolvers<ProviderRateLimits>()
+  const polling = Promise.withResolvers<void>()
+  const incoming = {
+    id: 'team',
+    email: 'team@example.invalid',
+    managedHomePath: unselected,
+    lastAuthenticatedAt: 1,
+    createdAt: 1,
+    updatedAt: 1
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver only reads the account arrays and selection fields.
+  let settings = {
+    claudeManagedAccounts: [],
+    codexManagedAccounts: [incoming],
+    activeCodexManagedAccountId: null,
+    activeClaudeManagedAccountId: null
+  } as unknown as GlobalSettings
+  try {
+    service.setProviderUsagePolicyResolver(() => 'enabled')
+    service.setInactiveCodexAccountsResolver(() => [
+      { id: 'team', resolveHome: () => ({ kind: 'ready', managedHomePath: unselected }) }
+    ])
+    service.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => settings))
+    const report = service.bindCodexRateLimits(unselected)
+    report?.({
+      rateLimits: {
+        ...codex(10).rateLimits,
+        secondary: { usedPercent: 40, windowDurationMins: 10_080, resetsAt }
+      }
+    })
+    vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => {
+      polling.resolve()
+      return finishPoll.promise
+    })
+    const refresh = service.fetchInactiveCodexAccountsOnOpen()
+    await polling.promise
+    report?.(codex(20))
+    const window = (usedPercent: number, windowMinutes: number) => ({
+      usedPercent,
+      windowMinutes,
+      resetsAt: resetsAt * 1_000,
+      resetDescription: null
+    })
+    finishPoll.resolve({
+      provider: 'codex',
+      session: window(15, 300),
+      weekly: window(60, 10_080),
+      updatedAt: now,
+      error: null,
+      status: 'ok'
+    })
+    await refresh
+    const read = async () => (await service.getState()).inactiveCodexAccounts[0]?.rateLimits
+    expect(await read()).toMatchObject({
+      session: { usedPercent: 20 },
+      weekly: { usedPercent: 60 }
+    })
+    settings = {
+      ...settings,
+      codexManagedAccounts: [{ ...incoming, email: 'new@example.invalid', updatedAt: 2 }]
+    }
+    report?.(codex(90))
+    expect((await read())?.session?.usedPercent).toBe(20)
+    service.bindCodexRateLimits(unselected)?.(codex(30))
+    expect((await read())?.session?.usedPercent).toBe(30)
+  } finally {
+    service.stop()
     vi.useRealTimers()
   }
 })
