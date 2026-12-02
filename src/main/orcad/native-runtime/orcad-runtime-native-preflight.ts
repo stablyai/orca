@@ -6,7 +6,9 @@ import {
   PTY_SPAWN_HEALTH_TIMEOUT_MS,
   runPtySpawnHealthProbe
 } from '../../daemon/pty-subprocess/spawn-preflight'
+import { resolveRustDaemonBinary } from '../../daemon/launch/rust-daemon-launch'
 import { WatcherProcessSupervisor } from '../../ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor'
+import { awaitRustSidecarProbe } from '../../ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch'
 import { isWatcherProcessFailure } from '../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
 import { resolveWatcherProcessEntryPath } from '../../ipc/filesystem/watcher-process/parcel-watcher-entry-path'
 import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
@@ -31,10 +33,17 @@ export async function preflightOrcadNativeRuntime(
   if (options.nativeFeatures === false) {
     return
   }
-  await probePtySpawn()
+  // Skip node-pty probe when the Rust terminal host binary handles PTYs.
+  if ((await resolveRustDaemonBinary()) === null) {
+    await probePtySpawn()
+  }
+  // Ensure the async Rust sidecar probe settles before the first watcher subscribe.
+  const rustSidecar = await awaitRustSidecarProbe()
   const directory = await mkdtemp(join(tmpdir(), 'orca-native-ready-'))
   const supervisor = new WatcherProcessSupervisor({
-    entryPath: resolveWatcherProcessEntryPath(resolveOrcadInstallRoot(), false),
+    ...(rustSidecar
+      ? {}
+      : { entryPath: resolveWatcherProcessEntryPath(resolveOrcadInstallRoot(), false) }),
     useInProcessVitestFallback: false
   })
   const cancellation = new AbortController()
