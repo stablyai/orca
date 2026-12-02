@@ -10,7 +10,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { botClientMentionToken, botMentionToken } from '../../../../shared/bots/bot-mention-context'
-import { usePairedServerClientInstallation } from './use-paired-server-client-mentions'
+import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
   NativeChatMentionEveryoneContext,
@@ -38,7 +38,8 @@ import { botMentionServer } from './bot-mention-server'
  *  so the host tells the agent how to ask them; in a bot's own chat that bot comes first, for its other
  *  chats, where chats can be picked. A chat on this computer lists its paired servers' bots too, after
  *  its own, with the server's pill, named `(bot:<id>@<server>)`, which this computer reaches with
- *  `--on`; a server that is down dims its bots in place. A chat on a server lists only that server's.
+ *  `--on`; a server that is down dims its bots in place. A chat on a server lists that server's, then
+ *  those of each host here paired to it (this computer, WSL, other servers), named for that host.
  *  Paused bots show but can't be picked. */
 export function useBotChatComposerRoom(
   workspaceId: string | undefined,
@@ -49,8 +50,8 @@ export function useBotChatComposerRoom(
   const t = useTranslate()
   const self = useBotForWorkspace(workspaceId ?? null)
   const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null)
-  // On a paired server whose agents can message agents here: this computer's bots list after its own.
-  const clientInstallation = usePairedServerClientInstallation(hostId)
+  // On a paired server: the bots of every host here its agents can message list after its own.
+  const clientHosts = usePairedServerClientHosts(hostId)
   const listed = useMemo(() => {
     const here = bots.filter((bot) => bot.hostId === hostId)
     const own = self ? here.find((bot) => isSameBot(bot, self)) : undefined
@@ -59,8 +60,10 @@ export function useBotChatComposerRoom(
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       return [...first, ...bots.filter(isOnPairedServer)]
     }
-    return clientInstallation ? [...first, ...bots.filter(isOnThisComputer)] : first
-  }, [bots, self, hostId, selfChats, clientInstallation])
+    return clientHosts.size > 0
+      ? [...first, ...bots.filter((bot) => clientHosts.has(bot.hostId))]
+      : first
+  }, [bots, self, hostId, selfChats, clientHosts])
   const live = useSyncExternalStore(subscribeToBotChanges, readLiveBotHostIds, readLiveBotHostIds)
   const hostLabels = useBotHostLabels(
     listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
@@ -115,9 +118,9 @@ export function useBotChatComposerRoom(
         if (bot.hostId === hostId) {
           return botMentionToken(bot)
         }
-        const server = hostId ? botMentionServer(hostId) : null
         // Names the agent so the server's agent can address it; delivery follows the server's switch.
-        if (clientInstallation && server && isOnThisComputer(bot)) {
+        const clientInstallation = clientHosts.get(bot.hostId)
+        if (clientInstallation) {
           return botClientMentionToken(bot, clientInstallation)
         }
         return botMentionToken(bot, undefined, botMentionServer(bot.hostId) ?? undefined)
@@ -127,7 +130,7 @@ export function useBotChatComposerRoom(
         'Ask anything, @ to mention bots or files, / for commands'
       )
     }
-  }, [listed, purposes, self, hostId, live, hostLabels, t, clientInstallation])
+  }, [listed, purposes, self, hostId, live, hostLabels, t, clientHosts])
 }
 
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
