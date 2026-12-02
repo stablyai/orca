@@ -18,6 +18,10 @@ vi.mock(
   () => ({ createStructuredAgentSessionForWorktree: vi.fn() })
 )
 
+const { createStructuredAgentSessionForWorktree: createRealChat } = await vi.importActual<{
+  createStructuredAgentSessionForWorktree: typeof createStructuredAgentSessionForWorktree
+}>('../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create')
+
 const plugin = 'test.launcher'
 const prompt = 'Summarize the workspace'
 const workspaceId = 'fixture-worktree'
@@ -248,11 +252,8 @@ it('honors explicit surfaces and returns the CLI handle while its prompt waits f
   }
 })
 
-async function holdChatPreparation(fixture: ReturnType<typeof setup>) {
-  const actual = await vi.importActual<{
-    createStructuredAgentSessionForWorktree: typeof createStructuredAgentSessionForWorktree
-  }>('../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create')
-  fixture.createChat.mockImplementation(actual.createStructuredAgentSessionForWorktree)
+function holdChatPreparation(fixture: ReturnType<typeof setup>) {
+  fixture.createChat.mockImplementation(createRealChat)
   const started = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   fixture.resolveStructuredAgentSessionCreateIntent.mockImplementation(async (input) => {
@@ -279,7 +280,7 @@ it.each(['abort', 'revoke'] as const)(
   'does not install a host for an empty chat after %s',
   async (cancel) => {
     const fixture = setup()
-    const { started, release } = await holdChatPreparation(fixture)
+    const { started, release } = holdChatPreparation(fixture)
     const controller = new AbortController()
     const launch = fixture.launch(true, undefined, undefined, controller.signal)
     await started
@@ -298,7 +299,7 @@ it.each(['abort', 'revoke'] as const)(
 
 it('drains in-flight chat preparation on shutdown without installing a host', async () => {
   const fixture = setup()
-  const { started, release } = await holdChatPreparation(fixture)
+  const { started, release } = holdChatPreparation(fixture)
   const launch = fixture.launch(true, 'chat', prompt)
   await started
   const stopped = stopStructuredAgentSessionRuntime({ trigger: 'quit' })

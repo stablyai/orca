@@ -51,7 +51,8 @@ export async function wslClaudeProfile(sessionId: string) {
   if (!claude) {
     throw new Error('Claude provider is missing')
   }
-  const adapter = claude.createAdapter({
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture stops the real adapter at command resolution, before any provider or journal I/O.
+  const context = {
     deps: {
       stateDirectory: folder,
       prepareLaunchAccountHome,
@@ -70,8 +71,8 @@ export async function wslClaudeProfile(sessionId: string) {
     followUps: {},
     host: () => null,
     deliverLifecycle: () => undefined
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture stops the real adapter at command resolution, before any provider or journal I/O.
-  } as unknown as StructuredAgentAdapterContext)
+  } as unknown as StructuredAgentAdapterContext
+  const adapter = claude.createAdapter(context)
   return {
     refresh,
     changeSettings: (settings: unknown) => writeFile(distroSettings, JSON.stringify(settings)),
