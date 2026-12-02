@@ -23,6 +23,7 @@ export {
 } from './activation/orcad-held-fence-tokens'
 export { orcadSnapshotPath, recoverOrcadIncumbent } from './activation/orcad-incumbent-recovery'
 export { resolveOrcadSlotIdentity } from './activation/orcad-recovery-slot'
+export { rollBackUnchangedOrcadActivation } from './activation/orcad-unchanged-state-rollback'
 export { orcadSnapshotsRoot } from './host-state/orcad-snapshot-room'
 export { execOrcadStateMutationOr } from './host-state/orcad-state-mutation-exec'
 export {

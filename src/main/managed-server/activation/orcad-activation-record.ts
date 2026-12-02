@@ -28,7 +28,11 @@ export type OrcadActivationRecord = {
   previousAppVersion?: string
   /** Explicit rollback suppresses reconnect auto-reactivation of this build. */
   rolledBackFrom?: string
+  /** The base tarball a first standalone cutover replaced; `previous` is null for it. */
+  previousBase?: OrcadBaseIdentity
 }
+
+export type OrcadBaseIdentity = { orcadVersion: string; buildHash: string }
 
 export function emptyOrcadActivationRecord(): OrcadActivationRecord {
   return {
@@ -87,9 +91,20 @@ export function parseOrcadActivationRecord(raw: string | null): OrcadActivationR
         : {}),
       ...(typeof record.rolledBackFrom === 'string'
         ? { rolledBackFrom: record.rolledBackFrom }
-        : {})
+        : {}),
+      ...parsePreviousBase(record.previousBase)
     }
   }
+}
+
+function parsePreviousBase(value: unknown): Pick<OrcadActivationRecord, 'previousBase'> {
+  if (typeof value !== 'object' || value === null) {
+    return {}
+  }
+  const { orcadVersion, buildHash }: Partial<Record<keyof OrcadBaseIdentity, unknown>> = value
+  return typeof orcadVersion === 'string' && typeof buildHash === 'string'
+    ? { previousBase: { orcadVersion, buildHash } }
+    : {}
 }
 
 function parseSnapshot(value: unknown): OrcadStateSnapshot | null {
@@ -115,6 +130,7 @@ export function coreOrcadActivationRecord(record: OrcadActivationRecord): OrcadA
     activeAppVersion: _app,
     previousAppVersion: _prev,
     rolledBackFrom: _held,
+    previousBase: _base,
     ...core
   } = record
   return core
