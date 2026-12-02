@@ -153,14 +153,17 @@ export function createNativeChatComposerWorkspaceSelector(
       const identity = row
         ? getWorktreeGitIdentityDisplay({ branch: row.branch, head: row.head })
         : null
+      const rawBranch = row?.branch?.replace(/^refs\/heads\//, '')
       const repoName = repo?.displayName?.trim()
       // Show the repo name when the checkout label mirrors the branch beside the branch picker.
       const checkout =
         kind &&
         kind !== 'folder' &&
         identity?.kind === 'branch' &&
-        row?.displayName?.trim() === identity.branchName &&
-        repoName
+        rawBranch === identity.branchName &&
+        row?.displayName === rawBranch &&
+        repoName &&
+        repoName !== identity.branchName
           ? repoName
           : row?.displayName
       presentation = {
