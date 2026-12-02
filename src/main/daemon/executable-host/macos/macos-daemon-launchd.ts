@@ -43,6 +43,7 @@ type MacDaemonLaunchOptions = Omit<
   'forkEntryPath' | 'relocatedExecPath'
 > & {
   runtimeDir: string
+  macLaunchdLabelSuffix?: string
 }
 
 export type MacStableLaunchFallbackReason =
@@ -146,7 +147,11 @@ export async function launchMacDaemonFromStableBundle(
     setLastMacDaemonForkReason('os-too-old')
     return null
   }
-  const label = macDaemonJobLabel(options.userDataPath)
+  const label = macDaemonJobLabel(
+    options.userDataPath,
+    PROTOCOL_VERSION,
+    options.macLaunchdLabelSuffix
+  )
   const domain = `gui/${process.getuid?.()}`
   const service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
@@ -176,7 +181,7 @@ export async function launchMacDaemonFromStableBundle(
   )
   if (
     !(await releaseMacDaemonJob(service, releaseByMs)) &&
-    !(await recoverBlockingMacDaemonJob(options))
+    (options.macLaunchdLabelSuffix || !(await recoverBlockingMacDaemonJob(options)))
   ) {
     throw new Error(
       'A macOS terminal service from an earlier launch is still registered. Restart terminals from Settings → Manage Sessions.'

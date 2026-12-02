@@ -18,6 +18,8 @@ import { CODEX_COMMAND_APPROVAL_METHOD } from '../structured/prompts/codex-promp
 
 /** The launch-note word for the key of the MCP servers the app-server launched with. */
 const TOOLS_NOTE = 'tools='
+/** Non-matching request method so adopted pre-fix daemons retain a note-only keep spec. */
+const LAUNCH_NOTE_KEEP_ANCHOR = 'orca/launch-note'
 
 /** Recorded with each Codex relay; this build reattaches it. */
 export const CODEX_RELAY_AGENT = 'codex-app-server'
@@ -182,7 +184,12 @@ export function codexLaunchToolsKey(
 /** The keep spec noting the MCP server set this Codex app-server launched with. */
 export function codexRelayKeepFor(toolsKey?: string): ProviderRelayKeepSpec | undefined {
   return toolsKey
-    ? { answers: [], lines: [], outstanding: [], note: TOOLS_NOTE + toolsKey }
+    ? {
+        answers: [LAUNCH_NOTE_KEEP_ANCHOR],
+        lines: [],
+        outstanding: [],
+        note: TOOLS_NOTE + toolsKey
+      }
     : undefined
 }
 

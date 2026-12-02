@@ -31,6 +31,8 @@ import type {
 } from '../../../shared/orca-cloud-console'
 
 export type OrcaProfileApi = {
+  /** True when main detected an OS managed policy at birth, before async authStatus resolves. */
+  initialManagedDevice?: boolean
   list: () => Promise<OrcaProfileListResult>
   authStatus: () => Promise<OrcaProfileAuthStatus>
   /** Fires after account or organization changes, including session revocation. Read authStatus again. */

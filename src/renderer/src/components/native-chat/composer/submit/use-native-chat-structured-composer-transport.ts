@@ -10,6 +10,7 @@ import {
   useHostStructuredAgent
 } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { NativeChatOptionPickerRequest } from '@/components/native-chat/session/options/controls/native-chat-option-picker-request'
+import type { NativeChatHarnessSwitchControl } from '@/components/native-chat/session/options/structured/use-native-chat-harness-switch'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { useStructuredAgentSession } from '@/components/native-chat/session/structured/use-structured-agent-session'
@@ -101,6 +102,7 @@ export function useNativeChatStructuredComposerTransport(args: {
   worktreeId: string | undefined
   optionPickerRequest: NativeChatOptionPickerRequest | null
   setOptionPickerRequest: Dispatch<SetStateAction<NativeChatOptionPickerRequest | null>>
+  harnessSwitch?: NativeChatHarnessSwitchControl | null
   onError: NativeChatStructuredComposerTransport['onError']
   reveal: { revealLatest: () => void; captureRevealLatest: () => () => void }
   /** Host reason for refusing turns and holding Send. */
@@ -108,7 +110,7 @@ export function useNativeChatStructuredComposerTransport(args: {
 }): NativeChatStructuredComposerTransport {
   const { props, controller, forks, sendThroughLaunch, starting, worktreeId, optionPickerRequest } =
     args
-  const { setOptionPickerRequest, onError } = args
+  const { setOptionPickerRequest, onError, harnessSwitch } = args
   const { revealLatest: onSubmitted, captureRevealLatest: captureAdmittedReveal } = args.reveal
   const { transportEnabled } = args
   const sendBlockedReason = args.sendBlockedReason ?? null
@@ -221,6 +223,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       compactInstructions: controller.compactInstructions,
       optionSnapshot: controller.optionSnapshot,
       optionPickerRequest,
+      ...(harnessSwitch ? { harnessSwitch } : {}),
       sessionCommands: controller.sessionCommands,
       refreshCommands: controller.refreshCommands,
       setCommandsMenuOpen: controller.setCommandsMenuOpen,
@@ -254,6 +257,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     onError,
     onSubmitted,
     captureAdmittedReveal,
+    harnessSwitch,
     optionPickerRequest,
     props.agent,
     props.sessionId,

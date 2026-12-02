@@ -34,6 +34,13 @@ export type HostStackPushAction = Readonly<{
   payload: HostStackRouteTarget
 }>
 
+export type HostStackPopAction = Readonly<{
+  type: 'POP'
+  target: string
+  source: string
+  payload: { count: number }
+}>
+
 export type HostStackSetParamsAction = Readonly<{
   type: 'SET_PARAMS'
   target: string
@@ -181,6 +188,8 @@ export function navigateToHostStackRoute(
     hostParamMatches(focused.params?.hostId, hostId) &&
     isSameScreen(focused, target)
   ) {
+    const clearHandoff: Record<string, string> =
+      focused.params && 'goalHandoff' in focused.params ? { goalHandoff: '' } : {}
     navigation.dispatch({
       type: 'SET_PARAMS',
       target: hostState.key,
@@ -189,11 +198,7 @@ export function navigateToHostStackRoute(
       payload: {
         params:
           isSessionRoute(target) && target.params.paneKey
-            ? {
-                botItem: '',
-                ...(focused.params && 'goalHandoff' in focused.params ? { goalHandoff: '' } : {}),
-                ...target.params
-              }
+            ? { botItem: '', ...clearHandoff, ...target.params }
             : target.params
       }
     })

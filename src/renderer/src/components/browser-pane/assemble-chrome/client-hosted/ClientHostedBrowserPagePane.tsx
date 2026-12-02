@@ -149,8 +149,10 @@ export function ClientHostedBrowserPagePane(props: Props) {
     props,
     initialization,
     webviewRef,
-    pageBox.contentRef,
-    viewportPresetId ? paneRoot : null
+    viewportContainerRef,
+    viewportPresetId ? paneRoot : null,
+    pageBox.content,
+    pageBox.scroller
   )
   const bindAnnotationGuest = annotate.bindGuest
 
@@ -360,7 +362,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
           onOpenFind={() => setFindOpen(true)}
         />
       </div>
-      {annotate.banner}
       <div {...sidePanelRoom} className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
           ref={viewportContainerRef}
@@ -371,9 +372,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
           <ClientHostedBrowserPageBox
             scrollerRef={pageBox.scrollerRef}
             contentRef={pageBox.contentRef}
-          >
-            {annotate.overlays}
-          </ClientHostedBrowserPageBox>
+          />
+          {annotate.overlays}
           <ClientHostedBrowserPageOverlays
             browserPageId={browserTab.id}
             isActive={isActive}

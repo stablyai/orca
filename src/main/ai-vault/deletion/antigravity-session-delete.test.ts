@@ -177,28 +177,90 @@ describe('Antigravity AI Vault session deletion', () => {
     expect([target.brainDir, target.transcriptPath].every(existsSync)).toBe(true)
   })
 
-  it('rejects traversal, undiscoverable paths, and non-local hosts', () => {
+  it('rejects traversal, undiscoverable paths, mismatched sessionId, and non-local hosts', () => {
     const brain = join(cliHomeOf(), 'brain')
     const cases = [
-      ['../conversations/a.db', LOCAL_EXECUTION_HOST_ID, 'path-outside-known-roots'],
-      ['conv-1/notes.jsonl', LOCAL_EXECUTION_HOST_ID, 'undiscoverable-path'],
-      ['.system_generated/logs/transcript.jsonl', LOCAL_EXECUTION_HOST_ID, 'undiscoverable-path'],
+      ['../conversations/a.db', LOCAL_EXECUTION_HOST_ID, undefined, 'path-outside-known-roots'],
+      ['conv-1/notes.jsonl', LOCAL_EXECUTION_HOST_ID, undefined, 'undiscoverable-path'],
+      [
+        '.system_generated/logs/transcript.jsonl',
+        LOCAL_EXECUTION_HOST_ID,
+        undefined,
+        'undiscoverable-path'
+      ],
       [
         'a/b/.system_generated/logs/transcript.jsonl',
         LOCAL_EXECUTION_HOST_ID,
+        undefined,
         'undiscoverable-path'
       ],
-      ['conv-1/.system_generated/logs/transcript.jsonl', 'runtime:remote-1', 'non-local-host']
+      [
+        'conv-1/.system_generated/logs/transcript.jsonl',
+        LOCAL_EXECUTION_HOST_ID,
+        'different-conv',
+        'invalid-path'
+      ],
+      [
+        'conv-1/.system_generated/logs/transcript.jsonl',
+        LOCAL_EXECUTION_HOST_ID,
+        '   ',
+        'invalid-path'
+      ],
+      [
+        'conv-1/.system_generated/logs/transcript.jsonl',
+        'runtime:remote-1',
+        undefined,
+        'non-local-host'
+      ]
     ] as const
-    for (const [rel, executionHostId, reason] of cases) {
+    for (const [rel, executionHostId, sessionId, reason] of cases) {
       const res = validateAiVaultSessionDeleteTarget({
         agent: 'antigravity',
+        sessionId,
         filePath: join(brain, ...rel.split('/')),
         executionHostId,
         rootOptions: { antigravityAppHome: root }
       })
       expect(res).toEqual({ allowed: false, agent: 'antigravity', reason })
     }
+  })
+
+  it('requires an on-disk transcript witness before deleting brain/<id> or companions', async () => {
+    const cliHome = cliHomeOf()
+
+    // 1. Non-session directory under brain/<name> (no transcript.jsonl) must never be removed.
+    const nonSessionId = 'non-session-folder'
+    const nonSessionDir = join(cliHome, 'brain', nonSessionId)
+    const keepFile = join(nonSessionDir, 'important.txt')
+    mkdirSync(nonSessionDir, { recursive: true })
+    writeFileSync(keepFile, 'do-not-delete')
+    mkdirSync(join(cliHome, 'conversations'), { recursive: true })
+    const orphanDb = join(cliHome, 'conversations', `${nonSessionId}.db`)
+    writeFileSync(orphanDb, 'keep-db')
+    expect(await deleteAgy(transcriptOf(cliHome, nonSessionId))).toEqual(
+      rejected('unexpected-target-kind')
+    )
+    expect([nonSessionDir, keepFile, orphanDb].every(existsSync)).toBe(true)
+
+    // 2. Orphaned companion with no brain/<id> directory must not be removed without a transcript witness.
+    const orphanOnlyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const orphanOnlyDb = join(cliHome, 'conversations', `${orphanOnlyId}.db`)
+    writeFileSync(orphanOnlyDb, 'keep-orphan')
+    expect(await deleteAgy(transcriptOf(cliHome, orphanOnlyId))).toEqual(
+      rejected('unexpected-target-kind')
+    )
+    expect(existsSync(orphanOnlyDb)).toBe(true)
+
+    // 3. Directory in place of transcript.jsonl must be rejected without touching brain/<id>.
+    const dirTranscriptId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    const dirTranscript = transcriptOf(cliHome, dirTranscriptId)
+    mkdirSync(dirTranscript, { recursive: true })
+    expect(await deleteAgy(dirTranscript)).toEqual(rejected('unexpected-target-kind'))
+    expect(existsSync(dirTranscript)).toBe(true)
+
+    // 4. Already-deleted session (no brain/<id> and no companions) remains an idempotent no-op.
+    const alreadyGoneId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+    expect(await deleteAgy(transcriptOf(cliHome, alreadyGoneId))).toEqual({ outcome: 'deleted' })
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -260,6 +322,36 @@ describe('Antigravity AI Vault session deletion', () => {
       })
       expect(r4).toEqual({ outcome: 'deleted' })
       expect([linked.brainDir, linked.companions[0]].filter(existsSync)).toEqual([])
+
+      // 5. Redirected/symlinked brain root pointing at a non-session folder must be rejected.
+      const redirectedTarget = join(root, 'redirected-brain-target')
+      const victimFolder = join(redirectedTarget, 'projects')
+      mkdirSync(victimFolder, { recursive: true })
+      writeFileSync(join(victimFolder, 'readme.md'), 'keep')
+      const redirectedHome = join(root, 'redirected-home')
+      const redirectedCli = cliHomeOf(redirectedHome)
+      mkdirSync(redirectedCli, { recursive: true })
+      symlinkSync(redirectedTarget, join(redirectedCli, 'brain'))
+      const r5 = await deleteAgy(transcriptOf(redirectedCli, 'projects'), {
+        rootOptions: { antigravityAppHome: redirectedHome }
+      })
+      expect(r5).toEqual(rejected('unexpected-target-kind'))
+      expect(existsSync(join(victimFolder, 'readme.md'))).toBe(true)
+
+      // 6. Symlinked .system_generated inside brain/<id> pointing to another session must be rejected.
+      const realSessionId = '99999999-9999-4999-8999-111111111111'
+      const spoofedId = '99999999-9999-4999-8999-222222222222'
+      writeTranscript(cliHome, realSessionId)
+      const spoofedDir = join(cliHome, 'brain', spoofedId)
+      mkdirSync(spoofedDir, { recursive: true })
+      symlinkSync(
+        join(cliHome, 'brain', realSessionId, '.system_generated'),
+        join(spoofedDir, '.system_generated')
+      )
+      expect(await deleteAgy(transcriptOf(cliHome, spoofedId))).toEqual(
+        rejected('path-outside-known-roots')
+      )
+      expect(existsSync(spoofedDir)).toBe(true)
     }
   )
 
@@ -285,6 +377,14 @@ describe('Antigravity AI Vault session deletion', () => {
           )!,
           approvedRoots: [`${wslRoot}\\brain`],
           recursive: true
+        },
+        {
+          target: parseWslUncPath(
+            `\\\\wsl.localhost\\ubuntu\\home\\alice\\.gemini\\antigravity-cli\\brain\\${id}\\.system_generated\\logs\\transcript.jsonl`
+          )!,
+          approvedRoots: [`${wslRoot}\\brain\\${id}`],
+          recursive: false,
+          witnessOnly: true
         }
       ],
       parseWslUncPath
@@ -296,18 +396,20 @@ describe('Antigravity AI Vault session deletion', () => {
       'orca-wsl-delete',
       'batch'
     ])
+    expect(cmd).toContain('witness file')
 
     if (process.platform === 'linux') {
       const cliHome = cliHomeOf()
       const seeded = seedConversation(cliHome, id)
       writeFileSync(join(cliHome, 'presence', `${id}.lock`), '')
       const asLinux = (p: string) => ({ distro: 'linux', linuxPath: p })
-      const runBatch = (entries: [string, string, boolean][]) => {
+      const runBatch = (entries: [string, string, boolean, boolean?][]) => {
         const batch = containedBatchDeleteCommand(
-          entries.map(([p, r, recursive]) => ({
+          entries.map(([p, r, recursive, witnessOnly]) => ({
             target: asLinux(p),
             approvedRoots: [r],
-            recursive
+            recursive,
+            ...(witnessOnly ? { witnessOnly: true } : {})
           })),
           asLinux
         )!
@@ -318,7 +420,8 @@ describe('Antigravity AI Vault session deletion', () => {
         [join(cliHome, 'conversations', `${id}.db`), cliHome, false],
         [join(cliHome, 'conversations', `${id}.missing`), cliHome, false],
         [join(cliHome, 'presence', `${id}.lock`), cliHome, false],
-        [seeded.brainDir, join(cliHome, 'brain'), true]
+        [seeded.brainDir, join(cliHome, 'brain'), true],
+        [seeded.transcriptPath, seeded.brainDir, false, true]
       ])
       expect(
         [
@@ -327,6 +430,20 @@ describe('Antigravity AI Vault session deletion', () => {
           join(cliHome, 'presence', `${id}.lock`)
         ].filter(existsSync)
       ).toEqual([])
+
+      // Missing transcript witness must reject before deleting brain/<name> or companions.
+      const noWitnessDir = join(cliHome, 'brain', 'non-session-wsl')
+      mkdirSync(noWitnessDir, { recursive: true })
+      const noWitnessDb = join(cliHome, 'conversations', 'non-session-wsl.db')
+      writeFileSync(noWitnessDb, 'keep')
+      expect(() =>
+        runBatch([
+          [noWitnessDb, cliHome, false],
+          [noWitnessDir, join(cliHome, 'brain'), true],
+          [transcriptOf(cliHome, 'non-session-wsl'), noWitnessDir, false, true]
+        ])
+      ).toThrow()
+      expect([noWitnessDir, noWitnessDb].every(existsSync)).toBe(true)
 
       const symId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
       const outside = join(root, 'outside-wsl')

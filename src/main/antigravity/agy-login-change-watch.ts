@@ -8,7 +8,9 @@ import { getAntigravityWindowsHome } from './native-windows-credentials'
 import { readAntigravityMacOSCredentialRevision } from './native-macos-credentials'
 import { forcesAntigravityFileStore } from './native-file-credentials'
 import { lastAntigravityAgySignedOut, noteAgyLoginChanged } from './antigravity-chat-route'
+import { antigravityChatSignIn } from './antigravity-chat-account'
 import { forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
+import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 
 const SETTLE_MS = 500
 const REWATCH_MS = 1000
@@ -146,6 +148,11 @@ async function publishChanges(): Promise<void> {
     if (lastAntigravityAgySignedOut()) {
       noteAgyLoginChanged()
       forgetAntigravityHostAcpChecks()
+      agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
+      const currentSignIn = antigravityChatSignIn.get().value
+      if (currentSignIn.auth === 'signedOut') {
+        antigravityChatSignIn.set({ ...currentSignIn, auth: 'unknown' })
+      }
     }
     loginRevision += 1
     for (const follower of followers) {
