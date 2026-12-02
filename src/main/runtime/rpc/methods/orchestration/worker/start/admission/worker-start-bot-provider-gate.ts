@@ -30,11 +30,41 @@ import { getStructuredAgentSessionHost } from '../../../../../../../native-chat/
 
 export const PROVIDER_BOT_WORKER_DISPATCH_REFUSAL = 'Provider Bot 首版不支持派发 Worker'
 
+function createBotProviderRefusal(detail: string): OrchestrationError {
+  return new OrchestrationError(
+    'agent_unconfigured',
+    `${PROVIDER_BOT_WORKER_DISPATCH_REFUSAL}（${detail}）。请改为在 Bot 自身会话中完成任务，或将 Bot 切回 host_default 模式。`,
+    { effectsApplied: false }
+  )
+}
+
+export function assertWorkerStartTargetWorkspaceAllowed(
+  runtime: Partial<Pick<OrcaRuntimeService, 'bots'>>,
+  targetWorktreeId: string | null | undefined
+): void {
+  if (!targetWorktreeId) {
+    return
+  }
+  const bots = runtime.bots?.list() ?? []
+  const targetHomeBot = createBotLookupIndex(() => bots).byHome(targetWorktreeId)
+  if (!targetHomeBot) {
+    return
+  }
+  const execution = normalizeBotExecutionConfig(targetHomeBot.execution)
+  if (botRequiresProviderBinding(execution)) {
+    throw createBotProviderRefusal(
+      `目标工作区属于 Provider Bot "${targetHomeBot.name}"（${execution.authMode}），不能作为 Worker 落点工作区`
+    )
+  }
+}
+
 /** Opens OrchestrationDb, resolves coordinator identity, and enforces the Phase 1 Bot provider worker-start gate before any side effects. */
 export async function resolveWorkerStartWithBotProviderGate(args: {
   runtime: OrcaRuntimeService
   from: string
   terminal?: string
+  worktree?: string
+  on?: string
   callerEvidence?: OrchestrationCompatibilityEvidence
   callerSession?: OrchestrationEntryCaller
 }): Promise<{ db: OrchestrationDb; coordinator: OrchestrationCallerIdentity | null }> {
@@ -59,7 +89,9 @@ export async function resolveWorkerStartWithBotProviderGate(args: {
     coordinator,
     callerSession: args.callerSession,
     from: args.from,
-    terminal: args.terminal
+    terminal: args.terminal,
+    worktree: args.worktree,
+    on: args.on
   })
   if (dbError !== undefined || !db) {
     throw dbError ?? new Error('Orchestration database is unavailable.')
@@ -73,7 +105,12 @@ type TargetSessionForGate = SessionRecordForProvider & {
 
 /** Single fail-closed dispatch gate: refuses all worker-start variants for provider Bots, unresolved lineage, or provider Bot targets. */
 export async function assertWorkerStartAllowedForBotProvider(args: {
-  runtime: Partial<Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb' | 'showTerminal'>>
+  runtime: Partial<
+    Pick<
+      OrcaRuntimeService,
+      'bots' | 'getOrchestrationDb' | 'showTerminal' | 'showManagedTerminalWorkspace'
+    >
+  >
   db?: OrchestrationDb | null
   dbError?: unknown
   coordinator: OrchestrationCallerIdentity | null
@@ -81,6 +118,9 @@ export async function assertWorkerStartAllowedForBotProvider(args: {
   from?: string
   callerWorktreeId?: string | null
   terminal?: string
+  worktree?: string
+  targetWorktreeId?: string | null
+  on?: string
   targetSession?: TargetSessionForGate
 }): Promise<void> {
   const bots = args.runtime.bots?.list() ?? []
@@ -114,11 +154,7 @@ export async function assertWorkerStartAllowedForBotProvider(args: {
   }
 
   const refuse = (detail: string): never => {
-    throw new OrchestrationError(
-      'agent_unconfigured',
-      `${PROVIDER_BOT_WORKER_DISPATCH_REFUSAL}（${detail}）。请改为在 Bot 自身会话中完成任务，或将 Bot 切回 host_default 模式。`,
-      { effectsApplied: false }
-    )
+    throw createBotProviderRefusal(detail)
   }
 
   const lookup = createBotLookupIndex(() => bots)
@@ -139,6 +175,46 @@ export async function assertWorkerStartAllowedForBotProvider(args: {
       refuse(
         `目标会话 ${formatSessionLabel(targetRecord.sessionId)} 属于 Provider Bot，不能被复用为 Worker 终端或 chat`
       )
+    }
+  }
+
+  // Enforce landing-workspace isolation for both local and paired-peer callers before peer bypass.
+  if (!args.on) {
+    const candidateWorkspaceIds: string[] = []
+    if (args.targetWorktreeId) {
+      candidateWorkspaceIds.push(args.targetWorktreeId)
+    }
+    if (
+      args.worktree &&
+      args.worktree !== 'current' &&
+      args.worktree !== 'new-child' &&
+      args.worktree !== 'new-top-level'
+    ) {
+      const strippedKey = args.worktree.startsWith('id:') ? args.worktree.slice(3) : args.worktree
+      candidateWorkspaceIds.push(strippedKey)
+      if (!lookup.byHome(strippedKey) && args.runtime.showManagedTerminalWorkspace) {
+        try {
+          const resolvedTarget = await args.runtime.showManagedTerminalWorkspace(args.worktree)
+          if (resolvedTarget?.id) {
+            candidateWorkspaceIds.push(resolvedTarget.id)
+          }
+        } catch {
+          // Selector resolution errors surface through normal placement validation; post-placement check also runs before dispatch.
+        }
+      }
+    }
+    if (!targetRecord && args.terminal && args.runtime.showTerminal) {
+      try {
+        const shownTarget = await args.runtime.showTerminal(args.terminal)
+        if (shownTarget?.worktreeId) {
+          candidateWorkspaceIds.push(shownTarget.worktreeId)
+        }
+      } catch {
+        // Explicit terminal validation handles missing/invalid handles.
+      }
+    }
+    for (const workspaceId of candidateWorkspaceIds) {
+      assertWorkerStartTargetWorkspaceAllowed(args.runtime, workspaceId)
     }
   }
 

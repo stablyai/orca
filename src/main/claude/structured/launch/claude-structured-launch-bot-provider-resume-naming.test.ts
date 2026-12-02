@@ -21,6 +21,7 @@ import {
 import { BotProviderError } from '../../../../shared/bots/bot-provider-errors'
 import { structuredAgentCommandPlan } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveClaudeStreamJsonChildEnv } from './claude-bot-provider-launch'
+import { filterProviderIsolatedClaudeArgs } from './claude-discovery-options'
 import { createClaudeStructuredLaunchResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 import type { StructuredAgentLaunchSources } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 
@@ -488,5 +489,49 @@ describe('claudeStructuredLaunchPart Bot provider resume & naming isolation (N2,
       }
     })
     expect(hostEnv.ANTHROPIC_API_KEY).toBeUndefined()
+  })
+
+  it('filterProviderIsolatedClaudeArgs consumes at most one value per blocked flag and preserves trailing positional arguments (M1)', () => {
+    expect(
+      filterProviderIsolatedClaudeArgs(['--settings', '/path/host.json', 'pos1', 'pos2'])
+    ).toEqual(['pos1', 'pos2'])
+    expect(filterProviderIsolatedClaudeArgs(['--settings=/path/host.json', 'pos1'])).toEqual([
+      'pos1'
+    ])
+    expect(
+      filterProviderIsolatedClaudeArgs([
+        '--mcp-config',
+        '/path/mcp.json',
+        'pos-after-mcp',
+        '--model',
+        'claude-opus-4-1',
+        'pos-after-model',
+        '-m',
+        'haiku',
+        'pos-after-short-m',
+        '--fallback-model',
+        'sonnet',
+        'pos-after-fallback',
+        '--setting-sources',
+        'user,project',
+        'pos-after-sources',
+        '--verbose'
+      ])
+    ).toEqual([
+      'pos-after-mcp',
+      'pos-after-model',
+      'pos-after-short-m',
+      'pos-after-fallback',
+      'pos-after-sources',
+      '--verbose'
+    ])
+    expect(filterProviderIsolatedClaudeArgs(['--model', '--verbose', 'pos-after-flag'])).toEqual([
+      '--verbose',
+      'pos-after-flag'
+    ])
+    expect(
+      filterProviderIsolatedClaudeArgs(['--model=opus', 'pos1', '--', '--model', 'kept-after-sep'])
+    ).toEqual(['pos1', '--', '--model', 'kept-after-sep'])
+    expect(filterProviderIsolatedClaudeArgs(['--verbose', '--settings'])).toEqual(['--verbose'])
   })
 })

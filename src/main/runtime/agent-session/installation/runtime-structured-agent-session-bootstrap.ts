@@ -132,6 +132,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
 
 export function createRuntimeBotProviderSessionResolver(deps: {
   getBots: () => readonly Bot[]
+  getOrchestrationDb?: () => OrchestrationDb | null
   providerStore?: BotProviderStore
   credentialStore?: BotProviderCredentialStore
   isolatedConfigRoot?: string
@@ -144,6 +145,7 @@ export function createRuntimeBotProviderSessionResolver(deps: {
     getBots: deps.getBots,
     providerStore: services.providers,
     credentialStore: services.credentials,
+    ...(deps.getOrchestrationDb ? { getOrchestrationDb: deps.getOrchestrationDb } : {}),
     ...(deps.isolatedConfigRoot ? { isolatedConfigRoot: deps.isolatedConfigRoot } : {})
   })
 }
@@ -187,7 +189,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...context.structuredAgentCatalogDependencies(),
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
       resolveBotProviderLaunch: createRuntimeBotProviderSessionResolver({
-        getBots: () => context.requireStore().getBots?.() ?? []
+        getBots: () => context.requireStore().getBots?.() ?? [],
+        getOrchestrationDb: () => context.getExistingOrchestrationDb()
       }),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),

@@ -77,7 +77,8 @@ export async function assertExplicitWorkerTerminalUsable(args: {
     coordinator,
     from,
     callerWorktreeId: callerTerminalWorktreeId,
-    terminal
+    terminal,
+    targetWorktreeId: resolvedWorktreeId
   })
 }
 
@@ -144,6 +145,7 @@ async function assertExplicitWorkerChatUsable(args: {
     coordinator: args.coordinator,
     from: args.from,
     terminal: formatOrcaSessionAddress(args.chat),
+    targetWorktreeId: args.resolvedWorktreeId,
     targetSession: session
   })
 }

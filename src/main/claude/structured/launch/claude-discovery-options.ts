@@ -33,10 +33,8 @@ export function filterProviderIsolatedClaudeArgs(args: readonly string[]): strin
       ? rawFlag.slice(2)
       : CLAUDE_PROVIDER_BLOCKED_SHORT_FLAGS[rawFlag]
     if (flag && CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS.has(flag)) {
-      if (separator === -1) {
-        while (args[index + 1] !== undefined && !args[index + 1]!.startsWith('-')) {
-          index++
-        }
+      if (separator === -1 && args[index + 1] !== undefined && !args[index + 1]!.startsWith('-')) {
+        index++
       }
       continue
     }

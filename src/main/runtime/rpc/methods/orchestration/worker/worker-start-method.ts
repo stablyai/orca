@@ -13,7 +13,10 @@ import {
   qualifyLiveWorkerFollowUp
 } from './start/admission/worker-start-authority'
 import { parseTaskDeps } from './start/admission/task-deps-argument'
-import { resolveWorkerStartWithBotProviderGate } from './start/admission/worker-start-bot-provider-gate'
+import {
+  assertWorkerStartTargetWorkspaceAllowed,
+  resolveWorkerStartWithBotProviderGate
+} from './start/admission/worker-start-bot-provider-gate'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
@@ -200,6 +203,8 @@ export async function prepareWorkerStart(
     runtime,
     from: params.from,
     terminal: params.terminal,
+    worktree: params.worktree,
+    on: params.on,
     callerEvidence: orchestrationCompatibilityEvidence,
     callerSession: orchestrationCaller
   })
@@ -282,6 +287,9 @@ export async function prepareWorkerStart(
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
     followUp = { ...followUp, reopen, retainedChat, earlierWork }
+    if (!params.on) {
+      assertWorkerStartTargetWorkspaceAllowed(runtime, worktreeId)
+    }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
