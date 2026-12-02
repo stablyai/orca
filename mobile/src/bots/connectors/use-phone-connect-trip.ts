@@ -9,6 +9,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type RefObject
@@ -255,18 +256,19 @@ export function usePhoneConnectTrips(
 
   const page = current?.trip.status === 'waiting' ? current.trip.page : null
   const here = current?.trip.status === 'waiting' ? current.trip.here : undefined
-  const { show } = signIn
-  const showSignIn = here
-    ? () => void openConnectorLink(here)
-    : show && page
-      ? (back: ConnectorPage) => {
-          away.current = back
-          show(page)
-        }
-      : null
-
+  const canShow = signIn.show !== null
   const shownFinish = here ? finish : null
-  return { current, start, cancel, release, shown, showSignIn, cancelSignIn, finish: shownFinish }
+  return useMemo(() => {
+    const showSignIn = here
+      ? () => void openConnectorLink(here)
+      : canShow && page
+        ? (back: ConnectorPage) => {
+            away.current = back
+            callbacks.current.show?.(page)
+          }
+        : null
+    return { current, start, cancel, release, shown, showSignIn, cancelSignIn, finish: shownFinish }
+  }, [canShow, cancel, cancelSignIn, current, here, page, release, shownFinish, start])
 }
 
 /** One setup page's view of the screen's trip: idle while another source's runs. */
