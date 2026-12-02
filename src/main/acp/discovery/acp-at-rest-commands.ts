@@ -29,10 +29,8 @@ import { acpListingSessionDiscard } from './acp-listing-session-discard'
 import { supportsAcpStructuredLocation } from '../session/acp-structured-location-support'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { acpChatHomeNow } from '../launch/acp-launch-home-before-first-turn'
-import {
-  resolveAcpLaunchInvocation,
-  type AcpLaunchInvocationDeps
-} from '../launch/acp-structured-launch-resolution'
+import { acpProcessCwd, type AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
+import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
 import {
   awaitAcpDiscovery,
   readAcpSessionCommands,
@@ -143,7 +141,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             const launchSpec = invocation.spec
             const launch = {
               ...invocation,
-              cwd,
+              cwd: await acpProcessCwd({ spec: launchSpec, cwd, env: invocation.env }),
               env: { ...invocation.env },
               envToDelete: [
                 ...invocation.envToDelete,

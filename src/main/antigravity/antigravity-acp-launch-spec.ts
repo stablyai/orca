@@ -63,6 +63,7 @@ import {
   antigravityOwnPermissionGrantsFullAccess,
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
+import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -142,12 +143,13 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   command: 'agy',
   ignoreAgentCommandSetting: true,
   args: ({ fullAccess }) => ['acp', ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])],
-  userLaunchArgs: (tokens, env) =>
-    resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env)),
+  userLaunchArgs: (tokens, env, cwd) =>
+    resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
   ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+  processCwd: ({ cwd, env }) => resolveAntigravityProcessCwd(cwd, env),
   readsAntigravityChatAuth: true,
   scrubEnvironment: (env, inherited, auth) =>
     savedChatAuthOverridesAgyHost(auth)
