@@ -139,8 +139,6 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
   }
 
-  isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
-
   readCleanupUsageLimitWait = (id: string, options?: { signal?: AbortSignal }) =>
     readCleanupUsageLimitWaitForController(
       id,
@@ -307,8 +305,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         })),
         expectedContinuationLaunch: { runtimeFence, launchFence },
         beforeRun: async () => {
-          const read = await this.cold.read(id)
-          const current = read && this.holds.withSwitchReset(id, read)
+          const current = await this.cold.read(id)
           if (
             !current ||
             attemptIdentity(current) !== attemptIdentity(cut) ||
