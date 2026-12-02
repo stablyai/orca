@@ -14,6 +14,7 @@ import {
 } from '../../../pty/shell-startup/wsl-orca-env'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { buildPtyHostEnv } from '../host-env/assembly'
+import { ensureTerminalBrowserOpenShimDir } from '../host-env/terminal-browser-command'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
@@ -90,18 +91,23 @@ export function configureLocalPtyProvider(args: {
       launchCommand: ctx?.command
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
-    const [agentsOnPath, wslHookRelay] = await Promise.all([
+    const userDataPath = getAppEnvironment().getPath('userData')
+    const openSignInLinksInApp = ptySettings?.openSignInLinksInApp === true
+    const [agentsOnPath, wslHookRelay, terminalBrowserOpenShimDir] = await Promise.all([
       agentStatusHooksEnabled
         ? detectBareShellPluginAgentsOnPath(ptySettings)
         : Promise.resolve(undefined),
       ctx?.isWsl === true && agentStatusHooksEnabled
         ? loadWslHookRelayManager()
+        : Promise.resolve(null),
+      openSignInLinksInApp && ctx?.isWsl !== true
+        ? ensureTerminalBrowserOpenShimDir(userDataPath)
         : Promise.resolve(null)
     ])
     const env = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
-      userDataPath: getAppEnvironment().getPath('userData'),
+      userDataPath,
       selectedCodexHomePath,
       skipCodexHomeEnv,
       wslHookRelay,
@@ -121,7 +127,9 @@ export function configureLocalPtyProvider(args: {
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
-      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
+      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
+      openSignInLinksInApp,
+      terminalBrowserOpenShimDir
     })
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE
