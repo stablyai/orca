@@ -281,8 +281,7 @@ export function capturePtyTreeMemoryAtIncident({
       formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)
     )
   }
-  const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
-  if (ptys.length === 0) {
+  if (!hasRegisteredPtyWithPid()) {
     return Promise.resolve(null)
   }
   const currentHost = hostDetails ?? getSystemMemoryDetails(platform)
@@ -293,6 +292,10 @@ export function capturePtyTreeMemoryAtIncident({
     !admitSweep(monotonicMs)
   ) {
     return Promise.resolve(allowCachedFallback ? formatIncidentSample(sample, nowMs) : null)
+  }
+  const ptys = listRegisteredPtys().filter((pty) => pty.pid != null)
+  if (ptys.length === 0) {
+    return Promise.resolve(null)
   }
   return startSharedSweep(ptys, getKnownLocalDaemonPid(), nowMs).then((captured) =>
     formatIncidentSample(captured ?? (allowCachedFallback ? sample : null), nowMs)

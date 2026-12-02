@@ -81,6 +81,7 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     })
     expect(denied).toBeNull()
     expect(mocks.enumerateHostProcesses).toHaveBeenCalledTimes(0)
+    expect(mocks.listRegisteredPtys).toHaveBeenCalledTimes(0)
 
     const fresh = await mod.capturePtyTreeMemoryAtIncident({
       platform: 'win32',
@@ -89,6 +90,7 @@ describe('capturePtyTreeMemoryAtIncident', () => {
       monotonicMs: 10_000
     })
     expect(fresh?.ptyTreeMemoryPreGoneTop1Name).toBe('pwsh.exe')
+    expect(mocks.listRegisteredPtys).toHaveBeenCalledTimes(1)
     expect(mocks.enumerateHostProcesses).toHaveBeenCalledWith({
       trackCpu: false,
       withNames: true,
@@ -103,6 +105,7 @@ describe('capturePtyTreeMemoryAtIncident', () => {
       monotonicMs: 15_000
     })
     expect(mocks.enumerateHostProcesses).toHaveBeenCalledTimes(1)
+    expect(mocks.listRegisteredPtys).toHaveBeenCalledTimes(1)
     expect(cached?.ptyTreeMemoryPreGoneSampleAgeMs).toBe(5_000)
     expect(cached?.ptyTreeMemoryPreGoneTop1Name).toBe('pwsh.exe')
   })
