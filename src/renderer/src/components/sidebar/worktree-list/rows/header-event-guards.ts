@@ -33,15 +33,13 @@ export function shouldIgnoreRepoHeaderToggle(event: React.SyntheticEvent<HTMLEle
 }
 
 // Notices, pending creates and nested group headers sit under a header without adding to its count.
-function sectionHeaderHasChildRows(rows: readonly RenderRow[], index: number): boolean {
-  const header = rows[index]
-  if (header?.type !== 'header') {
-    return false
-  }
+function sectionHeaderHasChildRows(
+  header: Extract<RenderRow, { type: 'header' }>,
+  next: RenderRow | undefined
+): boolean {
   if (header.count > 0) {
     return true
   }
-  const next = rows[index + 1]
   if (!next || next.type === 'host-header') {
     return false
   }
@@ -56,7 +54,7 @@ export function getCollapsibleSectionHeaderKeys(rows: readonly RenderRow[]): Rea
   if (!keys) {
     const collapsible = new Set<string>()
     rows.forEach((row, index) => {
-      if (row.type === 'header' && sectionHeaderHasChildRows(rows, index)) {
+      if (row.type === 'header' && sectionHeaderHasChildRows(row, rows[index + 1])) {
         collapsible.add(row.collapseKey ?? row.key)
       }
     })

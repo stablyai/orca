@@ -165,9 +165,8 @@ export function renderWorktreeSectionHeaderRow(
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
   const canToggle = args.collapsibleHeaderKeys.has(collapseKey) || isHeaderCollapsed
-  const headerSection = { collapseKey, canToggle }
   const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
-    toggleSectionHeaderCollapse(event, headerSection, ctx)
+    toggleSectionHeaderCollapse(event, { collapseKey, canToggle }, ctx)
   // Why: repo/project/status/pinned share compact section chrome; flat "All" stays a simple label.
   const showHeaderCollapseAffordance =
     row.count > 0 &&
@@ -237,7 +236,7 @@ export function renderWorktreeSectionHeaderRow(
           data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
           className={cn(
             'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
-            headerSection.canToggle &&
+            canToggle &&
               !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
               'cursor-pointer',
             ctx.highlightedRevealRowKey === row.key &&
