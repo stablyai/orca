@@ -95,7 +95,13 @@ export function ProviderAccountSections({
       antigravitySwitchFailedTitle(t)
     )
 
-  const others = getOtherUsageProviders(snapshot)
+  const hasAntigravitySection = Boolean(
+    accountSwitch.antigravity && accountSwitch.antigravity.accounts.length > 0
+  )
+  // Avoid duplicating Antigravity when its saved-accounts section already displays its usage.
+  const others = getOtherUsageProviders(snapshot).filter(
+    (limits) => !(hasAntigravitySection && limits.provider === 'antigravity')
+  )
   return (
     <>
       {accountSwitch.supported
@@ -112,6 +118,9 @@ export function ProviderAccountSections({
         : null}
       <AntigravityAccountSection
         state={accountSwitch.antigravity}
+        liveUsage={snapshot.rateLimits.antigravity ?? null}
+        cachedAccounts={snapshot.rateLimits.antigravityAccounts ?? []}
+        now={now}
         busyAccountId={busyAccountId}
         switchBlocked={switchBlocked}
         onSelect={selectAntigravity}

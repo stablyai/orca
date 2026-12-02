@@ -2,6 +2,9 @@
 // left, shared by every agent whose terminals restart onto the selected account.
 
 import { useAppStore } from '@/store/index'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { AccountSwitchCopy } from './account-switch-copy'
+import { announceAccountRestart, announceHeldAccountSessions } from './account-switch-toasts'
 
 export type AccountSwitchSessionCandidate = {
   ptyId: string
@@ -72,4 +75,97 @@ export function pickedSwitchSessions(
   // Why filtered: only sessions this question listed may restart.
   const listed = [...sessions.onAccount, ...sessions.elsewhere]
   return chosen ? listed.filter((session) => chosen.includes(session.ptyId)) : listed
+}
+
+/** Splits outgoing sessions into safe (idle & resumable) vs. held (busy or starting a new chat). */
+export function partitionSafeSwitchSessions<
+  T extends AccountSwitchSessionCandidate & { reason?: string }
+>(
+  agent: AccountSwitchCopy['agent'],
+  sessions: readonly T[]
+): { safe: T[]; held: T[]; busyCount: number; freshCount: number } {
+  const statusMap = useAppStore.getState().agentStatusByPaneKey
+  const safe: T[] = []
+  const held: T[] = []
+  let busyCount = 0
+  let freshCount = 0
+  for (const session of sessions) {
+    const entry = statusMap.get(makePaneKey(session.tabId, session.leafId))
+    const busy = entry?.agentType === agent && entry.state !== 'done'
+    const fresh = Boolean(session.reason)
+    if (busy || fresh) {
+      held.push(session)
+      if (busy) {
+        busyCount += 1
+      }
+      if (fresh) {
+        freshCount += 1
+      }
+    } else {
+      safe.push(session)
+    }
+  }
+  return { safe, held, busyCount, freshCount }
+}
+
+/** Restarts idle resumable sessions immediately and notifies for busy/fresh ones via toast. */
+export function applySmartSwitchSessions<
+  T extends AccountSwitchSessionCandidate & { reason?: string }
+>(args: {
+  copy: AccountSwitchCopy
+  sessions: readonly T[]
+  nextAccountLabel: string
+  extraRestarting?: number
+  otherNotMoved: number
+  review?: () => void
+  toastId: string
+  isCurrent: () => boolean
+  queueRestarts: (ptyIds: string[]) => void
+}): void {
+  const { safe, held, busyCount, freshCount } = partitionSafeSwitchSessions(
+    args.copy.agent,
+    args.sessions
+  )
+  if (safe.length > 0) {
+    args.queueRestarts(safe.map((session) => session.ptyId))
+  }
+  const restartedCount = safe.length + (args.extraRestarting ?? 0)
+  if (held.length === 0) {
+    announceAccountRestart(
+      args.copy,
+      restartedCount,
+      args.nextAccountLabel,
+      args.otherNotMoved,
+      args.review,
+      0
+    )
+    return
+  }
+  announceHeldAccountSessions({
+    copy: args.copy,
+    nextAccountLabel: args.nextAccountLabel,
+    restartedCount,
+    heldCount: held.length,
+    busyCount,
+    freshCount,
+    toastId: args.toastId,
+    onRestartNow: () => {
+      if (!args.isCurrent()) {
+        return
+      }
+      const ptyIds = currentPtyIds(held)
+      if (ptyIds.length === 0) {
+        return
+      }
+      args.queueRestarts(ptyIds)
+      announceAccountRestart(
+        args.copy,
+        ptyIds.length,
+        args.nextAccountLabel,
+        0,
+        undefined,
+        freshCount
+      )
+    }
+  })
 }

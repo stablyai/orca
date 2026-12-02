@@ -51,12 +51,12 @@ export function RunningSessionSwitchSetting({
           }
         }}
       >
-        <SelectTrigger size="sm" className="w-[140px]" aria-label={title}>
+        <SelectTrigger size="sm" className="w-[176px]" aria-label={title}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="ask">
-            {t('accounts.claude.switchSessions.settingAsk', 'Ask')}
+            {t('accounts.claude.switchSessions.settingAsk', 'Restart idle sessions')}
           </SelectItem>
           <SelectItem value="restart">
             {t('accounts.claude.switchSessions.settingRestart', 'Always restart')}

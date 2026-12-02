@@ -1,18 +1,33 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { resolveAgentAccountRestartResumeStartup } from '../agent-session/accounts/agent-account-restart-startup'
 import {
-  answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,
   handleRunningAntigravityTerminalsAfterSwitch
 } from './antigravity-account-switch-sessions'
+
+vi.mock('sonner', () => ({
+  toast: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    warning: vi.fn(),
+    error: vi.fn(),
+    dismiss: vi.fn()
+  })
+}))
+
+vi.mock('../agent-session/accounts/agent-account-restart-startup', () => ({
+  resolveAgentAccountRestartResumeStartup: vi.fn()
+}))
 
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const SWITCH = {
   previousAccountId: 'prev',
   accountId: 'next',
   terminals: [{ ptyId: 'pty-1', accountId: 'prev' }],
-  accountEmails: {}
+  accountEmails: { prev: 'old@example.com', next: 'new@example.com' }
 }
 
 function withPolicy(policy: GlobalSettings['antigravityAccountSwitchRunningSessions']): void {
@@ -23,6 +38,8 @@ function withPolicy(policy: GlobalSettings['antigravityAccountSwitchRunningSessi
 }
 
 beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(resolveAgentAccountRestartResumeStartup).mockReturnValue(null)
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pane lookup reads only tab ids.
@@ -33,23 +50,59 @@ beforeEach(() => {
   })
 })
 
-it('restarts at once for a switch made elsewhere, since nobody here can answer Ask', () => {
+it('restarts idle resumable sessions immediately without a modal under default policy', () => {
   withPolicy('ask')
-  expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH, true)).toBe('handled')
+  vi.mocked(resolveAgentAccountRestartResumeStartup).mockReturnValue({
+    command: 'agy --resume abc',
+    startupCommandDelivery: 'shell-ready',
+    launchAgent: 'antigravity'
+  })
+  expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH)).toBe('handled')
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
   expect(getAntigravityAccountSwitchPrompt()).toBeNull()
 })
 
-it('asks before restarting a switch made in this window, and restarts what the answer picks', () => {
+it('holds unresumable or busy sessions with a non-blocking Restart now toast instead of a modal', () => {
   withPolicy('ask')
+  const paneKey = makePaneKey('tab-1', LEAF)
+  const currentStatuses = useAppStore.getState().agentStatusByPaneKey
+  useAppStore.setState({
+    agentStatusByPaneKey: currentStatuses.replace([
+      [
+        paneKey,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AgentStatusEntry for busy check + projection.
+        {
+          paneKey,
+          agentType: 'antigravity',
+          state: 'working',
+          worktreeId: 'wt-1',
+          tabId: 'tab-1',
+          leafId: LEAF,
+          stateStartedAt: 1,
+          stateHistory: []
+        } as never
+      ]
+    ])
+  })
   expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH)).toBe('handled')
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({})
-  expect(getAntigravityAccountSwitchPrompt()?.sessions.onAccount).toEqual([
-    { ptyId: 'pty-1', worktreeId: 'wt-1', tabId: 'tab-1', leafId: LEAF, reason: 'new-conversation' }
-  ])
+  expect(getAntigravityAccountSwitchPrompt()).toBeNull()
 
-  answerAntigravityAccountSwitchPrompt('restart', { ptyIds: ['pty-1'] })
+  const toastOptions = vi.mocked(toast.success).mock.calls.at(-1)?.[1]
+  expect(toastOptions).toMatchObject({ action: { label: 'Restart now' } })
+  const action = toastOptions?.action
+  if (action && typeof action === 'object' && 'onClick' in action) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sonner toast test mock passes click handler.
+    action.onClick({} as never)
+  }
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
+})
+
+it('restarts at once for a switch made elsewhere, since nobody here can click a toast', () => {
+  withPolicy('ask')
+  expect(handleRunningAntigravityTerminalsAfterSwitch(SWITCH, true)).toBe('handled')
+  expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
+  expect(getAntigravityAccountSwitchPrompt()).toBeNull()
 })
 
 it('drops a queued restart once a switch back leaves its terminal on the selected account', () => {

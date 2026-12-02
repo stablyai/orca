@@ -124,3 +124,66 @@ export function warnStrandedAccountSessions(
 ): void {
   toast.warning(copy.stranded(count, previous), review ? reviewAction(review) : undefined)
 }
+
+/** Non-blocking toast for sessions left running because they are busy or can't resume. */
+export function announceHeldAccountSessions(args: {
+  copy: AccountSwitchCopy
+  nextAccountLabel: string
+  restartedCount: number
+  heldCount: number
+  busyCount: number
+  freshCount: number
+  toastId: string
+  onRestartNow: () => void
+}): void {
+  const { copy, nextAccountLabel, restartedCount, heldCount, busyCount, freshCount, toastId } = args
+  const title =
+    restartedCount > 0
+      ? copy.restarting(restartedCount, nextAccountLabel)
+      : translate('accounts.claude.switchSessions.title', 'Switched to {{account}}', {
+          account: nextAccountLabel
+        })
+  const description =
+    busyCount > 0 && freshCount > 0
+      ? translate(
+          'accounts.claude.switchSessions.heldBusyAndFresh',
+          '{{count}} sessions stayed running ({{busy}} working, {{fresh}} would start a new chat).',
+          { count: heldCount, busy: busyCount, fresh: freshCount }
+        )
+      : busyCount > 0
+        ? busyCount === 1
+          ? translate(
+              'accounts.claude.switchSessions.heldBusyOne',
+              '1 session is working and stayed running.'
+            )
+          : translate(
+              'accounts.claude.switchSessions.heldBusyOther',
+              '{{count}} sessions are working and stayed running.',
+              { count: busyCount }
+            )
+        : freshCount === 1
+          ? translate(
+              'accounts.claude.switchSessions.heldFreshOne',
+              '1 session has no saved chat to resume and stayed running.'
+            )
+          : translate(
+              'accounts.claude.switchSessions.heldFreshOther',
+              '{{count}} sessions have no saved chat to resume and stayed running.',
+              { count: freshCount }
+            )
+  const actionLabel =
+    heldCount === 1
+      ? translate('accounts.claude.switchSessions.restartNowOne', 'Restart now')
+      : translate('accounts.claude.switchSessions.restartNowOther', 'Restart {{count}}', {
+          count: heldCount
+        })
+  toast.success(title, {
+    id: toastId,
+    description,
+    classNames: INLINE_ACTION_CLASS_NAMES,
+    action: {
+      label: actionLabel,
+      onClick: args.onRestartNow
+    }
+  })
+}
