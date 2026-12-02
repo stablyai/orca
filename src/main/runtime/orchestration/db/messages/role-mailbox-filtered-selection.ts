@@ -64,7 +64,7 @@ export function selectUnfilteredMailboxMessageIds(
       ORDER BY sequence LIMIT ?
     `)
     return readSteerableTerminalMail(
-      db.db,
+      db,
       mailboxHandle,
       () => JSON.stringify(['role', runId, type]),
       (after) =>
@@ -92,7 +92,7 @@ export function peekSteerableMailboxMessages(
   let after = 0
   for (;;) {
     const page = readSteerableTerminalMail(
-      db.db,
+      db,
       mailbox,
       () => JSON.stringify(['worker-peek', where, types, after]),
       (sequence) => statement.all(mailbox, sequence, ...types, ORCHESTRATION_DELIVERY_BATCH_LIMIT),

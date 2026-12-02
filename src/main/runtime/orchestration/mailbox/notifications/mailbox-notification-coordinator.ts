@@ -86,8 +86,8 @@ export class OrchestrationMailboxNotificationCoordinator<
         const waiters = this.deps.getMessageWaiters(mailboxHandle)
         if (
           terminal.lastAgentStatus === 'idle' &&
-          terminalMailWaitingForIdle(db.db, mailboxHandle, ORCHESTRATION_DELIVERY_BATCH_LIMIT)
-            .length > 0
+          terminalMailWaitingForIdle(db, mailboxHandle, ORCHESTRATION_DELIVERY_BATCH_LIMIT).length >
+            0
         ) {
           return true
         }

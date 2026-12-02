@@ -35,7 +35,7 @@ it('seeks past idle-only mail once and sees earlier mail released at rest', () =
     let rowsRead = 0
     const read = () =>
       readSteerableTerminalMail(
-        db.db,
+        db,
         mailbox,
         () => 'role',
         (after) => {
@@ -66,7 +66,7 @@ it('seeks past idle-only mail once and sees earlier mail released at rest', () =
       ordinary.id
     )
     expect(db.getUnreadMessages(mailbox, undefined, { eligibleOnly: true })).toHaveLength(26)
-    expect(allowTerminalMailAfterIdle(db.db, mailbox, 25)).toBe(true)
+    expect(allowTerminalMailAfterIdle(db, mailbox, 25)).toBe(true)
     expect(read()[0]?.id).toBe(first.id)
     expect(db.getUnreadMessages(mailbox, undefined, { eligibleOnly: true })[25]?.id).toBe(first.id)
   } finally {

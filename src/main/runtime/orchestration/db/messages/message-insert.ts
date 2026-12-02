@@ -126,7 +126,7 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
   const row = this.db
     .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
     .get(id) as MessageRow
-  noteTerminalMailInsert(this.db, row)
+  noteTerminalMailInsert(this, row)
   return exposeMessageTimestamps(row)
 }
 

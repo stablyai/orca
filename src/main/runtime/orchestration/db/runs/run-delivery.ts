@@ -127,7 +127,7 @@ export function getUnreadRunMailbox(
   )
   return exposeMessageListTimestamps(
     readSteerableTerminalMail(
-      this.db,
+      this,
       address,
       () => JSON.stringify(['run-peek', types]),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * returns the messages schema.

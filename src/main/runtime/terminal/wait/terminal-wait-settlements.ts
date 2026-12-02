@@ -52,7 +52,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     ) {
       const release = (mailbox: string) => {
         if (
-          allowTerminalMailAfterIdle(db.db, mailbox, ORCHESTRATION_DELIVERY_BATCH_LIMIT) &&
+          allowTerminalMailAfterIdle(db, mailbox, ORCHESTRATION_DELIVERY_BATCH_LIMIT) &&
           this.messageWaiters.get(mailbox)?.size
         ) {
           this.orchestrationMailboxNotifications.notifyMessageArrived(mailbox)

@@ -7,7 +7,6 @@ import {
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import { SendParams } from './send-params'
-import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
 import {
@@ -26,9 +25,7 @@ import { sendPointToPointMessage } from './send-point-to-point'
 import { terminalWorkerInterruptDispatch } from './worker-turn-interrupt'
 import { sendGroupMessage } from './send-group'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
-import { orchestrationCallerIdentity } from '../runs/run-scope'
-import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
-import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
+import { resolveSendOrigin } from './send-origin'
 import {
   assertFollowUpForItem,
   planWorkerFollowUp,
@@ -59,37 +56,14 @@ export const ORCHESTRATION_SEND_METHODS = [
     replay: (params, { runtime, replayedMutationReceipt }) =>
       replayAcceptedSend(runtime, params, replayedMutationReceipt),
     handler: withPeerMailSend(async (params, context) => {
-      const {
-        runtime,
-        revalidateLegacyCoordinator,
-        orchestrationCompatibilityCallerAuthority,
-        recordMutationReceipt,
-        orchestrationCaller,
-        orchestrationCompatibilityEvidence
-      } = context
+      const { runtime, revalidateLegacyCoordinator, recordMutationReceipt, orchestrationCaller } =
+        context
       const db = runtime.getOrchestrationDb()
-      const from = params.from ?? 'unknown'
-      const reporter = resolveWorkerReporterIdentity(runtime, db, {
-        from,
-        authority: orchestrationCompatibilityCallerAuthority,
-        hasSessionCaller: Boolean(orchestrationCaller),
-        evidence: orchestrationCompatibilityEvidence
-      })
-      const sender = orchestrationCallerIdentity(runtime, {
-        handle: from,
-        session: orchestrationCaller,
-        paneKey: reporter.paneKey
-      })
-      const senderPaneKey = sender.paneKey ?? undefined
-      // Why: a session caller was already bound to its own identity at the dispatch entry.
-      if (isDispatchMutationMessageType(params.type) && !orchestrationCaller) {
-        assertLifecycleCallerIsNotAnotherParty(runtime, {
-          from,
-          fromPaneKey: senderPaneKey,
-          evidence: orchestrationCompatibilityEvidence
-        })
-      }
-      const processIncarnation = () => reporter.processIncarnation() ?? undefined
+      const { from, sender, senderPaneKey, processIncarnation } = resolveSendOrigin(
+        params,
+        context,
+        db
+      )
       const remoteAttachment = senderPaneKey
         ? db.findActiveRemoteAttachmentForPane(senderPaneKey)
         : undefined

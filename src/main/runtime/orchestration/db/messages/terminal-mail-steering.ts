@@ -1,4 +1,4 @@
-import type Database from '../../../../sqlite/sync-database'
+import type { OrchestrationDbConnection } from '../orchestration-db'
 
 type SteeringRow = {
   sequence?: unknown
@@ -13,16 +13,16 @@ type SteeringReads = {
 
 const MAX_MAILBOX_PREFIXES = 4096
 const MAX_QUERY_PREFIXES = 8
-const readsByDb = new WeakMap<Database.Database, SteeringReads>()
+const readsByDb = new WeakMap<OrchestrationDbConnection['db'], SteeringReads>()
 
-export function installTerminalMailSteering(db: Database.Database): void {
-  db.function('invalidate_terminal_mail_steering', (mailbox, sequence) => {
+export function installTerminalMailSteering(connection: OrchestrationDbConnection): void {
+  connection.db.function('invalidate_terminal_mail_steering', (mailbox, sequence) => {
     if (typeof mailbox === 'string' && typeof sequence === 'number') {
-      invalidatePrefix(db, mailbox, sequence)
+      invalidatePrefix(connection, mailbox, sequence)
     }
     return null
   })
-  db.exec(`
+  connection.db.exec(`
     CREATE TEMP TRIGGER orchestration_terminal_mail_steering_update
     AFTER UPDATE ON main.messages
     WHEN NEW.read = 0 AND NEW.delivery_contract = 'current_delivery'
@@ -41,17 +41,21 @@ export function terminalMailNeedsIdle(row: SteeringRow, mailbox: string): boolea
 }
 
 export function noteTerminalMailInsert(
-  db: Database.Database,
+  connection: OrchestrationDbConnection,
   message: { to_handle: string; sequence: number; terminal_idle_mailbox?: string | null }
 ): void {
   // A rolled-back write can reuse a sequence. Normal appends are always beyond the prefix.
   if (!terminalMailNeedsIdle(message, message.to_handle)) {
-    invalidatePrefix(db, message.to_handle, message.sequence)
+    invalidatePrefix(connection, message.to_handle, message.sequence)
   }
 }
 
-function invalidatePrefix(db: Database.Database, mailbox: string, sequence: number): void {
-  const mailboxes = readsByDb.get(db)?.prefixes
+function invalidatePrefix(
+  connection: OrchestrationDbConnection,
+  mailbox: string,
+  sequence: number
+): void {
+  const mailboxes = readsByDb.get(connection.db)?.prefixes
   const prefixes = mailboxes?.get(mailbox)
   if (!prefixes) {
     return
@@ -68,19 +72,19 @@ function invalidatePrefix(db: Database.Database, mailbox: string, sequence: numb
 
 /** Only remember an inspected prefix of idle-only rows. Each retry seeks beyond that prefix. */
 export function readSteerableTerminalMail<Row extends SteeringRow>(
-  db: Database.Database,
+  connection: OrchestrationDbConnection,
   mailbox: string,
   query: () => string,
   read: (afterSequence: number) => Row[],
   after = 0
 ): Row[] {
-  let state = readsByDb.get(db)
+  let state = readsByDb.get(connection.db)
   let prefixes = state?.prefixes.get(mailbox)
   if (prefixes) {
-    const version = db.pragma('data_version', { simple: true })
+    const version = connection.db.pragma('data_version', { simple: true })
     if (version !== state?.version) {
       state = { version, prefixes: new Map() }
-      readsByDb.set(db, state)
+      readsByDb.set(connection.db, state)
       prefixes = undefined
     }
   }
@@ -89,15 +93,18 @@ export function readSteerableTerminalMail<Row extends SteeringRow>(
   for (;;) {
     const rows = read(afterSequence)
     const firstHeld = rows.findIndex((row) => terminalMailNeedsIdle(row, mailbox))
-    if (firstHeld < 0) {
+    if (firstHeld === -1) {
       return rows
     }
     const firstEligible = rows.findIndex((row) => !terminalMailNeedsIdle(row, mailbox))
-    const lastHeld = rows[(firstEligible < 0 ? rows.length : firstEligible) - 1]?.sequence
+    const lastHeld = rows[(firstEligible === -1 ? rows.length : firstEligible) - 1]?.sequence
     if (typeof lastHeld === 'number' && lastHeld > afterSequence) {
       if (!state) {
-        state = { version: db.pragma('data_version', { simple: true }), prefixes: new Map() }
-        readsByDb.set(db, state)
+        state = {
+          version: connection.db.pragma('data_version', { simple: true }),
+          prefixes: new Map()
+        }
+        readsByDb.set(connection.db, state)
       }
       if (!prefixes) {
         if (state.prefixes.size >= MAX_MAILBOX_PREFIXES) {
@@ -115,21 +122,21 @@ export function readSteerableTerminalMail<Row extends SteeringRow>(
       }
       prefixes.set(prefixKey, lastHeld)
       afterSequence = lastHeld
-    } else if (firstEligible < 0) {
+    } else if (firstEligible === -1) {
       return []
     }
-    if (firstEligible >= 0) {
+    if (firstEligible !== -1) {
       return rows.filter((row) => !terminalMailNeedsIdle(row, mailbox))
     }
   }
 }
 
 export function terminalMailWaitingForIdle(
-  db: Database.Database,
+  connection: OrchestrationDbConnection,
   mailbox: string,
   limit: number
 ): number[] {
-  return db
+  return connection.db
     .prepare(`
       SELECT sequence, terminal_idle_mailbox FROM messages INDEXED BY idx_messages_undelivered_inbox
       WHERE to_handle = ? AND read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
@@ -144,15 +151,15 @@ export function terminalMailWaitingForIdle(
 
 /** An idle delivery arms only the rows in the ordinary next batch. */
 export function allowTerminalMailAfterIdle(
-  db: Database.Database,
+  connection: OrchestrationDbConnection,
   mailbox: string,
   limit: number
 ): boolean {
-  const held = terminalMailWaitingForIdle(db, mailbox, limit)
+  const held = terminalMailWaitingForIdle(connection, mailbox, limit)
   if (held.length === 0) {
     return false
   }
-  const result = db
+  const result = connection.db
     .prepare(`
     UPDATE messages SET terminal_idle_mailbox = NULL
     WHERE terminal_idle_mailbox = ? AND sequence IN (${held.map(() => '?').join(',')})

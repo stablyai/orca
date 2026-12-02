@@ -16,12 +16,12 @@ import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/sessio
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { inferWorktreeIdFromPtyId } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { mainDecidesLeafLiveness } from '../surface/main-terminal-surfaces'
 import {
-  mainDecidesLeafLiveness,
   mainPaneRecordFacts,
   noteMainPaneRecordChange,
   withoutPaneClaim
-} from '../surface/main-terminal-surfaces'
+} from '../surface/main-pane-record-change'
 import {
   recordPtySurfaceClaim,
   SURFACE_CLAIM_WITHOUT_STANDING

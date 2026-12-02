@@ -135,7 +135,7 @@ class OrchestrationDbCore {
         }
       }
     }
-    installTerminalMailSteering(this.db)
+    installTerminalMailSteering(this)
     createRunCoordinatorAddressTriggers(this.db)
     createPeerRunQueueTriggers(this.db)
     backfillFederatedStubHomeRuns(this.db)

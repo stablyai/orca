@@ -58,7 +58,7 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
       pty.lastAgentStatusObservedLive &&
       this.deliveryTuiVerdict(pty).verdict.kind === 'ready-strong'
     ) {
-      allowTerminalMailAfterIdle(db.db, mailbox, ORCHESTRATION_DELIVERY_BATCH_LIMIT)
+      allowTerminalMailAfterIdle(db, mailbox, ORCHESTRATION_DELIVERY_BATCH_LIMIT)
       nudge()
       return
     }
