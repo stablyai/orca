@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -146,18 +146,28 @@ describe('claudeProfileMemoryPermissionAllow', () => {
 
   it('answers an allowed memory write before a permission hold', async () => {
     const res = { writeHead: vi.fn(), end: vi.fn() }
-    const file = join(homedir(), '.claude/projects/-repo/memory/note.md')
-    const answered = await respondWithClaudeProfileMemoryPermission(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the responder calls only writeHead and end.
-      res as unknown as ServerResponse,
-      'claude',
-      post({
-        hook_event_name: 'PermissionRequest',
-        tool_name: 'Write',
-        tool_input: { file_path: file }
-      }),
-      HEADER
-    )
+    const originalHome = process.env.HOME
+    const originalUserProfile = process.env.USERPROFILE
+    vi.stubEnv('HOME', HOME)
+    vi.stubEnv('USERPROFILE', HOME)
+    let answered: boolean
+    try {
+      const file = join(HOME, '.claude/projects/-repo/memory/note.md')
+      answered = await respondWithClaudeProfileMemoryPermission(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the responder calls only writeHead and end.
+        res as unknown as ServerResponse,
+        'claude',
+        post({
+          hook_event_name: 'PermissionRequest',
+          tool_name: 'Write',
+          tool_input: { file_path: file }
+        }),
+        HEADER
+      )
+    } finally {
+      vi.stubEnv('HOME', originalHome)
+      vi.stubEnv('USERPROFILE', originalUserProfile)
+    }
     expect(answered).toBe(true)
     expect(res.writeHead).toHaveBeenCalledWith(200, { 'content-type': 'application/json' })
     expect(JSON.parse(String(res.end.mock.calls[0]?.[0]))).toEqual(ALLOW)
