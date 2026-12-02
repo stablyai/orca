@@ -7,6 +7,8 @@ import type { ToolKind } from '../acp/generated/acp-protocol.generated'
 import { readAppendedLines, type FileTail } from './antigravity-brain-paths'
 
 const MAX_TITLE_PREVIEW_CHARS = 80
+// Line-anchored so a file view or grep hit quoting the phrase is not read as a spawn.
+const SPAWN_RESULT_LINE = /^Created the following subagent:/m
 
 const CHILD_TRIGGER_TOOLS = new Set([
   'swarm',
@@ -194,7 +196,7 @@ export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscr
         }
       }
     }
-  } else if (entry.type === 'GENERIC' && content.includes('Created the following subagent:')) {
+  } else if (entry.type === 'GENERIC' && SPAWN_RESULT_LINE.test(content)) {
     const id = /"conversationId"\s*:\s*"([^"]+)"/.exec(content)?.[1]
     if (id) {
       directives.push({ kind: 'spawned', id })
@@ -225,7 +227,8 @@ export function buildChildStepUpdates(
   entry: TranscriptLine
 ): Record<string, unknown>[] {
   const updates: Record<string, unknown>[] = []
-  const messageId = `step-${stepIndex}`
+  // Children share step indexes, and the timeline keys text by message id alone.
+  const messageId = `${childId}:step-${stepIndex}`
   if (entry.thinking?.trim()) {
     updates.push({
       sessionUpdate: 'agent_thought_chunk',

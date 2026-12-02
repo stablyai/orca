@@ -261,6 +261,8 @@ export function createAntigravityChildSessionObserver(
           await pollChildTranscript(child)
         }
       }
+    } catch {
+      // A file can vanish or refuse a read between stat and open; the next tick retries.
     } finally {
       polling = false
       schedule()
