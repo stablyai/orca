@@ -138,7 +138,7 @@ const WorktreeList = React.memo(function WorktreeList({
   )
 
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
-  const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
+  const { filterState, hasFilters, hidesWorkspaces, clearFilters, revealWorkspaceFilters } =
     useSidebarWorktreeFilters()
   const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = useSidebarListModel({
     filterState,
@@ -259,7 +259,8 @@ const WorktreeList = React.memo(function WorktreeList({
     worktreeMap,
     worktrees: allWorktrees,
     folderWorkspaces,
-    hasFilters,
+    // Reveal lifts saved preferences too: you asked to see that row.
+    hasFilters: hidesWorkspaces,
     revealWorkspaceFilters
   })
 

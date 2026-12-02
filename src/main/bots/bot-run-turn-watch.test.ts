@@ -415,7 +415,6 @@ it("a run whose Codex never started says why, not only that the turn didn't fini
     "Codex couldn't start: failed to load configuration: url is not supported for stdio in `mcp_servers.notion`"
   )
 })
-
 it('a bot-run wake reads the operation window without tool output', async () => {
   const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
   const fingerprint = journal.admit('run')
@@ -481,4 +480,33 @@ it('a bot-run wake reads the operation window without tool output', async () => 
     expect(call.anchors.withoutToolOutput).toBe(true)
     expect(call.toolHead).toBe('')
   }
+})
+
+it('detaches a disposed turn watch while its journal read is still waiting', async () => {
+  const pending = Promise.withResolvers<never>()
+  const entered = Promise.withResolvers<void>()
+  let subscribed = false
+  const host = {
+    subscribeTurnCompletions: () => () => {},
+    subscribe: async () => {
+      subscribed = true
+      return () => {
+        subscribed = false
+      }
+    },
+    journalReads: () => {
+      entered.resolve()
+      return pending.promise
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host implements the watch's pending journal-read and subscription boundaries
+  const watch = watchBotTurnEnds(host as never)
+  const end = watch.next({ sessionId: 'session', clientMessageId: 'message', fingerprint: 'body' })
+  const result = end.catch((error: unknown) => error)
+  await entered.promise
+  expect(subscribed).toBe(true)
+  watch.dispose()
+  expect(subscribed).toBe(false)
+  pending.reject(new Error('missing journal'))
+  expect(await result).toBeInstanceOf(Error)
 })
