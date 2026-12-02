@@ -24352,6 +24352,8 @@
         },
         "protection": {
           "title": "Protection",
+          "includeHiddenWorktrees": "Include hidden external worktrees",
+          "includeHiddenWorktreesDescription": "Apply automatic cleanup rules to registered worktrees hidden from the sidebar.",
           "keepIgnoredFiles": "Keep workspaces with ignored files",
           "keepIgnoredFilesDescription": "Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",

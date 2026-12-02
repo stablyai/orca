@@ -1374,6 +1374,8 @@
     "components.settings.workspaceCleanup.pinAndKeep.description",
     "components.settings.workspaceCleanup.pinAndKeep.label",
     "components.settings.workspaceCleanup.pinAndKeep.named",
+    "components.settings.workspaceCleanup.protection.includeHiddenWorktrees",
+    "components.settings.workspaceCleanup.protection.includeHiddenWorktreesDescription",
     "components.settings.workspaceCleanup.protection.keepIgnoredFiles",
     "components.settings.workspaceCleanup.protection.keepIgnoredFilesDescription",
     "components.settings.workspaceCleanup.reason.mergedNumber",

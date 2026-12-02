@@ -150,7 +150,9 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     const readPairedFolderChildren =
       args.readPairedFolderChildren ?? pairedFolderChildrenOnce(runtime)
     const loadSummaries = async () => {
-      const ps = await runtime.getWorktreePs(WORKTREE_PS_LIMIT, true, false, scopedWorktreeId)
+      const ps = await runtime.getWorktreePs(WORKTREE_PS_LIMIT, true, false, scopedWorktreeId, {
+        includeHiddenExternalWorktrees: globalRules.includeHiddenExternalWorktrees
+      })
       if (ps.truncated) {
         throw new Error('Could not list every workspace on this host.')
       }

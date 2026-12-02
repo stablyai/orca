@@ -35,7 +35,8 @@ export type WorkspaceCleanupHostReport =
 export function useWorkspaceCleanupHostActivity(
   owner: RuntimeClientTarget,
   rules: WorkspaceCleanupRules | null,
-  supportsBotWorkspaces = true
+  supportsBotWorkspaces = true,
+  supportsHiddenExternalWorktrees = false
 ): {
   hostReport: WorkspaceCleanupHostReport
   /** What the host's current rules match now; null until read or while no rule is on. */
@@ -163,10 +164,16 @@ export function useWorkspaceCleanupHostActivity(
       callRuntimeRpc<WorkspaceCleanupPreview>(
         owner,
         'workspaceCleanup.preview',
-        { rules: serializeWorkspaceCleanupRulesForHost(nextRules, supportsBotWorkspaces) },
+        {
+          rules: serializeWorkspaceCleanupRulesForHost(
+            nextRules,
+            supportsBotWorkspaces,
+            supportsHiddenExternalWorktrees
+          )
+        },
         { timeoutMs: EVALUATE_TIMEOUT_MS }
       ),
-    [owner, supportsBotWorkspaces]
+    [owner, supportsBotWorkspaces, supportsHiddenExternalWorktrees]
   )
 
   return {

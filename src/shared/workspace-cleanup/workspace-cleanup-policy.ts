@@ -18,6 +18,7 @@ export type WorkspaceCleanupRules = {
   automationRuns: { enabled: boolean }
   orchestrationWorkers: { enabled: boolean }
   keepWhen: WorkspaceCleanupKeepWhen
+  includeHiddenExternalWorktrees?: boolean
 }
 
 /** Wire input shape accepted from both current and older 5-rule paired clients. */
@@ -78,7 +79,8 @@ export function getDefaultWorkspaceCleanupRules(): WorkspaceCleanupRules {
     inactive: { enabled: false, afterDays: 30, action: 'archive' },
     automationRuns: { enabled: false },
     orchestrationWorkers: { enabled: false },
-    keepWhen: 'any-local-files'
+    keepWhen: 'any-local-files',
+    includeHiddenExternalWorktrees: false
   }
 }
 
@@ -143,7 +145,8 @@ export function normalizeWorkspaceCleanupRules(value: unknown): WorkspaceCleanup
     },
     keepWhen: includesValue(WORKSPACE_CLEANUP_KEEP_WHEN_VALUES, keepWhen)
       ? keepWhen
-      : defaults.keepWhen
+      : defaults.keepWhen,
+    includeHiddenExternalWorktrees: isRecord(value) && value.includeHiddenExternalWorktrees === true
   }
 }
 
@@ -153,14 +156,18 @@ export function mergeWorkspaceCleanupRulesInput(
   incoming: unknown
 ): WorkspaceCleanupRules {
   const normalized = normalizeWorkspaceCleanupRules(incoming)
-  if (
-    existing !== undefined &&
-    isRecord(incoming) &&
-    (!Object.hasOwn(incoming, 'botWorkspaces') || incoming.botWorkspaces === undefined)
-  ) {
-    return { ...normalized, botWorkspaces: { enabled: existing.botWorkspaces.enabled } }
+  if (!existing || !isRecord(incoming)) {
+    return normalized
   }
-  return normalized
+  return {
+    ...normalized,
+    botWorkspaces:
+      incoming.botWorkspaces === undefined ? existing.botWorkspaces : normalized.botWorkspaces,
+    includeHiddenExternalWorktrees:
+      incoming.includeHiddenExternalWorktrees === undefined
+        ? existing.includeHiddenExternalWorktrees === true
+        : normalized.includeHiddenExternalWorktrees
+  }
 }
 
 export function normalizeRepoWorkspaceCleanupPolicy(
