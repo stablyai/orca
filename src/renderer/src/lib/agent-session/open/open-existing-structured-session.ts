@@ -134,7 +134,7 @@ export function pairedBotChatOpenDeps(homeWorkspaceId: string): StructuredSessio
   return {
     ...defaultDeps,
     reveal: async (target) => {
-      const outcome = await defaultDeps.reveal(target)
+      const outcome = await revealStructuredSession(target)
       if (revealedChat(outcome)) {
         // A list read still in flight from before the reveal cannot hold the revealed tab.
         minimumReceivedFrame = nextReceivedSessionTabsFrame()
