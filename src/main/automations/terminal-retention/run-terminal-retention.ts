@@ -13,6 +13,8 @@ import {
 
 export type RunTerminalRetentionDeps = Omit<RunSessionCloseDeps, 'now'> & {
   listRuns: () => readonly AutomationRun[]
+  /** A run's own chat, which runs on the same timers as a terminal. */
+  ownsRunChat: (run: AutomationRun) => boolean
   /** Used, viewed, or unknown-use terminals belong to the user and must stay open. */
   terminalClientUse: (run: AutomationRun) => 'used' | 'unused' | 'unknown'
   /** True only while the pane holds this run's PTY and it has not exited. */
@@ -51,18 +53,18 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
   const sessionDeps: RunSessionCloseDeps = { ...deps, now }
   let sweeping: Promise<void> | null = null
 
-  /** Live, non-starting runs with their own pane, newest first; a reused pane counts once, for its newest run. */
-  const liveRunsOf = async (automationId: string): Promise<PanedRun[]> => {
+  /** Live, non-starting runs with their own pane or run chat, newest first; a reused pane counts
+   *  once, for its newest run. */
+  const liveRunsOf = async (automationId: string): Promise<AutomationRun[]> => {
     const ownedPaneKeys = new Set<string>()
-    const live: PanedRun[] = []
+    const live: AutomationRun[] = []
     const runs = deps
       .listRuns()
       .filter(
-        (run): run is PanedRun =>
+        (run) =>
           run.automationId === automationId &&
-          Boolean(run.terminalPaneKey) &&
           // Slept panes must remain resumable after their PTY is released.
-          Boolean(run.terminalPtyId) &&
+          ((Boolean(run.terminalPaneKey) && Boolean(run.terminalPtyId)) || deps.ownsRunChat(run)) &&
           !STARTING.has(run.status)
       )
       .toSorted((a, b) => automationRunRecency(b) - automationRunRecency(a))
@@ -77,8 +79,9 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
         continue
       }
       // The newest run controls a reused pane; older runs retain their links until it closes.
-      if (!ownedPaneKeys.has(run.terminalPaneKey)) {
-        ownedPaneKeys.add(run.terminalPaneKey)
+      const key = run.terminalPaneKey ?? run.chatSessionId ?? run.id
+      if (!ownedPaneKeys.has(key)) {
+        ownedPaneKeys.add(key)
         live.push(run)
       }
     }
@@ -86,8 +89,9 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
   }
 
   /** Before an update: release every unused terminal now, as before, without timers. */
-  const drainRun = async (run: PanedRun): Promise<boolean> => {
-    if (deps.terminalClientUse(run) !== 'unused') {
+  const drainRun = async (run: AutomationRun): Promise<boolean> => {
+    // A run chat holds no process once its turn ends: its timers close it.
+    if (!run.terminalPaneKey || deps.terminalClientUse(run) !== 'unused') {
       return false
     }
     if (run.status !== 'completed' && !(await deps.shellAloneAtPrompt(run))) {
@@ -150,5 +154,3 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
 
   return { sweep, drain, closePreviousRuns }
 }
-
-type PanedRun = AutomationRun & { terminalPaneKey: string }

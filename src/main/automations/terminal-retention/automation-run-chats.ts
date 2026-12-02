@@ -1,0 +1,123 @@
+// An automation run's own chat as a run session: what its agent does now, whether a person typed in
+// it or has it on screen, and closing it the way its tab's close button does.
+import type { Automation } from '../../../shared/automations/automation-definition'
+import {
+  isFinalAutomationRunStatus,
+  type AutomationRun
+} from '../../../shared/automations/history/automation-run'
+import type {
+  AutomationRunSessionClosedReason,
+  ObservedRunSession
+} from '../../../shared/automations/history/automation-run-session'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { closeChatTab } from '../../runtime/agent-session/lifecycle/chat-tab-close'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  lineageLiveSession,
+  readAgentSessionRecordStore
+} from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { sessionTabClosedCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+
+export type RunChat = AutomationRun & { chatSessionId: string }
+
+/** The run chats the retention sweep keeps on the run session timers. */
+export type RunChatSessions = {
+  /** A chat the run started for itself, still open on its timers. */
+  owns: (run: AutomationRun) => run is RunChat
+  observe: (run: RunChat) => ObservedRunSession
+  viewedNow: (run: RunChat) => boolean
+  /** False once its tab is closed. */
+  open: (run: RunChat) => boolean
+  close: (run: RunChat, reason: AutomationRunSessionClosedReason) => Promise<boolean>
+  /** Why a chat that closed without the sweep closed, if a run's timer asked for it. */
+  closedReason: (run: RunChat) => AutomationRunSessionClosedReason | undefined
+}
+
+export function isChatRun(run: AutomationRun): run is RunChat {
+  return run.sessionKind === 'chat' && typeof run.chatSessionId === 'string'
+}
+
+/** A run that opened a new chat: not a bot's, not one reusing the automation's chat, not a turn
+ *  in someone else's chat. */
+export function automationOwnsRunChat(
+  run: AutomationRun,
+  automation: Automation | undefined
+): run is RunChat {
+  return (
+    isChatRun(run) &&
+    run.session?.phase !== 'closed' &&
+    run.handledInTurn !== true &&
+    automation !== undefined &&
+    !automation.bot &&
+    !automation.reuseSession
+  )
+}
+
+function liveSession(sessionId: string): string {
+  const records = readAgentSessionRecordStore()
+  return (records && lineageLiveSession(records, sessionId)?.sessionId) ?? sessionId
+}
+
+// Messages the chat took since this process first saw the run: the run's own prompt came before.
+const sendsAtFirstSight = new Map<string, number>()
+
+function typedSinceFirstSight(sessionId: string): boolean {
+  const count = getStructuredAgentSessionHost()?.deps.store.admittedSendCount(sessionId) ?? 0
+  const first = sendsAtFirstSight.get(sessionId)
+  if (first === undefined) {
+    sendsAtFirstSight.set(sessionId, count)
+    return false
+  }
+  return count > first
+}
+
+/** Working, waiting on a prompt for you, or idle; a message a person sent makes it theirs. */
+export function observeRunChat(run: RunChat): ObservedRunSession {
+  const live = liveSession(run.chatSessionId)
+  const work = getStructuredAgentSessionHost()?.publishedWork(live)
+  const phase = work?.working
+    ? 'working'
+    : work?.actionablePrompts.length
+      ? 'waiting'
+      : work || isFinalAutomationRunStatus(run.status)
+        ? 'idle'
+        : null
+  return { phase, since: null, typedByUser: typedSinceFirstSight(live) }
+}
+
+export function runChatViewedNow(run: RunChat): boolean {
+  return getStructuredAgentSessionHost()?.sessionViewed(liveSession(run.chatSessionId)) === true
+}
+
+export function runChatOpen(run: RunChat): boolean {
+  const records = readAgentSessionRecordStore()
+  return Boolean(
+    getStructuredAgentSessionHost() &&
+    records &&
+    !sessionTabClosedCheck(records)(liveSession(run.chatSessionId))
+  )
+}
+
+/** Plain automation run chats, closed as `orca chat close` closes them. */
+export function automationRunChats(
+  runtime: OrcaRuntimeService,
+  findAutomation: (automationId: string) => Automation | undefined
+): RunChatSessions {
+  return {
+    owns: (run): run is RunChat => automationOwnsRunChat(run, findAutomation(run.automationId)),
+    observe: observeRunChat,
+    viewedNow: runChatViewedNow,
+    open: runChatOpen,
+    close: async (run) => {
+      const host = getStructuredAgentSessionHost()
+      if (!host) {
+        return false
+      }
+      const live = liveSession(run.chatSessionId)
+      await closeChatTab(runtime, live, () => host)
+      sendsAtFirstSight.delete(live)
+      return true
+    },
+    closedReason: () => undefined
+  }
+}

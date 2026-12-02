@@ -1,3 +1,4 @@
+import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -6,6 +7,7 @@ import { createRunTerminalRetention, type RunTerminalRetention } from './run-ter
 import { runPaneKeepsRunPty, runTabWasFocused } from './run-terminal-workspace-session'
 import { observeRunSession, recordRunSession } from './runtime-run-session-state'
 import { readTerminalSnapshot } from '../observation/runtime-terminal-run-observer'
+import { automationRunChats, isChatRun, type RunChatSessions } from './automation-run-chats'
 
 export type RunOwnHandleRuntime = Pick<
   OrcaRuntimeService,
@@ -28,12 +30,18 @@ export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): 
 export function createRuntimeRunTerminalRetention(
   service: AutomationService,
   store: Store,
-  runtime: OrcaRuntimeService
+  runtime: OrcaRuntimeService,
+  chatsOf: (findAutomation: (automationId: string) => Automation | undefined) => RunChatSessions = (
+    findAutomation
+  ) => automationRunChats(runtime, findAutomation)
 ): RunTerminalRetention {
+  const findAutomation = (automationId: string): Automation | undefined =>
+    store.listAutomations().find((automation) => automation.id === automationId)
+  const chats = chatsOf(findAutomation)
   return createRunTerminalRetention({
     listRuns: () => store.listAutomationRuns(),
-    findAutomation: (automationId) =>
-      store.listAutomations().find((automation) => automation.id === automationId),
+    ownsRunChat: (run) => chats.owns(run),
+    findAutomation,
     closeDefaults: () => {
       const settings = store.getSettings()
       return {
@@ -41,10 +49,16 @@ export function createRuntimeRunTerminalRetention(
         waitingMinutes: settings.automationRunWaitingCloseMinutes
       }
     },
-    observeRunSession: (run) => observeRunSession(runtime, run),
+    observeRunSession: (run) =>
+      isChatRun(run) ? chats.observe(run) : observeRunSession(runtime, run),
     viewedNow: (run) =>
-      Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId)),
-    closeRunTab: async (run) => {
+      isChatRun(run)
+        ? chats.viewedNow(run)
+        : Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId)),
+    closeRunTab: async (run, reason) => {
+      if (isChatRun(run)) {
+        return chats.close(run, reason)
+      }
       const handle = runOwnHandle(runtime, run)
       if (!handle) {
         return false
@@ -69,8 +83,9 @@ export function createRuntimeRunTerminalRetention(
       }
       return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
     },
-    runTerminalAlive: (run) => runOwnHandle(runtime, run) !== null,
-    runPaneKept: (run) => runPaneKeepsRunPty(runtime, run),
+    runTerminalAlive: (run) =>
+      isChatRun(run) ? chats.open(run) : runOwnHandle(runtime, run) !== null,
+    runPaneKept: (run) => !isChatRun(run) && runPaneKeepsRunPty(runtime, run),
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
         ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
@@ -120,6 +135,17 @@ export function createRuntimeRunTerminalRetention(
     inAutomationLane: (automationId, operation) =>
       service.runInAutomationLane(automationId, operation),
     forgetRunTerminal: async (run, keepPane) => {
+      if (isChatRun(run)) {
+        // Its tab closed without a run's timer, or as one asked.
+        const closedReason = chats.closedReason(run)
+        await recordRunSession(
+          service,
+          run,
+          { phase: 'closed', since: Date.now(), ...(closedReason ? { closedReason } : {}) },
+          true
+        )
+        return
+      }
       // An idle shell proves a dispatched run exited without a completion result.
       const unfinished = run.status === 'dispatched'
       await service.markDispatchResult({

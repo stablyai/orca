@@ -20,7 +20,7 @@ export type RunSessionCloseDeps = {
   /** Someone has the session on screen now; its close waits until they leave. */
   viewedNow: (run: AutomationRun) => boolean
   /** Stop the process and drop the run's tab and its resume record, as `terminal close --tab`. */
-  closeRunTab: (run: AutomationRun) => Promise<boolean>
+  closeRunTab: (run: AutomationRun, reason: AutomationRunSessionClosedReason) => Promise<boolean>
   /** Save the timer state, or the closed state with the terminal references cleared. */
   recordRunSession: (
     run: AutomationRun,
@@ -47,7 +47,7 @@ async function closeRunSession(
   run: AutomationRun,
   reason: AutomationRunSessionClosedReason
 ): Promise<boolean> {
-  if (!(await deps.closeRunTab(run))) {
+  if (!(await deps.closeRunTab(run, reason))) {
     return false
   }
   await deps.recordRunSession(

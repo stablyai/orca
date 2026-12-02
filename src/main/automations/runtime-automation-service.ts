@@ -104,6 +104,7 @@ export function createRuntimeAutomationService(input: {
   const chatDispatcher: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
+      await closeEarlierRunSessions(retention, request)
       const opened = await deps.launchAutomationChatAgent(runtime, {
         ...request,
         runs: store.listAutomationRuns(request.automation.id)
