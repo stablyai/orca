@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
@@ -187,6 +188,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
                   ),
             // Matches the landed warning so the reason and its recovery stay readable.
             duration: 15000,
+            classNames: existingBranch ? FOOTER_ACTION_CLASS_NAMES : undefined,
             action: existingBranch
               ? {
                   label: translate('sourceControl.branchPicker.recover', 'Switch to {{branch}}', {

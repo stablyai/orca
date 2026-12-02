@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { usesCustomNotificationSound } from '../../../../shared/notifications/notification-settings-types'
 import { translate } from '@/i18n/i18n'
@@ -124,6 +125,7 @@ export async function sendNotificationSettingsTestNotification(
     const settingsCopy = getSystemNotificationSettingsCopy(permissionStatus.platform)
     if (settingsCopy) {
       toast.error(settingsCopy.failureTitle, {
+        classNames: FOOTER_ACTION_CLASS_NAMES,
         description: settingsCopy.failureDescription,
         action: {
           label: translate(

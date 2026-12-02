@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-coverage'
 import { translate } from '@/i18n/i18n'
@@ -78,6 +79,7 @@ async function tryLanguagePack(pluginKey: string): Promise<void> {
     }),
     {
       duration: PLUGIN_ACTION_TOAST_DURATION_MS,
+      classNames: FOOTER_ACTION_CLASS_NAMES,
       action: {
         label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
         onClick: switchBackFromPluginLanguage

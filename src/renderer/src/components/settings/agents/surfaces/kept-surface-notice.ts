@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { AgentDefaultSurface } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { normalizeAgentDefaultSurface } from '../../../../../../shared/native-chat/settings/native-chat-providers'
@@ -53,6 +54,7 @@ export function showKeptSurfaceNotice({
       ? translate('settings.agents.defaultSurfaceNowChat', 'Agents now open as chats')
       : translate('settings.agents.defaultSurfaceNowTerminal', 'Agents now open in the terminal'),
     {
+      classNames: FOOTER_ACTION_CLASS_NAMES,
       id,
       description: chat
         ? translate(

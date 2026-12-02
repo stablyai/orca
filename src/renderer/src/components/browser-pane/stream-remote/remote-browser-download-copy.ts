@@ -1,5 +1,6 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
@@ -55,6 +56,7 @@ export function offerRemoteBrowserDownloadCopy(offer: DownloadCopyOffer): void {
   toast.success(savedOnServer, {
     id: toastId,
     duration: OFFER_TOAST_MS,
+    classNames: FOOTER_ACTION_CLASS_NAMES,
     action: {
       label: translate('browser.serverPage.download.saveHere', 'Save to this computer'),
       onClick: (event: ReactMouseEvent) => {
@@ -122,6 +124,7 @@ async function copyHere(
       }),
       {
         ...plainToast(toastId),
+        classNames: FOOTER_ACTION_CLASS_NAMES,
         action: {
           label:
             getLocalFileManager() === 'finder'
@@ -150,6 +153,7 @@ function plainToast(toastId: string) {
   return {
     id: toastId,
     action: undefined,
+    classNames: undefined,
     description: undefined,
     closeButton: undefined,
     duration: undefined,

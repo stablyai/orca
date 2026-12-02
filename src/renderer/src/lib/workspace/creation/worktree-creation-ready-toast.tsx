@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
@@ -86,6 +87,7 @@ function createWorktreeCreationReadyToast(
     }
   })
   const toastId = toast.success(title, {
+    classNames: FOOTER_ACTION_CLASS_NAMES,
     // Keep the way back until the user opens the workspace or dismisses the toast.
     duration: Infinity,
     onDismiss: retire,

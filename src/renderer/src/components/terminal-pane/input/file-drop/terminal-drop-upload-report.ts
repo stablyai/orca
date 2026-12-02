@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import {
   describeSharedDropFailureReason,
@@ -54,7 +55,10 @@ export function reportUnpastedTerminalDropUploads(
     {
       description: pathList,
       // Large drops list up to 256 paths; keep the close button on screen.
-      classNames: { description: 'max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-words' },
+      classNames: {
+        ...FOOTER_ACTION_CLASS_NAMES,
+        description: 'max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-words'
+      },
       // Parked or reconnected panes may be revisited later; a closed pane was likely closed on purpose.
       duration: paneStillOpen ? Infinity : undefined,
       action: {

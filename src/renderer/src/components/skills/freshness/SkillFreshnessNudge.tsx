@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { useSkillFreshness } from '@/hooks/skills/freshness/useSkillFreshness'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { bundledSkillTargetKey } from '@/lib/skills/runtime/bundled-skill-target'
@@ -119,6 +120,7 @@ export function SkillFreshnessNudge(): null {
             { count: names.size, defaultValue_one: '{{count}} installed Orca skill is out of date' }
           ),
       {
+        classNames: FOOTER_ACTION_CLASS_NAMES,
         description: translate(
           'auto.components.skills.SkillFreshnessNudge.description',
           'Update {{value0}} so agents follow the current instructions for this version of Orca.',

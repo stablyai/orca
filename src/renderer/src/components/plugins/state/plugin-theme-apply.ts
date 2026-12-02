@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import { resolveDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
@@ -195,6 +196,7 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
     }),
     {
       duration: PLUGIN_ACTION_TOAST_DURATION_MS,
+      classNames: FOOTER_ACTION_CLASS_NAMES,
       action: {
         label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
         onClick: () => void useAppStore.getState().updateSettings(previous)

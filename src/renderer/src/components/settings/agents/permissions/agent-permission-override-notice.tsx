@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -135,9 +136,9 @@ export function useAgentPermissionOverrideNotice() {
             {more(vanished.length)}
           </div>
         ),
-        classNames: { content: '!basis-0', actionButton: '!m-0 !self-start' },
         ...(retained.length
           ? {
+              classNames: FOOTER_ACTION_CLASS_NAMES,
               action: {
                 label: t('settings.agents.permissionOverridesUse', 'Use {{mode}}', {
                   mode

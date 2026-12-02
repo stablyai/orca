@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
 import { confirmCreatedWorktreeSetupContent } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
@@ -103,6 +104,7 @@ function showSetupSkippedToast(
           "Setup didn't run: this workspace's branch has different orca.yaml setup commands than the ones you approved."
         ),
     {
+      classNames: FOOTER_ACTION_CLASS_NAMES,
       duration: SETUP_SKIPPED_TOAST_MS,
       action: {
         label: translate('worktree.setupTrust.reviewAction', 'Review setup'),

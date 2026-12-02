@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
@@ -142,6 +143,7 @@ export async function launchAgentSessionContinuation({
           description: workspaceName,
           duration: Infinity,
           dismissible: true,
+          classNames: FOOTER_ACTION_CLASS_NAMES,
           action: workspaceNavigationToastAction({
             workspaceId: worktreeId,
             executionHostId
@@ -226,9 +228,11 @@ function notifyDeliveryUnconfirmed(agentLabel: string, prompt: string): void {
 }
 
 function copyPromptToastAction(prompt: string): {
+  classNames: typeof FOOTER_ACTION_CLASS_NAMES
   action: { label: string; onClick: () => void }
 } {
   return {
+    classNames: FOOTER_ACTION_CLASS_NAMES,
     action: {
       label: translate('components.agentSessionContinuation.copyPrompt', 'Copy prompt'),
       onClick: () => {

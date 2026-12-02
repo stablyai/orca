@@ -342,7 +342,7 @@ type FixtureLanguage =
   | 'zh'
   | 'zh-Hant'
 
-/** The toaster's narrowest width, min(26rem, 100vw - 2rem) = 328 px in a 360 px window, plus the frame's padding. */
+/** Exercise a 328px card after the fixture's 16px padding on both sides. */
 const NARROWEST = 360
 
 function twelveOneNeedsYouIn(language: FixtureLanguage, width = NARROWEST) {
@@ -370,7 +370,7 @@ function twelveOneNeedsYouIn(language: FixtureLanguage, width = NARROWEST) {
 export const twelveOneNeedsYouGerman = twelveOneNeedsYouIn('de')
 export const twelveOneNeedsYouRussian = twelveOneNeedsYouIn('ru')
 
-/** The frame pads 16 px a side, so this renders the toast at its real 26rem (416 px). */
+/** A 416px card for comparing localized layouts with earlier captures. */
 const TOAST_WIDTH = 448
 export const twelveOneNeedsYouEnglish416 = twelveOneNeedsYouIn('en', TOAST_WIDTH)
 export const twelveOneNeedsYouGerman416 = twelveOneNeedsYouIn('de', TOAST_WIDTH)
@@ -411,7 +411,7 @@ function offerManualDetailsIn(language: FixtureLanguage) {
 export const offerManualDetailsGerman416 = offerManualDetailsIn('de')
 export const offerManualDetailsRussian416 = offerManualDetailsIn('ru')
 
-// Every bundled locale at the real toast width, for fit and copy review.
+// Every bundled locale at the same width, for fit and copy review.
 export const twelveOneNeedsYouSpanish416 = twelveOneNeedsYouIn('es', TOAST_WIDTH)
 export const twelveOneNeedsYouFrench416 = twelveOneNeedsYouIn('fr', TOAST_WIDTH)
 export const twelveOneNeedsYouJapanese416 = twelveOneNeedsYouIn('ja', TOAST_WIDTH)

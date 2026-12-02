@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import type {
   PluginMarketplaceHostInstallPreview,
   PluginMarketplaceHostListing
@@ -216,6 +217,7 @@ export function usePluginInstallAction({
           ),
           {
             duration: PLUGIN_ACTION_TOAST_DURATION_MS,
+            classNames: tryIt ? FOOTER_ACTION_CLASS_NAMES : undefined,
             action: tryIt
               ? {
                   label: translate('auto.components.settings.pluginInstallAction.tryIt', 'Try it'),

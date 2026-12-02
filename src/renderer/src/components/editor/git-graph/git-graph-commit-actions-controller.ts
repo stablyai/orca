@@ -3,6 +3,7 @@ import { switchRuntimeGitBranch } from '@/runtime/source-control/git/runtime-git
 import type { BranchSwitchTarget } from '../../../../../shared/git/branch-switch-target'
 import { createStore } from 'zustand/vanilla'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { useAppStore } from '@/store'
 import { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphOwnerKey } from './git-graph-workspace-navigation'
@@ -214,6 +215,7 @@ export class GitGraphCommitActionsController {
       description,
       ...(outside && result.commitId
         ? {
+            classNames: FOOTER_ACTION_CLASS_NAMES,
             action: {
               label: translate('gitGraph.showAllBranches', 'Show all branches'),
               onClick: () => {

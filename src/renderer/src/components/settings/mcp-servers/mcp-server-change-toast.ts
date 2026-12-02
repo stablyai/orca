@@ -1,6 +1,7 @@
 // After a change to a host's servers, or after a host starts: a restart for the host's running
 // terminal sessions that still have the old list.
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { emitMcpStaleSessionsRestartedEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -50,7 +51,12 @@ export async function showMcpServerChangeToast(
     'Applies to new sessions'
   )
   // Show immediately without blocking on a potentially slow remote stale-session probe.
-  toast(title, { id: TOAST_ID, description: baseDescription, action: undefined })
+  toast(title, {
+    id: TOAST_ID,
+    description: baseDescription,
+    action: undefined,
+    classNames: undefined
+  })
   const stale = await readStaleMcpSessions(target).catch(() => null)
   if (seq !== changeToastSeq || !stale) {
     return
@@ -233,7 +239,7 @@ function showRestartOutcomeToast(restarted: number, skipped: number): void {
 
 function restartAction(target: RuntimeClientTarget, restartable: number, busy = 0) {
   if (restartable === 0) {
-    return {}
+    return { classNames: undefined }
   }
   const label =
     busy > 0
@@ -246,6 +252,7 @@ function restartAction(target: RuntimeClientTarget, restartable: number, busy = 
           defaultValue_one: 'Restart {{count}} session'
         })
   return {
+    classNames: FOOTER_ACTION_CLASS_NAMES,
     action: {
       label,
       onClick: () => {

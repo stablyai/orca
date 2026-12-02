@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { OSC52_CLIPBOARD_SETTING_ID } from './osc52-clipboard-setting-anchor'
@@ -28,6 +29,7 @@ export function useOsc52ClipboardDefaultOnNotice(persistedUIReady: boolean): voi
       ),
       {
         // A stable ID lets sonner dedupe StrictMode’s repeat against the same closure.
+        classNames: FOOTER_ACTION_CLASS_NAMES,
         id: 'osc52-clipboard-default-on-notice',
         description: translate(
           'auto.components.terminal.pane.osc52.clipboard.default.on.notice.description',

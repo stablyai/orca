@@ -11,6 +11,7 @@ import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared
 import { useAppStore } from '../../store/index'
 import { translate } from '@/i18n/i18n'
 import { localizedKeybindingTitle } from '@/components/settings/shortcuts/keybinding-title-copy'
+import { FOOTER_ACTION_CLASS_NAMES } from './toast-action-layout'
 
 const STORAGE_PREFIX = 'orca.terminalShortcutCapturedNotice.'
 const NOTICE_DURATION_MS = 20_000
@@ -63,7 +64,6 @@ export function showTerminalShortcutCaptureNotification({
     getEffectiveKeybindingsForAction(actionId, platform, keybindings),
     platform
   )
-  // Keep this longer-lived toast compact while showing shortcut and edit path.
   toast.message(
     translate(
       'auto.lib.terminal.shortcut.capture.notification.141ad6c004',
@@ -74,13 +74,7 @@ export function showTerminalShortcutCaptureNotification({
       // Allow reading time for one-time shortcut rebinding without making the toast persistent.
       duration: NOTICE_DURATION_MS,
       dismissible: true,
-      className: '!w-[420px] !max-w-[calc(100vw-2rem)] !gap-2 !py-2 !pl-3 !pr-2',
-      classNames: {
-        content: 'min-w-0 flex-1 !gap-0.5',
-        title: 'truncate !leading-5',
-        description: 'truncate !leading-4',
-        actionButton: '!h-7 !shrink-0 !rounded-md !px-2.5'
-      },
+      classNames: FOOTER_ACTION_CLASS_NAMES,
       icon: <Keyboard className="size-4 text-muted-foreground" />,
       action: {
         label: translate(

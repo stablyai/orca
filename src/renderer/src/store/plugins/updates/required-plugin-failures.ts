@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { create } from 'zustand'
 import { translate } from '@/i18n/i18n'
 import { openPluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
@@ -24,6 +25,7 @@ export function ensureRequiredPluginFailuresWatched(): void {
           toast.warning(
             translate('plugins.requiredFailures.toast', 'A required plugin could not be installed'),
             {
+              classNames: FOOTER_ACTION_CLASS_NAMES,
               action: {
                 label: translate('plugins.requiredFailures.open', 'Open Plugins'),
                 onClick: openPluginsSettings

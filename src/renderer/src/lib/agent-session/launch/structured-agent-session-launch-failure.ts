@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { translate } from '@/i18n/i18n'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import { useAppStore } from '@/store/index'
 import {
   isWslHostChatOfferSettingUp,
@@ -82,7 +83,11 @@ export function structuredChatUnavailableText(reason?: string): string {
 export function structuredChatUnavailableToast(
   reason: string | undefined,
   worktreeId: string | null | undefined
-): { description: string; action?: { label: string; onClick: () => void } } {
+): {
+  description: string
+  classNames?: typeof FOOTER_ACTION_CLASS_NAMES
+  action?: { label: string; onClick: () => void }
+} {
   const offer = reason === 'wsl' ? readWslHostChatOffer(useAppStore.getState(), worktreeId) : null
   if (!offer) {
     return { description: structuredChatUnavailableText(reason) }
@@ -92,7 +97,11 @@ export function structuredChatUnavailableToast(
     translate,
     isWslHostChatOfferSettingUp(offer.distro)
   )
-  return { description: wslHostChatOfferText(), action: { label, onClick } }
+  return {
+    description: wslHostChatOfferText(),
+    classNames: FOOTER_ACTION_CLASS_NAMES,
+    action: { label, onClick }
+  }
 }
 
 /** The host's refusal behind a failed launch; undefined when the failure carried none. */

@@ -1,6 +1,7 @@
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/lib/notifications/toast-action-layout'
 import {
   localizedHostedReviewCopy,
   resolveSupportedHostedReviewCopyProvider
@@ -121,6 +122,7 @@ export function useSourceControlHostedReviewCreated({
             { value0: copy.titleLabel }
           ),
           {
+            classNames: FOOTER_ACTION_CLASS_NAMES,
             action: {
               label: translate(
                 'auto.components.right.sidebar.SourceControl.812cb992ee',
