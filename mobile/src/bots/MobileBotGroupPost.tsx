@@ -5,6 +5,7 @@ import {
   botGroupOwnerMessageBlocks,
   type BotGroupMessage
 } from '../../../src/shared/bots/bot-group'
+import { botGroupQuietItemWake } from '../../../src/shared/bots/bot-group-completed-reply'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
@@ -34,6 +35,13 @@ export function MobileBotGroupPost({
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  if (
+    botGroupQuietItemWake(message, (turn) =>
+      sessions.get(turn.sessionId)?.groupTurnItems(turn.operationId, turn.workerDispatchIds)
+    )
+  ) {
+    return null
+  }
   return (
     <View>
       {message.author.kind === 'owner' ? (
