@@ -5,6 +5,7 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
 import { isWindowsWslUncPath } from './antigravity-process-cwd'
 
 export const ANTIGRAVITY_SETTINGS_MAX_BYTES = 1024 * 1024
@@ -95,9 +96,10 @@ function resolveLaunchPathValue(
   workspaceCwd: string | undefined
 ): string {
   const expanded = expandHomePath(value, homePath, platform)
-  // Relative path flags must still target the WSL workspace when agy.exe spawns in a local Windows cwd.
-  if (workspaceCwd && isWindowsWslUncPath(workspaceCwd, platform) && !win32.isAbsolute(expanded)) {
-    return win32.resolve(workspaceCwd, expanded)
+  // agy.exe spawns in a local Windows cwd there, so relative and rooted (`/home/me/x`) values must
+  // still resolve inside the WSL workspace's distro.
+  if (workspaceCwd && isWindowsWslUncPath(workspaceCwd, platform)) {
+    return win32.resolve(stripWin32LongPathPrefix(workspaceCwd), expanded)
   }
   return expanded
 }

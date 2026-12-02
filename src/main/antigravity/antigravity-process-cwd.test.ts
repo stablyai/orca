@@ -139,7 +139,16 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     const wslPath = '\\\\wsl.localhost\\Ubuntu\\home\\tester\\repo'
     expect(
       resolveAntigravityUserLaunchArgs(
-        ['--add-dir', '../shared', '--add-dir', 'C:\\local\\extra', '--log-file', './agy.log'],
+        [
+          '--add-dir',
+          '../shared',
+          '--add-dir',
+          '/home/tester/other',
+          '--add-dir',
+          'C:\\local\\extra',
+          '--log-file',
+          './agy.log'
+        ],
         'C:\\Users\\tester',
         'win32',
         wslPath
@@ -147,6 +156,8 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     ).toEqual([
       '--add-dir',
       '\\\\wsl.localhost\\Ubuntu\\home\\tester\\shared',
+      '--add-dir',
+      '\\\\wsl.localhost\\Ubuntu\\home\\tester\\other',
       '--add-dir',
       'C:\\local\\extra',
       '--log-file',
