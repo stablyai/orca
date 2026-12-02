@@ -1,3 +1,16 @@
+// Keep optional payloads outside the legacy root-level driver lookup and identity.
+export const ORCAD_BROWSER_DRIVER_DIRNAME = '.browser-driver'
+export const ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME = '.sha256'
+
+export function orcadAgentBrowserTargetName(target: string): string {
+  const [platform, arch] = target.split('-')
+  return orcadAgentBrowserNativeName(
+    platform as NodeJS.Platform,
+    arch,
+    target.endsWith('-musl') ? 'musl' : 'glibc'
+  )
+}
+
 export function orcadAgentBrowserNativeName(
   platformName: NodeJS.Platform,
   architecture: string,

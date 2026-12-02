@@ -8,6 +8,7 @@ import {
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import { verifyInstalledOrcadBrowserDriver } from './orcad-remote-browser-driver'
 import { ensureRemoteOrcadNodeRuntime } from './orcad-remote-node-runtime'
 import { recordedRemoteNodeRuntimeProbeCommand } from './orcad-remote-node-runtime-recorded-probe'
 import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
@@ -166,6 +167,7 @@ export async function installOrcadBundle(
       fullVersion,
       { signal }
     )
+    await verifyInstalledOrcadBrowserDriver({ ...options, conn, signal }, remoteDir)
     await finalizeInstall(conn, remoteDir, options.host, { signal, releaseLock: false })
     return 'uploaded'
   } catch (error) {

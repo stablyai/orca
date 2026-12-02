@@ -13,7 +13,8 @@ import {
   ORCAD_TEMPLATE_TARGETS_DIR,
   ORCAD_VERSION_FILENAME,
   compareCodeUnits,
-  isOrcadMobileWebAssetPath
+  isOrcadMobileWebAssetPath,
+  orcadMobileWebAssetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   pinnedNodeRuntimeAsset,
@@ -21,9 +22,16 @@ import {
 } from '../../../shared/node-runtime/node-runtime-pin'
 import { findOrcadCachePath } from '../../node-runtime/orcad-cache-path'
 import type { PinnedRuntimeMaterializeOptions } from '../../node-runtime/pinned-runtime-materializer'
+import {
+  ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
+  ORCAD_BROWSER_DRIVER_DIRNAME
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import { readOrcadArtifactVerificationRecord } from './orcad-artifact-verification-record'
 import { orcadArtifactSlotName } from './orcad-artifact-slot-name'
 import {
+  artifactSlotPath,
+  cachedBrowserMatches,
+  type VerifiedBrowserDriver,
   isCompleteArtifact,
   rememberVerification,
   sameHashes,
@@ -52,6 +60,14 @@ type MaterializeOptions = PinnedRuntimeMaterializeOptions & {
 const materializations = new Map<string, Promise<string>>()
 // Retain handed-out slots: concurrent deployments may still be reading them.
 const materializedVersions = new Set<string>()
+
+const verifiedBrowsers = new Map<string, VerifiedBrowserDriver>()
+
+export function materializedOrcadBrowserDriver(
+  directory: string
+): VerifiedBrowserDriver | undefined {
+  return verifiedBrowsers.get(directory)
+}
 
 export function materializedOrcadArtifactVersions(): ReadonlySet<string> {
   return materializedVersions
@@ -107,18 +123,38 @@ export async function assembleOrcadArtifact(args: {
   const nowMs = (args.now ?? Date.now)()
   const record = trust ? await readOrcadArtifactVerificationRecord(targetRoot) : null
   const identity = await verifiedArtifactIdentity(sources, expected, record, nowMs, trust)
+  const mobileManifest = sources.find(({ filename }) => filename === ORCAD_MOBILE_WEB_MANIFEST)
+  if (
+    !mobileManifest ||
+    orcadMobileWebAssetFilenames(await readFile(mobileManifest.path, 'utf8')).join('\0') !==
+      mobileWebAssets.join('\0')
+  ) {
+    throw new Error('Packaged orcad template does not match the mobile web asset list')
+  }
   await verifyTemplateMarkers(args.templateDir, args.target, manifest)
   const { fullVersion, sourceHashes } = identity
+  const browserEntry = manifest.targets[args.target]
+  const browser =
+    browserEntry?.browserName && browserEntry.browserSha256
+      ? { filename: browserEntry.browserName, sha256: browserEntry.browserSha256 }
+      : undefined
   const recordedSlot =
-    record && record.contentDigest === identity.contentDigest && sameHashes(record, sourceHashes)
+    record?.version === 2 &&
+    record.contentDigest === identity.contentDigest &&
+    sameHashes(record, sourceHashes)
       ? record.slot
       : null
   let slotFromRecord = false
+  const complete = (dir: string): Promise<boolean> =>
+    isCompleteArtifact(dir, fullVersion, sources, sourceHashes)
   const cached = await findOrcadCachePath(
     (attempt) => join(targetRoot, orcadArtifactSlotName(fullVersion, attempt)),
     async (path) => {
+      if (!(await cachedBrowserMatches(path, browser))) {
+        return false
+      }
       slotFromRecord = await slotMatchesRecord(path, fullVersion, sources, recordedSlot, nowMs)
-      return slotFromRecord || isCompleteArtifact(path, fullVersion, sources, sourceHashes)
+      return slotFromRecord || complete(path)
     }
   )
   const targetDir = cached.path
@@ -130,27 +166,37 @@ export async function assembleOrcadArtifact(args: {
       const slot = slotFromRecord ? recordedSlot : await signSlot(targetDir, sources, nowMs)
       await rememberVerification(targetRoot, record, identity, slot)
     }
+    if (browser) {
+      verifiedBrowsers.set(targetDir, browser)
+    }
     return targetDir
   }
   await mkdir(targetRoot, { recursive: true })
   const stagingDir = join(targetRoot, `.staging-${process.pid}-${randomUUID()}`)
   try {
     for (const source of sources) {
-      const destination = join(stagingDir, source.filename)
+      const destination = artifactSlotPath(stagingDir, source)
       await mkdir(dirname(destination), { recursive: true })
       await copyFile(source.path, destination)
       if (source.executable && !args.target.startsWith('win32-')) {
         await chmod(destination, 0o755)
       }
     }
+    if (browser) {
+      await writeFile(
+        join(stagingDir, ORCAD_BROWSER_DRIVER_DIRNAME, ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME),
+        `${browser.sha256}\n`,
+        { mode: 0o600 }
+      )
+    }
     await writeFile(join(stagingDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`, { mode: 0o600 })
-    if (!(await isCompleteArtifact(stagingDir, fullVersion, sources, sourceHashes))) {
+    if (!(await complete(stagingDir))) {
       throw new Error('Orcad artifact sources changed while copying')
     }
     try {
       await rename(stagingDir, targetDir)
     } catch (error) {
-      if (!(await isCompleteArtifact(targetDir, fullVersion, sources, sourceHashes))) {
+      if (!(await cachedBrowserMatches(targetDir, browser)) || !(await complete(targetDir))) {
         throw new Error(`Orcad artifact cache entry is unavailable or corrupted: ${targetDir}`, {
           cause: error
         })
@@ -159,6 +205,9 @@ export async function assembleOrcadArtifact(args: {
     if (trust) {
       // Fresh copies are unsettled, so the next launch must hash again.
       await rememberVerification(targetRoot, record, identity, null)
+    }
+    if (browser) {
+      verifiedBrowsers.set(targetDir, browser)
     }
     return targetDir
   } finally {
@@ -240,4 +289,5 @@ function resolveOrcadTemplateDir(): string {
 
 export function resetOrcadArtifactMaterializationsForTests(): void {
   materializations.clear()
+  verifiedBrowsers.clear()
 }

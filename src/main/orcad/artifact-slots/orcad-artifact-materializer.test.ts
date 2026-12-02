@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto'
 import type * as NodeFs from 'node:fs'
+import { readOrcadArtifactIdentity } from './orcad-artifact-identity'
+import {
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  orcadAgentBrowserTargetName
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import {
   chmodSync,
   mkdirSync,
@@ -120,7 +125,8 @@ function createTemplate(target: NodeRuntimeTarget = TARGET): {
     write(join(targetDir, filename), targetContents(target, filename))
     files[filename] = sha256(join(targetDir, filename))
   }
-  write(join(targetDir, 'agent-browser-linux-x64'), 'browser')
+  const browserName = orcadAgentBrowserTargetName(target)
+  write(join(targetDir, browserName), 'browser')
   write(
     join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME),
     JSON.stringify({
@@ -129,8 +135,8 @@ function createTemplate(target: NodeRuntimeTarget = TARGET): {
       targets: {
         [target]: {
           files,
-          browserName: 'agent-browser-linux-x64',
-          browserSha256: sha256(join(targetDir, 'agent-browser-linux-x64'))
+          browserName,
+          browserSha256: sha256(join(targetDir, browserName))
         }
       }
     })
@@ -260,7 +266,29 @@ describe('assembleOrcadArtifact', () => {
 
     const artifactDir = await assembleOrcadArtifact({ ...fixture, target: TARGET })
 
-    expect(readFileSync(join(artifactDir, 'agent-browser-linux-x64'), 'utf8')).toBe('browser')
+    expect(
+      readFileSync(
+        join(artifactDir, ORCAD_BROWSER_DRIVER_DIRNAME, 'agent-browser-linux-x64'),
+        'utf8'
+      )
+    ).toBe('browser')
+    const version = readFileSync(join(artifactDir, '.version'), 'utf8').trim()
+    expect(await readOrcadArtifactIdentity(artifactDir)).toBe(version)
+
+    const packagedDriver = join(dirname(fixture.templateDir), 'agent-browser-linux-x64')
+    write(packagedDriver, 'changed browser bytes')
+    await expect(assembleOrcadArtifact({ ...fixture, target: TARGET })).rejects.toThrow(
+      'browser checksum mismatch'
+    )
+
+    rewriteManifest(fixture.templateDir, (manifest) => {
+      delete manifest.targets[TARGET]!.browserName
+      delete manifest.targets[TARGET]!.browserSha256
+      delete manifest.targets[TARGET]!.packagedBrowser
+    })
+    const withoutDriver = await assembleOrcadArtifact({ ...fixture, target: TARGET })
+    expect(readFileSync(join(withoutDriver, '.version'), 'utf8').trim()).toBe(version)
+    expect(await readOrcadArtifactIdentity(withoutDriver)).toBe(version)
   })
 })
 
@@ -288,6 +316,23 @@ describe('assembleOrcadArtifact verification record', () => {
     ).toBe(first)
     return first
   }
+
+  it('requalifies a v1 digest even when all of its file signatures still match', async () => {
+    const fixture = createTemplate()
+    const slot = await assembleUntilSlotRecorded(fixture)
+    const record = join(fixture.cacheRoot, TARGET, '.verified-sources.json')
+    const legacy = JSON.parse(readFileSync(record, 'utf8'))
+    legacy.version = 1
+    legacy.contentDigest = 'fa1234567890'
+    write(record, JSON.stringify(legacy))
+
+    expect(await assembleUntilSlotRecorded(fixture)).toBe(slot)
+    const requalified = JSON.parse(readFileSync(record, 'utf8'))
+    expect(requalified.version).toBe(2)
+    expect(requalified.contentDigest).toBe(
+      readFileSync(join(slot, '.version'), 'utf8').trim().split('+')[1]
+    )
+  })
 
   it('hashes again when a template file is rewritten in place at the same size', async () => {
     const fixture = createTemplate()

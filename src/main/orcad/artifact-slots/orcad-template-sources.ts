@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path'
+import { orcadAgentBrowserTargetName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import {
   ORCAD_TEMPLATE_TARGETS_DIR,
   isOrcadExecutableArtifact,
@@ -71,7 +72,8 @@ export function resolveTemplateArtifactSources(
         targetManifest.packagedBrowser ? dirname(templateDir) : targetDir,
         targetManifest.browserName
       ),
-      executable: true
+      executable: true,
+      optional: true
     }
   ]
 }
@@ -108,8 +110,8 @@ export function resolveExpectedTemplateSha256(
     expected.set(filename, { sha256, label: `${target} ${filename}` })
   }
   if (targetManifest.browserName && targetManifest.browserSha256) {
-    if (expected.has(targetManifest.browserName)) {
-      throw new Error(`Packaged orcad template ${target} browser name collides with a slot file`)
+    if (targetManifest.browserName !== orcadAgentBrowserTargetName(target)) {
+      throw new Error(`Packaged orcad template ${target} has an unexpected browser filename`)
     }
     expected.set(targetManifest.browserName, {
       sha256: targetManifest.browserSha256,

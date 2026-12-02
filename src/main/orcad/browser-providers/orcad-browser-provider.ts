@@ -34,7 +34,8 @@ export type OrcadBrowserProviderOptions = {
   signal?: AbortSignal
   environment?: NodeJS.ProcessEnv
   resolveInstalledElectronExecutable?: () => Promise<string | null>
-  resolveAgentBrowserBinary?: () => string | null
+  resolveAgentBrowserBinary?: () => string | null | Promise<string | null>
+  onMissingDriver?: () => void
 }
 
 type ExecutableProbe = 'ok' | 'missing' | 'not_executable'
@@ -244,8 +245,14 @@ export async function resolveOrcadBrowserProvider(
     return declined(electronFailure ?? { reason: 'unconfigured' })
   }
 
-  const agentBrowserPath = (options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary)()
+  const agentBrowserPath = await (
+    options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary
+  )()
+  if (options.signal?.aborted) {
+    return null
+  }
   if (!agentBrowserPath) {
+    options.onMissingDriver?.()
     return declined({ reason: 'driver_missing' })
   }
 

@@ -3,8 +3,10 @@ import { logOrcadActivationOutcome } from '../activation/orcad-activation-outcom
 import { join } from 'node:path'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
-import { ORCAD_INSTALL_MODEL } from './remote-install-model'
-import { computeRemoteInstallDir, readLocalFullVersion } from './remote-versioned-install'
+import { readLocalFullVersion } from './remote-versioned-install'
+import { orcadSlotDir } from '../activation/orcad-recovery-slot'
+import { compatibleLegacyOrcadSlot } from './orcad-remote-legacy-identity'
+import { topUpOrcadBrowserDriver } from './orcad-remote-browser-driver'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import type { OrcadActivationVerdict } from '../activation/orcad-activation-gate'
@@ -114,7 +116,7 @@ export async function deployOrcad(
       input.localOrcadDir ?? (await materializeOrcadArtifact(target, { signal: input.signal }))
   }
   const fullVersion = readLocalFullVersion(options.localOrcadDir)
-  const remoteDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, fullVersion)
+  const remoteDir = orcadSlotDir(options, fullVersion)
   const held = async (): Promise<OrcadDeployResult> => {
     const { cleared, ...refusal } = await orcadActivationFenceRefusal(options, 'update')
     // Retry one cleared abandoned fence; repeated abandonment must surface to the caller.
@@ -143,7 +145,29 @@ export async function deployOrcad(
     return held()
   }
 
+  const compatible = await compatibleLegacyOrcadSlot(options, preUploadRecord, fullVersion)
+  if (compatible) {
+    const reused = await withOrcadActivationLock<OrcadDeployResult | null>(
+      options,
+      async () => {
+        const record = await readOrcadActivationRecord(options)
+        return record.active === compatible && record.activatedAt === preUploadRecord.activatedAt
+          ? { outcome: 'already-active', fullVersion: compatible }
+          : null
+      },
+      held
+    )
+    if (reused) {
+      return reused
+    }
+  }
   const installed = await installOrcadBundle(options, fullVersion, remoteDir)
+  if (installed === 'reused') {
+    await topUpOrcadBrowserDriver(options, remoteDir, fullVersion).catch((error: unknown) => {
+      options.signal?.throwIfAborted()
+      console.warn('[orcad-install] Could not add the optional browser driver:', error)
+    })
+  }
   if (options.sameVersionFencedByCaller && preUploadRecord.active === fullVersion) {
     return { outcome: 'already-active', fullVersion }
   }

@@ -28,7 +28,11 @@ import {
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
-import { orcadAgentBrowserNativeName } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
+import {
+  ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
+  ORCAD_BROWSER_DRIVER_DIRNAME,
+  orcadAgentBrowserTargetName
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import {
   COMPAT_SERVER_TARGET_BASES,
   COMPAT_SERVER_TARGETS,
@@ -143,18 +147,19 @@ function stageTarget(target, packageDir) {
     copy(join(packageDir, ...filename.split('/')), staged, isOrcadExecutableArtifact(filename))
     files[filename] = sha256(staged)
   }
-  const browserName = orcadAgentBrowserNativeName(
-    target.split('-')[0],
-    target.split('-')[1],
-    target.endsWith('-musl') ? 'musl' : 'glibc'
-  )
-  const browserSource = join(packageDir, browserName)
+  const browserName = orcadAgentBrowserTargetName(target)
+  const browserSource = join(packageDir, ORCAD_BROWSER_DRIVER_DIRNAME, browserName)
   if (!existsSync(browserSource)) {
     return { files }
   }
   const browserDestination = join(destination, browserName)
   copy(browserSource, browserDestination, true)
-  return { files, browserName, browserSha256: sha256(browserDestination) }
+  const browserSha256 = sha256(browserDestination)
+  const browserReceipt = join(dirname(browserSource), ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME)
+  if (readFileSync(browserReceipt, 'utf8').trim() !== browserSha256) {
+    throw new Error(`Orcad ${target} browser source checksum mismatch`)
+  }
+  return { files, browserName, browserSha256 }
 }
 
 // Allow partial CI --targets only; shipped templates require every target.

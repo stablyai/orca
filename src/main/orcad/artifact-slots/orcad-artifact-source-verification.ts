@@ -1,6 +1,6 @@
 import { createHash, type Hash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   ORCAD_VERSION,
@@ -12,8 +12,26 @@ import {
   type OrcadArtifactVerificationRecord
 } from './orcad-artifact-verification-record'
 import { fileSha256 } from '../../node-runtime/pinned-runtime-materializer'
+import {
+  ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME,
+  ORCAD_BROWSER_DRIVER_DIRNAME
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 
-export type ArtifactSource = { filename: string; path: string; executable?: boolean }
+export type ArtifactSource = {
+  filename: string
+  path: string
+  executable?: boolean
+  optional?: boolean
+}
+
+export function artifactSlotPath(
+  dir: string,
+  source: Pick<ArtifactSource, 'filename' | 'optional'>
+): string {
+  return source.optional
+    ? join(dir, ORCAD_BROWSER_DRIVER_DIRNAME, source.filename)
+    : join(dir, source.filename)
+}
 export type ExpectedSha256 = { sha256: string; label: string }
 type SignedSource = OrcadArtifactVerificationRecord['sources'][number]
 type RecordedSlot = NonNullable<OrcadArtifactVerificationRecord['slot']>
@@ -38,7 +56,7 @@ export async function verifiedArtifactIdentity(
     ? await Promise.all(sources.map((source) => fileSignature(source.path, nowMs)))
     : sources.map(() => null)
   const reusable =
-    record !== null &&
+    record?.version === 2 &&
     record.sources.length === sources.length &&
     sources.every((source, index) => {
       const entry = record.sources[index]
@@ -67,7 +85,7 @@ export async function verifiedArtifactIdentity(
     if (!want) {
       throw new Error(`Packaged orcad template manifest omits ${source.filename}`)
     }
-    const actual = await hashSourceInto(source.path, combined)
+    const actual = await hashSourceInto(source.path, source.optional ? null : combined)
     if (actual !== want.sha256) {
       throw new Error(
         `${want.label} checksum mismatch: expected ${want.sha256}, got ${actual ?? 'missing'}`
@@ -93,11 +111,11 @@ export async function verifiedArtifactIdentity(
   }
 }
 
-async function hashSourceInto(path: string, combined: Hash): Promise<string | null> {
+async function hashSourceInto(path: string, combined: Hash | null): Promise<string | null> {
   const own = createHash('sha256')
   try {
     for await (const chunk of createReadStream(path)) {
-      combined.update(chunk)
+      combined?.update(chunk)
       own.update(chunk)
     }
   } catch {
@@ -134,7 +152,7 @@ export async function slotMatchesRecord(
     return false
   }
   const signatures = await Promise.all(
-    sources.map((source) => fileSignature(join(dir, source.filename), nowMs))
+    sources.map((source) => fileSignature(artifactSlotPath(dir, source), nowMs))
   )
   return sources.every((source, index) => {
     const entry = recorded.files[index]
@@ -153,7 +171,7 @@ export async function signSlot(
   nowMs: number
 ): Promise<RecordedSlot | null> {
   const signatures = await Promise.all(
-    sources.map((source) => fileSignature(join(dir, source.filename), nowMs))
+    sources.map((source) => fileSignature(artifactSlotPath(dir, source), nowMs))
   )
   const files: RecordedSlot['files'] = []
   for (const [index, source] of sources.entries()) {
@@ -176,7 +194,7 @@ export async function rememberVerification(
     return
   }
   const next: OrcadArtifactVerificationRecord = {
-    version: 1,
+    version: 2,
     contentDigest: identity.contentDigest,
     sources: identity.signed,
     slot
@@ -190,7 +208,7 @@ export async function rememberVerification(
 export async function isCompleteArtifact(
   dir: string,
   fullVersion: string,
-  sources: { filename: string }[],
+  sources: Pick<ArtifactSource, 'filename' | 'optional'>[],
   sourceHashes: Map<string, string>
 ): Promise<boolean> {
   try {
@@ -198,12 +216,40 @@ export async function isCompleteArtifact(
       return false
     }
     for (const source of sources) {
-      if ((await fileSha256(join(dir, source.filename))) !== sourceHashes.get(source.filename)) {
+      if ((await fileSha256(artifactSlotPath(dir, source))) !== sourceHashes.get(source.filename)) {
         return false
       }
     }
     return true
   } catch {
     return false
+  }
+}
+
+export type VerifiedBrowserDriver = { filename: string; sha256: string }
+
+export async function cachedBrowserMatches(
+  dir: string,
+  browser?: VerifiedBrowserDriver
+): Promise<boolean> {
+  const browserDir = join(dir, ORCAD_BROWSER_DRIVER_DIRNAME)
+  try {
+    if (!(await lstat(browserDir)).isDirectory() || !browser) {
+      return false
+    }
+    const receipt = join(browserDir, ORCAD_BROWSER_DRIVER_CHECKSUM_FILENAME)
+    return (
+      (await lstat(receipt)).isFile() &&
+      (await lstat(join(browserDir, browser.filename))).isFile() &&
+      (await readFile(receipt, 'utf8')).trim() === browser.sha256
+    )
+  } catch (error) {
+    return (
+      !browser &&
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'ENOENT'
+    )
   }
 }

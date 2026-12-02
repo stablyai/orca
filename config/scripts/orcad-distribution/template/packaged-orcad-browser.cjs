@@ -5,17 +5,12 @@ const {
   ORCAD_TEMPLATE_MANIFEST_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const {
-  orcadAgentBrowserNativeName
+  orcadAgentBrowserTargetName
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts')
 const { verifyPackagedOrcadTemplate } = require('./verify-packaged-orcad-template.cjs')
 
 function sha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
-}
-
-function targetBrowserName(target) {
-  const [platform, arch] = target.split('-')
-  return orcadAgentBrowserNativeName(platform, arch, target.endsWith('-musl') ? 'musl' : 'glibc')
 }
 
 function manifestPath(resourcesDir) {
@@ -28,7 +23,7 @@ function referencePackagedOrcadBrowser(resourcesDir) {
   const manifest = JSON.parse(readFileSync(path, 'utf8'))
   const referenced = []
   for (const [target, entry] of Object.entries(manifest.targets)) {
-    const browserName = targetBrowserName(target)
+    const browserName = orcadAgentBrowserTargetName(target)
     if (entry.browserName || !existsSync(join(resourcesDir, browserName))) {
       continue
     }

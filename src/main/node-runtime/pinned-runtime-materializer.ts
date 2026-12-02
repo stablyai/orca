@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { chmod, link, mkdir, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
@@ -8,6 +7,8 @@ import {
   extractRuntimeArchive,
   ReleaseMismatchError
 } from './runtime-archive-download'
+import { fileSha256 } from './file-sha256'
+export { fileSha256 } from './file-sha256'
 import { findOrcadCachePath } from './orcad-cache-path'
 import { orcadNodeRuntimeExecutable } from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { nodeDistMirrorUrl } from '../../shared/node-runtime/node-dist-mirror'
@@ -312,17 +313,5 @@ export async function verifyFileSha256(
   signal?.throwIfAborted()
   if (actual !== expected) {
     throw new Error(`${label} checksum mismatch: expected ${expected}, got ${actual ?? 'missing'}`)
-  }
-}
-
-export async function fileSha256(path: string, signal?: AbortSignal): Promise<string | null> {
-  try {
-    const hash = createHash('sha256')
-    for await (const chunk of createReadStream(path, { signal })) {
-      hash.update(chunk)
-    }
-    return hash.digest('hex')
-  } catch {
-    return null
   }
 }

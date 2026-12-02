@@ -9,10 +9,7 @@ import { orcadStandaloneArtifactFilenames } from '../../../../src/shared/remote-
 import { readOrcadMobileWebAssetFilenames } from './orcad-mobile-web-bundle.mjs'
 
 /** The runtime enters through `.runtime-node`'s executableSha256 string, never its bytes (design D2). */
-export function computeOrcadFullVersion(
-  artifactDir,
-  { target, agentBrowserFilename, standalone = false }
-) {
+export function computeOrcadFullVersion(artifactDir, { target, standalone = false }) {
   const hash = createHash('sha256')
   const filenames = standalone
     ? orcadStandaloneArtifactFilenames(target, readOrcadMobileWebAssetFilenames(artifactDir))
@@ -26,9 +23,6 @@ export function computeOrcadFullVersion(
       )
     }
     hash.update(readFileSync(artifactPath))
-  }
-  if (agentBrowserFilename && existsSync(join(artifactDir, agentBrowserFilename))) {
-    hash.update(readFileSync(join(artifactDir, agentBrowserFilename)))
   }
   return `${ORCAD_VERSION}+${hash.digest('hex').slice(0, 12)}`
 }

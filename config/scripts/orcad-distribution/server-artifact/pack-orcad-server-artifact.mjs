@@ -44,6 +44,7 @@ import {
   pinnedNodeCacheDir
 } from '../prebuilds/pinned-node-downloads.mjs'
 import { extract } from '../../node-runtime/archive-identity/update-node-runtime-pin.mjs'
+import { readOrcadMobileWebAssetFilenames } from '../server-bundle/orcad-mobile-web-bundle.mjs'
 import { computeOrcadFullVersion } from '../server-bundle/orcad-artifact-version.mjs'
 import { assertNotDarkBuild } from '../../../dark-build-switches.cjs'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
@@ -89,13 +90,10 @@ function stageSlot(templateDir, target, slotDir) {
   if (!targetManifest) {
     throw new Error(`${templateDir} has no ${target} slot`)
   }
-  const mobileWebAssets = Object.keys(manifest.commonSha256).filter((name) =>
-    name.startsWith('out/mobile-web/')
-  )
-  const common = standalone
-    ? orcadStandaloneTemplateCommonFilenames([])
-    : orcadTemplateCommonFilenames([])
-  const commonFiles = [...new Set([...common, ...mobileWebAssets])]
+  const mobileWebAssets = readOrcadMobileWebAssetFilenames(templateDir)
+  const commonFiles = standalone
+    ? orcadStandaloneTemplateCommonFilenames(mobileWebAssets)
+    : orcadTemplateCommonFilenames(mobileWebAssets)
   for (const filename of commonFiles) {
     const expected = manifest.commonSha256[filename]
     if (!expected) {
@@ -126,7 +124,6 @@ function stageSlot(templateDir, target, slotDir) {
   // Hashed like a desktop slot without the optional browser, which this tarball omits.
   const version = computeOrcadFullVersion(slotDir, {
     target,
-    agentBrowserFilename: null,
     standalone
   })
   writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)
