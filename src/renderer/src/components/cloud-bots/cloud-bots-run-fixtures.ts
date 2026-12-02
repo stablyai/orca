@@ -177,6 +177,13 @@ export const BLOCKED_RUN = fixtureRun({
   waitReason: 'blocker',
   publications: []
 })
+/** The same run as a reader without `operate`: the server sends them no blocker items. */
+export const BLOCKED_RUN_READER = fixtureRun({
+  phase: 'needs_you',
+  waitReason: 'blocker',
+  publications: [],
+  me: { capabilities: ['ask', 'inspect'] }
+})
 
 export function blockerItem(approvalId: string, prompt: string | null): NeedsYouItem {
   const title = prompt ?? 'This run is blocked.'
