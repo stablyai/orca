@@ -43,7 +43,6 @@ import type {
   AgentListPublication,
   AgentPaneActivityChange
 } from '../../../../shared/agent-status/presentation/agent-list-status'
-
 import type { ChatDraftVerdict } from '../../../../shared/agent-conversations/agent-chat-draft-probe'
 
 export type RuntimeNotifier = {

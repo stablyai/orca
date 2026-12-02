@@ -39,7 +39,7 @@ export function holdChatCloseFence(): { fence: Int32Array; release: () => void }
   return holdAgentSessionPublicationFence([CHAT_CLOSE_FENCE_KEY])
 }
 
-/** Every write that can protect a chat (a client pick, a desktop focus or pin) revokes pending close writes first. */
+/** A client pick or a desktop focus or pin revokes pending close writes first. */
 export function revokeChatCloseFences(): void {
   revokeAgentSessionPublicationFences([CHAT_CLOSE_FENCE_KEY])
 }

@@ -29,7 +29,6 @@ export async function requestAgentPaneActivityFromRenderer(
   return reply.publication
 }
 
-/** What the runtime asks the window about its Agents list and its chats' composer drafts. */
 export const rendererActivityRequests = (mainWindow: BrowserWindow) => ({
   applyAgentPaneActivity: (change: AgentPaneActivityChange) =>
     requestAgentPaneActivityFromRenderer(mainWindow, change),

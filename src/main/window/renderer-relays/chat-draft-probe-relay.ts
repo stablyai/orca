@@ -1,5 +1,4 @@
 import type { BrowserWindow } from 'electron'
-
 import type {
   ChatDraftProbeReply,
   ChatDraftVerdict
@@ -8,7 +7,6 @@ import { requestRendererReply } from './renderer-reply-request'
 
 const CHAT_DRAFT_PROBE_TIMEOUT_MS = 5_000
 
-/** Asks the window, which owns the composer drafts, whether a chat tab holds unsent input. */
 export async function requestChatDraftProbeFromRenderer(
   mainWindow: BrowserWindow,
   sessionId: string,

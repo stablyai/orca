@@ -238,7 +238,6 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     this.setAgentListPublication(await this.notifier.applyAgentPaneActivity(change))
   }
 
-  /** Anything but a clean verdict, including no window to ask, means input may be lost by closing. */
   async probeChatCloseDraft(
     sessionId: string,
     tabIds: readonly string[]

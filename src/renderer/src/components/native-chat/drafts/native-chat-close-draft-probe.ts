@@ -6,10 +6,7 @@ import {
   structuredAgentSessionIdOfDraftScope
 } from './native-chat-draft-scope'
 
-/**
- * Whether closing a chat's tab could lose input. Only a store whose saved drafts were read (not one whose load gave up) with every change saved can say
- * 'clean'; anything not yet known (still loading, a refused save, an unsaved edit) is 'unavailable'.
- */
+/** 'clean' only once the saved drafts were read and every change saved; anything not yet known is 'unavailable'. */
 export function probeNativeChatCloseDraft(
   sessionId: string,
   tabIds: readonly string[]

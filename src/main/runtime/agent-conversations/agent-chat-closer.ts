@@ -199,7 +199,6 @@ export function chatCloser(
     }
   }
 
-  /** A fresh verdict from the window that holds the composer drafts; anything but a clean one protects the tab. */
   const draftSkip = async (
     id: OrcaSessionId,
     candidate: Candidate
@@ -229,8 +228,7 @@ export function chatCloser(
       {
         expected,
         writerFence: fence.fence,
-        // The window's answer comes first: every guard is read after the last await, so a selection that
-        // landed while the reply was pending is seen, and nothing can land between that read and the verdict.
+        // Guards are read after the window's answer, so a selection that landed while it was pending is seen.
         reprotect: async () => {
           const draft = await draftSkip(id, candidate)
           return (

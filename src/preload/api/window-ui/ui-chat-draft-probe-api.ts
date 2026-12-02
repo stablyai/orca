@@ -10,7 +10,6 @@ export type ChatDraftProbeUiApi = {
   replyChatDraftProbe: (reply: ChatDraftProbeReply) => void
 }
 
-/** The window-side requests main makes of the renderer through its own reply channels. */
 export type WindowRequestUiApi = SleepingMailUiApi & ChatDraftProbeUiApi
 
 export const chatDraftProbeUiApi = {
