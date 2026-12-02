@@ -78,7 +78,7 @@
                 { "el": "LineAgentMore", "when": "place.compactLine" },
                 {
                   "el": "Title",
-                  "props": { "dimWhenRead": "=vars.newStyle", "tooltip": "=!vars.hoverDetails" }
+                  "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
                 },
                 {
                   "el": "RenameError",

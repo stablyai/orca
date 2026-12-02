@@ -15,8 +15,9 @@ import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion
 import { useWorktreeCardAgentSignals } from '../surface/worktree-card-title-status'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
 import type { SlotLineSignal } from '../slots/worktree-card-slot-signal'
+import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
-import { summarizeAgents } from './worktree-card-agent-summary'
+import { SUMMARY_STATE_ORDER, summarizeAgentStates } from './worktree-card-agent-summary'
 
 type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
 
@@ -30,13 +31,15 @@ export type AgentMarkStackSummary = {
   marks: readonly AgentMarkEntry[]
   totalCount: number
   overflowBadge: MarkBadgeKind
+  rootDotStates: readonly AgentDotState[]
 }
 
 const MAX_DISPLAYED_AGENTS = 4
 const EMPTY_MARK_STACK_SUMMARY: AgentMarkStackSummary = {
   marks: [],
   totalCount: 0,
-  overflowBadge: null
+  overflowBadge: null,
+  rootDotStates: []
 }
 
 const MARK_BADGE_PRIORITY: Record<Exclude<MarkBadgeKind, null>, number> = {
@@ -147,6 +150,31 @@ function resolveSubtreeBadge(
   return badge
 }
 
+const BADGE_MIN_DOT_STATE: Record<Exclude<MarkBadgeKind, null>, AgentDotState> = {
+  needs: 'permission',
+  failed: 'failed',
+  working: 'working',
+  monitoring: 'monitoring'
+}
+
+const DOT_STATE_RANK = new Map(SUMMARY_STATE_ORDER.map((state, index) => [state, index]))
+
+function rowEffectiveDotState(row: DashboardAgentRow): AgentDotState {
+  const { presentation, dotStateOverride } = resolveRowProgramStatus(row)
+  const dotState = dotStateOverride ?? agentRowDisplayDotState(row)
+  return presentation.attention ? promoteDotStateForBadge(dotState, 'needs') : dotState
+}
+
+function promoteDotStateForBadge(dotState: AgentDotState, badge: MarkBadgeKind): AgentDotState {
+  if (!badge) {
+    return dotState
+  }
+  const badgeState = BADGE_MIN_DOT_STATE[badge]
+  return (DOT_STATE_RANK.get(dotState) ?? Infinity) <= (DOT_STATE_RANK.get(badgeState) ?? Infinity)
+    ? dotState
+    : badgeState
+}
+
 /** Single-pass top-4 agent summary in stable row order; rolls up subagent and overflow badges. */
 export function buildAgentMarkStackSummary(
   rootRows: readonly DashboardAgentRow[],
@@ -173,7 +201,9 @@ export function buildAgentMarkStackSummary(
 
   const displayCount = Math.min(totalCount, MAX_DISPLAYED_AGENTS)
   const marks: AgentMarkEntry[] = []
-  for (let index = 0; index < displayCount; index++) {
+  const rootDotStates: AgentDotState[] = []
+  let overflowBadge: MarkBadgeKind = null
+  for (let index = 0; index < totalCount; index++) {
     const row = rootRows[index]
     const badge = resolveSubtreeBadge(
       row,
@@ -182,36 +212,24 @@ export function buildAgentMarkStackSummary(
       getSignalByPaneKey,
       childrenByParentPaneKey
     )
-    marks.push({ paneKey: row.paneKey, kind: row.agentType, badge })
-  }
-
-  let overflowBadge: MarkBadgeKind = null
-  for (let index = displayCount; index < totalCount; index++) {
-    overflowBadge = moreUrgentBadge(
-      overflowBadge,
-      resolveSubtreeBadge(
-        rootRows[index],
-        index,
-        signalLines,
-        getSignalByPaneKey,
-        childrenByParentPaneKey
-      )
-    )
-    if (overflowBadge === 'needs') {
-      break
+    if (index < displayCount) {
+      marks.push({ paneKey: row.paneKey, kind: row.agentType, badge })
+    } else {
+      overflowBadge = moreUrgentBadge(overflowBadge, badge)
     }
+    rootDotStates.push(promoteDotStateForBadge(rowEffectiveDotState(row), badge))
   }
 
-  return { marks, totalCount, overflowBadge }
+  return { marks, totalCount, overflowBadge, rootDotStates }
 }
 
-function hasMultipleAgentDotStates(agents: readonly DashboardAgentRow[]): boolean {
-  if (agents.length <= 1) {
+function hasMultipleDotStates(dotStates: readonly AgentDotState[]): boolean {
+  if (dotStates.length <= 1) {
     return false
   }
-  const first = agentRowDisplayDotState(agents[0])
-  for (let index = 1; index < agents.length; index += 1) {
-    if (agentRowDisplayDotState(agents[index]) !== first) {
+  const first = dotStates[0]
+  for (let index = 1; index < dotStates.length; index += 1) {
+    if (dotStates[index] !== first) {
       return true
     }
   }
@@ -271,7 +289,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   const childrenByParentPaneKey =
     sharedSignals?.childrenByParentPaneKey ?? fallbackTree!.childrenByParentPaneKey
 
-  const { marks, totalCount, overflowBadge } = useMemo(
+  const { marks, totalCount, overflowBadge, rootDotStates } = useMemo(
     () => buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
     [rootRows, sharedSignals, childrenByParentPaneKey]
   )
@@ -282,14 +300,14 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     const agentTypes = [
       ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
     ].join(', ')
-    const statusSummary = summarizeAgents(rootRows, agentTypes, t)
-    return hasMultipleAgentDotStates(rootRows)
+    const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
+    return hasMultipleDotStates(rootDotStates)
       ? statusSummary
       : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
           agents: agentTypes,
           status: statusSummary
         })
-  }, [rootRows, t])
+  }, [rootDotStates, rootRows, t])
 
   const hover = useMemo(
     () =>

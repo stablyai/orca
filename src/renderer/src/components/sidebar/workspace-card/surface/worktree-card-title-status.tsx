@@ -1,9 +1,9 @@
-import React, { createContext, useCallback, useContext, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import React, { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
 import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import {
@@ -17,7 +17,7 @@ import {
   type HostScopedWorktreeKey
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
-import { selectSendTargetControlInputs } from '../activity/worktree-card-send-target-inputs'
+import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { selectWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
 import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
@@ -46,7 +46,8 @@ import {
 import { createWorkspaceUnreadSelector } from './worktree-card-workspace-unread-selector'
 import {
   selectEphemeralVmWorkspaceRuntime,
-  selectEphemeralVmWorkspaceWaking
+  selectEphemeralVmWorkspaceWaking,
+  type EphemeralVmWorkspaceRuntime
 } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import {
   getEphemeralVmHostState,
@@ -57,7 +58,31 @@ import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
 const EMPTY_WORKTREE_IDS: readonly string[] = []
-const NO_VM = { vmRuntime: null, vmWaking: false } as const
+const EMPTY_UNREAD: readonly boolean[] = []
+const noopUnsubscribe = (): void => {}
+const subscribeToNothing = (): (() => void) => noopUnsubscribe
+const getNull = (): null => null
+const getFalse = (): boolean => false
+const getInactiveStatus = (): WorktreeStatus => 'inactive'
+const getEmptyUnread = (): readonly boolean[] => EMPTY_UNREAD
+// Non-hook helpers so React Compiler does not treat Zustand store methods as bare hook references.
+const getAppStoreState = (): AppState => useAppStore.getState()
+const subscribeAppStore = (listener: () => void): (() => void) => useAppStore.subscribe(listener)
+
+function createAgentRowsUnreadSelector(agents: readonly DashboardAgentRow[]) {
+  let previous: boolean[] = []
+  return (state: AppState): readonly boolean[] => {
+    const next = selectAgentRowsUnread(state, agents)
+    if (
+      next.length === previous.length &&
+      next.every((value, index) => value === previous[index])
+    ) {
+      return previous
+    }
+    previous = next
+    return next
+  }
+}
 
 export type TitleStatus = {
   v2: boolean
@@ -85,8 +110,21 @@ export type TitleStatus = {
 const TitleStatusContext = createContext<TitleStatus | null>(null)
 
 function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
+  const hasAgents = agents.length > 0
   // Same acknowledgement records the agent rows read, so unread means the same in both places.
-  const unread = useAppStore(useShallow((s) => selectAgentRowsUnread(s, agents)))
+  const selectUnread = useMemo(
+    () => (hasAgents ? createAgentRowsUnreadSelector(agents) : null),
+    [agents, hasAgents]
+  )
+  const getUnreadSnapshot = useCallback(
+    () => (selectUnread ? selectUnread(getAppStoreState()) : EMPTY_UNREAD),
+    [selectUnread]
+  )
+  const unread = useSyncExternalStore(
+    hasAgents ? subscribeAppStore : subscribeToNothing,
+    getUnreadSnapshot,
+    getEmptyUnread
+  )
   const lineageTree = useMemo(() => buildAgentRowLineageTree(agents), [agents])
   return useMemo(
     () => buildSlotAgentSignals(agents, unread, lineageTree),
@@ -114,21 +152,31 @@ export function WorktreeCardTitleStatusProvider({
     lineageCollapsed,
     lineageDescendantIdentities
   } = card
+  const v2 = card.newCardStyleV2
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)
-  const sleepingMail = useHasSleepingMail(worktree.id)
-  const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id)
+  const sleepingMail = useHasSleepingMail(worktree.id, v2)
+  const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id, v2)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
   // Why: only v2's title shows VM state; v1's status lane already subscribes to it.
-  const { vmRuntime, vmWaking } = useAppStore(
-    useShallow((s) =>
-      card.newCardStyleV2
-        ? {
-            vmRuntime: selectEphemeralVmWorkspaceRuntime(s, worktree.id),
-            vmWaking: selectEphemeralVmWorkspaceWaking(s, worktree.id)
-          }
-        : NO_VM
-    )
+  const getVmRuntimeSnapshot = useCallback(
+    (): EphemeralVmWorkspaceRuntime | null =>
+      selectEphemeralVmWorkspaceRuntime(getAppStoreState(), worktree.id),
+    [worktree.id]
+  )
+  const getVmWakingSnapshot = useCallback(
+    (): boolean => selectEphemeralVmWorkspaceWaking(getAppStoreState(), worktree.id),
+    [worktree.id]
+  )
+  const vmRuntime = useSyncExternalStore(
+    v2 ? subscribeAppStore : subscribeToNothing,
+    v2 ? getVmRuntimeSnapshot : getNull,
+    getNull
+  )
+  const vmWaking = useSyncExternalStore(
+    v2 ? subscribeAppStore : subscribeToNothing,
+    v2 ? getVmWakingSnapshot : getFalse,
+    getFalse
   )
   const vmState: ExecutionHostVmState | null = vmRuntime
     ? getEphemeralVmHostState(vmRuntime.status, vmWaking)
@@ -136,16 +184,19 @@ export function WorktreeCardTitleStatusProvider({
   const vmFailure = vmRuntime?.failure ?? null
   const identity = composeWorktreeHostIdentity(worktree.hostId ?? 'local', worktree.id)
   const markedByUser = useAppStore((s) => Boolean(s.workspacesMarkedUnreadByUser[identity]))
-  const pickingSendTarget = useAppStore(
-    (s) => selectSendTargetControlInputs(s, worktree.id).targetMode !== null
-  )
-  const { compactRootListExpanded } = useWorktreeAgentExpansionState(worktree.id, worktree.hostId)
   // Classic and Experimental v1 fold multiple roots; Experimental v2 folds even a single root behind the mark stack.
-  const foldedBehindSummary =
+  const canFoldBehindSummary =
+    showInlineAgentList &&
+    signals.rootCount > 0 &&
     card.agentActivityDisplayMode === 'compact' &&
-    (signals.rootCount > 1 || card.newCardStyleV2) &&
-    !compactRootListExpanded &&
-    !pickingSendTarget
+    (signals.rootCount > 1 || v2)
+  const pickingSendTarget = useIsWorktreePickingSendTarget(worktree.id, canFoldBehindSummary)
+  const { compactRootListExpanded } = useWorktreeAgentExpansionState(
+    worktree.id,
+    worktree.hostId,
+    canFoldBehindSummary
+  )
+  const foldedBehindSummary = canFoldBehindSummary && !compactRootListExpanded && !pickingSendTarget
   const linesShown = showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
   const descendants = lineageDescendantIdentities ?? NO_DESCENDANTS
   const hiddenDescendants = lineageCollapsed ? descendants : NO_DESCENDANTS
@@ -210,9 +261,6 @@ export function WorktreeCardTitleStatusProvider({
   )
   const exceptions = slot.kind === 'status' ? slot.exceptions : NO_EXCEPTIONS
   const at = slot.kind === 'status' ? slot.at : null
-  // Why: a collapsed parent rolls up its children's unread agent lines, so each child must show
-  // the same dot even when the line is visible, or expanding hides where the unread came from.
-  const v2 = card.newCardStyleV2
   // Why: v1 shows sleeping mail as its lane dot; v2 has no lane, so it bolds the title instead.
   const unread =
     (v2 && sleepingMail) ||
@@ -220,10 +268,17 @@ export function WorktreeCardTitleStatusProvider({
   // v2 rolls workspace-wide working/monitoring up to the title row's time slot. Direct children's
   // terminal status already rolls up on ChildToggle when it renders; agent rows of every collapsed
   // descendant (collapsedLineage) always roll up here, since the chip only sees direct children.
-  const rollUpLineageLiveWork = v2 && showStatus && lineageCollapsed
+  const trackOwnWorktreeStatus = v2 && showStatus
+  const rollUpLineageLiveWork = trackOwnWorktreeStatus && lineageCollapsed
   const rollUpChildLiveWork = rollUpLineageLiveWork && !card.showLineageChildChip
-  const ownWorktreeStatus = useAppStore((state) =>
-    !v2 || !showStatus ? 'inactive' : selectWorktreeActivityStatus(state, worktree.id)
+  const getOwnWorktreeStatusSnapshot = useCallback(
+    () => selectWorktreeActivityStatus(getAppStoreState(), worktree.id),
+    [worktree.id]
+  )
+  const ownWorktreeStatus = useSyncExternalStore(
+    trackOwnWorktreeStatus ? subscribeAppStore : subscribeToNothing,
+    trackOwnWorktreeStatus ? getOwnWorktreeStatusSnapshot : getInactiveStatus,
+    getInactiveStatus
   )
   const collapsedChildStatuses = useWorktreeActivityStatuses(
     rollUpChildLiveWork ? (card.lineageChildWorktreeIds ?? EMPTY_WORKTREE_IDS) : EMPTY_WORKTREE_IDS
@@ -241,11 +296,11 @@ export function WorktreeCardTitleStatusProvider({
     }
   }
   const ownWorking =
-    showStatus &&
+    trackOwnWorktreeStatus &&
     (ownWorktreeStatus === 'working' ||
       signals.allSignals.some((s) => s.kind === 'working' && !s.monitoring))
   const ownMonitoring =
-    showStatus &&
+    trackOwnWorktreeStatus &&
     (ownWorktreeStatus === 'monitoring' || signals.allSignals.some((s) => s.kind === 'working'))
   const liveWork: TitleStatus['liveWork'] =
     ownWorking ||
@@ -259,8 +314,9 @@ export function WorktreeCardTitleStatusProvider({
         : null
   // Why: v2 has no status lane, so a needs/failed status only the terminal title reports
   // (no agent row says it) must still reach the title.
-  const ownAttention: TitleStatus['ownAttention'] =
-    ownWorktreeStatus === 'permission' && !signals.allSignals.some((s) => s.kind === 'needs')
+  const ownAttention: TitleStatus['ownAttention'] = !trackOwnWorktreeStatus
+    ? null
+    : ownWorktreeStatus === 'permission' && !signals.allSignals.some((s) => s.kind === 'needs')
       ? 'needs'
       : ownWorktreeStatus === 'failed' && !signals.allSignals.some((s) => s.kind === 'failed')
         ? 'failed'

@@ -51,11 +51,14 @@ function useWorktreeCardsIntroNotice(): IntroNoticeState | null {
       }
       return
     }
+    if (!hasProjects) {
+      return
+    }
     if (savedStyle === 'classic') {
       if (!store.worktreeCardsV2IntroNoticeSeen) {
         store.markWorktreeCardsV2IntroNoticeSeen()
       }
-      if (store.worktreeCardsIntroNoticeSeen || !hasProjects) {
+      if (store.worktreeCardsIntroNoticeSeen) {
         return
       }
       store.markWorktreeCardsIntroNoticeSeen()
@@ -67,7 +70,7 @@ function useWorktreeCardsIntroNotice(): IntroNoticeState | null {
     if (!store.worktreeCardsIntroNoticeSeen) {
       store.markWorktreeCardsIntroNoticeSeen()
     }
-    if (store.worktreeCardsV2IntroNoticeSeen || !hasProjects) {
+    if (store.worktreeCardsV2IntroNoticeSeen) {
       return
     }
     store.markWorktreeCardsV2IntroNoticeSeen()

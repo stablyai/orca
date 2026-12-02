@@ -15,6 +15,7 @@ import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open
 import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
+import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
@@ -81,16 +82,19 @@ export function useWorktreeCardSecondaryDetails({
     newCardStyle || showInlineAgentList,
     worktree.hostId
   )
-  const { compactRootListExpanded } = useWorktreeAgentExpansionState(worktree.id, worktree.hostId)
-  const pickingSendTarget = useAppStore(
-    (s) => s.agentSendPopoverTargetMode?.worktreeId === worktree.id
-  )
-  // Why: must match WorktreeCardAgentsGate's fold, which unfolds while picking a send target.
-  const foldedInNewStyle =
+  const canFoldInV2 =
     newCardStyleV2 &&
+    showInlineAgentList &&
     agentActivityDisplayMode === 'compact' &&
-    !pickingSendTarget &&
-    !compactRootListExpanded
+    inlineAgentRows.length > 0
+  const { compactRootListExpanded } = useWorktreeAgentExpansionState(
+    worktree.id,
+    worktree.hostId,
+    canFoldInV2
+  )
+  const pickingSendTarget = useIsWorktreePickingSendTarget(worktree.id, canFoldInV2)
+  // Why: must match WorktreeCardAgentsGate's fold, which unfolds while picking a send target.
+  const foldedInNewStyle = canFoldInV2 && !pickingSendTarget && !compactRootListExpanded
   const inlineAgentRowsVisible =
     showInlineAgentList &&
     agentActivityDisplayMode === 'compact' &&

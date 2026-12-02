@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { cn } from '@/lib/class-names'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import StatusIndicator from '../surface/StatusIndicator'
 import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 import {
@@ -69,6 +70,91 @@ export function WorktreeLineageToggle({
     }
   }, [])
 
+  const button = (
+    <Button
+      type="button"
+      variant={inline ? 'sidebar-chip-filled' : 'outline'}
+      size={inline ? 'chip-padded' : 'chip'}
+      // Why: only the inline line-2 chip owns its pointer/keys; the classic/v1 chip keeps
+      // letting the card start a drag or take Enter as before.
+      draggable={inline ? false : undefined}
+      data-worktree-card-identity-indicator={inline ? '' : undefined}
+      className="relative z-10 h-auto min-h-4 max-w-full"
+      aria-label={ariaLabel}
+      aria-describedby={description ? descriptionId : undefined}
+      aria-expanded={!collapsed}
+      onPointerDown={inline ? handlePointerDown : undefined}
+      onDoubleClick={inline ? handleDoubleClick : undefined}
+      onKeyDown={inline ? handleKeyDown : undefined}
+      onPointerEnter={hover?.onPointerEnter}
+      onPointerLeave={hover?.onPointerLeave}
+      onFocus={hover?.onFocus}
+      onClick={onToggle}
+    >
+      <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 py-px">
+        <span className="inline-flex shrink-0 items-center gap-1">
+          <Workflow className="size-2.5" />
+          {inline ? (
+            <span className="tabular-nums">{count}</span>
+          ) : (
+            <>
+              <span
+                className={cn('tabular-nums', summary.length > 0 && 'hidden @min-[13rem]:inline')}
+              >
+                {label}
+              </span>
+              {summary.length > 0 ? (
+                <span className="tabular-nums @min-[13rem]:hidden">{count}</span>
+              ) : null}
+            </>
+          )}
+        </span>
+        <span className="inline-flex min-w-0 max-w-full items-center gap-0.5">
+          {summary.length > 0 && (!inline || collapsed) ? (
+            <span
+              className={cn(
+                'inline-flex min-w-0 flex-wrap items-center gap-0.5 border-l pl-1',
+                inline
+                  ? 'border-worktree-sidebar-foreground/15 text-worktree-sidebar-foreground/75'
+                  : 'border-border text-muted-foreground @max-[13rem]:pl-0.5'
+              )}
+            >
+              {summary.map((status) => (
+                <span
+                  key={status}
+                  className={cn(
+                    'inline-flex shrink-0 items-center gap-0.5 tabular-nums',
+                    !inline && '@max-[13rem]:gap-0'
+                  )}
+                  data-child-worktree-status={status}
+                  aria-hidden="true"
+                >
+                  {inline && status === 'working' ? (
+                    <span className="inline-flex size-2.5 shrink-0 items-center justify-center">
+                      <span
+                        ref={observeOffscreenAnimation}
+                        className="block size-1.5 rounded-full bg-agent-working animate-pulse"
+                      />
+                    </span>
+                  ) : (
+                    <StatusIndicator status={status} showTooltip={false} />
+                  )}
+                  <span>{counts.get(status)}</span>
+                </span>
+              ))}
+            </span>
+          ) : null}
+          <ChevronDown
+            className={cn(
+              'size-2.5 shrink-0 transition-transform motion-reduce:transition-none',
+              collapsed && '-rotate-90'
+            )}
+          />
+        </span>
+      </span>
+    </Button>
+  )
+
   return (
     <div
       className={cn(
@@ -77,97 +163,20 @@ export function WorktreeLineageToggle({
           : '@container relative mt-1 flex min-w-0 justify-start'
       )}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant={inline ? 'secondary' : 'outline'}
-            size={inline ? 'chip-padded' : 'chip'}
-            // Why: only the inline line-2 chip owns its pointer/keys; the classic/v1 chip keeps
-            // letting the card start a drag or take Enter as before.
-            draggable={inline ? false : undefined}
-            data-worktree-card-identity-indicator={inline ? '' : undefined}
-            className="relative z-10 h-auto min-h-4 max-w-full"
-            aria-label={ariaLabel}
-            aria-describedby={description ? descriptionId : undefined}
-            aria-expanded={!collapsed}
-            onPointerDown={inline ? handlePointerDown : undefined}
-            onDoubleClick={inline ? handleDoubleClick : undefined}
-            onKeyDown={inline ? handleKeyDown : undefined}
-            onPointerEnter={hover?.onPointerEnter}
-            onPointerLeave={hover?.onPointerLeave}
-            onFocus={hover?.onFocus}
-            onClick={onToggle}
-          >
-            <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 py-px">
-              <span className="inline-flex shrink-0 items-center gap-1">
-                <Workflow className="size-2.5" />
-                {inline ? (
-                  <span className="tabular-nums">{count}</span>
-                ) : (
-                  <>
-                    <span
-                      className={cn(
-                        'tabular-nums',
-                        summary.length > 0 && 'hidden @min-[13rem]:inline'
-                      )}
-                    >
-                      {label}
-                    </span>
-                    {summary.length > 0 ? (
-                      <span className="tabular-nums @min-[13rem]:hidden">{count}</span>
-                    ) : null}
-                  </>
-                )}
-              </span>
-              <span className="inline-flex min-w-0 max-w-full items-center gap-0.5">
-                {summary.length > 0 && (!inline || collapsed) ? (
-                  <span
-                    className={cn(
-                      'inline-flex min-w-0 flex-wrap items-center gap-0.5 border-l border-border pl-1 text-muted-foreground',
-                      !inline && '@max-[13rem]:pl-0.5'
-                    )}
-                  >
-                    {summary.map((status) => (
-                      <span
-                        key={status}
-                        className={cn(
-                          'inline-flex shrink-0 items-center gap-0.5 tabular-nums',
-                          !inline && '@max-[13rem]:gap-0'
-                        )}
-                        data-child-worktree-status={status}
-                        aria-hidden="true"
-                      >
-                        <StatusIndicator status={status} showTooltip={false} />
-                        <span>{counts.get(status)}</span>
-                      </span>
-                    ))}
-                  </span>
-                ) : null}
-                <ChevronDown
-                  className={cn(
-                    'size-2.5 shrink-0 transition-transform motion-reduce:transition-none',
-                    collapsed && '-rotate-90'
-                  )}
-                />
-              </span>
-            </span>
-          </Button>
-        </TooltipTrigger>
-        {/* One line: the children's states when any runs or waits, else what a click does. */}
-        <TooltipContent
-          side="right"
-          sideOffset={8}
-          className={cn(
-            inline && hasHoverDetails && card?.detailsHoverControl.hoverOpen && 'hidden'
-          )}
-        >
-          {description ||
-            (collapsed
-              ? t('auto.components.sidebar.WorktreeCard.8cb634cda6', 'Show child workspaces')
-              : t('auto.components.sidebar.WorktreeCard.57eaa61b55', 'Hide child workspaces'))}
-        </TooltipContent>
-      </Tooltip>
+      {inline ? (
+        button
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>{button}</TooltipTrigger>
+          {/* One line: the children's states when any runs or waits, else what a click does. */}
+          <TooltipContent side="right" sideOffset={8}>
+            {description ||
+              (collapsed
+                ? t('auto.components.sidebar.WorktreeCard.8cb634cda6', 'Show child workspaces')
+                : t('auto.components.sidebar.WorktreeCard.57eaa61b55', 'Hide child workspaces'))}
+          </TooltipContent>
+        </Tooltip>
+      )}
       {description ? (
         <span id={descriptionId} className="sr-only">
           {description}

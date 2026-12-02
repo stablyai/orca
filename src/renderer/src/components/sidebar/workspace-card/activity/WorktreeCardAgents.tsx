@@ -17,7 +17,10 @@ import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
-import { useWorktreeAgentSendTargets } from './use-worktree-agent-send-targets'
+import {
+  useIsWorktreePickingSendTarget,
+  useWorktreeAgentSendTargets
+} from './use-worktree-agent-send-targets'
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
@@ -67,11 +70,9 @@ function WorktreeCardAgentsGate({
   className
 }: Props & { roots: readonly string[]; hostFiltered: boolean }) {
   const display = useWorktreeAgentDisplay()
-  const expansion = useWorktreeAgentExpansionState(worktreeId, executionHostId)
-  const pickingSendTarget = useAppStore(
-    (s) => s.agentSendPopoverTargetMode?.worktreeId === worktreeId
-  )
   const compact = display.agentActivityDisplayMode === 'compact'
+  const expansion = useWorktreeAgentExpansionState(worktreeId, executionHostId)
+  const pickingSendTarget = useIsWorktreePickingSendTarget(worktreeId, newCardStyle && compact)
   const foldedInNewStyle =
     newCardStyle && compact && !pickingSendTarget && !expansion.compactRootListExpanded
   const rootRef = useRef<HTMLDivElement | null>(null)
