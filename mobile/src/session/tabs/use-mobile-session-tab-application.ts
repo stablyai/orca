@@ -83,14 +83,14 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
   const applySessionTabs = useCallback(
     (
       result: SessionTabsResult,
-      source?: 'list' | 'stream'
+      source?: 'list' | 'stream',
+      listFence?: number
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
-      const diagnostics = terminalDiagnosticsRef.current
       if (!acceptSessionSnapshot(result, appliedSnapshotMarkerRef.current)) {
-        applySenderResult(result, source === 'list' ? 'superseded-list' : source)
+        applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
         return { accepted: false }
       }
-      applySenderResult(result, source)
+      applySenderResult(result, source, listFence)
       const hostTabs = keepChatsHostCannotRead(result, sessionTabsRef.current)
       const applicationRevision = ++appliedSessionTabsRevisionRef.current
       const now = Date.now()
@@ -266,7 +266,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           pendingSelectionRef.current = withoutPendingHandle(pendingSelectionRef.current)
         }
       }
-      diagnostics.tabsApplied(result, nextTabs, active, selectionSource)
+      terminalDiagnosticsRef.current.tabsApplied(result, nextTabs, active, selectionSource)
       if (!resolved.retainSelectedSessionTabId || active !== resolved.activeTab) {
         selectedSessionTabIdRef.current = active?.id ?? null
       }
