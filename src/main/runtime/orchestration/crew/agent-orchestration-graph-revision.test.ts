@@ -2,15 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { AgentOrchestrationGraphRevision } from './agent-orchestration-graph-revision'
 
-function makeContext(role: 'worker' | 'coordinator'): AgentStatusOrchestrationContext {
-  return {
-    role,
-    dispatchId: 'disp-1',
-    taskId: 'task-1',
-    runId: 'run-1',
-    status: 'running',
-    depth: 1
-  } as unknown as AgentStatusOrchestrationContext
+function makeContext(displayName: string): AgentStatusOrchestrationContext {
+  return { taskId: 'task-1', dispatchId: 'disp-1', displayName }
 }
 
 describe('AgentOrchestrationGraphRevision', () => {

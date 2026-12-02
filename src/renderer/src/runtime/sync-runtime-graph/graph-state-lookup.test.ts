@@ -3,7 +3,16 @@ import { findUniqueWorktreeTerminalTab } from './graph-state'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 
 function tab(id: string): TerminalTab {
-  return { id, title: id } as unknown as TerminalTab
+  return {
+    id,
+    ptyId: null,
+    worktreeId: 'wt',
+    title: id,
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1
+  }
 }
 
 describe('findUniqueWorktreeTerminalTab', () => {
