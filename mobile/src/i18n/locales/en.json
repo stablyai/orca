@@ -9104,6 +9104,10 @@
       "configure": "manage",
       "line": "You can {{actions}}",
       "none": "View only"
+    },
+    "link": {
+      "opening": "Opening the run…",
+      "notConnected": "Connect this phone to Orca Cloud to open this run."
     }
   }
 }
