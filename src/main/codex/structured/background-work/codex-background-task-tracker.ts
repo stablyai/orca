@@ -87,6 +87,10 @@ export class CodexBackgroundTaskTracker {
     }
   }
 
+  hasLiveWork(): boolean {
+    return this.executions.hasWorkingChildren || this.commands.hasOpenCommands
+  }
+
   /** The work the open app's idle stop counts, keyed as `CODEX_RELAY_WORK_MARKERS` key it. */
   relayOpenWork(rootTurnRunning: boolean): Record<string, string[][]> {
     const turns = this.executions.workingChildren().map((child) => [child.agentThreadId])

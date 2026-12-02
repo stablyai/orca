@@ -12,7 +12,7 @@ export const CODEX_TURN_OPEN_WAIT_MS = 5_000
 
 export type CodexTurnOpenWaits = {
   /** Wake on turn boundaries, idle/systemError, child exit or the deadline. */
-  wait: (turnId: string, withinMs: number) => Promise<void>
+  wait: (turnId: string, withinMs: number, signal?: AbortSignal) => Promise<void>
   observe: (threadId: string, method: string, params: unknown) => void
   releaseAll: () => void
 }
@@ -27,16 +27,22 @@ export function createCodexTurnOpenWaits(): CodexTurnOpenWaits {
     }
   }
   return {
-    wait: (turnId, withinMs) =>
+    wait: (turnId, withinMs, signal) =>
       new Promise<void>((resolve) => {
         const endWait = (): void => {
           clearTimeout(bound)
+          signal?.removeEventListener('abort', endWait)
           waits.delete(endWait)
           resolve()
+        }
+        if (signal?.aborted) {
+          resolve()
+          return
         }
         const bound = setTimeout(endWait, withinMs)
         // Pending Stops must not keep the process alive at quit.
         bound.unref?.()
+        signal?.addEventListener('abort', endWait, { once: true })
         waits.set(endWait, turnId)
       }),
     observe: (threadId, method, params) => {
