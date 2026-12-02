@@ -89,7 +89,10 @@ export function usePaletteDrag({
         drag.sizes.paletteHeight,
         topMin
       )
-      palette.style.top = `${clampedTop}px`
+      const nextTop = `${clampedTop}px`
+      if (palette.style.top !== nextTop) {
+        palette.style.top = nextTop
+      }
       return
     }
     setLayout((prev) =>

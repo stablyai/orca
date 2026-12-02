@@ -9,6 +9,7 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
 /** Shape, inset and transitions every sidebar card row shares; inactive rows add `worktree-sidebar-card-hover`.
  *  Only opacity fades: hover and active paint snap with the agent row and host pill, so two cards never look selected (#49241). */
@@ -131,20 +132,10 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       ) : (
         parentCardContent
       )}
-
-      {lineageChildren ? (
-        <div
-          className={cn('space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
-          data-worktree-lineage-children=""
-          style={lineageChildrenStyle}
-        >
-          {lineageChildren}
-        </div>
-      ) : null}
     </div>
   )
 
-  return affiliateListMode ? (
+  const cardTrigger = affiliateListMode ? (
     cardBody
   ) : (
     <WorktreeContextMenu
@@ -156,5 +147,28 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     >
       {cardBody}
     </WorktreeContextMenu>
+  )
+
+  const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
+  const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0
+  // A descendant starts where it did inside the parent surface, but its box now spans the row.
+  const fullWidthChildMarginLeft = `calc(${WORKTREE_CARD_SURFACE_LEFT_INSET}px + ${parentPaddingLeft} + ${childMarginLeft})`
+
+  return (
+    <>
+      {cardTrigger}
+      {lineageChildren ? (
+        <div
+          className={cn('relative space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
+          data-worktree-lineage-children=""
+          style={{
+            marginLeft: fullWidthChildMarginLeft,
+            width: `calc(100% - ${fullWidthChildMarginLeft})`
+          }}
+        >
+          {lineageChildren}
+        </div>
+      ) : null}
+    </>
   )
 }

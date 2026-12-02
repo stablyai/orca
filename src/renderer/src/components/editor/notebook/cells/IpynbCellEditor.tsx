@@ -18,6 +18,7 @@ import {
 import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
 import type { IpynbCell } from '../document/ipynb-parse'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
+import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
 import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
@@ -31,12 +32,18 @@ const CODE_ROW_STYLE = {
   fontFamily: 'inherit'
 } as const
 
-export function IpynbMarkdownCell({ source }: { source: string }): React.JSX.Element {
+export function IpynbMarkdownCell({
+  source,
+  components = NO_MARKDOWN_COMPONENTS
+}: {
+  source: string
+  components?: Components
+}): React.JSX.Element {
   const isDark = useDocumentDarkTheme()
   return (
     <div className={isDark ? 'markdown-dark' : 'markdown-light'}>
       <div className="markdown-body">
-        <MarkdownPreviewBody content={source} components={NO_MARKDOWN_COMPONENTS} />
+        <MarkdownPreviewBody content={source} components={components} />
       </div>
     </div>
   )
@@ -79,7 +86,9 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
         onDoubleClick={() => activate(null)}
         onKeyDown={activateOnEnter}
       >
-        <IpynbMarkdownCell source={source} />
+        <IpynbCellAttachments attachments={cell.attachments}>
+          <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
+        </IpynbCellAttachments>
       </div>
     )
   }

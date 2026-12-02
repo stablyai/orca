@@ -3,6 +3,7 @@ import {
   JOURNAL_ASYNC_QUESTION_ROWS,
   JOURNAL_PERSON_PROMPT_ROWS
 } from './database/journal-async-question-index'
+import { hasJournalLookupIndex } from './journal-sql-index-presence'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
   readJournalDomainStopStates,
@@ -42,12 +43,24 @@ export function* sqlJournalStatusItems(
       predicates.push('turn_id IS NOT NULL')
       if (selection.root) {
         predicates.push('root=1')
+        // Without stats SQLite ties on journal_items_status_turn and scans subagent turns.
+        indexedBy = hasJournalLookupIndex(scope.db, 'journal_items_root_turn_position')
+          ? 'INDEXED BY journal_items_root_turn_position'
+          : 'INDEXED BY journal_items_status_turn'
       }
       ascending = selection.direction === 'asc'
       single = selection.first === true
       if (selection.before !== undefined) {
         predicates.push('sequence<?')
         params.push(selection.before)
+      }
+      if (selection.beforePosition) {
+        predicates.push('(sequence,sequence_index,ordinal)<(?,?,?)')
+        params.push(
+          selection.beforePosition.sequence,
+          selection.beforePosition.sequenceIndex,
+          selection.beforePosition.ordinal
+        )
       }
       break
     case 'prompt':
@@ -127,10 +140,29 @@ export function* sqlJournalStatusItems(
     predicates.push('sequence>?')
     params.push(selection.floor)
   }
+  const maxRows =
+    (selection.kind === 'turns' || selection.kind === 'users') && selection.maxRows !== undefined
+      ? Math.max(0, Math.trunc(selection.maxRows))
+      : undefined
+  if (maxRows === 0) {
+    return
+  }
+  if (maxRows !== undefined) {
+    limit = Math.min(1, maxRows)
+  }
   const columns = raw ? ['sequence', 'ordinal'] : ['sequence', 'sequence_index', 'ordinal']
   const order = columns.map((column) => `${column} ${ascending ? 'ASC' : 'DESC'}`).join(',')
   let after: number[] | undefined
+  let fetched = 0
   for (;;) {
+    const pageLimit = single
+      ? 1
+      : maxRows !== undefined
+        ? Math.min(limit, maxRows - fetched)
+        : limit
+    if (pageLimit <= 0) {
+      return
+    }
     const cursor = after
       ? ` AND (${columns.join(',')})${ascending ? '>' : '<'}(${columns.map(() => '?').join(',')})`
       : ''
@@ -139,7 +171,8 @@ export function* sqlJournalStatusItems(
       FROM journal_items ${indexedBy}
       WHERE ${predicates.join(' AND ')}${cursor}
       ${unordered ? '' : `ORDER BY ${order}`} LIMIT ?`)
-      .all(...params, ...(after ?? []), single ? 1 : limit)
+      .all(...params, ...(after ?? []), pageLimit)
+    fetched += rows.length
     for (const row of rows) {
       scope.examined(row)
     }
@@ -157,7 +190,12 @@ export function* sqlJournalStatusItems(
       }
     }
     const last = rows.at(-1)
-    if (single || rows.length < limit || !last) {
+    if (
+      single ||
+      rows.length < pageLimit ||
+      !last ||
+      (maxRows !== undefined && fetched >= maxRows)
+    ) {
       return
     }
     limit = Math.min(limit * 8, PAGE)

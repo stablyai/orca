@@ -86,7 +86,8 @@ export function checkDaemonHealthWithCoverage(
         version: PROTOCOL_VERSION,
         token,
         clientId: 'health-check',
-        role: 'control'
+        role: 'control',
+        windowsProviderRelay: true
       }
       sock?.write(encodeNdjson(hello))
     }
@@ -215,7 +216,8 @@ export function getMacDaemonSystemResolverHealth(
         token,
         // Unique per probe: the daemon evicts an older control socket that reuses a clientId.
         clientId: `resolver-health-check-${randomUUID()}`,
-        role: 'control'
+        role: 'control',
+        windowsProviderRelay: true
       }
       sock?.write(encodeNdjson(hello))
     }
