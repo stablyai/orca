@@ -292,13 +292,11 @@ export function decommissionWslHostOrcad(
       ...slot,
       record: context.activationRecord,
       census,
-      ...(paired && servingRuntimeId
+      ...(paired && servingRuntimeId ? { expectedRuntimeId: servingRuntimeId } : {}),
+      ...(paired?.capabilities.includes(ORCAD_WSL_EXPLICIT_STOP_RUNTIME_CAPABILITY)
         ? {
             fencedCensus: paired.census,
-            expectedRuntimeId: servingRuntimeId,
-            requireFencedStop: paired.capabilities.includes(
-              ORCAD_WSL_EXPLICIT_STOP_RUNTIME_CAPABILITY
-            )
+            requireFencedStop: true
           }
         : {})
     })
