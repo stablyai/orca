@@ -325,6 +325,8 @@ it('skips spawning agy when the host keyring is locked or a WSL distro has no st
   expect(locked.usageMetadata?.failureKind).toBe('keychain-unavailable')
 
   const wslScripts: string[] = []
+  const wslLoginPaths: string[] = []
+  const wslTimeouts: (number | undefined)[] = []
   const wslPrograms: (string | undefined)[] = []
   const wslSignedOut = await fetchAntigravityRateLimits({
     target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
@@ -332,6 +334,8 @@ it('skips spawning agy when the host keyring is locked or a WSL distro has no st
     isWslDistroRunning: async () => true,
     runWslCommand: async (spec) => {
       wslPrograms.push(spec.program)
+      wslLoginPaths.push(spec.loginPath)
+      wslTimeouts.push(spec.timeoutMs)
       if (spec.script) {
         wslScripts.push(spec.script)
         return { environmentResolved: true, code: 1, stdout: '', stderr: '', timedOut: false }
@@ -347,9 +351,31 @@ it('skips spawning agy when the host keyring is locked or a WSL distro has no st
   })
 
   expect(wslPrograms).toEqual([undefined])
+  expect(wslLoginPaths).toEqual(['preferred'])
+  // At least 8s gives wsl-runner the full 4s login-env probe budget matching `agy -p /usage`.
+  expect(wslTimeouts[0]).toBeGreaterThanOrEqual(8_000)
   expect(wslScripts).toHaveLength(1)
   expect(wslScripts[0]).toContain('antigravity-oauth-token')
   expect(wslScripts[0]).not.toContain('antigravity-keyring-unavailable')
   expect(wslSignedOut.status).toBe('unavailable')
   expect(wslSignedOut.usageMetadata?.failureKind).toBe('missing-credentials')
+
+  // Unresolved login HOME must fail closed on both exit 0 and exit 1 without spawning `agy` or falsely reporting signed-out.
+  for (const code of [0, 1]) {
+    const programs: (string | undefined)[] = []
+    const unresolved = await fetchAntigravityRateLimits({
+      target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
+      now: () => 1_700_000_000_000,
+      isWslDistroRunning: async () => true,
+      runWslCommand: async (spec) => {
+        programs.push(spec.program)
+        expect(spec.loginPath).toBe('preferred')
+        return { environmentResolved: false, code, stdout: '', stderr: '', timedOut: false }
+      }
+    })
+    expect(programs).toEqual([undefined])
+    expect(unresolved.status).toBe('error')
+    expect(unresolved.usageMetadata?.failureKind).toBe('cli-unavailable')
+    expect(unresolved.error).toContain('login environment')
+  }
 })
