@@ -101,4 +101,21 @@ async function searchSonnet(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 300))
 }
 export const ompDuplicateNames = picker(ompChoices, undefined)
+export const ompDuplicateLongNames = picker(
+  [
+    {
+      value: 'p/sonnet',
+      label: 'Claude Sonnet 5.5 (1M Context, Extended Thinking)',
+      description: 'openrouter-enterprise-primary'
+    },
+    {
+      value: 's/sonnet',
+      label: 'Claude Sonnet 5.5 (1M Context, Extended Thinking)',
+      description: 'openrouter-enterprise-secondary'
+    },
+    { value: 'a/sonnet', label: 'Sonnet', description: 'openrouter-enterprise-primary' },
+    { value: 'b/sonnet', label: 'Sonnet', description: 'openrouter-enterprise-secondary' }
+  ],
+  undefined
+)
 export const ompDuplicateNamesSearch = picker(ompChoices, undefined, searchSonnet)

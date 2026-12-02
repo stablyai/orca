@@ -118,11 +118,14 @@ export function NativeChatModelCombobox({
           }
         }}
       >
-        <span className="flex min-w-0 flex-1 items-baseline gap-2 py-0.5">
+        <span
+          className="flex min-w-0 flex-1 items-baseline gap-2 py-0.5"
+          title={detail ? `${label} ${detail}` : undefined}
+        >
           <span className="min-w-0 truncate">{label}</span>
-          {/* The provider never truncates, so long shared names stay told apart. */}
+          {/* The name gives way first, so long shared names keep their providers apart. */}
           {detail ? (
-            <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">
+            <span className="min-w-0 shrink-[0.2] truncate text-xs text-muted-foreground">
               {' '}
               {detail}
             </span>
