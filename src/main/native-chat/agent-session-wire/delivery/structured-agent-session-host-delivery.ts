@@ -234,9 +234,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     input.clientDelivery.publishRestored(sessionId)
     keptOpens.adopted(sessionId, session)
     await settleInterruptedStructuredAgentSessionCommands(deps, sessionId, session)
-    await commitPendingProviderSwitch(sessionId)
+    const switched = await commitPendingProviderSwitch(sessionId, { reconcile: true })
     input.clientDelivery.publishRestored(sessionId)
     if (
+      !switched &&
       (await session.journal.reads.input({ kind: 'recoverable-submissions' })).submissions.some(
         isQueuedAgentJournalSubmission
       )

@@ -117,6 +117,10 @@ import {
   UsageCredentialSessionCookieParams
 } from './accounts/usage-credentials-params'
 import {
+  AgentActivityMarkParams,
+  AgentActivityMarksParams
+} from './agent-activity/agent-activity-marks-params'
+import {
   AgentActivityClearParams,
   AgentActivityOrchestrationParams,
   AgentActivitySetReadParams
@@ -202,6 +206,7 @@ import {
   BotItemsList,
   BotItemsOwnerComment,
   BotItemsOwnerList,
+  BotItemsOwnerMark,
   BotItemsOwnerOpened,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
@@ -288,6 +293,7 @@ import {
   GrabAwait,
   GrabCancel,
   GrabCaptureSelection,
+  GrabNavigate,
   GrabPickedPresent,
   GrabSetMode,
   GrabViewportBridge
@@ -840,6 +846,8 @@ import {
   ProjectGroupUpdate,
   ProjectGroupUpdateMany,
   RepoClone,
+  RepoCloneCancel,
+  RepoCloneCancellable,
   RepoCreate,
   RepoHooksCheck,
   RepoHooksRead,
@@ -997,6 +1005,7 @@ import {
   AvailabilityParams,
   BackgroundCommandParams,
   ConversationCommandParams,
+  FindParams,
   HandoffStatusParams,
   HistoryParams,
   HoldParams,
@@ -1077,7 +1086,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
-import { UpdaterCheckParams } from './updater/updater-params'
+import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
   WebhookCalls,
@@ -1230,6 +1239,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.show': AgentShowParams,
   'agent.wait': AgentWaitParams,
   'agentActivity.clear': AgentActivityClearParams,
+  'agentActivity.mark': AgentActivityMarkParams,
+  'agentActivity.marks': AgentActivityMarksParams,
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
@@ -1255,6 +1266,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.delete': OptionsParams,
   'agentSession.earlierOperations': EarlierOperationsParams,
   'agentSession.ensure': AttachParams,
+  'agentSession.find': FindParams,
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
@@ -1407,6 +1419,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.list': BotItemsList,
   'bots.items.owner.comment': BotItemsOwnerComment,
   'bots.items.owner.list': BotItemsOwnerList,
+  'bots.items.owner.mark': BotItemsOwnerMark,
   'bots.items.owner.opened': BotItemsOwnerOpened,
   'bots.items.owner.show': BotItemsOwnerShow,
   'bots.items.owner.snooze': BotItemsOwnerSnooze,
@@ -1524,6 +1537,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.grab.cancel': GrabCancel,
   'browser.grab.captureSelection': GrabCaptureSelection,
   'browser.grab.extractHover': BrowserTarget,
+  'browser.grab.navigate': GrabNavigate,
   'browser.grab.pickedPresent': GrabPickedPresent,
   'browser.grab.setMode': GrabSetMode,
   'browser.grab.viewportBridge': GrabViewportBridge,
@@ -2183,6 +2197,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.baseRefDefault': RepoSelector,
   'repo.checkCloneTarget': RepoClone,
   'repo.clone': RepoClone,
+  'repo.cloneCancel': RepoCloneCancel,
+  'repo.cloneCancellable': RepoCloneCancellable,
   'repo.create': RepoCreate,
   'repo.defaultCreateParent': null,
   'repo.gitAvailable': null,
@@ -2347,7 +2363,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'updater.check': UpdaterCheckParams,
   'updater.download': null,
   'updater.getStatus': null,
-  'updater.install': null,
+  'updater.install': UpdaterInstallParams,
   'updater.restartImpact': null,
   'usage.call': UsageCallParams,
   'webhooks.call': WebhookCallShow,

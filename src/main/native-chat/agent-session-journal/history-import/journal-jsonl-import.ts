@@ -11,14 +11,13 @@ import {
 import { createImportedForkTip, observeOmpForkTip } from './imported-fork-tip'
 import { createCodexHistoryCollector } from './journal-codex-history'
 import { createLegacyIdentityTracker } from './journal-legacy-identity'
-import {
-  MAX_LEGACY_IMPORT_RECORD_BYTES,
-  readLegacyImportTranscript,
-  TRANSCRIPT_DECODERS
-} from './journal-legacy-transcript-stream'
+import { readLegacyImportTranscript, TRANSCRIPT_DECODERS } from './journal-legacy-transcript-stream'
 import { createNewestItemWindow } from './journal-newest-item-window'
 import { replacementItem } from './journal-replacement-items'
-import { MAX_LEGACY_IMPORT_RETAINED_BYTES } from './journal-transcript-import-limits'
+import {
+  MAX_LEGACY_IMPORT_RECORD_BYTES,
+  MAX_LEGACY_IMPORT_RETAINED_BYTES
+} from './journal-transcript-import-limits'
 
 type LegacyTranscriptCollectorFactory = (
   toItem: (

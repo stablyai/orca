@@ -33,14 +33,20 @@ export function keychainAccessIsBrief(): boolean {
 const secretWaitMs = () =>
   keychainAccessIsBrief() ? ATTRIBUTE_READ_WAIT_MS : ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS
 
-async function runSecurity(args: string[], timeoutMs: number, input?: string) {
+async function runSecurity(
+  args: string[],
+  timeoutMs: number,
+  input?: string,
+  signal?: AbortSignal
+) {
   try {
     return await runProcess({
       program: '/usr/bin/security',
       args,
       input,
       timeoutMs,
-      maxOutputBytes: 64 * 1024
+      maxOutputBytes: 64 * 1024,
+      signal
     })
   } catch {
     // Child-process errors may embed credential-bearing output.
@@ -99,6 +105,25 @@ export type AntigravityKeychainRevision = {
 }
 
 const MDAT = /"mdat"<timedate>=0x[0-9A-Fa-f]+\s+"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z/
+const KEYCHAIN_PATH = /^keychain:\s+"(.+)"$/m
+// SecKeychainGetStatus reads kSecUnlockStateStatus (bit 0) without ever showing an unlock dialog.
+const KEYCHAIN_LOCK_CHECK_JXA = [
+  'ObjC.import("Security");',
+  'function run(argv) {',
+  '  var status = Ref();',
+  '  var err;',
+  '  if (argv.length > 0 && argv[0]) {',
+  '    var ref = Ref();',
+  '    err = $.SecKeychainOpen(argv[0], ref);',
+  '    if (err !== 0) return "error";',
+  '    err = $.SecKeychainGetStatus(ref[0], status);',
+  '  } else {',
+  '    err = $.SecKeychainGetStatus(null, status);',
+  '  }',
+  '  if (err !== 0) return "error";',
+  '  return (status[0] & 1) ? "unlocked" : "locked";',
+  '}'
+].join('\n')
 
 function stableFrom(attributes: string): number {
   const match = MDAT.exec(attributes)
@@ -107,6 +132,36 @@ function stableFrom(attributes: string): number {
   }
   const [year, month, day, hour, minute, second] = match.slice(1).map(Number)
   return Date.UTC(year, month - 1, day, hour, minute, second) + 1000
+}
+
+async function isMacOSKeychainUnlocked(
+  keychainPath?: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  try {
+    const result = await runProcess({
+      program: '/usr/bin/osascript',
+      args: [
+        '-l',
+        'JavaScript',
+        '-e',
+        KEYCHAIN_LOCK_CHECK_JXA,
+        ...(keychainPath ? ['--', keychainPath] : [])
+      ],
+      timeoutMs: ATTRIBUTE_READ_WAIT_MS,
+      maxOutputBytes: 4 * 1024,
+      signal
+    })
+    return (
+      !signal?.aborted &&
+      !result.timedOut &&
+      !result.signal &&
+      result.code === 0 &&
+      result.stdout.trim() === 'unlocked'
+    )
+  } catch {
+    return false
+  }
 }
 
 /** Null when there is no item. */
@@ -140,6 +195,48 @@ export async function readAntigravityMacOSCredentialRevision(
     }
   }
   throw readFailure(result)
+}
+
+/** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog. */
+export async function readAntigravityMacOSCredentialPresence(
+  target = nativeTarget,
+  options?: { signal?: AbortSignal }
+): Promise<'present' | 'absent' | 'locked'> {
+  requireMacOS()
+  const signal = options?.signal
+  if (signal?.aborted) {
+    return 'locked'
+  }
+  let result: Awaited<ReturnType<typeof runProcess>>
+  try {
+    result = await runSecurity(
+      [
+        'find-generic-password',
+        '-s',
+        target.service,
+        '-a',
+        target.account,
+        ...(target.keychainPath ? [target.keychainPath] : [])
+      ],
+      ATTRIBUTE_READ_WAIT_MS,
+      undefined,
+      signal
+    )
+  } catch {
+    return 'locked'
+  }
+  if (signal?.aborted || result.timedOut || result.signal || result.outputTruncated) {
+    return 'locked'
+  }
+  if (result.code === ITEM_NOT_FOUND) {
+    return 'absent'
+  }
+  if (result.code !== 0 || !result.stdout) {
+    return 'locked'
+  }
+  // Attribute lookups succeed even when the keychain is locked; verify unlock state non-interactively.
+  const keychainPath = KEYCHAIN_PATH.exec(result.stdout)?.[1] ?? target.keychainPath
+  return (await isMacOSKeychainUnlocked(keychainPath, signal)) ? 'present' : 'locked'
 }
 
 /** Whether agy's keychain item exists, read from its attributes so macOS asks for no access. */

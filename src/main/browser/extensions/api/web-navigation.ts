@@ -209,7 +209,8 @@ export function observeBrowserExtensionWebNavigation(contents: Electron.WebConte
     }
     const previous = committedUrlByFrame.get(frame)
     committedUrlByFrame.set(frame, url)
-    const fragmentOnly = previous !== undefined && withoutHash(previous) === withoutHash(url)
+    const fragmentOnly =
+      previous !== undefined && previous !== url && withoutHash(previous) === withoutHash(url)
     emitNavigation(
       contents,
       fragmentOnly ? 'onReferenceFragmentUpdated' : 'onHistoryStateUpdated',

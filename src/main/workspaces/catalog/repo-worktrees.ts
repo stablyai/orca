@@ -2,11 +2,17 @@ import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-pat
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
+  listVisibleWorktreeGraphSharedStrict,
   listWorktreeGraph,
   listWorktrees,
-  listWorktreesSharedStrict,
   listWorktreesSharedStrictAllowingTrueEmpty
 } from '../../git/worktrees/catalog/worktree-scan-cache'
+import { peekWorktreeCatalog } from './repo-worktree-catalog-owner'
+import {
+  resolveWorktreeScanCacheTtlMs,
+  resolveWorktreeScanRuntime
+} from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import type { Store } from '../../persistence/loading-store/store'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
@@ -108,7 +114,24 @@ export async function listRepoWorktreeGraph(
   return preserveFolderUpgradeWorktreePath(repo, worktrees)
 }
 
-export async function listLocalRepoWorktreesStrict(
+/** Fast-path membership check against a current catalog observation; false means fall back to a live scan. */
+export function isLocalPathInCurrentWorktreeCatalog(
+  store: Store,
+  repo: Repo,
+  matchesPath: (worktreePath: string) => boolean
+): boolean {
+  const peeked = peekWorktreeCatalog(repo, resolveWorktreeScanRuntime(store, repo).runtimeKey)
+  return Boolean(
+    peeked?.current &&
+    // Worktrees removed outside Orca never invalidate the catalog, so old rows cannot prove ownership.
+    Date.now() - peeked.observation.completedAt <= resolveWorktreeScanCacheTtlMs(repo) &&
+    peeked.observation.outcome.kind === 'rows' &&
+    peeked.observation.outcome.worktrees.some((worktree) => matchesPath(worktree.path))
+  )
+}
+
+/** Strict local graph scan skipping per-worktree sparse-checkout probes for path-only callers. */
+export async function listLocalRepoWorktreeGraphStrict(
   repo: Repo,
   options?: LocalRepoWorktreeListOptions
 ): Promise<GitWorktreeInfo[]> {
@@ -119,7 +142,7 @@ export async function listLocalRepoWorktreesStrict(
     return [createFolderWorktree(repo)]
   }
   const worktrees = hasLocalRepoWorktreeListOptions(options)
-    ? await listWorktreesSharedStrict(repo.path, options)
-    : await listWorktreesSharedStrict(repo.path)
+    ? await listVisibleWorktreeGraphSharedStrict(repo.path, options)
+    : await listVisibleWorktreeGraphSharedStrict(repo.path)
   return preserveFolderUpgradeWorktreePath(repo, worktrees)
 }

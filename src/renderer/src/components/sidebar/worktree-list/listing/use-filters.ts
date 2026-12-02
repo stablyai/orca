@@ -1,11 +1,8 @@
 import { useCallback } from 'react'
-import { isWorktreeListingDecidedByDefaultBranchHide } from './worktree-filter-visibility'
-import { showDefaultBranchForReveal } from '../../workspace-visibility/default-branch-visibility-actions'
 import { useAppStore } from '@/store'
 import {
   selectSidebarFilterState,
   sidebarHasActiveFilters,
-  sidebarHidesWorkspaces,
   sidebarWorkspaceRowFilters
 } from '../controls/sidebar-filter-actions'
 import { clearSidebarFiltersKeepingActiveRow } from '../controls/sleeping-workspaces-visibility'
@@ -16,7 +13,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
-  hidingWorkspaceRowKeys,
+  activeWorkspaceRowFilterKeys,
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
@@ -30,6 +27,7 @@ import {
 import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
+  isDefaultBranchWorkspace,
   isDetachedHeadWorkspace
 } from '../../../../../../shared/worktree/visibility/workspace-kinds'
 import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
@@ -66,10 +64,9 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
       state.setVisibleWorkspaceHostIds([...shown, targetHostId])
     }
   },
-  // Runs last (preferences follow filters), so the check sees the filters lifted above.
-  hideDefaultBranchWorkspace: ({ worktree }) => {
-    if (isWorktreeListingDecidedByDefaultBranchHide(worktree)) {
-      showDefaultBranchForReveal()
+  hideDefaultBranchWorkspace: ({ state, worktree, repo }) => {
+    if (isDefaultBranchWorkspace(worktree, repo)) {
+      state.setHideDefaultBranchWorkspace(false)
     }
   },
   hideAutomationGeneratedWorkspaces: ({ state, worktree }) => {
@@ -135,7 +132,7 @@ export function useSidebarWorktreeFilters() {
       repo,
       targetHostId: getRevealTargetHostId(state, worktree, repo)
     }
-    for (const key of hidingWorkspaceRowKeys(sidebarWorkspaceRowFilters(state))) {
+    for (const key of activeWorkspaceRowFilterKeys(sidebarWorkspaceRowFilters(state))) {
       REVEAL_WORKSPACE[key](context)
     }
   }, [])
@@ -143,7 +140,6 @@ export function useSidebarWorktreeFilters() {
   return {
     filterState,
     hasFilters: sidebarHasActiveFilters(filterState),
-    hidesWorkspaces: sidebarHidesWorkspaces(filterState),
     clearFilters: clearSidebarFiltersKeepingActiveRow,
     revealWorkspaceFilters
   }

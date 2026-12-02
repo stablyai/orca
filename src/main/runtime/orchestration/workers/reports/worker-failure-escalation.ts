@@ -28,11 +28,10 @@ export function escalateWorkerFailure(
       return null
     }
     const owningRun = db.getRun?.(dispatch.run_id)
-    const active = db.getActiveCoordinatorRun?.()
     const to =
       owningRun && owningRun.legacy !== 1
         ? (escalation.mailbox?.() ?? `run:${owningRun.id}`)
-        : (active?.coordinator_handle ?? null)
+        : (db.getActiveCoordinatorRun?.()?.coordinator_handle ?? null)
     if (!to) {
       return null
     }

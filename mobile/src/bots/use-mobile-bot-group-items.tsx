@@ -25,11 +25,20 @@ import { botActivityRead, type SheetActivity } from './bot-sheet-operations'
 import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
 import type { PhoneBot } from './host-bots-operations'
 import { usePhoneBotChatTree, type PhoneBotChatTree } from './use-phone-bot-chat-tree'
-import { usePhoneNeedsYouAsks, type PhoneAsk } from './items/phone-needs-you-asks'
+import {
+  needsYouAskKey,
+  needsYouAskWorker,
+  usePhoneNeedsYouAsks,
+  type PhoneAsk
+} from './items/phone-needs-you-asks'
+import { useNeedsYouUnanswered } from './items/needs-you-held-answers'
 import { usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
 import { groupItemsFresh, memberItemReads } from './phone-group-items-freshness'
 import { recomputeOn } from '../hooks/recompute-on'
 export { memberItemReads } from './phone-group-items-freshness'
+
+const groupAskKey = ({ ask }: { ask: PhoneAsk }): string => needsYouAskKey(ask)
+const groupAskWorker = ({ ask }: { ask: PhoneAsk }) => needsYouAskWorker(ask)
 
 /** A member's ask read count: its item reads', and its chats' own. */
 function memberAskReads(reads: BotGroupItemReads, botId: string): number {
@@ -216,7 +225,12 @@ export function useMobileBotGroupItems({
 
   const shownKey = shownBots.map((bot) => bot.id).join('\n')
   // Merged once per read or filter change: the room redraws this on every keystroke.
-  const { shownReads, groups, ownerOf, asks } = useMemo(
+  const {
+    shownReads,
+    groups,
+    ownerOf,
+    asks: listed
+  } = useMemo(
     () =>
       recomputeOn([version, members, shownKey], () => {
         const shownReads = shownBots.flatMap((bot) => {
@@ -261,6 +275,8 @@ export function useMobileBotGroupItems({
       }),
     [version, members, shownKey, needsYouOnly, now]
   )
+  // Answered here under the member-prefixed keys the group's rows answer with.
+  const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
   const isUnseen = (item: BotItem) => {
     const owner = ownerOf.get(item.uid)
     const seen = owner ? readOf(owner)?.read?.seenEventId : undefined

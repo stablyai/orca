@@ -449,6 +449,8 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
            VALUES('chat','epoch',?,1,'consumed',?,NULL,?)`
         )
         const cardIds: string[] = []
+        // One transaction: per-row autocommit fsyncs took ~30s on Windows runners.
+        db.exec('BEGIN IMMEDIATE')
         for (let i = 0; i < count; i += 1) {
           const cardId = `card-${i}`
           cardIds.push(cardId)
@@ -461,6 +463,7 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
             })
           )
         }
+        db.exec('COMMIT')
         const plan = db
           .prepare(
             `EXPLAIN QUERY PLAN SELECT ${QUEUE_CARD_CONSUMED_AS_SQL} AS consumed_as

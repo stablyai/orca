@@ -536,25 +536,42 @@
   position: relative;
   list-style: none;
   min-height: 1.6em;
-  padding-left: 1.35em;
   cursor: pointer;
   font-weight: 600;
   line-height: 1.35;
 }
 
-.markdown-body details.orca-details > summary::before {
-  position: absolute;
-  top: 0.12em;
-  left: 0;
+.markdown-body details.orca-details > summary > :is(h1, h2, h3, h4, h5, h6) {
+  display: inline;
+  margin: 0;
+}
+
+.markdown-body details.orca-details > summary::after {
+  display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
+  margin-inline-start: 0.35em;
   color: var(--muted-foreground);
   content: '\203A';
+  content: '\203A' / '';
   font-size: 1.25em;
   line-height: 1;
   transition: transform 120ms ease;
 }
 
-.markdown-body details.orca-details[open] > summary::before {
+.markdown-body details.orca-details > summary:dir(rtl)::after {
+  margin-inline-start: 0;
+  margin-right: 0.35em;
+  transform: scaleX(-1);
+}
+
+.markdown-body details.orca-details[open] > summary::after {
   transform: rotate(90deg);
+}
+
+.markdown-body details.orca-details > summary::marker {
+  content: '';
+  display: none;
 }
 
 .markdown-body details.orca-details > summary::-webkit-details-marker {

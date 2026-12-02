@@ -1,5 +1,6 @@
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { enterAcpListingGate } from './acp-listing-launch-gate'
 
 /** An account a listing must not run on: its agent would otherwise sign in some other way. */
@@ -38,9 +39,10 @@ export async function enterAcpListingAccount(
   env: Readonly<Record<string, string>>,
   antigravityChatAuth: AntigravityChatAuthConfig | undefined,
   signal: AbortSignal,
-  check: () => void
+  check: () => void,
+  accountHome: AgentSessionAccountHome
 ) {
-  const gate = enterAcpListingGate(spec.launchGate, signal)
+  const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
   const gated = gate.signal ?? signal
   const current = () => {
     gated.throwIfAborted()

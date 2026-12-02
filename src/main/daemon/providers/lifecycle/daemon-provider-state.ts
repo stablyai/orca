@@ -10,6 +10,7 @@ import { newerDaemonRelayClients } from '../routing/daemon-newer-protocol-relay-
 import { getDaemonRuntimeDir as getRuntimeDir } from '../../launch/daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
+import { shutdownLazyRelayClient } from '../../provider-relay/lazy-relay-daemon-host'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
   getAllDaemonAdapters,
@@ -122,6 +123,7 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
 export async function disconnectDaemon(): Promise<void> {
   await adapter?.disconnectOnly()
   adapter = null
+  await shutdownLazyRelayClient()
 }
 
 /** Kill the daemon and all its sessions. Use for full cleanup only. */
@@ -130,6 +132,7 @@ export async function shutdownDaemon(): Promise<void> {
   adapter = null
   await spawner?.shutdown()
   spawner = null
+  await shutdownLazyRelayClient({ killDaemon: true })
 }
 
 /** Returns null unless every daemon generation supplied an authoritative inventory. */
