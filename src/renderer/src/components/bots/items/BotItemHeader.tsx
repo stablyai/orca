@@ -33,10 +33,13 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 import { useBotItemOffline } from './bot-item-offline-context'
+import { openBotSession } from '../chats/bot-session-open'
+import type { BotItemChatTarget } from './bot-item-chat-target'
 
 export function BotItemHeader({
   bot,
   item,
+  chat,
   chatTitle,
   deleted,
   onStatus,
@@ -45,6 +48,8 @@ export function BotItemHeader({
 }: {
   bot: Bot
   item: BotItem
+  /** Where the title opens; with no session, the title is plain text. */
+  chat: BotItemChatTarget
   chatTitle: string
   /** Gone from the host: its status can no longer change. */
   deleted: boolean
@@ -57,6 +62,15 @@ export function BotItemHeader({
   const offline = useBotItemOffline()
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
+  const { sessionId } = chat
+  const title = (
+    <>
+      <span className="font-normal tabular-nums text-muted-foreground">
+        {formatBotItemNumber(item.number)}
+      </span>{' '}
+      {item.title}
+    </>
+  )
   return (
     <div
       ref={headerRef}
@@ -69,13 +83,32 @@ export function BotItemHeader({
         <div>
           <h2
             data-bot-item-title=""
-            title={item.title}
+            title={
+              chat.gone && sessionId
+                ? t('bots.items.chatDeletedFallback', 'Original chat was deleted. Opens Home Chat.')
+                : item.title
+            }
             className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
           >
-            <span className="font-normal tabular-nums text-muted-foreground">
-              {formatBotItemNumber(item.number)}
-            </span>{' '}
-            {item.title}
+            {sessionId ? (
+              // An inline link, not a button: the heading's line clamp needs inline text.
+              <span
+                role="link"
+                tabIndex={0}
+                className="cursor-pointer rounded-sm box-decoration-clone underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                onClick={() => openBotSession(bot, sessionId)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    openBotSession(bot, sessionId)
+                  }
+                }}
+              >
+                {title}
+              </span>
+            ) : (
+              title
+            )}
           </h2>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
             <StatusMenu
