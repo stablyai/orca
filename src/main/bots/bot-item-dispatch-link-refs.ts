@@ -48,22 +48,19 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   linkStartedWorker: 'linkStartedWorker'
 }
 
+function isDispatchLink(entry: unknown): entry is { kind: 'dispatch'; ref: string } {
+  return (
+    typeof entry === 'object' &&
+    entry !== null &&
+    'kind' in entry &&
+    entry.kind === 'dispatch' &&
+    'ref' in entry &&
+    typeof entry.ref === 'string'
+  )
+}
+
 function extractDispatchRefsFromLinks(links: unknown): string[] {
-  if (!Array.isArray(links)) {
-    return []
-  }
-  const refs: string[] = []
-  for (const entry of links) {
-    if (
-      typeof entry === 'object' &&
-      entry !== null &&
-      (entry as { kind?: unknown }).kind === 'dispatch' &&
-      typeof (entry as { ref?: unknown }).ref === 'string'
-    ) {
-      refs.push((entry as { ref: string }).ref)
-    }
-  }
-  return refs
+  return Array.isArray(links) ? links.filter(isDispatchLink).map((link) => link.ref) : []
 }
 
 function extractAddedDispatchRefs(
@@ -75,8 +72,8 @@ function extractAddedDispatchRefs(
   }
   if (behavior === 'add') {
     const input = args[0]
-    return typeof input === 'object' && input !== null
-      ? extractDispatchRefsFromLinks((input as { links?: unknown }).links)
+    return typeof input === 'object' && input !== null && 'links' in input
+      ? extractDispatchRefsFromLinks(input.links)
       : []
   }
   if (behavior === 'link') {

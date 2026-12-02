@@ -1,83 +1,79 @@
-import { describe, expect, it } from 'vitest'
-import { trackDispatchLinks } from './bot-item-dispatch-link-refs'
-import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from './bot-items-ops'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { inProcessWorker } from '../worker-threads/in-process-worker.test-fixture'
+import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
+import type { BotItemBotActor } from './bot-items-input'
+import { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
+import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
 
-function makeTracked(handlers: Partial<Record<string, (...args: unknown[]) => unknown>>) {
-  return trackDispatchLinks((around: BotItemsCallWrap) => {
-    const entries = BOT_ITEMS_OPS.map((op) => [
-      op,
-      (...args: unknown[]) =>
-        around(op, async () => (handlers[op] ? handlers[op]!(...args) : undefined), args)
-    ])
-    return Object.fromEntries(entries) as unknown as BotItemsRemote
-  })
-}
+const BOT: BotItemBotActor = { kind: 'bot', botId: 'b1', chatId: 'c1' }
 
 describe('trackDispatchLinks', () => {
-  it('retains existing refs across link-neutral writes and tracks newly linked dispatches', async () => {
-    const tracked = makeTracked({ linkedDispatchRefs: () => ['d-existing', 'd-closed'] })
+  const cleanups: (() => void)[] = []
+  afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
 
-    expect([...(await tracked.linkedDispatches())]).toEqual(['d-existing', 'd-closed'])
-
-    await tracked.remote.comment('item-1', 'hello', { kind: 'bot', botId: 'b1', chatId: 'c1' })
-    await tracked.remote.close('item-1', 'done', undefined, {
-      kind: 'bot',
-      botId: 'b1',
-      chatId: 'c1'
+  /** The real client, queue, handler and store on a real file. */
+  function openTracked(): TrackedBotItems {
+    const dir = mkdtempSync(join(tmpdir(), 'bot-item-dispatch-link-refs-'))
+    const client = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
+    cleanups.push(() => {
+      client.dispose()
+      closeBotsDbStores()
+      rmSync(dir, { recursive: true, force: true })
     })
-    await tracked.remote.ownerSnooze(
-      { items: [{ uid: 'item-1', othersLastEventId: 1 }], until: 1234 },
-      { kind: 'owner' }
-    )
-    expect((await tracked.linkedDispatches()).has('d-closed')).toBe(true)
+    return trackDispatchLinks((around) => client.items(join(dir, 'bot-items.sqlite'), around))
+  }
 
-    await tracked.remote.linkStartedWorker('item-1', 'd-started', { botId: 'b1', chatId: 'c1' })
+  async function addItem(tracked: TrackedBotItems, dispatchRefs: string[]): Promise<string> {
+    const { uid } = await tracked.remote.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'chat', title: null },
+        title: 'Ship it',
+        status: 'working',
+        links: dispatchRefs.map((ref) => ({ kind: 'dispatch', ref }))
+      },
+      BOT
+    )
+    return uid
+  }
+
+  it('holds every Dispatch linked before and after its one load from the file', async () => {
+    const tracked = openTracked()
+    const uid = await addItem(tracked, ['d-stored'])
+    expect([...(await tracked.linkedDispatches())]).toEqual(['d-stored'])
+
+    await tracked.remote.comment(uid, 'hello', BOT)
+    await tracked.remote.linkStartedWorker(uid, 'd-started', { botId: 'b1', chatId: 'c1' })
     await tracked.remote.link(
-      'item-1',
+      uid,
       [
         { kind: 'pr', ref: 'org/repo#1' },
         { kind: 'dispatch', ref: 'd-linked' }
       ],
-      { kind: 'bot', botId: 'b1', chatId: 'c1' }
+      BOT
     )
-    await tracked.remote.add(
-      {
-        ownerBotId: 'b1',
-        chatId: 'c1',
-        source: { kind: 'chat', title: null },
-        title: 't',
-        status: 'working',
-        links: [{ kind: 'dispatch', ref: 'd-added' }]
-      },
-      { kind: 'bot', botId: 'b1', chatId: 'c1' }
-    )
+    await addItem(tracked, ['d-added'])
+    await tracked.remote.close(uid, 'done', undefined, BOT)
 
-    const afterLinks = await tracked.linkedDispatches()
-    expect(afterLinks.has('d-existing')).toBe(true)
-    expect(afterLinks.has('d-closed')).toBe(true)
-    expect(afterLinks.has('d-started')).toBe(true)
-    expect(afterLinks.has('d-linked')).toBe(true)
-    expect(afterLinks.has('d-added')).toBe(true)
+    expect([...(await tracked.linkedDispatches())].sort()).toEqual([
+      'd-added',
+      'd-linked',
+      'd-started',
+      'd-stored'
+    ])
   })
 
-  it('merges dispatch refs added while initial linkedDispatchRefs load is in flight', async () => {
-    let releaseLoad!: () => void
-    const loadGate = new Promise<void>((resolve) => {
-      releaseLoad = resolve
-    })
-    const tracked = makeTracked({
-      linkedDispatchRefs: async () => {
-        await loadGate
-        return ['d-initial']
-      }
-    })
+  it('holds a Dispatch linked while the load from the file is in flight', async () => {
+    const tracked = openTracked()
+    const uid = await addItem(tracked, ['d-stored'])
 
-    const loadPromise = tracked.linkedDispatches()
-    await tracked.remote.linkStartedWorker('item-2', 'd-concurrent', { botId: 'b1', chatId: 'c1' })
-    releaseLoad()
+    const load = tracked.linkedDispatches()
+    await tracked.remote.linkStartedWorker(uid, 'd-concurrent', { botId: 'b1', chatId: 'c1' })
 
-    const refs = await loadPromise
-    expect(refs.has('d-initial')).toBe(true)
-    expect(refs.has('d-concurrent')).toBe(true)
+    expect([...(await load)].sort()).toEqual(['d-concurrent', 'd-stored'])
   })
 })
