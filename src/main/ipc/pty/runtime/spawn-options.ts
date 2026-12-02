@@ -12,6 +12,7 @@ import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
 import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
+import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 
 export async function buildRuntimePtySpawnOptions(
   ctx: RuntimePtySpawnState
@@ -72,6 +73,14 @@ export async function buildRuntimePtySpawnOptions(
     prevalidatedCwd: ctx.prevalidatedCwd,
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     preAdoptedStablePane: ctx.preAdoptedStablePane !== null,
+    workerLifecycleSupported:
+      ctx.provider.supportsWorkerLifecycle?.() === true &&
+      ctx.requestedSessionId === undefined &&
+      args.agentSessionEnsure === undefined &&
+      args.agentSessionCreateOperationId === undefined &&
+      args.resumeProviderSession === undefined &&
+      args.resumeOrigin === undefined &&
+      !isRestoreSpawnIntent(args.spawnIntent),
     isNewSession: ctx.ownsNewIncarnation,
     codexRuntime: ctx.codexSelectionTarget.runtime,
     expectedWslDistro: ctx.expectedWslDistro,

@@ -61,6 +61,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal)
   const revalidateWorkerMailbox = async (): Promise<void> => {
     if (activeDispatch) {
+      args.revalidateCaller?.()
       const current = db.getActiveDispatchForIdentity(handle, paneKey)
       if (current?.id === activeDispatch.id) {
         // Re-attachment during awaits can retain the id while changing the pane, or the process.
@@ -108,24 +109,26 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   }
 
   if (activeDispatch) {
-    await routeDirectSnapshot(activeDispatch.run_id, handle, (throughSequence) =>
-      db.routeUnreadDirectMessagesToDispatchMailbox(
+    await routeDirectSnapshot(activeDispatch.run_id, handle, (throughSequence) => {
+      args.revalidateCaller?.()
+      return db.routeUnreadDirectMessagesToDispatchMailbox(
         activeDispatch.id,
         activeDispatch.run_id,
         handle,
         throughSequence
       )
-    )
+    })
     const assigneeHandle = activeDispatch.assignee_handle
     if (assigneeHandle && assigneeHandle !== handle) {
-      await routeDirectSnapshot(activeDispatch.run_id, assigneeHandle, (throughSequence) =>
-        db.routeUnreadDirectMessagesToDispatchMailbox(
+      await routeDirectSnapshot(activeDispatch.run_id, assigneeHandle, (throughSequence) => {
+        args.revalidateCaller?.()
+        return db.routeUnreadDirectMessagesToDispatchMailbox(
           activeDispatch.id,
           activeDispatch.run_id,
           assigneeHandle,
           throughSequence
         )
-      )
+      })
     }
   }
   await revalidateWorkerMailbox()

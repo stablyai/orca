@@ -6,23 +6,15 @@ import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import { DaemonConnectionLostError, DaemonProtocolError } from '../../protocol/daemon-errors'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import * as writeSettlement from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import * as socketConnect from './daemon-client-socket-connect'
 import {
-  writeRefused,
-  type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import {
-  armDaemonSocketCloseHandlers,
-  connectDaemonSocket,
-  waitForDaemonConnectionAttempt,
-  watchControlSocketBootstrap
-} from './daemon-client-socket-connect'
-import { DaemonClientListeners } from './daemon-client-listener-registry'
+  DaemonClientListeners,
+  DaemonConnectionRetirement
+} from './daemon-client-listener-registry'
 import { sameDaemonIdentity, sendDaemonHello } from './daemon-client-hello-handshake'
 import { DaemonPendingRequests } from './daemon-client-pending-requests'
-import {
-  attachControlResponseReader,
-  attachStreamEventReader
-} from './daemon-client-ndjson-readers'
+import * as responseReaders from './daemon-client-ndjson-readers'
 import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
 import { requestDaemonRpc } from './daemon-client-rpc-request'
 
@@ -60,6 +52,7 @@ export class DaemonClient {
   private pendingRequests = new DaemonPendingRequests()
   private eventListeners = new DaemonClientListeners<(event: unknown) => void>()
   private disconnectedListeners = new DaemonClientListeners<() => void>()
+  private readonly retirementListeners = new DaemonConnectionRetirement()
   /** Run after each completed hello; `getDaemonIdentity()` then names the daemon start it reached. */
   readonly connectedListeners = new DaemonClientListeners<() => void>()
   private requestCounter = 0
@@ -87,13 +80,9 @@ export class DaemonClient {
     return this.daemonResizeModel
   }
 
-  supportsVisibleProjectionSnapshot(): boolean {
-    return this.visibleProjectionSnapshots
-  }
+  supportsVisibleProjectionSnapshot = (): boolean => this.visibleProjectionSnapshots
 
-  hasObservedAuthenticatedDisconnect(): boolean {
-    return this.observedAuthenticatedDisconnect
-  }
+  hasObservedAuthenticatedDisconnect = (): boolean => this.observedAuthenticatedDisconnect
 
   async ensureConnected(): Promise<void> {
     return this.ensureConnectedWithTimeout(CONNECT_TIMEOUT_MS, false)
@@ -113,7 +102,7 @@ export class DaemonClient {
     if (this.connectingPromise) {
       // Teardown shares one deadline; normal connects allow separate socket and handshake budgets.
       const waiterTimeoutMs = sharedBudget ? timeoutMs : CONNECTION_ATTEMPT_WAIT_MS
-      return waitForDaemonConnectionAttempt(this.connectingPromise, waiterTimeoutMs)
+      return socketConnect.waitForDaemonConnectionAttempt(this.connectingPromise, waiterTimeoutMs)
     }
 
     const attemptGeneration = this.connectionAttemptGeneration
@@ -149,20 +138,26 @@ export class DaemonClient {
     }
 
     try {
-      const pendingControlSocket = await connectDaemonSocket(this.socketPath, remainingMs())
+      const pendingControlSocket = await socketConnect.connectDaemonSocket(
+        this.socketPath,
+        remainingMs()
+      )
       this.assertConnectionAttemptCurrent(attemptGeneration, pendingControlSocket)
       this.controlSocket = pendingControlSocket
       const controlHello = await sendHello(pendingControlSocket, 'control')
       this.assertConnectionAttemptCurrent(attemptGeneration, this.controlSocket)
       pendingListenerCleanups.push(
-        attachControlResponseReader(
+        responseReaders.attachControlResponseReader(
           this.controlSocket,
           (response) => this.pendingRequests.settle(response),
           controlHello.remainder
         )
       )
 
-      const controlBootstrap = watchControlSocketBootstrap(this.controlSocket, connectDaemonSocket)
+      const controlBootstrap = socketConnect.watchControlSocketBootstrap(
+        this.controlSocket,
+        socketConnect.connectDaemonSocket
+      )
       pendingListenerCleanups.push(controlBootstrap.stop)
       const pendingStreamSocket = await controlBootstrap.connect(this.socketPath, remainingMs())
       this.assertConnectionAttemptCurrent(attemptGeneration, pendingStreamSocket)
@@ -172,9 +167,13 @@ export class DaemonClient {
       if (!sameDaemonIdentity(controlHello.identity, streamHello.identity)) {
         throw new DaemonProtocolError('Daemon identity changed during connection')
       }
-      const streamReader = attachStreamEventReader(this.streamSocket, streamHello, (event) => {
-        this.eventListeners.each((listener) => listener(event))
-      })
+      const streamReader = responseReaders.attachStreamEventReader(
+        this.streamSocket,
+        streamHello,
+        (event) => {
+          this.eventListeners.each((listener) => listener(event))
+        }
+      )
       pendingListenerCleanups.push(streamReader.detach)
 
       this.assertConnectionAttemptCurrent(attemptGeneration)
@@ -188,7 +187,7 @@ export class DaemonClient {
 
       const gen = this.connectionGeneration
       pendingListenerCleanups.push(
-        armDaemonSocketCloseHandlers(
+        socketConnect.armDaemonSocketCloseHandlers(
           this.controlSocket,
           this.streamSocket,
           () => this.handleDisconnect(gen),
@@ -264,9 +263,9 @@ export class DaemonClient {
     type: string,
     payload: unknown,
     timeoutMs = NOTIFY_SETTLEMENT_TIMEOUT_MS
-  ): Promise<WriteSettlement> {
+  ): Promise<writeSettlement.WriteSettlement> {
     if (!this.connected || !this.controlSocket) {
-      return writeRefused('endpoint_disconnected')
+      return writeSettlement.writeRefused('endpoint_disconnected')
     }
 
     const id = `${NOTIFY_PREFIX}${++this.requestCounter}`
@@ -284,17 +283,16 @@ export class DaemonClient {
     })
   }
 
-  onEvent(listener: (event: unknown) => void): () => void {
-    return this.eventListeners.add(listener)
-  }
+  onEvent = this.eventListeners.add.bind(this.eventListeners)
+  onDisconnected = this.disconnectedListeners.add.bind(this.disconnectedListeners)
 
-  onDisconnected(listener: () => void): () => void {
-    return this.disconnectedListeners.add(listener)
-  }
+  /** One-shot observers for grants that must also retire on deliberate disconnect. */
+  onConnectionRetired = this.retirementListeners.add.bind(this.retirementListeners)
 
   disconnect(): void {
     this.connectionAttemptGeneration++
     this.connected = false
+    this.retirementListeners.retire()
     this.daemonIdentity = null
     this.visibleProjectionSnapshots = false
     this.disconnectArmed = false
@@ -326,6 +324,7 @@ export class DaemonClient {
       this.observedAuthenticatedDisconnect = true
     }
     this.connected = false
+    this.retirementListeners.retire()
     this.daemonIdentity = null
     this.daemonResizeModel = null
     this.visibleProjectionSnapshots = false

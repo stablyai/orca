@@ -37,6 +37,7 @@ type DaemonClientConnectionOptions = {
     appVersion: string | null
     spawnerExecPath: string | null
     providerSpawn?: true
+    workerLifecycle?: true
     providerRelay?: true
     providerRelayKeep?: true
     providerRelayAcks?: true
@@ -54,6 +55,7 @@ type DaemonClientConnectionOptions = {
   onControlReplaced: (clientId: string) => void
   onClientDisconnected: (clientId: string) => void
   onStreamDisconnected: (clientId: string) => void
+  onStreamReplaced?: (clientId: string) => void
 }
 
 export class DaemonClientConnections {
@@ -181,6 +183,7 @@ export class DaemonClientConnections {
           ? {
               daemonIdentity: {
                 ...(identity.providerSpawn ? { providerSpawn: true } : {}),
+                ...(identity.workerLifecycle ? { workerLifecycle: true } : {}),
                 ...(identity.providerRelay ? { providerRelay: true } : {}),
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
                 ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
@@ -288,6 +291,9 @@ export class DaemonClientConnections {
     streamFraming: DaemonStreamFraming
   ): void {
     const previous = client.streamSocket
+    if (previous && previous !== socket) {
+      this.options.onStreamReplaced?.(client.clientId)
+    }
     socket.removeAllListeners('data')
     // Probe half-open TCP peers; local pipes and SSH relay stalls still need the producer watchdog.
     socket.setKeepAlive(true, STREAM_SOCKET_KEEPALIVE_DELAY_MS)

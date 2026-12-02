@@ -114,9 +114,12 @@ describe('daemon stream framing negotiation', () => {
       })
       client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
       const received = waitForData(client, TERMINAL_TEXT)
+      const nextSubscriber = waitForData(client, TERMINAL_TEXT)
       await client.ensureConnected()
       expect(requested).toBe('binary-v1')
       expect(await received).toBe(TERMINAL_TEXT)
+      // The first subscriber removes itself during dispatch; the same frame must reach the next.
+      expect(await nextSubscriber).toBe(TERMINAL_TEXT)
     }
   )
 })

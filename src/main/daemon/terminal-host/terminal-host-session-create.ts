@@ -36,6 +36,12 @@ export async function createOrAttachTerminalSession(
 ): Promise<CreateOrAttachResult> {
   opts.onSessionResolved?.(opts.sessionId)
   let existing = deps.sessions.get(opts.sessionId)
+  if (
+    opts.workerLifecycle &&
+    (existing || opts.attachOnly || opts.historySeedChunks?.length || opts.agentSessionEnsure)
+  ) {
+    throw new Error('worker_lifecycle_requires_fresh_session')
+  }
 
   // Finish descendant capture before attaching to or replacing a session owned by teardown.
   if (deps.sessionTeardown.get(opts.sessionId) || existing?.isTerminating) {

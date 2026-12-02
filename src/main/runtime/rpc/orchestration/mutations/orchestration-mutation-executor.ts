@@ -72,11 +72,12 @@ export class OrchestrationMutationExecutor {
     invoke: (mutation?: DurableMutationInvocation) => unknown,
     callerFingerprintOverride?: string,
     /** The resolved caller; its identity joins the payload so another caller cannot replay it. */
-    caller?: OrchestrationEntryCaller
+    caller?: OrchestrationEntryCaller,
+    requireExistingAdmission = false
   ): Promise<unknown> {
     const requestId = request.orchestrationRequestId
     // A retry after a possibly delivered timeout must replay or join; absence may mean eviction.
-    const requireExisting = isReplayOnlyRequest(request)
+    const requireExisting = requireExistingAdmission || isReplayOnlyRequest(request)
     if (!requestId || !isDurableMutation(request.method, params)) {
       if (requireExisting) {
         throw retryNotReplayable(requestId, 'route_keeps_no_receipt')
@@ -317,11 +318,10 @@ const executorsByRuntime = new WeakMap<OrcaRuntimeService, OrchestrationMutation
 export function getOrchestrationMutationExecutor(
   runtime: OrcaRuntimeService
 ): OrchestrationMutationExecutor {
-  const existing = executorsByRuntime.get(runtime)
-  if (existing) {
-    return existing
+  let executor = executorsByRuntime.get(runtime)
+  if (!executor) {
+    executor = new OrchestrationMutationExecutor(runtime)
+    executorsByRuntime.set(runtime, executor)
   }
-  const executor = new OrchestrationMutationExecutor(runtime)
-  executorsByRuntime.set(runtime, executor)
   return executor
 }

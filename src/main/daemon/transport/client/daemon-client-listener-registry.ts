@@ -13,19 +13,44 @@ export class DaemonClientListeners<T> {
   }
 
   each(visit: (listener: T) => void): void {
-    for (const listener of this.listeners) {
+    // Match EventEmitter: membership is fixed for this emission, including removals and additions.
+    const snapshot = [...this.listeners]
+    for (const listener of snapshot) {
       visit(listener)
     }
   }
 
   /** Each listener runs alone: one that throws never stops the rest, or fails its caller. */
   eachIsolated(visit: (listener: T) => void): void {
-    for (const listener of this.listeners) {
+    const snapshot = [...this.listeners]
+    for (const listener of snapshot) {
       try {
         visit(listener)
       } catch {
         // A watcher's failure stays its own.
       }
+    }
+  }
+}
+
+/** Grants subscribe once; retire before cleanup so replacement connections cannot adopt them. */
+export class DaemonConnectionRetirement {
+  private readonly listeners = new Set<() => void>()
+
+  add(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  retire(): void {
+    const pending = [...this.listeners]
+    this.listeners.clear()
+    for (const listener of pending) {
+      try {
+        listener()
+      } catch {}
     }
   }
 }

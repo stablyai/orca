@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import { setImmediate as waitForImmediate } from 'node:timers/promises'
 import { DaemonClientConnections } from './daemon-client-connections'
+import { DaemonWorkerLifecycle } from './daemon-worker-lifecycle'
 import { createDaemonSessionStreams } from './daemon-session-streams'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -9,33 +10,24 @@ import { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint
 import { createNoopDaemonFileLog, type DaemonFileLog } from '../observability/daemon-file-log'
 import { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import { DaemonRequestRouter } from './daemon-request-router'
-import { answerProviderRequest } from './daemon-provider-requests'
+import type { answerProviderRequest } from './daemon-provider-requests'
 import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
-import { answerProviderRelayRequest } from '../provider-relay/provider-relay-requests'
 import { createDaemonProviderRelays } from '../provider-relay/daemon-provider-relays'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import type { DaemonServerOptions } from './daemon-server-options'
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import { DaemonSessionBackgroundRouting } from './daemon-session-background-routing'
-import {
-  daemonClientBacklogSampler,
-  startDaemonStreamBacklogProbe
-} from '../transport/stream/daemon-stream-backlog-probe'
+import * as backlogProbe from '../transport/stream/daemon-stream-backlog-probe'
 import { DaemonTerminalAdmission } from './daemon-terminal-admission'
 import { checkPtySpawnHealth } from '../pty-subprocess/pty-subprocess'
 import { TerminalHistorySeedTransferRegistry } from '../history/seed-transfer/terminal-history-seed-transfer-registry'
 import { TerminalHost } from '../terminal-host/terminal-host'
 import { DaemonAutomaticWorkGuard } from '../admission/daemon-automatic-work-guard'
-import { answerAutomaticWorkRequest } from '../admission/daemon-automatic-work-protocol'
 import { HostTerminalPolicy } from '../admission/host-terminal-policy'
-import { answerTerminalLimitRequest } from './daemon-terminal-limit-protocol'
-import {
-  CLEAN_DISCONNECT_PROTOCOL_VERSION,
-  PROTOCOL_VERSION
-} from '../protocol/daemon-protocol-version'
+import * as daemonProtocol from '../protocol/daemon-protocol-version'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import { sendDaemonTransientFact } from './daemon-transient-fact-delivery'
-import { answerDaemonControlRequest } from './daemon-control-request'
+import { dispatchDaemonControlRequest } from './daemon-control-dispatch'
 
 export class DaemonServer {
   private static readonly INITIAL_ADOPTION_TIMEOUT_MS = 2 * 60 * 1000
@@ -49,6 +41,7 @@ export class DaemonServer {
   private readonly historySeedTransfers = new TerminalHistorySeedTransferRegistry()
   private readonly preparations: DaemonPtySpawnPreparations
   private readonly connections: DaemonClientConnections
+  private readonly workerLifecycle: DaemonWorkerLifecycle
   private readonly endpoint: DaemonEndpointLifecycle
   private readonly lifecycle: DaemonServerLifecycle
   private readonly admission: DaemonTerminalAdmission
@@ -99,8 +92,8 @@ export class DaemonServer {
       options.preparePtySpawn ?? (() => Promise.resolve())
     )
 
-    const protocolVersion = options.protocolVersion ?? PROTOCOL_VERSION
-    const hasIdentity = protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION
+    const protocolVersion = options.protocolVersion ?? daemonProtocol.PROTOCOL_VERSION
+    const hasIdentity = protocolVersion >= daemonProtocol.CLEAN_DISCONNECT_PROTOCOL_VERSION
     const launchNonce = options.launchNonce ?? (hasIdentity ? randomUUID() : null)
     const startedAtMs =
       options.startedAtMs ?? (hasIdentity ? Date.now() - process.uptime() * 1000 : null)
@@ -131,6 +124,7 @@ export class DaemonServer {
         appVersion: options.appVersion ?? null,
         spawnerExecPath: options.spawnerExecPath ?? null,
         ...(this.providerWork.providerSpawn ? { providerSpawn: true as const } : {}),
+        ...(process.platform === 'darwin' ? { workerLifecycle: true as const } : {}),
         ...relays.identity
       },
       log: this.log,
@@ -153,22 +147,27 @@ export class DaemonServer {
         })
       },
       onControlReplaced: (clientId) => {
+        this.workerLifecycle.closeClient(clientId)
         this.preparations.cancelForClient(clientId)
         this.historySeedTransfers.clearOwner(clientId)
         this.streamDataBatcher.clear(clientId)
       },
       onClientDisconnected: (clientId) => {
+        this.workerLifecycle.closeClient(clientId)
         this.preparations.cancelForClient(clientId)
         this.historySeedTransfers.clearOwner(clientId)
         this.streamDataBatcher.clear(clientId)
         this.attachments.detachClientSessions(clientId)
       },
       onStreamDisconnected: (clientId) => {
+        this.workerLifecycle.closeClient(clientId)
         this.preparations.cancelForClient(clientId)
         this.streamDataBatcher.clear(clientId)
         this.attachments.detachClientSessions(clientId)
-      }
+      },
+      onStreamReplaced: (clientId) => this.workerLifecycle.closeClient(clientId)
     })
+    this.workerLifecycle = new DaemonWorkerLifecycle(this.connections, this.streamDataBatcher)
     this.endpoint = new DaemonEndpointLifecycle({
       socketPath: options.socketPath,
       tokenPath: options.tokenPath,
@@ -178,7 +177,10 @@ export class DaemonServer {
       publishEndpointOwnership: options.publishEndpointOwnership ?? (() => {}),
       log: this.log,
       isServing: () => this.lifecycle.isAcceptingWork(),
-      onOwnershipLost: () => this.lifecycle.onEndpointOwnershipLost()
+      onOwnershipLost: () => {
+        this.workerLifecycle.dispose()
+        this.lifecycle.onEndpointOwnershipLost()
+      }
     })
     const lifecycleClock = options.initialAdoptionTestConfig?.clock ?? {
       setTimeout: (callback: () => void, delayMs: number) => setTimeout(callback, delayMs).unref(),
@@ -199,6 +201,7 @@ export class DaemonServer {
       onShutdownRequested: options.onShutdownRequested ?? (() => {})
     })
     this.admission = new DaemonTerminalAdmission({
+      workerLifecycle: this.workerLifecycle,
       host: this.host,
       connections: this.connections,
       endpoint: this.endpoint,
@@ -232,8 +235,12 @@ export class DaemonServer {
       log: this.log,
       relays: this.relays
     })
-    this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
-      daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)
+    this.stopStreamBacklogProbe = backlogProbe.startDaemonStreamBacklogProbe(
+      backlogProbe.daemonClientBacklogSampler(
+        this.connections,
+        this.streamDataBatcher,
+        this.transientFactRelay
+      )
     )
   }
 
@@ -267,20 +274,14 @@ export class DaemonServer {
   }
 
   private async disposeResources(): Promise<void> {
+    this.workerLifecycle.dispose()
     this.terminalPolicy.dispose()
     this.endpoint.stopOwnershipWatch()
     this.stopStreamBacklogProbe()
     this.transientFactRelay.dispose()
     this.preparations.cancelAll()
     // Both finish before shutdown goes on, even when one of them fails.
-    const disposed = await Promise.allSettled([this.host.dispose(), this.relays.dispose()])
-    const failure = disposed.find((result) => result.status === 'rejected')
-    if (failure) {
-      const error: unknown = failure.reason
-      this.log.log('shutdown-dispose-failed', {
-        error: error instanceof Error ? error.message : String(error)
-      })
-    }
+    await this.lifecycle.settleResourceDisposals([this.host.dispose(), this.relays.dispose()])
     this.streamDataBatcher.clear()
     this.historySeedTransfers.dispose()
     // Clearing earlier could make a crash during PTY teardown look like orderly shutdown.
@@ -295,21 +296,17 @@ export class DaemonServer {
     clientId: string,
     request: DaemonRequest
   ): Promise<void> {
-    return answerDaemonControlRequest(
-      socket,
-      request,
-      async () =>
-        answerTerminalLimitRequest(
-          request,
-          this.terminalPolicy,
-          this.terminalPolicyNonce,
-          this.providerWork.acceptsProviderWork
-        ) ??
-        answerProviderRequest(request, this.connections.get(clientId), socket, this.providerWork) ??
-        answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
-        answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint) ??
-        this.requestRouter.route(clientId, request),
-      () => this.lifecycle.startPendingShutdownReply(clientId, request.id)
-    )
+    return dispatchDaemonControlRequest(socket, clientId, request, {
+      connections: this.connections,
+      lifecycle: this.lifecycle,
+      workerLifecycle: this.workerLifecycle,
+      requestRouter: this.requestRouter,
+      terminalPolicy: this.terminalPolicy,
+      terminalPolicyNonce: this.terminalPolicyNonce,
+      providerWork: this.providerWork,
+      relays: this.relays,
+      automaticWork: this.automaticWork,
+      endpoint: this.endpoint
+    })
   }
 }

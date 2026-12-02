@@ -8,6 +8,7 @@ export type RpcCallerIdentity =
   | { kind: 'local-cli' }
   /** All local IPC windows share identity across reload and app restart. */
   | { kind: 'desktop' }
+  | { kind: 'worker-lifecycle'; fingerprint: string }
   /** A paired phone or remote desktop, by its device subject, which survives credential rotation.
    *  `agent`: the orca CLI calling with that device's pairing (`--environment`), not the person using it. */
   | { kind: 'paired-device'; deviceId: string; agent?: true }
@@ -18,7 +19,11 @@ export const LOCAL_CLI_RPC_CALLER: RpcCallerIdentity = { kind: 'local-cli' }
 
 /** The orca CLI agents run, on this host or over a device's pairing; people's windows and phones are not. */
 export function isAgentRpcCaller(caller: RpcCallerIdentity | undefined): boolean {
-  return caller?.kind === 'local-cli' || (caller?.kind === 'paired-device' && caller.agent === true)
+  return (
+    caller?.kind === 'local-cli' ||
+    caller?.kind === 'worker-lifecycle' ||
+    (caller?.kind === 'paired-device' && caller.agent === true)
+  )
 }
 
 /** Trust explicit transport identity; unnamed declared clients have none. Temporarily, no declared client means local CLI.
@@ -51,6 +56,8 @@ export function rpcCallerOperationKey(caller: RpcCallerIdentity): string {
       return 'trusted-local:runtime'
     case 'desktop':
       return 'trusted-local:desktop'
+    case 'worker-lifecycle':
+      return caller.fingerprint
     case 'paired-device':
       return caller.deviceId
   }

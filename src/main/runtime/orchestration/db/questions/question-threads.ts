@@ -15,6 +15,7 @@ export function createQuestion(
     options?: string[]
     /** The asker's report mailbox; the Run when omitted. */
     to?: string
+    beforeCommit?: (question: QuestionRow) => void
   }
 ): { question: QuestionRow; message: MessageRow } {
   this.db.exec('BEGIN IMMEDIATE')
@@ -56,6 +57,7 @@ export function createQuestion(
       .run(message.id, params.runId, params.dispatchId, params.askerHandle)
     const question = this.getQuestionRaw(message.id) as QuestionRow
     const storedMessage = this.getMessageById(message.id) as MessageRow
+    params.beforeCommit?.(exposeQuestionTimestamps(question))
     this.db.exec('COMMIT')
     return { question: exposeQuestionTimestamps(question), message: storedMessage }
   } catch (error) {
@@ -217,7 +219,33 @@ export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: str
   return rows.map((row) => row.message_id)
 }
 
+export function consumeQuestionResponse<T>(
+  this: OrchestrationDb,
+  params: {
+    messageId: string | null
+    response: T
+    beforeConsume: () => void
+    recordReceipt: ((response: T) => void) | undefined
+  }
+): T {
+  return this.commitLifecycleMessageMutation(() => {
+    params.beforeConsume()
+    if (!params.recordReceipt) {
+      throw new OrchestrationError(
+        'operation_unknown',
+        'Question response requires a durable receipt.'
+      )
+    }
+    if (params.messageId) {
+      this.markAsReadAndDelivered([params.messageId], { kind: 'orca' })
+    }
+    params.recordReceipt(params.response)
+    return params.response
+  })
+}
+
 export type QuestionThreadsMethods = {
+  consumeQuestionResponse: typeof consumeQuestionResponse
   createQuestion: typeof createQuestion
   getQuestion: typeof getQuestion
   getQuestionRaw: typeof getQuestionRaw
@@ -228,6 +256,7 @@ export type QuestionThreadsMethods = {
 
 export function attachQuestionThreads(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
+    consumeQuestionResponse,
     createQuestion,
     getQuestion,
     getQuestionRaw,

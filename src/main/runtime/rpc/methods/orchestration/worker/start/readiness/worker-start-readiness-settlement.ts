@@ -29,6 +29,7 @@ import {
 
 /** Claim ready only for proven turn start or unsupported observation; supported-but-unobserved starts remain start_unknown. */
 export async function deliverAndSettleWorkerStartReadiness(args: {
+  lifecycleTransport?: 'worker-done-mcp'
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   run: RunRow
@@ -62,6 +63,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   db.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
   const deliveryStartedAt = Date.now()
   const delivery = await deliverWorkerDispatchPreamble({
+    lifecycleTransport: args.lifecycleTransport,
     runtime,
     db,
     structuredSession,

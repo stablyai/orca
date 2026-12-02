@@ -266,6 +266,14 @@ export abstract class DaemonPtyRuntimeState {
     return this.protocolVersion >= GIT_CREDENTIAL_GUARD_HOST_PROTOCOL_VERSION
   }
 
+  supportsWorkerLifecycle(): boolean {
+    return (
+      process.platform === 'darwin' &&
+      this.client.isConnected() &&
+      this.client.getDaemonIdentity()?.workerLifecycle === true
+    )
+  }
+
   // Snapshot authority requires this adapter to own the session, not just support its protocol.
   canProvideAuthoritativeBufferSnapshot(id: string): boolean {
     return this.supportsAuthoritativeBufferSnapshots && this.activeSessionIds.has(id)
