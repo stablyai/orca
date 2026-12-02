@@ -54,8 +54,9 @@ export function reportWorkerModelWait(
     return false
   }
   const toolName = notice.toolName ? modelWaitLastSeenLine(notice.toolName) : undefined
+  const reportedAt = Date.now()
+  const since = notice.toolReturnedAt ?? reportedAt - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
   if (notice.kind !== 'retrying' && notice.onStallRecorded) {
-    const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
     const clear = recordWorkerModelWaitStall(
       dispatchId,
       notice.kind === 'tool-quiet'
@@ -68,11 +69,22 @@ export function reportWorkerModelWait(
   }
   const id = stopReportId(dispatchId, `model-${notice.kind}:${notice.stretchKey}`)
   const subject =
-    notice.kind === 'retrying' ? 'Worker is retrying the model API' : 'Worker has made no progress'
+    notice.kind === 'tool-quiet'
+      ? 'Worker tool has gone quiet'
+      : notice.kind === 'retrying'
+        ? 'Worker is retrying the model API'
+        : 'Worker has made no progress'
   const payload = {
     dispatchId,
     handle: notice.from,
     modelWait: notice.kind,
+    ...(notice.kind === 'tool-quiet'
+      ? {
+          modelWaitSince: since,
+          modelWaitReportedAt: reportedAt,
+          ...(toolName ? { toolName } : {})
+        }
+      : {}),
     ...(notice.lastSeen ? { lastSeen: modelWaitLastSeenLine(notice.lastSeen) } : {}),
     ...(notice.toolReturnedAt !== undefined
       ? { toolReturnedAt: new Date(notice.toolReturnedAt).toISOString() }
@@ -138,7 +150,7 @@ function describeModelWait(notice: WorkerModelWaitNotice, task: string, toolName
   const minutes = Math.round((notice.waitedMs ?? WORKER_MODEL_WAIT_MS) / 60_000)
   if (notice.kind === 'tool-quiet') {
     const tool = toolName ? ` from ${toolName}` : ''
-    return `Worker ${notice.from} has had no tool output${tool} on task ${task} for ${minutes} min. It is still running; nothing was stopped.`
+    return `Worker ${notice.from} has shown no tool output${tool} on task ${task} for ${minutes} min. It is still running; nothing was stopped.`
   }
   if (notice.toolReturnedAt !== undefined) {
     const at = new Date(notice.toolReturnedAt).toISOString()

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
+  AgentJournalProducerLinkage,
   AgentJournalRenderItem,
   AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -49,13 +50,18 @@ function chatWorker() {
     }
   }
   let sequence = 0
-  const write = async (itemId: string, body: AgentJournalItemBody) => {
+  const write = async (
+    itemId: string,
+    body: AgentJournalItemBody,
+    linkage?: AgentJournalProducerLinkage
+  ) => {
     rows.set(itemId, {
       itemId,
       body,
       revision: (rows.get(itemId)?.revision ?? 0) + 1,
       sequence: ++sequence,
-      observedAt: Date.now()
+      observedAt: Date.now(),
+      ...linkage
     })
     feed.onItems?.([itemId])
     await vi.advanceTimersByTimeAsync(0)
@@ -114,12 +120,16 @@ const approval: AgentJournalItemBody = {
   resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
 }
 
+const output = { head: 'building', byteLength: 8, digest: 'digest', truncated: true }
+
 it('shows the stall in worker status only while the silence lasts', async () => {
   const worker = chatWorker()
   const { dispatchId, watch } = worker
-  await worker.write('tool-1', toolCall('completed'))
+  await worker.write('tool-1', { ...toolCall('running'), name: 'apply_patch' })
+  await worker.write('tool-1', { kind: 'diff', path: 'app.ts', patch: output })
   const since = Date.now()
   await vi.advanceTimersByTimeAsync(9 * MINUTE)
+  expect(vi.getTimerCount()).toBe(1)
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
   await vi.advanceTimersByTimeAsync(2 * MINUTE)
   expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since })
@@ -146,7 +156,7 @@ it('reports a quiet root tool once until streamed output starts a fresh stretch'
   const release = worker.holdReads()
   await worker.write('tool', {
     ...toolCall('running'),
-    output: { head: 'building', byteLength: 8, digest: 'digest', truncated: true }
+    output
   })
   await vi.advanceTimersByTimeAsync(MINUTE)
   expect(worker.mail()).toHaveLength(0)
@@ -155,20 +165,63 @@ it('reports a quiet root tool once until streamed output starts a fresh stretch'
   expect(worker.mail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
   expect(worker.mail()).toHaveLength(1)
-  expect(worker.mail()[0]?.body).toContain('has had no tool output from Bash on task')
+  expect(worker.mail()[0]?.body).toContain('has shown no tool output from Bash')
   expect(worker.mail()[0]?.body).toContain('for 15 min. It is still running; nothing was stopped.')
   const expected = { since: lastOutputAt, kind: 'tool-quiet', toolName: 'Bash' }
   expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual(expected)
 
   await worker.write('reply', { kind: 'message', role: 'assistant', blocks: [] })
+  await worker.write('other-tool', toolCall('running'))
+  await worker.write('other-tool', { ...toolCall('running'), output })
+  expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual(expected)
   await vi.advanceTimersByTimeAsync(20 * MINUTE)
   expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual(expected)
   expect(worker.mail()).toHaveLength(1)
 
+  await worker.write('other-tool', toolCall('completed'))
   await worker.write('tool', toolCall('running'))
   expect(readWorkerModelWaitStall(worker.dispatchId)).toBeUndefined()
   await vi.advanceTimersByTimeAsync(15 * MINUTE)
   expect(worker.mail()).toHaveLength(2)
+})
+
+it('counts linked subagent output as activity for the running parent tool', async () => {
+  const worker = chatWorker()
+  await worker.write('root-tool', { ...toolCall('running'), name: 'Agent', callId: 'root' })
+  await worker.write(
+    'child-tool',
+    { ...toolCall('running'), name: 'Agent', callId: 'child' },
+    {
+      agentId: 'first-agent',
+      providerParentRef: 'root'
+    }
+  )
+  const reply = { kind: 'message', role: 'assistant', blocks: [] } as const
+  const linkage = { agentId: 'nested-agent', providerParentRef: 'child' }
+  await worker.write('nested-reply', { ...reply, blocks: [] }, linkage)
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  await worker.write(
+    'nested-reply',
+    { ...reply, blocks: [{ type: 'text', text: 'Still working' }] },
+    linkage
+  )
+  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail()[0]?.body).toContain('no tool output from Agent')
+})
+
+it('rearms for the remaining quiet time when a person answers', async () => {
+  const worker = chatWorker()
+  await worker.write('tool', toolCall('running'))
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  await worker.write('approval', approval)
+  await vi.advanceTimersByTimeAsync(6 * MINUTE)
+  worker.remove('approval')
+  await vi.advanceTimersByTimeAsync(MINUTE - 1)
+  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail()[0]?.body).toContain('for 15 min.')
 })
 
 it('releases sleep sampling while a running tool awaits approval and retains sleep evidence', async () => {

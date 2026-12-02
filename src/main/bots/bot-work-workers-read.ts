@@ -5,7 +5,7 @@ import {
   batchResolveWorkerLineages
 } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
-import { readServerOwnedWorker } from './bot-work-server-owned-worker'
+import { projectServerOwnedQuietTools, readServerOwnedWorker } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 
@@ -49,6 +49,7 @@ export async function readWorkers(
   })
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
   const workers = new Map<string, BotWorkWorker | null>()
+  const serverOwned = new Map<string, BotWorkWorker>()
   for (const [dispatchId, latest] of latestOf) {
     if (!latest) {
       const owned =
@@ -57,6 +58,9 @@ export async function readWorkers(
           : await readServerOwnedWorker(runtime, dispatchId).catch(() => undefined)
       if (owned !== undefined) {
         workers.set(dispatchId, owned)
+        if (owned?.state === 'working') {
+          serverOwned.set(dispatchId, owned)
+        }
       }
       continue
     }
@@ -87,5 +91,6 @@ export async function readWorkers(
       settledAt: read?.settledAt ?? null
     })
   }
+  projectServerOwnedQuietTools(db, serverOwned)
   return workers
 }

@@ -13,6 +13,8 @@ import { getRemoteRunLink } from '../runtime/orchestration/db/remote-owned/remot
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { remoteServerName } from '../runtime/orchestration/federation/remote-owned/remote-owned-reads'
 import type { BotWorkWorker } from './bot-work-types'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { cleanBotWorkText } from './bot-work-turn-note'
 
 type ServerOwnedRuntime = Pick<
   OrcaRuntimeService,
@@ -40,6 +42,62 @@ function workerState(
 function epochMs(timestamp: string): number | null {
   const parsed = Date.parse(exposeUtcTimestamp(timestamp) ?? timestamp)
   return Number.isFinite(parsed) ? parsed : null
+}
+
+/** Server-owned rows show the last report received here. The same batch stays offline. */
+export function projectServerOwnedQuietTools(
+  db: OrchestrationDb,
+  workers: ReadonlyMap<string, BotWorkWorker>
+): void {
+  if (workers.size === 0) {
+    return
+  }
+  const reports = db.db
+    .prepare(
+      `WITH latest AS (
+         SELECT r.dispatch_id, r.progress_updated_at, m.id AS message_id,
+           row_number() OVER (PARTITION BY r.dispatch_id ORDER BY m.sequence DESC) AS position
+         FROM json_each(?) AS ids
+         JOIN remote_dispatches r ON r.dispatch_id = ids.value
+         JOIN message_dispatch_provenance p ON p.dispatch_id = r.dispatch_id
+         JOIN messages m ON m.id = p.message_id AND m.run_id = r.run_id
+         WHERE m.type = 'escalation' AND r.status = 'dispatched' AND r.task_settled_here = 0
+           AND unixepoch(m.created_at) >= unixepoch(r.updated_at)
+       )
+       SELECT dispatch_id, progress_updated_at, json_extract(payload, '$.modelWaitSince') AS since,
+         json_extract(payload, '$.modelWaitReportedAt') AS reported_at,
+         json_extract(payload, '$.toolName') AS tool_name
+       FROM latest JOIN messages ON messages.id = latest.message_id
+       WHERE position = 1 AND CASE WHEN json_valid(payload)
+         THEN json_extract(payload, '$.modelWait') = 'tool-quiet' ELSE false END`
+    )
+    .all(JSON.stringify([...workers.keys()]))
+  for (const {
+    dispatch_id: id,
+    since,
+    tool_name: name,
+    reported_at,
+    progress_updated_at
+  } of reports) {
+    const worker = typeof id === 'string' ? workers.get(id) : undefined
+    const progressAt = typeof progress_updated_at === 'string' ? epochMs(progress_updated_at) : null
+    if (
+      worker &&
+      typeof since === 'number' &&
+      since >= 0 &&
+      since <= 8.64e15 &&
+      typeof reported_at === 'number' &&
+      (progressAt === null || progressAt <= reported_at)
+    ) {
+      const toolName = typeof name === 'string' ? cleanBotWorkText(name) : ''
+      worker.modelWait = {
+        since,
+        kind: 'tool-quiet',
+        lastReported: true,
+        ...(toolName ? { toolName } : {})
+      }
+    }
+  }
 }
 
 /** The worker a server runs for this Orca's Dispatch, or null when no server runs it. */

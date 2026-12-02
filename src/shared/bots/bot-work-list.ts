@@ -22,7 +22,7 @@ export type BotWorkerSummary = {
   progressNote?: string | null
   /** Epoch ms the note was written; absent from older hosts. */
   progressUpdatedAt?: number | null
-  modelWait?: OrchestrationSessionWorker['modelWait']
+  modelWait?: NonNullable<OrchestrationSessionWorker['modelWait']> & { lastReported?: true }
   dispatchId: string
   workspace: string | null
   /** The paired server it runs on. */
@@ -74,10 +74,11 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
       : `from ${CONNECTOR_SOURCE_NAMES[item.source.source]}${titled}`
   const wait = item.state === 'working' && !item.idle ? item.modelWait : undefined
   const tool = wait?.kind === 'tool-quiet' ? ` on ${wait.toolName || 'a tool'}` : ''
+  const quiet = wait?.lastReported ? 'last reported quiet' : 'quiet'
   const state = item.idle ? 'idle' : item.state ? STATE_WORDS[item.state] : 'state unknown'
   return [
     `${item.id} ${who}`,
-    wait ? `${state} (quiet ${age(wait.since, now)}${tool})` : state,
+    wait ? `${state} (${quiet} ${age(wait.since, now)}${tool})` : state,
     ...(!wait && item.state === 'working' && item.progressNote
       ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
       : []),
