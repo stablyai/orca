@@ -29,6 +29,7 @@ function confirmWith(added: Repo | null, isCurrentAdd = true) {
   })
   const completeGitRepoAdd = vi.fn(async () => {})
   const paused = pauseForFolderConfirmation(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the confirmation only calls openModal with a modal name and its data.
     openModal as never,
     childFolderScan.selectedPath,
     childFolderScan,
@@ -64,6 +65,7 @@ describe('pauseForFolderConfirmation', () => {
   it('reports a failed add instead of leaving the rejection unhandled', async () => {
     let modalData: Record<string, unknown> = {}
     const paused = pauseForFolderConfirmation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the confirmation only calls openModal with a modal name and its data.
       ((_modal: string, data?: Record<string, unknown>) => {
         modalData = data ?? {}
       }) as never,

@@ -195,12 +195,13 @@ export function useAddRepoServerPathFlow({
             if (enclosingGitRoot) {
               // Why: Git registration would resolve a child folder to its repository root (#9314).
               closeModal()
-              void pauseForFolderConfirmation(useAppStore.getState().openModal, path, scan, {
+              // The confirmation reports its own failure, so nothing here waits on it.
+              pauseForFolderConfirmation(useAppStore.getState().openModal, path, scan, {
                 runtimeEnvironmentId: activeRuntimeEnvironmentId,
                 isCurrentAdd: holdPausedAdd(pausedAddRef, serverAddGenRef, gen),
                 completeGitRepoAdd: (repoId, hostId) =>
                   onGitRepoReady(repoId, 'runtime_server_path', hostId)
-              }).projectAdded
+              })
               return
             }
           }
