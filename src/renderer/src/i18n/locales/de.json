@@ -25986,7 +25986,6 @@
       "errorDetails": "Details",
       "changesIncomplete": "Einige Änderungen konnten nicht vollständig geprüft werden.",
       "workspacesToReview": "Zu prüfende Arbeitsbereiche",
-      "genericFailure": "Workspace konnte nicht gelöscht werden.",
       "showDetails": "Details anzeigen",
       "workspaceCount_one": "{{count}} Workspace",
       "workspaceCount_other": "{{count}} Workspaces",
@@ -25994,7 +25993,18 @@
       "childrenPreservedShort": "Wird zu einem obersten Workspace.",
       "keepChildren": "Unter-Workspaces behalten",
       "unpushedCommitsLine_one": "{{count}} nicht gepushter Commit",
-      "unpushedCommitsLine_other": "{{count}} nicht gepushte Commits"
+      "unpushedCommitsLine_other": "{{count}} nicht gepushte Commits",
+      "forceReason": {
+        "runningAgentSession": "Konnte nicht gelöscht werden, da noch eine Agent-Sitzung läuft.",
+        "unstoppedPty": "Konnte nicht gelöscht werden, da noch ein Terminalprozess läuft.",
+        "submodules": "Git konnte nicht löschen, da Submodule enthalten sind.",
+        "orphanDirectory": "Workspace-Ordner verbleibt ohne Git-Registrierung auf der Festplatte.",
+        "missingRegistration": "Worktree ist nicht mehr bei Git registriert."
+      },
+      "upstreamUnknownShort": "Ungepusht unbekannt",
+      "upstreamUnknownDetail": "Nicht gepushte Commits konnten nicht geprüft werden",
+      "uncountedDirtyDetail": "Nicht committete Änderungen (Dateiliste nicht verfügbar)",
+      "grandchildPreservedShort": "Bleibt unter seinem übergeordneten Workspace verschachtelt."
     }
   },
   "projectBoard": {

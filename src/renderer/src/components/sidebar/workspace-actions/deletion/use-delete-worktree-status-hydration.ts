@@ -8,7 +8,10 @@ import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
+import type {
+  GitStatusResult,
+  GitUpstreamStatus
+} from '../../../../../../shared/git/status/git-status-types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import {
@@ -41,6 +44,13 @@ export function resolveDeleteTargetGitContext(
 }
 
 const EMPTY_STATUS_BY_IDENTITY = new Map<string, GitStatusResult['entries'] | null>()
+const EMPTY_UPSTREAM_BY_IDENTITY = new Map<string, GitUpstreamStatus | null>()
+
+export type DeleteWorktreeStatusHydrationResult = {
+  gitStatusByWorktreeIdentity: ReadonlyMap<string, GitStatusResult['entries'] | null>
+  /** Host-routed upstream status per worktree identity; null means checked/unavailable without upstream metadata. */
+  upstreamStatusByWorktreeIdentity: ReadonlyMap<string, GitUpstreamStatus | null>
+}
 
 export function useDeleteWorktreeStatusHydration({
   isOpen,
@@ -52,7 +62,7 @@ export function useDeleteWorktreeStatusHydration({
   deleteTargets: readonly Worktree[]
   visibleTargets: readonly Worktree[]
   repoMap: ReadonlyMap<string, Repo>
-}): ReadonlyMap<string, GitStatusResult['entries'] | null> {
+}): DeleteWorktreeStatusHydrationResult {
   const repos = useAppStore((state) => state.repos)
   const generation = isOpen
     ? deleteTargets
@@ -70,7 +80,8 @@ export function useDeleteWorktreeStatusHydration({
   const [result, setResult] = useState<{
     generation: string
     statuses: Map<string, GitStatusResult['entries'] | null>
-  }>({ generation: '', statuses: new Map() })
+    upstreams: Map<string, GitUpstreamStatus | null>
+  }>({ generation: '', statuses: new Map(), upstreams: new Map() })
   const startChecks = useEffectEvent((signal: AbortSignal) => {
     const currentState = useAppStore.getState()
     const targets = orderDeleteWorktreeStatusHydrationTargets({
@@ -83,22 +94,32 @@ export function useDeleteWorktreeStatusHydration({
     })
     for (const target of targets) {
       const identity = getWorktreeHostIdentity(target)
-      const publish = (entries: GitStatusResult['entries'] | null): void =>
+      const publish = (
+        entries: GitStatusResult['entries'] | null,
+        upstream: GitUpstreamStatus | null
+      ): void =>
         setResult((current) => ({
           generation,
           statuses: new Map(current.generation === generation ? current.statuses : []).set(
             identity,
             entries
+          ),
+          upstreams: new Map(current.generation === generation ? current.upstreams : []).set(
+            identity,
+            upstream
           )
         }))
       const existingStatus = getTrustedStoreGitStatus(target, currentState)
-      if (existingStatus) {
-        publish(existingStatus)
+      const cachedLocalUpstream = target.hostId
+        ? undefined
+        : currentState.remoteStatusesByWorktree[target.id]
+      if (existingStatus && cachedLocalUpstream) {
+        publish(existingStatus, cachedLocalUpstream)
         continue
       }
       const gitContext = resolveDeleteTargetGitContext(target, repos)
       if (!gitContext) {
-        publish(null)
+        publish(existingStatus ?? null, cachedLocalUpstream ?? null)
         continue
       }
       void getRuntimeGitStatus(gitContext, {
@@ -109,12 +130,18 @@ export function useDeleteWorktreeStatusHydration({
         .then((status) => {
           if (!signal.aborted) {
             // Why: a failed read resolves with empty entries and readError; empty would read as clean.
-            publish(status.readError === undefined ? status.entries : null)
+            const entries =
+              status.readError === undefined ? status.entries : (existingStatus ?? null)
+            const upstream =
+              status.readError === undefined
+                ? (status.upstreamStatus ?? cachedLocalUpstream ?? null)
+                : (cachedLocalUpstream ?? null)
+            publish(entries, upstream)
           }
         })
         .catch(() => {
           if (!signal.aborted) {
-            publish(null)
+            publish(existingStatus ?? null, cachedLocalUpstream ?? null)
           }
         })
     }
@@ -122,7 +149,7 @@ export function useDeleteWorktreeStatusHydration({
 
   // Catalog refreshes replace arrays; restart only when targets or their read routes change.
   useEffect(() => {
-    setResult({ generation, statuses: new Map() })
+    setResult({ generation, statuses: new Map(), upstreams: new Map() })
     if (!isOpen) {
       return
     }
@@ -133,5 +160,14 @@ export function useDeleteWorktreeStatusHydration({
     }
   }, [generation, isOpen])
 
-  return result.generation === generation ? result.statuses : EMPTY_STATUS_BY_IDENTITY
+  if (result.generation !== generation) {
+    return {
+      gitStatusByWorktreeIdentity: EMPTY_STATUS_BY_IDENTITY,
+      upstreamStatusByWorktreeIdentity: EMPTY_UPSTREAM_BY_IDENTITY
+    }
+  }
+  return {
+    gitStatusByWorktreeIdentity: result.statuses,
+    upstreamStatusByWorktreeIdentity: result.upstreams
+  }
 }

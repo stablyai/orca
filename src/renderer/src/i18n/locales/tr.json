@@ -25986,7 +25986,6 @@
       "childrenChanged": "Alt çalışma alanları değişti. Çalışma alanı listesini inceleyip yeniden deneyin.",
       "childrenChangedClearPreserve": "Alt çalışma alanları değişti. Silinecekleri gözden geçirmek için bu seçeneğin işaretini kaldırın.",
       "detachFailed": "Alt çalışma alanlarının tümü ayrılamadı. Üst çalışma alanı silinmedi. {{error}}",
-      "genericFailure": "Çalışma alanı silinemedi.",
       "showDetails": "Ayrıntıları göster",
       "workspaceCount_one": "{{count}} çalışma alanı",
       "workspaceCount_other": "{{count}} çalışma alanı",
@@ -25994,7 +25993,18 @@
       "childrenPreservedShort": "Üst düzey çalışma alanı olacak.",
       "keepChildren": "Altları koru",
       "unpushedCommitsLine_one": "{{count}} gönderilmemiş commit",
-      "unpushedCommitsLine_other": "{{count}} gönderilmemiş commit"
+      "unpushedCommitsLine_other": "{{count}} gönderilmemiş commit",
+      "forceReason": {
+        "runningAgentSession": "Bir ajan oturumu hâlâ çalıştığı için silinemedi.",
+        "unstoppedPty": "Bir terminal işlemi hâlâ çalıştığı için silinemedi.",
+        "submodules": "Git, alt modüller içerdiği için silemedi.",
+        "orphanDirectory": "Çalışma alanı klasörü Git kaydı olmadan diskte kalıyor.",
+        "missingRegistration": "Worktree artık Git’te kayıtlı değil."
+      },
+      "upstreamUnknownShort": "gönderilmemiş bilinmiyor",
+      "upstreamUnknownDetail": "Gönderilmemiş commit’ler kontrol edilemedi",
+      "uncountedDirtyDetail": "Commit edilmemiş değişiklikler (dosya listesi yok)",
+      "grandchildPreservedShort": "Üst çalışma alanının altında iç içe kalacak."
     }
   },
   "projectBoard": {

@@ -26465,7 +26465,6 @@
       "errorDetails": "Détails",
       "changesIncomplete": "Certaines modifications n’ont pas pu être entièrement vérifiées.",
       "workspacesToReview": "Espaces de travail à vérifier",
-      "genericFailure": "Impossible de supprimer l’espace de travail.",
       "showDetails": "Afficher les détails",
       "workspaceCount_one": "{{count}} espace de travail",
       "workspaceCount_other": "{{count}} espaces de travail",
@@ -26475,7 +26474,18 @@
       "keepChildren": "Conserver les enfants",
       "unpushedCommitsLine_one": "{{count}} commit non poussé",
       "unpushedCommitsLine_other": "{{count}} commits non poussés",
-      "unpushedCommitsLine_many": "{{count}} commits non poussés"
+      "unpushedCommitsLine_many": "{{count}} commits non poussés",
+      "forceReason": {
+        "runningAgentSession": "Suppression impossible car une session d’agent est encore en cours.",
+        "unstoppedPty": "Suppression impossible car un processus de terminal est encore actif.",
+        "submodules": "Git n’a pas pu le supprimer car il contient des sous-modules.",
+        "orphanDirectory": "Le dossier reste sur le disque sans enregistrement Git.",
+        "missingRegistration": "Le worktree n’est plus enregistré dans Git."
+      },
+      "upstreamUnknownShort": "non poussés inconnus",
+      "upstreamUnknownDetail": "Impossible de vérifier les commits non poussés",
+      "uncountedDirtyDetail": "Modifications non validées (liste des fichiers indisponible)",
+      "grandchildPreservedShort": "Restera imbriqué sous son espace de travail parent."
     }
   },
   "mediaPreview": {

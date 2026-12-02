@@ -1,12 +1,62 @@
 // @protected-copy
 import { memo, type JSX } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
 import { DeleteWorktreeRelativePath } from './delete-worktree-relative-path'
 import type { DeleteWorktreeDirtyChangePreview } from './delete-worktree-dirty-change-counts'
 
 export type DeleteWorktreeUnsavedFile = { id: string; relativePath?: string; filePath: string }
+
+/** One consequence sentence, leaving out loss categories absent from the scan results. */
+export function deleteWorktreeLossLine(
+  changeCount: number | undefined,
+  unsavedFileCount: number,
+  t: Translate = translate,
+  hasIgnoredFiles = false
+): string | null {
+  const changes =
+    changeCount === undefined
+      ? null
+      : changeCount > 0
+        ? t('worktree.delete.loss.changes', '{{count}} uncommitted changes', {
+            count: changeCount,
+            defaultValue_one: '{{count}} uncommitted change'
+          })
+        : // A dirty worktree whose files were not counted still loses its changes.
+          t('worktree.delete.loss.uncountedChanges', 'Uncommitted changes')
+  const files =
+    unsavedFileCount > 0
+      ? t('worktree.delete.loss.unsavedFiles', '{{count}} unsaved files', {
+          count: unsavedFileCount,
+          defaultValue_one: '{{count}} unsaved file'
+        })
+      : null
+  if (hasIgnoredFiles) {
+    if (changes && files) {
+      return t(
+        'worktree.delete.loss.allLocalOnly',
+        '{{changes}}, {{files}} and local-only files will be lost',
+        { changes, files }
+      )
+    }
+    const what = changes ?? files
+    return what
+      ? t('worktree.delete.loss.withLocalOnly', '{{what}} and local-only files will be lost', {
+          what
+        })
+      : t('worktree.delete.loss.localOnlyOnly', 'Local-only files will be deleted')
+  }
+  if (changes && files) {
+    return t('worktree.delete.loss.both', '{{changes}} and {{files}} will be lost', {
+      changes,
+      files
+    })
+  }
+  const only = changes ?? files
+  return only ? t('worktree.delete.loss.one', '{{what}} will be lost', { what: only }) : null
+}
 
 /** Memoized so status, scan and focus updates of the line never rebuild a long list. */
 export const DeleteWorktreeChangesFileList = memo(function DeleteWorktreeChangesFileList({

@@ -3,15 +3,15 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type J
 import { Check, Folder } from 'lucide-react'
 import { DialogDisclosure } from '@/components/ui/dialog-parts'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useTranslate } from '@/i18n/use-translate'
+import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 import { DeleteWorktreeLocalFilesList } from './DeleteWorktreeLocalFilesHint'
 import {
   DeleteWorktreeChangesFileList,
+  deleteWorktreeLossLine,
   type DeleteWorktreeUnsavedFile
 } from './DeleteWorktreeChangesFileList'
 import type {
@@ -19,60 +19,11 @@ import type {
   DeleteWorktreeDirtyChangePreview
 } from './delete-worktree-dirty-change-counts'
 
-export { DeleteWorktreeChangesFileList }
+export { DeleteWorktreeChangesFileList, deleteWorktreeLossLine }
 
 type UnsavedFile = DeleteWorktreeUnsavedFile
 
-/** One consequence sentence, leaving out loss categories absent from the scan results. */
-export function deleteWorktreeLossLine(
-  changeCount: number | undefined,
-  unsavedFileCount: number,
-  t: Translate = translate,
-  hasIgnoredFiles = false
-): string | null {
-  const changes =
-    changeCount === undefined
-      ? null
-      : changeCount > 0
-        ? t('worktree.delete.loss.changes', '{{count}} uncommitted changes', {
-            count: changeCount,
-            defaultValue_one: '{{count}} uncommitted change'
-          })
-        : // A dirty worktree whose files were not counted still loses its changes.
-          t('worktree.delete.loss.uncountedChanges', 'Uncommitted changes')
-  const files =
-    unsavedFileCount > 0
-      ? t('worktree.delete.loss.unsavedFiles', '{{count}} unsaved files', {
-          count: unsavedFileCount,
-          defaultValue_one: '{{count}} unsaved file'
-        })
-      : null
-  if (hasIgnoredFiles) {
-    if (changes && files) {
-      return t(
-        'worktree.delete.loss.allLocalOnly',
-        '{{changes}}, {{files}} and local-only files will be lost',
-        { changes, files }
-      )
-    }
-    const what = changes ?? files
-    return what
-      ? t('worktree.delete.loss.withLocalOnly', '{{what}} and local-only files will be lost', {
-          what
-        })
-      : t('worktree.delete.loss.localOnlyOnly', 'Local-only files will be deleted')
-  }
-  if (changes && files) {
-    return t('worktree.delete.loss.both', '{{changes}} and {{files}} will be lost', {
-      changes,
-      files
-    })
-  }
-  const only = changes ?? files
-  return only ? t('worktree.delete.loss.one', '{{what}} will be lost', { what: only }) : null
-}
-
-type StatusTone = 'checking' | 'clean' | 'muted' | 'danger'
+type StatusTone = 'checking' | 'clean' | 'muted' | 'warning' | 'danger'
 
 /** An element's untransformed, fractional layout width. */
 function layoutWidth(el: Element): number {
@@ -92,6 +43,7 @@ const CHEVRON_ROOM_REM = 1.25
 export function DeleteWorktreeChangesSummary({
   worktree,
   dirtyChanges,
+  upstreamStatusByWorktreeIdentity,
   unsavedFiles,
   atRiskLocalFilesByIdentity
 }: {
@@ -101,25 +53,29 @@ export function DeleteWorktreeChangesSummary({
     checkStates: ReadonlyMap<string, DeleteWorktreeChangeCheckState>
     previews: ReadonlyMap<string, DeleteWorktreeDirtyChangePreview>
   }
+  upstreamStatusByWorktreeIdentity: ReadonlyMap<string, GitUpstreamStatus | null>
   unsavedFiles: readonly UnsavedFile[]
   atRiskLocalFilesByIdentity: ReadonlyMap<string, DeleteWorktreeLocalFilesState>
 }): JSX.Element | null {
   const t = useTranslate()
-  const remoteStatusesByWorktree = useAppStore((s) => s.remoteStatusesByWorktree)
-  // remoteStatusesByWorktree is keyed by bare worktree.id (not host-qualified), so only trust it for local worktrees.
-  const unpushedCount = worktree.hostId
-    ? 0
-    : Math.max(0, remoteStatusesByWorktree[worktree.id]?.ahead ?? 0)
-  const key = worktree.hostId ? getWorktreeHostIdentity(worktree) : worktree.id
+  const identity = getWorktreeHostIdentity(worktree)
+  const key = worktree.hostId ? identity : worktree.id
   const changeCount = dirtyChanges.counts.get(key)
   const checkState = dirtyChanges.checkStates.get(key)
   const preview = dirtyChanges.previews.get(key)
-  const localFilesState = atRiskLocalFilesByIdentity.get(getWorktreeHostIdentity(worktree))
+  const upstreamChecked = upstreamStatusByWorktreeIdentity.has(identity)
+  const upstreamStatus = upstreamStatusByWorktreeIdentity.get(identity)
+  const unpushedCount = upstreamStatus && upstreamStatus.ahead > 0 ? upstreamStatus.ahead : 0
+  const upstreamUnknown =
+    upstreamChecked &&
+    (!upstreamStatus || (!upstreamStatus.hasUpstream && upstreamStatus.ahead === 0))
+  const localFilesState = atRiskLocalFilesByIdentity.get(identity)
   const atRiskLocalFiles =
     localFilesState?.status === 'complete' ? localFilesState.files : undefined
-  const hasRealLoss = changeCount !== undefined || unsavedFiles.length > 0 || unpushedCount > 0
-  const [autoOpened, setAutoOpened] = useState(hasRealLoss)
-  if (hasRealLoss && !autoOpened) {
+  // Auto-open only for established uncommitted working-tree changes (not unsaved-only or unpushed-only).
+  const hasEstablishedUncommitted = changeCount !== undefined
+  const [autoOpened, setAutoOpened] = useState(hasEstablishedUncommitted)
+  if (hasEstablishedUncommitted && !autoOpened) {
     setAutoOpened(true)
   }
   const [userOpenChoice, setUserOpenChoice] = useState<boolean | null>(null)
@@ -179,27 +135,26 @@ export function DeleteWorktreeChangesSummary({
   }, [])
   // Text changes don't fire ResizeObserver, so remeasure after every render too.
   useLayoutEffect(measureClipped)
-  const realLossParts: string[] = []
-  if (changeCount !== undefined) {
-    realLossParts.push(
-      changeCount > 0
-        ? t('worktree.delete.loss.uncommittedShort', '{{count}} uncommitted', {
-            count: changeCount
-          })
-        : t('worktree.delete.loss.uncountedShort', 'Uncommitted')
-    )
-  }
+  const warningParts: string[] = []
   if (unsavedFiles.length > 0) {
-    realLossParts.push(
+    warningParts.push(
       t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: unsavedFiles.length })
     )
   }
   if (unpushedCount > 0) {
-    realLossParts.push(
+    warningParts.push(
       t('worktree.delete.loss.unpushedShort', '{{count}} unpushed', { count: unpushedCount })
     )
   }
-  const realLossText = realLossParts.length > 0 ? realLossParts.join(' · ') : null
+  const uncommittedText =
+    changeCount !== undefined
+      ? changeCount > 0
+        ? t('worktree.delete.loss.uncommittedShort', '{{count}} uncommitted', {
+            count: changeCount
+          })
+        : t('worktree.delete.loss.uncountedShort', 'Uncommitted')
+      : null
+  const realLossText = [uncommittedText, ...warningParts].filter(Boolean).join(' · ') || null
   const localOnlyCount = atRiskLocalFiles?.count ?? 0
   const localOnlyText =
     localOnlyCount > 0
@@ -230,30 +185,39 @@ export function DeleteWorktreeChangesSummary({
     'components.workspace.delete.changes.unavailable',
     'Changes could not be checked'
   )
-  const [tone, text]: [StatusTone, string] | [null, null] = realLossText
-    ? ['danger', realLossText]
-    : changesFailed
-      ? ['danger', failedLabel]
-      : localOnlyText
-        ? ['muted', localOnlyText]
-        : changesChecking || (ignoredChecking && checkState !== 'complete')
-          ? ['checking', checkingLabel]
-          : // An open panel outlives its last loss (e.g. an autosave), so it never collapses on its own.
-            checkState === 'complete'
-            ? [
-                ignoredFailure ? 'muted' : 'clean',
-                t('components.workspace.delete.changes.none', 'No uncommitted changes')
-              ]
-            : ignoredFailure
-              ? ['muted', ignoredFailure]
-              : open || focused
-                ? ['clean', t('components.workspace.delete.changes.noUnsaved', 'No unsaved files')]
-                : [null, null]
+  const upstreamUnknownLabel = upstreamUnknown
+    ? t('worktree.delete.upstreamUnknownShort', 'unpushed unknown')
+    : null
+  const [tone, text]: [StatusTone, string] | [null, null] = uncommittedText
+    ? ['danger', realLossText ?? uncommittedText]
+    : warningParts.length > 0
+      ? ['warning', warningParts.join(' · ')]
+      : changesFailed
+        ? ['warning', failedLabel]
+        : localOnlyText
+          ? ['muted', localOnlyText]
+          : changesChecking || (ignoredChecking && checkState !== 'complete')
+            ? ['checking', checkingLabel]
+            : // An open panel outlives its last loss (e.g. an autosave), so it never collapses on its own.
+              checkState === 'complete'
+              ? [
+                  ignoredFailure || upstreamUnknownLabel ? 'muted' : 'clean',
+                  t('components.workspace.delete.changes.none', 'No uncommitted changes')
+                ]
+              : ignoredFailure
+                ? ['muted', ignoredFailure]
+                : open || focused
+                  ? [
+                      'clean',
+                      t('components.workspace.delete.changes.noUnsaved', 'No unsaved files')
+                    ]
+                  : [null, null]
   const stillChecking = tone !== 'checking' && (changesChecking || ignoredChecking)
   // Secondary facts stay on the collapsed line so a failed check never hides a known loss.
   const note = [
     (realLossText || changesFailed) && localOnlyText ? localOnlyText : null,
     realLossText && changesFailed ? failedLabel : null,
+    unpushedCount === 0 ? upstreamUnknownLabel : null,
     text === ignoredFailure ? null : ignoredFailure
   ]
     .filter(Boolean)
@@ -311,13 +275,21 @@ export function DeleteWorktreeChangesSummary({
           <Check className="size-3.5 text-status-success" />
         ) : tone === 'danger' ? (
           <span className="size-1.5 rounded-full bg-destructive" />
+        ) : tone === 'warning' ? (
+          <span className="size-1.5 rounded-full bg-status-warning" />
         ) : (
           <Folder className="size-4 text-muted-foreground" />
         )}
       </span>
       <span
         ref={textRef}
-        className={`min-w-0 truncate leading-5 ${tone === 'danger' ? 'font-medium text-destructive' : ''}`}
+        className={`min-w-0 truncate leading-5 ${
+          tone === 'danger'
+            ? 'font-medium text-destructive'
+            : tone === 'warning'
+              ? 'font-medium text-status-warning-text'
+              : ''
+        }`}
       >
         {text}
       </span>
@@ -355,7 +327,12 @@ export function DeleteWorktreeChangesSummary({
       ) : null}
     </span>
   )
-  const toneClassName = tone === 'danger' ? 'text-destructive' : 'text-muted-foreground'
+  const toneClassName =
+    tone === 'danger'
+      ? 'text-destructive'
+      : tone === 'warning'
+        ? 'text-status-warning-text'
+        : 'text-muted-foreground'
   return (
     <div
       ref={rowRef}
@@ -393,7 +370,7 @@ export function DeleteWorktreeChangesSummary({
                 </div>
               )}
               {unpushedCount > 0 ? (
-                <p className="mb-1.5 font-mono text-xs text-destructive">
+                <p className="mb-1.5 font-mono text-xs text-status-warning-text">
                   ↑{' '}
                   {t('worktree.delete.unpushedCommitsLine', '{{count}} unpushed commits', {
                     count: unpushedCount,

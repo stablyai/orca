@@ -4,6 +4,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   buildProjectGroupingIndex,
@@ -16,23 +17,53 @@ import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-ris
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import {
   DeleteWorktreeLineageRow,
-  formatRealLossParts,
-  type WorktreeReviewRow
+  formatUncommittedShort,
+  type WorktreeReviewRow,
+  type WorktreeUpstreamCheckState
 } from './DeleteWorktreeLineageRow'
+
+function resolveRowUpstream(
+  worktree: Worktree,
+  identity: string,
+  kept: boolean,
+  isFolder: boolean,
+  upstreamStatusByWorktreeIdentity: ReadonlyMap<string, GitUpstreamStatus | null>
+): { unpushedCount: number; upstreamState: WorktreeUpstreamCheckState | undefined } {
+  if (kept || isFolder || worktree.isMainWorktree) {
+    return { unpushedCount: 0, upstreamState: undefined }
+  }
+  if (!upstreamStatusByWorktreeIdentity.has(identity)) {
+    return { unpushedCount: 0, upstreamState: 'checking' }
+  }
+  const status = upstreamStatusByWorktreeIdentity.get(identity)
+  if (!status) {
+    return { unpushedCount: 0, upstreamState: 'unknown' }
+  }
+  if (status.ahead > 0) {
+    return { unpushedCount: status.ahead, upstreamState: 'known' }
+  }
+  return status.hasUpstream
+    ? { unpushedCount: 0, upstreamState: 'known' }
+    : { unpushedCount: 0, upstreamState: 'unknown' }
+}
 
 export function DeleteWorktreeLineageReview({
   parent,
   descendants,
+  directChildIdentities,
   repoMap,
   dirtyChanges,
+  upstreamStatusByWorktreeIdentity,
   atRiskLocalFilesByIdentity,
   unsavedFiles,
   keepChildren
 }: {
   parent: Worktree
   descendants: readonly Worktree[]
+  directChildIdentities: ReadonlySet<string>
   repoMap: Map<string, Repo>
   dirtyChanges: ReturnType<typeof useDeleteWorktreeDirtyChanges>
+  upstreamStatusByWorktreeIdentity: ReadonlyMap<string, GitUpstreamStatus | null>
   atRiskLocalFilesByIdentity: ReadonlyMap<string, DeleteWorktreeLocalFilesState>
   unsavedFiles: readonly OpenFile[]
   keepChildren: boolean
@@ -41,7 +72,6 @@ export function DeleteWorktreeLineageReview({
   const listId = useId()
   const projects = useAppStore((s) => s.projects)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const remoteStatusesByWorktree = useAppStore((s) => s.remoteStatusesByWorktree)
   const projectIndex = useMemo(
     () => buildProjectGroupingIndex({ projects, projectHostSetups }),
     [projects, projectHostSetups]
@@ -56,15 +86,18 @@ export function DeleteWorktreeLineageReview({
     const kept = !isParent && (keepChildren || worktree.isMainWorktree)
     const isFolder = isFolderWorkspaceDelete(repoMap, worktree)
     const group = getProjectGroupingForRepo(worktree.repoId, repoMap, projectIndex)
-    // remoteStatusesByWorktree is keyed by bare worktree.id (not host-qualified), so only trust it for local worktrees.
-    const ahead =
-      !kept && !isFolder && !worktree.hostId
-        ? (remoteStatusesByWorktree[worktree.id]?.ahead ?? 0)
-        : 0
+    const { unpushedCount, upstreamState } = resolveRowUpstream(
+      worktree,
+      identity,
+      kept,
+      isFolder,
+      upstreamStatusByWorktreeIdentity
+    )
     return {
       worktree,
       identity,
       isParent,
+      isDirectChild: directChildIdentities.has(identity),
       kept,
       projectLabel: group.key === parentGroup.key ? undefined : group.label,
       changeCount: dirtyChanges.counts.get(changeKey),
@@ -72,7 +105,8 @@ export function DeleteWorktreeLineageReview({
       preview: dirtyChanges.previews.get(changeKey),
       ignored: atRiskLocalFilesByIdentity.get(identity),
       unsaved: unsavedByWorkspace.get(worktree.id) ?? [],
-      unpushedCount: Math.max(ahead, 0)
+      unpushedCount,
+      upstreamState
     }
   })
 
@@ -85,6 +119,7 @@ export function DeleteWorktreeLineageReview({
   let localOnlyIncomplete = false
   let localOnlyUnsupported = false
   let hasUnavailableGitCheck = false
+  let hasUnknownUpstream = false
   let isChecking = false
 
   for (const row of activeRows) {
@@ -108,24 +143,29 @@ export function DeleteWorktreeLineageReview({
     if (row.checkState === 'unavailable') {
       hasUnavailableGitCheck = true
     }
-    if (row.checkState === 'checking' || row.ignored?.status === 'checking') {
+    if (row.upstreamState === 'unknown') {
+      hasUnknownUpstream = true
+    }
+    if (
+      row.checkState === 'checking' ||
+      row.ignored?.status === 'checking' ||
+      row.upstreamState === 'checking'
+    ) {
       isChecking = true
     }
   }
 
-  const realLossSummary = formatRealLossParts(
-    {
-      changeCount: totalUncommitted,
-      hasUncountedDirty,
-      unsavedCount: totalUnsaved,
-      unpushedCount: totalUnpushed
-    },
-    t
-  )
-  const hasRealLoss = realLossSummary !== null
+  const uncommittedText = formatUncommittedShort(totalUncommitted, hasUncountedDirty, t)
+  const hasEstablishedUncommitted = uncommittedText !== null
+  const hasWarningState = totalUnpushed > 0 || totalUnsaved > 0 || hasUnavailableGitCheck
 
+  // Latch auto-open on established uncommitted risk so async status updates never collapse focus.
+  const [autoOpened, setAutoOpened] = useState(hasEstablishedUncommitted)
+  if (hasEstablishedUncommitted && !autoOpened) {
+    setAutoOpened(true)
+  }
   const [userOpenChoice, setUserOpenChoice] = useState<boolean | null>(null)
-  const listOpen = userOpenChoice ?? hasRealLoss
+  const listOpen = userOpenChoice ?? autoOpened
   const [expandedByIdentity, setExpandedByIdentity] = useState<Record<string, boolean>>({})
 
   const workspaceCountLabel = t('worktree.delete.workspaceCount', '{{count}} workspaces', {
@@ -145,48 +185,83 @@ export function DeleteWorktreeLineageReview({
           })
       : null
 
-  const unavailableLabel = t(
-    'components.workspace.delete.changes.unavailable',
-    'Changes could not be checked'
-  )
+  const summaryParts: string[] = []
+  if (uncommittedText) {
+    summaryParts.push(uncommittedText)
+  }
+  summaryParts.push(workspaceCountLabel)
+  if (totalUnsaved > 0) {
+    summaryParts.push(
+      t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: totalUnsaved })
+    )
+  }
+  if (totalUnpushed > 0) {
+    summaryParts.push(
+      t('worktree.delete.loss.unpushedShort', '{{count}} unpushed', { count: totalUnpushed })
+    )
+  } else if (hasUnknownUpstream) {
+    summaryParts.push(t('worktree.delete.upstreamUnknownShort', 'unpushed unknown'))
+  }
+  if (localOnlyCountLabel) {
+    summaryParts.push(localOnlyCountLabel)
+  } else if (localOnlyIncomplete) {
+    summaryParts.push(
+      t(
+        'components.workspace.delete.localOnlyFiles.unchecked',
+        'Local-only files could not be fully checked'
+      )
+    )
+  } else if (localOnlyUnsupported) {
+    summaryParts.push(
+      t('components.workspace.delete.localOnlyFiles.unavailable', 'Local-only files not checked')
+    )
+  }
+  if (hasUnavailableGitCheck) {
+    summaryParts.push(
+      t('components.workspace.delete.changes.unavailable', 'Changes could not be checked')
+    )
+  }
+  if (isChecking) {
+    summaryParts.push(t('components.workspace.delete.changes.checkingShort', 'Checking…'))
+  }
+  if (summaryParts.length === 1) {
+    summaryParts.push(t('components.workspace.delete.changes.noneLower', 'no uncommitted changes'))
+  }
 
-  const summaryLabel = hasRealLoss
-    ? realLossSummary
-    : hasUnavailableGitCheck
-      ? localOnlyCountLabel
-        ? `${unavailableLabel} · ${localOnlyCountLabel}`
-        : `${workspaceCountLabel} · ${unavailableLabel}`
-      : localOnlyCountLabel
-        ? `${workspaceCountLabel} · ${localOnlyCountLabel}`
-        : localOnlyIncomplete
-          ? `${workspaceCountLabel} · ${t('components.workspace.delete.localOnlyFiles.unchecked', 'Local-only files could not be fully checked')}`
-          : localOnlyUnsupported
-            ? `${workspaceCountLabel} · ${t('components.workspace.delete.localOnlyFiles.unavailable', 'Local-only files not checked')}`
-            : isChecking
-              ? `${workspaceCountLabel} · ${t('components.workspace.delete.changes.checking', 'Checking for changes…')}`
-              : `${workspaceCountLabel} · ${t('components.workspace.delete.changes.noneLower', 'no uncommitted changes')}`
+  const summaryLabel = summaryParts.join(' · ')
+  const borderClass = hasEstablishedUncommitted
+    ? 'border-destructive/30'
+    : hasWarningState
+      ? 'border-status-warning-border'
+      : 'border-border'
+  const triggerToneClass = hasEstablishedUncommitted
+    ? 'font-medium text-destructive'
+    : hasWarningState
+      ? 'font-medium text-status-warning-text'
+      : 'text-muted-foreground hover:text-foreground'
 
   return (
-    <div
-      className={cn('min-w-0 border-y', hasRealLoss ? 'border-destructive/30' : 'border-border')}
-    >
+    <div className={cn('min-w-0 border-y', borderClass)}>
+      <span className="sr-only" aria-live="polite">
+        {summaryLabel}
+      </span>
       <button
         type="button"
         aria-expanded={listOpen}
-        aria-controls={listId}
+        aria-controls={listOpen ? listId : undefined}
         onClick={() => {
           setUserOpenChoice(!listOpen)
         }}
         className={cn(
           'group flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-          hasRealLoss
-            ? 'font-medium text-destructive'
-            : 'text-muted-foreground hover:text-foreground'
+          triggerToneClass
         )}
       >
         <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
-          {hasRealLoss ? (
+          {hasEstablishedUncommitted ? (
             <span className="size-1.5 rounded-full bg-destructive" />
+          ) : hasWarningState ? (
+            <span className="size-1.5 rounded-full bg-status-warning" />
           ) : (
             <Folder className="size-4 text-muted-foreground" />
           )}

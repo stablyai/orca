@@ -1,6 +1,11 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type {
+  GitStatusEntry,
+  GitStatusResult,
+  GitUpstreamStatus
+} from '../../../../../../shared/git/status/git-status-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { RUNNING_AGENT_SESSION_REMOVAL_PREFIX } from '../../../../../../shared/worktree/removal/removal'
 import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
@@ -15,11 +20,22 @@ const appRepo: Repo = {
   addedAt: 1
 }
 
-function makeFixtureWorktree(idSuffix: string, displayName: string, path: string): Worktree {
+const remoteRepo: Repo = {
+  ...appRepo,
+  id: 'app-remote',
+  connectionId: 'conn-devbox'
+}
+
+function makeFixtureWorktree(
+  idSuffix: string,
+  displayName: string,
+  path: string,
+  extra: Partial<Worktree> = {}
+): Worktree {
   return {
-    id: `${appRepo.id}::${path}`,
+    id: `${extra.repoId ?? appRepo.id}::${path}`,
     instanceId: `inst-${idSuffix}`,
-    repoId: appRepo.id,
+    repoId: extra.repoId ?? appRepo.id,
     path,
     displayName,
     head: 'abc123',
@@ -34,8 +50,18 @@ function makeFixtureWorktree(idSuffix: string, displayName: string, path: string
     isUnread: false,
     isPinned: false,
     sortOrder: 0,
-    lastActivityAt: 0
+    lastActivityAt: 0,
+    ...extra
   }
+}
+
+const syncedUpstream: GitUpstreamStatus = {
+  hasUpstream: true,
+  upstreamName: 'origin/main',
+  ahead: 0,
+  behind: 0,
+  hasConfiguredPushTarget: true,
+  behindCommitsArePatchEquivalent: false
 }
 
 const parentWorktree = makeFixtureWorktree(
@@ -54,6 +80,19 @@ const childTwo = makeFixtureWorktree(
   'refactor-tab-drag-state',
   'refactor-tab-drag-state',
   '/Users/alex/projects/app/refactor-tab-drag-state'
+)
+
+const grandchildOne = makeFixtureWorktree(
+  'fix-scroll-anchor-jitter',
+  'fix-scroll-anchor-jitter',
+  '/Users/alex/projects/app/fix-scroll-anchor-jitter'
+)
+
+const remoteChild = makeFixtureWorktree(
+  'remote-worker-sync',
+  'remote-worker-sync',
+  '/home/alex/projects/app/remote-worker-sync',
+  { repoId: remoteRepo.id, hostId: 'ssh:devbox' }
 )
 
 const longParent = makeFixtureWorktree(
@@ -87,8 +126,13 @@ function lineageFixture(
   options: {
     parent?: Worktree
     children?: Worktree[]
+    lineageParentByChildId?: Record<string, Worktree>
+    repos?: Repo[]
+    /** Omit a worktree from gitStatusByWorktree to exercise live hydration via window.api.git.status. */
+    uncachedWorktreeIds?: string[]
     dirtyByWorktreeId?: Record<string, GitStatusEntry[]>
     unpushedByWorktreeId?: Record<string, number>
+    statusByPath?: Record<string, GitStatusResult>
     localFilesByPath?: Record<string, string[]>
     deleteState?: WorktreeDeleteState
     width?: number
@@ -99,43 +143,54 @@ function lineageFixture(
   const parent = options.parent ?? parentWorktree
   const children = options.children ?? [childOne, childTwo]
   const all = [parent, ...children]
+  const repos = options.repos ?? [appRepo]
+  const uncached = new Set(options.uncachedWorktreeIds ?? [])
   const identities = toWorktreeDeleteIdentities(all)
   const lineageEntries = Object.fromEntries(
-    children.map((child) => [
-      child.id,
-      {
-        worktreeId: child.id,
-        worktreeInstanceId: child.instanceId ?? child.id,
-        parentWorktreeId: parent.id,
-        parentWorktreeInstanceId: parent.instanceId ?? parent.id,
-        origin: 'manual' as const,
-        capture: { source: 'manual-action' as const, confidence: 'explicit' as const },
-        createdAt: 1
-      }
-    ])
+    children.map((child) => {
+      const linkParent = options.lineageParentByChildId?.[child.id] ?? parent
+      return [
+        child.id,
+        {
+          worktreeId: child.id,
+          worktreeInstanceId: child.instanceId ?? child.id,
+          parentWorktreeId: linkParent.id,
+          parentWorktreeInstanceId: linkParent.instanceId ?? linkParent.id,
+          origin: 'manual' as const,
+          capture: { source: 'manual-action' as const, confidence: 'explicit' as const },
+          createdAt: 1
+        }
+      ]
+    })
+  )
+  const worktreesByRepo: Record<string, Worktree[]> = {}
+  for (const w of all) {
+    ;(worktreesByRepo[w.repoId] ??= []).push(w)
+  }
+  const gitStatusByWorktree = Object.fromEntries(
+    all
+      .filter((w) => !uncached.has(w.id) && !w.hostId)
+      .map((w) => [w.id, options.dirtyByWorktreeId?.[w.id] ?? []])
   )
   const remoteStatuses = Object.fromEntries(
-    Object.entries(options.unpushedByWorktreeId ?? {}).map(([worktreeId, ahead]) => [
-      worktreeId,
-      {
-        hasUpstream: true,
-        upstreamName: 'origin/main',
-        ahead,
-        behind: 0,
-        hasConfiguredPushTarget: true,
-        behindCommitsArePatchEquivalent: false
-      }
-    ])
+    all
+      .filter((w) => !uncached.has(w.id) && !w.hostId)
+      .map((w) => [
+        w.id,
+        {
+          ...syncedUpstream,
+          ahead: options.unpushedByWorktreeId?.[w.id] ?? 0
+        }
+      ])
   )
+
   return defineFixture({
     width: options.width ?? 640,
     store: {
-      repos: [appRepo],
-      worktreesByRepo: { [appRepo.id]: all },
+      repos,
+      worktreesByRepo,
       worktreeLineageById: lineageEntries,
-      gitStatusByWorktree: Object.fromEntries(
-        all.map((w) => [w.id, options.dirtyByWorktreeId?.[w.id] ?? []])
-      ),
+      gitStatusByWorktree,
       remoteStatusesByWorktree: remoteStatuses,
       deleteStateByWorktreeId: options.deleteState ? { [parent.id]: options.deleteState } : {},
       activeModal: 'delete-worktree',
@@ -150,7 +205,17 @@ function lineageFixture(
           : { worktreeId: parent.id }
     },
     setup: () => {
-      window.api.git.status = async () => ({ entries: [], conflictOperation: 'unknown' })
+      window.api.git.status = async (req) => {
+        const worktreePath = typeof req === 'string' ? req : req.worktreePath
+        if (options.statusByPath?.[worktreePath]) {
+          return options.statusByPath[worktreePath]
+        }
+        return {
+          entries: [],
+          conflictOperation: 'unknown',
+          upstreamStatus: syncedUpstream
+        }
+      }
       window.api.git.atRiskLocalFiles = async ({
         worktreePath
       }): Promise<WorktreeAtRiskLocalFiles> => {
@@ -177,71 +242,106 @@ export const localOnlyFiles = lineageFixture({
   }
 })
 
-export const localOnlyFilesExpanded = lineageFixture(
-  {
-    localFilesByPath: {
-      [parentWorktree.path]: parentLocalFiles,
-      [childOne.path]: childLocalFiles,
-      [childTwo.path]: childLocalFiles
-    },
-    heightClassName: 'h-[540px]'
-  },
-  () => {
-    const summaryBtn = document.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')
-    summaryBtn?.click()
-  }
-)
-
-export const uncommittedAndUnpushed = lineageFixture({
+export const dirtyAndUnavailableSibling = lineageFixture({
+  uncachedWorktreeIds: [childTwo.id],
   dirtyByWorktreeId: { [childOne.id]: dirtyEntries },
-  unpushedByWorktreeId: { [childOne.id]: 2 },
+  statusByPath: {
+    [childTwo.path]: {
+      entries: [],
+      conflictOperation: 'unknown',
+      readError: 'fatal: not a git repository'
+    }
+  },
   localFilesByPath: {
     [parentWorktree.path]: ['.tmp/'],
     [childOne.path]: ['.cache-local/'],
-    [childTwo.path]: ['.tmp/']
+    [childTwo.path]: ['.tmp/', '.cache-local/']
   },
   heightClassName: 'h-[520px]'
 })
 
-export const noChildren = lineageFixture({
-  children: [],
-  localFilesByPath: {
-    [parentWorktree.path]: childLocalFiles
+export const neverOpenedChildAhead = lineageFixture(
+  {
+    uncachedWorktreeIds: [childOne.id],
+    statusByPath: {
+      [childOne.path]: {
+        entries: [],
+        conflictOperation: 'unknown',
+        upstreamStatus: { ...syncedUpstream, ahead: 2 }
+      }
+    },
+    localFilesByPath: {
+      [parentWorktree.path]: ['.tmp/']
+    },
+    heightClassName: 'h-[500px]'
   },
-  heightClassName: 'h-[360px]'
-})
+  () => {
+    document.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+  }
+)
 
-export const failedDelete = lineageFixture({
-  dirtyByWorktreeId: { [childOne.id]: [dirtyEntries[0]] },
+export const remoteHostChild = lineageFixture(
+  {
+    repos: [appRepo, remoteRepo],
+    children: [remoteChild],
+    statusByPath: {
+      [remoteChild.path]: {
+        entries: [],
+        conflictOperation: 'unknown',
+        upstreamStatus: { ...syncedUpstream, ahead: 3 }
+      }
+    },
+    heightClassName: 'h-[480px]'
+  },
+  () => {
+    document.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+  }
+)
+
+export const runningAgentFailure = lineageFixture({
   deleteState: {
     isDeleting: false,
-    error:
-      "fatal: '/Users/alex/projects/app/fix-terminal-scroll-sync' contains modified or untracked files, use --force to delete it",
+    error: `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} session-42 (claude-code). Retry with force delete (--force) to remove it anyway.`,
     canForceDelete: true,
-    forceDeleteReason: 'dirty'
+    forceDeleteReason: 'running-agent-session'
   },
-  heightClassName: 'h-[540px]'
+  heightClassName: 'h-[480px]'
 })
+
+export const keepChildrenWithGrandchild = lineageFixture(
+  {
+    children: [childOne, grandchildOne],
+    lineageParentByChildId: {
+      [childOne.id]: parentWorktree,
+      [grandchildOne.id]: childOne
+    },
+    heightClassName: 'h-[560px]'
+  },
+  () => {
+    document.querySelector<HTMLButtonElement>('button[role="checkbox"]')?.click()
+    document.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+    window.setTimeout(() => {
+      const rowButtons = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('ul button[aria-expanded="false"]')
+      )
+      rowButtons[1]?.click()
+      rowButtons[2]?.click()
+    }, 30)
+  }
+)
 
 export const longNamesNarrow = lineageFixture({
   parent: longParent,
   children: [longChildOne, longChildTwo],
+  dirtyByWorktreeId: { [longChildOne.id]: dirtyEntries },
+  unpushedByWorktreeId: { [longChildOne.id]: 2 },
   localFilesByPath: {
     [longParent.path]: parentLocalFiles,
     [longChildOne.path]: childLocalFiles,
     [longChildTwo.path]: childLocalFiles
   },
   width: 520,
-  heightClassName: 'h-[420px]'
+  heightClassName: 'h-[520px]'
 })
 
 export const splitReview = localOnlyFiles
-
-export const nestedChild = lineageFixture({
-  children: [
-    makeFixtureWorktree('nested-child', 'nested-child', `${parentWorktree.path}/nested-child`)
-  ],
-  localFilesByPath: {
-    [`${parentWorktree.path}/nested-child`]: childLocalFiles
-  }
-})

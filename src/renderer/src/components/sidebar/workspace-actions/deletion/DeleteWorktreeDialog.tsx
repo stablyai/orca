@@ -180,12 +180,18 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, isOpen)
   const deleteError = !isBatchDelete ? getWorktreeDeleteErrorToShow(worktree, deleteState, t) : null
   const canForceDelete = !isBatchDelete && (deleteState?.canForceDelete ?? false)
-  const gitStatusByWorktreeIdentity = useDeleteWorktreeStatusHydration({
-    isOpen,
-    deleteTargets,
-    visibleTargets: worktrees,
-    repoMap
-  })
+  const forceDeleteReason = !isBatchDelete ? (deleteState?.forceDeleteReason ?? null) : null
+  const { gitStatusByWorktreeIdentity, upstreamStatusByWorktreeIdentity } =
+    useDeleteWorktreeStatusHydration({
+      isOpen,
+      deleteTargets,
+      visibleTargets: worktrees,
+      repoMap
+    })
+  const directChildIdentities = useMemo(
+    () => new Set(lineageDelete.directChildren.map(getWorktreeHostIdentity)),
+    [lineageDelete.directChildren]
+  )
   const atRiskLocalFilesByIdentity = useDeleteWorktreeAtRiskLocalFiles({
     isOpen,
     deleteTargets,
@@ -303,7 +309,11 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   )
   const errorToShow = isMainWorktree ? null : (detachError ?? deleteError)
   const error = errorToShow ? (
-    <DeleteWorktreeError message={errorToShow} canForceDelete={canForceDelete && !detachError} />
+    <DeleteWorktreeError
+      message={errorToShow}
+      canForceDelete={canForceDelete && !detachError}
+      forceDeleteReason={detachError ? null : forceDeleteReason}
+    />
   ) : null
 
   return (
@@ -330,8 +340,10 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
             key={getWorktreeHostIdentity(worktree)}
             parent={worktree}
             descendants={lineageDelete.descendants}
+            directChildIdentities={directChildIdentities}
             repoMap={repoMap}
             dirtyChanges={dirtyChanges}
+            upstreamStatusByWorktreeIdentity={upstreamStatusByWorktreeIdentity}
             atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
             unsavedFiles={unsavedFiles}
             keepChildren={preserveChildrenSelected && canPreserveChildren}
@@ -356,6 +368,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           <DeleteWorktreeChangesSummary
             worktree={worktree}
             dirtyChanges={dirtyChanges}
+            upstreamStatusByWorktreeIdentity={upstreamStatusByWorktreeIdentity}
             unsavedFiles={unsavedFiles}
             atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
           />

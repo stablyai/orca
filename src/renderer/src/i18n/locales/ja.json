@@ -25615,7 +25615,6 @@
       "errorDetails": "詳細",
       "changesIncomplete": "一部の変更を完全には確認できませんでした。",
       "workspacesToReview": "確認するワークスペース",
-      "genericFailure": "ワークスペースを削除できませんでした。",
       "showDetails": "詳細を表示",
       "workspaceCount_one": "{{count}} 件のワークスペース",
       "workspaceCount_other": "{{count}} 件のワークスペース",
@@ -25623,7 +25622,18 @@
       "childrenPreservedShort": "トップレベルのワークスペースになります。",
       "keepChildren": "子を保持",
       "unpushedCommitsLine_one": "{{count}} 件の未プッシュコミット",
-      "unpushedCommitsLine_other": "{{count}} 件の未プッシュコミット"
+      "unpushedCommitsLine_other": "{{count}} 件の未プッシュコミット",
+      "forceReason": {
+        "runningAgentSession": "Agent セッションが実行中のため削除できませんでした。",
+        "unstoppedPty": "ターミナルプロセスが実行中のため削除できませんでした。",
+        "submodules": "サブモジュールが含まれているため Git で削除できませんでした。",
+        "orphanDirectory": "Git 登録のないフォルダがディスク上に残っています。",
+        "missingRegistration": "ワークツリーは Git に登録されていません。"
+      },
+      "upstreamUnknownShort": "未プッシュ不明",
+      "upstreamUnknownDetail": "未プッシュコミットを確認できませんでした",
+      "uncountedDirtyDetail": "未コミットの変更あり（ファイル一覧を取得できません）",
+      "grandchildPreservedShort": "親ワークスペース配下に保持されます。"
     }
   },
   "mediaPreview": {

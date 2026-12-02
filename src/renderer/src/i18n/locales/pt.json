@@ -26426,7 +26426,6 @@
       "errorDetails": "Detalhes",
       "changesIncomplete": "Não foi possível verificar completamente algumas alterações.",
       "workspacesToReview": "Espaços de trabalho para revisar",
-      "genericFailure": "Não foi possível excluir o workspace.",
       "showDetails": "Mostrar detalhes",
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces",
@@ -26436,7 +26435,18 @@
       "keepChildren": "Manter filhos",
       "unpushedCommitsLine_one": "{{count}} commit não enviado",
       "unpushedCommitsLine_other": "{{count}} commits não enviados",
-      "unpushedCommitsLine_many": "{{count}} commits não enviados"
+      "unpushedCommitsLine_many": "{{count}} commits não enviados",
+      "forceReason": {
+        "runningAgentSession": "Não foi possível excluir porque uma sessão de agente ainda está em execução.",
+        "unstoppedPty": "Não foi possível excluir porque um processo de terminal ainda está em execução.",
+        "submodules": "O Git não pôde excluir porque contém submódulos.",
+        "orphanDirectory": "A pasta do workspace permanece no disco sem registro no Git.",
+        "missingRegistration": "A worktree não está mais registrada no Git."
+      },
+      "upstreamUnknownShort": "não enviados desconhecidos",
+      "upstreamUnknownDetail": "Não foi possível verificar commits não enviados",
+      "uncountedDirtyDetail": "Alterações não confirmadas (lista de arquivos indisponível)",
+      "grandchildPreservedShort": "Permanecerá aninhado sob o workspace pai."
     }
   },
   "projectBoard": {

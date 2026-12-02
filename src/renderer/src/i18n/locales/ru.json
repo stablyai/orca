@@ -26866,7 +26866,6 @@
       "errorDetails": "Подробности",
       "changesIncomplete": "Некоторые изменения не удалось полностью проверить.",
       "workspacesToReview": "Рабочие пространства для проверки",
-      "genericFailure": "Не удалось удалить рабочее пространство.",
       "showDetails": "Показать подробности",
       "workspaceCount_one": "{{count}} пространство",
       "workspaceCount_other": "{{count}} пространств",
@@ -26878,7 +26877,18 @@
       "unpushedCommitsLine_one": "{{count}} неотправленный коммит",
       "unpushedCommitsLine_other": "{{count}} неотправленных коммитов",
       "unpushedCommitsLine_few": "{{count}} неотправленных коммита",
-      "unpushedCommitsLine_many": "{{count}} неотправленных коммитов"
+      "unpushedCommitsLine_many": "{{count}} неотправленных коммитов",
+      "forceReason": {
+        "runningAgentSession": "Не удалось удалить: сеанс агента всё ещё выполняется.",
+        "unstoppedPty": "Не удалось удалить: процесс терминала всё ещё выполняется.",
+        "submodules": "Git не смог удалить, так как содержатся подмодули.",
+        "orphanDirectory": "Папка осталась на диске без регистрации в Git.",
+        "missingRegistration": "Worktree больше не зарегистрирован в Git."
+      },
+      "upstreamUnknownShort": "неотправл. неизвестно",
+      "upstreamUnknownDetail": "Не удалось проверить неотправленные коммиты",
+      "uncountedDirtyDetail": "Незафиксированные изменения (список файлов недоступен)",
+      "grandchildPreservedShort": "Останется вложенным в родительское пространство."
     }
   },
   "projectBoard": {

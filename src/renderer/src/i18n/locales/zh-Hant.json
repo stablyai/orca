@@ -25642,7 +25642,6 @@
       "errorDetails": "詳細資訊",
       "changesIncomplete": "部分變更未能完整檢查。",
       "workspacesToReview": "要檢查的工作區",
-      "genericFailure": "無法刪除工作區。",
       "showDetails": "顯示詳情",
       "workspaceCount_one": "{{count}} 個工作區",
       "workspaceCount_other": "{{count}} 個工作區",
@@ -25650,7 +25649,18 @@
       "childrenPreservedShort": "將成為頂層工作區。",
       "keepChildren": "保留子工作區",
       "unpushedCommitsLine_one": "{{count}} 個未推送提交",
-      "unpushedCommitsLine_other": "{{count}} 個未推送提交"
+      "unpushedCommitsLine_other": "{{count}} 個未推送提交",
+      "forceReason": {
+        "runningAgentSession": "仍有代理工作階段正在執行，無法刪除。",
+        "unstoppedPty": "仍有終端機程序正在執行，無法刪除。",
+        "submodules": "包含子模組，Git 無法刪除。",
+        "orphanDirectory": "工作區資料夾仍留在磁碟上，但未在 Git 中註冊。",
+        "missingRegistration": "工作樹已不再註冊於 Git。"
+      },
+      "upstreamUnknownShort": "未推送未知",
+      "upstreamUnknownDetail": "無法檢查未推送的提交",
+      "uncountedDirtyDetail": "有未提交的變更（檔案清單不可用）",
+      "grandchildPreservedShort": "將保留在其父工作區下。"
     }
   },
   "projectBoard": {

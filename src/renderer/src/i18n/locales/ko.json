@@ -25945,7 +25945,6 @@
       "errorDetails": "세부 정보",
       "changesIncomplete": "일부 변경 사항을 완전히 확인하지 못했습니다.",
       "workspacesToReview": "검토할 워크스페이스",
-      "genericFailure": "워크스페이스를 삭제하지 못했습니다.",
       "showDetails": "세부 정보 표시",
       "workspaceCount_one": "워크스페이스 {{count}}개",
       "workspaceCount_other": "워크스페이스 {{count}}개",
@@ -25953,7 +25952,18 @@
       "childrenPreservedShort": "최상위 워크스페이스가 됩니다.",
       "keepChildren": "하위 유지",
       "unpushedCommitsLine_one": "푸시되지 않은 커밋 {{count}}개",
-      "unpushedCommitsLine_other": "푸시되지 않은 커밋 {{count}}개"
+      "unpushedCommitsLine_other": "푸시되지 않은 커밋 {{count}}개",
+      "forceReason": {
+        "runningAgentSession": "에이전트 세션이 아직 실행 중이어서 삭제할 수 없습니다.",
+        "unstoppedPty": "터미널 프로세스가 아직 실행 중이어서 삭제할 수 없습니다.",
+        "submodules": "서브모듈이 포함되어 있어 Git에서 삭제할 수 없습니다.",
+        "orphanDirectory": "Git 등록 없이 워크스페이스 폴더가 디스크에 남아 있습니다.",
+        "missingRegistration": "워크트리가 더 이상 Git에 등록되어 있지 않습니다."
+      },
+      "upstreamUnknownShort": "미푸시 알 수 없음",
+      "upstreamUnknownDetail": "푸시되지 않은 커밋을 확인할 수 없습니다",
+      "uncountedDirtyDetail": "커밋되지 않은 변경 사항 (파일 목록 사용 불가)",
+      "grandchildPreservedShort": "상위 워크스페이스 아래에 유지됩니다."
     }
   },
   "mediaPreview": {

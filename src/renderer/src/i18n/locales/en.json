@@ -26323,13 +26323,23 @@
       "workspacesToReview": "Workspaces to review",
       "unpushedCommitsLine_one": "{{count}} unpushed commit",
       "unpushedCommitsLine_other": "{{count}} unpushed commits",
-      "genericFailure": "Couldn't delete workspace.",
       "showDetails": "Show details",
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces",
       "keptShort": "Kept",
       "childrenPreservedShort": "Will become a top-level workspace.",
-      "keepChildren": "Keep children"
+      "keepChildren": "Keep children",
+      "forceReason": {
+        "runningAgentSession": "Couldn't delete because an agent session is still running.",
+        "unstoppedPty": "Couldn't delete because a terminal process is still running.",
+        "submodules": "Git couldn't delete it because it contains submodules.",
+        "orphanDirectory": "Workspace folder remains on disk without Git registration.",
+        "missingRegistration": "Worktree is no longer registered with Git."
+      },
+      "upstreamUnknownShort": "unpushed unknown",
+      "upstreamUnknownDetail": "Unpushed commits could not be checked",
+      "uncountedDirtyDetail": "Uncommitted changes (file list unavailable)",
+      "grandchildPreservedShort": "Will stay nested under its parent workspace."
     }
   },
   "projectBoard": {
