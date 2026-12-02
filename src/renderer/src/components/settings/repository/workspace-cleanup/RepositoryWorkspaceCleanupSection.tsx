@@ -146,7 +146,7 @@ export function RepositoryWorkspaceCleanupSection({
           <div className="ml-4 border-l border-border pl-4">
             <WorkspaceCleanupRuleRows
               rules={policy.rules}
-              showBotWorkspaces={supportsBotWorkspaces}
+              botRule={supportsBotWorkspaces ? 'included' : 'hidden'}
               forceVisible
               disabled={saving}
               onToggle={(key) =>

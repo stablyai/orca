@@ -191,5 +191,6 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
 )
 
 export function getWorkspaceCleanupSettingsSearchEntries(): SettingsSearchEntry[] {
-  return Object.values(getWorkspaceCleanupSettingsSearchParts())
+  const { botWorkspaces: _botWorkspaces, ...cleanupPage } = getWorkspaceCleanupSettingsSearchParts()
+  return Object.values(cleanupPage)
 }
