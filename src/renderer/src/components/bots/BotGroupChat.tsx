@@ -82,6 +82,9 @@ export function BotGroupChat({
   const report = useCallback(
     (sessionId: string, session: BotGroupSession | null) =>
       setSessions((current) => {
+        if (session ? current.get(sessionId) === session : !current.has(sessionId)) {
+          return current
+        }
         const next = new Map(current)
         if (session) {
           next.set(sessionId, session)
