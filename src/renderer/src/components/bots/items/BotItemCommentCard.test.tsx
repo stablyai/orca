@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
@@ -13,10 +13,11 @@ import {
 import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { BotItemActivityList } from './BotItemActivityList'
+import { BotItemClampedText } from './BotItemClampedText'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
-// A body's height follows its text, as a cut would measure it: long text would overflow 8 lines, a reply would not.
+// A body's height follows its text, as a cut would measure it: long text overflows 3 lines (57px), short text fits.
 const sizes = ['scrollHeight', 'clientHeight'] as const
 const saved = sizes.map((key) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, key))
 function tall(node: HTMLElement): number {
@@ -32,7 +33,7 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
     configurable: true,
     get(this: HTMLElement) {
-      return Math.min(tall(this), 152)
+      return this.className.includes('max-h-[57px]') ? Math.min(tall(this), 57) : tall(this)
     }
   })
 })
@@ -72,6 +73,119 @@ const shownWhole = (id: string): boolean => {
   const card = document.querySelector<HTMLElement>(`[data-bot-item-comment-id="${id}"]`)!
   return card.textContent!.split('Context line.').length - 1 === 20
 }
+
+const longPlain = (id: string, text: string, at = 0): BotItemEvent => ({
+  id,
+  kind: 'commented',
+  actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+  data: { text },
+  at
+})
+
+it('clamps a long plain comment to 57px with an underlined Show more and omits the control when a comment fits', () => {
+  const long = longPlain('c1', `A long note.\n${'Context line.\n'.repeat(20)}`, 0)
+  const short: BotItemEvent = {
+    id: 'c2',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Short note that fits.' },
+    at: 1
+  }
+  const proseAsk = longPlain('q1', `Question q1?\n${'Context line.\n'.repeat(20)}`, 2)
+  render(<Activity item={asking('q1')} events={[long, short, proseAsk]} />)
+
+  const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
+  const shortCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
+  const askCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="q1"]')!
+
+  expect(toggles()).toHaveLength(1)
+  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+  const btn = longCard.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  expect(btn.textContent).toBe('Show more')
+  expect(btn.getAttribute('aria-expanded')).toBe('false')
+  expect(btn.className.split(/\s+/)).toContain('underline')
+  expect(btn.querySelector('svg')).toBeTruthy()
+
+  expect(shortCard.querySelector('button[aria-expanded]')).toBeNull()
+
+  expect(askCard.querySelector('button[aria-expanded]')).toBeNull()
+  expect(askCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(shownWhole('q1')).toBe(true)
+})
+
+it('toggles Show more to Show less, updates aria-expanded, and collapses again on Show less', () => {
+  const long = longPlain('c1', `A long note.\n${'Context line.\n'.repeat(20)}`)
+  render(<Activity item={asking(null)} events={[long]} />)
+
+  const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
+  const btn = longCard.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  expect(btn.textContent).toBe('Show more')
+  expect(btn.getAttribute('aria-expanded')).toBe('false')
+
+  fireEvent.click(btn)
+  expect(btn.textContent).toBe('Show less')
+  expect(btn.getAttribute('aria-expanded')).toBe('true')
+  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+
+  fireEvent.click(btn)
+  expect(btn.textContent).toBe('Show more')
+  expect(btn.getAttribute('aria-expanded')).toBe('false')
+  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+})
+
+it('keeps the item description default BotItemClampedText look unchanged', () => {
+  render(
+    <BotItemClampedText
+      text={`Description lead.\n${'Detail line.\n'.repeat(20)}`}
+      clampClassName="max-h-[57px]"
+    />
+  )
+  const btn = screen.getByRole('button', { name: 'Show more' })
+  const classes = btn.className.split(/\s+/)
+  expect(classes).toContain('text-xs')
+  expect(classes).toContain('font-medium')
+  expect(classes).not.toContain('underline')
+  expect(btn.querySelector('svg')).toBeNull()
+})
+
+it('expands a clamped plain comment on keyboard focus-visible of a hidden link', () => {
+  const long = longPlain(
+    'c1',
+    `Visible lead.\n${'Context line.\n'.repeat(20)}[Hidden link](https://example.invalid)`
+  )
+  render(<Activity item={asking(null)} events={[long]} />)
+
+  const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
+  const btn = longCard.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  const link = longCard.querySelector<HTMLAnchorElement>('a')!
+  vi.spyOn(link, 'matches').mockImplementation((selector) => selector === ':focus-visible')
+
+  fireEvent.focus(link)
+  expect(btn.getAttribute('aria-expanded')).toBe('true')
+  expect(btn.textContent).toBe('Show less')
+  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+})
+
+it('does not expand a clamped plain comment on mouse click of a visible link', () => {
+  const long = longPlain(
+    'c1',
+    `[Visible link](https://example.invalid)\n${'Context line.\n'.repeat(20)}`
+  )
+  render(<Activity item={asking(null)} events={[long]} />)
+
+  const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
+  const btn = longCard.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  const link = longCard.querySelector<HTMLAnchorElement>('a')!
+  link.addEventListener('click', (event) => event.preventDefault())
+  vi.spyOn(link, 'matches').mockReturnValue(false)
+
+  fireEvent.mouseDown(link)
+  fireEvent.focus(link)
+  fireEvent.click(link)
+  expect(btn.getAttribute('aria-expanded')).toBe('false')
+  expect(btn.textContent).toBe('Show more')
+  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+})
 
 const askOf = (id: string, prompts: string[], at: number): BotItemEvent => ({
   id,
