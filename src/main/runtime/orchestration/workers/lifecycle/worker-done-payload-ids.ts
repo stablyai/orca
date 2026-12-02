@@ -16,8 +16,13 @@ export function resolveWorkerDoneIds(
   msg: MessageRow,
   payload: Record<string, unknown>
 ): WorkerDoneIds {
-  let taskId = nonEmpty(payload.taskId)
   const dispatchId = nonEmpty(payload.dispatchId)
+  const taskField = payload.taskId
+  // A number or object is not an omitted id; the old check rejected it as missing_task_id.
+  if (taskField !== undefined && taskField !== null && typeof taskField !== 'string') {
+    return { ok: false, code: 'missing_task_id', reason: 'worker_done requires taskId.' }
+  }
+  let taskId = nonEmpty(taskField)
   if (!taskId && dispatchId) {
     taskId =
       db.getDispatchContextById(dispatchId)?.task_id ||

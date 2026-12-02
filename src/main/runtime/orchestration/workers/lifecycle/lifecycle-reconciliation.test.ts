@@ -513,6 +513,28 @@ describe('lifecycle reconciliation', () => {
     })
   })
 
+  it('does not settle the dispatch when worker_done sends a non-string taskId', () => {
+    db = new OrchestrationDb(':memory:')
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker', `tab_w:${LEAF_A}`)
+    const message = db.insertMessage({
+      runId: 'run_legacy_local',
+      from: 'term_worker',
+      to: 'term_coordinator',
+      subject: 'Done',
+      type: 'worker_done',
+      payload: JSON.stringify({ taskId: 123, dispatchId: dispatch.id, outcome: 'succeeded' }),
+      senderPaneKey: `tab_w:${LEAF_A}`
+    })
+
+    expect(reconcileLifecycleMessage(db, message)).toEqual({
+      action: 'rejected',
+      code: 'missing_task_id',
+      reason: 'worker_done requires taskId.'
+    })
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+  })
+
   it('rejects an unknown dispatch id when worker_done omits taskId', () => {
     db = new OrchestrationDb(':memory:')
     const message = db.insertMessage({
