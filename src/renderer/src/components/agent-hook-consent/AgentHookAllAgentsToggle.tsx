@@ -56,7 +56,7 @@ export function AgentHookAllAgentsToggle({
         </span>
       </div>
       <CollapsibleContent id={contentId} animation="height">
-        <div className="pt-1.5 pl-6">
+        <div className="pt-1.5">
           <div
             role="list"
             aria-label={listLabel}
