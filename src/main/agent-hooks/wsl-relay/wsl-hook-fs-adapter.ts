@@ -55,10 +55,8 @@ export async function installWslGuestHooks(options: {
   }
   if (agents.includes('codex') && codexHomePath) {
     try {
-      const status = await installCodex(
-        codexHomePath,
-        distro,
-        () => !mux.isDisposed() && isAgentStatusHooksEnabledForAgent(settings(), 'codex')
+      const status = await installCodex(codexHomePath, distro, () =>
+        isAgentStatusHooksEnabledForAgent(settings(), 'codex')
       )
       if (status?.state === 'error') {
         warn(

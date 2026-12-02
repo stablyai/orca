@@ -10,6 +10,7 @@ import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash
 import { getInPlaceCodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { removeRealHomeCodexHookForOptOut } from '../reconciliation/codex-real-home-hook-install'
+import { withOrcaHookPathOwnership } from '../../../agent-hooks/installation/commands/managed-hook-command-ownership'
 
 export function isRegularCodexHookFileOrAbsent(path: string): boolean {
   try {
@@ -61,7 +62,7 @@ export async function removeSavedHostCodexAccountHooks(
         ) {
           return 'unavailable'
         }
-        return removeRealHomeCodexHookForOptOut(hashes, home)
+        return withOrcaHookPathOwnership(() => removeRealHomeCodexHookForOptOut(hashes, home))
       })
       if (cleaned === 'unavailable') {
         failed.push(account.managedHomePath)

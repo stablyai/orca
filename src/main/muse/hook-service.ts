@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import type { SFTPWrapper } from 'ssh2'
 
 // Muse allowlists hook environment variables; persist Orca coordinates to preserve attribution.
@@ -10,6 +10,7 @@ import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installatio
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { removeGeneratedHookFile } from '../agent-hooks/installation/scripts/remove-generated-hook-file'
 import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
@@ -301,11 +302,10 @@ export class MuseHookService {
         writeHooksJson(configPath, config, { serialized: nextText })
       }
     }
-    try {
-      if (existsSync(managedHooksPath)) {
-        unlinkSync(managedHooksPath)
-      }
-    } catch {}
+    removeGeneratedHookFile(
+      managedHooksPath,
+      buildMuseManagedHooksFile(getMuseManagedCommand(getMuseManagedScriptPath()))
+    )
     return this.getStatus()
   }
 }

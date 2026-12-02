@@ -1,32 +1,41 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, relative, sep } from 'node:path'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import {
   getAgentHookConfigPaths,
   type AgentHookTarget
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import {
-  MANAGED_AGENT_HOOK_REMOVERS,
-  MANAGED_AGENT_HOOK_STATUS_READERS,
+  NON_CODEX_MANAGED_HOOK_REMOVERS,
+  NON_CODEX_MANAGED_HOOK_STATUS_READERS,
   type ManagedAgentHookRemover
-} from '../../main/agent-hooks/installation/managed-agent-hook-registry'
+} from '../../main/agent-hooks/installation/non-codex-managed-hook-removers'
 import { claudeHookService } from '../../main/claude/hook-service'
 import { openClaudeHookService } from '../../main/openclaude/hook-service'
 import { kiroHookService } from '../../main/kiro/hook-service'
 import { hermesHookService } from '../../main/hermes/hook-service'
 import { getDshManagedHooksPath } from '../../main/dsh/hook-settings'
 import { getMuseManagedHooksPath } from '../../main/muse/hook-settings'
+import { withOrcaHookPathOwnership } from '../../main/agent-hooks/installation/commands/managed-hook-command-ownership'
 
-function isInsideGuestHome(path: string, home: string): boolean {
-  try {
-    const suffix = relative(home, realpathSync(path))
-    return suffix !== '' && suffix !== '..' && !suffix.startsWith(`..${sep}`) && !isAbsolute(suffix)
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return true
+function isInsideGuestHome(path: string, logicalHome: string, realHome: string): boolean {
+  const suffix = relative(logicalHome, path)
+  if (!suffix || suffix === '..' || suffix.startsWith(`..${sep}`) || isAbsolute(suffix)) {
+    return false
+  }
+  // A missing candidate still needs an owned parent; a link may redirect it before it exists.
+  for (let candidate = resolve(path); ; candidate = dirname(candidate)) {
+    try {
+      return realpathSync(candidate) === resolve(realHome, relative(logicalHome, candidate))
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+      if (candidate === logicalHome) {
+        return false
+      }
     }
-    throw error
   }
 }
 
@@ -34,28 +43,35 @@ function isInsideGuestHome(path: string, home: string): boolean {
 export async function removeWslGuestAgentHooks(
   agents: readonly AgentHookTarget[]
 ): Promise<AgentHookTarget[]> {
-  const home = realpathSync(homedir())
-  const canModify = (path: string): boolean => isInsideGuestHome(path, home)
+  const home = resolve(homedir())
+  const realHome = realpathSync(home)
+  const canModify = (path: string): boolean => isInsideGuestHome(path, home, realHome)
   const scopedRemovers = new Map<AgentHookTarget, ManagedAgentHookRemover[1]>([
-    ['claude', () => claudeHookService.removeGuestHooks(home)],
-    ['openclaude', () => openClaudeHookService.removeGuestHooks(home)],
-    ['kiro', () => kiroHookService.remove(canModify)],
-    ['hermes', () => hermesHookService.remove(canModify)]
+    ['claude', () => claudeHookService.removeGuestHooks(home, canModify)],
+    ['openclaude', () => openClaudeHookService.removeGuestHooks(home, canModify)],
+    ['hermes', () => hermesHookService.removeGuestHooks(canModify)]
   ])
-  const readers = new Map(MANAGED_AGENT_HOOK_STATUS_READERS)
+  const readers = new Map(NON_CODEX_MANAGED_HOOK_STATUS_READERS)
   const failed: AgentHookTarget[] = []
-  for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
-    // Codex's runtime writer and its trust queue are on the Windows host.
-    if (agent === 'codex' || !agents.includes(agent)) {
+  for (const [agent, remove] of NON_CODEX_MANAGED_HOOK_REMOVERS) {
+    if (!agents.includes(agent)) {
       continue
     }
     try {
+      const scoped = scopedRemovers.get(agent)
+      if (scoped) {
+        const status = await withOrcaHookPathOwnership(scoped)
+        if (status.state === 'error' || status.managedHooksPresent) {
+          failed.push(agent)
+        }
+        continue
+      }
       const before = readers.get(agent)?.()
       if (before?.state === 'error') {
         failed.push(agent)
         continue
       }
-      if (!before?.managedHooksPresent) {
+      if (!before || (!before.managedHooksPresent && agent !== 'dsh' && agent !== 'muse')) {
         continue
       }
       const paths = getAgentHookConfigPaths(before)
@@ -68,7 +84,9 @@ export async function removeWslGuestAgentHooks(
         failed.push(agent)
         continue
       }
-      const after = await (scopedRemovers.get(agent) ?? remove)()
+      const after = await withOrcaHookPathOwnership(() =>
+        agent === 'kiro' ? kiroHookService.remove(canModify) : remove()
+      )
       if (after.state === 'error' || after.managedHooksPresent) {
         failed.push(agent)
       }

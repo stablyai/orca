@@ -39,6 +39,7 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { wslRuntimeHomePathsEqual } from '../../configuration/homes/managed-wsl-codex-home-registry'
 import { sweepRealHomeCodexHook } from '../reconciliation/codex-real-home-hook-sweep'
 import { isRegularCodexHookFileOrAbsent } from './codex-saved-account-hook-removal'
+import { withOrcaHookPathOwnership } from '../../../agent-hooks/installation/commands/managed-hook-command-ownership'
 
 /** True when touching the distro's `\\wsl.localhost` files now would start it (E9); a user act passes. */
 export async function isWslHookDistroBlocked(distro: string): Promise<boolean> {
@@ -252,17 +253,19 @@ export async function removeWslRuntimeCodexHooks(
     ) {
       throw new Error('The Codex home or its hook configuration is redirected.')
     }
-    const result = sweepRealHomeCodexHook({
-      homePath,
-      hooksJsonPath: plan.configPath,
-      tomlPath: plan.tomlPath,
-      keySourcePaths: [plan.trustConfigPath]
-    })
+    const result = withOrcaHookPathOwnership(() =>
+      sweepRealHomeCodexHook({
+        homePath,
+        hooksJsonPath: plan.configPath,
+        tomlPath: plan.tomlPath,
+        keySourcePaths: [plan.trustConfigPath]
+      })
+    )
     if (result === 'unavailable') {
       throw new Error('Could not read Codex hooks.json.')
     }
-    removeWslRuntimeManagedHookTrustEntries(plan)
     removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
+    removeWslRuntimeManagedHookTrustEntries(plan)
   })
 }
 

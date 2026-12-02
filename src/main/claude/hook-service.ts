@@ -313,9 +313,24 @@ export class ClaudeHookService {
     return this.getStatus()
   }
 
-  removeGuestHooks(guestHome: string): AgentHookInstallStatus {
+  removeGuestHooks(
+    guestHome: string,
+    canModify: (path: string) => boolean
+  ): AgentHookInstallStatus {
     const configPath = getRemoteConfigPath(guestHome, this.options.settings)
-    return this.stripManagedHooksAt(configPath) ? this.getStatus() : this.unparsableSettings(configPath)
+    if (!canModify(configPath)) {
+      throw new Error('Claude hooks are redirected outside the guest home.')
+    }
+    if (!this.stripManagedHooksAt(configPath)) {
+      return this.unparsableSettings(configPath)
+    }
+    return {
+      agent: this.options.agent,
+      state: 'not_installed',
+      configPath,
+      managedHooksPresent: false,
+      detail: null
+    }
   }
 
   /** For a Remove that lands while an account's setup still runs. */

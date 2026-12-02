@@ -7,12 +7,25 @@ import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed
 import { createAgentHookConsentService } from './agent-hook-consent-service'
 import { getPosixManagedCommand } from '../../cursor/hook-script'
 import { removeWslGuestAgentHooks } from '../../../wsl-guest/commands/agent-hook-removal'
+import { buildCodexHookCommand } from '../../codex/hooks/definitions/codex-hook-command-form'
+import {
+  buildCodexManagedHook,
+  getManagedScriptPath
+} from '../../codex/hooks/definitions/codex-hook-definition'
+import { computeCodexTrustKey } from '../../codex/trust/identity/codex-trust-identity'
+import {
+  readHookTrustEntries,
+  upsertHookTrustEntries
+} from '../../codex/trust/toml/config-toml-trust'
 
 let home: string
 let userData: string
 
 vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => userData, isPackaged: () => false })
+}))
+vi.mock('../wsl-relay/wsl-guest-hook-removal', () => ({
+  removeRunningWslGuestHooks: async () => new Set()
 }))
 
 function putFile(path: string, text: string): void {
@@ -38,16 +51,36 @@ describe('removing Orca hooks', () => {
     const savedHome = join(userData, 'codex-accounts', 'saved', 'home')
     const unownedHome = join(userData, 'codex-accounts', 'unowned', 'home')
     const savedHooksPath = join(savedHome, 'hooks.json')
+    const savedConfigPath = join(savedHome, 'config.toml')
     const unownedHooksPath = join(unownedHome, 'hooks.json')
-    const userHook = { hooks: [{ type: 'command', command: 'echo user-hook' }] }
-    const managedHook = {
-      hooks: [{ type: 'command', command: `sh "${home}/.orca/agent-hooks/codex-hook.sh"` }]
-    }
+    const userCommand = `sh "${home}/tools/agent-hooks/codex-hook.sh"`
+    const userHook = { hooks: [{ type: 'command', command: userCommand }] }
+    const managedCommand = buildCodexHookCommand(getManagedScriptPath())
+    const managed = buildCodexManagedHook(managedCommand, 'Stop')
+    const managedHook = { hooks: [managed] }
     const original = JSON.stringify({ hooks: { Stop: [managedHook, userHook] } })
     putFile(savedHooksPath, original)
     putFile(join(savedHome, '.orca-managed-home'), 'saved\n')
     putFile(join(savedHome, 'auth.json'), 'test credentials')
     putFile(unownedHooksPath, original)
+    const userTrust = {
+      sourcePath: savedHooksPath,
+      eventLabel: 'stop' as const,
+      groupIndex: 1,
+      handlerIndex: 0,
+      command: userCommand
+    }
+    putFile(savedConfigPath, 'model = "fixture-model"\n')
+    upsertHookTrustEntries(savedConfigPath, [
+      userTrust,
+      {
+        ...userTrust,
+        groupIndex: 0,
+        command: managedCommand,
+        timeoutSec: managed.timeout,
+        statusMessage: managed.statusMessage
+      }
+    ])
 
     const makeAccount = (id: string, managedHomePath: string): CodexManagedAccount => ({
       id,
@@ -78,6 +111,10 @@ describe('removing Orca hooks', () => {
     })
     expect(readFileSync(join(savedHome, 'auth.json'), 'utf8')).toBe('test credentials')
     expect(readFileSync(unownedHooksPath, 'utf8')).toBe(original)
+    expect([...readHookTrustEntries(savedConfigPath).keys()]).toEqual([
+      computeCodexTrustKey({ ...userTrust, groupIndex: 0 })
+    ])
+    expect(readFileSync(savedConfigPath, 'utf8')).toContain('model = "fixture-model"')
   })
 
   it('strips only the selected agent’s managed guest entries and preserves user entries', async () => {

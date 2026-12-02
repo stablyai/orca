@@ -1,4 +1,4 @@
-import { lstatSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, rmSync } from 'node:fs'
 import { lstat, rm, writeFile } from 'node:fs/promises'
 import { readHooksJsonWithRaw } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
@@ -6,6 +6,7 @@ import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspect
 import { isOrcaOwnedRemnant, removeManagedGrokHookEntries } from './grok-hook-config-cleanup'
 import { readGrokHookConfigSnapshot } from './grok-hook-config-file'
 import { getGrokManagedScriptFileName } from './grok-hook-script'
+import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 
 type BackupAction = { kind: 'delete' } | { kind: 'rewrite'; contents: string } | null
 
@@ -16,12 +17,13 @@ function backupAction(config: HooksConfig | null, raw: string | null): BackupAct
     return null
   }
   const cleanup = removeManagedGrokHookEntries(config, getGrokManagedScriptFileName())
+  if (!cleanup.removedAny) {
+    return null
+  }
   if (isOrcaOwnedRemnant(cleanup.config)) {
     return { kind: 'delete' }
   }
-  return cleanup.removedAny
-    ? { kind: 'rewrite', contents: `${JSON.stringify(cleanup.config, null, 2)}\n` }
-    : null
+  return { kind: 'rewrite', contents: `${JSON.stringify(cleanup.config, null, 2)}\n` }
 }
 
 function warnUnlessMissing(error: unknown): void {
@@ -33,7 +35,8 @@ function warnUnlessMissing(error: unknown): void {
 export function removeGrokHookBackupEntries(configPath: string): void {
   const backup = `${configPath}.bak`
   try {
-    if (lstatSync(backup).isSymbolicLink()) {
+    const stat = lstatSync(backup)
+    if (!stat.isFile() || stat.nlink !== 1) {
       return
     }
     const snapshot = readHooksJsonWithRaw(backup)
@@ -41,7 +44,7 @@ export function removeGrokHookBackupEntries(configPath: string): void {
     if (action?.kind === 'delete') {
       rmSync(backup, { force: true })
     } else if (action?.kind === 'rewrite') {
-      writeFileSync(backup, action.contents)
+      writeFileAtomically(backup, action.contents, { mode: stat.mode & 0o777 })
     }
   } catch (error) {
     warnUnlessMissing(error)
@@ -52,7 +55,8 @@ export function removeGrokHookBackupEntries(configPath: string): void {
 export async function removeGrokHookBackupEntriesAsync(configPath: string): Promise<void> {
   const backup = `${configPath}.bak`
   try {
-    if ((await lstat(backup)).isSymbolicLink()) {
+    const stat = await lstat(backup)
+    if (!stat.isFile() || stat.nlink !== 1) {
       return
     }
     const snapshot = await readGrokHookConfigSnapshot(backup)

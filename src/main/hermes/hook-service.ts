@@ -187,19 +187,9 @@ export class HermesHookService {
     return installHermesHooksRemote(sftp, remoteHome)
   }
 
-  remove(canModify?: (path: string) => boolean): AgentHookInstallStatus {
+  remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const pluginDir = getPluginDir()
-    const removePlugin = (dir: string): void => {
-      if (canModify) {
-        removeOwnedHermesPluginFiles(dir)
-      } else {
-        rmSync(dir, { recursive: true, force: true })
-      }
-    }
-    if (canModify && (!canModify(configPath) || !canModify(pluginDir))) {
-      throw new Error('Hermes hooks are redirected outside the guest home.')
-    }
     const parsed = readConfigFile(configPath)
     if (!parsed.ok) {
       return {
@@ -224,17 +214,48 @@ export class HermesHookService {
       writeConfigFile(configPath, next.content)
     }
     if (getPluginFilesState(pluginDir).managed) {
-      removePlugin(pluginDir)
+      rmSync(pluginDir, { recursive: true, force: true })
     }
     updateManagedProfiles(removeOrcaStatusContent, {
-      beforeConfig: (dir) => {
-        if (canModify && (!canModify(dir) || !canModify(getConfigPath(dirname(dirname(dir)))))) {
-          throw new Error('Hermes profile hooks are redirected outside the guest home.')
-        }
-      },
-      afterConfig: removePlugin
+      afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
     })
     return this.getStatus()
+  }
+
+  removeGuestHooks(canModify: (path: string) => boolean): AgentHookInstallStatus {
+    const failures: string[] = []
+    for (const home of [getHermesHome(), ...listManagedProfileHomes(null)]) {
+      const configPath = getConfigPath(home)
+      const pluginDir = getPluginDir(home)
+      try {
+        if (!getPluginFilesState(pluginDir).managed) {
+          continue
+        }
+        if (!canModify(configPath) || !canModify(pluginDir)) {
+          throw new Error('Hermes hooks are redirected outside the guest home.')
+        }
+        const parsed = readConfigFile(configPath)
+        const next = parsed.ok ? removeOrcaStatusContent(parsed.content).content : null
+        if (next === null) {
+          throw new Error('Could not update Hermes config.yaml.')
+        }
+        if (parsed.ok && next !== parsed.content) {
+          writeConfigFile(configPath, next)
+        }
+        removeOwnedHermesPluginFiles(pluginDir)
+      } catch {
+        failures.push(configPath)
+      }
+    }
+    return failures.length
+      ? {
+          agent: 'hermes',
+          state: 'error',
+          configPath: failures[0],
+          managedHooksPresent: true,
+          detail: 'Could not remove hooks from every Hermes profile.'
+        }
+      : this.getStatus()
   }
 }
 
