@@ -139,7 +139,7 @@ export async function sweepStaleWorktreeTrash(
   return { removed }
 }
 
-/** Discover legacy `.orca-worktree-trash` roots directly under each supplied root and one level down. */
+/** Discover legacy trash beside flat or nested worktrees. */
 async function collectLegacyTrashRoots(
   workspaceRoots: readonly WorktreeTrashSweepRootInput[],
   signal?: AbortSignal
@@ -210,6 +210,10 @@ async function collectLegacyTrashRoots(
     }
     const directTrashRoot = join(root.path, WORKTREE_TRASH_DIR_NAME)
     addCandidate(directTrashRoot, [...rootChain, { path: directTrashRoot }])
+    // A nested repo container's children are worktrees; legacy trash is their sibling.
+    if (rootChain.length > 1) {
+      continue
+    }
 
     let entries
     try {
