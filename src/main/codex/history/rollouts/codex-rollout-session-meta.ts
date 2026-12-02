@@ -9,7 +9,7 @@ import {
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
 import type { WslTranscriptFsTaskPriority } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-gate'
 
-const ROLLOUT_READ_LIMIT = 64 * 1024
+export const CODEX_ROLLOUT_HEADER_BYTES = 64 * 1024
 
 /** Interactive resume uses exact priority; bulk AI Vault scans must not starve it. */
 export async function readCodexRolloutSessionMetaId(
@@ -23,9 +23,9 @@ export async function readCodexRolloutSessionMetaId(
     head = isZstdTranscriptPath(filePath)
       ? await readZstdTranscriptSlice(
           zstdTranscriptStream(openTranscriptReadStream(filePath, {}, priority, signal)),
-          ROLLOUT_READ_LIMIT
+          CODEX_ROLLOUT_HEADER_BYTES
         )
-      : await readTranscriptSlice(filePath, 0, ROLLOUT_READ_LIMIT, priority, signal)
+      : await readTranscriptSlice(filePath, 0, CODEX_ROLLOUT_HEADER_BYTES, priority, signal)
   } catch (error) {
     // Preserve cancellation instead of treating it as an unreadable rollout.
     if (signal?.aborted) {
@@ -33,6 +33,10 @@ export async function readCodexRolloutSessionMetaId(
     }
     return null
   }
+  return parseCodexRolloutSessionMetaId(head)
+}
+
+export function parseCodexRolloutSessionMetaId(head: Buffer): string | null {
   const firstLine = head.toString('utf8').split(/\r?\n/, 1)[0]?.trim()
   if (!firstLine) {
     return null

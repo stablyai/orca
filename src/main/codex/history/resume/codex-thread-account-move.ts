@@ -2,6 +2,7 @@ import { realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { locateCodexAccountRollout } from '../rollouts/codex-account-rollout-locator'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,
   isRolloutTwinKeptFromStore,
@@ -19,10 +20,8 @@ export async function moveCodexThreadIntoAccountHome(args: {
   toHome: string
 }): Promise<void> {
   // No staleness probe: even a stale target `.zst` holds the path a compressed source needs.
-  const inTarget = await resolveSessionFilePath('codex', args.threadId, {
-    codexSessionsDirs: [join(args.toHome, 'sessions')],
-    strictErrors: true,
-    includeCompressedCodex: true
+  const inTarget = await locateCodexAccountRollout(join(args.toHome, 'sessions'), args.threadId, {
+    includeCompressed: true
   })
   if (inTarget && !inTarget.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
     return
