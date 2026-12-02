@@ -7,6 +7,7 @@ import {
   type SqliteSchemaAccess
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import { ensureItemSearchIndex } from './bot-items-search-schema'
 import type {
   BotItemActor,
   BotItemChatKind,
@@ -250,6 +251,7 @@ export function migrateBotItems(db: SyncDatabase): SqliteSchemaAccess {
   if (access === 'current') {
     db.exec(BOT_ITEMS_INDEX_SQL)
     ensureActiveItemLinksTable(db, ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
+    ensureItemSearchIndex(db)
   }
   return access
 }

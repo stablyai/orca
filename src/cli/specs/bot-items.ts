@@ -149,6 +149,34 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'item', 'search'],
+    hidden: true,
+    summary: 'Search your items and their comments by text',
+    usage:
+      'orca bot item search <query> [--bot <name>] [--status <s>[,<s>]] [--all] [--link <ref>] [--chat <id>] [--limit <n>] [--cursor <c>] [--items-only] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'query',
+      'bot',
+      'status',
+      'all',
+      'link',
+      'chat',
+      'limit',
+      'cursor',
+      'items-only'
+    ],
+    booleanFlags: ['items-only'],
+    positionalArgs: ['query'],
+    variadicPositional: true,
+    notes: [
+      'Matches an item\'s title, description and done-means and its comments\' text (what a move or an edit notes counts too). Chinese matches as a substring: `审核队` finds an item titled "资产审核队列". Identifiers match as written: `PR #127`, `ctx_c7705cff3f0e`, `rpc-model-options.ts`. One- and two-character queries work by scan, not by the index.',
+      'Item numbers are unique on this computer, so a number in the results goes straight into `item show <n>` and `item comment <n>`.',
+      'Best match first, then the newer number. Open items by default; --all adds closed ones, and --status picks exact statuses and wins over --all. --items-only lists the items without the comments that matched.',
+      '20 a page (at most 100 with --limit); pass the printed --cursor for the next page.'
+    ]
+  },
+  {
     path: ['bot', 'item', 'show'],
     hidden: true,
     summary: 'Show one item and its activity',

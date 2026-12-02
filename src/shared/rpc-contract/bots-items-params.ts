@@ -122,6 +122,25 @@ export const BotItemsList = lazyZodSchema(() =>
   })
 )
 
+/** Text over an item's fields and its events' prose. `query` is the whole phrase the caller searched for:
+ *  the host escapes it and matches it as written, so punctuation and CJK need no special syntax. */
+export const BotItemsSearch = lazyZodSchema(() =>
+  z.object({
+    callerSessionId: OptionalString,
+    botId: OptionalString,
+    query: z.string(),
+    statuses: z.array(z.enum(BOT_ITEM_STATUSES)).optional(),
+    all: OptionalBoolean,
+    chat: OptionalString,
+    /** Only items linking this PR, URL or file (a PR URL and `owner/repo#n` match). */
+    link: OptionalString,
+    limit: OptionalPositiveInt,
+    cursor: OptionalString,
+    /** The items alone, without the comments that matched. */
+    itemsOnly: OptionalBoolean
+  })
+)
+
 export const BotItemsShow = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
@@ -253,3 +272,4 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
 
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
 export type BotItemsListParams = z.infer<typeof BotItemsList>
+export type BotItemsSearchParams = z.infer<typeof BotItemsSearch>

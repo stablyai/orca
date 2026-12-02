@@ -27,9 +27,11 @@ import { botItemAskFromFlags, botItemAskParams } from './bot-item-ask-flags'
 import { BOT_ITEM_ASK_BOOLEAN_FLAGS } from '../specs/bot-items'
 import {
   formatBotItemList,
+  formatBotItemSearch,
   formatBotItemShow,
   formatBotItemWrite,
   type BotItemListView,
+  type BotItemSearchView,
   type BotItemShowView,
   type BotItemWriteView
 } from './bot-items-format'
@@ -196,6 +198,27 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
     print(result, json, (value) => formatBotItemList(value, Date.now()))
+  },
+  'bot item search': async ({ flags, client, json }) => {
+    const selector = getOptionalStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const status = getOptionalStringFlag(flags, 'status')
+    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    // Unquoted, a CJK query arrives as several positionals: one space between them is the phrase meant.
+    const query = getRepeatedStringFlag(flags, 'query').join(' ')
+    const result = await callBots<BotItemSearchView>(client, 'bots.items.search', {
+      ...callerChat(),
+      ...(botId ? { botId } : {}),
+      query,
+      ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
+      ...(flags.has('all') ? { all: true } : {}),
+      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+      ...optional('link', getOptionalStringFlag(flags, 'link')),
+      ...(limit !== undefined ? { limit } : {}),
+      ...optional('cursor', getOptionalStringFlag(flags, 'cursor')),
+      ...(flags.has('items-only') ? { itemsOnly: true } : {})
+    })
+    print(result, json, (value) => formatBotItemSearch(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {
     const result = await callBots<BotItemShowView>(client, 'bots.items.show', {

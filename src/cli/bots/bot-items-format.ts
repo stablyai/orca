@@ -146,6 +146,43 @@ export function formatBotItemList(view: BotItemListView, now: number): string {
   return [...rows, ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])].join('\n')
 }
 
+/** One matched comment: its id for `item show --after`, its kind, and its words around the query. */
+export type BotItemSearchEventView = {
+  eventId: string
+  kind: string
+  at: number
+  snippet: string
+}
+
+export type BotItemSearchMatchView = {
+  item: number
+  score: number
+  events: BotItemSearchEventView[]
+}
+
+export type BotItemSearchView = {
+  botId: string
+  botName: string
+  items: BotItem[]
+  matches: BotItemSearchMatchView[]
+  nextCursor?: string
+}
+
+/** The matched items with the comments that matched under each: two lines a hit, so a page stays scannable. */
+export function formatBotItemSearch(view: BotItemSearchView, now: number): string {
+  const matched = new Map(view.matches.map((match) => [match.item, match.events]))
+  const rows =
+    view.items.length === 0
+      ? [`${view.botName} has no items matching that.`]
+      : view.items.flatMap((item) => [
+          formatBotItemRow(item, now),
+          ...(matched.get(item.number) ?? []).map(
+            (event) => `    ${event.eventId} ${event.kind} · ${event.snippet}`
+          )
+        ])
+  return [...rows, ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])].join('\n')
+}
+
 function linkLine(link: BotItemLinkView): string {
   switch (link.kind) {
     case 'dispatch': {

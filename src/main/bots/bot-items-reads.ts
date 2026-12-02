@@ -2,6 +2,7 @@
 // item views need in one round trip.
 import {
   type BotItemActor,
+  BOT_ITEM_LIMITS,
   botItemEventId,
   isOpenBotItemStatus,
   type BotItemLinkKind,
@@ -19,6 +20,14 @@ import {
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
+import { BotItemError } from './bot-item-error'
+import { ensureItemSearchIndex, itemSearchIntact } from './bot-items-search-schema'
+import { itemSearchChars, itemSearchWords } from './bot-items-search'
+import {
+  readItemSearch,
+  type BotItemSearchHits,
+  type BotItemSearchQuery
+} from './bot-items-search-read'
 import {
   readActiveBotItemCleanupHolds,
   type BotItemsCleanupHoldsQuery,
@@ -42,6 +51,9 @@ export type BotItemListQuery = {
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 
 export class BotItemsReads extends BotItemsTables {
+  /** The index this file's search reads, once asked for. */
+  private searched: boolean | null = null
+
   /** Links of a kind to any of these refs, across items. */
   linksTo(kind: BotItemLinkKind, refs: readonly string[]): BotItemLinkRecord[] {
     if (refs.length === 0) {
@@ -167,6 +179,37 @@ export class BotItemsReads extends BotItemsTables {
       )
       .map(itemRecordOf)
     return { items, counts }
+  }
+
+  /** Items whose fields or their events' prose match, best first, each with the events that matched. */
+  search(query: BotItemSearchQuery): BotItemSearchHits {
+    if (itemSearchChars(query.query) > BOT_ITEM_LIMITS.searchQuery) {
+      throw new BotItemError(
+        'invalid_argument',
+        `A search is up to ${BOT_ITEM_LIMITS.searchQuery} characters.`
+      )
+    }
+    const words = itemSearchWords(query.query)
+    if (!words) {
+      return { items: [], matches: [], more: false }
+    }
+    this.requireSearchIndex()
+    return readItemSearch(this.db, words, query)
+  }
+
+  /** The index, built on the first search when the open could not: a disk that refused then may take it
+   *  now. No index answers as unavailable, never as no match. */
+  private requireSearchIndex(): void {
+    this.searched ??= this.readOnly ? itemSearchIntact(this.db) : ensureItemSearchIndex(this.db)
+    if (this.searched) {
+      return
+    }
+    throw new BotItemError(
+      this.readOnly ? 'items_read_only' : 'items_unavailable',
+      this.readOnly
+        ? 'This items file has no search index this Orca can read. Search it with a newer Orca.'
+        : 'Orca could not build this items file’s search index.'
+    )
   }
 
   /** Every Needs you item's bot, last activity, snooze and newest event by anyone but the owner, so the

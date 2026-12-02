@@ -4,16 +4,28 @@ import {
   BOT_ITEM_LIMITS,
   BOT_ITEM_OPEN_STATUSES,
   BOT_ITEM_STATUSES,
+  botItemEventId,
   parseBotItemEventId,
   type BotItemStatus
 } from '../../../../shared/bots/bot-items'
-import { BotItemsList, BotItemsShow } from '../../../../shared/rpc-contract/bots-items-params'
+import {
+  BotItemsList,
+  BotItemsSearch,
+  BotItemsShow
+} from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { defineMethod } from '../core'
+import { itemSearchCursor } from '../../../bots/bot-items-search'
 import { itemsReader, itemsWriter } from './bots-items-caller'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
-import { pageSize, parseCursor, parseItemLink, resolveItem } from './bots-items-write-support'
+import {
+  pageSize,
+  parseCursor,
+  parseItemLink,
+  parseSearchCursor,
+  resolveItem
+} from './bots-items-write-support'
 import {
   botItemCountsForClient,
   botItemEventsForClient,
@@ -62,6 +74,58 @@ const LIST = defineMethod({
   }
 })
 
+/** `item search`: the bot's items whose fields or their comments' prose match, best first. */
+const SEARCH = defineMethod({
+  name: 'bots.items.search',
+  permission: 'workspace',
+  params: BotItemsSearch,
+  handler: async (params, context) => {
+    const { runtime } = context
+    runtime.bots.assertEnabled()
+    const bot = itemsReader(params, context)
+    const statuses: readonly BotItemStatus[] = params.statuses?.length
+      ? botItemStatusesForClient(params.statuses, context)
+      : params.all
+        ? BOT_ITEM_STATUSES
+        : BOT_ITEM_OPEN_STATUSES
+    const chatId = params.chat?.replace(/^chat:/, '')
+    const limit = pageSize(params.limit, BOT_ITEM_LIMITS.searchPage, BOT_ITEM_LIMITS.searchPageMax)
+    const cursor = parseSearchCursor(params.cursor)
+    const found = await runtime.botItems.store().search({
+      botId: bot.id,
+      query: params.query,
+      statuses,
+      ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
+      ...(params.link !== undefined ? { link: parseItemLink(params.link) } : {}),
+      limit,
+      ...(cursor ? { cursor } : {}),
+      ...(params.itemsOnly ? { itemsOnly: true } : {})
+    })
+    const items = botItemsForClient(await runtime.botItems.views(found.items), context)
+    const numberByUid = new Map(items.map((item) => [item.uid, item.number]))
+    const last = found.matches.at(-1)
+    const lastNumber = last ? numberByUid.get(last.itemUid) : undefined
+    return {
+      botId: bot.id,
+      botName: bot.name,
+      items,
+      matches: found.matches.map((match) => ({
+        item: numberByUid.get(match.itemUid) ?? 0,
+        score: match.score,
+        events: match.events.map((event) => ({
+          eventId: botItemEventId(event.eventId),
+          kind: event.kind,
+          at: event.createdAt,
+          snippet: event.snippet
+        }))
+      })),
+      ...(found.more && last && lastNumber !== undefined
+        ? { nextCursor: itemSearchCursor({ score: last.score, number: lastNumber }) }
+        : {})
+    }
+  }
+})
+
 const SHOW = defineMethod({
   name: 'bots.items.show',
   permission: 'workspace',
@@ -93,5 +157,6 @@ export const BOT_ITEMS_METHODS = [
   ...BOT_ITEMS_WRITE_METHODS,
   ...BOT_ITEMS_OWNER_METHODS,
   LIST,
+  SEARCH,
   SHOW
 ]
