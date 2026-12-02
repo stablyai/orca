@@ -8,6 +8,7 @@ import {
   structuredWorkerProcessIncarnation
 } from './structured-worker-incarnation'
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { WorkerTerminalReleaseState } from '../release/worker-terminal-ownership'
 /** Structured workers have no PTY; register their bearer handle, pane key and host scope as orchestration authority.
  * Random handles and leaves prevent session ids exposed in tab ids from yielding caller-supplied keys that read/consume worker mail. */
 
@@ -201,9 +202,15 @@ export class StructuredWorkerIdentityRegistry {
   }
 
   /** Recover persisted pane key/host scope after restart; reject a key not bound to its recorded session. */
-  rehydrate(row: StructuredWorkerResourceRow): StructuredWorkerIdentity | null {
+  rehydrate(
+    row: StructuredWorkerResourceRow & { release_state: WorkerTerminalReleaseState }
+  ): StructuredWorkerIdentity | null {
     const identity = structuredWorkerIdentityFromRow(row)
-    return identity ? this.register(identity) : null
+    // The released row may still describe an authorized follow-up, but the old handle must
+    // disappear with the row when its Run is pruned.
+    return identity && row.release_state !== 'released' && row.release_state !== 'releasing'
+      ? this.register(identity)
+      : identity
   }
 
   clear(): void {

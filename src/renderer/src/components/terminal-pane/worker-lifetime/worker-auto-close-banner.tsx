@@ -33,13 +33,23 @@ export function workerAutoCloseBannerProps(
   const title = state.boundTo ? (
     <BoundWorkerTitle boundTo={state.boundTo} countdown={countdown} environmentId={environmentId} />
   ) : countdown === null ? (
-    chat ? t('components.orchestration.workerAutoClose.chatRunning', 'Agent stops 2 min after finishing') : t(
-      'components.orchestration.workerAutoClose.bannerRunning',
-      'Closes {{minutes}} min after finishing',
-      { minutes: Math.round(WORKER_AUTO_CLOSE_GRACE_MS / 60_000) }
+    chat ? (
+      t('components.orchestration.workerAutoClose.chatRunning', 'Agent stops 2 min after finishing')
+    ) : (
+      t(
+        'components.orchestration.workerAutoClose.bannerRunning',
+        'Closes {{minutes}} min after finishing',
+        { minutes: Math.round(WORKER_AUTO_CLOSE_GRACE_MS / 60_000) }
+      )
+    )
+  ) : chat ? (
+    t(
+      'components.orchestration.workerAutoClose.chatFinished',
+      'Finished · agent stops in {{countdown}}',
+      { countdown }
     )
   ) : (
-    chat ? t('components.orchestration.workerAutoClose.chatFinished', 'Finished · agent stops in {{countdown}}', { countdown }) : t(
+    t(
       'components.orchestration.workerAutoClose.bannerFinished',
       'Finished · closes in {{countdown}}',
       { countdown }
@@ -52,11 +62,14 @@ export function workerAutoCloseBannerProps(
       state.closesAt === null
         ? ''
         : chat
-          ? t('components.orchestration.workerAutoClose.chatFinishedStatus', 'Worker finished · agent stops soon')
-        : t(
-            'components.orchestration.workerAutoClose.bannerFinishedStatus',
-            'Worker finished · closes soon'
-          ),
+          ? t(
+              'components.orchestration.workerAutoClose.chatFinishedStatus',
+              'Worker finished · agent stops soon'
+            )
+          : t(
+              'components.orchestration.workerAutoClose.bannerFinishedStatus',
+              'Worker finished · closes soon'
+            ),
     tone: 'quiet',
     title,
     progress:

@@ -17,7 +17,12 @@ export function MobileWorkerAutoCloseStrip({
   const subject = workerSubjectOf(tab)
   const chat = tab?.type === 'agent-session'
   const ownsProvider = chat ? tab.chatStatus?.structuredHostOwned === true : undefined
-  const { state, nowMs, keepOpen } = useMobileWorkerAutoClose(client, connState, subject, ownsProvider)
+  const { state, nowMs, keepOpen } = useMobileWorkerAutoClose(
+    client,
+    connState,
+    subject,
+    ownsProvider
+  )
   const stopped = state?.kept === false && state.stopped === true
   let message = null
   if (stopped && !ownsProvider) {
@@ -41,7 +46,12 @@ export function MobileWorkerAutoCloseStrip({
         <HostRouteNoticeBanner
           message={message}
           {...(!stopped
-            ? { action: { label: t('session.workerAutoClose.keepOpen', 'Keep open'), onPress: keepOpen } }
+            ? {
+                action: {
+                  label: t('session.workerAutoClose.keepOpen', 'Keep open'),
+                  onPress: keepOpen
+                }
+              }
             : {})}
         />
       )}

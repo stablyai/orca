@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import { chatPaneKey } from '../../../../../../../shared/agent-session/view/chat-pane-address'
 import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -20,7 +21,6 @@ import {
 import { createWorkerReleaseFixture } from './worker-release.test-fixture'
 import { appendUsageLimitedTurn } from '../../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { agentHookServer } from '../../../../../../agent-hooks/server/agent-hook-server'
-import { agentHookRuntimeDeps } from '../../../../../../agent-hooks/runtime/agent-hook-runtime-deps'
 import { AGENT_CONVERSATION_METHODS } from '../../../agent-conversations/agent-conversation-methods'
 import { RpcDispatcher } from '../../../../dispatcher'
 import { deleteRetiredRun } from '../../../../../orchestration/db/maintenance/settled-run-retirement'
@@ -37,8 +37,10 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
       restartable: true,
       now: () => now,
       hostDeps: {
-        statusSink: agentHookRuntimeDeps(agentHookServer, { read: () => null }, () => ({}))
-          .structuredAgentStatusSink
+        statusSink: {
+          publish: (summary, subject) => agentHookServer.ingestStructuredStatus(summary, subject),
+          forget: (subject) => agentHookServer.dropStructuredStatus(subject)
+        }
       },
       ...(release === 'usage limit'
         ? {
@@ -62,7 +64,12 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
       const message = await rig.workingSend()
       await rig.settleAccepted(message, 'before-release')
       rig.providerEvents().appendItem(
-        { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-before-release', ordinal: 1 },
+        {
+          provider: 'codex',
+          threadId: HOST_TEST_THREAD,
+          turnId: 'turn-before-release',
+          ordinal: 1
+        },
         {
           kind: 'turn',
           turnId: 'turn-before-release',
@@ -77,6 +84,7 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
       await host.flushStreamedEvents(sessionId, true)
       await eventually(async () => {
         expect((await host.currentWork(sessionId))?.working()).toBe(false)
+        expect(host.readStatusSummary(sessionId)?.status).toBe('idle')
       })
       if (release === 'usage limit') {
         const { journal } = await host.conversation(sessionId)
@@ -127,7 +135,9 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
           clock.mockReturnValue(settledAt + 120_000)
           await scheduler.releaseDue()
         } else {
-          expect(await call('orchestration.workerRelease', { dispatch: dispatch.id })).toMatchObject({
+          expect(
+            await call('orchestration.workerRelease', { dispatch: dispatch.id })
+          ).toMatchObject({
             state: 'released'
           })
         }
@@ -146,14 +156,16 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
       expect(structuredMailboxCustody(`dispatch:${dispatch.id}`, db)).toBe('elsewhere')
 
       const rpc = new RpcDispatcher({ runtime, methods: AGENT_CONVERSATION_METHODS })
-      expect(await rpc.dispatch({
-        id: 'show',
-        authToken: 'test-token',
-        method: 'agent.show',
-        params: { id: sessionId }
-      })).toMatchObject({
+      expect(
+        await rpc.dispatch({
+          id: 'show',
+          authToken: 'test-token',
+          method: 'agent.show',
+          params: { id: sessionId }
+        })
+      ).toMatchObject({
         ok: true,
-        result: { places: [{ worktreeId, paneKey: mintStructuredWorkerPaneKey(sessionId) }] }
+        result: { places: [{ worktreeId, paneKey: chatPaneKey(sessionId) }] }
       })
 
       if (release === 'usage limit') {
@@ -174,11 +186,14 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
         UPDATE worker_terminal_resources SET updated_at = '2000-01-01';
         UPDATE messages SET created_at = '2000-01-01';
       `)
-      expect(deleteRetiredRun(db, activeRunId, {
-        isLiveHandle: (target) => structuredMailboxCustody(target, db) !== 'elsewhere',
-        isLivePane: () => false,
-        waitedMailboxes: () => []
-      })).toBe(true)
+      expect(
+        deleteRetiredRun(db, activeRunId, {
+          isLiveHandle: (target) => structuredMailboxCustody(target, db) !== 'elsewhere',
+          isLivePane: () => false,
+          waitedMailboxes: () => []
+        })
+      ).toBe(true)
+      expect(structuredMailboxCustody(handle, db)).toBe('elsewhere')
       const history = await host.history({ sessionId, direction: 'tail' })
       expect(history).toMatchObject({
         ok: true,
@@ -190,6 +205,7 @@ it.each(['manual', 'automatic', 'usage limit'] as const)(
           ])
         }
       })
+      expect(host.reads.agentRunning(sessionId)).toBe(false)
 
       const fence = host.deps.store.getConversation(sessionId)!.currentFence
       const followUp = rig.send('after release', undefined, { fence })

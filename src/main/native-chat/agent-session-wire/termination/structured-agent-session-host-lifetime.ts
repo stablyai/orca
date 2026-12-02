@@ -158,10 +158,9 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
   }
 }
 
-export type StructuredAgentSessionCloseCause = Extract<
-  StructuredAgentSessionStopCause,
-  'user-close' | 'evict'
-> | 'worker-release'
+export type StructuredAgentSessionCloseCause =
+  | Extract<StructuredAgentSessionStopCause, 'user-close' | 'evict'>
+  | 'worker-release'
 
 /** Idle cache eviction also retains waiting cards so unseen closes cannot introduce reopen pauses. */
 export async function structuredAgentSessionConversationClosable(

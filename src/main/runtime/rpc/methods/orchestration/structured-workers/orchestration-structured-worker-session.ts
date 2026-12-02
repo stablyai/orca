@@ -57,7 +57,9 @@ export function releaseStructuredWorkerSession(
   if (!workerSessionId) {
     return
   }
-  const handle = handlesBySessionId.get(workerSessionId)
+  const handle =
+    handlesBySessionId.get(workerSessionId) ??
+    structuredWorkerIdentities.getBySessionId(workerSessionId)?.handle
   if (handle) {
     handlesBySessionId.delete(workerSessionId)
     structuredWorkerIdentities.forget(handle)
