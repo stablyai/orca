@@ -31,6 +31,19 @@ function getDescription(t: Translate = translate): string {
   )
 }
 
+/** The Git pane's search catalog entry; shares the row's text so both match the same queries. */
+export function getResolveReviewThreadsOnAiSendSearchEntry(t?: Translate): {
+  title: string
+  description: string
+  keywords: string[]
+} {
+  return {
+    title: getTitle(t),
+    description: getDescription(t),
+    keywords: [...RESOLVE_REVIEW_THREADS_ON_AI_SEND_KEYWORDS]
+  }
+}
+
 export function resolveReviewThreadsOnAiSendMatchesSearch(
   searchQuery: string,
   t?: Translate
