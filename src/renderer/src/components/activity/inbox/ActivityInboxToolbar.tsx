@@ -1,6 +1,6 @@
 // The inbox toolbar, after Slack's: a select checkbox with All / None / Read / Unread, and the Unreads toggle.
 // With rows picked it becomes the bulk bar: Mark read, Mark unread, Clear.
-import React, { useRef } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { Check, ChevronDown, CircleDot, MessageSquareDot, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -51,11 +51,22 @@ export function ActivityInboxToolbar({
     pickedCount === 0 ? false : pickedCount >= pickableCount ? true : ('indeterminate' as const)
   const selectLabel = t('activityInbox.selectRows', 'Select rows')
   const selectRef = useRef<HTMLButtonElement>(null)
-  // A bulk action ends picking and unmounts the bar's buttons: hand focus to the checkbox, which stays.
+  const unreadsRef = useRef<HTMLButtonElement>(null)
+  const refocusRef = useRef(false)
+  // A bulk action ends picking and unmounts the bar's buttons. Once that renders, focus the checkbox, or the
+  // Unreads toggle when clearing left nothing to pick and the checkbox is disabled.
   const runBulk = (action: ActivityInboxBulkAction): void => {
+    refocusRef.current = true
     onBulk(action)
-    selectRef.current?.focus()
   }
+  useEffect(() => {
+    if (!refocusRef.current) {
+      return
+    }
+    refocusRef.current = false
+    const select = selectRef.current
+    ;(select && !select.disabled ? select : unreadsRef.current)?.focus()
+  })
   return (
     <div className="flex h-8 shrink-0 items-center gap-1.5 px-1.5 pb-1">
       <ButtonGroup className="h-6 shrink-0">
@@ -139,6 +150,7 @@ export function ActivityInboxToolbar({
         </>
       ) : (
         <Toggle
+          ref={unreadsRef}
           variant="chip-filter"
           size="xs"
           pressed={unreadsOnly}
