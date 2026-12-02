@@ -25,10 +25,13 @@ import type {
 import type { MobileDisplayMode } from '../terminal/session/mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import type { MobileSessionHeaderMenuTarget } from './mobile-header-menu-target'
 import type { MobileSessionFoundationModel } from './use-mobile-session-foundation'
+import { createBotItemsPageSlot } from '../bots/bot-items-page-host'
 
 export function useMobileSessionScreenState(scope: MobileSessionFoundationModel) {
   const { worktreeId, initialCreateWarning } = scope
+  const [botItemsPageSlot] = useState(createBotItemsPageSlot)
   const terminalSplitLayout = useTerminalSplitLayout()
   const [terminals, setTerminals] = useState<Terminal[]>([])
   const terminalsRef = useRef<Terminal[]>([])
@@ -70,7 +73,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   )
   const [showCreateTabDrawer, setShowCreateTabDrawer] = useState(false)
   const [showQuickCommands, setShowQuickCommands] = useState(false)
-  const [showHeaderMoreActions, setShowHeaderMoreActions] = useState(false)
+  const [headerMoreActionsTarget, setHeaderMoreActionsTarget] =
+    useState<MobileSessionHeaderMenuTarget | null>(null)
   const [showTerminalLayout, setShowTerminalLayout] = useState(false)
   const [discardMarkdownTarget, setDiscardMarkdownTarget] = useState<Extract<
     MobileSessionTab,
@@ -161,8 +165,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setShowCreateTabDrawer,
     showQuickCommands,
     setShowQuickCommands,
-    showHeaderMoreActions,
-    setShowHeaderMoreActions,
+    headerMoreActionsTarget,
+    setHeaderMoreActionsTarget,
     showTerminalLayout,
     setShowTerminalLayout,
     discardMarkdownTarget,
@@ -200,7 +204,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setDictationEnabled,
     toast,
     setToast,
-    toastHideTimerRef
+    toastHideTimerRef,
+    botItemsPageSlot
   }
 }
 

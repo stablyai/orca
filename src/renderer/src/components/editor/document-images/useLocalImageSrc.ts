@@ -50,7 +50,7 @@ export function getLocalImageCacheKey(
   ].join('\0')
 }
 
-function isExternalUrl(src: string): boolean {
+export function isExternalUrl(src: string): boolean {
   return /^(?:https?|data|blob):/i.test(src)
 }
 

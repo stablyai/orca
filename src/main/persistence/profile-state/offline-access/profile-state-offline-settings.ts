@@ -14,13 +14,14 @@ import {
   readProfileStateDomains,
   readProfileStateDomainsWithRevisionFromDatabase
 } from '../documents/profile-state-domain-reader'
-import { writeProfileStateDomain } from '../documents/profile-state-domain-writes'
+import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
 import { assertProfileStateCanInitialize } from '../recovery/profile-state-recovery-required'
 import { classifyProfileStateStorage } from '../database/profile-state-storage-classification'
 import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
 import {
   NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_WORKTREE_CARD_NOTICES,
   newProfileSeededState,
   seedTelemetryOnlyProfileJson
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
@@ -88,6 +89,7 @@ export function updateAgentHookSettingsInProfileState(
       throw domains.error
     }
     const persistedSettings = domains.values.get('settings')
+    const defaults = getDefaultPersistedState(homedir())
     const {
       uiLanguagePortugueseMigrationApplied: _migrationApplied,
       nestedWorkerMaxDepthDefaultedToFour: _depthMigrated,
@@ -99,21 +101,30 @@ export function updateAgentHookSettingsInProfileState(
       // A missing choice must stay missing so the loader keeps an existing profile's Mobile item shown.
       showMobileButton: _showMobileButton,
       ...settingsDefaults
-    } = getDefaultPersistedState(homedir()).settings
+    } = defaults.settings
     // Every commit bumps the revision, so revision 0 is a never-written profile; the
     // expectedRevision fence below rejects a racing first save, whose retry then sees it written.
-    const cohortSeeds =
-      domains.revision === 0 && persistedSettings === undefined ? NEW_PROFILE_COHORT_SEEDS : {}
+    const isNewProfile = domains.revision === 0 && persistedSettings === undefined
+    const cohortSeeds = isNewProfile ? NEW_PROFILE_COHORT_SEEDS : {}
     const settings = {
       ...settingsDefaults,
       ...cohortSeeds,
       ...(isRecord(persistedSettings) ? persistedSettings : {}),
       agentStatusHooksEnabled: enabled
     }
-    writeProfileStateDomain(opened.db, {
-      domain: 'settings',
-      payload: JSON.stringify(settings),
-      expectedRevision: domains.revision
+    writeProfileStateDomains(opened.db, {
+      expectedRevision: domains.revision,
+      replacements: [
+        { domain: 'settings', payload: JSON.stringify(settings) },
+        ...(isNewProfile
+          ? [
+              {
+                domain: 'ui' as const,
+                payload: JSON.stringify({ ...defaults.ui, ...NEW_PROFILE_WORKTREE_CARD_NOTICES })
+              }
+            ]
+          : [])
+      ]
     })
     return {
       settingsPath: location.databaseFile,

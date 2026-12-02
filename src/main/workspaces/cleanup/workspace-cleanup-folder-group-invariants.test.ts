@@ -80,6 +80,7 @@ function makeWorkspace(
       source: 'global',
       inactiveActionSupported: false,
       rules: {
+        botWorkspaces: { enabled: false },
         merged: { enabled: true },
         unchanged: { enabled: false, afterDays: 7 },
         inactive: { enabled: false, afterDays: 30, action: 'delete' },

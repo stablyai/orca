@@ -1,8 +1,6 @@
 import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
-import { verifyRelayedGitHubAuthority } from './relay-github-authority'
-import { createRelayedBrowserTab } from './relayed-browser-tab-create'
-import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../shared/github/work-items/work-item-target'
+import { runRelayedRequestPreflight } from './relayed-request-preflight'
 import { randomUUID } from 'node:crypto'
 import type { RpcRequest } from '../rpc/core'
 import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
@@ -15,6 +13,7 @@ import {
   type OpenedRelayLink,
   type RelayedPhone
 } from './mobile-desktop-relay-link'
+import { applyRelayedGenerationCancellation } from './relay-generation-cancellation'
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
 import type { RelayedPhoneServers } from './relayed-phone-servers'
 import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
@@ -102,10 +101,21 @@ export class MobileDesktopRelay {
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))
           : undefined
     })
+    const pendingGeneration = applyRelayedGenerationCancellation({
+      registry: link.pendingGenerations,
+      replies: link.replies,
+      request,
+      frame,
+      isCurrent: () => this.isCurrent(link),
+      replyPhone: (reply) => phone.reply(reply)
+    })
     link.opened.then(
       async ({ socket, hostToken, host }) => {
         // An opening link may already have ended and answered; never send its request late.
-        if (!this.isCurrent(link)) {
+        if (!this.isCurrent(link) || pendingGeneration?.canceled) {
+          if (pendingGeneration) {
+            link.pendingGenerations.clear(pendingGeneration)
+          }
           return
         }
         const outgoing = withRelayedDesktopDefaults(
@@ -116,57 +126,25 @@ export class MobileDesktopRelay {
           this.options
         )
         try {
-          if (request.method === 'status.get') {
-            await this.options.prepareBrowserHost?.(host)
-          }
-          if (
-            request.method === 'browser.tabCreate' &&
-            (await createRelayedBrowserTab({
-              hosts: this.options.hosts,
-              prepareBrowserHost: this.options.prepareBrowserHost,
-              link,
-              frame: outgoing,
-              socket,
-              isCurrent: () => this.isCurrent(link),
-              timeoutMs: RELAY_CONNECT_TIMEOUT_MS
-            }))
-          ) {
-            return
-          }
-          const verification = verifyRelayedGitHubAuthority({
-            method: request.method,
-            frame: outgoing,
+          const shouldForward = await runRelayedRequestPreflight({
+            hosts: this.options.hosts,
+            prepareBrowserHost: this.options.prepareBrowserHost,
+            link,
+            request,
+            outgoing,
             socket,
-            replies: link.replies,
+            host,
+            pendingGeneration,
             isCurrent: () => this.isCurrent(link),
             timeoutMs: RELAY_CONNECT_TIMEOUT_MS
           })
-          if (verification) {
-            await verification
-          }
-          if (!this.isCurrent(link)) {
+          if (!shouldForward || !this.isCurrent(link) || pendingGeneration?.canceled) {
             return
           }
-        } catch (error) {
-          if (this.isCurrent(link)) {
-            const reply = link.replies.text(
-              failure(
-                request.id,
-                request.method === 'browser.tabCreate' ||
-                  request.method === 'status.get' ||
-                  (error instanceof Error && error.message === GITHUB_EXACT_OPERATION_UNSUPPORTED)
-                  ? 'remote_runtime_unavailable'
-                  : 'runtime_source_mismatch',
-                error instanceof Error
-                  ? error.message
-                  : 'Unable to confirm the executing Orca server.'
-              )
-            )
-            if (reply) {
-              phone.reply(reply)
-            }
+        } finally {
+          if (pendingGeneration) {
+            link.pendingGenerations.clear(pendingGeneration)
           }
-          return
         }
         if (!socket.send(outgoing)) {
           this.endLink(link, unavailable('The server connection could not take the request.'))
@@ -301,6 +279,7 @@ export class MobileDesktopRelay {
       return
     }
     this.links.delete(linkKey(link.phone.connectionId, link.environmentId))
+    link.pendingGenerations.abortAll()
     link.abortController.abort()
     link.opened.then(
       ({ socket }) => socket.close(),
