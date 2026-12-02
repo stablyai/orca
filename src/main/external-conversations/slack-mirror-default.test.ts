@@ -87,8 +87,20 @@ const CASES: { name: string; kind: Kind; channelId: string; dmRoot?: boolean; me
     },
     { name: '1:1 DM', kind: 'direct_message', channelId: 'D1', dmRoot: true, member: false },
     { name: '1:1 DM named channel', kind: 'channel', channelId: 'D1', member: false },
+    // An app_mention carries no channel type, so the cloud names such a place 'channel'.
+    {
+      name: 'legacy G channel thread of unknown kind',
+      kind: 'channel',
+      channelId: 'G1',
+      member: true
+    },
     { name: 'group DM thread', kind: 'group_message', channelId: 'G1', member: false },
-    { name: 'G channel of unknown kind', kind: 'channel', channelId: 'G1', member: false }
+    {
+      name: 'group DM thread in a C channel',
+      kind: 'group_message',
+      channelId: 'C1',
+      member: false
+    }
   ]
 
 it.each(CASES)('starts a $name chat as its default says', ({ kind, channelId, dmRoot, member }) => {
