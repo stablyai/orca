@@ -106,7 +106,7 @@ export async function startBrowserScreencast(
       webContents,
       dbg,
       cdpSessionId,
-      options: { ...options, ...budget, ...viewers },
+      options: { ...options, ...budget, ...viewport.getAppliedViewport(), ...viewers },
       isStreamClosed: isClosed,
       isStreamStopping: isStopping,
       streamStopSignal: stopRequested.signal,
@@ -304,7 +304,8 @@ export async function startBrowserScreencast(
         // Dismiss before releasing this CDP session; a replacement may block while the dialog is open.
         answerBrowserJavaScriptDialog(webContents.id, { accept: false, promptText: '' })
         if (deviceMetrics.isOverridden()) {
-          await deviceMetrics.clear().catch(() => {})
+          // Wait for any in-flight capture (e.g. navigation/secondary-lane) before clearing offscreen metrics.
+          await runExclusiveCapture(() => deviceMetrics.clear()).catch(() => {})
         }
       }).finally(finish)
     },
