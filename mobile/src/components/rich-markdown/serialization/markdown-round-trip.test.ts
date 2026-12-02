@@ -354,6 +354,38 @@ describe('the editor document, from markdown and back', () => {
     )
   })
 
+  it('reads a quoted title after a link or image address as its title, not part of the address', () => {
+    const markdown =
+      '[Docs](https://example.com/docs "Read the docs") and ![Logo](https://example.com/logo.png "Logo")'
+    const { scope, html } = surface(markdown)
+
+    expect(html).toBe(
+      '<p><a href="https://example.com/docs" title="Read the docs">Docs</a> and <img src="https://example.com/logo.png" title="Logo" alt="Logo"></p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('drops a pasted title the saved address could not read back', () => {
+    const pasted = surface('')
+    pasted.editor.innerHTML = '<p><a href="https://x.com" title="a (b)">a</a></p>'
+    const saved = currentMarkdown(pasted.scope)
+
+    expect(saved).toBe('[a](https://x.com)')
+    expect(surface(saved).html).toBe('<p><a href="https://x.com">a</a></p>')
+
+    pasted.editor.innerHTML = '<p><a href="https://x.com" title=\'say "hi"\'>a</a></p>'
+    expect(currentMarkdown(pasted.scope)).toBe('[a](https://x.com)')
+  })
+
+  it('saves and reloads a pasted plain title', () => {
+    const pasted = surface('')
+    pasted.editor.innerHTML = '<p><a href="https://x.com" title="Read the docs">a</a></p>'
+    const saved = currentMarkdown(pasted.scope)
+
+    expect(saved).toBe('[a](https://x.com "Read the docs")')
+    expect(surface(saved).html).toBe(pasted.editor.innerHTML)
+  })
+
   it('keeps a javascript: link or image as the text it was written as', () => {
     const markdown =
       'Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside [docs](https://example.com)'
