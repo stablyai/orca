@@ -119,6 +119,7 @@ export async function spawnAcpStructuredConnection(input: {
             }),
           // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
           onClose: (error) => {
+            slot.disposeChildObserver?.()
             const session = input.getSession()
             session?.historyCatchUp?.abort()
             input.onConnectionLost(session, error)

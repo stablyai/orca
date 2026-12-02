@@ -11,7 +11,7 @@ import { providerTimelineSink } from '../../native-chat/agent-session-timeline/p
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
-import type { AcpSessionEvent } from '../protocol/acp-session-events'
+import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { keptAcpStartTime } from '../process/acp-kept-agent'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
@@ -117,7 +117,10 @@ export async function acquireAcpStructuredSession(input: {
         }
         routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
         if (event.kind === 'known') {
-          slot.observeChildUpdate(event.notification.update)
+          const isReplay =
+            acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
+            true
+          slot.observeChildUpdate(event.notification.update, isReplay)
         }
         if (
           event.kind === 'known' &&

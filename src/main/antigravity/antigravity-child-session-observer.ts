@@ -2,7 +2,6 @@
 // updates into Orca's shared ACP child-session pipeline.
 
 import { stat } from 'node:fs/promises'
-import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
 import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../acp/acp-dialects/antigravity-child-sessions'
 import type {
   AcpChildSessionObserver,
@@ -13,16 +12,22 @@ import {
   antigravityTranscriptPath,
   emptyFileTail,
   isSafeAntigravityConversationId,
+  readAntigravitySubagentLabel,
   readAppendedLines,
   resolveAntigravityBrainDir,
-  seedFileTailAtEnd,
-  type FileTail
+  seedFileTailAtEnd
 } from './antigravity-brain-paths'
+import {
+  AntigravityChildRoster,
+  isTerminalChildState,
+  type TrackedAntigravityChild
+} from './antigravity-child-roster'
 import {
   drainChildTranscript,
   isChildTriggerUpdate,
   parseParentTranscriptEntry,
-  parseTranscriptLines
+  parseTranscriptLines,
+  type ParentTranscriptDirective
 } from './antigravity-child-transcript-codec'
 import { readSwarmMembersFile } from './antigravity-swarm-members'
 
@@ -31,26 +36,12 @@ export { isSafeAntigravityConversationId, resolveAntigravityBrainDir }
 const ACTIVE_POLL_MS = 1_000
 const IDLE_SWARM_POLL_MS = 3_000
 const PENDING_SPAWN_WINDOW_MS = 20_000
-const MAX_TRACKED_CHILDREN = 64
-
-type TrackedChild = {
-  id: string
-  kind: 'swarm' | 'subagent'
-  label: string
-  state: NativeChatSubagentState
-  tokens: number
-  reportedState?: NativeChatSubagentState
-  reportedLabel?: string
-  reportedTokens?: number
-  startedReported: boolean
-  tail: FileTail
-  stepCursor: number
-}
 
 export type AntigravityChildObserverOptions = {
   brainDir?: string
   activePollMs?: number
   idleSwarmPollMs?: number
+  maxTrackedChildren?: number
 }
 
 export function createAntigravityChildSessionObserver(
@@ -67,7 +58,7 @@ export function createAntigravityChildSessionObserver(
   const parentTail = emptyFileTail()
   let membersStat = { mtimeMs: 0, size: 0 }
   const pendingInvokeLabels: string[] = []
-  const children = new Map<string, TrackedChild>()
+  const roster = new AntigravityChildRoster(providerSessionId, options.maxTrackedChildren)
 
   let disposed = false
   let active = false
@@ -82,76 +73,24 @@ export function createAntigravityChildSessionObserver(
     }
   }
 
-  const emitStatus = (child: TrackedChild, forceStarted = false): void => {
-    if (
-      child.reportedState === child.state &&
-      child.reportedLabel === child.label &&
-      (child.tokens === 0 || child.reportedTokens === child.tokens) &&
-      !forceStarted
-    ) {
+  const emitStatus = (child: TrackedAntigravityChild, forceStarted = false): void => {
+    if (disposed) {
       return
     }
-    const started = forceStarted || (!child.startedReported && child.state === 'working')
-    child.startedReported ||= started
-    child.reportedState = child.state
-    child.reportedLabel = child.label
-    child.reportedTokens = child.tokens
-    emit(ANTIGRAVITY_CHILD_UPDATE_METHOD, {
-      type: 'status',
-      rootSessionId: providerSessionId,
-      childSessionId: child.id,
-      label: child.label,
-      state: child.state,
-      ...(started ? { started: true } : {}),
-      ...(child.tokens > 0 ? { tokens: child.tokens } : {})
-    })
-  }
-
-  const ensureChild = (
-    id: string,
-    kind: 'swarm' | 'subagent',
-    label: string,
-    state: NativeChatSubagentState
-  ): TrackedChild | null => {
-    if (!isSafeAntigravityConversationId(id) || id === providerSessionId) {
-      return null
-    }
-    const existing = children.get(id)
-    if (existing) {
-      existing.label = label
-      return existing
-    }
-    if (children.size >= MAX_TRACKED_CHILDREN) {
-      return null
-    }
-    const created: TrackedChild = {
-      id,
-      kind,
-      label,
-      state,
-      tokens: 0,
-      startedReported: false,
-      tail: emptyFileTail(),
-      stepCursor: 0
-    }
-    children.set(id, created)
-    return created
-  }
-
-  const stopWorkingSubagents = (onlyIds?: ReadonlySet<string>): void => {
-    for (const child of children.values()) {
-      if (
-        child.kind === 'subagent' &&
-        child.state === 'working' &&
-        (!onlyIds || onlyIds.has(child.id))
-      ) {
-        child.state = 'stopped'
-        emitStatus(child)
-      }
+    const payload = roster.buildStatusNotification(child, forceStarted)
+    if (payload) {
+      emit(ANTIGRAVITY_CHILD_UPDATE_METHOD, payload)
     }
   }
 
-  const pollChildTranscript = async (child: TrackedChild): Promise<void> => {
+  const startWorking = (child: TrackedAntigravityChild): void => {
+    child.repliedToParent = false
+    child.turnEnded = false
+    child.state = 'working'
+    emitStatus(child, true)
+  }
+
+  const pollChildTranscript = async (child: TrackedAntigravityChild): Promise<void> => {
     const drained = await drainChildTranscript(
       antigravityTranscriptPath(brainDir, child.id),
       child.id,
@@ -162,6 +101,9 @@ export function createAntigravityChildSessionObserver(
       return
     }
     child.stepCursor = drained.nextStepCursor
+    if (drained.turnEnded !== undefined) {
+      child.turnEnded = drained.turnEnded
+    }
     for (const update of drained.updates) {
       emit(ANTIGRAVITY_CHILD_UPDATE_METHOD, {
         type: 'update',
@@ -175,53 +117,104 @@ export function createAntigravityChildSessionObserver(
       child.tokens += drained.addedTokens
       emitStatus(child)
     }
+    if (
+      child.kind === 'subagent' &&
+      child.state === 'working' &&
+      child.repliedToParent &&
+      child.turnEnded
+    ) {
+      child.state = 'completed'
+      emitStatus(child)
+    }
   }
 
   const pollSwarmMembers = async (): Promise<void> => {
     const next = await readSwarmMembersFile(membersPath, membersStat)
-    if (!next) {
+    if (disposed || !next) {
       return
     }
     membersStat = next.stat
     for (const member of next.members) {
-      if (member.state === 'stopped' && !children.has(member.id)) {
+      if (member.state === 'stopped' && !roster.has(member.id)) {
         continue
       }
-      const child = ensureChild(member.id, 'swarm', member.label, member.state)
-      if (child) {
-        child.state = member.state
-        emitStatus(child)
+      const prevState = roster.get(member.id)?.state
+      const child = roster.ensure(member.id, 'swarm', member.label, member.state)
+      if (!child) {
+        continue
       }
+      child.state = member.state
+      const restarted =
+        prevState !== undefined && isTerminalChildState(prevState) && member.state === 'working'
+      emitStatus(child, restarted)
+    }
+  }
+
+  const applyParentDirective = async (directive: ParentTranscriptDirective): Promise<void> => {
+    if (directive.kind === 'pending-label') {
+      pendingInvokeLabels.push(directive.label)
+      return
+    }
+    if (directive.kind === 'spawned') {
+      const metaLabel = await readAntigravitySubagentLabel(
+        brainDir,
+        providerSessionId,
+        directive.id
+      )
+      if (disposed) {
+        return
+      }
+      const label = metaLabel ?? pendingInvokeLabels.shift() ?? 'Subagent'
+      const child = roster.ensure(directive.id, 'subagent', label, 'working')
+      if (child) {
+        startWorking(child)
+      }
+      return
+    }
+    if (directive.kind === 'idle') {
+      const child = roster.get(directive.id)
+      if (child?.kind === 'subagent') {
+        await pollChildTranscript(child)
+        if (!disposed) {
+          child.state = 'completed'
+          emitStatus(child)
+        }
+      }
+      return
+    }
+    if (directive.kind === 'child-message') {
+      const child = roster.get(directive.id)
+      if (child?.kind === 'subagent' && child.state === 'working') {
+        child.repliedToParent = true
+        await pollChildTranscript(child)
+      }
+      return
+    }
+    if (directive.kind === 'wake') {
+      const child = roster.reopenSubagent(directive.id)
+      if (child && child.state !== 'working') {
+        startWorking(child)
+      }
+      return
+    }
+    for (const stopped of roster.stopWorkingSubagents(
+      directive.kind === 'stop-ids' ? directive.ids : undefined
+    )) {
+      emitStatus(stopped)
     }
   }
 
   const pollParentTranscript = async (): Promise<void> => {
-    const entries = parseTranscriptLines(await readAppendedLines(parentTranscriptPath, parentTail))
-    for (const entry of entries) {
+    const lines = await readAppendedLines(parentTranscriptPath, parentTail)
+    if (disposed) {
+      return
+    }
+    for (const entry of parseTranscriptLines(lines)) {
       for (const directive of parseParentTranscriptEntry(entry)) {
-        if (directive.kind === 'pending-label') {
-          pendingInvokeLabels.push(directive.label)
-        } else if (directive.kind === 'spawned') {
-          const child = ensureChild(
-            directive.id,
-            'subagent',
-            pendingInvokeLabels.shift() ?? 'Subagent',
-            'working'
-          )
-          if (child) {
-            child.state = 'working'
-            emitStatus(child, true)
-          }
-        } else if (directive.kind === 'idle') {
-          const child = children.get(directive.id)
-          if (child?.kind === 'subagent') {
-            await pollChildTranscript(child)
-            child.state = 'completed'
-            emitStatus(child)
-          }
-        } else {
-          stopWorkingSubagents(directive.kind === 'stop-ids' ? directive.ids : undefined)
+        if (disposed) {
+          return
         }
+        await applyParentDirective(directive)
       }
     }
   }
@@ -231,13 +224,10 @@ export function createAntigravityChildSessionObserver(
       return
     }
     clearTimer()
-    const list = [...children.values()]
-    const hasWorking = list.some((child) => child.state === 'working')
-    const hasIdleSwarm = list.some((child) => child.kind === 'swarm' && child.state === 'idle')
     const delay =
-      hasWorking || now() < pendingUntil
+      roster.hasActiveWork() || now() < pendingUntil
         ? (options.activePollMs ?? ACTIVE_POLL_MS)
-        : hasIdleSwarm
+        : roster.hasIdleSwarm()
           ? (options.idleSwarmPollMs ?? IDLE_SWARM_POLL_MS)
           : null
     if (delay === null) {
@@ -248,6 +238,7 @@ export function createAntigravityChildSessionObserver(
       timer = null
       void tick()
     }, delay)
+    timer.unref?.()
   }
 
   const tick = async (): Promise<void> => {
@@ -262,11 +253,13 @@ export function createAntigravityChildSessionObserver(
       }
       await pollSwarmMembers()
       await pollParentTranscript()
-      for (const child of children.values()) {
+      for (const child of roster.values()) {
         if (disposed) {
           return
         }
-        await pollChildTranscript(child)
+        if (!isTerminalChildState(child.state)) {
+          await pollChildTranscript(child)
+        }
       }
     } finally {
       polling = false
@@ -307,7 +300,7 @@ export function createAntigravityChildSessionObserver(
       disposed = true
       active = false
       clearTimer()
-      children.clear()
+      roster.clear()
       pendingInvokeLabels.length = 0
     },
     flushForTest: async () => {
