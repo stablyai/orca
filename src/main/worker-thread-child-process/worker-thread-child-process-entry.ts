@@ -13,7 +13,8 @@ if (parentPort) {
     const port = ports[0]
     const workerPort: WorkerThreadChildPort = {
       on: (event, listener) => port.on(event, ({ data }) => listener(data)),
-      postMessage: (event) => port.postMessage(event)
+      postMessage: (event) => port.postMessage(event),
+      copiesOutput: true
     }
     serveWorkerThreadChildProcesses(workerPort)
     port.start()

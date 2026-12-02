@@ -1,4 +1,4 @@
-import { app, MessageChannelMain, utilityProcess } from 'electron'
+import { MessageChannelMain, utilityProcess } from 'electron'
 import { EventEmitter } from 'node:events'
 import type { WorkerRequestTransport } from '../worker-threads/worker-thread-transport'
 import {
@@ -52,9 +52,8 @@ function startWindowsGitWorker(): WorkerRequestTransport {
       transport.emit('error', new Error(`Git worker failed at ${location}: ${report}`))
     }
   })
-  app.once('will-quit', stop)
+  // Chromium retires the utility process after the app's quit handlers finish draining Git.
   child.once('exit', (code) => {
-    app.off('will-quit', stop)
     exitCode = code
     if (!portTransferred) {
       port1.close()
