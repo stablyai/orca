@@ -24280,6 +24280,9 @@
     }
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "下書き"
+    },
     "botsSplit": {
       "resize": "ボットとプロジェクトの表示領域の高さを調整"
     },

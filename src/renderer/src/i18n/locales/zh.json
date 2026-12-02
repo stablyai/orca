@@ -24310,6 +24310,9 @@
     }
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "草稿"
+    },
     "worktreeCardsIntroNotice": {
       "classicTitle": "试用极简卡片",
       "v1Title": "了解极简卡片",
