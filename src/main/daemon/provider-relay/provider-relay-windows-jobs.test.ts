@@ -10,6 +10,9 @@ const state = vi.hoisted(
     holdsReturns: boolean | null
     creationTimes: Map<number, number>
     processTable: { pid: number; ppid: number; name: string; creationTimeMs: number }[]
+    readTable:
+      | (() => Promise<{ pid: number; ppid: number; name: string; creationTimeMs: number }[]>)
+      | null
   } => ({
     terminated: 0,
     released: 0,
@@ -18,7 +21,8 @@ const state = vi.hoisted(
     assignReturns: true,
     holdsReturns: true,
     creationTimes: new Map<number, number>(),
-    processTable: []
+    processTable: [],
+    readTable: null
   })
 )
 
@@ -39,7 +43,8 @@ vi.mock('../../windows/windows-job-object', () => ({
 }))
 vi.mock('../../windows/windows-process-table', () => ({
   readWindowsProcessCreationTime: (pid: number) => state.creationTimes.get(pid) ?? null,
-  readWindowsProcessIdentityTableFresh: async () => state.processTable
+  readWindowsProcessIdentityTableFresh: async () =>
+    state.readTable ? state.readTable() : state.processTable
 }))
 
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
@@ -61,6 +66,7 @@ function makeHarness(overrides: Partial<FakeRelay> = {}) {
   state.holdsReturns = true
   state.creationTimes.clear()
   state.processTable = []
+  state.readTable = null
   const relay: FakeRelay = {
     live: true,
     attachedClientId: null,
@@ -257,6 +263,57 @@ describe('Windows relay job lifetime', () => {
     expect(await tree!.reap()).toBe('unverifiable')
     expect(tree!.treeVerdict).toBe('unverifiable')
     expect(tree!.killDelivered).toBe(true)
+    expect(state.terminated).toBe(1)
+  })
+
+  it('fails closed when a breakaway descendant escapes after initial catchUp finishes', async () => {
+    const { relay, relays, jobs, job, managed } = makeHarness({ closeRequested: true })
+    state.creationTimes.set(7, 100)
+    state.processTable = [{ pid: 7, ppid: 1, name: 'codex.exe', creationTimeMs: 100 }]
+    relays.set('r1', relay)
+    jobs.adopt('r1', job, managed, () => {})
+    const tree = jobs.tree('r1', { kill: () => true }, () => false)
+    await flushMicrotasks()
+
+    // A breakaway child starts later while the agent runs.
+    state.assignReturns = false
+    state.holdsReturns = false
+    state.creationTimes.set(9, 250)
+    state.processTable = [
+      { pid: 7, ppid: 1, name: 'codex.exe', creationTimeMs: 100 },
+      { pid: 9, ppid: 7, name: 'bash.exe', creationTimeMs: 250 }
+    ]
+
+    await tree!.capture()
+    expect(await tree!.reap()).toBe('unverifiable')
+    expect(tree!.treeVerdict).toBe('unverifiable')
+    expect(state.terminated).toBe(1)
+  })
+
+  it('waits for an in-flight catchUp scan before claiming tree exit on immediate close', async () => {
+    const { relay, relays, jobs, job, managed } = makeHarness({ closeRequested: true })
+    const delayed = Promise.withResolvers<typeof state.processTable>()
+    const logged: string[] = []
+    state.assignReturns = false
+    state.holdsReturns = false
+    state.creationTimes.set(7, 100)
+    state.creationTimes.set(11, 150)
+    state.readTable = () => delayed.promise
+
+    relays.set('r1', relay)
+    jobs.adopt('r1', job, managed, (event) => logged.push(event))
+    const tree = jobs.tree('r1', { kill: () => true }, () => true)
+
+    const capturePromise = tree!.capture()
+    delayed.resolve([
+      { pid: 7, ppid: 1, name: 'codex.exe', creationTimeMs: 100 },
+      { pid: 11, ppid: 7, name: 'helper.exe', creationTimeMs: 150 }
+    ])
+    await capturePromise
+
+    expect(logged).toContain('relay-tree-unowned')
+    expect(await tree!.reap()).toBe('unverifiable')
+    expect(tree!.treeVerdict).toBe('unverifiable')
     expect(state.terminated).toBe(1)
   })
 })

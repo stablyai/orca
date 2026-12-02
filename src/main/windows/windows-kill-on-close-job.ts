@@ -11,6 +11,10 @@ export class WindowsKillOnCloseJob {
   /** The last spawn's root could not be put in the job, so its tree has no owner here. */
   unassigned = false
 
+  get isOpen(): boolean {
+    return this.state === 'open'
+  }
+
   private constructor(
     private readonly api: WindowsJobObjectApi,
     private readonly job: unknown,

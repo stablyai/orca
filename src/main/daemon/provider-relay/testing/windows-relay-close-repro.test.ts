@@ -77,17 +77,19 @@ vi.mock('@orca/process-host', async (importOriginal) => {
         }
       }
       const child = Object.assign(new EventEmitter(), childState)
-      // Normal Codex/Claude/ACP agent behavior: exits gracefully with code 0 when stdin closes.
+      // Normal Codex/Claude/ACP agent behavior: exits gracefully and asynchronously when stdin closes.
       stdin.on('finish', () => {
-        if (exited) {
-          return
-        }
-        exited = true
-        child.exitCode = 0
-        stdout.end()
-        stderr.end()
-        child.emit('exit', 0, null)
-        child.emit('close', 0, null)
+        setImmediate(() => {
+          if (exited) {
+            return
+          }
+          exited = true
+          child.exitCode = 0
+          stdout.end()
+          stderr.end()
+          child.emit('exit', 0, null)
+          child.emit('close', 0, null)
+        })
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OS-boundary fake ChildProcess for win32 relay spawn.
       return child as unknown as ChildProcess
@@ -118,7 +120,7 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-describe('Suspect 1 (#52836+#54375): Windows relay close after graceful stdin-end exit', () => {
+describe('Windows relay close after graceful stdin-end exit', () => {
   it('proves tree exit and removes a live Windows relay after graceful stdin-end exit so Codex delete succeeds', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-win-relay-close-'))
     tempDirs.push(dir)
@@ -157,13 +159,16 @@ describe('Suspect 1 (#52836+#54375): Windows relay close after graceful stdin-en
     }
     const { relayId } = spawned
 
+    const closeResults: boolean[] = []
     const rawDaemonClient = {
       getDaemonIdentity: () => ({ providerRelay: true, pid: 1, startedAtMs: 1, launchNonce: 'd1' }),
       onEvent: () => () => {},
       onDisconnected: () => () => {},
       request: async (type: string, payload?: { relayId?: string; relayIds?: string[] }) => {
         if (type === 'relayClose' && payload?.relayId) {
-          return { closed: await host.close(payload.relayId, undefined) }
+          const closed = await host.close(payload.relayId, undefined)
+          closeResults.push(closed)
+          return { closed }
         }
         if (type === 'relayList') {
           return host.list(payload?.relayIds)
@@ -174,40 +179,31 @@ describe('Suspect 1 (#52836+#54375): Windows relay close after graceful stdin-en
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ProviderRelayChannel reads only these DaemonClient members.
     const daemonClient = rawDaemonClient as unknown as DaemonClient
 
-    const firstClose = await host.close(relayId, undefined)
-    // ProviderRelayWindowsJobs actually terminated the job in settleExitedJob, yet close() fails.
+    const liveInfo = host.list([relayId]).relays[0]
+    expect(liveInfo).toBeDefined()
+    rememberKeptProviderRelay(CHAT_KEY, {
+      channel: providerRelayChannel(daemonClient),
+      info: liveInfo
+    })
+
+    const deleteStopOk = await stopListedDedicatedProviderRelay(CHAT_KEY)
     expect(osBoundary.terminatedJobs).toBe(1)
 
-    const listedAfterFirstClose = host.list([relayId]).relays
-    const retryClose =
-      listedAfterFirstClose.length > 0 ? await host.close(relayId, undefined) : true
-
-    if (listedAfterFirstClose.length > 0) {
-      rememberKeptProviderRelay(CHAT_KEY, {
-        channel: providerRelayChannel(daemonClient),
-        info: listedAfterFirstClose[0]
-      })
-    }
-    const deleteStopOk =
-      listedAfterFirstClose.length === 0 ? true : await stopListedDedicatedProviderRelay(CHAT_KEY)
+    const listedAfterClose = host.list([relayId]).relays
 
     await host.dispose()
 
     expect(
       {
-        firstClose,
-        retryClose,
+        firstClose: closeResults[0] ?? false,
         deleteStopOk,
-        remainingCount: listedAfterFirstClose.length,
-        treeCloseUnproven: listedAfterFirstClose[0]?.treeCloseUnproven ?? false,
-        outstanding: listedAfterFirstClose[0]
-          ? keptProviderRelayOutstanding(listedAfterFirstClose[0])
-          : false
+        remainingCount: listedAfterClose.length,
+        treeCloseUnproven: listedAfterClose[0]?.treeCloseUnproven ?? false,
+        outstanding: listedAfterClose[0] ? keptProviderRelayOutstanding(listedAfterClose[0]) : false
       },
       'Windows relay whose agent exits gracefully on stdin.end() should prove close, remove relay, and allow chat delete'
     ).toEqual({
       firstClose: true,
-      retryClose: true,
       deleteStopOk: true,
       remainingCount: 0,
       treeCloseUnproven: false,

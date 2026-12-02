@@ -17,9 +17,13 @@ import {
 type HeldJob = {
   job: WindowsKillOnCloseJob
   exited: Promise<void>
+  rootPid: number | undefined
+  rootBorn: number | null
+  /** Initial spawn containment scan; awaited before a close can claim job-only proof. */
+  catchUp: Promise<void> | null
   /** Captured once registered so shutdown still knows a relay's state after `relays.clear()`. */
   relay: RelayView | undefined
-  /** Set if catchUp saw a descendant that could not be put in the job. */
+  /** Set if any containment scan saw a descendant outside the job that could not be adopted. */
   treeUnowned?: boolean
 }
 
@@ -92,18 +96,28 @@ export class ProviderRelayWindowsJobs {
       log('relay-unowned', { relayId, pid: managed.child.pid })
       return
     }
-    const held: HeldJob = { job, exited: managed.exitPromise, relay: this.relays.get(relayId) }
+    // Read while libuv still holds the root's handle, so this is its own creation time.
+    const rootPid = managed.child.pid
+    const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
+    const held: HeldJob = {
+      job,
+      exited: managed.exitPromise,
+      rootPid,
+      rootBorn,
+      catchUp: null,
+      relay: this.relays.get(relayId)
+    }
     this.held.set(relayId, held)
     if (!held.relay) {
       queueMicrotask(() => {
         held.relay ??= this.relays.get(relayId)
       })
     }
-    // Read while libuv still holds the root's handle, so this is its own creation time.
-    const rootPid = managed.child.pid
-    const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
     if (rootPid !== undefined && rootBorn !== null) {
-      void this.catchUp(relayId, job, rootPid, rootBorn, log)
+      held.catchUp = this.scanOutside(held, rootPid, rootBorn, (outside) => {
+        this.refuse()
+        log('relay-tree-unowned', { relayId, pids: outside })
+      }).then(() => {})
     }
     // Preserve descendants as soon as the root exits naturally, so a later daemon crash or stop
     // cannot end them; an explicit close still terminates the whole job.
@@ -131,8 +145,24 @@ export class ProviderRelayWindowsJobs {
     let treeVerdict: DescendantTreeVerdict = 'unverifiable'
     let forcedReapAttempted = false
     let killDelivered = false
+    let scanUnverified = false
+    const checkContainment = async (): Promise<void> => {
+      const relay = held.relay ?? this.relays.get(relayId)
+      if (relay?.closeRequested === false) {
+        return
+      }
+      if (held.catchUp) {
+        await held.catchUp
+      }
+      if (held.treeUnowned || held.rootPid === undefined || held.rootBorn === null) {
+        return
+      }
+      const outcome = await this.scanOutside(held, held.rootPid, held.rootBorn)
+      scanUnverified = outcome === 'unreadable'
+    }
     return {
-      capture: async () => {},
+      capture: checkContainment,
+      refresh: checkContainment,
       reap: async (): Promise<DescendantTreeVerdict> => {
         const live = !exited()
         if (live) {
@@ -141,6 +171,9 @@ export class ProviderRelayWindowsJobs {
         const relay = held.relay ?? this.relays.get(relayId)
         if (relay?.closeRequested === false) {
           return treeVerdict
+        }
+        if (held.catchUp) {
+          await held.catchUp
         }
         if (this.held.get(relayId) === held) {
           this.held.delete(relayId)
@@ -155,7 +188,7 @@ export class ProviderRelayWindowsJobs {
         }
         if (terminated) {
           killDelivered = true
-          if (!held.treeUnowned) {
+          if (!held.treeUnowned && !scanUnverified) {
             treeVerdict = 'exited'
           }
         }
@@ -187,26 +220,24 @@ export class ProviderRelayWindowsJobs {
   }
 
   /**
-   * Puts in the job whatever the root started before its own assignment. Windows keeps a child's
-   * parent pid and creation time, so one is found even after the root exited. One that still can't
-   * be held means this daemon's jobs can't be trusted, so it relays no more Windows launches.
-   * Every pid is matched to its creation time first, so a reused one is never taken.
+   * Finds descendants outside the job (started before assignment or broken away via BREAKAWAY_OK)
+   * and tries to adopt them. Windows keeps a dead parent's pid and creation time, so every pid is
+   * matched to its creation time first and a reused pid is never taken.
    */
-  private async catchUp(
-    relayId: string,
-    job: WindowsKillOnCloseJob,
+  private async scanOutside(
+    held: HeldJob,
     rootPid: number,
     rootBorn: number,
-    log: (event: string, details?: Record<string, unknown>) => void
-  ): Promise<void> {
+    onOutside?: (pids: number[]) => void
+  ): Promise<'ok' | 'outside' | 'unreadable'> {
     const rows = await readWindowsProcessIdentityTableFresh().catch(() => null)
-    if (!rows || this.held.get(relayId)?.job !== job) {
-      return
+    if (!rows) {
+      return 'unreadable'
     }
     const born = new Map(rows.map((row) => [row.pid, row.creationTimeMs] as const))
     // A root that exited and whose pid was reused: the children listed are another process's.
     if (born.has(rootPid) && born.get(rootPid) !== rootBorn) {
-      return
+      return 'ok'
     }
     // Windows keeps a dead parent's pid: a child older than its "parent" belongs to an earlier one.
     const ownChild = (child: number, parent: number): boolean => {
@@ -215,21 +246,30 @@ export class ProviderRelayWindowsJobs {
       return childBorn !== undefined && parentBorn !== undefined && childBorn >= parentBorn
     }
     const children = childrenByParent(rows.map((row) => [row.pid, row.ppid] as const))
-    const outside = descendants(children, rootPid, ownChild).filter(
-      (pid) =>
-        job.holds(pid) === false &&
-        readWindowsProcessCreationTime(pid) === born.get(pid) &&
-        !job.assign(pid) &&
-        job.holds(pid) === false
-    )
-    if (outside.length > 0) {
-      const held = this.held.get(relayId)
-      if (held?.job === job) {
+    const found = descendants(children, rootPid, ownChild)
+    if (found.length === 0) {
+      return 'ok'
+    }
+    // Once the job handle is closed, `holds()` returns false for every pid and cannot prove containment.
+    if (!held.job.isOpen) {
+      if (held.relay?.closeRequested !== false) {
         held.treeUnowned = true
       }
-      this.refuse()
-      log('relay-tree-unowned', { relayId, pids: outside })
+      return 'outside'
     }
+    const outside = found.filter(
+      (pid) =>
+        held.job.holds(pid) !== true &&
+        readWindowsProcessCreationTime(pid) === born.get(pid) &&
+        !held.job.assign(pid) &&
+        held.job.holds(pid) !== true
+    )
+    if (outside.length > 0) {
+      held.treeUnowned = true
+      onOutside?.(outside)
+      return 'outside'
+    }
+    return 'ok'
   }
 
   /**
