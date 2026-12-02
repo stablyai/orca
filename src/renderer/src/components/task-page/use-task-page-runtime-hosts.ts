@@ -125,7 +125,7 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
         { kind: 'environment', environmentId: parsed.environmentId },
         'preflight.check',
         undefined,
-        { timeoutMs: 15_000 }
+        { timeoutMs: 15_000, background: retry }
       ).catch(() => null)
       if (runtimePreflightMountedRef.current && (status || !retry)) {
         setRuntimePreflightStatusByHostId((current) =>
