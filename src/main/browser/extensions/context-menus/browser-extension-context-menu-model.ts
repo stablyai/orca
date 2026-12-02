@@ -80,9 +80,9 @@ export function sanitizeRadioRuns(items: StoredContextMenuItem[]): StoredContext
     let run: StoredContextMenuItem[] = []
     const settle = (): void => {
       if (run.length > 0) {
-        const firstChecked = run.findIndex((item) => item.checked)
+        const lastChecked = run.findLastIndex((item) => item.checked)
         run.forEach((item, index) => {
-          item.checked = index === (firstChecked === -1 ? 0 : firstChecked)
+          item.checked = index === (lastChecked === -1 ? 0 : lastChecked)
         })
       }
       run = []

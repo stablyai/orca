@@ -11,6 +11,52 @@ import {
   type RustDaemonLaunchResult
 } from './rust-daemon-launch'
 
+async function rebindAndConnectCanonical(
+  stagedClient: DaemonClient,
+  params: RustDaemonLaunchParams,
+  cleanupStagingFiles: () => Promise<void>,
+  deadlineMs: number
+): Promise<DaemonClient> {
+  let rebound = false
+  while (Date.now() < deadlineMs) {
+    const remainingMs = deadlineMs - Date.now()
+    if (remainingMs <= 0) {
+      break
+    }
+    try {
+      await stagedClient.request(
+        'rebindEndpoint',
+        {
+          socketPath: params.socketPath,
+          tokenPath: params.tokenPath,
+          pidPath: params.pidPath
+        },
+        Math.max(1_000, Math.min(5_000, remainingMs))
+      )
+      rebound = true
+      break
+    } catch {
+      await new Promise((r) => setTimeout(r, 40))
+    }
+  }
+  if (!rebound) {
+    throw new Error('Timed out rebinding canonical daemon socket after live handover')
+  }
+  const canonicalClient = new DaemonClient({
+    socketPath: params.socketPath,
+    tokenPath: params.tokenPath
+  })
+  try {
+    await canonicalClient.ensureConnectedWithin(3_000)
+  } catch (connectError) {
+    canonicalClient.disconnect()
+    throw connectError
+  }
+  await cleanupStagingFiles()
+  stagedClient.disconnect()
+  return canonicalClient
+}
+
 /**
  * Moves all live Unix PTYs from an incumbent daemon (Node or older Rust) into a fresh
  * `orca-terminal-host` via SCM_RIGHTS without killing any running shells, then atomically
@@ -65,7 +111,6 @@ export async function tryLiveHandoverToRustDaemon(
     await incumbent.ensureConnectedWithin(3_000)
     // `retire: true` asks the incumbent to refuse up front while relays, other clients, or
     // in-flight spawns are live, and to retire atomically once every session is exported.
-    // Older incumbents ignore the flag and omit `retiring`; they take the stepwise path below.
     const exportOnce = async (
       retire: boolean
     ): Promise<{ exported: number; retiring?: boolean } | null> => {
@@ -90,17 +135,12 @@ export async function tryLiveHandoverToRustDaemon(
       if (retiring) {
         break
       }
-      // Drain sessions admitted since the last export before asking again. Once sessions moved,
-      // a retry must never fail the retire pre-census, or they would strand on the staged daemon.
+      // Drain sessions admitted since the last export before asking again.
       const more = await exportOnce(false)
       exportedCount += more?.exported ?? 0
     }
     if (!retiring) {
       if (exportedCount > 0) {
-        // Sessions already moved to staged and repeated re-export+retire attempts were refused.
-        // Force-retire the incumbent without killing sessions so rebindEndpoint never strands
-        // transferred PTYs on the staging socket; anything admitted in the final race window is
-        // lost, which the pre-export admission fence makes vanishingly rare.
         console.warn(
           '[daemon] incumbent refused to retire after session export; forcing retirement'
         )
@@ -112,34 +152,14 @@ export async function tryLiveHandoverToRustDaemon(
     }
     incumbent.disconnect()
 
-    // Wait for the retiring incumbent to close its listener before rebinding the canonical path;
-    // be more patient once sessions are aboard, since giving up would strand them on the
-    // staging socket.
     const rebindDeadline = Date.now() + (exportedCount > 0 ? 15_000 : 5_000)
-    while (Date.now() < rebindDeadline) {
-      try {
-        await staged.client.request('rebindEndpoint', {
-          socketPath: params.socketPath,
-          tokenPath: params.tokenPath,
-          pidPath: params.pidPath
-        })
-        rebound = true
-        break
-      } catch {
-        await new Promise((r) => setTimeout(r, 40))
-      }
-    }
-    if (!rebound) {
-      throw new Error('Timed out rebinding canonical daemon socket after live handover')
-    }
-    await cleanupStagingFiles()
-    // Reconnect a fresh client to the canonical endpoint so the returned client owns canonical paths.
-    staged.client.disconnect()
-    const canonicalClient = new DaemonClient({
-      socketPath: params.socketPath,
-      tokenPath: params.tokenPath
-    })
-    await canonicalClient.ensureConnectedWithin(3_000)
+    const canonicalClient = await rebindAndConnectCanonical(
+      staged.client,
+      params,
+      cleanupStagingFiles,
+      rebindDeadline
+    )
+    rebound = true
     trackRustNativeDaemonLaunch({
       daemon: 'terminal_host',
       outcome: 'handover_succeeded',
@@ -148,43 +168,84 @@ export async function tryLiveHandoverToRustDaemon(
     return {
       child: staged.child,
       client: canonicalClient,
+      shutdown: staged.shutdown,
       ownsTransferredSessions: exportedCount > 0
     }
   } catch (error) {
+    // Distinguish three states: proven idle, proven session owner, or ambiguous.
+    // Never retire the incumbent without positive proof that the staged daemon adopted live sessions.
+    let stagedIdle = !exportDispatched
+    let stagedOwnsSessions = exportedCount > 0
+    if (!stagedIdle && !stagedOwnsSessions) {
+      const listRes = await staged.client
+        .request<{ sessions?: { isAlive?: boolean }[] }>('listSessions', undefined, 3_000)
+        .catch(() => null)
+      if (listRes?.sessions?.some((session) => session.isAlive !== false)) {
+        stagedOwnsSessions = true
+      } else {
+        const probe = await staged.client
+          .request<{ retiring?: boolean }>('shutdownIfIdle', undefined, 3_000)
+          .catch(() => null)
+        stagedIdle = probe?.retiring === true
+      }
+    }
+
+    // If the staged daemon positively owns adopted sessions (e.g. lost export ack or slow incumbent exit),
+    // finish retiring the incumbent and rebind onto the canonical endpoint so PTYs are never stranded.
+    if (stagedOwnsSessions && !rebound) {
+      try {
+        const retired = await incumbent
+          .request<{ retiring?: boolean }>('shutdownIfIdle', undefined, 2_000)
+          .catch(() => null)
+        if (retired?.retiring !== true) {
+          await incumbent.request('shutdown', { killSessions: false }, 2_000).catch(() => {})
+        }
+        incumbent.disconnect()
+        const canonicalClient = await rebindAndConnectCanonical(
+          staged.client,
+          params,
+          cleanupStagingFiles,
+          Date.now() + 10_000
+        )
+        trackRustNativeDaemonLaunch({
+          daemon: 'terminal_host',
+          outcome: 'handover_succeeded',
+          reason: 'ok'
+        })
+        return {
+          child: staged.child,
+          client: canonicalClient,
+          shutdown: staged.shutdown,
+          ownsTransferredSessions: true
+        }
+      } catch (recoveryError) {
+        console.error(
+          '[daemon] handover recovery rebind failed after session adoption; keeping staged Rust daemon alive:',
+          recoveryError
+        )
+      }
+    }
+
+    incumbent.disconnect()
+    staged.client.disconnect()
     trackRustNativeDaemonLaunch({
       daemon: 'terminal_host',
       outcome: 'fallback_node',
       reason: 'handover_failed'
     })
-    incumbent.disconnect()
-    // A failed or lost exportSessions reply proves nothing about what the staged daemon adopted.
-    // Let the staged daemon decide atomically: shutdownIfIdle retires it only when it owns no
-    // sessions. A mid-transfer retirement is safe — the sender only drops its sessions after the
-    // staged daemon acknowledges the complete batch.
-    let stagedIdle = !exportDispatched
-    if (!stagedIdle && exportedCount === 0) {
-      const probe = await staged.client
-        .request<{ retiring?: boolean }>('shutdownIfIdle', undefined, 3_000)
-        .catch(() => null)
-      stagedIdle = probe?.retiring === true
-    }
-    staged.client.disconnect()
     if (exportedCount === 0 && stagedIdle) {
       console.warn(
         '[daemon] live PTY handover to orca-terminal-host failed; preserving incumbent:',
         error
       )
-      await terminateLaunchedDaemonChild(staged.child)
-      await cleanupStagingFiles()
-    } else {
-      // The staged daemon owns (or may own) transferred PTYs — never kill it.
-      console.error(
-        '[daemon] live PTY handover failed after transferring sessions; keeping staged Rust daemon alive:',
-        error
-      )
-      if (rebound) {
-        await cleanupStagingFiles()
+      if (staged.shutdown) {
+        await staged.shutdown()
+      } else if (staged.child) {
+        await terminateLaunchedDaemonChild(staged.child)
       }
+      await cleanupStagingFiles()
+    } else if (rebound) {
+      await cleanupStagingFiles()
     }
     return null
   }

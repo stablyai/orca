@@ -1,3 +1,4 @@
+import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
 import type {
   AcpSteerMode,
   AcpStructuredTurnsDeps,
@@ -24,7 +25,7 @@ export class AcpStructuredTurns {
   private active: Send | null = null
   readonly steerCancel: AcpSteerCancel<Send>
   private readonly steers: AcpPendingSteers
-  /** Mail joins a running prompt through the steering extension instead of cancelling it. */
+  /** Mail and a person's Steer join a running prompt through the steering extension instead of cancelling it. */
   readonly steersMail: boolean
   private readonly idleWaiters = new AcpTurnIdleWaiters()
   private ended = false
@@ -222,6 +223,7 @@ export class AcpStructuredTurns {
       const at = this.deps.now()
       const opened = this.deps.lane.translator.openPrompt(id, at, ...opening)
       this.deps.lane.apply(opened.events)
+      adoptSavedAcpPromptTurn(this.deps.lane, id, at, opening)
       this.steers.unsettled.add(id)
       this.active = { clientMessageId: id, prompt: [], requestedAt: at, adopted: true }
       this.run(this.active, opened.promptId, answered())
@@ -336,7 +338,5 @@ export class AcpStructuredTurns {
     )
   }
 
-  private notifyIdle(): void {
-    this.idleWaiters.wake()
-  }
+  private notifyIdle = (): void => this.idleWaiters.wake()
 }

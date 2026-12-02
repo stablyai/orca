@@ -2,6 +2,7 @@
 // bots: always in that server's own page in Orca's browser, whatever the link setting says, so the
 // page has the server's own logins and its traffic, a 127.0.0.1 return included, goes through the
 // server. The link setting still picks foreground or background there.
+import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -20,7 +21,9 @@ import type {
   HttpLinkDestination,
   HttpLinkSourceOwner
 } from './browser/navigation/http-link-routing'
-import { readBots } from './bot-catalog-snapshot'
+import { readBotHostListed, readBots, subscribeToBotChanges } from './bot-catalog-snapshot'
+import { useHostBots } from './bot-catalog'
+import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
 import { isSameBot, type BotRef } from './bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -75,14 +78,34 @@ export function openBotHostPageOrSay(
   return opened
 }
 
-/** Why a server's page opened nowhere: Orca's browser for it isn't reachable now. */
+/** Why a server's page opened nowhere: it has no bot to open it in, or its browser isn't reachable now. */
 export function botHostUnroutedMessage(hostId: ExecutionHostId): string {
   const host = selectExecutionHostDisplayLabel(useAppStore.getState(), hostId)
-  return translate(
-    'bots.host.pageUnrouted',
-    'Can’t reach {{host}} to open this page in its browser. Reconnect {{host}}, then try again.',
-    { host }
-  )
+  return botHostHasPageBot(hostId)
+    ? translate(
+        'bots.host.pageUnrouted',
+        'Can’t reach {{host}} to open this page in its browser. Reconnect {{host}}, then try again.',
+        { host }
+      )
+    : botHostNeedsBotMessage(host)
+}
+
+/** Whether the host has a bot whose workspace its pages can open in; this computer needs none. */
+export function botHostHasPageBot(hostId: ExecutionHostId): boolean {
+  return hostId === LOCAL_EXECUTION_HOST_ID || hostBot(hostId) !== undefined
+}
+
+/** `botHostHasPageBot`, kept current: whether the host's sign-in pages can open from here. */
+export function useBotHostPagesOpen(hostId: ExecutionHostId): boolean {
+  const hasBot = useHostBots(hostId).length > 0
+  return hostId === LOCAL_EXECUTION_HOST_ID || hasBot
+}
+
+/** The host's pages can't open because its list came back with no bot; not while that list is pending. */
+export function useBotHostNeedsBot(hostId: ExecutionHostId): boolean {
+  const pagesOpen = useBotHostPagesOpen(hostId)
+  const listed = useSyncExternalStore(subscribeToBotChanges, () => readBotHostListed(hostId))
+  return listed && !pagesOpen
 }
 
 /** The named bot, or with none named any bot of the host; never another bot in place of the named. */

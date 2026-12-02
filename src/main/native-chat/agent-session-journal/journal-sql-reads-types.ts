@@ -30,6 +30,7 @@ import type {
   JournalOperationWindow,
   JournalOperationWindowAnchors
 } from './journal-domain-operation-window'
+import type { JournalSqlFindReads } from './journal-find-reads'
 
 export type JournalSqlReads = AgentSessionJournalReads & {
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
@@ -105,4 +106,4 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     operation: JournalSqlQueueRead,
     options?: { signal?: AbortSignal }
   ): Promise<JournalSqlQueueReadResult>
-}
+} & JournalSqlFindReads

@@ -307,11 +307,9 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected readonly nestedRepoImport = new Lazy.LazyRuntimeNestedRepoImport(
     this.repositoryCatalogDeps
   )
-
   protected readonly repositoryRegistrations = new Lazy.LazyRuntimeRepositoryRegistrationController(
     this.repositoryCatalogDeps
   )
-
   protected readonly repositoryClones = new Lazy.LazyRuntimeRepositoryCloneController(
     this.repositoryCatalogDeps
   )
@@ -343,8 +341,10 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected readonly workspaceSessions = new RuntimeWorkspaceSessionController({
     getStore: () => this.store,
     resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
-    hasRuntimeOwnedPtyCandidate: (session, worktreeId, tabs) =>
-      this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(session, worktreeId, tabs),
+    hasRuntimeOwnedPtyCandidate: (...args) =>
+      this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(...args),
+    collectRecentExpiredSshLeaseTabIdsByWorktree: () =>
+      this.collectRecentExpiredSshLeaseTabIdsByWorktree(),
     getCachedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees ?? null
   })
 
