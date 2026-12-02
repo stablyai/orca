@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto'
+import { sep } from 'node:path'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { BotAgentReadSchema, type Bot } from '../../shared/bot-types'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
-import { normalizeBotExecutionConfig } from '../../shared/bots/bot-provider-types'
+import { BotProviderError } from '../../shared/bots/bot-provider-errors'
+import {
+  botRequiresProviderBinding,
+  normalizeBotExecutionConfig
+} from '../../shared/bots/bot-provider-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../runtime/orchestration/db/orchestration-records'
 import type { BotProviderCredentialStore } from './bot-provider-credentials'
@@ -10,9 +15,14 @@ import type { BotProviderLaunchPlan } from './bot-provider-launch-env'
 import { resolveBotExecutionContext } from './bot-provider-resolver'
 import type { BotProviderStore } from './bot-provider-store'
 
+export type WorkerLineageResolution =
+  | { status: 'not_worker' }
+  | { status: 'resolved'; creatorSessionId: string }
+  | { status: 'unresolved'; reason: string; cause?: unknown }
+
 export type WorkerBotLineageLookup = {
-  /** Walks worker/follow-up/retry dispatch lineage back to the originating session ID, if any. */
-  findInitiatingBotSessionId: (sessionId: string, workspaceId: string) => string | null
+  /** Resolves worker/follow-up/retry dispatch lineage back to the originating session ID. */
+  resolveWorkerLineage: (sessionId: string) => WorkerLineageResolution
   /** Reads the workspaceId for a given session ID from the session record store. */
   getSessionWorkspaceId: (sessionId: string) => string | null
 }
@@ -21,11 +31,49 @@ export type SessionRecordForProvider = {
   sessionId: AgentSessionRecord['sessionId']
   provider: AgentSessionRecord['provider']
   location: Pick<AgentSessionRecord['location'], 'executionHostId' | 'workspaceId'>
+  accountHome?: Pick<AgentSessionRecord['accountHome'], 'path'>
+  launchedAccount?: AgentSessionRecord['launchedAccount']
+  acquiredAccount?: AgentSessionRecord['acquiredAccount']
 }
 
 export type BotProviderSessionResolver = (
   record: SessionRecordForProvider
 ) => Promise<BotProviderLaunchPlan | null> | BotProviderLaunchPlan | null
+
+const ISOLATED_PROFILES_SEGMENT = 'bot-provider-profiles'
+
+export function isBotProviderIsolatedConfigPath(filePath: string | null | undefined): boolean {
+  if (!filePath) {
+    return false
+  }
+  const segments = filePath.split(/[\\/]+/)
+  return segments.includes(ISOLATED_PROFILES_SEGMENT)
+}
+
+function readNestedHomePath(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  if ('home' in value && typeof value.home === 'string') {
+    return value.home
+  }
+  if ('path' in value && typeof value.path === 'string') {
+    return value.path
+  }
+  if ('recipe' in value && typeof value.recipe === 'object' && value.recipe !== null) {
+    return readNestedHomePath(value.recipe)
+  }
+  return null
+}
+
+export function isBotProviderIsolatedRecord(record: SessionRecordForProvider): boolean {
+  return (
+    isBotProviderIsolatedConfigPath(record.accountHome?.path) ||
+    isBotProviderIsolatedConfigPath(readNestedHomePath(record.launchedAccount)) ||
+    isBotProviderIsolatedConfigPath(readNestedHomePath(record.acquiredAccount)) ||
+    record.accountHome?.path?.includes(`${sep}${ISOLATED_PROFILES_SEGMENT}${sep}`) === true
+  )
+}
 
 function readStringField(row: unknown, key: string): string | null {
   if (typeof row !== 'object' || row === null || !(key in row)) {
@@ -35,74 +83,86 @@ function readStringField(row: unknown, key: string): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
-/** Walks OrchestrationDb dispatches to find the root creator session that spawned a worker. */
+/** Walks OrchestrationDb dispatches by assignee session ID only (never by shared worktree) to find the root creator session. */
 export function createOrchestrationWorkerLineageLookup(deps: {
   getOrchestrationDb: () => OrchestrationDb | null
   getSessionWorkspaceId: (sessionId: string) => string | null
+  /** Optional signal that no orchestration DB file exists on disk yet (so no worker dispatches exist). */
+  hasOrchestrationDbFile?: () => boolean
 }): WorkerBotLineageLookup {
   return {
-    findInitiatingBotSessionId: (sessionId, workspaceId) => {
-      const db = deps.getOrchestrationDb()
+    resolveWorkerLineage: (sessionId) => {
+      let db: OrchestrationDb | null
+      try {
+        db = deps.getOrchestrationDb()
+      } catch (cause) {
+        return {
+          status: 'unresolved',
+          reason: 'Failed to open orchestration database while verifying worker Bot lineage.',
+          cause
+        }
+      }
       if (!db) {
-        return null
+        if (deps.hasOrchestrationDbFile?.() === false) {
+          return { status: 'not_worker' }
+        }
+        return {
+          status: 'unresolved',
+          reason: 'Orchestration database is unavailable to verify worker Bot lineage.'
+        }
       }
-      const initialDispatch = findLatestDispatchForSessionOrWorktree(db, sessionId, workspaceId)
-      if (!initialDispatch) {
-        return null
+      try {
+        const initialDispatch = findLatestDispatchForSession(db, sessionId)
+        if (!initialDispatch) {
+          return { status: 'not_worker' }
+        }
+        return walkDispatchToRootCreatorSession(db, initialDispatch, sessionId)
+      } catch (cause) {
+        return {
+          status: 'unresolved',
+          reason: `Failed to query worker lineage for session "${sessionId}".`,
+          cause
+        }
       }
-      return walkDispatchToRootCreatorSession(db, initialDispatch)
     },
     getSessionWorkspaceId: deps.getSessionWorkspaceId
   }
 }
 
-function findLatestDispatchForSessionOrWorktree(
+function findLatestDispatchForSession(
   db: OrchestrationDb,
-  sessionId: string,
-  workspaceId: string
+  sessionId: string
 ): DispatchContextRow | null {
-  try {
-    const bySession: unknown = db.db
-      .prepare(
-        `SELECT id
-         FROM dispatch_contexts
-         WHERE assignee_orca_session_id = ?
-         ORDER BY rowid DESC
-         LIMIT 1`
-      )
-      .get(sessionId)
-    const sessionDispatchId = readStringField(bySession, 'id')
-    if (sessionDispatchId) {
-      return db.getDispatchContextById(sessionDispatchId) ?? null
-    }
-    const byWorktree: unknown = db.db
-      .prepare(
-        `SELECT dispatch_id
-         FROM worker_dispatches
-         WHERE worktree_id = ?
-         ORDER BY rowid DESC
-         LIMIT 1`
-      )
-      .get(workspaceId)
-    const worktreeDispatchId = readStringField(byWorktree, 'dispatch_id')
-    if (worktreeDispatchId) {
-      return db.getDispatchContextById(worktreeDispatchId) ?? null
-    }
-  } catch {
+  const bySession: unknown = db.db
+    .prepare(
+      `SELECT id
+       FROM dispatch_contexts
+       WHERE assignee_orca_session_id = ?
+       ORDER BY rowid DESC
+       LIMIT 1`
+    )
+    .get(sessionId)
+  const sessionDispatchId = readStringField(bySession, 'id')
+  if (!sessionDispatchId) {
     return null
   }
-  return null
+  const row = db.getDispatchContextById(sessionDispatchId)
+  if (!row) {
+    throw new Error(`Dispatch "${sessionDispatchId}" disappeared while resolving worker lineage.`)
+  }
+  return row
 }
 
 function walkDispatchToRootCreatorSession(
   db: OrchestrationDb,
-  start: DispatchContextRow
-): string | null {
+  start: DispatchContextRow,
+  sessionId: string
+): WorkerLineageResolution {
   const visited = new Set<string>()
-  let current: DispatchContextRow | undefined = start
+  let current: DispatchContextRow = start
   let lastCreatorSession: string | null = start.creator_orca_session_id ?? null
 
-  while (current && !visited.has(current.id)) {
+  while (!visited.has(current.id)) {
     visited.add(current.id)
     if (current.creator_orca_session_id) {
       lastCreatorSession = current.creator_orca_session_id
@@ -114,9 +174,26 @@ function walkDispatchToRootCreatorSession(
     if (!parentId) {
       break
     }
-    current = db.getDispatchContextById(parentId)
+    if (visited.has(parentId)) {
+      break
+    }
+    const parent = db.getDispatchContextById(parentId)
+    if (!parent) {
+      return {
+        status: 'unresolved',
+        reason: `Parent dispatch "${parentId}" not found while resolving worker lineage for session "${sessionId}".`
+      }
+    }
+    current = parent
   }
-  return lastCreatorSession
+
+  if (!lastCreatorSession) {
+    return {
+      status: 'unresolved',
+      reason: `Root dispatch "${current.id}" has no creator session ID for worker "${sessionId}".`
+    }
+  }
+  return { status: 'resolved', creatorSessionId: lastCreatorSession }
 }
 
 /** Resolves a BotProviderLaunchPlan for direct Bot sessions (Home/Automation/Retry/Resume) and Bot-spawned Workers. */
@@ -130,27 +207,49 @@ export function createBotProviderSessionResolver(deps: {
   const lookup = createBotLookupIndex(() => deps.getBots())
 
   return async (record) => {
+    const bots = deps.getBots()
+    const hasProviderBot = bots.some((entry) => botRequiresProviderBinding(entry.execution))
+    const previouslyIsolated = isBotProviderIsolatedRecord(record)
+
     let bot = lookup.byHome(record.location.workspaceId)
     let inheritedFromBotId: string | undefined
 
-    if (!bot && deps.workerLineage) {
-      const creatorSessionId = deps.workerLineage.findInitiatingBotSessionId(
-        record.sessionId,
-        record.location.workspaceId
-      )
-      if (creatorSessionId) {
-        const creatorWorkspaceId = deps.workerLineage.getSessionWorkspaceId(creatorSessionId)
-        if (creatorWorkspaceId) {
-          const parentBot = lookup.byHome(creatorWorkspaceId)
-          if (parentBot) {
-            bot = parentBot
-            inheritedFromBotId = parentBot.id
-          }
+    if (!bot && deps.workerLineage && (hasProviderBot || previouslyIsolated)) {
+      const lineage = deps.workerLineage.resolveWorkerLineage(record.sessionId)
+      if (lineage.status === 'unresolved') {
+        throw new BotProviderError('missing_provider_config', lineage.reason, {
+          executionHostId: record.location.executionHostId,
+          cause: lineage.cause
+        })
+      }
+      if (lineage.status === 'resolved') {
+        const creatorWorkspaceId = deps.workerLineage.getSessionWorkspaceId(
+          lineage.creatorSessionId
+        )
+        const parentBot = creatorWorkspaceId
+          ? lookup.byHome(creatorWorkspaceId)
+          : (bots.find((entry) => entry.chatSessionId === lineage.creatorSessionId) ?? null)
+        if (parentBot) {
+          bot = parentBot
+          inheritedFromBotId = parentBot.id
+        } else if (!creatorWorkspaceId) {
+          throw new BotProviderError(
+            'missing_provider_config',
+            `Initiating session "${lineage.creatorSessionId}" for worker "${record.sessionId}" was deleted or cannot be resolved; refusing to fall back to host default authentication.`,
+            { executionHostId: record.location.executionHostId }
+          )
         }
       }
     }
 
     if (!bot) {
+      if (previouslyIsolated) {
+        throw new BotProviderError(
+          'missing_provider_config',
+          `Session "${record.sessionId}" was previously bound to an isolated Bot provider profile, but its Bot or worker lineage could not be resolved; refusing to fall back to host default authentication.`,
+          { executionHostId: record.location.executionHostId }
+        )
+      }
       return null
     }
 

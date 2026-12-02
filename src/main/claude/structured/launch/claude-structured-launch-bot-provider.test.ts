@@ -251,8 +251,10 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
       credentialStore: credentials,
       isolatedConfigRoot: join(tempRoot, 'isolated-homes'),
       workerLineage: {
-        findInitiatingBotSessionId: (sessionId) =>
-          sessionId === 'sess-worker-iso' ? 'sess-bot-iso' : null,
+        resolveWorkerLineage: (sessionId) =>
+          sessionId === 'sess-worker-iso'
+            ? { status: 'resolved', creatorSessionId: 'sess-bot-iso' }
+            : { status: 'not_worker' },
         getSessionWorkspaceId: (sessionId) =>
           sessionId === 'sess-bot-iso' ? folderWorkspaceKey('fw-iso') : null
       }
@@ -373,8 +375,10 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
       credentialStore: credentials,
       isolatedConfigRoot: join(tempRoot, 'isolated-homes'),
       workerLineage: {
-        findInitiatingBotSessionId: (sessionId) =>
-          sessionId === 'sess-worker-ep' ? 'sess-prov-ep' : null,
+        resolveWorkerLineage: (sessionId) =>
+          sessionId === 'sess-worker-ep'
+            ? { status: 'resolved', creatorSessionId: 'sess-prov-ep' }
+            : { status: 'not_worker' },
         getSessionWorkspaceId: (sessionId) =>
           sessionId === 'sess-prov-ep' ? folderWorkspaceKey('fw-prov-ep') : null
       }

@@ -125,14 +125,11 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     })
 
     const workerLookup: WorkerBotLineageLookup = {
-      findInitiatingBotSessionId: (sessionId, workspaceId) => {
-        if (sessionId === 'worker-sess-1' || workspaceId === 'repo::/tmp/worker-wt-1') {
-          return 'bot-home-sess-1'
+      resolveWorkerLineage: (sessionId) => {
+        if (sessionId === 'worker-sess-1' || sessionId === 'worker-followup-sess-2') {
+          return { status: 'resolved', creatorSessionId: 'bot-home-sess-1' }
         }
-        if (sessionId === 'worker-followup-sess-2') {
-          return 'bot-home-sess-1'
-        }
-        return null
+        return { status: 'not_worker' }
       },
       getSessionWorkspaceId: (sessionId) =>
         sessionId === 'bot-home-sess-1' ? folderWorkspaceKey('fw-alpha') : null

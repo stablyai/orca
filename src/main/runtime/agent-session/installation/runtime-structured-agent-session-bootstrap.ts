@@ -171,7 +171,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           providerStore: services.providers,
           credentialStore: services.credentials,
           workerLineage: createOrchestrationWorkerLineageLookup({
-            getOrchestrationDb: () => context.getExistingOrchestrationDb(),
+            getOrchestrationDb: () => context.getOrchestrationDb(),
             getSessionWorkspaceId: (sessionId) =>
               getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location
                 .workspaceId ?? null

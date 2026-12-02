@@ -4,10 +4,19 @@ import {
   prepareClaudeAccountWithProvider,
   resolveClaudeProbeEnvWithProvider
 } from './claude-bot-provider-launch'
+import {
+  isBotProviderIsolatedConfigPath,
+  isBotProviderIsolatedRecord
+} from '../../../bots/bot-provider-session-binding'
+import { BotProviderError } from '../../../../shared/bots/bot-provider-errors'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHome,
+  requireLegacyAgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import { keptClaudeAgentAccountHome } from '../../relay/claude-kept-agent-account'
 import { claudeStructuredPermissionOptions } from './claude-structured-permission-options'
 import {
@@ -92,10 +101,21 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (basis, identity) => {
     const { record } = basis
-    // Resolve independent Bot provider first: incomplete provider config fails closed before host auth runs.
+    // Resolve independent Bot provider first: incomplete provider config or unresolved lineage fails closed before host auth runs.
     const providerPlan = (await deps.resolveBotProviderLaunch?.(record)) ?? null
-    const accountHome =
-      keptClaudeAgentAccountHome(record) ?? requireLegacyAgentSessionAccountHome(record.accountHome)
+    if (!providerPlan && !deps.resolveBotProviderLaunch && isBotProviderIsolatedRecord(record)) {
+      throw new BotProviderError(
+        'missing_provider_config',
+        `Session "${record.sessionId}" is bound to an isolated Bot provider profile, but no provider resolver is installed; refusing to fall back to host default authentication.`,
+        { executionHostId: record.location.executionHostId }
+      )
+    }
+    const keptHome = providerPlan ? null : keptClaudeAgentAccountHome(record)
+    const safeKeptHome =
+      keptHome && !isBotProviderIsolatedConfigPath(keptHome.path) ? keptHome : null
+    const accountHome = providerPlan
+      ? agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, providerPlan.isolatedConfigDir)
+      : (safeKeptHome ?? requireLegacyAgentSessionAccountHome(record.accountHome))
     const router = providerPlan ? undefined : getClaudeProfileRouter()
     const active = activeProviderContext(record)
     const head = active.head?.handle ?? null
