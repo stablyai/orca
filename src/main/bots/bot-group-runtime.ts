@@ -50,6 +50,11 @@ import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
 
 const runtimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
+
+/** Cached home folder ids of loaded bot groups without lazily opening SQLite on alert paths. */
+export function loadedBotGroupHomeFolderIds(runtime: OrcaRuntimeService): readonly string[] {
+  return runtimes.get(runtime)?.homeFolderIds() ?? []
+}
 /** `homeChat`, also finding the group rooms a bot is a member of, where its automations may run. */
 export function withGroupRoomChats(
   runtime: OrcaRuntimeService,
@@ -167,6 +172,8 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
 /** One host's group rooms: the store plus the per-room queue and in-flight deliveries. */
 export class BotGroupRuntime {
   readonly store: BotGroupStore
+  private readonly homeFolderIdSet = new Set<string>()
+  private homeFolderIdSnapshot: readonly string[] = []
   /** Serializes membership, send and stop per room. */
   readonly queues = new Map<string, Promise<void>>()
   /** Operations whose native admission is in flight. */
@@ -184,6 +191,23 @@ export class BotGroupRuntime {
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
     this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+  }
+
+  homeFolderIds(): readonly string[] {
+    return this.homeFolderIdSnapshot
+  }
+
+  trackHomeFolderId(folderWorkspaceId: string): void {
+    if (folderWorkspaceId && !this.homeFolderIdSet.has(folderWorkspaceId)) {
+      this.homeFolderIdSet.add(folderWorkspaceId)
+      this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+    }
+  }
+
+  untrackHomeFolderId(folderWorkspaceId: string): void {
+    if (this.homeFolderIdSet.delete(folderWorkspaceId)) {
+      this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+    }
   }
 
   /** Names the members' chats after their rooms, once `group` is saved with new members or names. */

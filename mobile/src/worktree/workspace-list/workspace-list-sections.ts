@@ -213,7 +213,7 @@ export function buildMobileWorkspacePlan(
           entries: projectSections,
           catalog: projectCatalog,
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
-          narrowed: query.length > 0,
+          narrowed: query.length > 0 || listedFilterIds.length > 0,
           projectSection,
           groupSection: (key, title, rows) =>
             makeSection(key, title, withFolderWorkspacesLast(rows))

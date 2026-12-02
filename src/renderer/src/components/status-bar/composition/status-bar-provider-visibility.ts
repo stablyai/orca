@@ -24,6 +24,7 @@ type UsageProviderSnapshots = {
   kimi: ProviderRateLimits | null | undefined
   minimax: ProviderRateLimits | null | undefined
   grok: ProviderRateLimits | null | undefined
+  antigravity?: ProviderRateLimits | null
   cursor: ProviderRateLimits | null | undefined
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
@@ -144,6 +145,9 @@ export function isUsageEmptyState(
     isProviderSnapshotPending(providers.minimax) ||
     isProviderSnapshotPending(providers.grok) ||
     isProviderSnapshotPending(providers.cursor) ||
+    (providers.antigravity !== undefined &&
+      providers.antigravity !== null &&
+      isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse))
   ) {
@@ -157,8 +161,24 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.kimi) &&
     !isProviderConfigured(providers.minimax) &&
     !isProviderConfigured(providers.grok) &&
+    !isProviderConfigured(providers.antigravity) &&
     !isProviderConfigured(providers.cursor) &&
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse)
   )
+}
+
+export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): boolean {
+  return [
+    providers.claude,
+    providers.codex,
+    providers.opencodeGo,
+    providers.kimi,
+    providers.antigravity,
+    providers.minimax,
+    providers.grok,
+    providers.cursor,
+    providers.zcode,
+    providers.muse
+  ].some((provider) => provider?.status === 'fetching')
 }

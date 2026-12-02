@@ -11,6 +11,7 @@ import {
   OPENCODE_MODEL_LISTING_ARGS,
   parseOpenCodeModelListing
 } from '../../opencode/model-launch/opencode-model-catalog-listing'
+import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
@@ -92,11 +93,12 @@ function openCodeLaunchSpec(
     // 1.x cannot answer ACP questions; 2.x ignores this guard and negotiates form support.
     env: { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' },
     scrubEnvironment: (env, inherited) => scrubOpenCodeAcpEnvironment(env, inherited),
-    dialect: OPENCODE_ACP_DIALECT,
+    dialect: { ...OPENCODE_ACP_DIALECT, reactiveWakeups: true },
     historyCatchUp: 'user-message-id',
     loginCommand: agentSessionSetupFor(row.agent)?.loginCommand ?? [],
     account: openCodeAcpAccountBinding(),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
+    modelConfigFiles: openCodeModelConfigFiles,
     skillRoots: loadOpenCodeSkillRoots,
     instructions: deliverOpenCodeInstructions,
     compaction: true,

@@ -43,7 +43,7 @@ import {
   linearWorkspaceTeamListRead
 } from './mobile-task-list-operations'
 import { githubWorkItemSearchRead } from '../providers/mobile-task-source-search-operations'
-import { trackerAccountWriteClient } from './tracker-account-host'
+import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
 
 export type ProviderLoadActionsInput = Pick<
@@ -54,6 +54,8 @@ export type ProviderLoadActionsInput = Pick<
   | 'connState'
   | 'defaultLinearTeamSelectionRef'
   | 'githubKind'
+  | 'hostCapabilities'
+  | 'hostId'
   | 'keepSettings'
   | 'jiraAccountBindingRef'
   | 'setJiraConnection'
@@ -77,6 +79,8 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     connState,
     defaultLinearTeamSelectionRef,
     githubKind,
+    hostCapabilities,
+    hostId,
     keepSettings,
     jiraAccountBindingRef,
     setJiraConnection,
@@ -111,7 +115,13 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
-      const target = await trackerAccountWriteClient(jiraAccountBindingRef, client)
+      const target = await trackerAccountWriteClient(jiraAccountBindingRef, client, {
+        pairedHostId: hostId,
+        hostCapabilities
+      })
+      if (clientRef.current !== client) {
+        throw new TrackerAccountDestinationError('changed', true)
+      }
       const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
       // An older tracker server refuses phone setup even when this desktop allows it.
       if (!reply.ok && reply.error.code === 'forbidden') {
@@ -121,10 +131,21 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (result.ok === false) {
         throw new Error(result.error ?? 'Failed to connect Jira')
       }
+      if (clientRef.current !== client) {
+        return
+      }
       // A failed status read keeps the sheet open with its error; Connect again re-saves the same site.
       await refreshJiraConnection(target)
     },
-    [client, connState, refreshJiraConnection]
+    [
+      client,
+      clientRef,
+      connState,
+      hostCapabilities,
+      hostId,
+      jiraAccountBindingRef,
+      refreshJiraConnection
+    ]
   )
 
   const loadLinearContext = useCallback(async (): Promise<void> => {

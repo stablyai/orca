@@ -1,6 +1,6 @@
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import { app, BrowserWindow, nativeTheme, type WebContents } from 'electron'
-import { join } from 'node:path'
+import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import {
   isBackgroundLaunch,
   showWindowWithoutStealingFocus
@@ -64,7 +64,7 @@ export function createOrFocusWorkspaceSpaceWindow(
     autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: desktopPreloadPath(),
       sandbox: true,
       partition: 'orca-workspace-space-window',
       webviewTag: false,
@@ -114,7 +114,7 @@ export function createOrFocusWorkspaceSpaceWindow(
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/space.html`)
   } else {
-    void window.loadFile(join(__dirname, '../renderer/space.html'))
+    void window.loadFile(desktopRendererHtmlPath('space.html'))
   }
   return window
 }

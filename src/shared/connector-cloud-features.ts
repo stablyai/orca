@@ -35,6 +35,10 @@ export const CONNECTOR_CLOUD_FEATURES = [
   'triggers.workflows',
   // github.ci_finished (CI_FINISHED_EVENT_KINDS in automation-github-triggers.ts).
   'triggers.ci_finished',
+  // A rule's `exceptFrom` (except= on --on): never these people's events.
+  'triggers.except',
+  // A Linear rule's `project` (project= on --on), and find's `of: 'project'`.
+  'triggers.project',
   // A file's bytes go straight between the CLI and the source: reply and attach stage an `upload`
   // and post its `files`; read's `stream` answers a link to the bytes. No Orca size cap.
   'files.direct',
@@ -84,6 +88,11 @@ export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 /** The cloud shows a usage-limit pause this Orca will resume (turn-ended `resumes`) as paused. Its
  *  own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
+
+/** The cloud takes a reply's `stop_covered` outcome (a message a person's Stop took back with the
+ *  turn it stopped, told by that turn's own notice). Its own constant, as the cloud's contract keeps
+ *  it. */
+export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 
 /** This Orca takes a send's `resume` (Resume on a failed turn's status). Its own constant, as the
  *  cloud's contract keeps it. */

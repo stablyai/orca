@@ -1,14 +1,14 @@
 import React from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 import { useIntlLocale } from '@/i18n/use-translate'
 import { formatAbsoluteDate } from '../threads/activity-thread-presentation'
 
 /**
- * One inbox row, for an agent, a bot or an access request: who, when, what they need or did, and where. The whole
- * row opens it where you'd answer it; no row acts inline.
+ * One inbox row, for an agent, a bot or an access request: who, when, what they need or did, and where.
  */
 export function ActivityInboxRow({
+  ref,
   avatar,
   title,
   timestamp,
@@ -17,8 +17,11 @@ export function ActivityInboxRow({
   context,
   badge,
   selected,
+  popupExpanded,
+  popupControlsId,
   onOpen
 }: {
+  ref?: React.Ref<HTMLLIElement>
   avatar: React.ReactNode
   title: string
   timestamp?: number
@@ -30,14 +33,22 @@ export function ActivityInboxRow({
   badge?: string
   /** The row you have open: drawn like the selected workspace card. */
   selected: boolean
-  onOpen: () => void
+  /** Defined on bot-item rows that open an anchored quick-reply popover instead of switching workspaces. */
+  popupExpanded?: boolean
+  popupControlsId?: string
+  onOpen: (event: React.MouseEvent<HTMLButtonElement>) => void
 }): React.JSX.Element {
+  const isPopupRow = popupExpanded !== undefined
   return (
-    <li className="pb-0.5">
+    <li ref={ref} className="pb-0.5">
       <button
         type="button"
         onClick={onOpen}
         aria-current={selected ? 'true' : undefined}
+        aria-haspopup={isPopupRow ? 'dialog' : undefined}
+        aria-expanded={isPopupRow ? popupExpanded : undefined}
+        aria-controls={popupExpanded ? popupControlsId : undefined}
+        data-activity-inbox-item-row={isPopupRow ? 'true' : undefined}
         data-worktree-card-surface="true"
         data-worktree-card-active={selected ? 'primary' : undefined}
         className="group relative flex w-full flex-col gap-1 rounded-lg border border-transparent px-1.5 py-1.5 text-left outline-none worktree-sidebar-card-hover focus-visible:ring-2 focus-visible:ring-ring/50"
