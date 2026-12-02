@@ -32,10 +32,12 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
   settings: Partial<WebSettingsApi>
 } {
   const settingsListeners = new Set<(updates: Partial<GlobalSettings>) => void>()
+  // Web settings have no separate durable queue, so the committed read is the stored read.
+  const readStoredSettings = async () => getRuntimeBackedStoredSettings()
   return {
     settings: {
-      get: async () => getRuntimeBackedStoredSettings(),
-      getCommitted: async () => getRuntimeBackedStoredSettings(),
+      get: readStoredSettings,
+      getCommitted: readStoredSettings,
       // Why: localStorage-backed settings are synchronous, so the pre-hydration kill-switch read works the same as desktop.
       getSync: () => settingsForActiveVisibilityOwner(getStoredSettings()),
       setPerfNoticeOff: async ({ id, off }) => {
