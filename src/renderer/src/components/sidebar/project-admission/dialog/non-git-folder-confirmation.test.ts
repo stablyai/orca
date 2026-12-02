@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { pauseForFolderConfirmation, reportNonGitFolderAdd } from './non-git-folder-confirmation'
 
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+
 function repo(kind: Repo['kind']): Repo {
   return {
     id: `repo-${kind}`,
@@ -56,5 +59,21 @@ describe('pauseForFolderConfirmation', () => {
 
     await paused.projectAdded
     expect(completeGitRepoAdd).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed add instead of leaving the rejection unhandled', async () => {
+    let modalData: Record<string, unknown> = {}
+    const paused = pauseForFolderConfirmation(
+      ((_modal: string, data?: Record<string, unknown>) => {
+        modalData = data ?? {}
+      }) as never,
+      childFolderScan.selectedPath,
+      childFolderScan,
+      { runtimeEnvironmentId: null, isCurrentAdd: () => true, completeGitRepoAdd: vi.fn() }
+    )
+    reportNonGitFolderAdd(modalData, Promise.reject(new Error('Host unavailable')))
+
+    await expect(paused.projectAdded).resolves.toBeNull()
+    expect(toastError).toHaveBeenCalledWith('Host unavailable')
   })
 })

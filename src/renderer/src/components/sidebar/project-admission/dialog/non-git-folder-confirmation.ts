@@ -1,4 +1,6 @@
+import { toast } from 'sonner'
 import type { AppState } from '@/store/types'
+import { translate } from '@/i18n/i18n'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
@@ -74,13 +76,23 @@ export function pauseForFolderConfirmation(
   }
 ): { status: 'paused'; projectAdded: Promise<{ repo: Repo } | null> } {
   const added = confirmNonGitFolderAdd(openModal, folderPath, scan, args.runtimeEnvironmentId)
-  const projectAdded = added.then(async (repo) => {
-    if (repo && isGitRepoKind(repo) && args.isCurrentAdd()) {
-      const { executionHostId } = worktreeRefreshOptions(args.runtimeEnvironmentId ?? null)
-      await args.completeGitRepoAdd(repo.id, executionHostId)
-    }
-    return repo ? { repo } : null
-  })
+  const projectAdded = added
+    .then(async (repo) => {
+      if (repo && isGitRepoKind(repo) && args.isCurrentAdd()) {
+        const { executionHostId } = worktreeRefreshOptions(args.runtimeEnvironmentId ?? null)
+        await args.completeGitRepoAdd(repo.id, executionHostId)
+      }
+      return repo ? { repo } : null
+    })
+    .catch((error: unknown) => {
+      // The add dialog has closed, so nothing else reports this failure.
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project')
+      )
+      return null
+    })
   return { status: 'paused', projectAdded }
 }
 

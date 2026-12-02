@@ -27,6 +27,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { useAppStore } from '@/store/index'
 import { enclosingGitRootOfChildFolder } from '../../../../../../shared/project/groups/nested-repo-child-folder'
 import { pauseForFolderConfirmation } from './non-git-folder-confirmation'
+import { holdPausedAdd, resetKeepingPausedAdd, type PausedAddRef } from './paused-add'
 
 type ShowNestedRepoReview = (args: {
   scan: NestedRepoScanResult
@@ -94,9 +95,10 @@ export function useAddRepoServerPathFlow({
   const [serverPath, setServerPath] = useState('')
   const [isAddingServerPath, setIsAddingServerPath] = useState(false)
   const serverAddGenRef = useRef(0)
+  const pausedAddRef: PausedAddRef = useRef(null)
 
   const resetServerPathFlow = useCallback((): void => {
-    serverAddGenRef.current++
+    resetKeepingPausedAdd(pausedAddRef, serverAddGenRef)
     setServerPath('')
     setIsAddingServerPath(false)
   }, [])
@@ -195,7 +197,7 @@ export function useAddRepoServerPathFlow({
               closeModal()
               void pauseForFolderConfirmation(useAppStore.getState().openModal, path, scan, {
                 runtimeEnvironmentId: activeRuntimeEnvironmentId,
-                isCurrentAdd: () => gen === serverAddGenRef.current,
+                isCurrentAdd: holdPausedAdd(pausedAddRef, serverAddGenRef, gen),
                 completeGitRepoAdd: (repoId, hostId) =>
                   onGitRepoReady(repoId, 'runtime_server_path', hostId)
               }).projectAdded
