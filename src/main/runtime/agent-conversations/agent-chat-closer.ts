@@ -14,6 +14,7 @@ import {
   structuredAgentSessionHostTabId
 } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '../../../shared/worktree/id'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { botOfToken } from '../../bots/bot-of-caller'
 import { botOfSession } from '../../bots/bot-session-tabs'
@@ -140,7 +141,7 @@ export function chatCloser(
       !presentation ||
       presentation.saved.length > 1 ||
       [presentation.raw, ...presentation.saved].some(
-        (tab) => tab && (tab.worktreeId !== workspaceId || !ids.has(tab.tabId))
+        (tab) => tab && (!worktreeIdsEqual(tab.worktreeId, workspaceId) || !ids.has(tab.tabId))
       )
     ) {
       return skip('ambiguous_pane')
@@ -159,7 +160,11 @@ export function chatCloser(
     }
     const statuses = agentHookServer.getPublicStatusSnapshotForPane(chatPaneKey(id))
     const [status] = statuses
-    if (statuses.length !== 1 || !status?.structuredHost || status.worktreeId !== workspaceId) {
+    if (
+      statuses.length !== 1 ||
+      !status?.structuredHost ||
+      !worktreeIdsEqual(status.worktreeId ?? '', workspaceId)
+    ) {
       return skip('unverified')
     }
     if (status.state !== 'done' || record.lastTurn?.state !== 'settled') {

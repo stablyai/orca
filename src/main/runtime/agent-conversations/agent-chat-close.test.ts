@@ -19,6 +19,7 @@ import { botChatTakingMailNow } from '../rpc/methods/bots-chats'
 import { botToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import type { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
 import { closeFinishedAgentChats, closeFinishedBotChat } from './agent-chat-close'
+import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { projectStructuredSessionTab } from '../session-tabs/chat/structured-session-tab-publication'
 
@@ -34,10 +35,11 @@ async function withSettledBotChat(
     ctx: Harness['ctx']
     bot: Bot
     sessionId: SessionId
-  }) => Promise<void>
+  }) => Promise<void>,
+  botOverrides?: Parameters<typeof makeTestBot>[0]
 ) {
   const sessionId = testOrcaSessionId('6970f8ab-6dc4-4715-99d1-39300c993f0f')
-  const bot = makeTestBot()
+  const bot = makeTestBot(botOverrides)
   const location = {
     executionHostId: 'local',
     wslDistro: null,
@@ -209,6 +211,27 @@ it('reports a failed restore after the hide instead of a changed chat', () =>
       skippedByReason: { close_failed: 1 }
     })
   }))
+
+it('accepts a chat whose tab and status carry another spelling of its worktree', () =>
+  withSettledBotChat(
+    async ({ rig, ctx, runtime, sessionId }) => {
+      const alias = 'folder:repo-1::/v/\u30d5\u309a/task'
+      const tabId = rig.host.getSessionTabId(sessionId)!
+      vi.mocked(runtime.captureStructuredAgentSessionPresentation).mockReturnValue({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closer reads only the tab id and worktree of the captured row.
+        raw: { tabId, worktreeId: alias } as never,
+        saved: []
+      })
+      const [status] = agentHookServer.getPublicStatusSnapshotForPane(chatPaneKey(sessionId))
+      vi.spyOn(agentHookServer, 'getPublicStatusSnapshotForPane').mockReturnValue([
+        { ...status!, worktreeId: alias }
+      ])
+      expect(await closeFinishedAgentChats(ctx, { ...options, probe: true })).toMatchObject({
+        candidates: 1
+      })
+    },
+    { folderWorkspaceId: 'repo-1::/v/\u30d7/task' }
+  ))
 
 it('drops the journal hide when a phone selects the tab after admission but before the write commits', () =>
   withSettledBotChat(async ({ rig, ctx, runtime, bot, sessionId }) => {
