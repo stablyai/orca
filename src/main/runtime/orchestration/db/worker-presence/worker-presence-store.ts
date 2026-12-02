@@ -22,6 +22,16 @@ CREATE TABLE IF NOT EXISTS undecided_gone_workers (
 );
 CREATE INDEX IF NOT EXISTS idx_undecided_gone_workers_run
   ON undecided_gone_workers(run_id, dispatch_id);
+CREATE TRIGGER IF NOT EXISTS trg_worker_presence_delete_undecided_gone
+  AFTER DELETE ON worker_presence
+BEGIN
+  DELETE FROM undecided_gone_workers WHERE dispatch_id = OLD.dispatch_id;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_dispatch_contexts_delete_undecided_gone
+  AFTER DELETE ON dispatch_contexts
+BEGIN
+  DELETE FROM undecided_gone_workers WHERE dispatch_id = OLD.id;
+END;
 `
 
 export type WorkerPresence = 'working' | 'resting' | 'prompt' | 'gone'
@@ -155,16 +165,19 @@ export function listUndecidedWorkerRests(db: OrchestrationDb): string[] {
 export function listUndecidedGoneWorkersForRun(
   db: OrchestrationDb,
   runId: string,
-  limit = 25
+  limit = 25,
+  afterDispatchId = ''
 ): string[] {
   return db.db
     .prepare(
       `SELECT dispatch_id
          FROM undecided_gone_workers
         WHERE run_id = ?
+          AND dispatch_id > ?
+        ORDER BY dispatch_id
         LIMIT ?`
     )
-    .all(runId, Math.max(1, Math.floor(limit)))
+    .all(runId, afterDispatchId, Math.max(1, Math.floor(limit)))
     .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
 }
 

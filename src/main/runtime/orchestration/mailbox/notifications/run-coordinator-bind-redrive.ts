@@ -20,6 +20,7 @@ export type RunCoordinatorBindRedriveDeps = {
 export class RunCoordinatorBindRedrive {
   private readonly queuedSet = new Set<string>()
   private readonly queue: string[] = []
+  private readonly cursors = new Map<string, string>()
   private scheduled = false
 
   constructor(private readonly deps: RunCoordinatorBindRedriveDeps) {}
@@ -27,10 +28,12 @@ export class RunCoordinatorBindRedrive {
   reset(): void {
     this.queuedSet.clear()
     this.queue.length = 0
+    this.cursors.clear()
     this.scheduled = false
   }
 
   schedule(db: OrchestrationDb, runId: string): void {
+    this.cursors.delete(runId)
     if (!this.queuedSet.has(runId)) {
       this.queuedSet.add(runId)
       this.queue.push(runId)
@@ -67,11 +70,13 @@ export class RunCoordinatorBindRedrive {
 
   private redriveChunk(db: OrchestrationDb, runId: string): boolean {
     if (!this.deps.isCurrentDb(db) || this.deps.isShuttingDown()) {
+      this.cursors.delete(runId)
       return false
     }
     try {
       const mailbox = `run:${runId}`
-      const pendingEscalationId = firstPendingRunEscalationId(db, mailbox)
+      const cursor = this.cursors.get(runId) ?? ''
+      const pendingEscalationId = cursor ? null : firstPendingRunEscalationId(db, mailbox)
       const notified = new Map<string, { type: string; id?: string }>()
       const coalescedDeps: WorkerTurnStopReportDeps = {
         ...this.deps.getReportDeps(),
@@ -81,16 +86,17 @@ export class RunCoordinatorBindRedrive {
           }
         }
       }
-      const dispatches = listUndecidedGoneWorkersForRun(db, runId, GONE_REDRIVE_CHUNK_LIMIT)
-      let progressed = false
+      const dispatches = listUndecidedGoneWorkersForRun(db, runId, GONE_REDRIVE_CHUNK_LIMIT, cursor)
       for (const dispatchId of dispatches) {
-        if (reconsiderWorkerRest(db, dispatchId, coalescedDeps)) {
-          progressed = true
-        } else {
+        if (!reconsiderWorkerRest(db, dispatchId, coalescedDeps)) {
           const presence = readWorkerPresence(db, dispatchId)
-          if (!presence || presence.presence !== 'gone' || presence.report === null) {
+          if (
+            !presence ||
+            presence.presence !== 'gone' ||
+            presence.report === null ||
+            !db.getDispatchContextById(dispatchId)
+          ) {
             clearUndecidedGoneWorker(db, dispatchId)
-            progressed = true
           }
         }
       }
@@ -100,8 +106,14 @@ export class RunCoordinatorBindRedrive {
       for (const [handle, mail] of notified) {
         this.deps.notifyWorkerReport(handle, mail.type, mail.id)
       }
-      return dispatches.length === GONE_REDRIVE_CHUNK_LIMIT && progressed
+      if (dispatches.length === GONE_REDRIVE_CHUNK_LIMIT) {
+        this.cursors.set(runId, dispatches.at(-1)!)
+        return true
+      }
+      this.cursors.delete(runId)
+      return false
     } catch (error) {
+      this.cursors.delete(runId)
       console.warn(
         '[orchestration] failed to redrive Run escalations after coordinator bind',
         runId,
