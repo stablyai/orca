@@ -69,6 +69,11 @@ export async function runWorktreeDeletesInParallel(
     group.sort((a, b) => b.path.length - a.path.length)
   }
   const preservedBranches: PreservedBranchCleanup[] = []
+  // Failure toasts keep this callback, so it must not capture a host group's blockers.
+  const onPreservedBranch = (branch: PreservedBranchCleanup): void => {
+    preservedBranches.push(branch)
+    options.onPreservedBranch?.(branch)
+  }
   const aggregatePreservedBranches = uniqueTargets.length > 1
   let listChanged = false
   const pendingSnapshotPruneBatch =
@@ -142,10 +147,7 @@ export async function runWorktreeDeletesInParallel(
                 ...options,
                 suppressPreservedBranchToast: aggregatePreservedBranches,
                 ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),
-                onPreservedBranch: (branch) => {
-                  preservedBranches.push(branch)
-                  options.onPreservedBranch?.(branch)
-                }
+                onPreservedBranch
               }
             )
             if (deleted) {
