@@ -399,7 +399,8 @@ it('hides a group ask answered under the key its row answers with', async () => 
     )
   })
   await flush()
-  const asks: PhoneAsk[] = renderer.root.find((node) => node.type === 'Asks').props.asks
+  const asks: PhoneAsk[] = renderer.root.findAll((node) => Array.isArray(node.props.asks))[0]!.props
+    .asks
   const [ask] = asks
   let held = { undo: () => false }
   act(() => {
