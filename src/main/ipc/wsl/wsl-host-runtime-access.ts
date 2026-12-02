@@ -5,7 +5,6 @@ import { getPreferredPairedRuntimeConnection } from '../../../shared/remote-runt
 import { requestOrcadTerminalCensus } from '../../managed-server/lifecycle/orcad-terminal-census-client'
 import type { WslHostRuntimeAccess } from '../../wsl/host-lifecycle/wsl-host-server-stop'
 import { wslHostClientInstanceId } from '../../wsl/host-lifecycle/wsl-host-client-instance'
-import { readWslHostPeerDesktops } from '../../wsl/host-lifecycle/wsl-host-peer-desktops'
 import { RemoteRuntimeRequestConnection } from '../../../shared/remote-runtime/requests/remote-runtime-request-connection'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
@@ -113,21 +112,14 @@ export function wslHostRuntimeAccess(getUserDataPath: () => string): WslHostRunt
             ) {
               return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
             }
-            const explicit = options.admissionFenceId && supportsWslStop
-            const legacyPeerRecheck =
-              options.admissionFenceId && options.closeAdmissionForMs !== 0 && !explicit
             try {
-              if (
-                legacyPeerRecheck &&
-                (await readWslHostPeerDesktops(call, undefined, capabilities)).kind === 'shared'
-              ) {
-                return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-              }
               const census = OrcadTerminalCensusSchema.parse(
                 await call(ORCAD_TERMINAL_CENSUS_METHOD, {
                   activatedAt: 0,
                   ...options,
-                  ...(explicit ? { wslExplicitStop: { runtimeId, clientInstanceId } } : {})
+                  ...(options.admissionFenceId
+                    ? { wslExplicitStop: { runtimeId, clientInstanceId } }
+                    : {})
                 })
               )
               return { ...census, answered: true }
