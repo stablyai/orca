@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createFakeCopyHost } from './__fixtures__/fake-copy-host'
 import { depotContent, FakePerforceServer } from './__fixtures__/fake-perforce-server'
+import { writeRev } from './__fixtures__/fake-perforce-files'
 import { createWorkspaceCopy } from './workspace-copy-create'
 import { listWorkspaceCopies } from './workspace-copy-list'
 import { withSourceLock } from './workspace-copy-lock'
@@ -175,6 +176,34 @@ describe('createWorkspaceCopy (same stream)', () => {
 
     await expect(createWorkspaceCopy(host, ws, { name: 'one' })).rejects.toThrow(/P4CONFIG/)
     expect(existsSync(join(base, 'ws.wt', 'one'))).toBe(false)
+  })
+
+  it('puts back a file the source synced away and back while the tree copy ran', async () => {
+    const host = createFakeCopyHost(server, base)
+    const copyTree = host.copyTree
+    const source = server.client('src')
+    if (!source) {
+      throw new Error('no source client')
+    }
+    host.copyTree = async (from, to, exclusions) => {
+      // p4 sync a.txt#4 lands before the copier reaches it; p4 sync a.txt#3 lands after.
+      source.have.set('a.txt', { rel: 'a.txt', rev: 4 })
+      writeRev(source, 'a.txt', 4)
+      const copied = await copyTree(from, to, exclusions)
+      source.have.set('a.txt', { rel: 'a.txt', rev: 3 })
+      writeRev(source, 'a.txt', 3)
+      const later = new Date(Date.now() + 60_000)
+      await utimes(join(ws, 'a.txt'), later, later)
+      return copied
+    }
+
+    const result = await createWorkspaceCopy(host, ws, {
+      name: 'one',
+      stream: { kind: 'same-stream' }
+    })
+
+    expect(await readFile(join(result.copyRoot, 'a.txt'), 'utf8')).toBe(depotContent('a.txt', 3))
+    expect(result.changedDuringCopy).toBe(1)
   })
 
   it('refuses a drive that does not block-clone', async () => {

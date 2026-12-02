@@ -94,25 +94,26 @@ export async function restoreTrackedInExcluded(
 
 /**
  * The source can sync while robocopy runs, leaving old and new files under one have-list. Every file
- * whose have revision moved is put back to the copy's own have revision, or deleted when the copy
- * does not have it.
+ * whose have revision moved between the snapshots (before the copy, as it ended, now), or whose copy
+ * differed from the source as it ended, is put back to the copy's own have revision, or deleted when
+ * the copy does not have it.
  */
 export async function repairChangedDuringCopy(
   host: WorkspaceCopyHost,
   source: CopySource,
   names: WorkspaceCopyNames,
-  before: ClientPathMap
+  before: ClientPathMap,
+  copyEnd: { have: ClientPathMap; differing: ReadonlySet<string> }
 ): Promise<number> {
   const after = await haveRevisions(host, source.client, source.root)
+  const snapshots = [before, copyEnd.have, after]
   const changed = new Map<string, string>()
-  for (const [key, entry] of before) {
-    if (after.get(key)?.value !== entry.value) {
-      changed.set(key, entry.rel)
-    }
-  }
-  for (const [key, entry] of after) {
-    if (!before.has(key)) {
-      changed.set(key, entry.rel)
+  for (const snapshot of snapshots) {
+    for (const [key, entry] of snapshot) {
+      const values = snapshots.map((s) => s.get(key)?.value)
+      if (copyEnd.differing.has(key) || values.some((value) => value !== values[0])) {
+        changed.set(key, entry.rel)
+      }
     }
   }
   if (changed.size === 0) {

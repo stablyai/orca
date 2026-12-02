@@ -115,7 +115,10 @@ Settings › Perforce › Workspace Copies: minimum free space (default 10 GB), 
    stream): metadata only, nothing is downloaded. On another stream, the two have-lists' server digests
    name the files that differ, and only those are fetched.
 5. **Clean up.** Files the source has open go back to the depot version; tracked files under skipped
-   folders come back from the depot; files that changed while the copy ran (a sync) are repaired.
+   folders come back from the depot; files that changed while the copy ran (a sync) are repaired:
+   those whose have revision moved between the snapshots before the copy, as it ended and now, and
+   tracked files whose size or time in the copy differed from the source as it ended (a sync there and
+   back, which leaves the have-list as it was; `workspace-copy-drift.ts`, about 10 s per 200k files).
 6. **Rebind.** p4config files, Rider `.idea/**/workspace.xml` and Unity's `vcPerforceWorkspace` entry.
 7. **Verify.** `p4 set P4CLIENT` inside the copy must name the copy's client from the copy's own
    p4config. Any failure rolls back the client, stream, folder and marker.

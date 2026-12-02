@@ -30,6 +30,7 @@ import {
 import type { CopySource } from './workspace-copy-source'
 import { createCopyClient, createCopyStream } from './workspace-copy-specs'
 import { sourceChangesToUndo } from './workspace-copy-unopened'
+import { compareCopyWithSource } from './workspace-copy-drift'
 import { resolveStreamChoice, type ResolvedStreamChoice } from './workspace-copy-stream-choice'
 import type {
   WorkspaceCopyCreateOptions,
@@ -108,6 +109,8 @@ async function createLocked(
     }
     const freeAfter = await host.freeBytes(names.copiesDir)
     const sourceOpened = await sourceChangesToUndo(host, source, openedBefore, warnings)
+    // Why now, before the restore steps rewrite any copy file: a sync there and back during the copy.
+    const copyEnd = await compareCopyWithSource(host, source, names, sourceOpened)
     seconds.copy = elapsed(mark)
     mark = Date.now()
     await createClientAndAdopt(host, source, names, choice, created, onProgress)
@@ -129,7 +132,13 @@ async function createLocked(
       })
       aligned = (await alignToStream(host, source, names, sourceOpened)).fetched
     }
-    const changedDuringCopy = await repairChangedDuringCopy(host, source, names, haveBefore)
+    const changedDuringCopy = await repairChangedDuringCopy(
+      host,
+      source,
+      names,
+      haveBefore,
+      copyEnd
+    )
     if (changedDuringCopy > 0) {
       warnings.push(
         `${changedDuringCopy} file(s) changed in ${source.client} while the copy was made (a sync ran); they were put back to the copy's own revision.`
