@@ -19,6 +19,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import SyncDatabase from '../sqlite/sync-database'
 import { completedGroupReplies } from './bot-group-completed-replies'
 import { noteBotGroupMemberReply } from './bot-group-latest'
+import { runtimeBotGroups } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 import { subagentJournalBody } from '../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 
@@ -130,14 +131,14 @@ function openRoom() {
   const hostRuntime = runtime as unknown as OrcaRuntimeService
   const groups = { store, runtime: hostRuntime, changed: () => {}, queues: new Map() }
   boundary.groups.mockReturnValue(groups)
-  return { store, groups, hostRuntime }
+  return { store, hostRuntime }
 }
 
 it.each([
   { final: 'The docs are current.', woken: [] },
   { final: 'The docs are current, @Quill.', woken: ['quill'] }
 ])('publishes "$final" to room history, the sidebar and mentions', async ({ final, woken }) => {
-  const { store, groups, hostRuntime } = openRoom()
+  const { store, hostRuntime } = openRoom()
   store.append({
     id: 'owner-post',
     groupId: room.id,
@@ -169,11 +170,7 @@ it.each([
       .filter((post) => post.mentioned)
       .map((post) => post.turns[0]?.botId)
   ).toEqual(woken)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the completed reply read uses the room store and the stubbed journal boundary.
-  const completed = await completedGroupReplies(
-    groups as Parameters<typeof completedGroupReplies>[0],
-    [original]
-  )
+  const completed = await completedGroupReplies(runtimeBotGroups(hostRuntime), [original])
   expect(JSON.parse(botGroupContext([original], completed, quill))).toEqual([
     { author: { kind: 'owner' }, text: 'Check the docs' },
     { author: { kind: 'bot', id: 'scout', name: 'Scout' }, text: final }
