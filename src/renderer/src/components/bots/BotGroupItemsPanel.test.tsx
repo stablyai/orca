@@ -37,6 +37,9 @@ const second = { ...first, id: 'b', name: 'Docs bot' }
 let members = [first, second]
 let outside = 0
 let capturedFilter: BotItemFilter | undefined
+let capturedMemberChatIds:
+  | ((bot: { id: string; hostId: string }) => readonly string[] | null)
+  | undefined
 let capturedMembers: readonly { id: string; hostId: string }[] = []
 let paneBot: { id: string } | null = null
 // A function read keeps TS from narrowing paneBot after the test resets it.
@@ -51,9 +54,15 @@ vi.mock('./items/BotItemPane', () => ({
   }
 }))
 vi.mock('./use-bot-group-items', () => ({
-  useBotGroupItems: (shown: typeof capturedMembers, filter: BotItemFilter) => {
+  useBotGroupItems: (
+    shown: typeof capturedMembers,
+    filter: BotItemFilter,
+    _now: number,
+    chatIdsOf?: (bot: { id: string; hostId: string }) => readonly string[] | null
+  ) => {
     capturedMembers = shown
     capturedFilter = filter
+    capturedMemberChatIds = chatIdsOf
     return {
       ready: true,
       offline: false,
@@ -98,9 +107,42 @@ it('shows the all-clear when one member resumes in an otherwise idle group', () 
   expect(screen.getByRole('status')).toBeTruthy()
 })
 
-it('reads all member work by default', () => {
-  render(<BotGroupItemsPanel group={group} />, { wrapper: TooltipProvider })
-  expect(capturedFilter?.chatIds).toBeNull()
+it('scopes member work to this group by default, excluding other groups of the same bot', () => {
+  members = [first, second]
+  const groupB: BotGroup = {
+    ...group,
+    id: 'group-b',
+    name: 'Group B',
+    members: [
+      { botId: 'a', sessionId: 'bot-group-member-b-a' },
+      { botId: 'b', sessionId: 'bot-group-member-b-b' }
+    ],
+    formerSessionIds: ['bot-group-member-b-former'],
+    threads: [
+      {
+        id: 'thread-b-1',
+        createdAt: 2,
+        members: [{ botId: 'a', sessionId: 'bot-group-member-b-thread-a' }]
+      }
+    ]
+  }
+  render(<BotGroupItemsPanel group={groupB} />, { wrapper: TooltipProvider })
+  expect(capturedFilter?.chatIds).toEqual([
+    'bot-group-member-b-a',
+    'bot-group-member-b-b',
+    'bot-group-member-b-former',
+    'bot-group-member-b-thread-a'
+  ])
+  expect(capturedFilter?.chatIds).not.toContain('room-a')
+  expect(capturedMemberChatIds?.(first)).toEqual([
+    'bot-group-member-b-a',
+    'bot-group-member-b-former',
+    'bot-group-member-b-thread-a'
+  ])
+  expect(capturedMemberChatIds?.(second)).toEqual([
+    'bot-group-member-b-b',
+    'bot-group-member-b-former'
+  ])
 })
 
 const paired = { ...first, id: 'p', name: 'Paired bot', hostId: 'runtime:env-1' }
