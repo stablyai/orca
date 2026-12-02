@@ -49,13 +49,25 @@ const SET = defineMethod({
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const { expectedVersion, title, description, doneMeans, status, note, reason } = params
+    const { waitingOn, waitingRole } = params
     let { comment, ask } = params
     if (params.files?.length && !comment?.trim() && !ask) {
       throw new BotItemError('invalid_argument', '--file goes with --comment. Nothing was posted.')
     }
     if (params.files?.length || expectedVersion !== undefined) {
       // Refuse stale writes before admitting files. The transaction checks again.
-      assertBotItemSetInput({ title, description, doneMeans, status, note, reason, comment, ask })
+      assertBotItemSetInput({
+        title,
+        description,
+        doneMeans,
+        status,
+        note,
+        reason,
+        comment,
+        ask,
+        waitingOn,
+        waitingRole
+      })
       assertBotItemOwnerWrite(item, writer.actor, status)
       assertBotItemVersion(item, expectedVersion)
     }
@@ -92,6 +104,8 @@ const SET = defineMethod({
       reason,
       comment,
       ask,
+      waitingOn,
+      waitingRole,
       images,
       ...asked
     }

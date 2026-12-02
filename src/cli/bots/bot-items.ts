@@ -136,6 +136,9 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     }
     const ask = botItemAskFromFlags(ctx, BOT_ITEM_ASK_BOOLEAN_FLAGS)
     const comment = await readTextOrFileFlag(flags, cwd, 'comment', false)
+    const waitingOnType = getOptionalStringFlag(flags, 'waiting-on-type')
+    const waitingOnRef = getOptionalStringFlag(flags, 'waiting-on-ref')
+    const waitingRole = getOptionalStringFlag(flags, 'waiting-role')
     await write(ctx, 'bots.items.set', {
       item: itemId(flags),
       ...(expectedVersion === undefined ? {} : { expectedVersion }),
@@ -145,6 +148,10 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(status ? { status: statusFlag(status) } : {}),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false)),
+      ...(waitingOnType
+        ? { waitingOn: { type: waitingOnType, ...(waitingOnRef ? { ref: waitingOnRef } : {}) } }
+        : {}),
+      ...optional('waitingRole', waitingRole),
       ...(ask ? botItemAskParams(ask, comment) : optional('comment', comment)),
       ...files(flags, cwd)
     })

@@ -14,6 +14,12 @@ export const BOT_ITEM_STATUSES = [
 ] as const
 export type BotItemStatus = (typeof BOT_ITEM_STATUSES)[number]
 
+/** What a Waiting item waits on, structured so a panel can say 执行 / 等待 / 需要你: `self` (the same
+ *  role still running), `worker`, another `bot`, the `owner`, or something `external`. */
+export const BOT_ITEM_WAIT_ON_TYPES = ['self', 'worker', 'bot', 'owner', 'external'] as const
+export type BotItemWaitOnType = (typeof BOT_ITEM_WAIT_ON_TYPES)[number]
+export type BotItemWaitOn = { type: BotItemWaitOnType; ref?: string }
+
 export const BOT_ITEM_OPEN_STATUSES: readonly BotItemStatus[] = [
   'planned',
   'working',
@@ -256,8 +262,9 @@ export type BotItem = {
    *  Absent from older hosts and from lists. */
   waitingAsk?: string
   closeNote: string | null
-  /** Waiting: what it waits on, and when that was set. */
-  wait: { text: string; at: number } | null
+  /** Waiting: what it waits on, and when that was set. `on`/`role` are absent from older hosts and
+   *  items whose wait was written without them; `text` alone then carries it. */
+  wait: { text: string; at: number; on?: BotItemWaitOn; role?: string } | null
   links: BotItemLinkView[]
   version: number
   lastEventId: string

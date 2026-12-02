@@ -1,6 +1,11 @@
 // Bot items as the wire shows them: a store's view rows joined with their links' workers and owners.
 import type { Bot } from '../../shared/bot-types'
-import { botItemEventId, type BotItem } from '../../shared/bots/bot-items'
+import {
+  botItemEventId,
+  BOT_ITEM_WAIT_ON_TYPES,
+  type BotItem,
+  type BotItemWaitOn
+} from '../../shared/bots/bot-items'
 import { botItemQuestionView } from '../../shared/bots/bot-item-ask'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -30,6 +35,8 @@ export async function botItemViewsFromRows(
     const question = rows.questions[item.uid]
     const wait = rows.waits[item.uid]
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
+    const waitOn = botItemWaitOnOf(wait?.data.waitingOn)
+    const waitRole = typeof wait?.data.waitingRole === 'string' ? wait.data.waitingRole : undefined
     const { madeBy } = item
     return {
       uid: item.uid,
@@ -46,7 +53,15 @@ export async function botItemViewsFromRows(
       question: question ? botItemQuestionView(botItemEventId(question.id), question.data) : null,
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
       closeNote: summary ? null : item.closeNote,
-      wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,
+      wait:
+        wait && waitText !== null
+          ? {
+              text: waitText,
+              at: wait.createdAt,
+              ...(waitOn ? { on: waitOn } : {}),
+              ...(waitRole ? { role: waitRole } : {})
+            }
+          : null,
       links: (rows.links[item.uid] ?? []).map((link) =>
         deps.join.linkView(link, workers.get(link.ref))
       ),
@@ -60,4 +75,19 @@ export async function botItemViewsFromRows(
       closedAt: item.closedAt
     }
   })
+}
+
+/** A status event's structured wait, when it was written by a host that has it. */
+function botItemWaitOnOf(value: unknown): BotItemWaitOn | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  const { type, ref } = value as { type?: unknown; ref?: unknown }
+  if (typeof type !== 'string' || !BOT_ITEM_WAIT_ON_TYPES.includes(type as never)) {
+    return undefined
+  }
+  return {
+    type: type as BotItemWaitOn['type'],
+    ...(typeof ref === 'string' && ref ? { ref } : {})
+  }
 }
