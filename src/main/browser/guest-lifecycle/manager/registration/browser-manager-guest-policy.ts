@@ -21,7 +21,7 @@ import {
 import { readBrowserMemoryPageDiscardProtection } from '../../browser-page-memory'
 import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
 import { installBrowserNavigationStallWatchdog } from '../navigation/browser-navigation-stall-watchdog'
-import { attachGuestFileProtocolRequestGate } from '../../../sessions/partition-policies/browser-session-file-protocol-guard'
+import { attachGuestFileProtocolRequestGate } from '../../../sessions/requests/browser-session-request-gate'
 
 export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestCleanup {
   getFloatingWorkspaceShortcutsActive(): boolean {
