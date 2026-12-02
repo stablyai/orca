@@ -110,11 +110,11 @@ export function partitionSafeSwitchSessions<
     const paneKey = makePaneKey(session.tabId, session.leafId)
     const entry = store.agentStatusByPaneKey.get(paneKey)
     const worktreeAttention = hostAttention?.attentionByWorktreeId[session.worktreeId]
+    const attention = worktreeAttention?.[toRuntimePtyId(session.ptyId)]
     const missingRemoteAttention = Boolean(
       hostAttention?.runtimeLivenessRequiredWorktreeIds.includes(session.worktreeId) &&
-      worktreeAttention === undefined
+      attention === undefined
     )
-    const attention = worktreeAttention?.[toRuntimePtyId(session.ptyId)]
     // Match hibernation: include host attention.lastInputAt so remote/phone drafts are never dropped.
     const lastInputAt = latestFinite(
       store.lastTerminalInputAtByPaneKey[paneKey],
@@ -227,10 +227,10 @@ function liveCandidateSessions<T extends AccountSwitchSessionCandidate>(
   sessions: readonly T[]
 ): T[] {
   const layouts = useAppStore.getState().terminalLayoutsByTabId
-  return sessions.flatMap((session) => {
-    const ptyId = layouts[session.tabId]?.ptyIdsByLeafId?.[session.leafId]
-    return ptyId ? [{ ...session, ptyId }] : []
-  })
+  // Keep only candidates whose leaf still binds the exact PTY whose status and attention were checked.
+  return sessions.filter(
+    (session) => layouts[session.tabId]?.ptyIdsByLeafId?.[session.leafId] === session.ptyId
+  )
 }
 
 /** Restarts idle resumable sessions immediately and notifies for busy/fresh ones via toast. */
