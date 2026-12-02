@@ -1,6 +1,11 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
-import { observeWorker, type WorkerGone } from '../turn-stops/worker-presence-report'
+import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import {
+  observeWorker,
+  reconsiderWorkerRest,
+  type WorkerGone
+} from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
@@ -79,7 +84,7 @@ export function observeWorkerEnd(
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
-  observeWorker(
+  const sent = observeWorker(
     db,
     { kind: 'local', dispatch },
     {
@@ -95,6 +100,21 @@ export function observeWorkerEnd(
     deps
   )
   deps.usageLimitStall?.release(dispatch.id)
+  const hasPendingReport = () => {
+    const presence = readWorkerPresence(db, dispatch.id)
+    return presence?.presence === 'gone' && presence.report !== null
+  }
+  if (!sent && deps.retryGoneReport && hasPendingReport()) {
+    deps.retryGoneReport(dispatch.id, async () => {
+      if (deps.getDb() !== db || !hasPendingReport()) {
+        return false
+      }
+      if (reconsiderWorkerRest(db, dispatch.id, deps)) {
+        return false
+      }
+      return hasPendingReport() && db.getDispatchContextById(dispatch.id) !== undefined
+    })
+  }
 }
 
 /** A paired server's worker has no local Dispatch; any exit it did not report reaches the Run home through the stop relay. */

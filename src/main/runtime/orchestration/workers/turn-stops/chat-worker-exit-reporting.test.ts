@@ -21,7 +21,7 @@ import {
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import { RunCoordinatorBindRedrive } from '../../mailbox/notifications/run-coordinator-bind-redrive'
+import { MailPointerRepointScheduler } from '../../mailbox/notifications/mail-pointer-repoint-scheduler'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -50,6 +50,7 @@ let rig: QueuedMessageTestRig | undefined
 let lane: AcpStructuredLane | undefined
 
 afterEach(async () => {
+  vi.useRealTimers()
   lane?.dispose()
   structuredWorkerIdentities.forget(HANDLE)
   setStructuredAgentSessionHost(null)
@@ -93,9 +94,12 @@ async function startWorker({
 
   const clock = { now: NOW }
   const timers: { run: () => unknown; at: number }[] = []
+  const goneReports = new MailPointerRepointScheduler(() => {})
   const deps = {
     getDb: () => database,
     notify: vi.fn(),
+    retryGoneReport: (dispatchId: string, retry: () => Promise<boolean>) =>
+      goneReports.retryGoneReport(dispatchId, retry),
     isWaitingForMail: () => false,
     usageLimitStall: {
       arm: (dispatchId: string) => stalls.arm(dispatchId),
@@ -286,6 +290,7 @@ async function startWorker({
   }
   return {
     deps,
+    goneReports,
     current,
     database,
     task,
@@ -521,10 +526,12 @@ it('allows a Task retry when a usage-limited chat closes and its exit report rol
     { failureKind: 'usageLimitReached', orcaContinues: true }
   ])
   deps.notify.mockClear()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   database.db.exec(`CREATE TEMP TRIGGER fail_exit_report BEFORE INSERT ON messages
     BEGIN SELECT RAISE(ROLLBACK, 'transient exit report write failure'); END`)
   try {
     await worker.current.host.close(SESSION, 'user-close')
+    await vi.advanceTimersByTimeAsync(60_000)
   } finally {
     database.db.exec('DROP TRIGGER fail_exit_report')
   }
@@ -550,19 +557,14 @@ it('allows a Task retry when a usage-limited chat closes and its exit report rol
   })
   expect(retry.dispatch.id).not.toBe(dispatch.id)
 
-  const redrive = new RunCoordinatorBindRedrive({
-    isCurrentDb: (candidate) => candidate === database,
-    isShuttingDown: () => false,
-    getReportDeps: () => deps,
-    notifyWorkerReport: deps.notify
-  })
-  redrive.schedule(database, task.run_id)
+  await vi.advanceTimersByTimeAsync(120_000)
   await worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS)
   expect(await worker.readReports()).toMatchObject([
     { failureKind: 'usageLimitReached' },
     { dispatchId: dispatch.id, stopReason: 'lost' }
   ])
   expect(deps.notify).toHaveBeenCalledTimes(1)
+  expect(worker.goneReports.pendingCount).toBe(0)
   expect(readWorkerPresence(database, dispatch.id)).toMatchObject({
     presence: 'gone',
     report: null

@@ -71,7 +71,8 @@ export type WorkerObservation =
       settle?: () => WorkerTurnStop['settled']
     }
 
-type StoredRest = (WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)) & {
+type RestReport = WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)
+type StoredRest = RestReport & {
   legacyStopKey: string
   legacyReportId?: string
 }
@@ -96,11 +97,10 @@ export function observeWorker(
     const alreadyGone = current?.presence === 'gone' && !isDispatchOpen(db, target)
     const woken: Parameters<WorkerTurnStopReportDeps['notify']>[] = []
     const pendingOrSent = runLifecycleWriteTransaction(db.db, 'observe_worker_gone', () => {
-      const settled = observation.settle?.()
       const row = nextWorkerPresence(current, {
         presence: 'gone',
         fence: alreadyGone ? current.fence : observation.fence,
-        report: storedReport({ ...observation.gone, settled }, observation)
+        report: storedReport({ ...observation.gone, settled: observation.settle?.() }, observation)
       })
       if (observation.settle) {
         // A mailbox write can roll back its entire transaction. Commit the end and its pending report first.
@@ -222,7 +222,7 @@ function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): bo
 }
 
 function storedReport(
-  report: Omit<StoredRest, 'legacyStopKey' | 'legacyReportId'>,
+  report: RestReport,
   legacy: { legacyStopKey: string; legacyReportId?: string }
 ): string {
   // Trailing blank lines must not take the place of the words before them.
