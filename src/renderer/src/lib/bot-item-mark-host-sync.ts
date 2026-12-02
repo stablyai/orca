@@ -7,7 +7,11 @@ import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
 import {
+  BOT_ITEM_ACTIVITY_MARKS_MAX,
+  BOT_ITEM_ACTIVITY_MARKS_PER_CALL,
   botItemActivityMarkKey,
+  botItemMarkKeysByBot,
+  sameBotItemActivityMark as sameMark,
   type BotItemActivityMark
 } from '../../../shared/bots/bot-item-activity-marks'
 
@@ -22,6 +26,7 @@ const MARK_METHOD = 'bots.items.owner.mark'
 let synced: Marks | null = null
 /** Sends per key not yet answered: a bot list read from before the send must not undo them. */
 const inFlight = new Map<string, number>()
+const sendingBots = new Set<string>()
 /** True while host marks are being adopted, so the store change they cause is not sent back. */
 let adopting = false
 let retryDelayMs = 0
@@ -32,6 +37,10 @@ const pending = new Map<
 /** Bot hosts that answered method_not_found; they keep marks on each device as before. */
 const unsupportedHosts = new Set<string>()
 let sendTimer: ReturnType<typeof setTimeout> | null = null
+/** Bots adopted once since start: the first adoption sends local marks the host lacks instead of dropping them. */
+const adoptedBots = new Set<string>()
+/** Per bot, the host marks and local map last adopted with nothing held back, so an unchanged bot is skipped. */
+const settledBots = new Map<string, { hostMarks: Marks; local: Marks }>()
 
 function splitKey(key: string): { hostId: string; botId: string; uid: string } | null {
   const [hostId, botId, uid] = key.split('\u0000')
@@ -96,33 +105,60 @@ function requeue(bot: BotOnHost, marks: Record<string, BotItemActivityMark | nul
 
 function flush(): void {
   sendTimer = null
-  const batches = [...pending.values()]
-  pending.clear()
-  for (const { bot, marks } of batches) {
+  for (const [botKey, { bot, marks }] of pending) {
+    if (sendingBots.has(botKey)) {
+      continue
+    }
+    pending.delete(botKey)
     if (unsupportedHosts.has(bot.hostId)) {
       continue
     }
-    const keys = Object.keys(marks).map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
+    sendingBots.add(botKey)
+    const uids = Object.keys(marks)
+    const keys = uids.map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
     keys.forEach((key) => inFlight.set(key, (inFlight.get(key) ?? 0) + 1))
-    callBotRpc(bot, MARK_METHOD, { botId: bot.id, marks }, { background: true })
-      .then(() => {
-        retryDelayMs = 0
-      })
-      .catch((error: unknown) => {
-        if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-          unsupportedHosts.add(bot.hostId)
-        } else {
-          console.warn('[bots] items: saving Activity marks on the host failed; retrying', error)
-          requeue(bot, marks)
-        }
-      })
-      .finally(() => keys.forEach(release))
+    const sends: Promise<void>[] = []
+    for (let start = 0; start < uids.length; start += BOT_ITEM_ACTIVITY_MARKS_PER_CALL) {
+      const part = Object.fromEntries(
+        uids.slice(start, start + BOT_ITEM_ACTIVITY_MARKS_PER_CALL).map((uid) => [uid, marks[uid]])
+      )
+      sends.push(
+        callBotRpc(bot, MARK_METHOD, { botId: bot.id, marks: part }, { background: true })
+          .then(() => {
+            retryDelayMs = 0
+          })
+          .catch((error: unknown) => {
+            if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+              unsupportedHosts.add(bot.hostId)
+            } else {
+              console.warn(
+                '[bots] items: saving Activity marks on the host failed; retrying',
+                error
+              )
+              requeue(bot, part)
+            }
+          })
+      )
+    }
+    void Promise.all(sends).finally(() => {
+      keys.forEach(release)
+      sendingBots.delete(botKey)
+      if (pending.size > 0 && sendTimer === null) {
+        sendTimer = setTimeout(flush, SEND_DEBOUNCE_MS)
+      }
+    })
   }
 }
 
 /** Adopts each bot's host marks for its items; a key this window is still sending keeps its own value. */
 function adoptHostMarks(): void {
-  const current = useAppStore.getState().botItemActivityMarks
+  const state = useAppStore.getState()
+  // Before hydration the store holds none of this device's marks yet.
+  if (!state.persistedUIReady) {
+    return
+  }
+  const current = state.botItemActivityMarks
+  let keysByBot: Map<string, string[]> | null = null
   const patch: Record<string, BotItemActivityMark | null> = {}
   for (const bot of readBots()) {
     const hostMarks = bot.itemActivityMarks
@@ -130,20 +166,41 @@ function adoptHostMarks(): void {
       continue
     }
     const prefix = botItemActivityMarkKey(bot.hostId, bot.id, '')
+    const botKey = prefix.slice(0, -1)
+    const settled = settledBots.get(botKey)
+    if (settled?.hostMarks === hostMarks && settled.local === current) {
+      continue
+    }
+    keysByBot ??= botItemMarkKeysByBot(current)
+    const first = !adoptedBots.has(botKey)
+    adoptedBots.add(botKey)
+    let held = false
     for (const [uid, mark] of Object.entries(hostMarks)) {
       const key = prefix + uid
-      if (!isProtected(key) && !sameMark(current[key], mark)) {
+      if (isProtected(key)) {
+        held = true
+      } else if (!sameMark(current[key], mark)) {
         patch[key] = mark
       }
     }
-    for (const key of Object.keys(current)) {
-      if (
-        key.startsWith(prefix) &&
-        !isProtected(key) &&
-        !Object.hasOwn(hostMarks, key.slice(prefix.length))
-      ) {
+    for (const key of keysByBot.get(botKey) ?? []) {
+      if (Object.hasOwn(hostMarks, key.slice(prefix.length))) {
+        continue
+      }
+      if (isProtected(key)) {
+        held = true
+      } else if (first) {
+        // A mark made while this device was off or before the host kept marks: the host has nothing newer.
+        queue(key, current[key])
+        held = true
+      } else {
         patch[key] = null
       }
+    }
+    if (held) {
+      settledBots.delete(botKey)
+    } else {
+      settledBots.set(botKey, { hostMarks, local: current })
     }
   }
   if (Object.keys(patch).length === 0) {
@@ -158,15 +215,21 @@ function adoptHostMarks(): void {
   synced = useAppStore.getState().botItemActivityMarks
 }
 
-function sameMark(a: BotItemActivityMark | undefined, b: BotItemActivityMark | undefined): boolean {
-  return a?.seen === b?.seen && a?.cleared === b?.cleared && a?.unread === b?.unread
-}
-
 /** Starts syncing bot-item marks with each bot's host; returns the stop. */
 export function startBotItemMarkHostSync(): () => void {
   synced = useAppStore.getState().botItemActivityMarks
+  let ready = useAppStore.getState().persistedUIReady
   const stopStore = useAppStore.subscribe((state) => {
     const current = state.botItemActivityMarks
+    if (!ready) {
+      // Hydration's persisted map is not an edit: overlaps take the host's value on the first adoption.
+      synced = current
+      ready = state.persistedUIReady
+      if (ready) {
+        queueMicrotask(adoptHostMarks)
+      }
+      return
+    }
     if (current === synced) {
       return
     }
@@ -179,6 +242,10 @@ export function startBotItemMarkHostSync(): () => void {
       if (!sameMark(previous[key], mark)) {
         queue(key, mark)
       }
+    }
+    // At the cap a missing key may be the store evicting its oldest mark, which the host must keep.
+    if (Object.keys(current).length >= BOT_ITEM_ACTIVITY_MARKS_MAX) {
+      return
     }
     for (const key of Object.keys(previous)) {
       if (!Object.hasOwn(current, key)) {
@@ -193,6 +260,8 @@ export function startBotItemMarkHostSync(): () => void {
     stopBots()
     synced = null
     pending.clear()
+    adoptedBots.clear()
+    settledBots.clear()
     retryDelayMs = 0
     if (sendTimer !== null) {
       clearTimeout(sendTimer)

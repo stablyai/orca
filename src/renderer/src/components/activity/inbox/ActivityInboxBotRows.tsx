@@ -45,6 +45,25 @@ function readBotsNeedingYouKey(): string {
     .join('\u0001')
 }
 
+// An items notice can make a bot new without changing its count or the bot list, so the reader set keys on this too.
+function readNewBotsKey(): string {
+  if (!selectBotsEnabled(useAppStore.getState())) {
+    return ''
+  }
+  let key = ''
+  for (const bot of readBots()) {
+    if (botHasNewNeedingYou(bot)) {
+      key += `${botRefKey(bot)}\u0001`
+    }
+  }
+  return key
+}
+
+/** The counted bots holding something new to you, as one primitive. */
+export function useActivityInboxNewBotsKey(): string {
+  return useSyncExternalStore(subscribeToBotsAndSeen, readNewBotsKey)
+}
+
 export type ActivityInboxBotSources = {
   /** Bots with items in Needs you; their items are read, since read items stay listed until cleared. */
   bots: ActivityInboxBot[]

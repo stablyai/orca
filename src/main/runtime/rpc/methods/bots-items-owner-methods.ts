@@ -16,7 +16,10 @@ import {
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
-import { mergeBotItemActivityMarks } from '../../../../shared/bots/bot-item-activity-marks'
+import {
+  mergeBotItemActivityMarks,
+  sameBotItemActivityMarks
+} from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { defineMethod } from '../core'
@@ -249,9 +252,13 @@ const MARK = defineMethod({
   params: BotItemsOwnerMark,
   handler: async (params, context) => {
     botItemOwnerActor(context)
-    const bot = await context.runtime.bots.update(params.botId, (current) => ({
-      itemActivityMarks: mergeBotItemActivityMarks(current.itemActivityMarks, params.marks)
-    }))
+    const bot = await context.runtime.bots.update(params.botId, (current) => {
+      const marks = mergeBotItemActivityMarks(current.itemActivityMarks, params.marks)
+      // Nothing changed: no bot write, and no bot notice making every client re-read the list.
+      return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)
+        ? null
+        : { itemActivityMarks: marks }
+    })
     return { marks: bot.itemActivityMarks ?? {} }
   }
 })

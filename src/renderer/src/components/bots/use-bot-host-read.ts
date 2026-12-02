@@ -49,7 +49,7 @@ function externalConversationsKey(links: FolderWorkspace['externalConversations'
 /** The read's latest value for the bot, re-read whenever its chats, threads, Home chat or work change;
  *  null until the first read lands, or with no bot. `select` (stable) picks what the caller observes,
  *  so a change outside it renders nothing. `rereadHeld` false: a value another surface holds and has
- *  landed is taken as is (that surface follows the bot's notices); only notices re-read it. */
+ *  landed, or is reading, is taken as is (that surface follows the bot's notices); only notices re-read it. */
 export function useBotHostRead<T, S = T>(
   read: BotHostRead<T>,
   bot: Bot | null,
@@ -108,7 +108,8 @@ export function useBotHostRead<T, S = T>(
       return
     }
     const ref = { hostId, id: botId }
-    if (rereadHeld || !read.landed(botRefKey(ref))) {
+    const key = botRefKey(ref)
+    if (rereadHeld || !(read.landed(key) || read.reading(key))) {
       read.request(ref)
     }
     // Only a read that shows automations re-reads for their runs (the Items list doesn't).

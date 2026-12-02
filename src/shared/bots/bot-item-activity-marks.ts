@@ -14,6 +14,50 @@ export function botItemActivityMarkPrefix(hostId: string, botId: string): string
   return `${hostId}\u0000${botId}\u0000`
 }
 
+/** The `hostId\0botId` a mark key belongs to: the bot's `botRefKey`. */
+export function botItemActivityMarkBotKey(key: string): string {
+  return key.slice(0, key.lastIndexOf('\u0000'))
+}
+
+/** Every mark key grouped by its bot's `botRefKey`, in one pass, so each bot reads only its own. */
+export function botItemMarkKeysByBot(
+  marks: Readonly<Record<string, BotItemActivityMark>>
+): Map<string, string[]> {
+  const byBot = new Map<string, string[]>()
+  for (const key in marks) {
+    const botKey = botItemActivityMarkBotKey(key)
+    const keys = byBot.get(botKey)
+    if (keys) {
+      keys.push(key)
+    } else {
+      byBot.set(botKey, [key])
+    }
+  }
+  return byBot
+}
+
+/** The most marks one `bots.items.owner.mark` call may carry. */
+export const BOT_ITEM_ACTIVITY_MARKS_PER_CALL = 500
+
+export function sameBotItemActivityMark(
+  a: BotItemActivityMark | undefined,
+  b: BotItemActivityMark | undefined
+): boolean {
+  return a?.seen === b?.seen && a?.cleared === b?.cleared && a?.unread === b?.unread
+}
+
+/** Whether two bots' mark records hold the same marks, whatever their order. */
+export function sameBotItemActivityMarks(
+  a: Readonly<Record<string, BotItemActivityMark>>,
+  b: Readonly<Record<string, BotItemActivityMark>>
+): boolean {
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && sameBotItemActivityMark(a[key], b[key]))
+  )
+}
+
 const MARK_FIELDS = ['seen', 'cleared', 'unread'] as const
 
 function normalizeMark(value: unknown): BotItemActivityMark | null {

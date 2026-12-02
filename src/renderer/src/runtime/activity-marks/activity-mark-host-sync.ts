@@ -21,6 +21,8 @@ import {
 } from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
 import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 
 // Auto-acks land in bursts as focus moves; one send per host covers the burst.
 const SEND_DEBOUNCE_MS = 100
@@ -29,8 +31,10 @@ const RETRY_MAX_MS = 60_000
 /** What this window last sent or received for each mark, so a received change is never sent back. */
 let synced: ActivityMarks | null = null
 const pendingByHost = new Map<string, ActivityMarkPatch>()
+const inFlightByHost = new Map<string, ActivityMarkPatch>()
 let sendTimer: ReturnType<typeof setTimeout> | null = null
 let retryDelayMs = 0
+let onMarksSent: ((environmentId: string) => void) | null = null
 
 export function readStoreActivityMarks(state: AppState): ActivityMarks {
   return {
@@ -40,10 +44,16 @@ export function readStoreActivityMarks(state: AppState): ActivityMarks {
   }
 }
 
-/** The paired host that runs this pane, if any; panes of this computer (and SSH panes it runs) have none. */
-function hostOfPane(state: AppState, paneKey: string): string | null {
-  const connectionId = state.agentStatusByPaneKey.get(paneKey)?.connectionId
-  return connectionId && readRuntimeStatuses().has(connectionId) ? connectionId : null
+/** The paired host that runs this live pane, if any; panes of this computer (and SSH panes it runs) have none. */
+export function activityMarkHostOfPane(state: AppState, paneKey: string): string | null {
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  if (!entry) {
+    return null
+  }
+  // Chat rows and hosted terminals may carry no connection id; the pane's owner names their host.
+  const owner = parseExecutionHostId(getAgentPaneExecutionHost(state, paneKey, entry))
+  const environmentId = owner?.kind === 'runtime' ? owner.environmentId : entry.connectionId
+  return environmentId && readRuntimeStatuses().has(environmentId) ? environmentId : null
 }
 
 export function hostSupportsActivityMarks(environmentId: string): boolean {
@@ -60,7 +70,7 @@ function route(changes: ActivityMarkPatch, state: AppState): void {
     for (const [paneKey, value] of Object.entries(changes[field] ?? {})) {
       // A mark dropped with its pane (tab closed here) is this window's cleanup, never a host's unread: such
       // a pane has no status left, so it has no host either and is skipped.
-      const host = hostOfPane(state, paneKey)
+      const host = activityMarkHostOfPane(state, paneKey)
       if (!host) {
         continue
       }
@@ -121,52 +131,75 @@ function requeue(environmentId: string, part: ActivityMarkPatch): void {
 
 function flush(): void {
   sendTimer = null
-  const batches = [...pendingByHost]
-  pendingByHost.clear()
-  for (const [environmentId, patch] of batches) {
+  for (const [environmentId, patch] of pendingByHost) {
+    if (inFlightByHost.has(environmentId)) {
+      continue
+    }
+    pendingByHost.delete(environmentId)
     if (!hostSupportsActivityMarks(environmentId)) {
       continue
     }
-    for (const part of chunks(patch)) {
-      callRuntimeRpc(
-        { kind: 'environment', environmentId },
-        AGENT_ACTIVITY_MARK_METHOD,
-        { patch: part },
-        { suppressFeatureInteraction: true, background: true }
+    inFlightByHost.set(environmentId, patch)
+    void Promise.all(
+      chunks(patch).map((part) =>
+        callRuntimeRpc(
+          { kind: 'environment', environmentId },
+          AGENT_ACTIVITY_MARK_METHOD,
+          { patch: part },
+          { suppressFeatureInteraction: true, background: true }
+        )
+          .then(() => {
+            retryDelayMs = 0
+            onMarksSent?.(environmentId)
+          })
+          .catch((error: unknown) => {
+            // An older host keeps its marks as before; anything else is resent with backoff.
+            if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
+              console.warn('[activity-marks] sending marks to the host failed; retrying', error)
+              requeue(environmentId, part)
+            }
+          })
       )
-        .then(() => {
-          retryDelayMs = 0
-        })
-        .catch((error: unknown) => {
-          // An older host keeps its marks as before; anything else is resent with backoff.
-          if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
-            console.warn('[activity-marks] sending marks to the host failed; retrying', error)
-            requeue(environmentId, part)
-          }
-        })
-    }
+    ).finally(() => {
+      inFlightByHost.delete(environmentId)
+      if (pendingByHost.size > 0 && sendTimer === null) {
+        sendTimer = setTimeout(flush, SEND_DEBOUNCE_MS)
+      }
+    })
   }
 }
 
-/** Whether this window still has a change of the mark queued for the host (in the host's pane key). */
+/** A host snapshot must not replace a local change until its send finishes. */
 export function hasQueuedActivityMark(
   environmentId: string,
   field: ActivityMarkField,
   paneKey: string
 ): boolean {
-  const queued = pendingByHost.get(environmentId)?.[field]
-  return queued !== undefined && Object.hasOwn(queued, toHostSessionPaneKey(paneKey))
+  const hostKey = toHostSessionPaneKey(paneKey)
+  return [pendingByHost, inFlightByHost].some((batches) => {
+    const changes = batches.get(environmentId)?.[field]
+    return changes !== undefined && Object.hasOwn(changes, hostKey)
+  })
 }
 
 /**
  * Folds a host's marks, already in this client's pane keys, into the store. They are recorded as synced first,
  * so the store change they cause is not sent back; on a desktop the persisted writer keeps a local copy.
  */
-export function applyReceivedActivityMarks(patch: ActivityMarkPatch): void {
+export function applyReceivedActivityMarks(received: ActivityMarkPatch): void {
+  const state = useAppStore.getState()
+  // This window's own change comes back too; only values the store lacks may change map identities.
+  const patch: ActivityMarkPatch = {}
+  for (const field of ACTIVITY_MARK_FIELDS) {
+    for (const [key, value] of Object.entries(received[field] ?? {})) {
+      if (value === null ? Object.hasOwn(state[field], key) : state[field][key] !== value) {
+        ;(patch[field] ??= {})[key] = value
+      }
+    }
+  }
   if (isActivityMarkPatchEmpty(patch)) {
     return
   }
-  const state = useAppStore.getState()
   const next = applyExact(readStoreActivityMarks(state), patch)
   synced = synced ? applyExact(synced, patch) : next
   useAppStore.setState(next)
@@ -193,7 +226,8 @@ function applyExact(marks: ActivityMarks, patch: ActivityMarkPatch): ActivityMar
 }
 
 /** Starts sending this window's mark changes for hosted panes to their hosts; returns the stop. */
-export function startActivityMarkHostSync(): () => void {
+export function startActivityMarkHostSync(onSent: (environmentId: string) => void): () => void {
+  onMarksSent = onSent
   synced = readStoreActivityMarks(useAppStore.getState())
   const stop = useAppStore.subscribe((state) => {
     const current = readStoreActivityMarks(state)
@@ -209,6 +243,7 @@ export function startActivityMarkHostSync(): () => void {
   return () => {
     stop()
     synced = null
+    onMarksSent = null
     pendingByHost.clear()
     retryDelayMs = 0
     if (sendTimer !== null) {

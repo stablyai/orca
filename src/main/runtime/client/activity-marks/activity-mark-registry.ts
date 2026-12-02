@@ -6,6 +6,7 @@ import type { PersistedUIState } from '../../../../shared/orca-profiles/persiste
 import {
   ACTIVITY_MARK_FIELDS,
   applyActivityMarkPatch,
+  capActivityReadMarks,
   diffActivityMarks,
   isActivityMarkPatchEmpty,
   type ActivityMarkField,
@@ -13,6 +14,7 @@ import {
   type ActivityMarks
 } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { AgentActivityMarksResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
+import { capPaneKeyTimestampRecord } from '../../../../shared/agent-session/view/pane-key-timestamp-record'
 
 type MarkStore = {
   getUI: () => PersistedUIState
@@ -33,6 +35,16 @@ function readMarks(ui: Readonly<PersistedUIState>): ActivityMarks {
   }
 }
 
+function storedRecords(
+  ui: Readonly<PersistedUIState>
+): Partial<Record<ActivityMarkField, unknown>> {
+  return {
+    acknowledgedAgentsByPaneKey: ui.acknowledgedAgentsByPaneKey,
+    activityClearedAtByPaneKey: ui.activityClearedAtByPaneKey,
+    manuallyUnreadTurnsByPaneKey: ui.manuallyUnreadTurnsByPaneKey
+  }
+}
+
 const trackedKey = (field: ActivityMarkField, key: string): string => `${field}\u0000${key}`
 
 export class ActivityMarkRegistry {
@@ -42,12 +54,21 @@ export class ActivityMarkRegistry {
   private floor = 0
   private readonly revisionByKey = new Map<string, number>()
   private current: ActivityMarks
+  /** The store's records as last read, so an unchanged store is not diffed again. */
+  private seen: Partial<Record<ActivityMarkField, unknown>> = {}
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly store: MarkStore) {
-    this.current = readMarks(store.getUI())
+    const ui = store.getUI()
+    this.current = readMarks(ui)
+    const reads = capActivityReadMarks(this.current.acknowledgedAgentsByPaneKey, Date.now())
+    if (reads !== this.current.acknowledgedAgentsByPaneKey) {
+      this.current = { ...this.current, acknowledgedAgentsByPaneKey: reads }
+      store.updateUI({ acknowledgedAgentsByPaneKey: { ...reads } })
+    }
     // Every writer counts, including whole-record ui.set from older clients and main-side pane remaps.
-    store.onUIChanged?.((ui) => this.observe(readMarks(ui)))
+    this.seen = storedRecords(store.getUI())
+    store.onUIChanged?.((ui) => this.refresh(ui))
   }
 
   subscribe(listener: () => void): () => void {
@@ -57,22 +78,42 @@ export class ActivityMarkRegistry {
 
   /** The marks as this host holds them now. */
   marks(): ActivityMarks {
+    this.refresh(this.store.getUI())
     return this.current
   }
 
   /** Applies a device's per-key changes; values are capped at this host's clock. */
   apply(patch: ActivityMarkPatch): { epoch: string; revision: number } {
+    // Main's pane remaps write state.ui directly, without a change notice.
+    this.refresh(this.store.getUI())
     const { marks, applied } = applyActivityMarkPatch(this.current, patch, Date.now())
     if (!isActivityMarkPatchEmpty(applied)) {
       const updates: Partial<PersistedUIState> = {}
       for (const field of ACTIVITY_MARK_FIELDS) {
-        if (applied[field]) {
-          updates[field] = { ...marks[field] }
+        const changes = applied[field]
+        if (!changes) {
+          continue
         }
+        // Bounded as a window bounds its own; a host without one would otherwise keep every closed pane's mark.
+        const retain: Record<string, number> = {}
+        Object.keys(changes).forEach((key) => (retain[key] = 1))
+        const capped = capPaneKeyTimestampRecord(marks[field], retain)
+        if (capped !== marks[field]) {
+          for (const key of Object.keys(marks[field])) {
+            if (!Object.hasOwn(capped, key)) {
+              changes[key] = null
+            }
+          }
+          marks[field] = capped
+        }
+        // The reducer's record is already a fresh copy.
+        updates[field] = marks[field]
       }
+      this.current = marks
       this.store.updateUI(updates)
-      // A store without change notifications (headless tests) still records the write.
-      this.observe(readMarks(this.store.getUI()))
+      // A store without change notifications (headless tests) still reads back what it holds.
+      this.refresh(this.store.getUI())
+      this.record(applied)
     }
     return { epoch: this.epoch, revision: this.revision }
   }
@@ -81,6 +122,7 @@ export class ActivityMarkRegistry {
     epoch: string | undefined,
     sinceRevision: number | undefined
   ): AgentActivityMarksResult {
+    this.refresh(this.store.getUI())
     const base = { epoch: this.epoch, revision: this.revision }
     const incremental =
       epoch === this.epoch &&
@@ -107,9 +149,19 @@ export class ActivityMarkRegistry {
     return { ...base, reset: false, marks }
   }
 
-  private observe(next: ActivityMarks): void {
+  private refresh(ui: Readonly<PersistedUIState>): void {
+    if (ACTIVITY_MARK_FIELDS.every((field) => ui[field] === this.seen[field])) {
+      return
+    }
+    this.seen = storedRecords(ui)
+    const next = readMarks(ui)
     const changed = diffActivityMarks(this.current, next)
     this.current = next
+    this.record(changed)
+  }
+
+  /** Numbers the keys that changed and tells subscribers. */
+  private record(changed: ActivityMarkPatch): void {
     if (isActivityMarkPatchEmpty(changed)) {
       return
     }

@@ -4,6 +4,8 @@ import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   ACTIVITY_MARK_FIELDS,
   type ActivityMarkPatch
@@ -12,17 +14,14 @@ import {
   AGENT_ACTIVITY_MARKS_METHOD,
   type AgentActivityMarksResult
 } from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
-import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
-import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import {
-  isWebTerminalSurfaceTabId,
-  toWebTerminalSurfaceTabId
-} from '../../../../shared/workspace-layout/terminal-surface-id'
+import { toClientPaneKey } from './activity-mark-client-pane-key'
 import {
   applyReceivedActivityMarks,
   hasQueuedActivityMark,
   hostSupportsActivityMarks
 } from './activity-mark-host-sync'
+
+export { toClientPaneKey }
 
 type HostRead = {
   reading: boolean
@@ -39,32 +38,27 @@ type HostRead = {
 
 const RETRY_DELAYS_MS = [1_000, 4_000]
 const CHANGE_DEBOUNCE_MS = 250
+const CHANGE_MAX_WAIT_MS = 1_000
 const MAX_PANE_KEY_LENGTH = 512
 const reads = new Map<string, HostRead>()
-const changeTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const changeTimers = new Map<string, { firstAt: number; timer: ReturnType<typeof setTimeout> }>()
 
-/** A host's pane key as this client names it: a host terminal is mirrored here under a web-terminal tab. */
-export function toClientPaneKey(hostPaneKey: string): string {
-  if (chatPaneKeySessionId(hostPaneKey) !== null) {
-    return hostPaneKey
-  }
-  const pane = parsePaneKey(hostPaneKey)
-  if (!pane || isWebTerminalSurfaceTabId(pane.tabId)) {
-    return hostPaneKey
-  }
-  return makePaneKey(toWebTerminalSurfaceTabId(pane.tabId), pane.leafId)
-}
-
-/** The host announced a mark change: read once its burst settles. */
+/** The host announced a mark change: read once its burst settles, or a second into a burst that doesn't. */
 export function noteRemoteActivityMarksChanged(environmentId: string): void {
-  clearTimeout(changeTimers.get(environmentId))
-  changeTimers.set(
-    environmentId,
-    setTimeout(() => {
-      changeTimers.delete(environmentId)
-      readHostActivityMarks(environmentId)
-    }, CHANGE_DEBOUNCE_MS)
-  )
+  const now = Date.now()
+  const prior = changeTimers.get(environmentId)
+  clearTimeout(prior?.timer)
+  const firstAt = prior?.firstAt ?? now
+  changeTimers.set(environmentId, {
+    firstAt,
+    timer: setTimeout(
+      () => {
+        changeTimers.delete(environmentId)
+        readHostActivityMarks(environmentId)
+      },
+      Math.max(0, Math.min(CHANGE_DEBOUNCE_MS, firstAt + CHANGE_MAX_WAIT_MS - now))
+    )
+  })
 }
 
 /** Reads one host's marks, coalescing overlaps; a host without the method waits for a new connection. */
@@ -167,11 +161,14 @@ function applyResult(
     // Marks restored from this device's last run that belong to the host's panes are answered by this read too,
     // so an undo made elsewhere while this device was closed lands. Changes still queued for the host stay.
     const state = useAppStore.getState()
+    const hostId = toRuntimeExecutionHostId(environmentId)
     for (const field of ACTIVITY_MARK_FIELDS) {
       for (const key of Object.keys(state[field])) {
         if (
           !reported.has(`${field}\u0000${key}`) &&
-          state.agentStatusByPaneKey.get(key)?.connectionId === environmentId &&
+          (state.agentStatusByPaneKey.get(key)?.connectionId === environmentId ||
+            getAgentPaneExecutionHost(state, key, state.agentStatusByPaneKey.get(key)) ===
+              hostId) &&
           !hasQueuedActivityMark(environmentId, field, key)
         ) {
           ;(patch[field] ??= {})[key] = null
@@ -181,6 +178,19 @@ function applyResult(
     read.received = reported
   } else {
     reported.forEach((id) => read.received.add(id))
+  }
+  for (const field of ACTIVITY_MARK_FIELDS) {
+    const changes = patch[field]
+    if (!changes) {
+      continue
+    }
+    for (const key of Object.keys(changes)) {
+      if (hasQueuedActivityMark(environmentId, field, key)) {
+        delete changes[key]
+        // Fetch a full snapshot after delivery, including any host corrections skipped here.
+        read.revisionAt = null
+      }
+    }
   }
   applyReceivedActivityMarks(patch)
 }

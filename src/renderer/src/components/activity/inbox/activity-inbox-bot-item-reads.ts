@@ -6,12 +6,14 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
-import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
+import {
+  botItemMarkKeysByBot,
+  type BotItemActivityMark
+} from '../../../../../shared/bots/bot-item-activity-marks'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 import {
   botItemMarkKey,
-  botItemMarkKeysByBot,
   botItemOthersLast,
   isBotItemCleared,
   isBotItemUnread,

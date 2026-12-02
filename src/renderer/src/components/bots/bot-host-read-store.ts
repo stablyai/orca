@@ -4,12 +4,7 @@ import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { reuseEqualJson } from '../../../../shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '../../../../shared/bots/bot-change-scope'
 import { BotReadMoreFailed } from '../../../../shared/bots/bot-read-more-failed'
-import {
-  addBotReadAsk,
-  botReadLoadAsk,
-  type BotHostReadOptions,
-  type BotReadAsk
-} from './bot-host-read-asks'
+import { addBotReadAsk, botReadLoadAsk, type BotHostReadOptions } from './bot-host-read-asks'
 import { callBotRpcWithAuthority, type BotReadAuthority } from './bot-read-authority'
 import {
   BOT_READ_SETTLE_MS,
@@ -18,33 +13,9 @@ import {
   type BotReadSettled,
   type BotSettledWaiter
 } from './bot-read-settled'
+import type { BotReadEntry } from './bot-host-read-entry'
 
 export type { BotReadSettled } from './bot-read-settled'
-
-type BotReadEntry<T> = {
-  bot: BotRef
-  value: T | null
-  /** The last read failed. */
-  failure: 'failed' | null
-  listeners: Set<() => void>
-  /** Only the latest read lands, so an older one finishing late cannot overwrite it. */
-  latest: number
-  /** A read is queued (next microtask, or after the minimum gap). */
-  scheduled: boolean
-  timer: ReturnType<typeof setTimeout> | null
-  inFlight: boolean
-  /** A read landed since a surface opened the entry: what it shows is no longer only the kept value. */
-  landed: boolean
-  /** Asked again while a read ran: one more read follows it. */
-  again: boolean
-  startedAt: number
-  /** What the asks since the last read began cover: some parts, or the whole. */
-  parts: BotReadAsk
-  /** Asks for more (`requestMore`) waiting on the next read, each told the value it lands. */
-  more: ((value: T | null) => void)[]
-  /** `requestSettled` asks of this entry object; they never move to a later entry for the same bot. */
-  settled: Set<BotSettledWaiter<T>>
-}
 
 /** One host read about a bot (its Activity, its chats tree), shared by every surface showing that bot. */
 export type BotHostRead<T> = {
@@ -72,6 +43,8 @@ export type BotHostRead<T> = {
   refreshFailed: (key: string) => boolean
   /** A read of the bot landed since its surfaces opened it (a kept value alone doesn't count). */
   landed: (key: string) => boolean
+  /** A read of the bot is scheduled or in flight. */
+  reading: (key: string) => boolean
 }
 
 export type BotHostReadState = 'loading' | 'ready' | 'failed'
@@ -348,6 +321,7 @@ export function createBotHostRead<T>(
       return entry.value ? 'ready' : (entry.failure ?? 'loading')
     },
     landed: (key) => entries.get(key)?.landed ?? false,
+    reading: (key) => Boolean(entries.get(key)?.inFlight || entries.get(key)?.scheduled),
     refreshFailed: (key) => {
       const entry = entries.get(key)
       return Boolean(entry?.value) && entry?.failure === 'failed'

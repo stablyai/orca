@@ -8,6 +8,10 @@ function fakeStore() {
   const listeners = new Set<(ui: PersistedUIState) => void>()
   return {
     getUI: () => ui,
+    // Main's pane remaps assign state.ui directly, with no change notice.
+    writeWithoutNotice: (updates: Partial<PersistedUIState>) => {
+      ui = { ...ui, ...updates }
+    },
     updateUI: (updates: Partial<PersistedUIState>) => {
       ui = { ...ui, ...updates }
       listeners.forEach((listener) => listener(ui))
@@ -49,5 +53,18 @@ describe('ActivityMarkRegistry', () => {
     expect(registry.readSince(first.epoch, caughtUp.revision)).toMatchObject({ unchanged: true })
     // A device that read a different boot of this host starts over.
     expect(registry.readSince('other-epoch', caughtUp.revision)).toMatchObject({ reset: true })
+  })
+
+  it('keeps a pane remap written without a notice when a device then changes another key', () => {
+    const store = fakeStore()
+    const registry = new ActivityMarkRegistry(store)
+    registry.apply({ acknowledgedAgentsByPaneKey: { 'tab:old': 10 } })
+    const before = registry.readSince(undefined, undefined)
+    store.writeWithoutNotice({ acknowledgedAgentsByPaneKey: { 'tab:new': 10 } })
+    registry.apply({ acknowledgedAgentsByPaneKey: { other: 20 } })
+    expect(store.getUI().acknowledgedAgentsByPaneKey).toEqual({ 'tab:new': 10, other: 20 })
+    expect(registry.readSince(before.epoch, before.revision)).toMatchObject({
+      marks: { acknowledgedAgentsByPaneKey: { 'tab:old': null, 'tab:new': 10, other: 20 } }
+    })
   })
 })

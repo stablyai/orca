@@ -37,7 +37,8 @@ import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-ent
 import {
   ActivityInboxBotItemsReader,
   createActivityInboxReaderSelector,
-  useActivityInboxBotSources
+  useActivityInboxBotSources,
+  useActivityInboxNewBotsKey
 } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxEmpty } from './ActivityInboxEmpty'
@@ -177,12 +178,22 @@ export default function ActivityInbox({
 
   const unreadsOnly = readFilter === 'unread'
   const [selectReaderBots] = useState(createActivityInboxReaderSelector)
+  const newBotsKey = useActivityInboxNewBotsKey()
   const readerBots = useMemo(
     () =>
-      recomputeOn([seenVersion, allBots], () =>
+      recomputeOn([seenVersion, allBots, newBotsKey], () =>
         selectReaderBots(sources.bots, countedBotsByKey, unreadsOnly ? itemMarks : null)
       ),
-    [seenVersion, allBots, selectReaderBots, sources.bots, countedBotsByKey, unreadsOnly, itemMarks]
+    [
+      seenVersion,
+      allBots,
+      newBotsKey,
+      selectReaderBots,
+      sources.bots,
+      countedBotsByKey,
+      unreadsOnly,
+      itemMarks
+    ]
   )
   // Rows read while Unreads is on stay, dimmed, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)

@@ -20,6 +20,20 @@ function usableMark(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
+export function capActivityReadMarks(
+  marks: Readonly<Record<string, number>>,
+  hostNow: number
+): Readonly<Record<string, number>> {
+  let capped: Record<string, number> | null = null
+  for (const [key, value] of Object.entries(marks)) {
+    if (value > hostNow) {
+      capped ??= { ...marks }
+      capped[key] = hostNow
+    }
+  }
+  return capped ?? marks
+}
+
 /**
  * Applies `patch` over `marks` and returns the marks plus only the changes that took effect.
  * - A read never moves back (max), so two devices reading in either order agree; null still deletes (unread).

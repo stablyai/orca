@@ -5,6 +5,7 @@ import {
   BOT_ITEM_LIMITS,
   BOT_ITEM_STATUSES
 } from '../bots/bot-items'
+import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/bot-item-activity-marks'
 import { BotItemAskSchema } from '../bots/bot-item-ask'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import {
@@ -244,7 +245,9 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
           .strict()
           .nullable()
       )
-      .refine((marks) => Object.keys(marks).length <= 500, { message: 'too_many_marks' })
+      .refine((marks) => Object.keys(marks).length <= BOT_ITEM_ACTIVITY_MARKS_PER_CALL, {
+        message: 'too_many_marks'
+      })
   })
 )
 

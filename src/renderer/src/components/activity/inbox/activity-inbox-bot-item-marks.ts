@@ -3,6 +3,7 @@
 import type { BotRef } from '@/lib/bot-hosts'
 import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
+  botItemActivityMarkBotKey,
   botItemActivityMarkKey,
   botItemActivityMarkPrefix,
   type BotItemActivityMark
@@ -80,8 +81,6 @@ export function clearBotItemMarkPatch(
 }
 
 // A mark key is `hostId\0botId\0uid`; its bot is the `botRefKey` before the last separator.
-const markBotKey = (key: string): string => key.slice(0, key.lastIndexOf('\u0000'))
-
 /** The counted bots (by `botRefKey`) with an item re-marked unread, as the dot's bot signal counts them. */
 export function botsWithItemMarkedUnread(
   marks: BotItemActivityMarks,
@@ -95,27 +94,12 @@ export function botsWithItemMarkedUnread(
     if (marks[key].unread === undefined) {
       continue
     }
-    const botKey = markBotKey(key)
+    const botKey = botItemActivityMarkBotKey(key)
     if (countedBotKeys.has(botKey)) {
       bots.add(botKey)
     }
   }
   return [...bots]
-}
-
-/** Every mark key grouped by its bot's `botRefKey`, in one pass, so each bot's prune reads only its own. */
-export function botItemMarkKeysByBot(marks: BotItemActivityMarks): Map<string, string[]> {
-  const byBot = new Map<string, string[]>()
-  for (const key in marks) {
-    const botKey = markBotKey(key)
-    const keys = byBot.get(botKey)
-    if (keys) {
-      keys.push(key)
-    } else {
-      byBot.set(botKey, [key])
-    }
-  }
-  return byBot
 }
 
 /**
