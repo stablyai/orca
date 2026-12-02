@@ -3,6 +3,7 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../agent-status/contracts/agent-status-types'
+import { hookWaitKind } from '../../agent-status/lifecycle/agent-wait-kind'
 import type { HookListenerState } from '../listener-state'
 import {
   resolvePrompt,
@@ -96,6 +97,10 @@ export function normalizeCompatibleLifecycleEvent(
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,
+    waitKind:
+      stateName === 'waiting'
+        ? hookWaitKind(eventName, snapshot.toolName, hookPayload.notification_type)
+        : undefined,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     sessionBoundary: eventName === 'SessionStart' || eventName === 'PostCompact' ? true : undefined,
