@@ -195,9 +195,12 @@ export class JournalSqlDatabase {
     return result.receipt
   }
 
-  async sessionEpoch(sessionId: string): Promise<string | null> {
+  async sessionEpoch(
+    sessionId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<string | null> {
     this.assertOpen()
-    const result = await this.readers.database({ kind: 'epoch', sessionId })
+    const result = await this.readers.database({ kind: 'epoch', sessionId }, options)
     if (result.kind !== 'epoch') {
       throw new Error('journal reader returned no epoch')
     }
