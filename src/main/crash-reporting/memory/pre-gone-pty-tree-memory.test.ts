@@ -144,4 +144,44 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     }
     expect(mocks.enumerateHostProcesses).toHaveBeenCalledTimes(16)
   })
+
+  it('omits commit for a daemon with no unattributed descendants when no commit counter was read', async () => {
+    mocks.enumerateHostProcesses.mockResolvedValue(
+      buildProcessIndex(
+        [
+          { pid: 100, ppid: 1, cpu: 0, memory: 64 * 1024 * 1024, startTicks: 1000n },
+          { pid: 200, ppid: 100, cpu: 0, memory: 128 * 1024 * 1024, startTicks: 2000n }
+        ],
+        null,
+        'rss'
+      )
+    )
+    const mod = await import('./pre-gone-pty-tree-memory')
+
+    const details = await mod.capturePtyTreeMemoryAtIncident({
+      platform: 'win32',
+      hostDetails: healthyWindowsHost,
+      nowMs: 1_000,
+      monotonicMs: 1_000
+    })
+    expect(details?.ptyTreeMemoryPreGoneDaemonMemoryMB).toBe(64)
+    expect(details?.ptyTreeMemoryPreGoneUnattributedMemoryMB).toBe(0)
+    expect(details).not.toHaveProperty('ptyTreeMemoryPreGoneUnattributedCommitMB')
+    expect(details).not.toHaveProperty('ptyTreeMemoryPreGoneCommitMB')
+  })
+
+  it('records nothing when no registered PTY is in the sweep', async () => {
+    mocks.enumerateHostProcesses.mockResolvedValue(
+      buildProcessIndex([{ pid: 100, ppid: 1, cpu: 0, memory: 1024 }], null, 'rss')
+    )
+    const mod = await import('./pre-gone-pty-tree-memory')
+
+    const details = await mod.capturePtyTreeMemoryAtIncident({
+      platform: 'win32',
+      hostDetails: healthyWindowsHost,
+      nowMs: 1_000,
+      monotonicMs: 1_000
+    })
+    expect(details).toBeNull()
+  })
 })

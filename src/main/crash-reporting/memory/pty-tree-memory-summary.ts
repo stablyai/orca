@@ -25,7 +25,8 @@ function sumMemory(
   memoryOf: ReadMemory
 ): { memory: number; commit: number | null } {
   let memory = 0
-  let commit: number | null = 0
+  // An empty set read no commit counter; 0 would look measured on hosts that never collect it.
+  let commit: number | null = rows.length > 0 ? 0 : null
   for (const row of rows) {
     memory += memoryOf(row)
     // One unreadable counter makes the total unknown, not smaller.
