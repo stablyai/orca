@@ -1,6 +1,7 @@
 import type { UsageRateLimitFailureKind } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { stripTerminalControl } from '../../../../shared/terminal/protocol/escape/terminal-control-stripping'
 import { redactString } from '../../../../shared/observability/redactor'
+import { ANTIGRAVITY_SIGNED_OUT_REASON } from './antigravity-usage-credential-gate'
 
 export const ANTIGRAVITY_USAGE_FAILURE_REASONS: Partial<Record<UsageRateLimitFailureKind, string>> =
   {
@@ -110,6 +111,22 @@ export function stderrShowsInteractiveSignIn(stderr: string): boolean {
   return stderr.includes('Authentication required. Please visit the URL')
 }
 
+/** Extract a diagnostic line from stderr when `agy usage` fails without a stdout JSON envelope. */
+export function readAntigravityStderrError(stderr: string, allowAnyLine = false): string | null {
+  const lines = stripTerminalControl(stderr)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  if (lines.length === 0) {
+    return null
+  }
+  const errorLine = lines.find((line) => /^error:/i.test(line)) ?? (allowAnyLine ? lines[0] : null)
+  if (!errorLine) {
+    return null
+  }
+  return errorLine.replace(/^error:\s*/i, '').trim() || errorLine
+}
+
 /** One bounded line of agy's error text, safe to show in the status bar. */
 export function formatAgyErrorForDisplay(text: string): string | null {
   const line = redactString(stripTerminalControl(text))
@@ -126,4 +143,46 @@ export function formatAgyErrorForDisplay(text: string): string | null {
   }
   const kept = chars.slice(0, AGY_MESSAGE_MAX_LENGTH - 1).join('')
   return `${kept.trimEnd()}…`
+}
+
+export function resolveAntigravityNoReadingError(input: {
+  code: number | null
+  stdout: string
+  stderr: string
+  envelopeError: string | null
+}): { status: 'unavailable' | 'error'; message: string; failureKind: UsageRateLimitFailureKind } {
+  const failure = classifyAntigravityUsageFailure(`${input.stdout}\n${input.stderr}`)
+  if (failure?.signedOut) {
+    return {
+      status: 'unavailable',
+      message: ANTIGRAVITY_SIGNED_OUT_REASON,
+      failureKind: failure.failureKind
+    }
+  }
+  if (failure) {
+    return {
+      status: 'error',
+      message:
+        ANTIGRAVITY_USAGE_FAILURE_REASONS[failure.failureKind] ??
+        'Antigravity usage is not available. The CLI could not read this account’s quota.',
+      failureKind: failure.failureKind
+    }
+  }
+  const agyError = formatAgyErrorForDisplay(
+    input.envelopeError ?? readAntigravityStderrError(input.stderr, input.code !== 0) ?? ''
+  )
+  if (agyError) {
+    return {
+      status: 'error',
+      message: `Antigravity usage is not available. agy reported: ${agyError}`,
+      failureKind: 'parse'
+    }
+  }
+  // runProcess returns nonzero exit as data; classify signed-out first and add exit detail only when payload is missing.
+  const exitDetail = input.code === 0 || input.code === null ? '' : ` (exit ${input.code})`
+  return {
+    status: 'error',
+    message: `Antigravity usage is not available. The Antigravity CLI did not report a quota${exitDetail}.`,
+    failureKind: 'parse'
+  }
 }
