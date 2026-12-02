@@ -39,6 +39,21 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca account list', 'orca account list --agent claude']
   },
   {
+    path: ['account', 'usage'],
+    summary: 'Show rate-limit usage per agent account on this Orca host',
+    usage: 'orca account usage [--agent <agent>] [--fresh] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'fresh'],
+    notes: [
+      'Lists every tracked agent with each window’s used % and time to reset; Claude and Codex list every managed account, with the reason when its usage is unavailable.',
+      'Without --fresh it reads the host’s last usage snapshot and nothing else: no provider request and no UI update, so it is cheap to poll. Each row’s updatedAt shows how old its reading is.',
+      '--fresh makes the host re-read usage first: each provider’s selected account always, and its unselected accounts unless the host read them within the last minute; an unselected Claude account whose provider asked the host to wait is skipped. Antigravity’s re-read is started but not waited for, so it may still show the previous reading. With --agent grok, cursor, opencode-go, or zcode, a current host re-reads only that provider. It never switches or signs in an account.',
+      '--agent narrows output to one agent: claude, codex, opencode-go, kimi, antigravity, minimax, grok, cursor, zcode, or muse.',
+      '--json prints one row per account (agent, accountId, label, email, active, status, error, windows[], updatedAt); `status` is ok or unavailable (with `error`), each window has a stable `kind` (session, weekly, fableWeekly, monthly, plan, mcp, bucket), and times are ISO 8601.',
+      '`--environment` / `--pairing-code` are rejected rather than ignored; run it on the host whose accounts you want to see.'
+    ],
+    examples: ['orca account usage', 'orca account usage --agent claude --fresh --json']
+  },
+  {
     path: ['account', 'select'],
     summary: 'Select the account new agent launches use on this Orca host',
     usage:
