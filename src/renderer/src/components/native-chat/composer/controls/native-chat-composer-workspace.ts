@@ -25,6 +25,7 @@ import {
   floatingWorkspaceToWorktree,
   isFloatingWorkspaceId
 } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../../links/actions/native-chat-file-link-context'
 import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
@@ -140,19 +141,33 @@ export function createNativeChatComposerWorkspaceSelector(
         repo,
         path: path ?? undefined
       }
+      const kind = row
+        ? (repo && isFolderRepo(repo)) ||
+          parseWorkspaceKey(row.id)?.type === 'folder' ||
+          isFloatingWorkspaceId(row.id)
+          ? 'folder'
+          : row.isMainWorktree
+            ? 'main'
+            : 'worktree'
+        : undefined
+      const identity = row
+        ? getWorktreeGitIdentityDisplay({ branch: row.branch, head: row.head })
+        : null
+      const repoName = repo?.displayName?.trim()
+      // Show the repo name when the checkout label mirrors the branch beside the branch picker.
+      const checkout =
+        kind &&
+        kind !== 'folder' &&
+        identity?.kind === 'branch' &&
+        row?.displayName?.trim() === identity.branchName &&
+        repoName
+          ? repoName
+          : row?.displayName
       presentation = {
         worktreeId: row?.id,
         repoId: repo?.id,
-        checkout: row?.displayName,
-        kind: row
-          ? (repo && isFolderRepo(repo)) ||
-            parseWorkspaceKey(row.id)?.type === 'folder' ||
-            isFloatingWorkspaceId(row.id)
-            ? 'folder'
-            : row.isMainWorktree
-              ? 'main'
-              : 'worktree'
-          : undefined,
+        checkout,
+        kind,
         path: path ?? undefined,
         branch: row?.branch,
         head: row?.head

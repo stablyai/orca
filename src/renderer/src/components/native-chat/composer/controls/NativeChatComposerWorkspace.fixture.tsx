@@ -12,6 +12,8 @@ function workspaceFixture({
   hostId = 'local',
   folder = false,
   checkout = 'orca',
+  expectedCheckout = checkout,
+  isMainWorktree = true,
   folderName = 'notes',
   machineName = '',
   fontSize
@@ -21,6 +23,8 @@ function workspaceFixture({
   hostId?: 'local' | `runtime:${string}` | `ssh:${string}`
   folder?: boolean
   checkout?: string
+  expectedCheckout?: string
+  isMainWorktree?: boolean
   folderName?: string
   machineName?: string
   fontSize?: number
@@ -44,7 +48,7 @@ function workspaceFixture({
     branch: folder ? '' : branch,
     head: folder ? '' : 'a1b2c3d4e5f6',
     isBare: false,
-    isMainWorktree: true,
+    isMainWorktree,
     comment: '',
     linkedIssue: null,
     linkedPR: null,
@@ -169,8 +173,16 @@ function workspaceFixture({
           throw new Error('The branch control must have room for its icon')
         }
         const checkoutButton = frame.querySelector<HTMLButtonElement>(
-          `[aria-label="Copy ${checkout}"]`
+          `[aria-label="Copy ${expectedCheckout}"]`
         )
+        if (expectedCheckout !== checkout) {
+          const checkoutLabel = checkoutButton?.querySelector('span')
+          if (!checkoutButton || checkoutLabel?.textContent !== expectedCheckout) {
+            throw new Error(
+              `The checkout chip must display "${expectedCheckout}" instead of duplicating the branch`
+            )
+          }
+        }
         const checkoutKind = checkoutButton?.lastElementChild
         if (
           checkoutButton &&
@@ -198,6 +210,12 @@ function workspaceFixture({
 }
 
 export const shortBranch = workspaceFixture()
+export const branchNamedWorktree = workspaceFixture({
+  branch: 'worktree-branch-name',
+  checkout: 'worktree-branch-name',
+  expectedCheckout: 'orca',
+  isMainWorktree: false
+})
 export const longBranch = workspaceFixture({
   branch: 'feature/keep-the-composer-branch-button-within-a-narrow-pane'
 })
