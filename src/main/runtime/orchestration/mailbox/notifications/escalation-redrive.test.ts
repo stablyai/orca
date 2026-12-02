@@ -54,7 +54,11 @@ class Runtime extends OrcaRuntimeService {
         presence: 'gone',
         fence: 'exit:1',
         legacyStopKey: 'exit:1',
-        gone: { reason: 'exited', from: dispatch.assignee_handle, lastOutput: undefined }
+        gone: {
+          reason: 'exited',
+          from: dispatch.assignee_handle ?? WORKER_ADDRESS,
+          lastOutput: undefined
+        }
       },
       this.workerTurnStopReportDeps
     )

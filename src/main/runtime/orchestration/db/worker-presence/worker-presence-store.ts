@@ -131,10 +131,12 @@ export function listUndecidedWorkerRests(db: OrchestrationDb): string[] {
 export function listUndecidedGoneWorkersForRun(db: OrchestrationDb, runId: string): string[] {
   return db.db
     .prepare(
+      // Match worker_presence_undecided and drive from it so settled Run history is never scanned.
       `SELECT wp.dispatch_id
          FROM worker_presence AS wp
-         JOIN dispatch_contexts AS d ON d.id = wp.dispatch_id
+         CROSS JOIN dispatch_contexts AS d ON d.id = wp.dispatch_id
         WHERE wp.report IS NOT NULL
+          AND wp.presence != 'working'
           AND wp.presence = 'gone'
           AND d.run_id = ?`
     )
