@@ -47,12 +47,25 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
+  let devinStatusBarHost: ReturnType<typeof requireActiveEnvironmentOrNull> = null
   /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
   const prepareHostUpdates = (updates: UIUpdates) => {
-    const environmentId = requireActiveEnvironmentOrNull()?.id
+    const environment = requireActiveEnvironmentOrNull()
     const hostUpdates = omitPairingLocalUiFields(updates)
-    explorerRoots.prepare(environmentId, hostUpdates)
-    return { environmentId, hostUpdates }
+    if (
+      !environment ||
+      devinStatusBarHost?.id !== environment.id ||
+      devinStatusBarHost.pairingRevision !== environment.pairingRevision ||
+      devinStatusBarHost.runtimeId !== environment.runtimeId
+    ) {
+      // Old hosts reject the unknown key and discard lists containing an unknown item.
+      delete hostUpdates._devinStatusBarDefaultAdded
+      if (hostUpdates.statusBarItems?.includes('devin')) {
+        hostUpdates.statusBarItems = hostUpdates.statusBarItems.filter((item) => item !== 'devin')
+      }
+    }
+    explorerRoots.prepare(environment?.id, hostUpdates)
+    return { environmentId: environment?.id, hostUpdates }
   }
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
     const { environmentId, hostUpdates } = prepareHostUpdates(updates)
@@ -95,11 +108,18 @@ export function createWebUiApi(): WebUiApi {
     /** Hydrates from the active host after replaying pending roots, falling back to local state on failure or host changes. */
     get: async () => {
       try {
-        const environmentId = requireActiveEnvironmentOrNull()?.id
-        const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
+        const environment = requireActiveEnvironmentOrNull()
+        const environmentId = environment?.id
+        const result = await callRuntimeResult<{
+          ui: PairedUiState
+          supportsDevinStatusBar?: boolean
+        }>('ui.get', undefined, 15_000)
+        const current = requireActiveEnvironmentOrNull()
+        const pairingChanged = environment?.pairingRevision !== current?.pairingRevision
+        if (pairingChanged || environmentId !== current?.id) {
           return readLocalWebUIState()
         }
+        devinStatusBarHost = result.supportsDevinStatusBar === true ? current : null
         await explorerRoots.read(environmentId, result.ui)
         if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
           return readLocalWebUIState()

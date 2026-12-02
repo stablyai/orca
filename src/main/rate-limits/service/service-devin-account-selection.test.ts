@@ -31,8 +31,8 @@ const devinAccounts = vi.hoisted(() => {
         listener()
       }
     },
-    list() {
-      return { accounts: [] as [], activeAccountId }
+    list(): { accounts: []; activeAccountId: string | null } {
+      return { accounts: [], activeAccountId }
     },
     onChanged(listener: () => void) {
       listeners.add(listener)
