@@ -104,7 +104,10 @@ export function readBrowserExtensionCommands(
   return Object.entries(commands).map(([name, raw]) => {
     const command = asRecord(raw) ?? {}
     const suggested = asRecord(command.suggested_key)
-    const wanted = suggested?.[PLATFORM_KEYS[platform] ?? ''] ?? suggested?.default
+    // Why: Chrome also accepts one string, which is the default for every platform.
+    const wanted = suggested
+      ? (suggested[PLATFORM_KEYS[platform] ?? ''] ?? suggested.default)
+      : command.suggested_key
     const binding =
       typeof wanted === 'string' && assigned < MAX_SUGGESTED_SHORTCUTS
         ? parseExtensionShortcut(wanted, platform)

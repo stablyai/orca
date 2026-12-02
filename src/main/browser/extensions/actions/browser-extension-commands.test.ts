@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { parseExtensionShortcut, shortcutMatchesInput } from './browser-extension-commands'
+import {
+  parseExtensionShortcut,
+  readBrowserExtensionCommands,
+  shortcutMatchesInput
+} from './browser-extension-commands'
 
 function press(input: {
   key: string
@@ -55,5 +59,15 @@ describe('shortcutMatchesInput', () => {
         'darwin'
       )
     ).toBe(true)
+  })
+})
+
+describe('readBrowserExtensionCommands', () => {
+  it('reads a suggested_key written as one string as the default for every platform', () => {
+    const manifest = {
+      commands: { 'toggle-reader': { suggested_key: 'Ctrl+Shift+Y', description: 'Toggle' } }
+    }
+    expect(readBrowserExtensionCommands(manifest, 'linux')[0].shortcut).toBe('Ctrl+Shift+Y')
+    expect(readBrowserExtensionCommands(manifest, 'darwin')[0].shortcut).toBe('⇧⌘Y')
   })
 })
