@@ -53,6 +53,7 @@ export const lstat = (path: string): Promise<nodeFs.Stats> => nativeFs().lstat(p
 export const realpath = (path: string): Promise<string> => nativeFs().realpath(path)
 export const open: typeof nodeFs.promises.open = (path, flags, mode) =>
   nativeFs().promises.open(path, flags, mode)
+export const stat = (path: string): Promise<nodeFs.Stats> => nativeFs().promises.stat(path)
 export const lstatBigInt = (path: string) => nativeFs().promises.lstat(path, { bigint: true })
 export const readUtf8File = (path: string): Promise<string> =>
   nativeFs().promises.readFile(path, 'utf8')

@@ -382,6 +382,7 @@ module.exports = {
     '!resources/onboarding/feature-wall/**',
     '!resources/skills/**',
     '!resources/native-chat-visuals/**',
+    '!resources/qwenwork/**',
     // extraResources already ships plugin bytes; exclude source duplicates.
     '!resources/plugins/launch/**',
     // extraResources/afterPack copy pruned runtime deps to resources/node_modules; exclude node_modules from app.asar so CI does not duplicate unpruned deps.
@@ -780,6 +781,10 @@ module.exports = {
       ...commonExtraResources,
       ...windowsRuntimeResources,
       {
+        from: 'resources/qwenwork',
+        to: 'qwenwork'
+      },
+      {
         from: 'resources/win32/bin/orca.cmd',
         to: 'bin/orca.cmd'
       },
@@ -862,6 +867,10 @@ module.exports = {
     extraResources: [
       ...commonExtraResources,
       ...createPackagedRuntimeNodeModuleResources('darwin'),
+      {
+        from: 'resources/qwenwork',
+        to: 'qwenwork'
+      },
       {
         from: 'resources/darwin/bin/orca',
         to: 'bin/orca'

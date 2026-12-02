@@ -39,6 +39,7 @@ describe('standing instructions on every start', () => {
       'mimo-code': true,
       droid: true,
       'qwen-code': true,
+      qwenwork: false,
       cline: true,
       devin: false,
       codebuddy: true

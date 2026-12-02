@@ -192,8 +192,8 @@ function SessionOptionPopover(props: {
       return
     }
     focusReturn.notePick()
-    // Why: effort is the last thing set before typing, so its level closes the picker.
-    if (descriptor.id === 'effort') {
+    // Return focus to the composer after the last available choice.
+    if (descriptor.id === 'effort' || options.length === 0) {
       setOpen(false)
     }
     // During a provider fallback, picking the saved model is a real change.
