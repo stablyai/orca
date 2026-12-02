@@ -18,7 +18,6 @@ export const AutomaticAccountSwitchingSchema = lazyZodSchema(() => {
   const acceptance = z.strictObject({ acceptedAt: z.number().int().positive() }).nullish()
   return z.strictObject({ claude: acceptance, codex: acceptance })
 })
-
 export type AutomaticAccountSwitching = z.output<typeof AutomaticAccountSwitchingSchema>
 export type AutomaticAccountSwitchHistory = Partial<
   Record<
@@ -36,9 +35,8 @@ export function automaticAccountSwitchAcceptedAt(
   provider: OrderedAccountProvider
 ): number | undefined {
   const timestamp = settings?.[provider]?.acceptedAt
-  return timestamp && timestamp > 0 && Number.isSafeInteger(timestamp) ? timestamp : undefined
+  return timestamp && Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : undefined
 }
-
 export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
   provider: OrderedAccountProvider

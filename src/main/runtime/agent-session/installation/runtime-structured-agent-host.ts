@@ -34,7 +34,7 @@ import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-a
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 function withSavedAccounts(
@@ -95,7 +95,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
-    const settings = (): Partial<GlobalSettings> => this.requireStore().getSettings()
+    const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
     const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
     const sources = usageLimitAccountSources({
       rateLimits: () => this.accounts.usageRateLimits(),
