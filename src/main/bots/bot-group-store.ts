@@ -117,6 +117,10 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
   }
 }
 
+function rawDatabase(source: OrchestrationDb | Database): Database {
+  return 'db' in source ? source.db : source
+}
+
 export class BotGroupStore {
   /** False when this open couldn't index older posts' questions, so their mail must wait. */
   readonly remoteAsksIndexed: boolean
@@ -124,7 +128,9 @@ export class BotGroupStore {
   private lastReplyOrder = 0
 
   constructor(source: OrchestrationDb | Database | BotGroupStoreBackend) {
-    this.backend = isBotGroupStoreBackend(source) ? source : createRawDatabaseBackend(source)
+    this.backend = isBotGroupStoreBackend(source)
+      ? source
+      : createRawDatabaseBackend(rawDatabase(source))
     this.remoteAsksIndexed = this.backend.ensureBotGroupTables()
   }
 

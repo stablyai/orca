@@ -5,12 +5,23 @@ import { botGroupRoomMailAddress } from '../../../../../shared/bots/bot-group-ro
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
-import { runBotGroupTransaction } from './bot-group-store-db'
 
 const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
 const ALIASED_MESSAGE_COLUMNS = MESSAGE_COLUMN_LIST.split(', ')
   .map((column) => `m.${column}`)
   .join(', ')
+
+function runBotGroupTransaction(this: OrchestrationDbConnection, work: () => void): void {
+  this.db.exec('SAVEPOINT bot_group_write')
+  try {
+    work()
+    this.db.exec('RELEASE bot_group_write')
+  } catch (error) {
+    this.db.exec('ROLLBACK TO bot_group_write')
+    this.db.exec('RELEASE bot_group_write')
+    throw error
+  }
+}
 
 export type PendingGroupTurn = { message: BotGroupMessage; turn: BotGroupTurn }
 export type UnreadBotGroupRoomMailRow = { id: string; thread_id: string | null }
