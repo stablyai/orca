@@ -3,7 +3,7 @@ import { DragReorderList } from '../../../../components/reorder/DragReorderList'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import { useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import type { LayoutRectangle } from 'react-native'
-import { ArrowUpRight, Pencil, Play, Send, Trash2 } from 'lucide-react-native'
+import { ArrowUpRight, CircleStop, Pencil, Play, Send, Trash2 } from 'lucide-react-native'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -16,6 +16,7 @@ import {
   type MobileQueuedCardActions
 } from './mobile-queued-card-actions'
 import { headSteerableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import type { AgentSessionQueuePause } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
@@ -84,6 +85,8 @@ export type MobileNativeChatQueuedMessagesProps = {
   headLight?: MobileQueuedHeadLight
   /** The agent is working: a steerable card's Send steers into the turn. */
   agentWorking?: boolean
+  /** Sending into the running turn cancels it first: Send warns before interrupting. */
+  steerInterrupts?: boolean
 }
 
 export function MobileNativeChatQueuedMessages({
@@ -101,7 +104,8 @@ export function MobileNativeChatQueuedMessages({
   onResume,
   steerHeld = false,
   headLight,
-  agentWorking = false
+  agentWorking = false,
+  steerInterrupts = false
 }: MobileNativeChatQueuedMessagesProps): React.JSX.Element | null {
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const colors = useMobileColors()
@@ -251,6 +255,7 @@ export function MobileNativeChatQueuedMessages({
         headLight={card.messageId === headId ? headLight : undefined}
         steerHeld={steerHeld}
         agentWorking={agentWorking}
+        steerInterrupts={steerInterrupts}
         divided
         expanded={expandedIds.has(card.messageId)}
         onToggleExpanded={() => toggleExpanded(card.messageId)}
@@ -267,6 +272,13 @@ export function MobileNativeChatQueuedMessages({
     onEdit !== undefined &&
     editor === undefined &&
     !busyIds.has(menuCard.messageId)
+  const menuInterrupts =
+    menuCard !== undefined &&
+    queuedMessageCardSendNowAction(
+      menuCard,
+      agentWorking && (steerInterrupts || !menuCard.needsAttention),
+      steerInterrupts
+    ) === 'interrupt'
   return (
     <MobileNativeChatQueueFrame editing={editor !== undefined}>
       <MobileNativeChatQueueFrame box editing={editor !== undefined}>
@@ -313,8 +325,18 @@ export function MobileNativeChatQueuedMessages({
             ? [
                 {
                   id: 'sendNow',
-                  label: t('session.queuedMessageCardRow.sendNow', 'Send now'),
-                  icon: Send,
+                  label: menuInterrupts
+                    ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
+                    : t('session.queuedMessageCardRow.sendNow', 'Send now'),
+                  ...(menuInterrupts
+                    ? {
+                        hint: t(
+                          'session.queuedMessageCardRow.interruptHint',
+                          "Stop the agent's current turn and send this message now"
+                        )
+                      }
+                    : {}),
+                  icon: menuInterrupts ? CircleStop : Send,
                   disabled: busyIds.has(menuCard.messageId) || steerHeld,
                   onPress: () => void run(menuCard.messageId, onSend)
                 }
