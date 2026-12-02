@@ -41,6 +41,7 @@ type Scenario = {
   viewMode?: SourceControlViewMode
   layout?: 'folderCard' | 'noGit'
   clean?: boolean
+  headerOnly?: boolean
   /** A paused rebase on this branch, which replaces the HEAD row. */
   rebasing?: string
 }
@@ -158,11 +159,7 @@ function Panel(scenario: Scenario) {
     model
   } as unknown as SourceControlPanelReadyProps
   const content = (
-    <div
-      className={
-        isFolderCard ? 'flex flex-col text-foreground' : 'flex flex-col bg-sidebar text-foreground'
-      }
-    >
+    <div className={`flex flex-col text-foreground ${isFolderCard ? '' : 'bg-sidebar'}`}>
       <SourceControlHeaderToolbar
         {...filter}
         headControl={
@@ -223,7 +220,7 @@ function Panel(scenario: Scenario) {
         }
         toolsInFileListHeader={hasGit}
       />
-      {hasGit ? (
+      {hasGit && !scenario.headerOnly ? (
         <div className="pt-1">
           <FixtureCommitComposer hasChanges={files.length > 0} />
           <div className="border-t border-border">
@@ -406,9 +403,9 @@ export const prReviewStates = defineFixture({
   render: () => (
     <div className="flex flex-col divide-y divide-border bg-sidebar text-foreground">
       {PR_REVIEW_STATE_KEYS.map((key) => (
-        <div key={key} className="pb-1">
-          <div className="px-2 pt-1 text-[10px] font-mono text-muted-foreground">{key}</div>
-          <Panel review={key} ahead={2} clean />
+        <div key={key}>
+          <div className="px-3 pt-1 text-[10px] font-mono text-muted-foreground">{key}</div>
+          <Panel review={key} ahead={2} clean headerOnly />
         </div>
       ))}
     </div>
@@ -419,12 +416,10 @@ export const prOpenFailureMinimum = defineFixture({
   width: panelWidth(220),
   render: () => <Panel branch={LONG_BRANCH} behind={128} ahead={3} review="openFailure" />
 })
-
 export const prOpenFailure = defineFixture({
   width: panelWidth(264),
   render: () => <Panel review="openFailure" ahead={2} />
 })
-
 export const folderCardPrOpenFailure = defineFixture({
   width: panelWidth(264),
   render: () => <Panel layout="folderCard" review="openFailure" ahead={2} />
