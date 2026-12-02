@@ -24,7 +24,7 @@ export type WorkspaceSessionSaveCandidate = {
 }
 
 // Anything JSON.stringify would not write as a plain key list is compared and saved whole.
-function isPlainContainer(value: unknown): value is Record<string, unknown> {
+export function isPlainContainer(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false
   }

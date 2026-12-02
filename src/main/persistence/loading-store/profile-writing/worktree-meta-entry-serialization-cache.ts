@@ -6,21 +6,15 @@ import { isPatchedSaveDomain } from '../../profile-save-domains'
 import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
 import { projectWorktreeMetaByIdentityOntoLocators } from '../worktree-metadata/worktree-meta-alias-projection'
 import { serializeProfileStateDomainEntry } from './profile-state-authority-writes'
-import type {
-  CachedWorktreeMetaEntry,
-  WorkspaceSessionSaveBaseline,
-  WorkspaceSessionSaveCandidate
+import {
+  isPlainContainer,
+  type CachedWorktreeMetaEntry,
+  type WorkspaceSessionSaveBaseline,
+  type WorkspaceSessionSaveCandidate
 } from './workspace-session-save-baseline'
 
 function isMemoizableWorktreeMeta(value: unknown): value is WorktreeMeta {
-  if (typeof value !== 'object' || value === null || Array.isArray(value) || types.isProxy(value)) {
-    return false
-  }
-  const proto: unknown = Object.getPrototypeOf(value)
-  return (
-    (proto === Object.prototype || proto === null) &&
-    !('toJSON' in value && typeof (value as { toJSON?: unknown }).toJSON === 'function')
-  )
+  return isPlainContainer(value) && !types.isProxy(value)
 }
 
 /** Memoize omit-defaults + JSON per WorktreeMeta row reference in a baseline-owned WeakMap. */

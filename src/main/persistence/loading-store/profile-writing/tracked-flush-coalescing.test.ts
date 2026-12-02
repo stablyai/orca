@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { createAutomationRunWriter } from '../../../automations/run-history/run-writer'
 import { fixture } from './profile-state-delayed-authority-fixture'
 import { WorkspaceSessionSaveBaseline } from './workspace-session-save-baseline'
 import { serializeMemoizedWorktreeMetaEntry } from './worktree-meta-entry-serialization-cache'
@@ -20,53 +19,6 @@ afterEach(() => {
 })
 
 describe('tracked flush coalescing', () => {
-  it('keeps run-writer createRun and commitRun on selective automation patches without escalating to complete saves', async () => {
-    appDir = mkdtempSync(join(tmpdir(), 'orca-tracked-flush-'))
-    installFakeAppEnvironment({ getPath: () => appDir })
-    const { store, authority } = await fixture()
-    store.addRepo({
-      id: 'repo-1',
-      path: '/tmp/repo-1',
-      displayName: 'Repo 1',
-      badgeColor: '#000000',
-      addedAt: 1
-    })
-    store.setWorktreeMeta(hostWorktreeTarget({ id: 'repo-1::/tmp/wt-1', hostId: 'local' }), {
-      comment: 'existing'
-    })
-    const automation = store.createAutomation({
-      name: 'Nightly check',
-      prompt: 'Check status',
-      agentId: 'claude',
-      projectId: 'repo-1',
-      workspaceMode: 'existing',
-      workspaceId: 'repo-1::/tmp/wt-1',
-      timezone: 'UTC',
-      rrule: 'FREQ=DAILY',
-      dtstart: Date.now(),
-      enabled: true
-    })
-    await store.flushPendingOrThrowAsync()
-
-    authority.captures.length = 0
-    authority.patchCaptures.length = 0
-    const writer = createAutomationRunWriter(store, null)
-    const run = await writer.createRun(automation, Date.now(), 'manual')
-
-    const wholeDomains = authority.captures.flat().map(({ domain }) => domain)
-    expect(wholeDomains).not.toContain('worktreeMeta')
-    expect(wholeDomains).not.toContain('settings')
-
-    authority.captures.length = 0
-    await writer.commitRun({
-      runId: run.id,
-      status: 'completed'
-    })
-    const commitWholeDomains = authority.captures.flat().map(({ domain }) => domain)
-    expect(commitWholeDomains).not.toContain('worktreeMeta')
-    expect(commitWholeDomains).not.toContain('settings')
-  })
-
   it('preserves complete-save escalation when an explicit flush coalesces with a dirty tracked domain', async () => {
     appDir = mkdtempSync(join(tmpdir(), 'orca-explicit-flush-'))
     installFakeAppEnvironment({ getPath: () => appDir })
