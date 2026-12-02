@@ -55,7 +55,15 @@ export function BotItemClampedText({
         onFocus={
           variant === 'underlined' && clamped && !open
             ? (event) => {
-                if (event.target instanceof Element && event.target.matches(':focus-visible')) {
+                const node = body.current
+                if (
+                  node &&
+                  event.target instanceof Element &&
+                  event.target.matches(':focus-visible') &&
+                  (event.target.getBoundingClientRect().top >=
+                    node.getBoundingClientRect().bottom - 1 ||
+                    node.scrollTop > 0)
+                ) {
                   onToggle?.()
                   setOpen(true)
                 }
