@@ -18,17 +18,19 @@
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
+2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
 1 src/main/agent-hooks/server/server-opencode-binder.ts
 1 src/main/agent-hooks/server/server-runtime-env.ts
 1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
+4 src/main/agent-hooks/server/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
 2 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
 2 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
 10 src/main/agent-launch/trust/agent-trust-presets.ts
 2 src/main/agent-launch/trust/agent-workspace-trust-spawn.ts
-5 src/main/agent-launch/trust/agent-workspace-trust.ts
+3 src/main/agent-launch/trust/agent-workspace-trust.ts
 1 src/main/agent-launch/trust/antigravity-workspace-trust-ownership.ts
-12 src/main/agent-launch/trust/execution-host-workspace-trust.ts
+8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
 3 src/main/ai-vault-search/session-search-child-service.ts
 4 src/main/ai-vault-search/session-search-enablement.ts
 2 src/main/ai-vault-search/storage/session-search-schema.ts
@@ -174,7 +176,7 @@
 11 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
-11 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
+10 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
 6 src/main/claude-accounts/profiles/setup/claude-profile-settings.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-setup-worker.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts
@@ -194,19 +196,15 @@
 2 src/main/claude/agent-view/agent-view-plugin.ts
 1 src/main/claude/agent-view/agent-view-service.ts
 1 src/main/claude/child-process/claude-agent-sdk-process-spawn.ts
-1 src/main/claude/claude-stream-json-connection.ts
-1 src/main/claude/configuration/claude-diff-panel-auto-open.ts
-13 src/main/claude/configuration/claude-folder-trust-file.ts
-1 src/main/claude/configuration/claude-in-chrome-default.ts
-1 src/main/claude/configuration/claude-rejected-api-key.ts
+1 src/main/claude/configuration/claude-folder-trust-file.ts
 1 src/main/claude/conversation-naming/claude-naming-invocation.ts
 15 src/main/claude/hook-service.ts
 2 src/main/claude/hooks/claude-profile-hook-target.ts
 1 src/main/claude/hooks/statusline-install.ts
 3 src/main/claude/hooks/windows-hook-files.ts
 2 src/main/claude/structured/claude-structured-session-adapter.ts
-2 src/main/claude/structured/launch/claude-structured-child-env.ts
-2 src/main/claude/structured/launch/claude-structured-launch-resolution.ts # claudeOwnServerNames: one config-file lookup per launch, only when the host list adds servers
+1 src/main/claude/structured/launch/claude-structured-child-env.ts
+1 src/main/claude/structured/launch/claude-structured-launch-resolution.ts # claudeOwnServerNames: one config-file lookup per launch, only when the host list adds servers
 1 src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts
 10 src/main/claude/theme-sync/claude-code-theme-sync.ts
 1 src/main/claude/transcripts/claude-conversation-copy.ts
@@ -257,7 +255,7 @@
 1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
 1 src/main/codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader.ts
 2 src/main/codex-accounts/service.ts
-10 src/main/codex-cli/command.ts
+9 src/main/codex-cli/command.ts
 1 src/main/codex-usage/codex-usage-provider.ts
 1 src/main/codex-usage/store.ts
 1 src/main/codex/app-server/codex-app-server-connection.ts
@@ -275,21 +273,18 @@
 1 src/main/codex/configuration/homes/codex-stale-pane-accounts.ts
 9 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
 2 src/main/codex/configuration/settings/codex-config-guest-carry-forward.ts # writeFileAtomicallyIfUnchanged, writeCodexSettingsBaseline: one-time migration of kept values per WSL home, run by the guest helper inside the distro
-1 src/main/codex/configuration/settings/codex-config-mirror-merge.ts
-3 src/main/codex/configuration/settings/codex-config-mirror-source.ts # moved from codex-config-mirror.ts with the system-config preparation helpers; no new calls
-27 src/main/codex/configuration/settings/codex-config-mirror.ts
-2 src/main/codex/configuration/settings/codex-config-path-reference-rewrite.ts
+2 src/main/codex/configuration/settings/codex-config-mirror-source.ts # moved from codex-config-mirror.ts with the system-config preparation helpers; no new calls
+25 src/main/codex/configuration/settings/codex-config-mirror.ts
 1 src/main/codex/configuration/settings/codex-config-runtime-owned-values.ts
 1 src/main/codex/configuration/settings/codex-native-source-check.ts # retireCodexNativeSourceMark, only after the background ~/.codex check finds it now leads into a WSL distro (never on clean passes)
 5 src/main/codex/configuration/settings/config-settings-baseline.ts # same one sync write, now temp file plus rename so a cut-off write keeps the old baseline; +2 retireCodexNativeSourceMark: one baseline read plus a compare-and-swap write, only after a background check finds a trusted native ~/.codex now leads into a WSL distro
-11 src/main/codex/configuration/settings/config-settings-promotion.ts # +1 resolvesIntoWslShare: realpath.native of a drive root only on Windows for a drive-letter target in a write-back or held-back pass (#45247); +1 recoverInterruptedGuardedFileOperation of the baseline, only when it reads absent (fresh home, or a quit while retiring the native mark); +1 migrateGuestCarryForward, which writes only once per WSL home whose baseline still holds kept values from a one-way build (runs inside the distro)
+10 src/main/codex/configuration/settings/config-settings-promotion.ts # +1 resolvesIntoWslShare: realpath.native of a drive root only on Windows for a drive-letter target in a write-back or held-back pass (#45247); +1 recoverInterruptedGuardedFileOperation of the baseline, only when it reads absent (fresh home, or a quit while retiring the native mark); +1 migrateGuestCarryForward, which writes only once per WSL home whose baseline still holds kept values from a one-way build (runs inside the distro)
 1 src/main/codex/configuration/settings/config-sync-stall.ts
 1 src/main/codex/configuration/shared-server/codex-daemon-socket-path-guard.ts
 1 src/main/codex/configuration/shared-server/codex-shared-server-fix.ts
 3 src/main/codex/configuration/shared-server/codex-shared-server-pane.ts
 2 src/main/codex/configuration/shared-server/codex-shared-server-probe.ts
 8 src/main/codex/configuration/toml/config-toml-atomic-write.ts # compare-before-publish re-read of config.toml so a save made after Orca read it is never overwritten (moved here from the worker-only trust transaction); +1 resolvesIntoWslShare only with refuseWslTarget (promotion write-back), realpath.native only for a Windows drive-letter target (#45247)
-4 src/main/codex/configuration/toml/config-toml-runtime-owned-sections.ts
 9 src/main/codex/history/backfill/codex-session-backfill-marker.ts
 6 src/main/codex/history/backfill/codex-session-backfill.ts
 3 src/main/codex/history/backfill/desktop-codex-session-migration.ts
@@ -329,7 +324,6 @@
 7 src/main/codex/hooks/reconciliation/codex-real-home-hooks-json.ts
 2 src/main/codex/structured/catalog/codex-at-rest-skills-probe.ts
 1 src/main/codex/structured/catalog/codex-model-catalog-probe.ts
-1 src/main/codex/structured/launch/codex-structured-launch-resolution.ts
 1 src/main/codex/structured/launch/codex-structured-orca-hooks-off.ts
 3 src/main/codex/structured/session-lifecycle/codex-provider-session-rename.ts
 1 src/main/codex/structured/session-lifecycle/codex-session-account-usage.ts
@@ -341,7 +335,7 @@
 3 src/main/codex/trust/grants/codex-trust-grant-host.ts
 6 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
 7 src/main/codex/trust/hooks/codex-hook-approval-first-write.ts
-14 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
+13 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
 11 src/main/codex/trust/hooks/codex-hook-orca-approvals.ts
 11 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
 4 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
@@ -383,6 +377,7 @@
 1 src/main/daemon/admission/host-terminal-policy.ts
 1 src/main/daemon/admission/legacy-restore-records.ts
 13 src/main/daemon/daemon-entry.ts
+9 src/main/daemon/daemon-relay-entry.ts # standalone relay daemon entry one-shot startup calls
 7 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 1 src/main/daemon/endpoint/identity/daemon-process-inspection.ts
 4 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
@@ -399,19 +394,17 @@
 13 src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 4 src/main/daemon/health/daemon-health.ts
 3 src/main/daemon/health/daemon-liveness-report.ts
-6 src/main/daemon/history/restoration/history-reader.ts # +1: openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); one-shot restore listing
-16 src/main/daemon/history/storage/history-manager.ts
+4 src/main/daemon/history/restoration/history-reader.ts # +1: openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); one-shot restore listing
+13 src/main/daemon/history/storage/history-manager.ts
 3 src/main/daemon/history/storage/terminal-history-file-reader.ts
 6 src/main/daemon/history/storage/terminal-history-metadata.ts
-4 src/main/daemon/history/storage/terminal-history-permission-repair.ts
 2 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 2 src/main/daemon/history/storage/terminal-history-session-files.ts
-3 src/main/daemon/history/storage/terminal-history-session-tombstone.ts
-3 src/main/daemon/history/storage/terminal-history-session-writer.ts
+1 src/main/daemon/history/storage/terminal-history-session-writer.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 5 src/main/daemon/launch/daemon-endpoint-adoption.ts
 7 src/main/daemon/launch/daemon-generation-liveness.ts
-3 src/main/daemon/launch/daemon-launch-paths.ts
+2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
 19 src/main/daemon/launch/daemon-out-of-process-launcher.ts
@@ -426,6 +419,8 @@
 1 src/main/daemon/process-scopes/daemon-rttime-limit.ts
 3 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
 2 src/main/daemon/process-scopes/terminal-scopes.ts
+1 src/main/daemon/provider-relay/lazy-relay-daemon-host.ts # one-shot lazy relay daemon launch when primary PTY host is Rust
+3 src/main/daemon/provider-relay/provider-relay-windows-jobs.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check), in the daemon
 3 src/main/daemon/providers/adapter/daemon-pty-daemon-recovery.ts
 1 src/main/daemon/providers/adapter/daemon-pty-runtime-state.ts
 1 src/main/daemon/providers/adapter/daemon-pty-session-control.ts
@@ -498,22 +493,19 @@
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 6 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential moves the OpenCode Go credential SQLite reads off main (opencode-go-api-key-source.ts was 4 sync SQLite uses); its only sync step is the entry stat at worker spawn
-1 src/main/git/command-runner/git-environment/git-ssh-policy-env.ts
 1 src/main/git/command-runner/git-exec-file-sync.ts
-3 src/main/git/command-runner/git-exec-file.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
 4 src/main/git/command-runner/host-routing/wsl-command-resolution.ts
-2 src/main/git/command-runner/host-routing/wsl-drive-checkout-git-routing.ts
+1 src/main/git/command-runner/host-routing/wsl-drive-checkout-git-routing.ts
 2 src/main/git/command-runner/host-routing/wsl-git-read-environment.ts
-9 src/main/git/command-runner/host-routing/wsl-windows-checkout-git-probe.ts
+1 src/main/git/command-runner/host-routing/wsl-windows-checkout-git-probe.ts
 1 src/main/git/command-runner/hosted-cli/default-wsl-cli-fallback.ts
-2 src/main/git/command-runner/hosted-cli/gh-exec-file.ts
-2 src/main/git/command-runner/hosted-cli/gh-executable-absence-batch.ts
-2 src/main/git/command-runner/hosted-cli/glab-exec-file.ts
-4 src/main/git/command-runner/process-capture/command-exec-file.ts
-1 src/main/git/command-runner/process-capture/exec-file-capture-to-termination.ts
-2 src/main/git/command-runner/process-capture/exec-file-capture.ts
+1 src/main/git/command-runner/hosted-cli/gh-exec-file.ts
+1 src/main/git/command-runner/hosted-cli/glab-exec-file.ts
+3 src/main/git/command-runner/process-capture/command-exec-file.ts
+2 src/main/git/command-runner/process-capture/windows-abandoned-root-retirement.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds) and the async snapshot runs only after the pid is proven reused
+3 src/main/git/command-runner/process-capture/windows-pid-signal-admission.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds)
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
 23 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
@@ -628,14 +620,11 @@
 3 src/main/ipc/pty/host-env/pi-agent.ts
 2 src/main/ipc/pty/host-env/spawn-host-env.ts
 1 src/main/ipc/pty/host-env/spawn-startup-target.ts
-2 src/main/ipc/pty/ipc/claude-diff-panel-notice.ts
 2 src/main/ipc/pty/ipc/codex-shared-server.ts
 1 src/main/ipc/pty/ipc/newer-daemon-hold.ts
 2 src/main/ipc/pty/ipc/pty-management.ts
-1 src/main/ipc/pty/ipc/spawn-env.ts
-1 src/main/ipc/pty/ipc/spawn-run.ts
 1 src/main/ipc/pty/provider/local-configure.ts
-2 src/main/ipc/pty/register-handlers.ts
+1 src/main/ipc/pty/register-handlers.ts
 1 src/main/ipc/pty/register-headless-runtime.ts
 1 src/main/ipc/pty/spawn/spawn-begin.ts
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
@@ -761,7 +750,7 @@
 1 src/main/muse-usage/muse-usage-provider.ts
 1 src/main/muse-usage/store.ts
 8 src/main/muse/hook-service.ts
-5 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
+4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-refresh.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-scope.ts
@@ -1061,9 +1050,8 @@
 4 src/main/providers/shell-launch/windows/windows-interactive-login-spawn.ts
 3 src/main/pty/history/fish-history-session.ts
 1 src/main/pty/history/history-gc-worktree-ids.ts
-23 src/main/pty/history/terminal-history-deletion.ts
-13 src/main/pty/history/terminal-history-gc.ts
-1 src/main/pty/history/terminal-history-session-folder-gc.ts
+6 src/main/pty/history/terminal-history-deletion.ts
+9 src/main/pty/history/terminal-history-gc.ts
 6 src/main/pty/history/terminal-history.ts
 2 src/main/pty/process-retirement/posix-pty-process-groups.ts
 3 src/main/pty/scrollback/overlay-mirror.ts
@@ -1103,12 +1091,9 @@
 1 src/main/ripgrep/bundled-ripgrep-text-search.ts
 1 src/main/runtime/agent-session/environment/structured-agent-account-home.ts
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
-2 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts
-3 src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts
 3 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claudeStructuredLaunchPart now names claudeOwnServerNames (one config lookup per launch with host servers)
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
-1 src/main/runtime/agent-session/installation/structured-agent-session-runtime-teardown.ts
-2 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
+1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
 1 src/main/runtime/agent-session/model-catalog/structured-agent-model-catalog-discovery.ts
 1 src/main/runtime/agent-session/ownership/agent-session-claim-identity.ts
 4 src/main/runtime/agent-session/ownership/agent-session-process-identity-probe.ts
@@ -1156,7 +1141,7 @@
 3 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-11 src/main/runtime/orchestration/db/orchestration-db.ts
+12 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches side table and triggers once at database open
 1 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 6 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 16 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
@@ -1364,7 +1349,7 @@
 2 src/main/startup/profile-startup/single-instance-lock.ts
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
 1 src/main/startup/quit/main-process-quit.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
-6 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
+5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts
 3 src/main/startup/runtime-startup/main-process-runtime-service.ts
 1 src/main/startup/serve-launch/headless-serve-ssh-registration.ts
@@ -1431,7 +1416,7 @@
 2 src/main/windows/windows-directory-acl.ts
 1 src/main/windows/windows-job-object.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
 12 src/main/windows/windows-process-table.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
-3 src/main/worker-threads/forked-child-entry-path.ts
+2 src/main/worker-threads/forked-child-entry-path.ts
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 5 src/main/workspace-hooks/hooks.ts
@@ -1443,8 +1428,9 @@
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
 5 src/main/workspaces/catalog/repo-worktrees.ts
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history.ts
+1 src/main/workspaces/cleanup/workspace-cleanup-enabled-rules.ts # evaluateWorkspaceCleanupPass extracted from workspace-cleanup-runner.ts (net-zero move of existing decideWorkspaceCleanups call)
 4 src/main/workspaces/cleanup/workspace-cleanup-removal-step.ts # folder workspace group (#44715): decideWorkspaceCleanups wraps the per-workspace decision; same orca.yaml read, now also for folder siblings in the re-check
-2 src/main/workspaces/cleanup/workspace-cleanup-runner.ts
+1 src/main/workspaces/cleanup/workspace-cleanup-runner.ts
 3 src/main/workspaces/creation/preparation/worktree-create-preparation-pool.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation.ts
@@ -1503,7 +1489,6 @@
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts
-13 src/shared/agent-hook-listener/claude-session-continuation.ts
 2 src/shared/agent-hook-listener/command-code-transcript.ts
 3 src/shared/agent-hook-listener/grok-result-discovery.ts
 1 src/shared/agent-hook-listener/normalization/normalize-hook-payload.ts

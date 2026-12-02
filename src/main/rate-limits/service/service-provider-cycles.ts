@@ -266,17 +266,22 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
   protected async runFetchAntigravityOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: { force?: boolean; allowDisabled?: boolean }
   ): Promise<void> {
     if (signal.aborted) {
       return
     }
-    if (!this.isAntigravityUsageEnabled()) {
-      if (this.state.antigravity !== null) {
-        this.updateState({ ...this.state, antigravity: null })
+    const allowDisabled = options?.allowDisabled === true
+    if (!allowDisabled && !this.isProviderUsageEnabled('antigravity')) {
+      const disabled = providerDisabledUsageSnapshot('antigravity')
+      if (this.state.antigravity !== disabled) {
+        this.updateState({ ...this.state, antigravity: disabled })
       }
       return
     }
+    const antigravitySignal = allowDisabled
+      ? signal
+      : AbortSignal.any([signal, this.providerUsageAbortSignal('antigravity')])
     if (!options?.force && this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity)) {
       return
     }
@@ -284,6 +289,11 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const target = this.antigravityFetchTarget
     const targetKey = localAccountRuntimeTargetKey(target)
     const previousAntigravity = this.state.antigravity
+    const isStillValid = (): boolean =>
+      !antigravitySignal.aborted &&
+      (allowDisabled || this.isProviderUsageEnabled('antigravity')) &&
+      generation === this.antigravityFetchGeneration &&
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
     this.antigravityFetchStartedAt = Date.now()
     this.updateState({
       ...this.state,
@@ -291,24 +301,13 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     })
 
     const antigravity = await fetchAntigravityReadingForTarget({
-      signal,
+      signal: antigravitySignal,
       target,
       targetKey,
       networkProxySettings: this.networkProxySettingsResolver?.(),
-      isStillValid: () =>
-        !signal.aborted &&
-        this.isAntigravityUsageEnabled() &&
-        generation === this.antigravityFetchGeneration &&
-        localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
+      isStillValid
     })
-
-    if (
-      !antigravity ||
-      signal.aborted ||
-      !this.isAntigravityUsageEnabled() ||
-      generation !== this.antigravityFetchGeneration ||
-      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
-    ) {
+    if (!antigravity || !isStillValid()) {
       return
     }
     this.trackActiveFailureStreak('antigravity', antigravity)

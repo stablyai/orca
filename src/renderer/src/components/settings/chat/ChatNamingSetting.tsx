@@ -7,7 +7,6 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { Switch } from '../../ui/switch'
 import { SourceControlActionRecipeRow } from '../source-control/SourceControlActionRecipeRow'
 import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-text-action-recipe-draft'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
@@ -108,94 +107,88 @@ export function ChatNamingSetting({
         forceVisible={forceVisible || dirty}
         className="max-w-none"
       >
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">{searchEntry.description}</p>
-          </div>
-          <Switch
-            aria-label={t('settings.chat.names.enable', 'Name chats automatically')}
-            checked={settings.nativeChatAutoName !== false}
-            onCheckedChange={(checked) => updateSettings({ nativeChatAutoName: checked })}
-          />
-        </div>
-        {/* Manual names need it too; a chosen naming agent names Antigravity chats instead. */}
-        {!recipe?.agentId && !recipe?.agentArgs?.trim() ? (
-          <SettingsSwitchRow
-            className="mt-3"
-            label={t('settings.chat.names.antigravity', 'Generate chat titles with Antigravity')}
-            description={antigravityNamingCopy(t, settings.antigravityChatAuth?.method)}
-            checked={settings.antigravityChatNaming === true}
-            onChange={() =>
-              updateSettings({ antigravityChatNaming: settings.antigravityChatNaming !== true })
-            }
-          />
-        ) : null}
-        {/* Inside the row so the naming anchor and highlight cover its Advanced recipe too. */}
-        {settings.nativeChatAutoName !== false || dirty ? (
-          <div className="mt-3">
-            <SettingsGroupDisclosure forceOpen={dirty || isSaving}>
-              <div className="space-y-3 pt-1 pb-2">
-                {recipe?.agentId === CUSTOM_AGENT_ID ||
-                cliAgent === CUSTOM_AGENT_ID ||
-                customCommandDirty ? (
-                  <CustomAgentCommandField
-                    id="chat-name-custom-command"
-                    value={customCommand}
-                    onChange={updateCustomCommandDraft}
-                    description={t(
-                      'settings.chat.names.customCommandDescription',
-                      'Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.'
-                    )}
-                  />
-                ) : null}
-                <SourceControlActionRecipeRow
-                  actionId="conversationName"
-                  sectionId={CHAT_NAME_AGENT_SECTION_ID}
-                  source={config}
-                  onTextModelChoiceChange={(_id, modelChoice, agentArgs, modelEdits) =>
-                    updateDraft({ ...value, modelChoice, agentArgs, modelEdits })
-                  }
-                  writeSourceControlAiSettings={writeSourceControlAiSettings}
-                  selectedAgent={recipe?.agentId ?? null}
-                  defaultAgentLabel={defaultAgentLabel}
-                  defaultAgentSupportText={
-                    cliRecipe && !cliRecipe.ok
-                      ? cliRecipe.error
-                      : cliRecipe
-                        ? t(
-                            'settings.chat.names.clearCliArguments',
-                            'Clear CLI arguments to use each chat’s agent.'
-                          )
-                        : undefined
-                  }
-                  defaultAgentArgsPlaceholder={
-                    cliAgent
-                      ? undefined
-                      : t(
-                          'settings.chat.names.cliArgumentsPlaceholder',
-                          'Optional arguments for a configured CLI naming agent'
-                        )
-                  }
-
-                  draftValue={value}
-                  baseValue={persisted}
-                  hasUnsavedChanges={dirty}
-                  isSavingTemplate={isSaving}
-                  onAgentChange={(_id, selected) => void saveAgent(selected)}
-                  onTemplateChange={(_id, template) =>
-                    updateDraft({ ...value, commandInputTemplate: template })
-                  }
-                  onAgentArgsChange={(_id, agentArgs) => updateDraft({ ...value, agentArgs })}
-                  onAppendVariable={(_id, variable) => appendVariable(variable)}
-                  onDiscard={discard}
-                  onSave={() => void save()}
-                />
-              </div>
-            </SettingsGroupDisclosure>
-          </div>
-        ) : null}
+        <SettingsSwitchRow
+          label={t('settings.chat.names.enable', 'Name chats automatically')}
+          description={searchEntry.description}
+          checked={settings.nativeChatAutoName !== false}
+          onChange={() =>
+            updateSettings({ nativeChatAutoName: settings.nativeChatAutoName === false })
+          }
+        />
         <span ref={clearDirtyOnUnmount} />
       </SearchableSetting>
+      {/* Manual names need it too; a chosen naming agent names Antigravity chats instead. */}
+      {!recipe?.agentId && !recipe?.agentArgs?.trim() ? (
+        <SettingsSwitchRow
+          label={t('settings.chat.names.antigravity', 'Generate chat titles with Antigravity')}
+          description={antigravityNamingCopy(t, settings.antigravityChatAuth?.method)}
+          checked={settings.antigravityChatNaming === true}
+          onChange={() =>
+            updateSettings({ antigravityChatNaming: settings.antigravityChatNaming !== true })
+          }
+        />
+      ) : null}
+      {settings.nativeChatAutoName !== false || dirty ? (
+        <SettingsGroupDisclosure forceOpen={dirty || isSaving}>
+          <div className="space-y-3 pt-1 pb-2">
+            {recipe?.agentId === CUSTOM_AGENT_ID ||
+            cliAgent === CUSTOM_AGENT_ID ||
+            customCommandDirty ? (
+              <CustomAgentCommandField
+                id="chat-name-custom-command"
+                value={customCommand}
+                onChange={updateCustomCommandDraft}
+                description={t(
+                  'settings.chat.names.customCommandDescription',
+                  'Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.'
+                )}
+              />
+            ) : null}
+            <SourceControlActionRecipeRow
+              actionId="conversationName"
+              sectionId={CHAT_NAME_AGENT_SECTION_ID}
+              source={config}
+              onTextModelChoiceChange={(_id, modelChoice, agentArgs, modelEdits) =>
+                updateDraft({ ...value, modelChoice, agentArgs, modelEdits })
+              }
+              writeSourceControlAiSettings={writeSourceControlAiSettings}
+              selectedAgent={recipe?.agentId ?? null}
+              defaultAgentLabel={defaultAgentLabel}
+              defaultAgentSupportText={
+                cliRecipe && !cliRecipe.ok
+                  ? cliRecipe.error
+                  : cliRecipe
+                    ? t(
+                        'settings.chat.names.clearCliArguments',
+                        'Clear CLI arguments to use each chat’s agent.'
+                      )
+                    : undefined
+              }
+              defaultAgentArgsPlaceholder={
+                cliAgent
+                  ? undefined
+                  : t(
+                      'settings.chat.names.cliArgumentsPlaceholder',
+                      'Optional arguments for a configured CLI naming agent'
+                    )
+              }
+
+              draftValue={value}
+              baseValue={persisted}
+              hasUnsavedChanges={dirty}
+              isSavingTemplate={isSaving}
+              onAgentChange={(_id, selected) => void saveAgent(selected)}
+              onTemplateChange={(_id, template) =>
+                updateDraft({ ...value, commandInputTemplate: template })
+              }
+              onAgentArgsChange={(_id, agentArgs) => updateDraft({ ...value, agentArgs })}
+              onAppendVariable={(_id, variable) => appendVariable(variable)}
+              onDiscard={discard}
+              onSave={() => void save()}
+            />
+          </div>
+        </SettingsGroupDisclosure>
+      ) : null}
     </SettingsGroup>
   )
 }

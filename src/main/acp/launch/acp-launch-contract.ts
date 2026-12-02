@@ -18,11 +18,28 @@ import type { AcpLaunchGate } from './acp-launch-gate'
 import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpModelDiscovery } from '../discovery/acp-model-discovery-policy'
+import type { AcpSessionStarted } from '../protocol/acp-session-setup'
+import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type {
   Implementation,
   InitializeResponse,
   McpServer
 } from '../generated/acp-protocol.generated'
+
+export type AcpConversationBackend = {
+  record(
+    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>,
+    response: AcpSessionStarted['response'],
+    resumedCursor?: string,
+    reattach?: { kept: boolean; effectiveModel?: string }
+  ): string | undefined
+  withModel?(cursor: string | undefined, model: string | undefined): string | undefined
+  movedBeforeResume?(
+    cursor: string | undefined,
+    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>
+  ): boolean
+  movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
+}
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
  *  account the launch runs on, `target` the selection it prepared for, `failure` why they differ. */
@@ -47,12 +64,16 @@ export type AcpLaunchAccount = {
     accountKey: string | undefined
   ): string | undefined
   /** A chat's process spawned on `key` (none: on a login no saved account names); `prepared` when
-   *  its preparation said so; `relayId` when a terminal host runs it. */
+   *  its preparation said so. */
   spawned?(
     process: { onExit(listener: () => void): void },
-    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin; relayId?: string }
+    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
   ): void
 }
+
+/** A chat whose agent the terminal host kept running when its launch resolved; `only`: the launch
+ *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
+export type AcpKeptLaunch = 'running' | 'only'
 
 export type AcpLaunchSpec = {
   agent: TuiAgent
@@ -61,6 +82,10 @@ export type AcpLaunchSpec = {
   ignoreAgentCommandSetting?: true
   /** `model` is the chat's saved model, passed only to specs that launch with it. */
   args(input: { fullAccess: boolean; pluginDirs: readonly string[]; model?: string }): string[]
+  /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
+  userLaunchArgs?(tokens: readonly string[], env: Readonly<Record<string, string>>): string[]
+  /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
+  ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
@@ -89,6 +114,13 @@ export type AcpLaunchSpec = {
   authMethodUnavailableMessage?: string
   /** A valid sign-in output line closes the chat signed out. */
   signIn?: Omit<AcpSignInWatch, 'link'>
+  /** Called when a session handshake or catalog probe proves this launch is signed in, or when
+   *  opening a session fails with `notSignedIn`. */
+  onAuthObserved?(
+    signedIn: boolean,
+    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
+      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>>
+  ): void
   /** Launches read the account type Orca's Chat saves (its key, gcloud project and settings),
    *  like the managed server's; set for a host program run on Orca's own home for it. */
   readsAntigravityChatAuth?: boolean
@@ -122,6 +154,13 @@ export type AcpLaunchSpec = {
    *  turns made outside it; absent, the replay is only dropped. */
   historyCatchUp?: AcpHistoryTurnIdentity
   modelDiscovery: AcpModelDiscovery
+  /** Config files whose edits can change what a listing in `directory` returns; read only when
+   *  the model catalog resolves. */
+  modelConfigFiles?(input: {
+    env: Readonly<Record<string, string>>
+    homePath: string
+    directory: string
+  }): string[]
   /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
   skillRoots?: AcpSkillRootsLoader
   /** The agent's own MCP servers, for an agent whose ACP mode connects only the client's; absent,
@@ -145,6 +184,7 @@ export type AcpLaunchSpec = {
   privateTempDirectory?: true
   /** Prefer session/resume even when loading is supported. */
   resumePreference?: 'resume'
+  conversationBackend?: AcpConversationBackend
   /** Extra ACP session metadata required by this provider's protocol implementation. */
   sessionMeta?: Readonly<Record<string, unknown>>
   /** Conversation-only configuration, resolved again when a process reopens its session. */
@@ -168,7 +208,27 @@ export type AcpLaunchSpec = {
   hostBackend?: AcpHostBackend
   /** Whether Orca may bring an installed `managedRuntime` up to its pin by itself; absent means it may. */
   managedRuntimeUpdatesAllowed?(settings: ManagedCopySettings): boolean
+  /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
+   *  emits extension notifications into the session lane; absent for protocol-only agents. */
+  observeChildSessions?: AcpChildSessionObserverFactory
 }
+
+export type AcpChildSessionObserver = {
+  /** Signals a live root session update that may have created or changed child sessions. */
+  observeUpdate(update: unknown): void
+  /** Begins polling and emission after a deferred attach load completes. */
+  start?(): void
+  dispose(): void
+}
+
+export type AcpChildSessionObserverFactory = (input: {
+  launch: Pick<AcpStructuredLaunch, 'args' | 'env'>
+  providerSessionId: string
+  emit: (method: string, params: unknown) => void
+  now: () => number
+  /** Seed initial cursors at attach start, deferring polling/emission until `start()`. */
+  deferred?: boolean
+}) => AcpChildSessionObserver | null
 
 /** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
 export type AcpOwnMcpServersLoader = (input: {

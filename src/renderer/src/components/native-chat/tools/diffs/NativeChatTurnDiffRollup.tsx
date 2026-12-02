@@ -53,18 +53,6 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
   return (
     <div>
       <div className="flex min-w-0 items-center gap-0.5">
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="shrink-0"
-          aria-expanded={open}
-          aria-label={t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', {
-            path: file.path
-          })}
-          onClick={() => setOpen(!open)}
-        >
-          <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
-        </Button>
         <NativeChatFileCard
           variant="row"
           path={file.path}
@@ -84,6 +72,18 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
           // Deleted by this turn: nothing to open, though the chevron still shows what it removed.
           action={file.deleted ? null : openAction}
         />
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="shrink-0"
+          aria-expanded={open}
+          aria-label={t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', {
+            path: file.path
+          })}
+          onClick={() => setOpen(!open)}
+        >
+          <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
+        </Button>
       </div>
       <NativeChatExpandable open={open}>
         <TurnDiffFilePatches file={file} />

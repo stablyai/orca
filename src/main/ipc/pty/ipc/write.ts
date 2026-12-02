@@ -4,6 +4,7 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { createPtyWriteInput } from './write-input'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
+import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 
 export function installPtyWriteIpcHandlers(deps: {
   mainWindow?: PtyRendererDelivery
@@ -31,7 +32,11 @@ export function installPtyWriteIpcHandlers(deps: {
   })
 
   ipcMain.on('pty:write', (event, args: unknown) => {
-    if (!isPtyWriteEventFromMainWindow(event) || !isPtyWritePayload(args)) {
+    if (
+      isActiveManagedAuthBlocked() ||
+      !isPtyWriteEventFromMainWindow(event) ||
+      !isPtyWritePayload(args)
+    ) {
       return
     }
     const claimTail = hostViewportClaimTails.get(args.id)
@@ -42,7 +47,11 @@ export function installPtyWriteIpcHandlers(deps: {
     writePtyInput(args)
   })
   ipcMain.handle('pty:writeAccepted', (event, args: unknown): boolean | Promise<boolean> => {
-    if (!isPtyWriteEventFromMainWindow(event) || !isPtyWritePayload(args)) {
+    if (
+      isActiveManagedAuthBlocked() ||
+      !isPtyWriteEventFromMainWindow(event) ||
+      !isPtyWritePayload(args)
+    ) {
       return false
     }
     const claimTail = hostViewportClaimTails.get(args.id)

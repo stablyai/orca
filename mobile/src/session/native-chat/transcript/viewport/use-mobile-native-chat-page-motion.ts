@@ -6,16 +6,13 @@ import {
 } from '../use-mobile-native-chat-previous-align'
 import type { MobileNativeChatScrollNode } from './mobile-native-chat-reading-place'
 import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
+import {
+  connectMobileNativeChatScrollContact,
+  type MobileNativeChatScrollEventTarget
+} from './mobile-native-chat-scroll-gesture'
 import type { MobileNativeChatDrawn } from './use-mobile-native-chat-place-keeper'
 
-type ListeningScroller = MobileNativeChatScrollNode & {
-  addEventListener: (type: string, listener: () => void, options: AddEventListenerOptions) => void
-  removeEventListener: (
-    type: string,
-    listener: () => void,
-    options: AddEventListenerOptions
-  ) => void
-}
+type ListeningScroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
 
 type Latest = {
   readonly current: {
@@ -58,6 +55,7 @@ export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args:
   own: { current: number | null }
   readerScrolledAt: { current: number }
   touching: { current: boolean }
+  onContactEnd: () => void
 }): {
   align: MobileNativeChatPreviousAlign<S>
   scrolled: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
@@ -82,7 +80,8 @@ export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args:
     isFollowing,
     own,
     readerScrolledAt,
-    touching
+    touching,
+    onContactEnd
   } = args
   const align = useMobileNativeChatPreviousAlign({
     scroller,
@@ -159,18 +158,15 @@ export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args:
     }
     const up = () => {
       touching.current = false
+      onContactEnd()
     }
-    const options = { capture: true, passive: true }
-    // Listen to both touch and pointer events because either can arrive first or be missing.
-    const downs = ['touchstart', 'pointerdown']
-    const ups = ['touchend', 'touchcancel', 'pointerup', 'pointercancel']
-    downs.forEach((type) => s.addEventListener(type, down, options))
-    ups.forEach((type) => s.addEventListener(type, up, options))
+    // Reuse contact tracking so a touch pointercancel during native panning is not a lift.
+    const contact = connectMobileNativeChatScrollContact(s, down, up, { capture: true })
     return () => {
-      downs.forEach((type) => s.removeEventListener(type, down, options))
-      ups.forEach((type) => s.removeEventListener(type, up, options))
+      contact.dispose()
+      touching.current = false
     }
-  }, [align.cancelAlign, scroller, hold, touching])
+  }, [align.cancelAlign, scroller, hold, touching, onContactEnd])
 
   const scrolled = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -189,7 +185,7 @@ export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args:
         readerScrolledAt.current = Date.now()
       }
       onEndDistance(Math.max(0, -s.scrollTop), byReader)
-      if (isFollowing()) {
+      if (isFollowing() && !touching.current) {
         unhold()
       } else if (byReader) {
         hold()
@@ -210,7 +206,8 @@ export function useMobileNativeChatPageMotion<S extends ListeningScroller>(args:
       drawAndFetch,
       align.aligning,
       own,
-      readerScrolledAt
+      readerScrolledAt,
+      touching
     ]
   )
 

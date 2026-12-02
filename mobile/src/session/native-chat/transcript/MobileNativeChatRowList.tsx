@@ -249,6 +249,10 @@ function MobileNativeChatNativeRowList({
         data={rows}
         keyExtractor={rowKeys.keyOf}
         renderItem={renderItem}
+        initialNumToRender={16}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        updateCellsBatchingPeriod={50}
         contentContainerStyle={contentContainerStyle}
         // Let link/file taps land while the composer keyboard is up
         // instead of being swallowed by the dismiss gesture.

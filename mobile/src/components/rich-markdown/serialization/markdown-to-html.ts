@@ -1,7 +1,7 @@
 import { escapeAttr, escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
 import { renderListItems } from './markdown-list-render'
-import { parseListTree } from './markdown-list-parse'
+import { isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { isTableSeparator, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
@@ -9,10 +9,20 @@ import type { RichMarkdownEditorScope } from '../document/document-scope'
 
 /** Whether a line opens a block of its own, which is what ends the paragraph being gathered. */
 export function isBlockStart(line: string): boolean {
-  return /^(```|#{1,6}\s+|>\s?|\s*(?:[-*+]|\d+[.)])\s+|\s*(-{3,}|\*{3,}|_{3,})\s*$)/.test(line)
+  return /^(```|#{1,6}\s+|>\s?|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) || isThematicBreak(line)
 }
 
-// Use quote blocks only when they save the source or what the literal paragraph saves; the list reader drops continuation and lazy lines.
+// Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
+const withoutTrailingSpaces = (markdown: string) =>
+  markdown
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .trim()
+const unquote = (markdown: string) => withoutTrailingSpaces(markdown.replace(/^> ?/gm, ''))
+const unindented = (markdown: string) => markdown.replace(/^[> ]+/gm, '')
+
+// Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves; the list reader drops continuation and lazy lines.
 function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
   const literal = `<p>${renderInline(quote.join('\n').trim()).replace(/\n/g, '<br />')}</p>`
   if (structured === literal) {
@@ -21,7 +31,13 @@ function quoteMarkup(probe: () => Element, quote: string[], structured: string):
   const element = probe()
   element.innerHTML = structured
   const structuredMarkdown = blockMarkdown(element)
-  if (structuredMarkdown.replace(/^> /gm, '').trim() === quote.join('\n').trim()) {
+  const saved = unquote(structuredMarkdown)
+  const source = withoutTrailingSpaces(quote.join('\n'))
+  if (
+    saved === source ||
+    // Only an indent-only difference can be older builds' list indent, so skip that serialization otherwise.
+    (unindented(saved) === unindented(source) && unquote(blockMarkdown(element, true)) === source)
+  ) {
     return structured
   }
   element.innerHTML = literal
@@ -80,7 +96,7 @@ export function markdownToHtml(
       )
       continue
     }
-    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+    if (isThematicBreak(line)) {
       html.push('<hr />')
       index += 1
       continue
