@@ -155,6 +155,7 @@ export function backfillAgentSessionBackground(
 
 export type AgentSessionTabVisibilityOptions = {
   writerFence?: Int32Array
+  expected?: { tabId: string; workspaceId: string; updatedAt: number; runtimeFence: number }
   check?: () => void
   capture?: (tabId: string | null) => void
   /** Hide the tab but keep the chat open (see `isSessionInBackground`). */
@@ -326,7 +327,7 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
     sessionId: string,
     visible: boolean,
     tabId?: string,
-    { check, capture, background, writerFence }: AgentSessionTabVisibilityOptions = {}
+    { check, capture, background, writerFence, expected }: AgentSessionTabVisibilityOptions = {}
   ): Promise<void> {
     return this.commitStoreCommand(
       {
@@ -336,6 +337,7 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
         tabId,
         legacyTabIds: this.transactions.legacySessionTabIds,
         ...(writerFence ? { writerFence } : {}),
+        ...(expected ? { expected } : {}),
         ...(background ? { background: true } : {})
       },
       check

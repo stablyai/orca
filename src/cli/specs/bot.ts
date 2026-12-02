@@ -75,6 +75,20 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
   },
   {
+    path: ['bot', 'chats', 'close'],
+    summary: 'Close a finished worker chat tab started by this bot',
+    usage:
+      'orca bot chats close <orca_session_id> [--expect-pane <id>] [--expect-updated-at <ms>] [--probe] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'expect-pane', 'expect-updated-at', 'probe'],
+    booleanFlags: ['probe'],
+    positionalArgs: ['id'],
+    destructive: true,
+    notes: [
+      "Run from the bot's chat on the host that owns the worker. Use the paneId from --probe and updatedAt from agent show to guard a later close.",
+      'Chat history stays available for resume.'
+    ]
+  },
+  {
     path: ['bot', 'new-chat'],
     hidden: true,
     summary:

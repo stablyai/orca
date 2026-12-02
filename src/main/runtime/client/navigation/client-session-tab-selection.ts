@@ -145,6 +145,22 @@ export class ClientSessionTabSelectionStore {
     return tab ? topLevelTabId(tab) : null
   }
 
+  hasSelectedTab(worktreeId: string, ids: ReadonlySet<string>): boolean {
+    for (const worktrees of this.statesByClient.values()) {
+      const state = worktrees.get(worktreeId)
+      const selection = state?.selection
+      if (
+        state?.shouldPersist &&
+        selection &&
+        (ids.has(selection.activeTabId ?? '') ||
+          Object.values(selection.activeTabIdByGroupId).some((id) => ids.has(id)))
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   activate(
     snapshot: RuntimeMobileSessionTabsResult,
     clientNavigationId: string,

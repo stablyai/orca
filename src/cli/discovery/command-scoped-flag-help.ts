@@ -28,6 +28,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },
+  'agent close': {
+    state: '--state done           Require the done state',
+    'older-than': '--older-than <age>     Require activity strictly older than this age (e.g. 60m)',
+    'exclude-home': '--exclude-home         Confirm the always-on protection for bot Home Chats',
+    probe: '--probe                Count candidates and skips without closing tabs'
+  },
+  'bot chats close': {
+    'expect-pane': '--expect-pane <id>     Require the paneId returned by a previous probe',
+    'expect-updated-at': '--expect-updated-at <ms> Require the updatedAt returned by agent show',
+    probe: '--probe                Check eligibility without closing the tab'
+  },
   'agent show': { id: AGENT_ID_FLAG_HELP },
   'agent read': {
     id: AGENT_ID_FLAG_HELP,

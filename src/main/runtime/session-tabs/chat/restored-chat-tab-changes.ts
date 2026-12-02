@@ -1,3 +1,6 @@
+import type { ChatCloseSkipReason } from '../../../../shared/agent-conversations/agent-chat-close-result'
+import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { OrcaRuntimeWithCloseMobileSessionTab } from '../../session-lifecycle/close/close-mobile-session-tab'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -77,6 +80,60 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
       retired = true
     }
     return retired
+  }
+
+  readChatCloseProtection(
+    sessionId: string,
+    worktreeId: string,
+    ids: ReadonlySet<string>
+  ): ChatCloseSkipReason | null {
+    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    const session = this.getWorkspaceSessionForWorktree(worktreeId)
+    const raw =
+      snapshot?.tabs.filter((row) => row.type === 'agent-session' && row.sessionId === sessionId) ??
+      []
+    const saved =
+      session?.unifiedTabs?.[worktreeId]?.filter((tab) => savedSessionId(tab) === sessionId) ?? []
+    for (const [otherWorktree, otherSnapshot] of this.mobileSessionTabsByWorktree) {
+      if (
+        otherSnapshot.tabs.some(
+          (tab) =>
+            tab.type === 'agent-session' &&
+            (ids.has(tab.id) || tab.sessionId === sessionId) &&
+            (otherWorktree !== worktreeId || tab.sessionId !== sessionId)
+        )
+      ) {
+        return 'ambiguous_pane'
+      }
+    }
+    if (raw.length > 1 || saved.length > 1 || [...raw, ...saved].some((tab) => !ids.has(tab.id))) {
+      return 'ambiguous_pane'
+    }
+    if (!(raw.length || saved.length)) {
+      return 'unverified'
+    }
+    if ([...raw, ...saved].some((tab) => tab.isPinned)) {
+      return 'pinned'
+    }
+    // A recorded focus is a user claim even when the window has since moved to another workspace.
+    if (saved.some((tab) => tab.lastFocusedAt !== undefined)) {
+      return 'focused'
+    }
+    const activeWorktree = session?.activeWorkspaceKey ?? session?.activeWorktreeId
+    if (
+      this.clientSessionTabSelections.hasSelectedTab(worktreeId, ids) ||
+      ((!activeWorktree || worktreeIdsEqual(activeWorktree, worktreeId)) &&
+        (raw.some((tab) => tab.isActive) ||
+          ids.has(snapshot?.activeTabId ?? '') ||
+          ids.has(session?.activeTabId ?? '') ||
+          (snapshot?.tabGroups ?? []).some((group) => ids.has(group.activeTabId ?? '')) ||
+          (session?.tabGroups?.[worktreeId] ?? []).some((group) =>
+            ids.has(group.activeTabId ?? '')
+          )))
+    ) {
+      return 'focused'
+    }
+    return null
   }
 
   private readonly localStructuredTabs = new WeakMap<

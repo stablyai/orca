@@ -3,6 +3,20 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 
 export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['agent', 'close'],
+    summary: 'Close old finished worker chat tabs on this host',
+    usage: 'orca agent close --state done --older-than <age> [--exclude-home] [--probe] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'state', 'older-than', 'exclude-home', 'probe'],
+    booleanFlags: ['exclude-home', 'probe'],
+    destructive: true,
+    notes: [
+      'Checks only structured worker chat tabs. Home, user-opened, pinned, kept-open, and focused tabs are always protected.',
+      '--probe counts candidates and skip reasons without closing tabs. --exclude-home is accepted explicitly and is always in effect.',
+      'Chat history stays available for resume.'
+    ],
+    examples: ['orca agent close --state done --older-than 60m --probe --json']
+  },
+  {
     path: ['agent', 'list'],
     summary: 'List agents, chats and terminals, with their Orca session IDs',
     usage: 'orca agent list [--worktree <selector>] [--state <state>] [--json]',

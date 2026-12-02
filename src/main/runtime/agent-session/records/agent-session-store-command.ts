@@ -38,7 +38,8 @@ import {
   initializeAgentSessionTabs,
   effectiveAgentSessionTabs,
   setAgentSessionTabVisibility,
-  showAgentSessionTabs
+  showAgentSessionTabs,
+  type AgentSessionTabVisibilityOptions
 } from './agent-session-tab-table'
 import { commitAgentSessionFounding } from './agent-session-founding-admission'
 import {
@@ -68,6 +69,7 @@ export type AgentSessionStoreCommand =
   | {
       kind: 'tab-visibility'
       writerFence?: Int32Array
+      expected?: AgentSessionTabVisibilityOptions['expected']
       sessionId: string
       visible: boolean
       tabId?: string
@@ -239,6 +241,23 @@ export function applyAgentSessionStoreCommand(
     case 'tab-visibility': {
       const retired =
         effectiveAgentSessionTabs(state, command.legacyTabIds).tabIdFor(command.sessionId) ?? null
+      if (command.expected) {
+        const { expected } = command
+        const record = state.records.get(command.sessionId)
+        if (
+          retired !== expected.tabId ||
+          record?.location.workspaceId !== expected.workspaceId ||
+          record.updatedAt !== expected.updatedAt ||
+          record.lease.runtimeFence !== expected.runtimeFence ||
+          record.lease.claimStatus !== 'released' ||
+          record.lease.ownerProcess !== null ||
+          record.lease.reservedSpawnToken !== null ||
+          record.lease.unreconciled ||
+          record.lastTurn?.state !== 'settled'
+        ) {
+          throw new Error('chat_tab_changed')
+        }
+      }
       setAgentSessionTabVisibility(
         state,
         command.sessionId,

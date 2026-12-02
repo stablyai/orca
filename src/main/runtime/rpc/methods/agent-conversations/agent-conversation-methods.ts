@@ -1,4 +1,6 @@
 import { defineMethod } from '../../core'
+import { AgentCloseParams } from '../../../../../shared/rpc-contract/agent-chat-close-params'
+import { closeFinishedAgentChats } from '../../../agent-conversations/agent-chat-close'
 import {
   AgentListParams,
   AgentReadParams,
@@ -28,6 +30,12 @@ const AGENT_LIST_WORKTREE_LIMIT = 10_000
 /** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
  *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
 export const AGENT_CONVERSATION_METHODS = [
+  defineMethod({
+    name: 'agent.close',
+    permission: 'workspace',
+    params: AgentCloseParams,
+    handler: (params, context) => closeFinishedAgentChats(context, params)
+  }),
   defineMethod({
     name: 'agent.list',
     permission: 'workspace',

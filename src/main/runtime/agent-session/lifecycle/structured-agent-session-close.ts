@@ -4,6 +4,7 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { runsForBot } from '../../../bots/bot-session-tabs'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
+import type { AgentSessionTabVisibilityOptions } from '../records/agent-session-tab-table'
 import {
   observeStructuredSession,
   structuredSessionCloseSettled
@@ -205,7 +206,8 @@ export async function retireCapturedStructuredSessionSurface(
   sessionId: string,
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
-  background = false
+  background = false,
+  guard?: Required<Pick<AgentSessionTabVisibilityOptions, 'expected'>> & { admit: () => boolean }
 ): Promise<{ committed: boolean; error?: unknown }> {
   const current = (hidden = false) =>
     structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, hidden)
@@ -219,16 +221,24 @@ export async function retireCapturedStructuredSessionSurface(
     await host.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
       ...(background ? { background } : {}),
+      ...(guard ? { expected: guard.expected } : {}),
       check: () => {
-        if (!current()) {
+        if (!current() || guard?.admit() === false) {
           throw obsolete
         }
       }
     })
     committed = true
   } catch (error) {
-    if (error === obsolete || !current()) {
+    if (
+      error === obsolete ||
+      (guard && error instanceof Error && error.message === 'chat_tab_changed') ||
+      !current()
+    ) {
       return { committed: false }
+    }
+    if (guard) {
+      return { committed: false, error }
     }
     failure = error
     host.deps.logger.warn('recording a closed chat tab failed', {
