@@ -35,9 +35,7 @@ const releaseJsonByUrl = new BoundedMap<string, CachedReleaseJson>({
 
 function isPrimaryRateLimited(res: Response): boolean {
   return (
-    (res.status === 429 || res.status === 403) &&
-    res.headers.get('x-ratelimit-remaining') === '0' &&
-    !res.headers.has('retry-after')
+    (res.status === 429 || res.status === 403) && res.headers.get('x-ratelimit-remaining') === '0'
   )
 }
 

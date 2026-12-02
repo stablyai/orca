@@ -49,10 +49,10 @@ export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[
 
     void refreshPreflightStatus()
     // Coalesce back-to-back visibilitychange + focus events fired on the same window activation.
-    let lastActiveRefreshAt = 0
+    let lastActiveRefreshAt = -Infinity
     const handleWindowActive = (): void => {
       if (document.visibilityState === 'visible') {
-        const now = Date.now()
+        const now = performance.now()
         if (now - lastActiveRefreshAt < 1_000) {
           return
         }

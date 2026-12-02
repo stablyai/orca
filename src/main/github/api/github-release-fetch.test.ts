@@ -12,6 +12,8 @@ import {
 } from './github-release-fetch'
 
 const NATIVE_SCOPE = ghRateLimitScopeKey('native', 'github.com')
+const FUTURE_RESET_EPOCH_SECONDS = 4_102_444_800
+const CHECK_NOW_MS = 1_000_000
 
 async function withServer(
   handler: (req: IncomingMessage, res: ServerResponse) => void,
@@ -87,7 +89,7 @@ describe('fetchGitHubPublicApiJson', () => {
           if (req.headers.authorization) {
             res.writeHead(403, {
               'x-ratelimit-remaining': '0',
-              'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 600)
+              'x-ratelimit-reset': String(FUTURE_RESET_EPOCH_SECONDS)
             })
             res.end()
             return
@@ -120,7 +122,9 @@ describe('fetchGitHubPublicApiJson', () => {
         expect(await fetchGitHubPublicApiJson(`${baseUrl}/rate-limited`)).toEqual({
           tag_name: 'v3.0.0'
         })
-        expect(getGhRateLimitBlockedUntilMs('core', Date.now(), NATIVE_SCOPE)).not.toBeNull()
+        expect(getGhRateLimitBlockedUntilMs('core', CHECK_NOW_MS, NATIVE_SCOPE)).toBe(
+          FUTURE_RESET_EPOCH_SECONDS * 1000
+        )
         const countBefore = requests.length
         expect(await fetchGitHubPublicApiJson(`${baseUrl}/rate-limited`)).toEqual({
           tag_name: 'v3.0.0'
