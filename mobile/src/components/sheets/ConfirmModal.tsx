@@ -9,7 +9,7 @@ type ContentProps = {
   /** Above a centred title, e.g. a security confirm's shield tile. */
   media?: ReactNode
   title: string
-  message?: string
+  message?: string | readonly string[]
   /** Under the message, e.g. what a security confirm grants, one row each. */
   details?: ReactNode
   confirmLabel?: string
@@ -51,16 +51,20 @@ export function ConfirmContent({
 }: ContentProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const messages = (typeof message === 'string' ? [message] : (message ?? [])).filter(Boolean)
   return (
     <>
       <View style={styles.content}>
         {media ? <View style={styles.media}>{media}</View> : null}
         <Text style={[styles.title, styles.text, media ? styles.centred : null]}>{title}</Text>
-        {message ? (
-          <Text style={[styles.message, styles.text, media ? styles.centred : null]}>
-            {message}
+        {messages.map((line, index) => (
+          <Text
+            key={`${index}:${line}`}
+            style={[styles.message, styles.text, media ? styles.centred : null]}
+          >
+            {line}
           </Text>
-        ) : null}
+        ))}
         {details}
       </View>
       <View style={styles.buttons}>
