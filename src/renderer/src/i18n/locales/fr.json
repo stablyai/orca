@@ -1155,6 +1155,12 @@
       "lf": "LF",
       "crlf": "CRLF"
     },
+    "editorGitChangeGutter": {
+      "title": "Indicateurs de modifications Git",
+      "description": "Marque dans la gouttière les lignes ajoutées, modifiées et supprimées par rapport au dernier commit. Désactivé par défaut.",
+      "keywordGit": "git",
+      "keywordGutter": "gouttière"
+    },
     "repositoryFormatter": {
       "description": "Utilise le formateur de ce projet pour formater à l’enregistrement.",
       "saveFailed": "Impossible d’enregistrer les paramètres du formateur.",
@@ -27590,6 +27596,13 @@
         "viewHasNoProjects": "La vue personnalisée ne contient pas de projets"
       }
     }
+  },
+  "editorGitChangePeek": {
+    "previous": "Modification précédente",
+    "next": "Modification suivante",
+    "copy": "Copier les lignes d’origine",
+    "revert": "Annuler la modification",
+    "close": "Fermer"
   },
   "editorConflicts": {
     "kind": {
