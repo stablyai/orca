@@ -192,6 +192,48 @@ describe('worktree remote runtime mutations', () => {
     expect(store.getState().worktreesByRepo.repo1[0]?.pushTarget).toEqual(newPushTarget)
   })
 
+  it.each([
+    {
+      previous: { linkedPR: 101 },
+      next: { linkedPluginReview: { corpforge: 202 } },
+      cleared: { linkedPR: null }
+    },
+    {
+      previous: { linkedPluginReview: { corpforge: 101 } },
+      next: { linkedGitLabMR: 202 },
+      cleared: { linkedPluginReview: null }
+    },
+    {
+      previous: { linkedPluginReview: { corpforge: 101 } },
+      next: { linkedPluginReview: { corpforge: 202 } },
+      cleared: {}
+    }
+  ])(
+    'updates the push target when replacing $previous with $next',
+    async ({ previous, next, cleared }) => {
+      const oldTarget = { remoteName: 'fork', branchName: 'old-review' }
+      const newTarget = { remoteName: 'upstream', branchName: 'new-review' }
+      for (const pushTarget of [undefined, newTarget]) {
+        const store = createTestStore()
+        const wt = makeWorktree({
+          id: 'repo1::/path/wt1',
+          repoId: 'repo1',
+          path: '/path/wt1',
+          ...previous,
+          pushTarget: oldTarget
+        })
+        store.setState({ worktreesByRepo: { [wt.repoId]: [wt] } })
+        const updates = pushTarget ? { ...next, pushTarget } : next
+        await store.getState().updateWorktreeMeta(wt.id, updates)
+        expect(store.getState().getKnownWorktreeById(wt.id)?.pushTarget).toEqual(pushTarget)
+        expect(mockApi.worktrees.updateMeta).toHaveBeenLastCalledWith({
+          worktreeId: wt.id,
+          updates: { ...next, ...cleared, pushTarget }
+        })
+      }
+    }
+  )
+
   it('resolves a manually linked GitHub PR through the worktree owner runtime', async () => {
     const store = createTestStore()
     const pushTarget = { remoteName: 'fork', branchName: 'owner-runtime/manual-pr' }

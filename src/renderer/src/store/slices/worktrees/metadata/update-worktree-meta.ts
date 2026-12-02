@@ -5,6 +5,7 @@ import { isPositiveHostedReviewNumber } from '../../../../../../shared/hosted-re
 import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
 import { applyWorktreeUpdates, getRepoIdFromWorktreeId } from '../../worktree-helpers'
 import { getHostedReviewCacheKey } from '../../hosted-review'
+import { linkedReviewHintKey } from '../../hosted-review-cache-identity'
 import { getGitHubPRCacheKey, getLegacyGitHubPRCacheKey } from '../../github-cache-key'
 import {
   applyDetectedWorktreeUpdates,
@@ -17,10 +18,7 @@ import {
   getHostedReviewLinkForMetaRefresh,
   hasHostedReviewLinkUpdates
 } from './hosted-review-link-mutation'
-import {
-  getHostedReviewPushTargetLookup,
-  resolveGitHubReviewPushTarget
-} from './hosted-review-push-target'
+import { resolveGitHubReviewPushTarget } from './hosted-review-push-target'
 import { persistWorktreeMeta } from './worktree-meta-persist'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
 import {
@@ -88,19 +86,18 @@ export function createUpdateWorktreeMeta(
             linkedPrForPushTarget
           )
         : undefined
-    const existingHostedReviewPushTargetLookup = existingWorktree
-      ? getHostedReviewPushTargetLookup(existingWorktree)
-      : null
-    const nextHostedReviewPushTargetLookup = existingWorktree
-      ? getHostedReviewPushTargetLookup({ ...existingWorktree, ...normalizedUpdates })
-      : null
+    const previousReview =
+      existingWorktree &&
+      linkedReviewHintKey({ ...existingWorktree, linkedGitHubPR: existingWorktree.linkedPR })
+    const nextWorktree = { ...existingWorktree, ...normalizedUpdates }
     // Why: a pushTarget derived from a linked review must not keep steering pushes after it's unlinked or replaced.
     const shouldClearStaleHostedReviewPushTarget =
       Boolean(existingWorktree?.pushTarget) &&
       normalizedUpdates.pushTarget === undefined &&
       resolvedPushTarget === undefined &&
-      existingHostedReviewPushTargetLookup !== null &&
-      existingHostedReviewPushTargetLookup.key !== nextHostedReviewPushTargetLookup?.key
+      Boolean(previousReview) &&
+      previousReview !==
+        linkedReviewHintKey({ ...nextWorktree, linkedGitHubPR: nextWorktree.linkedPR })
     const worktreeForUpdate = get().getKnownWorktreeById(worktreeId)
     if (shouldApplyUpdate && !shouldApplyUpdate(worktreeForUpdate)) {
       return { ok: true }

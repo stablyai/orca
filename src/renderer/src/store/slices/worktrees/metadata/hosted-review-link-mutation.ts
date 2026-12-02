@@ -272,27 +272,22 @@ export function applyHostedReviewLinkClear(
   })
 }
 
-export function getPositiveHostedReviewLinkUpdateKey(
-  updates: Partial<WorktreeMeta>
-): HostedReviewLinkKey | null {
-  for (const key of HOSTED_REVIEW_LINK_KEYS) {
-    if (isPositiveHostedReviewNumber(updates[key])) {
-      return key
-    }
-  }
-  return null
-}
+const reviewReplacementKeys = [...HOSTED_REVIEW_LINK_KEYS, 'linkedPluginReview'] as const
 
 export function clearOlderHostedReviewLinksForReplacement(
   updates: Partial<WorktreeMeta>,
   existingWorktree: Worktree
 ): Partial<WorktreeMeta> {
-  const replacementKey = getPositiveHostedReviewLinkUpdateKey(updates)
+  const replacementKey = reviewReplacementKeys.find((key) =>
+    key === 'linkedPluginReview'
+      ? Object.values(updates.linkedPluginReview ?? {}).some(isPositiveHostedReviewNumber)
+      : isPositiveHostedReviewNumber(updates[key])
+  )
   if (!replacementKey) {
     return updates
   }
   let normalized = updates
-  for (const key of HOSTED_REVIEW_LINK_KEYS) {
+  for (const key of reviewReplacementKeys) {
     if (key === replacementKey || existingWorktree[key] == null) {
       continue
     }
