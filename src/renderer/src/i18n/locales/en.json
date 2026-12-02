@@ -18128,10 +18128,7 @@
                 "868c0f2938": "Working…",
                 "statusConnected": "Connected",
                 "statusNotConnected": "Not connected",
-                "screenshot": "Screenshot",
-                "stopRecording": "Stop recording",
-                "saveRecording": "Recording ended. Save recording",
-                "record": "Record screen"
+                "screenshot": "Screenshot"
               }
             },
             "screen": {
@@ -18193,9 +18190,7 @@
             "pasteTargetUnavailable": "Emulator keyboard paste failed because the device is not ready."
           },
           "capture": {
-            "screenshotFailed": "Couldn't take a screenshot.",
-            "recordStartFailed": "Couldn't start recording.",
-            "recordStopFailed": "Couldn't save the recording."
+            "screenshotFailed": "Couldn't take a screenshot."
           }
         }
       },

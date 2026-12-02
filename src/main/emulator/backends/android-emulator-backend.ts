@@ -225,12 +225,8 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   /** adb access for screen capture, which runs its own commands on the device. */
-  captureTools(): {
-    runner: AndroidCommandRunner
-    sdk: AndroidSdkPaths
-    sleep: (ms: number) => Promise<void>
-  } {
-    return { runner: this.runner, sdk: this.requireSdk(), sleep: this.sleep }
+  captureTools(): { runner: AndroidCommandRunner; sdk: AndroidSdkPaths } {
+    return { runner: this.runner, sdk: this.requireSdk() }
   }
 
   async exec(deviceId: string, command: string): Promise<unknown> {

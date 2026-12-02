@@ -101,27 +101,6 @@ export const EMULATOR_METHODS = [
       runtime.emulatorCapture({ ...params, action: 'screenshot' })
   }),
   defineMethod({
-    name: 'emulator.recordStatus',
-    permission: 'workspace',
-    params: CaptureTargetParams,
-    handler: async (params, { runtime }) =>
-      runtime.emulatorCapture({ ...params, action: 'recordStatus' })
-  }),
-  defineMethod({
-    name: 'emulator.recordStart',
-    permission: 'workspace',
-    params: CaptureTargetParams,
-    handler: async (params, { runtime }) =>
-      runtime.emulatorCapture({ ...params, action: 'recordStart' })
-  }),
-  defineMethod({
-    name: 'emulator.recordStop',
-    permission: 'workspace',
-    params: CaptureTargetParams,
-    handler: async (params, { runtime }) =>
-      runtime.emulatorCapture({ ...params, action: 'recordStop' })
-  }),
-  defineMethod({
     name: 'emulator.readCapture',
     permission: 'workspace',
     params: ReadCaptureParams,

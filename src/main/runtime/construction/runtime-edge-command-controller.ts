@@ -243,7 +243,7 @@ export class RuntimeEdgeCommandController {
     return this.emulatorPromise
   }
 
-  // Capture keeps recordings in progress, so it loads once beside the emulator commands.
+  // Capture holds screenshots until they are paged out, so it loads once beside the emulator commands.
   private loadEmulatorCapture(): Promise<RuntimeEmulatorCapture> {
     this.emulatorCapturePromise ??= Promise.all([
       import('../emulator/runtime-emulator-capture'),
