@@ -42,7 +42,7 @@ export function ActivityInboxBotItemPopover({
   canOpenInBot?: boolean
   onOpenChange: (open: boolean) => void
   onOpenInBot: () => void
-  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLLIElement>) => React.ReactNode
+  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
 }): React.JSX.Element {
   return (
     <ActivityInboxBotItemPopoverFrame
@@ -84,11 +84,11 @@ export function ActivityInboxBotItemPopoverFrame({
   canOpenInBot?: boolean
   onOpenChange: (open: boolean) => void
   onOpenInBot: () => void
-  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLLIElement>) => React.ReactNode
+  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
   children: (commentRef: React.RefObject<BotItemCommentBoxHandle | null>) => React.ReactNode
 }): React.JSX.Element {
   const contentId = useId()
-  const anchorRef = useRef<HTMLLIElement | null>(null)
+  const anchorRef = useRef<HTMLDivElement | null>(null)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const commentRef = useRef<BotItemCommentBoxHandle | null>(null)
   // Radix fires onCloseAutoFocus in a setTimeout after unmount, so record inside-dismissal intent before closing.
@@ -126,9 +126,11 @@ export function ActivityInboxBotItemPopoverFrame({
           if (dismissedFromInsideRef.current) {
             dismissedFromInsideRef.current = false
             event.preventDefault()
-            anchorRef.current?.querySelector<HTMLButtonElement>('button')?.focus({
-              preventScroll: true
-            })
+            anchorRef.current
+              ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
+              ?.focus({
+                preventScroll: true
+              })
           }
         }}
         onEscapeKeyDown={(event) => {

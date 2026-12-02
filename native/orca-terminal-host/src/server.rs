@@ -89,6 +89,7 @@ struct DaemonState {
     control_clients: Mutex<HashMap<String, u64>>,
     stream_clients: Mutex<HashMap<String, Arc<StreamClient>>>,
     next_conn_id: AtomicU64,
+    #[cfg_attr(windows, allow(dead_code))]
     pending_listener: Mutex<Option<DaemonListener>>,
     shutdown: AtomicBool,
 }
@@ -258,12 +259,11 @@ impl DaemonState {
 }
 
 pub fn run_server(
-    mut listener: DaemonListener,
+    #[allow(unused_mut)] mut listener: DaemonListener,
     token: String,
     identity: DaemonEndpointIdentity,
     login_session_watch: bool,
 ) -> io::Result<()> {
-    listener.set_nonblocking(true)?;
     let state = Arc::new(DaemonState {
         token,
         identity,
@@ -282,25 +282,64 @@ pub fn run_server(
 
     spawn_login_session_watcher(&state, login_session_watch);
 
-    while !state.shutdown.load(Ordering::Acquire) {
-        if let Ok(mut pending) = state.pending_listener.lock() {
-            if let Some(next_listener) = pending.take() {
-                listener = next_listener;
-            }
-        }
-        match listener.wait_readable(100) {
-            Ok(true) => match listener.accept() {
-                Ok(stream) => {
-                    let state_ref = state.clone();
-                    let _ = thread::Builder::new()
-                        .name("orca-daemon-conn".into())
-                        .spawn(move || handle_connection(stream, state_ref));
+    #[cfg(windows)]
+    {
+        // Blocking accept() in a dedicated thread wakes immediately via the Windows kernel and
+        // creates the replacement named-pipe instance with zero sleep gap so back-to-back clients
+        // (probeSocket -> ensureConnected -> preserveDaemon) never hit a transient ENOENT.
+        listener.set_nonblocking(false)?;
+        let accept_state = Arc::clone(&state);
+        let _ = thread::Builder::new()
+            .name("orca-daemon-accept".into())
+            .spawn(move || {
+                while !accept_state.shutdown.load(Ordering::Acquire) {
+                    match listener.accept() {
+                        Ok(stream) => {
+                            let state_ref = Arc::clone(&accept_state);
+                            let _ = thread::Builder::new()
+                                .name("orca-daemon-conn".into())
+                                .spawn(move || handle_connection(stream, state_ref));
+                        }
+                        Err(_) => thread::sleep(Duration::from_millis(10)),
+                    }
                 }
-                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {}
+            });
+        while !state.shutdown.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        listener.set_nonblocking(true)?;
+        while !state.shutdown.load(Ordering::Acquire) {
+            if let Ok(mut pending) = state.pending_listener.lock() {
+                if let Some(next_listener) = pending.take() {
+                    listener = next_listener;
+                }
+            }
+            loop {
+                match listener.accept() {
+                    Ok(stream) => {
+                        let state_ref = state.clone();
+                        let _ = thread::Builder::new()
+                            .name("orca-daemon-conn".into())
+                            .spawn(move || handle_connection(stream, state_ref));
+                    }
+                    Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                    Err(_) => {
+                        thread::sleep(Duration::from_millis(25));
+                        break;
+                    }
+                }
+            }
+            if state.shutdown.load(Ordering::Acquire) {
+                break;
+            }
+            match listener.wait_readable(100) {
+                Ok(_) => {}
                 Err(_) => thread::sleep(Duration::from_millis(25)),
-            },
-            Ok(false) => {}
-            Err(_) => thread::sleep(Duration::from_millis(25)),
+            }
         }
     }
 
@@ -805,7 +844,12 @@ fn dispatch_rpc(
         ),
         "ptySpawnHealth" => {
             if probe_pty_spawn_health() {
-                (Ok(json!({ "healthy": true })), false)
+                let coverage = if cfg!(windows) {
+                    "handshake"
+                } else {
+                    "pty-spawn"
+                };
+                (Ok(json!({ "healthy": true, "coverage": coverage })), false)
             } else {
                 (Err("PTY spawn health probe failed".into()), false)
             }
@@ -1608,14 +1652,24 @@ fn probe_full_disk_access_status() -> &'static str {
 }
 
 fn probe_pty_spawn_health() -> bool {
-    portable_pty::native_pty_system()
-        .openpty(portable_pty::PtySize {
-            rows: 24,
-            cols: 80,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .is_ok()
+    // On Windows, opening and immediately closing a throwaway ConPTY blocks synchronously in
+    // ClosePseudoConsole while conhost.exe drains and can exceed HEALTH_CHECK_TIMEOUT_MS (3s);
+    // match Node's handshake-only coverage on Windows.
+    #[cfg(windows)]
+    {
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        portable_pty::native_pty_system()
+            .openpty(portable_pty::PtySize {
+                rows: 24,
+                cols: 80,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .is_ok()
+    }
 }
 
 fn spawn_login_session_watcher(state: &Arc<DaemonState>, enabled: bool) {
