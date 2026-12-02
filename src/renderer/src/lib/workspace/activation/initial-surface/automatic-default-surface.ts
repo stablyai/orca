@@ -13,3 +13,8 @@ export function shouldSeedDefaultSurface(
     !hasSplitLandingGroup(useAppStore.getState(), worktreeId)
   )
 }
+
+/** Off leaves a tabless workspace empty when the user opens it; creation and explicit launches still seed. */
+export function emptyWorkspaceAutoOpensTab(): boolean {
+  return useAppStore.getState().settings?.autoOpenTabInEmptyWorkspace !== false
+}
