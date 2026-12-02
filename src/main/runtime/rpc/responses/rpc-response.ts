@@ -189,7 +189,11 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   if (error instanceof BotItemError) {
     return errorResponse(id, meta, error.code, message, error.data)
   }
-  if (error instanceof AgentConversationRefusal || error instanceof McpServersError) {
+  if (error instanceof AgentConversationRefusal) {
+    // Each is refused before anything is sent, so a retry would not change the outcome.
+    return errorResponse(id, meta, error.code, message, { effectsApplied: false })
+  }
+  if (error instanceof McpServersError) {
     return errorResponse(id, meta, error.code, message)
   }
   // A recipe workspace removal keeps its environment's own code (archive hook, PTY stop, selector).

@@ -14,6 +14,11 @@ import CommentMarkdown, {
 } from '@/components/comment-markdown/CommentMarkdown'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { createDocumentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
+import {
+  MarkdownList,
+  MarkdownListItem,
+  markdownNodeDirection
+} from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
@@ -30,6 +35,7 @@ import {
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -99,20 +105,30 @@ function withFileDestinations(
         slackPeople
       )
     : null
+  // Mentions draw their spans over a visual's, as the merge below already lets them.
+  const items = createNativeChatItemLinkExtension(
+    mentions?.components.span ?? visualExtension?.components.span
+  )
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
       remarkNativeChatFileDestinations,
-      ...(mentions?.remarkPlugins ?? [])
+      ...(mentions?.remarkPlugins ?? []),
+      ...items.remarkPlugins
     ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
       : [],
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
-      ...mentions?.sanitizeAttributes
+      ...mentions?.sanitizeAttributes,
+      span: [
+        ...(visualExtension?.sanitizeAttributes.span ?? []),
+        ...(mentions?.sanitizeAttributes.span ?? []),
+        ...(items.sanitizeAttributes.span ?? [])
+      ]
     },
-    components: { ...visualExtension?.components, ...mentions?.components }
+    components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
   }
 }
 
@@ -129,17 +145,30 @@ function containsImage(children: ReactNode): boolean {
 // The chat's own text blocks: list items take the paragraphs' line height (the shared comment
 // renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
 const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
-  p: ({ children }) => <p className="my-2.5 first:mt-0 last:mb-0">{children}</p>,
-  ul: ({ children }) => <ul className="my-2.5 ml-5 list-disc space-y-0.75">{children}</ul>,
-  ol: ({ children, start }) => (
-    <ol start={start} className="my-2.5 ml-5 list-decimal space-y-0.75">
+  p: ({ node, children }) => (
+    <p dir={markdownNodeDirection(node)} className="my-2.5 first:mt-0 last:mb-0">
       {children}
-    </ol>
+    </p>
   ),
-  li: ({ children, value }) => (
-    <li value={value} className="[&>input]:pointer-events-none">
+  ul: ({ node, children }) => (
+    <MarkdownList tag="ul" node={node} className="my-2.5 ms-5 list-disc space-y-0.75">
       {children}
-    </li>
+    </MarkdownList>
+  ),
+  ol: ({ node, children, start }) => (
+    <MarkdownList
+      tag="ol"
+      node={node}
+      start={start}
+      className="my-2.5 ms-5 list-decimal space-y-0.75"
+    >
+      {children}
+    </MarkdownList>
+  ),
+  li: ({ node, children, value }) => (
+    <MarkdownListItem node={node} value={value} className="[&>input]:pointer-events-none">
+      {children}
+    </MarkdownListItem>
   )
 }
 

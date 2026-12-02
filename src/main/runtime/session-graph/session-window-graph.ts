@@ -11,6 +11,7 @@ import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-sta
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { AgentOrchestrationGraphRevision } from '../orchestration/crew/agent-orchestration-graph-revision'
 import { assertBrowserPageInventoryFrames } from '../session-tabs/inventory/mobile-session-inventory-base'
+import { readTerminalTailPreview } from '../terminal/output/tail/terminal-tail-state'
 import { buildSyncedLeafRecord } from './sync-leaf-record'
 
 type Graph = RuntimeSyncWindowGraph
@@ -138,7 +139,12 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         this.recordPtyWorktree(leaf.ptyId, leaf.worktreeId, {
           connected: true,
           lastOutputAt: existing?.ptyId === leaf.ptyId ? existing.lastOutputAt : null,
-          preview: existing?.ptyId === leaf.ptyId ? existing.preview : '',
+          preview:
+            existing?.ptyId === leaf.ptyId
+              ? existingPty
+                ? (existing.tailPreview ?? '')
+                : readTerminalTailPreview(existing)
+              : '',
           tabId: leaf.tabId,
           paneKey: this.makeRuntimePaneKey(leaf),
           surfaceRecordedAtGraphSequence: this.graphSequence

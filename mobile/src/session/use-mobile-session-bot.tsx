@@ -6,6 +6,11 @@ import {
 } from '../../../src/shared/bot-runtime-capabilities'
 import { botItemUidOfPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import type { BotPanelOpen } from '../bots/MobileBotPanel'
+import {
+  botItemsPageKey,
+  botItemsPageOpenParam,
+  useBotItemsPagePublished
+} from '../bots/bot-items-page-host'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { botHomeChatReset, botSessionStart } from '../bots/bot-sheet-operations'
 import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
@@ -33,8 +38,10 @@ import type { MobileNewTabBotActions } from './tabs/MobileNewTabSheet'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { useSessionRouteRequest } from './use-session-route-request'
 
-/** A bot's home route: its header facts, its panel, and its new chats from +; `access`, an access
- *  request its push asked to review, opens in the bot's panel. */
+const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
+
+/** A bot's home route: its header facts, its Items page, and its new chats from +; `access`, an access
+ *  request its push asked to review, opens on the Items page. */
 export function useMobileSessionBot(
   scope: MobileSessionPanelRouteActionsModel,
   access: MobileSessionItemLink['access'] = null
@@ -49,7 +56,11 @@ export function useMobileSessionBot(
     pendingSelectionRef,
     fetchSessionTabs,
     showToast,
-    showCreateTabDrawer
+    showCreateTabDrawer,
+    canDockPanel,
+    activePanel,
+    setActivePanel,
+    handlePanelTap
   } = scope
   const executionHost = useWorkspaceExecutionHost()
   const botsOnPhone = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
@@ -61,25 +72,63 @@ export function useMobileSessionBot(
     enabled: isFolderWorkspaceRoute && botsOnPhone && hostId !== undefined,
     hostKey: hostBotsKey(hostId ?? '', executionHost)
   })
-  // The bot panel opens behind an Items button, on a host that serves items to phones.
+  // The Items page, on a host that serves items to phones.
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY) && routeBot !== null
   const t = useMobileTranslation()
   // A bot chat refused by a computer too old for it names that computer.
   const hostUpdateLine = useHostUpdateToast().message
-  const [botPanel, setBotPanel] = useState<BotPanelOpen | null>(null)
-  const refreshRouteBot = routeBot?.refresh
-  const openBotPanel = useCallback(
-    (open: BotPanelOpen) => {
-      refreshRouteBot?.()
-      setBotPanel(open)
-    },
-    [refreshRouteBot]
-  )
-  // The panel reads the bot's requests as it opens, so the push's request needs no route read.
-  if (access && itemsOnPhone) {
-    access.reviewed()
-    setBotPanel({ access: access.requestId })
+  // Where the docked Items page shows; a pushed one carries its own. Closed, the next opens on the list.
+  const [botPanel, setBotPanel] = useState<BotPanelOpen>(ITEMS_LIST)
+  if (activePanel !== 'items' && botPanel !== ITEMS_LIST) {
+    setBotPanel(ITEMS_LIST)
   }
+  const refreshRouteBot = routeBot?.refresh
+  // Every way in (the sidebar row, the bar's Items button, a chat's card or chip, a push) pushes the page,
+  // or docks it beside the session where the screen is wide enough, as Files and Source control do.
+  // A push waits for the session to publish the page: a notification can open a session whose surface
+  // is still loading.
+  const published = useBotItemsPagePublished(
+    botItemsPageKey(hostId ?? '', worktreeId, executionHost)
+  )
+  const waiting = useRef<BotPanelOpen | null>(null)
+  const opener = useRef({
+    refreshRouteBot,
+    canDockPanel,
+    setActivePanel,
+    handlePanelTap,
+    published
+  })
+  useEffect(() => {
+    opener.current = { refreshRouteBot, canDockPanel, setActivePanel, handlePanelTap, published }
+  })
+  // Stable, so the chat's cards and chips that hold it don't redraw with each session render.
+  const openBotPanel = useCallback((open: BotPanelOpen) => {
+    const now = opener.current
+    now.refreshRouteBot?.()
+    if (now.canDockPanel) {
+      setBotPanel(open)
+      now.setActivePanel('items')
+    } else if (now.published) {
+      now.handlePanelTap('items', { at: botItemsPageOpenParam(open) })
+    } else {
+      waiting.current = open
+    }
+  }, [])
+  useEffect(() => {
+    const open = waiting.current
+    if (open && published) {
+      waiting.current = null
+      openBotPanel(open)
+    }
+  }, [published, openBotPanel])
+  // The page reads the bot's requests as it opens, so the push's request needs no route read.
+  const accessId = access && itemsOnPhone ? access.requestId : null
+  useEffect(() => {
+    if (accessId && access) {
+      access.reviewed()
+      openBotPanel({ access: accessId })
+    }
+  }, [accessId, access, openBotPanel])
   // An item question's push opens its page once the bot is read.
   const paneRequest = useSessionRouteRequest('paneKey')
   const openedPaneRequest = useRef<typeof paneRequest>(null)
@@ -215,7 +264,6 @@ export function useMobileSessionBot(
     botStatus,
     itemsOnPhone,
     botPanel,
-    setBotPanel,
     openBotPanel,
     botNewTabActions,
     confirmingHomeChat,

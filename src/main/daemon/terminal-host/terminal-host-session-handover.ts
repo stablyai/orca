@@ -1,12 +1,15 @@
 import { spawnProcess } from '@orca/process-host'
+import type { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import type { Session } from '../sessions/session'
+import { getSessionSpawnPaneKey } from './terminal-host-session-listing'
 
 /** Transfers all live Unix PTY master FDs to a target `orca-terminal-host` via SCM_RIGHTS without killing children. */
 export async function exportTerminalHostSessions(
   sessions: Map<string, Session>,
   targetSocketPath: string,
   targetToken: string,
-  senderBinPath?: string
+  senderBinPath?: string,
+  agentSessionOwners?: ClaimedAgentPtyOwnerRegistry
 ): Promise<{ exported: number; sessionIds: string[] }> {
   if (process.platform === 'win32') {
     throw new Error('Live PTY FD handover is only supported on Unix')
@@ -21,8 +24,10 @@ export async function exportTerminalHostSessions(
       continue
     }
     session.pauseProducer()
+    await session.flushParsedWrites()
     const snap = session.getSnapshot()
     const size = session.getAppliedSize() ?? { cols: snap?.cols ?? 80, rows: snap?.rows ?? 24 }
+    const agentOwners = agentSessionOwners?.listForPty(session.sessionId) ?? []
     prepared.push({
       session,
       fd,
@@ -35,11 +40,13 @@ export async function exportTerminalHostSessions(
         createdAt: Date.now(),
         cwd: snap?.cwd ?? session.getCwd(),
         launchAgent: session.launchAgent,
-        paneKey: null,
+        paneKey: getSessionSpawnPaneKey(session),
         launchNote: null,
         snapshotAnsi: snap?.snapshotAnsi ?? '',
         scrollbackAnsi: snap?.scrollbackAnsi ?? '',
-        outputSequence: snap?.outputSequence ?? 0
+        rehydrateSequences: snap?.rehydrateSequences ?? '',
+        outputSequence: snap?.outputSequence ?? 0,
+        agentOwners
       }
     })
   }
@@ -88,6 +95,7 @@ export async function exportTerminalHostSessions(
   for (const item of prepared) {
     sessionIds.push(item.session.sessionId)
     sessions.delete(item.session.sessionId)
+    agentSessionOwners?.release(item.session.sessionId)
     item.session.finishHandover()
   }
   return { exported: sessionIds.length, sessionIds }

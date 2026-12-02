@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import {
   MOBILE_PUSH_SOURCES,
   type MobilePushAgentState,
@@ -18,7 +19,9 @@ type AlertEvent = {
 
 function clip(value: string, maxLength: number): string {
   const normalized = value.replace(/\s+/g, ' ').trim()
-  return normalized.length <= maxLength ? normalized : `${normalized.slice(0, maxLength - 1)}…`
+  return normalized.length <= maxLength
+    ? normalized
+    : `${sliceAtCodeUnitLimit(normalized, maxLength - 1)}…`
 }
 
 export function mapPushAgentState(

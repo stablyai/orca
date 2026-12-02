@@ -6,6 +6,7 @@ export const BOT_ITEMS_OPS = [
   'get',
   'getStatus',
   'byNumber',
+  'newestNumber',
   'links',
   'events',
   'eventsBefore',

@@ -40,7 +40,12 @@ export class BotDispatchPlacement {
     return this
   }
 
-  private walkFrom(db: OrchestrationDb, creators: Creators, fromDepth: number): void {
+  private walkFrom(
+    db: OrchestrationDb,
+    creators: Creators,
+    fromDepth: number,
+    added?: (id: string) => void
+  ): void {
     let frontier = creators
     for (let depth = fromDepth; depth < WORKER_CHAIN_MAX_DEPTH; depth += 1) {
       const next: Creators = { orcaSessionIds: [], paneKeys: [] }
@@ -49,6 +54,7 @@ export class BotDispatchPlacement {
           continue
         }
         this.place(link, depth, this.creditedChat(link, depth), next)
+        added?.(link.id)
       }
       if (next.orcaSessionIds.length === 0 && next.paneKeys.length === 0) {
         break
@@ -99,10 +105,18 @@ export class BotDispatchPlacement {
     return this.found.has(dispatchId)
   }
 
+  dispatchIds(): Iterable<string> {
+    return this.found.keys()
+  }
+
   /** A Dispatch re-read after a change: a known one takes its new state (and its new worker's
    *  Dispatches), a new one of the bot's joins. `none` when it is none of the bot's; `same` when it
    *  shows nothing new. */
-  apply(db: OrchestrationDb, link: DispatchCreatorLink): 'none' | 'same' | 'changed' {
+  apply(
+    db: OrchestrationDb,
+    link: DispatchCreatorLink,
+    added: (id: string) => void
+  ): 'none' | 'same' | 'changed' {
     const known = this.found.get(link.id)
     const depth = known?.depth ?? this.depthOf(link)
     if (depth === null) {
@@ -111,8 +125,11 @@ export class BotDispatchPlacement {
     const chatId = known ? known.dispatch.chatId : this.creditedChat(link, depth)
     const next: Creators = { orcaSessionIds: [], paneKeys: [] }
     this.place(link, depth, chatId, next)
+    if (!known) {
+      added(link.id)
+    }
     if (next.orcaSessionIds.length > 0 || next.paneKeys.length > 0) {
-      this.walkFrom(db, next, depth + 1)
+      this.walkFrom(db, next, depth + 1, added)
       return 'changed'
     }
     const placed = this.found.get(link.id)?.dispatch

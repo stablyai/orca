@@ -61,3 +61,82 @@ export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
 }
+
+function sameContextUsed(
+  left: AgentSessionContextUsed | undefined,
+  right: AgentSessionContextUsed | undefined,
+  includeCapturedAt: boolean
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (
+    !left ||
+    !right ||
+    left.kind !== right.kind ||
+    (includeCapturedAt && left.capturedAt !== right.capturedAt)
+  ) {
+    return false
+  }
+  if (left.kind === 'unknown') {
+    return true
+  }
+  if (left.kind === 'estimate' && right.kind === 'estimate') {
+    return (
+      left.usage.inputTokens === right.usage.inputTokens &&
+      left.usage.cacheCreationInputTokens === right.usage.cacheCreationInputTokens &&
+      left.usage.cacheReadInputTokens === right.usage.cacheReadInputTokens &&
+      left.usage.outputTokens === right.usage.outputTokens
+    )
+  }
+  if (left.kind === 'report' && right.kind === 'report') {
+    return (
+      left.model === right.model &&
+      left.usedTokens === right.usedTokens &&
+      left.windowTokens === right.windowTokens &&
+      left.percentage === right.percentage &&
+      left.autoCompactAtTokens === right.autoCompactAtTokens &&
+      left.categories.length === right.categories.length &&
+      left.categories.every(
+        (category, index) =>
+          category.name === right.categories[index]?.name &&
+          category.tokens === right.categories[index]?.tokens &&
+          category.deferred === right.categories[index]?.deferred
+      )
+    )
+  }
+  return false
+}
+
+export function sameAgentSessionContextUsage(
+  left: AgentSessionContextUsage | null | undefined,
+  right: AgentSessionContextUsage | null | undefined
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (!left || !right) {
+    return false
+  }
+  return (
+    left.window?.tokens === right.window?.tokens &&
+    left.window?.capturedAt === right.window?.capturedAt &&
+    sameContextUsed(left.used, right.used, true)
+  )
+}
+
+/** Compares context usage measurements ignoring capture timestamps, for throttle deduplication. */
+export function sameAgentSessionContextUsageFacts(
+  left: AgentSessionContextUsage | null | undefined,
+  right: AgentSessionContextUsage | null | undefined
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (!left || !right) {
+    return false
+  }
+  return (
+    left.window?.tokens === right.window?.tokens && sameContextUsed(left.used, right.used, false)
+  )
+}
