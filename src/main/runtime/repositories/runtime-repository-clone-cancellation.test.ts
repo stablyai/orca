@@ -88,4 +88,4 @@ it('stops the owning device’s stalled Git clone before releasing its destinati
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await rm(parent, { recursive: true, force: true })
   }
-}, 20_000)
+})
