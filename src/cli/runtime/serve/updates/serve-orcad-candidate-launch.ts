@@ -41,8 +41,8 @@ export async function stopServeChildAndWait(child: ChildProcess): Promise<void> 
       clearTimeout(killTimer)
       resolveExit()
     }
+    // Only `exit` proves the process is gone; a failed signal reports `error` on a live child.
     child.once('exit', done)
-    child.once('error', done)
     child.kill('SIGTERM')
   })
 }
@@ -62,6 +62,8 @@ export type ForegroundCandidateResult =
     }
   | { outcome: 'rejected'; reason: string }
   | { outcome: 'interrupted' }
+  /** The child is stopped but the commit step is still running; the journal decides once `committed` settles. */
+  | { outcome: 'commit-pending'; committed: Promise<void> }
 
 export async function launchForegroundCandidate(options: {
   /** Built with this cutover's `candidateTransactionId`. */
@@ -103,7 +105,9 @@ export async function launchForegroundCandidate(options: {
     stopSignal.removeEventListener('abort', onStop)
     untrackServeChild(tracked)
   }
+  let over = false
   const fail = async (result: ForegroundCandidateResult): Promise<ForegroundCandidateResult> => {
+    over = true
     await stopChild()
     release()
     return result
@@ -138,7 +142,7 @@ export async function launchForegroundCandidate(options: {
   try {
     // The deadline, a stop and the child's exit all bound the pre-arm step too.
     const armed = Promise.resolve(options.beforeArm?.(child)).then(() => {
-      if (!stopSignal.aborted) {
+      if (!over && !stopSignal.aborted) {
         send('arm')
       }
       return bound
@@ -166,14 +170,20 @@ export async function launchForegroundCandidate(options: {
           : { outcome: 'rejected', reason: 'The candidate server exited before the commit.' }
       )
     }
-    await options.commit(waited.bound)
-    // Durable from here: a stop, lost acknowledgment or exit is the committed server's to recover from.
-    if (stopSignal.aborted) {
-      // Stopped mid-commit: the child is already ending and must never be told to serve.
-      await stopChild()
-    } else {
-      send('commit')
+    // The commit step cannot be abandoned, but a stop, the child's exit and the deadline still end the wait.
+    const committed = options.commit(waited.bound)
+    const settled = await Promise.race([
+      committed.then(() => ({ kind: 'committed' }) as const),
+      ended.promise,
+      timedOut
+    ])
+    if (settled.kind !== 'committed') {
+      // The child must never be told to serve; whether the cutover is durable is the journal's to say.
+      committed.catch(() => {})
+      return await fail({ outcome: 'commit-pending', committed })
     }
+    // Durable from here: a lost acknowledgment or exit is the committed server's to recover from.
+    send('commit')
     stopSignal.removeEventListener('abort', onStop)
     return {
       outcome: 'activated',

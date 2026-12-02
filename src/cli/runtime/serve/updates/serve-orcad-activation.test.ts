@@ -611,19 +611,31 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     expect(result.outcome === 'rejected' && result.reason).toContain('code 3')
   })
 
-  it('keeps a committed cutover committed when the candidate dies before its acknowledgment', async () => {
+  it('hands an unfinished commit back when the candidate dies during it', async () => {
+    const durable = Promise.withResolvers<void>()
     const launch = launchCandidate(`on('arm', () => bound());`, {
-      commit: async () => {
+      commit: () => {
         launch.child().kill('SIGKILL')
-        await new Promise((resolve) => launch.child().once('exit', resolve))
+        return durable.promise
       }
     })
     const result = await launch.result
-    expect(result.outcome).toBe('activated')
-    expect(result.outcome === 'activated' && result.handoff.observedExit()).toEqual({
-      code: null,
-      signal: 'SIGKILL'
-    })
+    // The launcher is not held by the commit step; the caller learns its fate from the journal.
+    expect(result.outcome).toBe('commit-pending')
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(currentServeChild()).toBeNull()
+    durable.resolve()
+    await expect(result.outcome === 'commit-pending' && result.committed).resolves.toBeUndefined()
+  })
+
+  it('applies the launch deadline to a commit step that never finishes', async () => {
+    const launch = launchCandidate(
+      `on('arm', () => bound()); on('commit', () => send({ note: 'serving' }));`,
+      { timeoutMs: 400, commit: () => new Promise<void>(() => {}) }
+    )
+    expect((await launch.result).outcome).toBe('commit-pending')
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(launch.notes).toEqual([])
   })
 
   it('stops an undecided candidate when the supervisor is asked to stop', async () => {
@@ -670,15 +682,12 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     await reached.promise
     requestSupervisedServeStop()
     await vi.waitFor(() => expect(launch.notes).toEqual(['stopping']))
-    durable.resolve()
+    // The stop does not wait for the held commit step, and the child is never told to serve.
     const result = await launch.result
-    // The record is durable, so the cutover stays committed; the stopped child just never served.
-    expect(result.outcome).toBe('activated')
-    expect(result.outcome === 'activated' && result.handoff.observedExit()).toEqual({
-      code: 0,
-      signal: null
-    })
+    expect(result.outcome).toBe('commit-pending')
+    expect(exitedChild(launch.child())).toBe(true)
     expect(launch.notes).toEqual(['stopping'])
+    durable.resolve()
   })
 
   it('rejects a candidate whose program cannot be started instead of hanging', async () => {
@@ -721,6 +730,9 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stop helper reads only exit state, kill and the exit event.
       const stopped = stopServeChildAndWait(child as unknown as ChildProcess)
       // orcad's own deadline is 15s; a flush that takes 14.9s is a valid shutdown.
+      // A failed signal reports `error` on a live child; that must not end the wait or the escalation.
+      child.on('error', () => {})
+      child.emit('error', new Error('kill EPERM'))
       await vi.advanceTimersByTimeAsync(14_900)
       expect(signals).toEqual(['SIGTERM'])
       await vi.advanceTimersByTimeAsync(SERVE_CHILD_KILL_AFTER_MS - 14_900)
