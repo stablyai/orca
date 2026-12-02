@@ -6,7 +6,7 @@ import {
 } from '@/lib/agent-session/open/bot-link-item-target'
 // One navigation at a time — a rail pick or a diff reveal — pinned until it lands; rail picks and a subagent view's history page through one cancellable history loop.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { latestAgentSessionContextClearSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -27,7 +27,10 @@ import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-c
 import { nativeChatRailJumpStep, useNativeChatHistoryJump } from './use-native-chat-history-jump'
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
 import { useNativeChatReadingPosition } from './use-native-chat-reading-position'
+import { nativeChatRestoreIdentity } from './native-chat-reading-position-entry'
+import { nativeChatItemLanding, type NativeChatItemView } from './native-chat-item-landing'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
+import { NativeChatViewTabContext } from '../../pane/ownership/native-chat-view-memory'
 
 type NavigationRequest =
   | { kind: 'diff'; target: NativeChatDiffReveal }
@@ -40,21 +43,6 @@ export type NativeChatNavigationRequest = {
   revealIndex: number
   issue: (request: NavigationRequest | null) => void
   nextRequestId: () => number
-}
-
-/** Read before the window mounts rows, so the request's slot stays drawn. */
-/** A waiting message's drawn row: those rows sit after the window, unindexed. */
-function waitingRowOf(
-  container: HTMLElement | null,
-  waitingSlots: readonly NativeChatTranscriptSlot[],
-  messageId: string
-): HTMLElement | null {
-  const index = waitingSlots.findIndex(
-    (_, at) => nativeChatSlotKeyAt(waitingSlots, at) === messageId
-  )
-  return index === -1
-    ? null
-    : (container?.querySelector<HTMLElement>(`[data-native-chat-waiting-index="${index}"]`) ?? null)
 }
 
 export function useNativeChatNavigationRequest(
@@ -130,52 +118,42 @@ export function useNativeChatNavigation({
   scrollToBottom: () => void
 }) {
   const { issue, nextRequestId } = request
+  const restoreIdentity = nativeChatRestoreIdentity(
+    useContext(NativeChatViewTabContext)?.tabId,
+    transcriptKey
+  )
+  const itemView: NativeChatItemView = {
+    journalItems,
+    slots,
+    waitingSlots,
+    conversation,
+    scrollRef,
+    readerLeavesEnd,
+    scrollMessageToTop,
+    land: (messageId, offset) =>
+      issue({ kind: 'rail', messageId, requestId: nextRequestId(), fromLink: true, offset })
+  }
   const requestRailJump = useCallback(
     (item: NativeChatRailItem) => {
       issue({ kind: 'rail', messageId: item.id, requestId: nextRequestId() })
     },
     [issue, nextRequestId]
   )
+  // Whether the bookmark restore took the history hold for its reads, so its give-up can let it go.
+  const restoreHoldRef = useRef(false)
+  // Another chat or transcript shown: a hold the previous restore took is no longer this one's to release.
+  useLayoutEffect(() => {
+    restoreHoldRef.current = false
+  }, [restoreIdentity])
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
-        const pending = journalItems?.find((item) => item.itemId === target.id)?.body
-        if (
-          (pending?.kind === 'approval' || pending?.kind === 'question') &&
-          pending.resolution.state === 'pending'
-        ) {
-          return 'landed'
-        }
-        const index = nativeChatSlotIndexOf(slots, target.id)
-        const waiting =
-          index < 0 && target.offset !== undefined
-            ? waitingRowOf(scrollRef.current, waitingSlots, target.id)
-            : null
-        if (waiting) {
-          readerLeavesEnd()
-          scrollMessageToTop(waiting, 'start', target.offset)
-          return 'landed'
-        }
-        // A returning reader's row inside a collapsed turn is loaded but drawn by nothing; don't page for it.
-        if (
-          index < 0 &&
-          target.offset !== undefined &&
-          conversation.some((message) => message.id === target.id)
-        ) {
-          return 'stop'
-        }
-        if (index < 0) {
+        const landing = nativeChatItemLanding(target, itemView)
+        // A restore holds history only once a charged page is read.
+        if (landing === 'unloaded' && target.budget === undefined) {
           holdHistory()
-          return 'page'
         }
-        issue({
-          kind: 'rail',
-          messageId: target.id,
-          requestId: nextRequestId(),
-          fromLink: true,
-          offset: target.offset
-        })
-        return 'landed'
+        return landing === 'landed' ? 'landed' : landing === 'undrawn' ? 'stop' : 'page'
       }
       if (target.kind === 'rail') {
         return nativeChatRailJumpStep(rail.items, target.id, requestRailJump)
@@ -193,33 +171,17 @@ export function useNativeChatNavigation({
       }
       return step === 'cleared' ? 'stop' : step
     },
+    beforeBudgetedPage: () => {
+      restoreHoldRef.current = true
+      holdHistory()
+    },
+    identity: restoreIdentity,
     sessionKey,
     isVisible,
     loadEarlier
   })
   const { start: startHistoryJump, abort: beginNavigation } = historyJump
-  // Abort paging navigation before any new jump so late history cannot pull the reader back.
-  const selectRailItem = useCallback(
-    (item: NativeChatRailItem) => {
-      beginNavigation()
-      readerLeavesEnd()
-      if (item.slotIndex === null) {
-        startHistoryJump({ kind: 'rail', id: item.id })
-        return
-      }
-      requestRailJump(item)
-    },
-    [beginNavigation, readerLeavesEnd, requestRailJump, startHistoryJump]
-  )
-  const revealDiff = useCallback(
-    (target: NativeChatDiffTarget) => {
-      beginNavigation()
-      readerLeavesEnd()
-      issue({ kind: 'diff', target: { ...target, requestId: nextRequestId() } })
-    },
-    [beginNavigation, issue, nextRequestId, readerLeavesEnd]
-  )
-  const restoring = useNativeChatReadingPosition({
+  const { restoring, takeOver } = useNativeChatReadingPosition({
     positionKey: transcriptKey,
     isVisible,
     ready,
@@ -227,9 +189,13 @@ export function useNativeChatNavigation({
     readerAtEnd,
     messageIdAt: (index) => nativeChatSlotKeyAt(slots, index),
     waitingMessageIdAt: (index) => nativeChatSlotKeyAt(waitingSlots, index),
-    jumpTo: ({ messageId, offset }, settled, budget) =>
-      startHistoryJump({ kind: 'item', id: messageId, offset, budget }, (result) => {
-        if (result === 'missing' || result === 'failed') {
+    jumpTo: ({ messageId, offset }, settled, budget, identity) =>
+      startHistoryJump({ kind: 'item', id: messageId, offset, budget, identity }, (result) => {
+        if (result === 'landed') {
+          // A landing leaves the reader browsing there; the hold is theirs now.
+          restoreHoldRef.current = false
+        } else if (result === 'missing' || result === 'failed' || result === 'deferred') {
+          restoreHoldRef.current = false
           releaseHistory()
           if (subagentId === null) {
             scrollToBottom()
@@ -239,14 +205,52 @@ export function useNativeChatNavigation({
         }
         settled(result)
       }),
+    landLoaded: ({ messageId, offset }) =>
+      nativeChatItemLanding({ id: messageId, offset }, itemView),
     onGiveUp: () => {
+      // Every try was superseded: a hold the restore took for its reads goes too.
+      if (restoreHoldRef.current) {
+        restoreHoldRef.current = false
+        releaseHistory()
+      }
       if (subagentId !== null) {
         startHistoryJump({ kind: 'subagent', agentId: subagentId })
       }
     }
   })
+  // An explicit navigation or the reader's own scroll ends any restore; going to the newest rows retires its bookmark.
+  const takeNavigation = useCallback(
+    (retire: boolean, at?: { messageId: string; offset: number }) => {
+      beginNavigation()
+      restoreHoldRef.current = false
+      takeOver(retire, at)
+    },
+    [beginNavigation, takeOver]
+  )
+  // Abort paging navigation before any new jump so late history cannot pull the reader back.
+  const selectRailItem = useCallback(
+    (item: NativeChatRailItem) => {
+      takeNavigation(false, item.slotIndex === null ? undefined : { messageId: item.id, offset: 0 })
+      readerLeavesEnd()
+      if (item.slotIndex === null) {
+        startHistoryJump({ kind: 'rail', id: item.id })
+        return
+      }
+      requestRailJump(item)
+    },
+    [takeNavigation, readerLeavesEnd, requestRailJump, startHistoryJump]
+  )
+  const revealDiff = useCallback(
+    (target: NativeChatDiffTarget) => {
+      takeNavigation(false, { messageId: target.messageId, offset: 0 })
+      readerLeavesEnd()
+      issue({ kind: 'diff', target: { ...target, requestId: nextRequestId() } })
+    },
+    [takeNavigation, issue, nextRequestId, readerLeavesEnd]
+  )
   useEffect(() => {
     // A returning reader's own row lies past the subagent's spawn, so its restore pages far enough.
+    // Opening a subagent pages to its spawn as before, outside a bookmark's allowance, even once that is spent.
     if (subagentId !== null && isVisible && !restoring()) {
       startHistoryJump({ kind: 'subagent', agentId: subagentId })
     }
@@ -255,9 +259,11 @@ export function useNativeChatNavigation({
   useEffect(() => {
     if (isVisible && ready && linkTarget && linkTarget.sessionId === sessionId) {
       const itemId = linkTarget.itemId
+      // A link is an explicit navigation: any restore and its queued retry give way to it; one to the newest
+      // rows retires the bookmark, as Jump to latest does.
+      takeNavigation(itemId === undefined)
       if (itemId === undefined) {
         consumeBotLinkItem(linkTarget)
-        beginNavigation()
         scrollToBottom()
         return
       }
@@ -279,14 +285,17 @@ export function useNativeChatNavigation({
     linkTarget,
     sessionId,
     startHistoryJump,
-    beginNavigation,
+    takeNavigation,
     releaseHistory,
     scrollToBottom
   ])
+  const readerTookOver = useCallback(() => takeNavigation(false), [takeNavigation])
+  // A send that shows the newest rows: the reader is working at the end now.
+  const readerSent = useCallback(() => takeNavigation(true), [takeNavigation])
   const jumpToLatest = useCallback(() => {
-    beginNavigation()
+    takeNavigation(true)
     scrollToBottom()
-  }, [beginNavigation, scrollToBottom])
+  }, [takeNavigation, scrollToBottom])
   useNativeChatRailJumpLanding({
     railJump: request.railJump,
     slots,
@@ -298,6 +307,8 @@ export function useNativeChatNavigation({
   })
   return {
     beginNavigation,
+    readerTookOver,
+    readerSent,
     selectRailItem,
     revealDiff,
     jumpToLatest,
