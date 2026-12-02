@@ -186,7 +186,7 @@
         "gitBlameKeywordAuthor": "作成者",
         "gitBlameKeywordCommit": "コミット",
         "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。",
-        "antigravityToggleDescription": "デフォルトでオフです。Antigravityでは公式サポート対象外のため、ご自身の判断でオンにしてください。"
+        "antigravityToggleDescription": "アクティブなワークスペースの Antigravity サブスクリプション使用量を表示します。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーに Orca のショートカットとアクティビティインジケーターを表示します。",
@@ -412,14 +412,14 @@
         "edit": "編集",
         "copy": "パスワードをコピー",
         "delete": "削除…",
-        "neverHeading": "保存しないサイト ({{count}} 件)",
+        "neverHeading_other": "保存しないサイト ({{count}} 件)",
         "removeNever": "削除",
         "importFailed": "パスワードをインポートできませんでした",
         "importDuplicates": "{{count}} 件は保存済み",
         "importConflicts": "{{count}} 件は別のパスワードが保存済みのため既存のものを保持",
-        "importInvalid": "読み取れない行 {{count}} 件",
+        "importInvalid_other": "読み取れない行 {{count}} 件",
         "importUndecryptable": "{{count}} 件はブラウザで保護されているため、そのブラウザから CSV をエクスポートしてください",
-        "imported": "{{count}} 件のパスワードをインポートしました",
+        "imported_other": "{{count}} 件のパスワードをインポートしました",
         "deleteAllConfirmDescription": "{{profile}} プロファイルの保存済みパスワード、メモ、保存しないサイトがすべて完全に削除されます。この操作は元に戻せません。",
         "deletedAll": "パスワードデータを削除しました",
         "form": {
@@ -722,7 +722,8 @@
           "custom": "カスタム",
           "indentation": "インデント",
           "long_lines": "長い行",
-          "about": "バージョン情報"
+          "about": "バージョン情報",
+          "aboutTitle": "バージョン情報"
         }
       },
       "cli": {
@@ -769,7 +770,7 @@
         "title": "タブ"
       },
       "about": {
-        "title": "バージョン情報",
+        "title": "Orca のアップデート",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "インライン Git blame",
@@ -888,21 +889,11 @@
     "updateDelay": {
       "description": "リリースが公開されてから、Orca がそのリリースを提供するまでに待つ日数です。",
       "none": "なし",
-      "availableSoon": "{{relative}} に利用可能",
-      "availableOn": "{{date}} ({{relative}}) に利用可能",
-      "clearedTitle": "Orca {{version}} の準備ができました",
-      "heldTitle": "Orca {{version}} は保留中です",
-      "released": "{{released}} にリリース",
-      "progress": "Orca {{version}} が利用可能になるまでの時間",
       "skipDelayOnceHint": "このリリースを今すぐ確認します。遅延の設定は変わりません。",
-      "upToDateWithHeld": "最新の状態です。新しいリリースは {{date}} まで保留中です。",
-      "heldReleaseReady": "新しいリリースの準備ができました。入手するにはアップデートを確認してください。",
       "keywordDelay": "遅延",
       "keywordCooldown": "クールダウン",
       "keywordSecurity": "セキュリティ",
       "1b4d825e0e": "アップデートの遅延",
-      "ab7e864374": "アップデートの遅延について",
-      "ee1d96f74a": "今回のみ遅延をスキップ",
       "teamManaged": "チームによって設定されています"
     },
     "editorFormatOnSave": {
@@ -1153,12 +1144,12 @@
       "connectorOnlyYou": "自分のみ",
       "memorySource": "{{source}} から",
       "tidyUp": {
-        "readChats": "{{count}} 件のチャットを読み取り",
+        "readChats_other": "{{count}} 件のチャットを読み取り",
         "took": "{{value}} 分かかりました",
-        "merged": "重複していた {{count}} 行をまとめました",
+        "merged_other": "重複していた {{count}} 行をまとめました",
         "replaced": "置き換え済みにしました: {{fact}}",
-        "filed": "{{count}} 行を memory/{{topic}}.md に整理しました",
-        "moved": "古い {{count}} 行を memory/archive.md に移動しました",
+        "filed_other": "{{count}} 行を memory/{{topic}}.md に整理しました",
+        "moved_other": "古い {{count}} 行を memory/archive.md に移動しました",
         "reviewTitleNight": "昨夜の整理",
         "reviewTitle": "前回の整理",
         "learned": "チャットから学んだこと",
@@ -1184,7 +1175,7 @@
         "every": "頻度",
         "everyDescriptionAwake": "その時間にこのコンピューターがスリープ中なら、スリープ解除後に実行します。新しいチャットがあった夜のあとだけ実行します。整理のたびに、短いチャットと同じように {{agent}} のプランを使います。",
         "lastTidied": "前回の整理",
-        "changes": "{{count}} 件の変更",
+        "changes_other": "{{count}} 件の変更",
         "review": "確認",
         "never": "まだ実行されていません。新規チャットがあった夜のあとに初回が実行されます。",
         "whileRunning": "このコンピュータで Orca が起動している必要があります。",
@@ -1355,7 +1346,6 @@
     "automaticUpdates": {
       "title": "自動アップデート",
       "description": "対応するデスクトップ環境では、Orca が定期チェック時に対象のアップデートをダウンロードし、自動的に再起動してインストールします。",
-      "info": "自動アップデートについて",
       "saveFailed": "自動アップデートの設定を保存できませんでした。"
     },
     "cloudConsole": {
@@ -1526,6 +1516,75 @@
         "add": "このリポジトリにサーバーを追加",
         "files": "このリポジトリのファイルから",
         "open": "{{file}} を開く"
+      }
+    },
+    "about": {
+      "star": {
+        "starred": "スター済み"
+      },
+      "servers": {
+        "readyCount": "{{value0}} 件準備完了",
+        "updateAll": "すべて更新",
+        "title": "サーバー",
+        "otherCount": "ほか {{value0}} 件",
+        "confirmOne": "{{name}} を再起動しますか？",
+        "confirmMany": "{{count}} 台のサーバーを再起動しますか？",
+        "liveMayDrop": "ライブセッションが切断される可能性があります。",
+        "sessionsMayDrop": "セッション切断の可能性",
+        "restartCount": "{{count}} 台を再起動？",
+        "restartOne": "再起動？",
+        "updateOne": "{{name}} を更新",
+        "retryOne": "{{name}} を再試行",
+        "updatingCount": "{{value0}} 件更新中",
+        "failedCount": "{{value0}} 件失敗",
+        "failed": "失敗",
+        "retryAll": "すべて再試行",
+        "manualHelp": "{{name}} の手動更新",
+        "updateAllNarrow": "すべて更新",
+        "retryAllNarrow": "すべて再試行"
+      },
+      "status": {
+        "browserBlockGuidance": "ブラウザープロセス (PID {{pids}}) を終了してから再試行してください。サーバーは動作し続けます。",
+        "browserBlockGuidanceMany": "ブラウザープロセス (PID {{pids}}) を終了してから再試行してください。サーバーは動作し続けます。",
+        "blocked": "ブロック中",
+        "heldNarrow": "{{version}} {{date}}から",
+        "notes": "ノート",
+        "checking": "確認中…",
+        "upToDate": "最新",
+        "heldUntil": "{{version}} は {{date}} まで保留",
+        "available": "{{version}} を利用可能",
+        "latestForMac": "この Mac の最新版",
+        "ready": "{{version}} 準備完了",
+        "installing": "{{version}} をインストール中…",
+        "installOnQuit": "終了してインストール",
+        "installBlocked": "インストールがブロックされました",
+        "updateFailed": "更新に失敗しました",
+        "checkFailed": "確認に失敗しました",
+        "failed": "失敗",
+        "hideDetails": "詳細を隠す",
+        "showDetails": "詳細を表示",
+        "hide": "隠す",
+        "details": "詳細",
+        "copyDetails": "詳細をコピー",
+        "copied": "コピーしました",
+        "copyFailed": "詳細をコピーできませんでした。",
+        "downloadingPercent": "ダウンロード中 {{percent}}"
+      },
+      "action": {
+        "checkHeldNow": "今すぐ {{version}} を確認します。遅延設定は変わりません。",
+        "check": "確認",
+        "update": "更新",
+        "retry": "再試行",
+        "skipDelay": "遅延をスキップ",
+        "restart": "再起動",
+        "checkForUpdates": "アップデートを確認"
+      },
+      "channel": {
+        "unknownVersion": "Orca {{version}} はリリースビルドではないため、ここではチャンネルを変更できません。",
+        "running": "実行中",
+        "title": "チャンネル",
+        "switch": "切り替え",
+        "unvetted": "未検証のバージョンは正常に動作しない場合があります。ダウングレードも可能です。"
       }
     }
   },
@@ -2600,6 +2659,7 @@
           "grokAuthUnreadable": "Grok の認証ファイルを読み取れません",
           "grokBillingConfigMissing": "Grok の課金レスポンスに設定が含まれていませんでした",
           "grokBillingUsageMissing": "Grok の課金レスポンスにクレジット使用量が含まれていませんでした",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 でサインインした場合、Grok の使用量はまだ表示できません",
           "grokNotSignedIn": "Grok にサインインしていません — grok login を実行してください",
           "grokSignInExpired": "Grok のサインインの有効期限が切れました — Orca を実行しているコンピュータで grok を実行し、求められたらサインインしてください。チャットメッセージを送る必要はありません。",
           "grokUsageFailedHttp": "Grok の使用量リクエストに失敗しました（HTTP {{status}}）",
@@ -3945,7 +4005,6 @@
           "statusDownloaded": "アップデートのインストール準備完了",
           "statusError": "更新エラー"
         },
-        "b3b02a9d84": "再試行",
         "2d6c3703a9": "アップデート中もターミナルのセッションとほとんどのチャットは中断されません。"
       },
       "WorktreeJumpPalette": {
@@ -5056,7 +5115,6 @@
             "searchProvider": "{{value0}} で検索"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "コマンド",
             "20bbd75896": "コマンドはありません",
             "196593b6a9": "{{value0}} を削除",
             "15529ede69": "{{value0}}を編集",
@@ -5068,7 +5126,13 @@
             "53b17a4b1b": "コピーできませんでした",
             "a9a564b7e7": "{{value0}} をコピー",
             "69a1441a21": "コピーする内容がありません",
-            "192a4616a5": "クイックコマンドの操作"
+            "192a4616a5": "クイックコマンドの操作",
+            "b82e237a4b": "よりクイックなコマンド",
+            "85482c57bc": "クイックコマンドを実行する",
+            "b775303755": "クイックコマンドを実行します: {{value0}}",
+            "37e1bb90ce": "実行: {{value0}}",
+            "77ac113df0": "{{value0}} を開始: {{value1}}",
+            "7b1c9d6ae1": "実行"
           },
           "shell": {
             "icons": {
@@ -5716,10 +5780,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "残りの使用量を表示",
             "showUsed": "使用済みの使用量を表示"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "Antigravityの使用状況について",
-            "whyOptIn": "デフォルトでオフです。オフのままでも、Orca上でAntigravityは通常通り動作します。"
           }
         }
       },
@@ -8753,32 +8813,14 @@
           "confirm_running_work_close": "実行中のチャットやターミナルを閉じる前に確認する"
         },
         "GeneralSupportSection": {
-          "af7d9f4396": "サポートありがとうございます!",
           "6922c1fa2b": "GitHub 上のスター Orca",
-          "511782265b": "GitHub スターでプロジェクトをサポートします。",
-          "55a87e5fd1": "Orca をサポートする",
-          "964acc6bb4": "スター",
-          "397719bee5": "スターを付けています…",
-          "cb65c75b11": "開いています…",
-          "f2d4f877b2": "GitHub を開く"
+          "964acc6bb4": "スター"
         },
         "GeneralUpdateSettingsSection": {
-          "8a52ca1d02": "リリースノート",
           "02dc082e70": "アップデートのダウンロードを開始できませんでした。",
           "ceb579abaf": "アプリのアップデートを確認し、新規 Orca バージョンをインストールします。",
-          "bd79d412f0": "更新チェックに失敗しました。 {{value0}}",
-          "b9ad70c30d": "アップデートエラー。 {{value0}}",
-          "f40d88390d": "最新バージョンを使用しています。",
-          "31fd7150cf": "アップデートをチェックしています…",
-          "d69a09b672": "アップデートは起動時に自動的にチェックされます。",
           "6d27bd46e3": "アップデートをチェックする",
-          "downloadUpdate": "アップデートをダウンロード",
-          "restartToUpdate": "再起動して更新",
-          "versionAvailable": "バージョン {{version}} が利用できます。",
-          "externallyManagedVersionAvailable": "バージョン {{version}} が利用できます。このバージョンは Orca からインストールできないため、システムのパッケージマネージャーで更新してください。",
-          "versionReadyToInstall": "バージョン {{version}} をインストールできます。",
-          "versionInstalling": "バージョン {{version}} をインストールしています。",
-          "downloadingVersion": "バージョン {{version}} をダウンロード中（{{percent}}%）…"
+          "externallyManagedVersionAvailable": "バージョン {{version}} が利用できます。このバージョンは Orca からインストールできないため、システムのパッケージマネージャーで更新してください。"
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "ワークスペースの「開く」メニューから利用可能なアプリを選択します。",
@@ -10548,7 +10590,7 @@
             "e8d2710689": "Muse 使用量",
             "aff6e6afdf": "IDE フォント",
             "ba1f9d39a6": "Antigravity 使用量",
-            "antigravityUsageDescription": "ステータスバーにAntigravityの使用状況を表示します（デフォルトでオフ・任意）。",
+            "antigravityUsageDescription": "ステータスバーに Antigravity サブスクリプションの使用量を表示します。",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -12617,15 +12659,12 @@
         },
         "GeneralRemoteServerUpdates": {
           "serverCount": "ペアリング済みサーバー {{value0}} 台",
-          "availableCount": "更新可能 {{value0}} 台",
           "currentCount": "最新 {{value0}} 台",
           "manualCount": "手動更新 {{value0}} 台",
           "offlineCount": "オフライン {{value0}} 台",
           "description": "ペアリング済みの Orca サーバーを、このクライアントから確認・更新します。",
-          "updating": "サーバーを更新しています…",
           "serverCountOne": "ペアリング済みサーバー 1 台",
           "fdd271abf0": "リモート Orca サーバー",
-          "e4e5937469": "アップデートをチェックする",
           "newerCount": "このアプリより新しいサーバー {{value0}} 台"
         },
         "RemoteServerUpdateDialog": {
@@ -12644,7 +12683,8 @@
           "liveTabs": "{{value0}}つのライブタブ",
           "livePaneOne": "1つのライブペイン",
           "livePanes": "{{value0}}つのライブペイン",
-          "dca6780b3a": "リモート Orca サーバーを更新"
+          "dca6780b3a": "リモート Orca サーバーを更新",
+          "refreshFailed": "ペアリング済みサーバーを確認できませんでした。"
         },
         "RemoteServerUpdateStatus": {
           "checking": "確認中…",
@@ -13076,32 +13116,17 @@
         },
         "ReleaseChannelSection": {
           "switchFailed": "そのバージョンに切り替えられませんでした。",
-          "title": "更新チャンネル",
-          "description": "更新チャンネルや、旧バージョンを含む公開済みのバージョンに切り替えられます。ダウングレードも可能ですが、未検証のバージョンは正常に動作しない場合があります。",
-          "devOnly": "開発用",
-          "adhocWarning": "Windows 版は署名されていません。作成者が保守を終了することがあるため、安定版を手元に用意しておいてください。",
           "loadingBuilds": "バージョンを読み込み中…",
           "noBuilds": "バージョンが見つかりません",
           "refresh": "バージョン一覧を更新",
-          "cacheHint": "バージョン一覧は5分間キャッシュされます。新しいバージョンを確認するには一覧を更新してください。",
-          "switchTo": "このバージョンに切り替える",
-          "alreadyRunning": "現在このバージョンを使用しています。",
-          "willSwitch": "{{value0}} → {{value1}}",
           "webUnavailable": "バージョンの切り替えはデスクトップアプリでのみ利用できます。",
-          "devChannelUnsupportedAria": "{{value0}} ({{value1}} のみ)",
-          "devChannelUnsupported": "「{{value0}}」チャンネルのバージョンは {{value1}} 向けにのみ提供されます。Linux では「{{stable}}」または「{{rc}}」を利用してください。",
           "downloadInstaller": "インストーラーをダウンロードする",
           "manualInstallHint": "「{{value0}}」チャンネルの Windows 版は署名されていないため、アプリ内の更新機能では署名済みのバージョンに上書きインストールできません。ダウンロードしたインストーラーを一度実行してください。Windows に発行元不明の警告が表示されます。その後は、「{{stable}}」に戻す場合も含め、ここからバージョンを切り替えられます。",
           "stableLabel": "安定版",
-          "stableDescription": "一般利用向けの安定版です。",
           "rcLabel": "RC",
-          "rcDescription": "安定版の公開前に提供されるリリース候補版です。",
           "hourlyLabel": "毎時",
-          "hourlyDescription": "main から 1 時間ごとに作成されます。",
           "adhocLabel": "ブランチ版",
-          "adhocDescription": "マージ前の変更を試すため、ブランチから個別に作成したバージョンです。",
-          "devChannelPlatforms": "macOS と Windows",
-          "scheduledWarning": "このバージョンの公開前に必須のテストはありません。Windows 版は署名されていません。安定版を手元に用意しておいてください。"
+          "devChannelPlatforms": "macOS と Windows"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "システムのデフォルト",
@@ -13699,7 +13724,7 @@
           "title": "Orca サーバーを再起動",
           "description": "Orca は現在の接続からこのホストの Orca サーバーを再起動します。開いたままのターミナルはアクセスが切れたままになるため、ホスト上でターミナルが実行されていない場合にのみ再起動します。先に閉じてください。",
           "terminalsUnknown": "このホストでターミナルが実行中かどうかを確認できなかったため、Orca サーバーを再起動しませんでした。",
-          "terminalsRunning": "このホストでは {{count}} 個のターミナルがまだ実行中です。閉じてから Orca サーバーを再起動してください。",
+          "terminalsRunning_other": "このホストでは {{count}} 個のターミナルがまだ実行中です。閉じてから Orca サーバーを再起動してください。",
           "cancel": "キャンセル",
           "confirm": "再起動"
         },
@@ -13713,7 +13738,7 @@
           "clear": "選択解除",
           "removeSelected": "{{count}} 件を削除",
           "restoreRemovedCount": "削除したホストを復元（{{count}}）…",
-          "hostCount": "{{count}} 件のホスト",
+          "hostCount_other": "{{count}} 件のホスト",
           "selectMatching": "一致する {{count}} 件をすべて選択",
           "testSelected": "テスト",
           "clearFilter": "フィルターをクリア",
@@ -16931,7 +16956,9 @@
                 "e7a0d1897e": "ホーム",
                 "6bd8dff42a": "回転",
                 "81b3571a07": "接続",
-                "868c0f2938": "処理中…"
+                "868c0f2938": "処理中…",
+                "statusConnected": "接続済み",
+                "statusNotConnected": "未接続"
               }
             },
             "screen": {
@@ -20670,7 +20697,6 @@
         "moreControls": "その他のチャット操作",
         "exitPlanMode": "プランモードを終了",
         "permissionAppliesNextMessage": "{{saved}} は次のメッセージから適用されます。現在は {{active}} を使用しています",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "モデルと推論レベル",
         "modelsLoading": "モデルを読み込み中…",
         "signInForModels": "使用できるモデルを表示するにはサインインしてください。",
@@ -21038,11 +21064,7 @@
         "stateUnverifiableCount": "{{value0}} は状態を取得できません",
         "stateWaitingCount": "{{value0}} 待機中",
         "stateWorkingCount": "{{value0}} 実行中",
-        "openAgent": "{{value0}} を開く",
-        "needsAttention_other": "要対応 {{count}} 件",
-        "workerBadge": "ワーカー",
-        "subagentBadge": "サブ Agent",
-        "nameInMessage": "{{name}} をメッセージに追加"
+        "openAgent": "{{value0}} を開く"
       },
       "railLabel": "あなたのメッセージ",
       "railImageMessage": "画像添付",
@@ -21764,7 +21786,6 @@
         "elsewhereRow_other": "{{chat}}、ワーカー {{count}} 件が実行中、チャットを開く",
         "elsewhereRowStatic_other": "{{chat}}、ワーカー {{count}} 件が実行中",
         "elsewhereSpoken_other": "他のチャットで {{count}} 件のワーカーが実行中",
-        "moreChats_other": "他 {{count}} 件のチャット",
         "otherChats": "他のチャット",
         "untitledChat": "無題のチャット"
       },
@@ -23345,39 +23366,10 @@
       "stepCheck": "確認"
     },
     "orchestrationCrew": {
-      "mentionAll": "全員にメンション",
-      "mentionAgent": "{{name}} にメンション:",
-      "mentionInMessage": "メッセージでメンション",
-      "mentionRejected": "ターミナルが Agent の参照を受け付けませんでした。もう一度お試しください。",
-      "title": "オーケストレーション",
-      "sendingUnavailable": "送信できません",
-      "workers_other": "ワーカー {{count}} 個",
-      "managedBy": "管理元",
-      "managing": "管理対象",
-      "talkingWith": "やり取り中の相手",
-      "collapse": "オーケストレーションパネルを折りたたむ",
-      "show": "オーケストレーションを表示: {{counts}}",
-      "summary": "オーケストレーション: {{counts}}",
-      "needsYou_other": "{{count}} 件があなたの対応待ち",
-      "waitingPrefix": "あなたの対応待ち · ",
-      "noTask": "共有タスクなし",
-      "open": "{{name}} を開く",
-      "more": "{{name}} のその他の操作",
-      "openChat": "チャットを開く",
-      "copiedAddress": "{{name}} のアドレスをコピーしました",
-      "copyAddress": "アドレスをコピー",
-      "showDetails": "{{name}} のタスクと返信を表示",
-      "task": "タスク",
       "openFailed": "{{name}}: {{detail}}",
       "terminalExited": "このターミナルは終了しています。",
       "openOnHost": "{{host}} でこの Agent を開いてください。",
-      "cannotLocate": "このホストではこの Agent が見つかりません。もう一度お試しください。",
-      "reply": "返信",
-      "noReply": "まだ返信はありません",
-      "taskFailed": "失敗",
-      "youPreview": "自分: {{preview}}",
-      "composerUnavailable": "現在、メッセージ欄にメンションを挿入できません",
-      "mentionTip": "{{name}} をメンション"
+      "cannotLocate": "このホストではこの Agent が見つかりません。もう一度お試しください。"
     },
     "linearWorkspacePicker": {
       "search": "Linear ワークスペースを検索",
@@ -25230,10 +25222,6 @@
         "settingDescription": "再起動すると、ターミナル内の各会話が切り替え後のアカウントで継続されます。Orca が会話を特定できない場合は、新規会話が始まります。処理中のセッションは現在の作業を中断します。",
         "unsavedLogin": "agy の以前のログイン",
         "freshRestarts_other": "{{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。"
-      },
-      "usageMeter": {
-        "title": "Antigravityの使用状況を表示",
-        "description": "Antigravityでは公式サポート対象外です。ご自身の判断でオンにしてください。"
       }
     },
     "claude": {
@@ -27038,7 +27026,8 @@
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
-      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。"
+      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。",
+      "runCancelled": "Orca が完了を確認する前にキャンセルされました。"
     },
     "extraAgentArgs": {
       "errors": {
@@ -29991,6 +29980,7 @@
       },
       "thisComputer": "このコンピュータ",
       "pageUnrouted": "{{host}} に接続できないため、そのブラウザでこのページを開けません。{{host}} に再接続してから、もう一度お試しください。",
+      "createBotToConnect": "接続するには {{host}} でボットを作成してください。",
       "botWorkspaceUnavailable": "この Agent のワークスペースは現在ここで利用できないため、そこでページを開けません。",
       "signIn": {
         "waitingFirst": "{{host}} で使用する Orca アカウントで、{{host}} 用の Orca ブラウザからサインインしてください。ページに {{code}} が表示されていることを確認してください。",
@@ -30720,25 +30710,5 @@
     "itemNeedsYou": "要対応",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応"
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Antigravityの使用状況を有効にしました",
-        "enabledDescription": "使用状況メニューからいつでもオフにできます。",
-        "disabledTitle": "Antigravityの使用状況をオフにしました",
-        "disabledDescription": "Orca上でAntigravityは引き続き通常通り動作します。"
-      },
-      "disclaimer": {
-        "title": "このデバイスでAntigravityの使用状況を表示しますか？",
-        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。オンにするとこの設定がこのデバイスに保存され、ここでサインインしているagyアカウントが確認されます。リモートホストは独自の設定を保持します。",
-        "reassure": "オフのままでも、Orca上でAntigravityは通常通り動作します。",
-        "cancel": "キャンセル",
-        "confirm": "オンにする"
-      },
-      "submenuNote": "公式サポート対象外です。ご自身の判断で有効化しています。",
-      "turnOff": "使用状況をオフにする",
-      "turnOnAction": "オンにする…"
-    }
   }
 }

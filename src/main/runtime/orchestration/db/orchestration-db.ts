@@ -66,6 +66,7 @@ class OrchestrationDbCore {
   private readonly closeListeners = new Set<() => void>()
   private changedDispatchIds: Set<string> | null = null
   private workerStatusNoticeSuppressedDepth = 0
+  private workerProgressOnlyNoticeDepth = 0
   /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
   workerAutoReleaseEnabled: (() => boolean) | undefined
   /** PTYs whose pointers were released this session; title edges skip the release write for them. */
@@ -197,11 +198,13 @@ class OrchestrationDbCore {
       if (this.workerStatusNoticeSuppressedDepth > 0) {
         return
       }
+      const effectiveChange: DispatchRowChange =
+        change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
       if (dispatchId) {
         revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
       }
-      this.workerStatusListener?.(dispatchId, change)
-      this.crewDispatchNotice?.(dispatchId, change)
+      this.workerStatusListener?.(dispatchId, effectiveChange)
+      this.crewDispatchNotice?.(dispatchId, effectiveChange)
       if (dispatchId) {
         this.noteWorkerChanged(dispatchId)
       }
@@ -220,6 +223,16 @@ class OrchestrationDbCore {
       if (!this.closed) {
         this.idleShrink.schedule(this.getShrinkableDb)
       }
+    }
+  }
+
+  /** Runs a progress-note-only update so listeners refresh progress displays without fleet-wide rebuilds. */
+  withProgressOnlyWorkerStatusNotice<T>(operation: () => T): T {
+    this.workerProgressOnlyNoticeDepth += 1
+    try {
+      return operation()
+    } finally {
+      this.workerProgressOnlyNoticeDepth -= 1
     }
   }
 

@@ -402,6 +402,8 @@
   /* Split dividers must clear 3:1 against --card even before hover; --border is too faint. */
   --split-divider: #868690;
   --split-divider-hover: #71717a;
+  --split-divider-hover-line-mix: 85%;
+  --split-divider-hover-band-mix: 6%;
   /* `--tab-bar` is set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
   /* White --card can't be lifted, so light mode recesses inactive tabs to keep the active one lighter.
      Why 8%: 4% left tabs ~2% apart on tinted bars; past 8% muted tab text drops under 4.5:1.
@@ -557,6 +559,8 @@
   /* Brighter than terminal defaults so the always-visible line clears 3:1 on `--card`. */
   --split-divider: #71717a;
   --split-divider-hover: #a1a1aa;
+  --split-divider-hover-line-mix: 100%;
+  --split-divider-hover-band-mix: 14%;
   --tab-contrast-mix: 11%;
   --tab-active: color-mix(
     in srgb,
@@ -1131,53 +1135,54 @@ body[data-modal-overlay-open]
    the resize seam (matching the 8px left inset), and since it is always reserved, rows never change
    width when a list starts or stops overflowing. Custom bars draw no track or arrow buttons, so a
    list that fits shows only empty space. Chromium ignores ::-webkit-scrollbar while either standard
-   scrollbar property is set, so both stay auto (overriding .scrollbar-sleek) and hover only
-   recolors the thumb. */
-.worktree-sidebar-scrollbar {
+   scrollbar property is set, so both stay auto (overriding .scrollbar-sleek, hover included) and
+   the thumb stays visible at rest whenever the list overflows. */
+.worktree-sidebar-scrollbar,
+.worktree-sidebar-scrollbar:hover,
+.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar,
+.bot-sidebar-scrollbar {
   scrollbar-gutter: stable;
   scrollbar-width: auto;
   scrollbar-color: auto;
 }
 
-.worktree-sidebar-scrollbar::-webkit-scrollbar {
+.worktree-sidebar-scrollbar::-webkit-scrollbar,
+.bot-sidebar-scrollbar::-webkit-scrollbar {
   width: 8px;
 }
 
-.worktree-sidebar-scrollbar::-webkit-scrollbar-track {
+.worktree-sidebar-scrollbar::-webkit-scrollbar-track,
+.bot-sidebar-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb {
-  background-color: transparent;
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
+.bot-sidebar-scrollbar::-webkit-scrollbar-thumb {
+  min-height: 28px;
+  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 32%, transparent);
   background-clip: padding-box;
-  /* Why: no right inset — a 3px transparent right border left a visible strip
-     beside the sidebar resize seam that read like a gap in the drag handle. */
-  border: solid transparent;
-  border-width: 3px 0 3px 0;
+  border: 1.5px solid transparent;
+  border-radius: 9999px;
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 28%, transparent);
-}
-
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb:hover {
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover,
+.bot-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb:active {
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active,
+.bot-sidebar-scrollbar::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
 }
 
 /* Why: a drag shouldn't flash the thumb; the lane keeps its width so nothing reflows. */
-.worktree-sidebar-scrollbar[data-sidebar-drag-active]::-webkit-scrollbar-thumb {
+.worktree-sidebar-scrollbar[data-sidebar-drag-active]::-webkit-scrollbar-thumb,
+[data-sidebar-drag-active] .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
+[data-sidebar-drag-active] .bot-sidebar-scrollbar::-webkit-scrollbar-thumb {
   background-color: transparent !important;
 }
 
-/* Always-visible 6px scrollbars: macOS overlay bars hide that more items sit below the fold. */
-.bot-sidebar-scrollbar,
+/* Always-visible 6px scrollbar: macOS overlay bars hide that more items sit below the fold. */
 .account-list-scrollbar {
   scrollbar-gutter: stable;
   /* Chromium ignores ::-webkit-scrollbar while either standard property is set. */
@@ -1291,17 +1296,14 @@ body[data-modal-overlay-open]
   overscroll-behavior-y: auto;
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar,
 .account-list-scrollbar::-webkit-scrollbar {
   width: 6px;
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar-track,
 .account-list-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar-thumb,
 .account-list-scrollbar::-webkit-scrollbar-thumb {
   min-height: 28px;
   border: 0;
@@ -1309,12 +1311,10 @@ body[data-modal-overlay-open]
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 36%, transparent);
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar-thumb:hover,
 .account-list-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
 }
 
-.bot-sidebar-scrollbar::-webkit-scrollbar-thumb:active,
 .account-list-scrollbar::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
 }
@@ -1693,14 +1693,11 @@ html.native-shell .app-layout {
   background: var(--split-divider-hover);
 }
 
-/* Shared Design D drag-handle visual (tab-group thin splits + right side panel):
-   quiet 1px line at rest; on hover/drag, a 10px tinted band, 2px accent line, and 4x28px grip pill. */
+/* Shared drag-handle visual (tab-group thin splits + right side panel):
+   quiet 1px line at rest; on hover/drag/focus-visible, a 10px tinted band and 2px accent line. */
 .panel-drag-handle-band {
   position: absolute;
   pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   border-radius: 4px;
   background-color: transparent;
   transition: background-color 120ms ease;
@@ -1756,45 +1753,41 @@ html.native-shell .app-layout {
 
 /* The right sidebar's borderLeft paints the resting 1px line; reveal the handle line only when active. */
 .panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
-  background-color: var(--split-divider-hover);
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-line-mix),
+    var(--card)
+  );
   opacity: 0;
-}
-
-.panel-drag-handle-band::after {
-  content: '';
-  position: relative;
-  border-radius: 3px;
-  background-color: var(--split-divider-hover);
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.panel-drag-handle.is-vertical > .panel-drag-handle-band::after {
-  width: 4px;
-  height: 28px;
-}
-
-.panel-drag-handle.is-horizontal > .panel-drag-handle-band::after {
-  width: 28px;
-  height: 4px;
 }
 
 .panel-drag-handle:hover > .panel-drag-handle-band,
+.panel-drag-handle:focus-visible > .panel-drag-handle-band,
 .panel-drag-handle.is-dragging > .panel-drag-handle-band,
 .panel-drag-handle[data-seam-hover] > .panel-drag-handle-band,
 .panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band {
-  background-color: color-mix(in srgb, var(--split-divider-hover) 14%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-band-mix),
+    transparent
+  );
 }
 
 .panel-drag-handle:hover > .panel-drag-handle-band::before,
+.panel-drag-handle:focus-visible > .panel-drag-handle-band::before,
 .panel-drag-handle.is-dragging > .panel-drag-handle-band::before,
 .panel-drag-handle[data-seam-hover] > .panel-drag-handle-band::before,
 .panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band::before {
-  background-color: var(--split-divider-hover);
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-line-mix),
+    var(--card)
+  );
   opacity: 1;
 }
 
 .panel-drag-handle.is-vertical:hover > .panel-drag-handle-band::before,
+.panel-drag-handle.is-vertical:focus-visible > .panel-drag-handle-band::before,
 .panel-drag-handle.is-vertical.is-dragging > .panel-drag-handle-band::before,
 .panel-drag-handle.is-vertical[data-seam-hover] > .panel-drag-handle-band::before,
 .panel-drag-handle.is-vertical[data-gutter-hover] > .panel-drag-handle-band::before {
@@ -1802,29 +1795,21 @@ html.native-shell .app-layout {
 }
 
 .panel-drag-handle.is-horizontal:hover > .panel-drag-handle-band::before,
+.panel-drag-handle.is-horizontal:focus-visible > .panel-drag-handle-band::before,
 .panel-drag-handle.is-horizontal.is-dragging > .panel-drag-handle-band::before,
 .panel-drag-handle.is-horizontal[data-seam-hover] > .panel-drag-handle-band::before,
 .panel-drag-handle.is-horizontal[data-gutter-hover] > .panel-drag-handle-band::before {
   height: 2px;
 }
 
-.panel-drag-handle:hover > .panel-drag-handle-band::after,
-.panel-drag-handle.is-dragging > .panel-drag-handle-band::after,
-.panel-drag-handle[data-seam-hover] > .panel-drag-handle-band::after,
-.panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band::after {
-  opacity: 1;
-}
-
 /* Crossing a thin seam should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
 .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before,
-.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::after {
+.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
   transition-delay: var(--divider-hover-delay);
 }
 
 .tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::before,
-.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::after {
+.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::before {
   /* Dropping the transition also cancels a hover delay still pending from a quick grab. */
   transition: none;
 }
@@ -1832,10 +1817,8 @@ html.native-shell .app-layout {
 @media (prefers-reduced-motion: reduce) {
   .panel-drag-handle-band,
   .panel-drag-handle-band::before,
-  .panel-drag-handle-band::after,
   .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
-  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before,
-  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::after {
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
     transition: none;
     transition-delay: 0s;
   }

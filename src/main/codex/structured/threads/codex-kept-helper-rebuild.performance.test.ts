@@ -105,3 +105,46 @@ it("restores only a helper's changed turn, however long its history", async () =
     expect(restores).toHaveBeenCalledTimes(1)
   }
 })
+
+it('bounds helper summary page scans at inherited parent history instead of walking every parent page', async () => {
+  const makeTurns = (prefix: string, count: number, startSec: number) =>
+    Array.from({ length: count }, (_, at) => ({
+      id: `${prefix}-${at}`,
+      status: 'completed',
+      itemsView: 'full',
+      startedAt: startSec + at,
+      completedAt: startSec + at,
+      items: [{ type: 'agentMessage', id: `m-${prefix}-${at}`, text: `answer ${prefix}-${at}` }]
+    }))
+
+  for (const parentTurnCount of [200, 1_000]) {
+    const c = await chat({ now: 1_700_000_000_000 })
+    const parentTurns = makeTurns('p', parentTurnCount, 1_700_000_000)
+    const helperTurns = makeTurns('h', 5, 1_700_010_000)
+    const base = codexWith([...parentTurns, ...helperTurns])
+    let summaryPages = 0
+    const connection = {
+      request: async (method: string, params?: Record<string, unknown>) => {
+        if (method === 'thread/turns/list' && params?.itemsView === 'summary') {
+          summaryPages++
+        }
+        return base.request(method, params)
+      }
+    }
+    await catchUpCodexThread({
+      connection,
+      threadId: 'helper-inherited',
+      sessionId: SESSION,
+      sink: c.deferred.sink,
+      liveTurns: true,
+      helper: {
+        turnScope: () => AGENT_JOURNAL_THREAD_SCOPE,
+        linkage: () => ({ agentId: 'helper-inherited', producerKind: 'agent' }),
+        inherited: new Set(parentTurns.map((t) => t.id))
+      }
+    })
+    await c.deferred.drained()
+    // codexWith serves 2 turns/page: 5 helper turns + 1 inherited boundary = 3 pages regardless of parent depth.
+    expect(summaryPages).toBe(3)
+  }
+})

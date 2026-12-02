@@ -4,7 +4,6 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import { measureJournalStoredRow } from './journal-stored-output-rows'
 import { journalItemOutputPreview } from './journal-stored-output'
 import { hydrateJournalTextTail } from './journal-text-tail'
-import { hydrateJournalItemOwner } from './journal-item-owner-column'
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
 
 /**
@@ -87,8 +86,8 @@ function itemsByKindHeaderArgs(
 export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_blob,item_owner_json FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
-// A preview page never reads a blob: compressed outputs stay as their previews.
-const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PAYLOAD_JSON},ordinal,item_owner_json FROM journal_items
+// A preview page never reads a blob or optional owner metadata: compressed outputs stay as their previews.
+const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PAYLOAD_JSON},ordinal FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
 /** Each chosen item's row, in order, read only as the page budget asks for it. */
@@ -123,12 +122,7 @@ function readItemsByKindPage(
         ? {
             bytes: json.length,
             item: () =>
-              journalItemOutputPreview(
-                hydrateJournalItemOwner(
-                  hydrateJournalTextTail(db, prefix, JSON.parse(json)),
-                  row.item_owner_json
-                )
-              )
+              journalItemOutputPreview(hydrateJournalTextTail(db, prefix, JSON.parse(json)))
           }
         : measureJournalStoredRow(db, prefix, {
             payload_json: json,

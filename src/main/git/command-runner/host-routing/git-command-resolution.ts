@@ -1,3 +1,4 @@
+import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -33,7 +34,13 @@ export function resolveGitCommand(
 ): ResolvedCommand {
   if (usesHostGitForWslLinkedWorktree(options.cwd, options.wslDistro)) {
     // Why: WSL Git resolves a Windows-authored linked-worktree pointer relative to cwd.
-    return { binary: 'git', args, cwd: options.cwd, wsl: null, wslMode: null }
+    return {
+      binary: resolveWindowsPathExecutable('git', options.env),
+      args,
+      cwd: options.cwd,
+      wsl: null,
+      wslMode: null
+    }
   }
   const distro = directWslGitReadDistro(args, options, forceLoginShell)
   if (distro) {
