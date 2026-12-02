@@ -31,6 +31,11 @@ const BotLarkSetupDialog = lazy(() =>
     default: module.BotLarkSetupDialog
   }))
 )
+const BotDingTalkSetupDialog = lazy(() =>
+  import('./dingtalk/BotDingTalkConnector').then((module) => ({
+    default: module.BotDingTalkSetupDialog
+  }))
+)
 const GoogleAccountsDialog = lazy(() =>
   import('./google/GoogleAccountsChoice').then((module) => ({
     default: module.GoogleAccountsDialog
@@ -111,6 +116,12 @@ export function useConnectorSetup(bot: Bot): {
   }
   const dialogs = (
     <Suspense fallback={null}>
+      {setupOpen === 'dingtalk' ? (
+        <BotDingTalkSetupDialog
+          bot={bot}
+          onOpenChange={(next) => setSetupOpen(next ? 'dingtalk' : null)}
+        />
+      ) : null}
       {setupOpen === 'imessage' && (
         <IMessageSetupDialog key={bot.hostId + bot.id} bot={bot} close={() => setSetupOpen(null)} />
       )}
