@@ -1398,6 +1398,7 @@
       "restartedNewSession": "{{agent}} reiniciou em uma nova sessão. As mensagens anteriores não fazem parte do contexto dela.",
       "runningAgain": "{{agent}} está em execução novamente.",
       "resumeSession": "Retomar sessão",
+      "noSessionToResume": "O Orca não tem um ID de sessão para este chat, então ele não pode ser retomado.",
       "resumePreviousSession": "Retomar sessão anterior",
       "resuming": "Retomando {{agent}}…",
       "starting": "Iniciando uma nova sessão de {{agent}}…",

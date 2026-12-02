@@ -56,7 +56,11 @@ export function useMobileNativeChatAgentRestart(args: {
   const { client, terminal, agent, shownSessionId, tracked } = args
   const { presence, readNow, dismissRestart } = tracked
   const exited = presence.exit !== null
-  const sessionId = presence.exit?.sessionId ?? presence.restartFrom?.sessionId ?? null
+  // After Orca restarts the chat knows no session; the host's watchdog saved the one its agent ran.
+  const sessionId =
+    presence.exit?.sessionId ??
+    presence.restartFrom?.sessionId ??
+    (presence.exit ? (tracked.watchdog?.sessionId ?? null) : null)
   const [phase, setPhase] = useState<MobileNativeChatAgentRestartPhase>({ kind: 'idle' })
   // Only the newest request on this terminal may report back.
   const operationRef = useRef(0)

@@ -4,6 +4,7 @@ import type {
   PaneAgentRestartMode,
   PaneAgentRestartRefusal
 } from '../../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 // Why: past this the agent never reported back; the notice keeps its buttons for another try.
 const AGENT_RESTART_SETTLE_MS = 60_000
@@ -33,6 +34,8 @@ export function useNativeChatAgentRestart(args: {
   /** The conversation to bring back: the exited one, or the one a restart left behind. */
   sessionId: string | null
   transcriptPath: string | null
+  /** The host's saved recipe for `sessionId`, when the pane no longer knows how it was launched. */
+  launchConfig?: SleepingAgentLaunchConfig
   /** The conversation the chat shows now. */
   shownSessionId: string | null
   /** The chat sees no running agent. */
@@ -40,7 +43,16 @@ export function useNativeChatAgentRestart(args: {
   /** The conversation is back; any note about the session it replaced is stale. */
   onRestored: () => void
 }): NativeChatAgentRestart {
-  const { paneKey, agent, sessionId, transcriptPath, shownSessionId, exited, onRestored } = args
+  const {
+    paneKey,
+    agent,
+    sessionId,
+    transcriptPath,
+    launchConfig,
+    shownSessionId,
+    exited,
+    onRestored
+  } = args
   const [phase, setPhase] = useState<NativeChatAgentRestartPhase>({ kind: 'idle' })
   const operationRef = useRef(0)
   // A new exit starts without the last one's failure; a restart in flight rides through its own stop.
@@ -83,7 +95,8 @@ export function useNativeChatAgentRestart(args: {
         mode,
         agent,
         sessionId: target,
-        transcriptPath: retried && retried !== sessionId ? null : transcriptPath
+        transcriptPath: retried && retried !== sessionId ? null : transcriptPath,
+        ...(launchConfig && target === sessionId ? { launchConfig } : {})
       }).then((result) => {
         // Only the newest request may report back.
         if (!result.ok && operationRef.current === operation) {
@@ -96,7 +109,7 @@ export function useNativeChatAgentRestart(args: {
         }
       })
     },
-    [paneKey, agent, sessionId, transcriptPath, phase]
+    [paneKey, agent, sessionId, transcriptPath, launchConfig, phase]
   )
   useEffect(() => {
     if (phase.kind !== 'restarting') {

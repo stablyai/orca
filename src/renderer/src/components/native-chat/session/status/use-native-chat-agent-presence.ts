@@ -33,13 +33,19 @@ export function useNativeChatAgentPresenceStatus(args: {
   )
   const t = useTranslate()
   const left = presence.exit ?? presence.restartFrom
-  const resumeSessionId = left?.sessionId ?? sessionId
+  // After Orca restarts the chat knows no session; the host's watchdog saved the one its agent ran.
+  const hostSessionId = hostState?.sessionId ?? null
+  const resumeSessionId = left?.sessionId ?? sessionId ?? hostSessionId
+  const fromHost = resumeSessionId !== null && resumeSessionId === hostSessionId
   const restart = useNativeChatAgentRestart({
     paneKey,
     agent,
     sessionId: resumeSessionId,
     // The chat's own transcript names only the session it shows.
-    transcriptPath: left ? (left.transcriptPath ?? null) : transcriptPath,
+    transcriptPath:
+      (left ? (left.transcriptPath ?? null) : transcriptPath) ??
+      (fromHost ? (hostState?.transcriptPath ?? null) : null),
+    launchConfig: fromHost ? hostState?.launchConfig : undefined,
     shownSessionId: sessionId,
     exited: presence.exit !== null,
     onRestored: dismissRestart
@@ -47,7 +53,10 @@ export function useNativeChatAgentPresenceStatus(args: {
   const watchdog = useNativeChatAgentWatchdogControls({
     paneKey,
     state: hostState,
-    transcriptPath: left?.transcriptPath ?? hostState?.transcriptPath ?? transcriptPath,
+    // A history file that is gone seeds nothing.
+    transcriptPath: hostState?.sessionFileMissing
+      ? null
+      : (left?.transcriptPath ?? hostState?.transcriptPath ?? transcriptPath),
     restart
   })
   const notices = useMemo(

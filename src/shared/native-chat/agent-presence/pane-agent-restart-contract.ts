@@ -1,3 +1,5 @@
+import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
+
 /** Restart a terminal pane's agent in place: resume its conversation, or start it fresh. */
 export type PaneAgentRestartMode = 'resume' | 'fresh'
 
@@ -21,6 +23,8 @@ export type PaneAgentRestartRequest = {
   agent: string
   sessionId: string | null
   transcriptPath: string | null
+  /** The host's saved recipe for `sessionId`, used when the pane itself no longer knows how it was launched. */
+  launchConfig?: SleepingAgentLaunchConfig
 }
 
 export type PaneAgentRestartResult = { ok: true } | { ok: false; reason: PaneAgentRestartRefusal }

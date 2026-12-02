@@ -22714,6 +22714,7 @@
         "restartedNewSession": "{{agent}} se reinició en una sesión nueva. Los mensajes anteriores no forman parte de su contexto.",
         "runningAgain": "{{agent}} vuelve a estar en ejecución.",
         "resumeSession": "Reanudar sesión",
+        "noSessionToResume": "Orca no tiene un ID de sesión para este chat, así que no se puede reanudar.",
         "resumePreviousSession": "Reanudar sesión anterior",
         "resuming": "Reanudando {{agent}}…",
         "starting": "Iniciando una nueva sesión de {{agent}}…",

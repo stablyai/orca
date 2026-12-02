@@ -76,6 +76,13 @@ export function nativeChatAgentWatchdogText(
       }
     )
   }
+  if (state.sessionFileMissing) {
+    return t(
+      'components.native-chat.agentWatchdog.cannotResume',
+      "{{cause}} Its session can't be resumed: the history file is gone or belongs to another account.",
+      { cause }
+    )
+  }
   if (state.phase === 'gave-up') {
     return state.lastFailure === 'no_resume'
       ? t(

@@ -4,8 +4,19 @@ import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/
 import type { MobileNativeChatAgentRestart } from './use-mobile-native-chat-agent-restart'
 import type { MobileNativeChatAgentNoticeAction } from './mobile-native-chat-agent-presence-copy'
 
-/** The exit notice's buttons, primary first: Stop retrying while the host resumes the agent; otherwise Resume when
- *  the session can be resumed, else Restart with history when its history file is known, else Start fresh; then
+/** Why Resume is off, when it is: the session file is gone, or no session is known at all. */
+export function mobileNativeChatAgentResumeBlocker(
+  restart: MobileNativeChatAgentRestart,
+  watchdog: MobileChatAgentWatchdog | null
+): 'file_missing' | 'no_session' | null {
+  if (watchdog?.sessionFileMissing || watchdog?.lastFailure === 'no_resume') {
+    return 'file_missing'
+  }
+  return restart.canResume ? null : 'no_session'
+}
+
+/** The exit notice's buttons: Stop retrying while the host resumes the agent; otherwise Resume session (shown off
+ *  when the session can't be resumed), Restart with history when its history file is known, Start fresh, then
  *  Close. */
 export function mobileNativeChatAgentExitActions(args: {
   restart: MobileNativeChatAgentRestart
@@ -23,15 +34,15 @@ export function mobileNativeChatAgentExitActions(args: {
       }
     ]
   }
-  const cannotResume = !restart.canResume || watchdog?.lastFailure === 'no_resume'
-  const transcriptPath = watchdog?.transcriptPath
+  const blocked = mobileNativeChatAgentResumeBlocker(restart, watchdog) !== null
+  const transcriptPath = watchdog?.sessionFileMissing ? undefined : watchdog?.transcriptPath
   const resume: MobileNativeChatAgentNoticeAction = {
     label: t('chat.agentPresence.resumeSession', 'Resume session'),
     onPress: () => restart.restart('resume'),
-    disabled: restarting
+    disabled: restarting || blocked
   }
   const history: MobileNativeChatAgentNoticeAction | null =
-    cannotResume && transcriptPath && holdFirst
+    transcriptPath && holdFirst
       ? {
           label: t('chat.agentWatchdog.restartWithHistory', 'Restart with history'),
           onPress: () => {
@@ -51,8 +62,13 @@ export function mobileNativeChatAgentExitActions(args: {
     label: t('chat.agentWatchdog.closeChat', 'Close chat'),
     onPress: restart.close
   }
-  const ordered = (cannotResume ? [history, fresh] : [resume, history, fresh]).filter(
+  const ordered = [resume, history, fresh].filter(
     (action): action is MobileNativeChatAgentNoticeAction => action !== null
   )
-  return [{ ...ordered[0], primary: true }, ...ordered.slice(1), close]
+  // The first button that can act is the primary one.
+  const primary = blocked ? 1 : 0
+  return [
+    ...ordered.map((action, index) => (index === primary ? { ...action, primary: true } : action)),
+    close
+  ]
 }

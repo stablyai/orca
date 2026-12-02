@@ -1,4 +1,5 @@
 import { isSuspendedAgentExitCode } from './native-chat-agent-presence'
+import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 
 /** Why a chat's agent is no longer in front of its pane, as the host's watchdog recorded it. */
 export type ChatAgentExitCause =
@@ -41,6 +42,11 @@ export type ChatAgentWatchdogState = {
   lastFailure?: string
   /** Epoch ms of the next scheduled resume, while `restarting`. */
   nextAttemptAt?: number
+  /** The session's history file is gone, so the agent cannot resume it; set on reads while it is not running. */
+  sessionFileMissing?: true
+  /** The recipe the agent was launched with, so a Resume keeps its model and flags after Orca restarted. Only the
+   *  host's own window gets it. */
+  launchConfig?: SleepingAgentLaunchConfig
 }
 
 export const CHAT_AGENT_RESTART_WINDOW_MS = 10 * 60_000

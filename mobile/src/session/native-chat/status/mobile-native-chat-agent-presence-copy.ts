@@ -10,7 +10,10 @@ import {
 import type { MobileNativeChatAgentRestart } from './use-mobile-native-chat-agent-restart'
 import { mobileNativeChatAgentRestartFailureText } from './mobile-native-chat-agent-restart-copy'
 import { mobileNativeChatAgentWatchdogText } from './mobile-native-chat-agent-watchdog-copy'
-import { mobileNativeChatAgentExitActions } from './mobile-native-chat-agent-exit-actions'
+import {
+  mobileNativeChatAgentExitActions,
+  mobileNativeChatAgentResumeBlocker
+} from './mobile-native-chat-agent-exit-actions'
 import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/terminal-reply-schema'
 import { holdMobileNativeChatSendFirst } from '../composer/delivery/mobile-native-chat-offline-sends'
 
@@ -62,17 +65,26 @@ export function mobileNativeChatAgentNotice(args: {
       : []
     const watchdog = args.watchdog ?? null
     const hostText = mobileNativeChatAgentWatchdogText(watchdog, agent, t)
+    const exitText =
+      progress ??
+      failure ??
+      hostText ??
+      // An older host's presence read carries no exit code, so the phone names none.
+      t(
+        'chat.agentPresence.exited',
+        '{{agent}} is no longer running in this terminal. Sending is paused so nothing is typed into the shell.',
+        { agent }
+      )
+    // The host's line already says a missing file can't be resumed; a missing session id is said here.
+    const noSession =
+      restart && !progress && mobileNativeChatAgentResumeBlocker(restart, watchdog) === 'no_session'
+        ? t(
+            'chat.agentPresence.noSessionToResume',
+            "Orca has no session id for this chat, so it can't be resumed."
+          )
+        : null
     return {
-      text:
-        progress ??
-        failure ??
-        hostText ??
-        // An older host's presence read carries no exit code, so the phone names none.
-        t(
-          'chat.agentPresence.exited',
-          '{{agent}} is no longer running in this terminal. Sending is paused so nothing is typed into the shell.',
-          { agent }
-        ),
+      text: noSession ? `${exitText} ${noSession}` : exitText,
       actions: restart
         ? [
             ...mobileNativeChatAgentExitActions({
