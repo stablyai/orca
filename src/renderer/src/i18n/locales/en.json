@@ -1632,6 +1632,16 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline git blame",
+      "diffFileEncoding": "File encoding",
+      "diffFileEncodingDescription": "Choose how Git diffs display files saved in a legacy encoding such as GBK.",
+      "diffGuessFileEncoding": "Guess file encoding",
+      "diffGuessFileEncodingDescription": "Try to detect the encoding of non-UTF-8 files when opening Git diffs.",
+      "diffEncodingKeywordDiff": "diff",
+      "diffEncodingKeywordEncoding": "encoding",
+      "diffEncodingKeywordCharset": "charset",
+      "diffEncodingKeywordGbk": "GBK",
+      "diffEncodingKeywordGb18030": "GB18030",
+      "searchFileEncodings": "Search encodings",
       "inlineBlameDescription": "Show who last changed the cursor line, and when, at the end of the line.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -21701,6 +21711,7 @@
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+        "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
         "fullAccessAsRoot": "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
         "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
         "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
@@ -22842,15 +22853,6 @@
         "renameSessionTerminal": "Rename the session in Terminal",
         "timelineTerminal": "Browse the session timeline in Terminal",
         "exportTerminal": "Export the session in Terminal"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI's latest frontier model",
-        "grok_4_6": "xAI's previous frontier model",
-        "grok_4_5": "An earlier xAI frontier model",
-        "fable": "Most capable for the hardest, longest-running tasks",
-        "opus": "Best for everyday, complex tasks",
-        "sonnet": "Efficient for routine tasks",
-        "haiku": "Fastest for quick answers"
       },
       "transcript": {
         "imageFallback": "Image"
@@ -32245,13 +32247,18 @@
     "settings": {
       "checking": "Checking…",
       "unreadable": "Couldn’t read its settings",
+      "installing": "Installing…",
+      "removing": "Removing…",
       "installed": "Installed",
       "inWsl": "Approved, added inside WSL",
       "pending": "Added when it next starts",
       "approved": "Approved, not added yet",
       "notInstalled": "Not installed",
       "retry": "Retry",
-      "remove": "Remove"
+      "remove": "Remove",
+      "hostTitle": "Agent status hooks on {{host}}",
+      "hostUnavailable": "Host unavailable",
+      "hostDescription": "Install and Remove change the agent settings on {{host}}, not on this computer."
     }
   },
   "orchestration": {
@@ -32297,6 +32304,11 @@
     "changedFile": {
       "openInOrcaBrowserToSide": "Open in Orca Browser to the Side",
       "openMarkdownPreviewToSide": "Open Markdown Preview to the Side"
+    }
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
   }
 }

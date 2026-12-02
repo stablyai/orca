@@ -20,6 +20,7 @@ import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethod
 import {
   buildHeadlessMobileSessionTabGroups,
   buildMaterializedHeadlessParentLayout,
+  findTerminalParentLayout,
   getHeadlessMobileSessionGroupId
 } from '../surface/mobile-session-layout-projection'
 import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
@@ -54,8 +55,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     }
   }
 
-  /** `worktreeId` is the tab list it joins: a teammate's own workspace (`person:`) runs the terminal
-   *  in their agent's Home, filed under their workspace. */
+  /** `worktreeId` is the tab list it joins; a teammate's (`person:`) runs in their agent's Home. */
   protected async createRuntimeOwnedMobileSessionTerminal(
     worktreeId: string,
     activate: boolean,
@@ -78,13 +78,10 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
           ? undefined
           : mintServePtySessionId(workspace.id, randomUUID()))
     const isNewSession = stableSessionId !== undefined && opts.identity?.sessionId === undefined
-    const mutationHandle = opts.createMutation
-      ? deriveRemoteRuntimeTerminalCreateHandle(
-          opts.createMutation.clientIdentity,
-          worktreeId,
-          opts.createMutation.id
-        )
-      : undefined
+    const mutation = opts.createMutation
+    const mutationHandle =
+      mutation &&
+      deriveRemoteRuntimeTerminalCreateHandle(mutation.clientIdentity, worktreeId, mutation.id)
     const create = (preAllocatedHandle?: string) =>
       this.createTerminal(`id:${home}`, {
         focus: false,
@@ -224,7 +221,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     const parentLayout = buildMaterializedHeadlessParentLayout(
       leafId,
       livePty.pty.ptyId,
-      existingSurface?.parentLayout
+      // Why: a pane new to its tab joins its siblings' layout; a fresh one drops their panes from every row.
+      existingSurface?.parentLayout ?? findTerminalParentLayout(existing?.tabs, parentTabId)
     )
     // A terminal restarted for a saved tab keeps the tab's saved name; a row's null stays cleared.
     const customTitle =

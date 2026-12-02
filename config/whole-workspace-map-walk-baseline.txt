@@ -111,7 +111,7 @@
 2 src/renderer/src/store/slices/workspace-attention/workspace-agent-pane-index.ts
 2 src/renderer/src/store/slices/workspace-cleanup/workspace-cleanup-local-evidence.ts
 1 src/renderer/src/store/slices/worktrees/listing/hydrated-worktree-purge.ts
-1 src/renderer/src/store/slices/worktrees/listing/worktree-host-ownership.ts
+1 src/renderer/src/store/slices/worktrees/listing/worktree-purge-ids.ts
 1 src/renderer/src/store/slices/worktrees/teardown/purge-stale-runtime-host-state.ts
 1 src/renderer/src/store/slices/worktrees/teardown/worktree-purge-doomed-ids.ts
 2 src/renderer/src/store/terminals/hydration/workspace-terminal-active-tabs.ts

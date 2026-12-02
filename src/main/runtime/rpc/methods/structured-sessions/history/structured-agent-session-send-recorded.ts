@@ -3,7 +3,8 @@ import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-me
 
 import {
   EarlierOperationsParams,
-  SendRecordedParams
+  SendRecordedParams,
+  type EarlierOperationsResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { StructuredSendAnswer } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { defineMethod } from '../../../core'
@@ -43,7 +44,7 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_SESSION,
     params: EarlierOperationsParams,
-    handler: async (params, ctx): Promise<{ earliestSequence: number | null }> => {
+    handler: async (params, ctx): Promise<EarlierOperationsResult> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       const reads = await host.journalReads(params.sessionId)
       const result = await reads.input({
@@ -52,7 +53,7 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
         beforeSequence: params.beforeSequence,
         ...(params.epoch ? { epoch: params.epoch } : {})
       })
-      return { earliestSequence: result.earliestSequence }
+      return { earliestSequence: result.earliestSequence, supportsFromSequence: true }
     }
   })
 ]

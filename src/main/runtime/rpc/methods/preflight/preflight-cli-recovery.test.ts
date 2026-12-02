@@ -1,17 +1,21 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
+import { resolveSelectedLocalCommand } from '../../../../ipc/command-path/command-path-resolver'
 import { _resetPreflightCache, runPreflightCheck } from '../../../../preflight/agent-detection'
+import {
+  _resetHydrateShellPathCache,
+  hydrateShellPath,
+  type HydrationResult
+} from '../../../../startup/shell-environment/hydrate-shell-path'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { PREFLIGHT_METHODS } from './preflight'
 
 vi.mock('../../../../../shared/shell/command-resolution/system-cli-install-dirs', () => ({
   getSystemCliInstallDirectories: () => []
-}))
-vi.mock('../../../../ipc/command-path/agent-detection-shell-path', () => ({
-  hydrateShellPathForAgentDetection: vi.fn(async () => undefined)
 }))
 vi.mock('../../../../pty/environment/windows-environment-path', () => ({
   mergePersistedWindowsPath: vi.fn(),
@@ -25,9 +29,20 @@ vi.mock('../../../../gitea/client', () => ({ getGiteaAuthStatus: async () => und
 
 afterEach(() => {
   _resetPreflightCache()
+  _resetHydrateShellPathCache()
   vi.unstubAllEnvs()
   vi.useRealTimers()
 })
+
+async function useFixtureShell(binPath: string): Promise<void> {
+  const shell = join(binPath, 'fixture-shell')
+  await writeFile(
+    shell,
+    '#!/bin/sh\nexport PATH="${0%/*}"\nif [ -f "$0.profile" ]; then . "$0.profile"; fi\nexec /bin/sh -c "$2"\n',
+    { mode: 0o700 }
+  )
+  vi.stubEnv('SHELL', shell)
+}
 
 async function writeCli(path: string, name: string, signedIn: boolean): Promise<void> {
   const authExitCode = signedIn ? 0 : 1
@@ -49,6 +64,9 @@ it('recovers a missing gh and signed-out glab on a later check on the same serve
   const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-cli-'))
   onTestFinished(() => rm(binPath, { recursive: true, force: true }))
   vi.stubEnv('PATH', binPath)
+  if (process.platform !== 'win32') {
+    await useFixtureShell(binPath)
+  }
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(0)
   await Promise.all([writeCli(binPath, 'git', true), writeCli(binPath, 'glab', false)])
@@ -65,7 +83,17 @@ it('recovers a missing gh and signed-out glab on a later check on the same serve
   }
   await expect(check()).resolves.toMatchObject({ ok: true, result: unavailable })
 
-  await Promise.all([writeCli(binPath, 'gh', true), writeCli(binPath, 'glab', true)])
+  let ghPath = binPath
+  if (process.platform !== 'win32') {
+    ghPath = join(binPath, 'new-bin')
+    await mkdir(ghPath)
+    await writeFile(
+      join(binPath, 'fixture-shell.profile'),
+      `export PATH=${quotePosixShell(ghPath)}:"$PATH"\n`
+    )
+  }
+  await Promise.all([writeCli(ghPath, 'gh', true), writeCli(binPath, 'glab', true)])
+  vi.setSystemTime(29_999)
   await expect(check()).resolves.toMatchObject({ ok: true, result: unavailable })
 
   vi.setSystemTime(30_000)
@@ -77,6 +105,50 @@ it('recovers a missing gh and signed-out glab on a later check on the same serve
     }
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'joins an ongoing shell refresh and revalidates the ready CLI against the new PATH',
+  async () => {
+    const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-cli-'))
+    onTestFinished(() => rm(binPath, { recursive: true, force: true }))
+    const healthyBin = join(binPath, 'healthy-bin')
+    const newBin = join(binPath, 'new-bin')
+    await Promise.all([mkdir(healthyBin), mkdir(newBin)])
+    vi.stubEnv('PATH', binPath)
+    await useFixtureShell(binPath)
+    await Promise.all([
+      writeFile(
+        join(binPath, 'fixture-shell.profile'),
+        `export PATH="$PATH":${quotePosixShell(healthyBin)}\n`
+      ),
+      writeFile(join(binPath, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o700 }),
+      writeCli(binPath, 'git', true),
+      writeCli(healthyBin, 'gh', true)
+    ])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(0)
+    const ready = { installed: true, authenticated: true }
+    await expect(runPreflightCheck()).resolves.toMatchObject({
+      gh: ready,
+      glab: { installed: false, authenticated: false }
+    })
+    await expect(resolveSelectedLocalCommand('gh')).resolves.toBe(join(healthyBin, 'gh'))
+
+    await writeCli(newBin, 'glab', true)
+    vi.setSystemTime(30_000)
+    const shellResult = Promise.withResolvers<HydrationResult>()
+    const refresh = hydrateShellPath({ force: true, spawner: () => shellResult.promise })
+    const retry = runPreflightCheck()
+    shellResult.resolve({
+      ok: true,
+      failureReason: 'none',
+      segments: [newBin, binPath, healthyBin]
+    })
+    await refresh
+    await expect(retry).resolves.toMatchObject({ gh: ready, glab: ready })
+    await expect(resolveSelectedLocalCommand('gh')).resolves.toBe(join(healthyBin, 'gh'))
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'terminates timed-out native CLI probes before publishing unavailability',
@@ -99,6 +171,7 @@ it.skipIf(process.platform === 'win32')(
       await rm(binPath, { recursive: true, force: true })
     })
     vi.stubEnv('PATH', binPath)
+    await useFixtureShell(binPath)
     await writeCli(binPath, 'git', true)
     await Promise.all(
       commands.map((command) =>
