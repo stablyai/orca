@@ -90,4 +90,9 @@ it('colors an ets fence inside markdown once its grammar loads', async () => {
   const nested = '~~~~text\n```ets\nstruct Nested {\n}\n~~~~\n\n# After\n'
   expect(scopeOf(nested, 'struct')).not.toBe('storage.type.class.ts')
   expect(scopeOf(nested, 'After')).toBe('entity.name.section.markdown')
+
+  // CommonMark allows backticks in a tilde fence's info string.
+  const tildeAttributes = '~~~ets title=`demo`\nstruct Tilde {\n}\n~~~\n\n# After\n'
+  expect(scopeOf(tildeAttributes, 'struct')).toBe('storage.type.class.ts')
+  expect(scopeOf(tildeAttributes, 'After')).toBe('entity.name.section.markdown')
 })

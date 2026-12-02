@@ -6,9 +6,11 @@ export const UNKNOWN_FENCE_LANGUAGE_SCOPE = 'fenced_code.block.language'
 type FenceRule = LanguageRegistration['patterns'][number]
 
 function fencePattern(marker: '`' | '~'): FenceRule {
+  // Why: only backtick fences forbid backticks in their info string; tilde fences allow them.
+  const infoString = marker === '`' ? '[^\\x60]*' : '.*'
   return {
     // The closing fence must repeat the opening character and be at least as long.
-    begin: `(^|\\G)(\\s*)(${marker}{3,})\\s*(?i:(ets|arkts))((\\s+|[,:?{])[^\\x60]*)?$`,
+    begin: `(^|\\G)(\\s*)(${marker}{3,})\\s*(?i:(ets|arkts))((\\s+|[,:?{])${infoString})?$`,
     beginCaptures: {
       '3': { name: 'punctuation.definition.markdown' },
       '4': { name: UNKNOWN_FENCE_LANGUAGE_SCOPE },
