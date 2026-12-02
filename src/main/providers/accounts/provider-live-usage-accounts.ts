@@ -5,12 +5,25 @@ import {
   getSystemCodexHomePath,
   resolveOrcaManagedCodexHomePath
 } from '../../codex/configuration/homes/codex-home-paths'
-import {
-  liveUsageHomeKey,
-  type LiveUsageAccountResolver,
-  type LiveUsageProvider
-} from '../../rate-limits/service/live-usage-account'
+import { isAbsolute, normalize } from 'node:path'
+import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+
+type LiveUsageProvider = 'claude' | 'codex'
+export type LiveUsageAccountResolver = (
+  provider: LiveUsageProvider,
+  home: string
+) => { account: UsageReadingAccount; selectedOnHost: boolean } | undefined
+
+// Launches and the account services already know these homes. Do no filesystem work on receipt.
+export function liveUsageHomeKey(home: string): string | undefined {
+  const path = home.trim()
+  return isAbsolute(path) && !parseWslUncPath(path)
+    ? normalizeRuntimePathForComparison(normalize(path))
+    : undefined
+}
 
 export function providerLiveUsageAccounts(
   readSettings: () => GlobalSettings
@@ -46,7 +59,11 @@ export function providerLiveUsageAccounts(
         if (currentRouter) {
           for (const account of current.claudeManagedAccounts) {
             if (account.managedAuthRuntime !== 'wsl') {
-              add('claude', currentRouter.accountHome(account.id), account.id)
+              try {
+                add('claude', currentRouter.accountHome(account.id), account.id)
+              } catch {
+                // An invalid legacy profile id must not block observations from other accounts.
+              }
             }
           }
         }

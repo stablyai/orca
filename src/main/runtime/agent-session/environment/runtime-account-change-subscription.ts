@@ -7,7 +7,7 @@ export function subscribeRuntimeAccountChanges(
   services: RuntimeAccountServices,
   snapshots: {
     stream: () => Promise<AccountsSnapshot>
-    initial?: () => Promise<AccountsSnapshot>
+    initial: () => Promise<AccountsSnapshot> | undefined
     dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
   },
   listener: (snapshot: AccountsSnapshot) => void
@@ -49,7 +49,10 @@ export function subscribeRuntimeAccountChanges(
           pending = undefined
           try {
             // Keep live quota frames off roster discovery and its account probes.
-            const roster = change.liveOnly && (lastSnapshot ?? (await snapshots.initial?.()))
+            const roster = change.liveOnly && (lastSnapshot ?? (await snapshots.initial()))
+            if (change.liveOnly && !roster) {
+              continue
+            }
             const snapshot =
               roster && change.usage
                 ? { ...roster, rateLimits: change.usage }

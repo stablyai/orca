@@ -1,4 +1,5 @@
 import type { ClaudeStatusLineWindow } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -86,6 +87,14 @@ function messageText(message: Record<string, unknown>): string {
 export type ClaudeUsageLimitEvidence = {
   cause: 'quota' | 'other' | 'untyped'
 }
+
+/** Billing that bypasses Claude's account subscription windows. */
+export const CLAUDE_NON_SUBSCRIPTION_ENV = [
+  ...CLAUDE_AUTH_ENV_VARS,
+  'ANTHROPIC_BASE_URL',
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX'
+] as const
 
 /** The stream uses fractional utilization, unlike the status line's percentage. */
 export function readClaudeRateLimitEventWindows(message: Record<string, unknown>): {

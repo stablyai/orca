@@ -1,6 +1,8 @@
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude-accounts/runtime-auth/environment'
-import { readClaudeRateLimitEventWindows } from '../journal/claude-usage-limits'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  readClaudeRateLimitEventWindows
+} from '../journal/claude-usage-limits'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeStructuredSessionAdapterDeps } from '../claude-structured-session-state'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'

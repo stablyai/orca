@@ -1,4 +1,4 @@
-import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
+import { RateLimitServiceFetchTargets } from './service-fetch-targets'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
 import type {
@@ -19,13 +19,21 @@ import {
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
-import { liveUsageHomeKey } from './live-usage-account'
+import { liveUsageHomeKey } from '../../providers/accounts/provider-live-usage-accounts'
 import { readCodexAccountRateLimits } from '../providers/codex/codex-rate-limit-window-classification'
 import { mapCodexRpcRateLimits } from '../providers/codex/codex-rpc-rate-limit-mapper'
 
-export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchPolicy {
+export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   private readonly codexLiveNotifications = new WeakSet<object>()
+  protected abstract isProviderUsageEnabled(provider: 'claude' | 'codex'): boolean
+  protected abstract applyLiveUsage(
+    reading: ProviderRateLimits,
+    provider: 'claude' | 'codex',
+    cacheId: string | null | undefined,
+    previous: ProviderRateLimits | null | undefined
+  ): void
+  protected abstract publishPendingLiveUsage(reading: ProviderRateLimits, now: number): void
 
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
     if (this.publicationStopped || !this.isProviderUsageEnabled('claude')) {

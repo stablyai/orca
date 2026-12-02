@@ -26,7 +26,7 @@ import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-a
 import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
-import type { LiveUsageAccountResolver } from './live-usage-account'
+import type { LiveUsageAccountResolver } from '../../providers/accounts/provider-live-usage-accounts'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {

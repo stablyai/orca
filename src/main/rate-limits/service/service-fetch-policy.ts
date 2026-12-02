@@ -1,4 +1,4 @@
-import { RateLimitServiceFetchTargets } from './service-fetch-targets'
+import { RateLimitServiceLiveUsage } from './service-live-usage'
 import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 import {
   MIN_REFETCH_MS,
@@ -16,7 +16,7 @@ import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-p
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 
-export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchTargets {
+export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUsage {
   private readonly livePublication = new WeakMap<
     ProviderRateLimits,
     { at: number; pending: boolean }

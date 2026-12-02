@@ -136,10 +136,13 @@ export class RuntimeAccountController {
     return readRuntimeAccountsSnapshot(this.requireServices(), () => this.dataAccountsSnapshot())
   }
 
-  async getStreamSnapshot(): Promise<AccountsSnapshot> {
-    return readRuntimeAccountsSnapshot(this.requireServices(), () =>
+  private latestStreamSnapshot: Promise<AccountsSnapshot> | undefined
+
+  getStreamSnapshot(): Promise<AccountsSnapshot> {
+    this.latestStreamSnapshot = readRuntimeAccountsSnapshot(this.requireServices(), () =>
       this.streamDataAccountsSnapshot()
     )
+    return this.latestStreamSnapshot
   }
 
   private streamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
@@ -319,15 +322,12 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.addAccountFromHome(sourceHome, target)
   }
 
-  onChanged(
-    listener: (snapshot: AccountsSnapshot) => void,
-    initial?: () => Promise<AccountsSnapshot>
-  ): () => void {
+  onChanged(listener: (snapshot: AccountsSnapshot) => void): () => void {
     return subscribeRuntimeAccountChanges(
       this.requireServices(),
       {
         stream: () => this.getStreamSnapshot(),
-        ...(initial ? { initial } : {}),
+        initial: () => this.latestStreamSnapshot,
         dataAccounts: () => this.streamDataAccountsSnapshot()
       },
       listener

@@ -17,15 +17,13 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     let active = true
     let ready = false
     let latest: AccountsSnapshot | undefined
-    let initialRead: Promise<AccountsSnapshot> | undefined
-    const initialSnapshot = () => (initialRead ??= runtime.getAccountsStreamSnapshot())
     const unsubscribe = runtime.onAccountsChanged((snapshot) => {
       if (ready) {
         emit({ type: 'snapshot', snapshot })
       } else {
         latest = snapshot
       }
-    }, initialSnapshot)
+    })
     // A paired client watching keeps polls running without a window; the host's own renderer follows window focus.
     const releaseUsageViewer =
       caller?.kind === 'paired-device' ? runtime.getUsageRateLimits()?.addUsageViewer() : undefined
@@ -52,7 +50,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
       } else {
         signal?.addEventListener('abort', release, { once: true })
         // Publish a snapshot immediately, then refresh stale data; reconnect must not force repeated provider fetches.
-        const snapshot = await initialSnapshot()
+        const snapshot = await runtime.getAccountsStreamSnapshot()
         if (active && !signal?.aborted) {
           emit({ type: 'ready', subscriptionId, snapshot: latest ?? snapshot })
           ready = true
