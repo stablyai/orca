@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { LoaderCircle, TriangleAlert } from 'lucide-react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import { isCopyPlatformUnsupported } from '../../../../shared/perforce/workspace-copy/workspace-copy-platform'
@@ -30,19 +30,16 @@ function ReadinessLine({
   failure: string | null
   onRetry: () => void
 }) {
+  const t = useTranslate()
   if (failure) {
     // Why no "shares the folder": a create re-checks, and refuses if the host still does not answer.
     return (
       <p className="text-xs text-destructive">
-        {translate(
-          'perforce.copies.checkFailed',
-          'Could not check the drive and Perforce: {{error}}',
-          {
-            error: failure
-          }
-        )}{' '}
-        <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={onRetry}>
-          {translate('perforce.copies.checkAgain', 'Check again')}
+        {t('perforce.copies.checkFailed', 'Could not check the drive and Perforce: {{error}}', {
+          error: failure
+        })}{' '}
+        <Button type="button" variant="link" size="inlineText" onClick={onRetry}>
+          {t('perforce.copies.checkAgain', 'Check again')}
         </Button>
       </p>
     )
@@ -51,7 +48,7 @@ function ReadinessLine({
     return (
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <LoaderCircle className="size-3.5 animate-spin" />
-        {translate('perforce.copies.checkingDrive', 'Checking the drive and Perforce…')}
+        {t('perforce.copies.checkingDrive', 'Checking the drive and Perforce…')}
       </p>
     )
   }
@@ -59,7 +56,7 @@ function ReadinessLine({
     return (
       <p className="text-xs text-destructive">
         {readiness.problems.join(' ')}{' '}
-        {translate(
+        {t(
           'perforce.copies.sharesFolderInstead',
           'This workspace will share the project folder instead of getting its own copy.'
         )}
@@ -68,15 +65,15 @@ function ReadinessLine({
   }
   const facts = [
     readiness.blockCloning === 'verified'
-      ? translate('perforce.copies.blockCloningVerified', 'Block cloning verified')
+      ? t('perforce.copies.blockCloningVerified', 'Block cloning verified')
       : null,
     readiness.fileSystemFreeBytes !== null
-      ? translate('perforce.copies.freeOnDrive', '{{size}} free', {
+      ? t('perforce.copies.freeOnDrive', '{{size}} free', {
           size: gb(readiness.fileSystemFreeBytes)
         })
       : null,
     readiness.copiesDir
-      ? translate('perforce.copies.copiesGoIn', 'copies go in {{folder}}', {
+      ? t('perforce.copies.copiesGoIn', 'copies go in {{folder}}', {
           folder: readiness.copiesDir
         })
       : null
