@@ -355,21 +355,21 @@ describe('copyUpWorkspaceCopy', () => {
         }
       }
     }
-    submitAt('copy -v')
-    const preview = await previewWorkspaceCopyUp(host, ws, 'one')
-    expect(preview.changes.map((c) => c.change)).toEqual([42, 41])
-    expect(preview.files.map((f) => f.depotFile)).toEqual(['//s/main/a.txt', '//s/main/b.txt'])
+    // Between the preview's changes query and its copy, and after that copy.
+    for (const when of ['changes -s', 'copy -v']) {
+      server.streamChanges = server.streamChanges.filter((c) => c !== unreviewed)
+      submitAt(when)
+      const preview = await previewWorkspaceCopyUp(host, ws, 'one')
+      expect(preview.changes.map((c) => c.change)).toEqual([42, 41])
+      expect(preview.files.map((f) => f.depotFile)).toEqual(['//s/main/a.txt', '//s/main/b.txt'])
+    }
 
     server.streamChanges.shift()
     submitAt('change -i')
-    const reviewedHead = Math.max(...preview.changes.map((c) => c.change))
-    const result = await copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead })
+    const result = await copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead: 42 })
     expect(result.files.map((f) => f.depotFile)).toEqual(['//s/main/a.txt', '//s/main/b.txt'])
     expect(server.calls.findLast((call) => call.includes('copy'))?.at(-1)).toBe('//s/main/...@42')
-
-    submitAt('none')
-    const again = await copyUpWorkspaceCopy(host, ws, 'one', { reviewedHead })
-    expect(again.warnings).toEqual([expect.stringContaining('Change(s) 43')])
+    expect(result.warnings).toEqual([expect.stringContaining('Change(s) 43')])
   })
 
   it('removes its temporary folder', async () => {

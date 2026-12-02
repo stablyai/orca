@@ -184,13 +184,7 @@ export async function copyUpWorkspaceCopy(
         `${target.stream} no longer matches what you reviewed (now at change ${latest}). Nothing was submitted; review the copy-up again.`
       )
     }
-    const later = changes.filter((c) => c.change > head).map((c) => c.change)
-    const warnings: string[] =
-      later.length > 0
-        ? [
-            `Change(s) ${later.join(', ')} reached ${target.stream} after you reviewed it and were left there for the next copy-up.`
-          ]
-        : []
+    const warnings: string[] = []
     const reviewed = changes.filter((c) => c.change <= head)
     const description = options.description?.trim() || defaultDescription(target, reviewed)
     const submitted = await withParentClient(host, target, warnings, async (client) => {
@@ -240,6 +234,15 @@ export async function copyUpWorkspaceCopy(
       ).find((record) => record.submittedChange)
       return { files, change: Number(done?.submittedChange ?? number) }
     })
+    // Why read again: a submit can land any time up to the copy, and the pin left it out.
+    const later = (await submittedChanges(host, target))
+      .filter((c) => c.change > head)
+      .map((c) => c.change)
+    if (later.length > 0) {
+      warnings.push(
+        `Change(s) ${later.join(', ')} reached ${target.stream} after you reviewed it and were left there for the next copy-up.`
+      )
+    }
     return {
       name,
       stream: target.stream,
