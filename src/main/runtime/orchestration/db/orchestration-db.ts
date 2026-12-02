@@ -127,18 +127,17 @@ class OrchestrationDbCore {
                      LIMIT 1)
                  WHERE id IN (SELECT message_id FROM structured_mail_sends);
                  COMMIT;`
-              : table === 'worker_presence' && column === 'run_id'
-                ? `BEGIN IMMEDIATE;
-                   ALTER TABLE worker_presence ADD COLUMN run_id TEXT;
-                   UPDATE worker_presence
-                      SET run_id = (SELECT d.run_id FROM dispatch_contexts d WHERE d.id = worker_presence.dispatch_id)
-                    WHERE report IS NOT NULL AND presence != 'working' AND presence = 'gone' AND run_id IS NULL;
-                   COMMIT;`
-                : `ALTER TABLE ${table} ADD COLUMN ${column} TEXT`
+              : `ALTER TABLE ${table} ADD COLUMN ${column} TEXT`
           )
         }
       }
     }
+    // Repair any undecided gone row written by an older build after a downgrade/reupgrade; uses worker_presence_undecided.
+    this.db.exec(`
+      UPDATE worker_presence
+         SET run_id = (SELECT d.run_id FROM dispatch_contexts d WHERE d.id = worker_presence.dispatch_id)
+       WHERE report IS NOT NULL AND presence != 'working' AND presence = 'gone' AND run_id IS NULL;
+    `)
     createRunCoordinatorAddressTriggers(this.db)
     createPeerRunQueueTriggers(this.db)
     backfillFederatedStubHomeRuns(this.db)
