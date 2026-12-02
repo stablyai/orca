@@ -132,6 +132,7 @@ export function getDefaultUIState(): PersistedUIState {
     activityBarPosition: 'top',
     markdownTocPanelWidth: 240,
     combinedDiffFileTreeWidth: 256,
+    tabWidthsById: {},
     groupBy: 'repo',
     sortBy: 'recent',
     projectOrderBy: 'manual',

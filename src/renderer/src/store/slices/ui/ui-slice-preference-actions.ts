@@ -42,6 +42,7 @@ import {
 } from '../../../../../shared/workspace/status/workspace-statuses'
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
+import { createUiTabWidthPreferenceActions } from './tab-width-persistence'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
@@ -178,6 +179,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
         }
         return { notificationsMutedByWorktree: next }
       }),
+
+    ...createUiTabWidthPreferenceActions(set, get),
 
     filterRepoIds: [],
     setFilterRepoIds: (ids) => set({ filterRepoIds: ids }),

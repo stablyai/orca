@@ -16,6 +16,7 @@ import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
 import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
+import { applyTabWidthChanges } from '../../../shared/tab-strip-width'
 import {
   normalizeExecutionHostScope,
   normalizeVisibleExecutionHostIds,
@@ -186,6 +187,11 @@ export function updatePersistedUI(
     ),
     combinedDiffFileTreeWidth: clampCombinedDiffFileTreeWidth(
       sanitizedUpdates.combinedDiffFileTreeWidth ?? operations.state.ui?.combinedDiffFileTreeWidth
+    ),
+    // Merge per tab: each client sends only the tabs it resized.
+    tabWidthsById: applyTabWidthChanges(
+      operations.state.ui?.tabWidthsById,
+      sanitizedUpdates.tabWidthsById
     ),
     visibleWorkspaceHostIds: nextVisibleWorkspaceHostIds,
     // Paired clients may write only visible hosts; derive scope so all-hosts cannot override them.

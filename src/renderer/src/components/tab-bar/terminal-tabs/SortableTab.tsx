@@ -6,7 +6,8 @@ import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
-import { Input } from '@/components/ui/input'
+import { TabRenameInput } from '../strip/TabRenameInput'
+import { TabStripSlotResizeHandle } from '../strip/TabStripSlotResizeHandle'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
@@ -184,7 +185,7 @@ export default function SortableTab({
     disabled: isEditing
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(tab.id, isActive, sizing)
+  const slotProps = useTabStripSlotProps(tab.id, isActive, sizing, closable)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} narrowIcon /> : displayTitle
   const tabRoot = (
@@ -249,10 +250,8 @@ export default function SortableTab({
         identity={identityIcon}
       />
       {isEditing ? (
-        <Input
+        <TabRenameInput
           ref={setRenameInputElement}
-          density="compact"
-          data-tab-rename-input="true"
           value={renameValue}
           aria-label={t('auto.components.tab.bar.SortableTab.ab19f603eb', 'Rename tab {{value0}}', {
             value0: tabTitle
@@ -260,18 +259,6 @@ export default function SortableTab({
           onChange={(event) => setRenameValue(event.target.value)}
           onBlur={commitRename}
           onKeyDown={onRenameKeyDown}
-          // Why: stop bubbling so clicking inside the input doesn't activate the tab or start a dnd-kit drag.
-          onPointerDown={(event) => event.stopPropagation()}
-          onMouseDown={(event) => {
-            // Why: stopPropagation avoids outer tab activation/drag; preventDefault on middle-click blocks Linux X11 paste.
-            event.stopPropagation()
-            preventMiddleButtonDefault(event)
-          }}
-          onClick={(event) => event.stopPropagation()}
-          onDoubleClick={(event) => event.stopPropagation()}
-          onAuxClick={(event) => event.stopPropagation()}
-          className="mr-1 min-w-0 flex-1"
-          spellCheck={false}
         />
       ) : (
         <span
@@ -369,6 +356,7 @@ export default function SortableTab({
               {tabRoot}
             </TabHoverCard>
           )}
+          {closable && <TabStripSlotResizeHandle tabId={tab.id} />}
         </div>
       </ContextMenuTrigger>
 
