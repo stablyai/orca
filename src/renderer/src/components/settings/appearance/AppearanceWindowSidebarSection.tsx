@@ -183,7 +183,6 @@ export function AppearanceWindowSidebarSection({
 
             <AppearanceStatusBarToggles
               toggles={visibleStatusBarToggles}
-              settings={settings}
               statusBarItems={statusBarItems}
               toggleStatusBarItem={toggleStatusBarItem}
               recordFeatureInteraction={recordFeatureInteraction}

@@ -50,9 +50,9 @@ import {
 } from '../../../workspaces/removal/worktree-trash'
 import {
   cleanupRemovedWorktreePushTarget,
-  finishRuntimeLocalWorktreeRemoval,
   type RuntimeLocalWorktreeRemovalFinishArgs
 } from './runtime-registered-local-worktree-removal'
+import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 
 type InterruptedWorktreeRemovalHost = {
   store: RuntimeStore
@@ -164,7 +164,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       await cleanupRemovedWorktreePushTarget(finishArgs)
       await args.finishRemoval(result, true, record.head)
     }
-    return { result, notifyRemoved: !skipPurge }
+    return { result: skipPurge ? {} : result, notifyRemoved: !skipPurge }
   }
 
   // Once moved aside to trash, retry/resume deletes ONLY trashPath and never touches worktreePath.

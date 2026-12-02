@@ -1,8 +1,5 @@
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
-import {
-  normalizeRelativePath,
-  splitPathSegments
-} from '../../../../../../shared/file-access/cross-platform-path'
+import { splitPathSegments } from '../../../../../../shared/file-access/cross-platform-path'
 import {
   compareDirEntriesForSortMode,
   type FileExplorerSortMode
@@ -10,7 +7,6 @@ import {
 import {
   FILE_NAME_FILTER_QUERY_MAX_BYTES,
   isFileNameFilterQueryTooLarge,
-  pathMatchesFileNameFilterTokens,
   splitFileNameFilterTokens
 } from '../../../../../../shared/file-listing/file-name-filter-tokens'
 import type { FileExplorerOperationOwner, TreeNode } from './file-explorer-types'
@@ -23,6 +19,7 @@ import { isPathIgnored } from '../../../../../../shared/git/status/git-path-deco
 
 export type FileExplorerNameFilterProjectionSource = {
   query: string
+  /** Matched paths in their original Unicode spelling, or null while the listing loads. */
   relativePaths: readonly string[] | null
   operationOwner?: FileExplorerOperationOwner
 }
@@ -80,15 +77,10 @@ export function getFileExplorerNameFilterIgnoredQueryRelativePaths(
   if (source.relativePaths === null) {
     return []
   }
-  const tokens = getFileExplorerNameFilterTokens(source.query)
-  return source.relativePaths
-    .map((relativePath) => normalizeRelativePath(relativePath, worktreePath))
-    .filter(
-      (relativePath) =>
-        Boolean(relativePath) &&
-        (showDotfiles || !isDotfileRelativePath(relativePath, worktreePath)) &&
-        pathMatchesFileNameFilterTokens(relativePath, tokens)
-    )
+  return source.relativePaths.filter(
+    (relativePath) =>
+      Boolean(relativePath) && (showDotfiles || !isDotfileRelativePath(relativePath, worktreePath))
+  )
 }
 
 type SyntheticTreeEntry = {
@@ -146,9 +138,8 @@ export function createNameFilteredFileExplorerProjection({
   }
 
   const rootChildren = new Map<string, SyntheticTreeEntry>()
-  for (const rawRelativePath of nameFilter.relativePaths) {
-    const relativePath = normalizeRelativePath(rawRelativePath, worktreePath)
-    if (!relativePath || !pathMatchesFileNameFilterTokens(relativePath, nameFilterTokens)) {
+  for (const relativePath of nameFilter.relativePaths) {
+    if (!relativePath) {
       continue
     }
     if (getRelativePathInsideRoot(joinPath(worktreePath, relativePath), displayRootPath) === null) {

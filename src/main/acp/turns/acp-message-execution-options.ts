@@ -5,6 +5,7 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
@@ -42,7 +43,9 @@ export async function applyAcpMessageOptions(
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
-  modelCommand?: (value: string) => Promise<void>
+  modelCommand?: (value: string) => Promise<void>,
+  /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
+  claimStaleModelRecycle?: () => boolean
 ): Promise<boolean> {
   if (!requested || session.turns?.steerCancel.is('recycling')) {
     return true
@@ -57,6 +60,9 @@ export async function applyAcpMessageOptions(
       confirmsListedEffortAtSend(session.spec.agent) &&
       session.options.refusesEffort(value)
     ) {
+      if (session.options.replacedBackend) {
+        continue
+      }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
         new AgentSessionOptionRejectedError(detail),
@@ -107,6 +113,14 @@ export async function applyAcpMessageOptions(
         throw modelCommandRefusal(error, value, await acpAgentUpdate(session))
       }
       if (error instanceof AcpAgentError) {
+        if (
+          key === 'model' &&
+          session.spec.dialect.staleModelOptionError?.(error, value) &&
+          sessionIdleForModelRecycle(session) &&
+          claimStaleModelRecycle?.()
+        ) {
+          throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+        }
         const detail = acpPromptErrorDetail(session.spec.dialect, error)
         const rejection = acpAuthenticationRequired(session.spec.dialect, error)
           ? acpSignInRequiredFailure(session.spec.dialect, error)
@@ -125,6 +139,20 @@ export async function applyAcpMessageOptions(
   return true
 }
 
+function sessionIdleForModelRecycle(session: AcpStructuredSession): boolean {
+  const translator = session.lane?.translator
+  return (
+    !session.closeRequested &&
+    session.journalClosed === null &&
+    !session.turns?.running &&
+    !session.turns?.holdsSteers &&
+    session.lane?.openTurnId === null &&
+    (translator?.backgroundTasks.runningIds.length ?? 0) === 0 &&
+    (translator?.subagents.openIds.length ?? 0) === 0 &&
+    !translator?.agentTurnCalls()?.running
+  )
+}
+
 /** An unlisted CLI model id becomes the listed model it names; explicit effort and Fast still
  *  win. An id naming none is sent as is, so the agent refuses it. */
 function withListedModel(
@@ -134,23 +162,28 @@ function withListedModel(
   const { model, ...rest } = options
   const { chatModelIds, unlistedChatModel } = session.spec.dialect
   // A model this session already applied is listed.
-  if (!unlistedChatModel || !model || session.options.appliedInput.get('model') === model) {
+  if (
+    (!unlistedChatModel && !session.options.replacedBackend) ||
+    !model ||
+    session.options.appliedInput.get('model') === model
+  ) {
     return options
   }
   const listed = session.options.read().models.map((entry) => entry.id)
   if (listed.includes(chatModelIds?.get(model) ?? model)) {
     return options
   }
-  const named = unlistedChatModel(model, listed)
-  return named
-    ? {
-        ...rest,
-        model: named.model,
-        thinking: named.thinking,
-        effort: rest.effort ?? named.effort,
-        fastMode: rest.fastMode ?? named.fastMode
-      }
-    : options
+  const named = unlistedChatModel?.(model, listed)
+  if (named) {
+    return {
+      ...rest,
+      model: named.model,
+      thinking: named.thinking,
+      effort: rest.effort ?? named.effort,
+      fastMode: rest.fastMode ?? named.fastMode
+    }
+  }
+  return session.options.replacedBackend && listed.length > 0 ? rest : options
 }
 
 /** The running model's own spelling of an effort it lists under another name. */

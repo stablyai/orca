@@ -24,6 +24,9 @@ import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-com
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+// oxfmt-ignore
+import { noteClientDeclines, removePendingClientDeclines, runtimeClientUpdateTouchesHooks } from './runtime-client-hook-reconcile'
+import { agentHookConsentPatch } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
@@ -32,10 +35,11 @@ import {
   type AgentLaunchSettings,
   type AgentLaunchSettingsMutation
 } from '../../../../shared/agent-launch/choices/agent-launch-settings'
-import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
 import {
+  buildRuntimeClientSettingsPatch,
+  projectHostNotificationSettings,
   projectRuntimeClientSettingsUpdateReply,
   type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
@@ -43,8 +47,6 @@ import {
 } from './runtime-client-settings-shape'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
-import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
-import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 
@@ -84,6 +86,7 @@ export class RuntimeClientSettingsController {
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
       agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
+      agentHookConsent: settings.agentHookConsent ?? {},
       claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled !== false,
       // Mobile honors this Copy option; absence from older hosts means on (#19770).
       terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
@@ -158,30 +161,11 @@ export class RuntimeClientSettingsController {
       throw new Error('runtime_unavailable')
     }
     const beforeSettings = this.store.getSettings()
-    const before = beforeSettings.agentStatusHooksEnabled !== false
-    const { agentDefaultArgs, agentDefaultEnv, hostNotifications, ...otherUpdates } = updates
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
       {
-        ...otherUpdates,
-        ...(hostNotifications
-          ? {
-              notifications: {
-                ...(beforeSettings.notifications ?? getDefaultNotificationSettings()),
-                ...hostNotifications
-              }
-            }
-          : {}),
-        // An older client writes Arguments as it reads them, flag included.
-        ...(agentDefaultArgs !== undefined || agentDefaultEnv !== undefined
-          ? legacyLaunchTextUpdates(
-              beforeSettings,
-              { agentDefaultArgs, agentDefaultEnv },
-              process.platform
-            )
-          : {}),
-        ...(updates.defaultTuiAgent !== undefined ? { newWorkspaceSetupOnly: false } : {}),
-        ...(updates.agentDefaultSurface !== undefined ? { agentDefaultSurfaceChosen: true } : {})
+        ...buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
+        ...agentHookConsentPatch(beforeSettings.agentHookConsent, updates.agentHookConsent)
       },
       { notifyListeners: true }
     )
@@ -191,14 +175,8 @@ export class RuntimeClientSettingsController {
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
     }
-    if (
-      // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
-      updates.agentStatusHooksEnabled === true ||
-      (typeof updates.agentStatusHooksEnabled === 'boolean' &&
-        before !== updates.agentStatusHooksEnabled) ||
-      (updates.disabledTuiAgents !== undefined &&
-        !haveSameDisabledTuiAgents(beforeSettings.disabledTuiAgents, settings.disabledTuiAgents))
-    ) {
+    if (runtimeClientUpdateTouchesHooks(updates, beforeSettings, settings)) {
+      noteClientDeclines(updates)
       await this.reconcileManagedAgentHooks()
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
@@ -307,9 +285,10 @@ export class RuntimeClientSettingsController {
       }
       const { applyAgentStatusHooksEnabled } =
         await import('../../../agent-hooks/installation/managed-agent-hook-controls')
+      // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
+      const keepSharedEntries = isWslHostOrcadProcess()
       await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
-        // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
-        keepSharedEntries: isWslHostOrcadProcess(),
+        keepSharedEntries,
         shouldHydrateShellPath: getAppEnvironment().isPackaged(),
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) => {
@@ -317,15 +296,9 @@ export class RuntimeClientSettingsController {
           return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
         }
       })
+      await removePendingClientDeclines(this.store, keepSharedEntries)
     })
     this.reconciliationTail = reconciliation.catch(() => {})
     return reconciliation
   }
-}
-
-function projectHostNotificationSettings(
-  settings: NotificationSettings = getDefaultNotificationSettings()
-): RuntimeClientSettings['hostNotifications'] {
-  const { enabled, agentTaskComplete, agentNeedsInput, terminalBell } = settings
-  return { enabled, agentTaskComplete, agentNeedsInput, terminalBell }
 }

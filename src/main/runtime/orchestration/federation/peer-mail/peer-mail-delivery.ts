@@ -163,6 +163,7 @@ export async function deliverPeerMail(
     threadId?: string
     replyTo?: string
     chat?: string
+    homeOnceClosed?: true
     item?: string
     attachments?: readonly string[]
     sender: PeerMailSender
@@ -184,6 +185,7 @@ export async function deliverPeerMail(
       ...(message.threadId ? { threadId: message.threadId } : {}),
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       ...(message.chat ? { chat: message.chat } : {}),
+      ...(message.homeOnceClosed ? { homeOnceClosed: true } : {}),
       ...(message.item ? { item: message.item } : {}),
       ...(message.attachments?.length ? { attachments: message.attachments } : {}),
       sender: message.sender,
@@ -211,6 +213,28 @@ export function queuePeerMailReply(
     kind: 'peer_mail',
     messageId,
     payload: JSON.stringify(reply)
+  })
+}
+
+/** A word to the opener about a request still open (its chat's agent never started for it):
+ *  plain mail that names no request and no thread, so neither side reads it as an answer or as the
+ *  notice that ends it; an older Orca stores it the same way. */
+export function queuePeerMailNotice(
+  db: OrchestrationDb,
+  conversationId: string,
+  messageId: string,
+  notice: Pick<
+    z.infer<typeof PeerMailRelayPayload>,
+    'senderLabel' | 'fromAddress' | 'subject' | 'body' | 'sender'
+  >
+): void {
+  const payload: z.infer<typeof PeerMailRelayPayload> = { ...notice, threadId: null }
+  db.enqueueFederationRelay({
+    dispatchId: conversationId,
+    direction: 'to_home',
+    kind: 'peer_mail',
+    messageId,
+    payload: JSON.stringify(payload)
   })
 }
 

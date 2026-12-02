@@ -82,6 +82,9 @@ export function BotGroupChat({
   const report = useCallback(
     (sessionId: string, session: BotGroupSession | null) =>
       setSessions((current) => {
+        if (session ? current.get(sessionId) === session : !current.has(sessionId)) {
+          return current
+        }
         const next = new Map(current)
         if (session) {
           next.set(sessionId, session)
@@ -124,7 +127,7 @@ export function BotGroupChat({
     }
     for (const message of messages) {
       for (const turn of message.turns) {
-        if (!turn.revoked) {
+        if (!turn.revoked && !turn.frozenItems && turn.error === undefined) {
           bySession.set(turn.sessionId, {
             sessionId: turn.sessionId,
             agent: turn.agent,

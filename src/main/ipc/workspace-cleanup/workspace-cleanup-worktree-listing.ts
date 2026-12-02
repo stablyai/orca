@@ -1,5 +1,8 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { listRepoWorktrees, createFolderWorktree } from '../../workspaces/catalog/repo-worktrees'
+import {
+  listRepoWorktreeGraph,
+  createFolderWorktree
+} from '../../workspaces/catalog/repo-worktrees'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import type {
@@ -37,7 +40,7 @@ export async function listCleanupGitWorktrees(
   return {
     route,
     gitWorktrees: await withWorkspaceCleanupTimeout(
-      (signal) => listRepoWorktrees(repo, { ...localGitOptions, signal }),
+      (signal) => listRepoWorktreeGraph(repo, { ...localGitOptions, signal }),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out listing worktrees.',
       signal
