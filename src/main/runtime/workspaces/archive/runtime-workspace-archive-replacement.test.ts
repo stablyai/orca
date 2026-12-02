@@ -48,6 +48,7 @@ it('clears archivedCheckout on replacementCheckoutAtPath even when the follow-up
     setWorktreeMeta
   })
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.create instantiates the prototype with test stubs for archiveManagedWorktree.
   const runtime = Object.create(RuntimeWorkspaceArchive.prototype) as {
     requireStore: () => typeof store
     resolveWorktreeRemovalTarget: () => Promise<typeof target>

@@ -35,6 +35,7 @@ it('reports replacementCheckoutAtPath as failed instead of removed in automatic 
     branch: 'feature',
     path: '/tmp/checkout'
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture provides all fields read by decideWorkspaceCleanups and removeWorkspacesForCleanup.
   const workspace = {
     ref,
     identity: worktreeId,
@@ -61,20 +62,19 @@ it('reports replacementCheckoutAtPath as failed instead of removed in automatic 
     },
     readPairedFolderChildren: async () => new Map(),
     findPairedHeldFolders: async () => new Set<string>()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture provides all fields read by decideWorkspaceCleanups and removeWorkspacesForCleanup.
   } as unknown as WorkspaceCleanupWorkspace
 
   collectWorkspacesMock.mockResolvedValue([workspace])
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeWorkspacesForCleanup only calls removeManagedWorktree and getExistingOrchestrationDb here.
   const runtime = {
     getExistingOrchestrationDb: () => null,
     removeManagedWorktree: vi.fn(async () => ({ replacementCheckoutAtPath: true }))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeWorkspacesForCleanup only calls removeManagedWorktree and getExistingOrchestrationDb here.
   } as unknown as OrcaRuntimeService
 
   const results = await removeWorkspacesForCleanup({
     runtime,
-    store: partialRuntimeStore({ getGitHubCache: () => ({ pr: {} }) }),
+    store: partialRuntimeStore({ getGitHubCache: () => ({ pr: {}, issue: {} }) }),
     globalRules: () => ({
       ...getDefaultWorkspaceCleanupRules(),
       merged: { enabled: true, afterMinutes: 0 }
