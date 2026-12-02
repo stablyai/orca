@@ -57,7 +57,10 @@ function showsRoomOutput(block: NativeChatBlock): boolean {
         nativeChatBotCardOf(block) !== null ||
         withoutNativeChatVisualDirectiveLines(block.text) !== block.text
       )
-    default:
+    case 'image-ref':
+    case 'subagent':
+    case 'subagent-group':
+    case 'background-task':
       return (
         isImageRefBlock(block) ||
         isSubagentBlock(block) ||
@@ -65,6 +68,7 @@ function showsRoomOutput(block: NativeChatBlock): boolean {
         isBackgroundTaskBlock(block)
       )
   }
+  return false
 }
 
 function keepsQuietTurn({ body, shortened }: AgentJournalRenderItem): boolean {
@@ -77,10 +81,19 @@ function keepsQuietTurn({ body, shortened }: AgentJournalRenderItem): boolean {
       return showsRoomOutput({ ...body, type: 'tool-call' })
     case 'status':
       return body.tone === 'error' || body.failure !== undefined
-    default:
-      // Dedicated receipt rows: approvals, questions, diffs and Orca cards.
+    case 'agent-handoff':
+    case 'agent-start':
+    case 'approval':
+    case 'automation-run-not-started':
+    case 'automation-saved':
+    case 'bot-item-note':
+    case 'diff':
+    case 'question':
+    case 'tool-added':
+    case 'wait-ended':
       return true
   }
+  return true
 }
 
 /** The desktop's native-chat projection must keep these rows even when the bot ended quietly. */
