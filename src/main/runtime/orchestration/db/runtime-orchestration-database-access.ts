@@ -216,6 +216,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     db.mailReadWanted = () => this.owesAnySleepingMail()
     db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
     db.runCoordinatorBoundListener = (runId) => {
+      if (this._orchestrationDb !== db) {
+        return
+      }
       this.coordinatorBindRedrive.schedule(db, runId)
     }
   }

@@ -33,6 +33,9 @@ export class RunCoordinatorBindRedrive {
   }
 
   schedule(db: OrchestrationDb, runId: string): void {
+    if (!this.deps.isCurrentDb(db) || this.deps.isShuttingDown()) {
+      return
+    }
     this.cursors.delete(runId)
     if (!this.queuedSet.has(runId)) {
       this.queuedSet.add(runId)
