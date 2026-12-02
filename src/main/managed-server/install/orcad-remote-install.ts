@@ -170,7 +170,7 @@ export async function installOrcadBundle(
         target: options.target,
         sha256: localNodeDigest,
         token,
-        completionMarker: installModel.installCompleteFilename,
+        model: installModel,
         signal
       })
       await ensureNode()

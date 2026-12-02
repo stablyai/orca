@@ -242,6 +242,8 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       const digest = createHash('sha256').update(body).digest('hex')
       await writeFile(bundled, body, { mode: 0o755 })
       await writeFile(join(source, '.runtime-node'), `${digest}\n`)
+      await mkdir(slot, { recursive: true })
+      await writeFile(join(slot, '.install-complete'), '')
       const resumeRead = blockFirstFileRead()
       const first = installOrcadBundle(
         {
@@ -262,6 +264,9 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       ])
       try {
         const generic = createLocalOrcadHostTransport()
+        await expect(lstat(join(slot, '.install-complete'))).rejects.toMatchObject({
+          code: 'ENOENT'
+        })
         const installed = remoteNodeRuntimeDir(host, slot, target, digest)
         const newer = remoteNodeRuntimeDir(host, slot, target, 'f'.repeat(64))
         const unused = remoteNodeRuntimeDir(host, slot, target, 'a'.repeat(64))

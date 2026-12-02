@@ -18,6 +18,7 @@ import type { OrcadHostTransport } from './orcad-host-transport'
 import { remoteNodeRuntimeDir } from './orcad-remote-node-runtime-commands'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
+import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
 import type { RemoteInstallModel } from './remote-install-model'
 import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
 import { withRuntimeStoreLock } from './remote-node-runtime-store-lock'
@@ -57,10 +58,10 @@ export async function referenceLocalNodeRuntime(options: {
   target: NodeRuntimeTarget
   sha256: string
   token: string
-  completionMarker: string
+  model: RemoteInstallModel
   signal?: AbortSignal
 }): Promise<void> {
-  const { conn, ownerConn, host, source, slot, target, sha256, token, signal } = options
+  const { conn, ownerConn, host, source, slot, target, sha256, token, model, signal } = options
   const runtime = remoteNodeRuntimeDir(host, slot, target, sha256)
   const marker = ORCAD_NODE_RUNTIME_MARKER_FILENAME
   if ((await readFile(join(source, marker), 'utf8')).trim() !== sha256) {
@@ -68,7 +69,12 @@ export async function referenceLocalNodeRuntime(options: {
   }
   const reference = quotePosixShell(join(slot, marker))
   const temporary = quotePosixShell(join(slot, `${marker}.${token}`))
-  const complete = quotePosixShell(join(slot, options.completionMarker))
+  const complete = quotePosixShell(join(slot, model.installCompleteFilename))
+  const probe = probeRemoteInstallCompleteCommand(host, slot, [
+    ...model.requiredArtifacts(host),
+    marker,
+    model.installCompleteFilename
+  ])
   const digest = quotePosixShell(sha256)
   await withRuntimeStoreLock(
     conn,
@@ -79,7 +85,7 @@ export async function referenceLocalNodeRuntime(options: {
       await execCommand(
         ownerConn,
         [
-          `if [ -f ${complete} ] && [ "$(cat ${reference} 2>/dev/null)" != ${digest} ]; then exit 1; fi;`,
+          `if [ "$(${probe})" = OK ]; then [ "$(cat ${reference})" = ${digest} ] || exit 1; else rm -f -- ${complete} || exit 1; fi;`,
           `umask 077; printf '%s\\n' ${digest} > ${temporary} && mv -fT -- ${temporary} ${reference}`
         ].join(' '),
         { signal }
