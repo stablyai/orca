@@ -172,7 +172,7 @@ export function createSavedStructuredStatusGroup(
     }
     const summary = savedStructuredAgentSessionStatus(record, markerAt)
     published.set(record.sessionId, { summary, firstInputSubmissionKey: null })
-    if (summary.status !== null) {
+    if (summary.status !== null && !record.workerReleased) {
       sink(summary, record.location, publisher)
     }
     broadcast({ type: 'status', session: summary })

@@ -23,6 +23,8 @@ import {
 import type { RunRow } from '../../db/orchestration-records'
 import { chatAssigneeSessionId } from '../../workers/lifecycle/chat-assignee'
 import { structuredWorkerCustody } from '../../terminal-authority/structured-sessions/structured-worker-authority'
+import { sessionIdFromStructuredWorkerIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 
 /** A handle-less coordinator uses its generation-current session id; structured workers resolve by handle. */
 export function handleLessCoordinatorSessionId(
@@ -85,6 +87,14 @@ function workerMailCustody(
   dispatchId?: string | null
 ): StructuredMailboxCustody {
   const worker = structuredWorkerCustody(handle, db)
+  if (worker === 'elsewhere' && dispatchId === undefined && isStructuredWorkerHandle(handle)) {
+    const resource = db?.getWorkerTerminalResourceByHandle?.(handle)
+    if (resource?.release_state === 'released') {
+      const sessionId = sessionIdFromStructuredWorkerIncarnation(resource.process_incarnation)
+      // Direct mail can resume a retained conversation without reclaiming its finished Dispatch.
+      return sessionId ? structuredSessionMailCustody(sessionId, db) : 'elsewhere'
+    }
+  }
   if (typeof worker !== 'object') {
     return worker
   }

@@ -14,6 +14,7 @@ import {
   pollWorkerAutoClose,
   publishWorkerAutoClose,
   readPublishedWorkerAutoClose,
+  readWorkerAutoClosePollReply,
   readWorkerAutoCloseReply,
   subscribeWorkerAutoClose,
   type WorkerAutoCloseState
@@ -32,6 +33,7 @@ export function workerSubjectOf(tab: MobileSessionTab | undefined): MobileWorker
 }
 
 const autoCloseReplySchema = z.unknown().transform(readWorkerAutoCloseReply)
+const autoClosePollReplySchema = z.unknown().transform(readWorkerAutoClosePollReply)
 
 const workerAutoCloseRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -39,7 +41,7 @@ const workerAutoCloseRead = bindDeferredRpcOperation(
     method: 'orchestration.workerAutoClose',
     acceptance: 'object-result-or-null',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('worker-auto-close', autoCloseReplySchema)
+    read: rpcResultVariant('worker-auto-close', autoClosePollReplySchema)
   })
 )
 
@@ -55,14 +57,20 @@ const workerKeepOpenSet = bindDeferredRpcOperation(
 
 const REQUEST_OPTIONS = { timeoutMs: 5_000, budgetSpansConnect: true }
 
-export function readMobileWorkerAutoClose(
-  client: RpcClient,
-  subject: MobileWorkerSubject
-): Promise<WorkerAutoCloseState | null> {
+function requestMobileWorkerAutoClose(client: RpcClient, subject: MobileWorkerSubject) {
   return workerAutoCloseRead
     .request(client, subject, REQUEST_OPTIONS)
     .then((reply) => workerAutoCloseRead.interpret(reply) ?? null)
     .catch(() => null)
+}
+
+export function readMobileWorkerAutoClose(
+  client: RpcClient,
+  subject: MobileWorkerSubject
+): Promise<WorkerAutoCloseState | null> {
+  return requestMobileWorkerAutoClose(client, subject).then((state) =>
+    state === 'released' ? null : state
+  )
 }
 
 export function setMobileWorkerKeptOpen(
@@ -92,7 +100,8 @@ function useHostKeepsWorkersOpen(): boolean {
 export function useMobileWorkerAutoClose(
   client: RpcClient | null,
   connState: ConnectionState,
-  subject: MobileWorkerSubject | null
+  subject: MobileWorkerSubject | null,
+  chatOwnsProvider: boolean
 ): { state: WorkerAutoCloseState | null; nowMs: number; keepOpen: () => void } {
   const supported = useHostKeepsWorkersOpen()
   const key = subject ? JSON.stringify(subject) : null
@@ -110,10 +119,10 @@ export function useMobileWorkerAutoClose(
       return
     }
     return pollWorkerAutoClose(
-      () => readMobileWorkerAutoClose(client, subject),
+      () => requestMobileWorkerAutoClose(client, subject),
       (next) => publishWorkerAutoClose(key, next)
     )
-  }, [client, connState, key, supported])
+  }, [client, connState, key, supported, chatOwnsProvider])
 
   const ticking = shown && state !== null && !state.kept && state.closesAt !== null
   useEffect(() => {

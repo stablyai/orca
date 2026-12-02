@@ -152,8 +152,10 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
    *  never replaces a user's name, and a window's pre-upgrade tab rename only fills a name Orca
    *  chose. */
   conversationNameSource?: 'user'
-  /** When the user's Sleep stopped this chat; the next admitted send clears it. */
+  /** When Sleep or worker release stopped this chat; the next admitted send clears it. */
   sleptAt?: number
+  /** A stopped worker stays in the workspace without live status or automatic continuation. */
+  workerReleased?: true
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs

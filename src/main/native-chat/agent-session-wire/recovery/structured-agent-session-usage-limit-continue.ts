@@ -35,6 +35,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private timer: ReturnType<typeof setInterval> | undefined
   private stopSettings: (() => void) | undefined
   private stopAccounts?: () => void
+  private stopRecords?: () => void
   private running = false
   private tickAgain = false
   private disposed = false
@@ -42,6 +43,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
   private shown = new Set<string>()
+  private open = new Set<string>()
+  private openDirty = false
   private readonly told = new Set<(sessionId?: string) => void>()
 
   /** A chat's (or, with none named, every chat's) continue may have ended without a status publish:
@@ -59,7 +62,22 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   start(): void {
     // Seeded, so a chat closed before the first sweep is still told closed.
-    this.shown = new Set(openUsageLimitChats(this.deps.host.store))
+    const { store } = this.deps.host
+    this.open = new Set(openUsageLimitChats(store))
+    this.shown = new Set(this.open)
+    this.stopRecords = store.onRecordsChanged((ids, tabsChanged) => {
+      if (tabsChanged) {
+        this.openDirty = true
+        return
+      }
+      for (const id of ids) {
+        if (isUsageLimitChatOpen(store, id)) {
+          this.open.add(id)
+        } else {
+          this.open.delete(id)
+        }
+      }
+    })
     this.timer = setInterval(() => void this.tick(), 10_000)
     this.timer.unref?.()
     // A newly selected saved account can free a held chat at once.
@@ -86,6 +104,9 @@ export class StructuredAgentSessionUsageLimitContinue {
    *  or loses one as the chat's account moves. */
   private async publishScheduled(): Promise<void> {
     for (const id of this.deps.sessions.keys()) {
+      if (this.deps.host.store.getRecord(id)?.workerReleased) {
+        continue
+      }
       const cut = await this.cold.readForSweep(id)
       if (cut !== 'unreadable' && cut !== null) {
         this.deps.publish(id)
@@ -98,6 +119,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     clearInterval(this.timer)
     this.stopSettings?.()
     this.stopAccounts?.()
+    this.stopRecords?.()
     this.cold.clear()
     this.attempts.clear()
     this.holds.clear()
@@ -196,7 +218,11 @@ export class StructuredAgentSessionUsageLimitContinue {
     // Off, nothing is sent, but an account switch still moves when Continue applies.
     this.running = true
     try {
-      const visible = openUsageLimitChats(this.deps.host.store)
+      if (this.openDirty) {
+        this.open = new Set(openUsageLimitChats(this.deps.host.store))
+        this.openDirty = false
+      }
+      const visible = [...this.open]
       this.retainShown(visible)
       await this.cold.readUnread(visible)
       this.holds.beginPass(this.deps.now())

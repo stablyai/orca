@@ -4,6 +4,8 @@ export type WorkerAutoCloseState =
   | { kept: true }
   | { kept: false; closesAt: string | null; boundTo?: BoundWorker }
 
+type WorkerAutoClosePollResult = WorkerAutoCloseState | null | 'released'
+
 /** On a terminal that closes with a worker: that worker, by its pane and the name its record has.
  *  Older hosts omit it. */
 export type BoundWorker = {
@@ -32,6 +34,13 @@ export function readWorkerAutoCloseReply(result: unknown): WorkerAutoCloseState 
     closesAt: typeof closesAt === 'string' ? closesAt : null,
     ...(boundTo ? { boundTo } : {})
   }
+}
+
+export function readWorkerAutoClosePollReply(result: unknown): WorkerAutoClosePollResult {
+  if (typeof result === 'object' && result !== null && 'released' in result && result.released) {
+    return 'released'
+  }
+  return readWorkerAutoCloseReply(result)
 }
 
 function readBoundWorker(value: unknown): BoundWorker | null {
@@ -66,9 +75,9 @@ export function formatWorkerAutoCloseCountdown(closesAt: string, nowMs: number):
 const TEMPORARY_POLL_MS = 15_000
 const SETTLED_POLL_MS = 60_000
 
-/** Reads now and again until the returned stop is called. */
+/** Reads now and again until the host reports release or the caller stops it. */
 export function pollWorkerAutoClose(
-  read: () => Promise<WorkerAutoCloseState | null>,
+  read: () => Promise<WorkerAutoClosePollResult>,
   onState: (state: WorkerAutoCloseState | null) => void
 ): () => void {
   let stopped = false
@@ -76,6 +85,10 @@ export function pollWorkerAutoClose(
   const poll = (): void => {
     void read().then((state) => {
       if (!stopped) {
+        if (state === 'released') {
+          onState(null)
+          return
+        }
         onState(state)
         timer = setTimeout(poll, state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS)
       }

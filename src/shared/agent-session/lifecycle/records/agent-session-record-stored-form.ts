@@ -53,6 +53,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   }
   const {
     sleptAt,
+    workerReleased,
     lastTurn,
     instructionsKey,
     asyncQuestionsSkippedThrough: skipped,
@@ -68,6 +69,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     record: {
       ...rest,
       ...(validSleep ? { sleptAt } : {}),
+      ...(validSleep && workerReleased === true ? { workerReleased: true as const } : {}),
       ...(validKey ? { instructionsKey } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),

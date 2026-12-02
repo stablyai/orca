@@ -128,6 +128,9 @@ export class StructuredAgentSessionStatusFeed {
   }
 
   publishRecordNotes(sessionId: string): void {
+    if (this.deps.getConversation(sessionId)?.workerReleased) {
+      this.ownership.forget(sessionId)
+    }
     if (this.deps.sessions.has(sessionId)) {
       this.publish(sessionId)
       return
@@ -223,11 +226,12 @@ export class StructuredAgentSessionStatusFeed {
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
     const inputChanged = publication?.firstInputSubmissionKey !== projection.firstInputSubmissionKey
     const reportOnly = !inputChanged && permissionReportOnly(previous, summary)
+    const retiredWorker = record?.workerReleased && !summary.hostExecutionOwned
     if (!summaryChanged && !inputChanged) {
       if (publication && projection.work) {
         this.published.set(sessionId, { ...publication, work: projection.work })
       }
-      if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
+      if (!retiredWorker && !this.ownership.matchesLocation(sessionId, session.params.location)) {
         this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
       }
       return
@@ -238,7 +242,10 @@ export class StructuredAgentSessionStatusFeed {
       ...(projection.work ? { work: projection.work } : {})
     })
     if (summaryChanged) {
-      if (!reportOnly || !this.ownership.matchesLocation(sessionId, session.params.location)) {
+      if (
+        !retiredWorker &&
+        (!reportOnly || !this.ownership.matchesLocation(sessionId, session.params.location))
+      ) {
         this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
       }
       this.broadcast({ type: 'status', session: summary })

@@ -22,15 +22,18 @@ type OpenChats = {
   listBackgroundSessionIds(): string[]
   isSessionTabVisible(id: string): boolean
   isSessionInBackground(id: string): boolean
+  getRecord(id: string): { workerReleased?: true } | null
 }
 
 /** Chats still open: those with a tab, and tabless ones nobody closed (bot and worker chats). */
-export const openUsageLimitChats = (store: OpenChats): string[] => [
-  ...new Set([...store.listVisibleSessionIds(), ...store.listBackgroundSessionIds()])
-]
+export const openUsageLimitChats = (store: OpenChats): string[] =>
+  [...new Set([...store.listVisibleSessionIds(), ...store.listBackgroundSessionIds()])].filter(
+    (id) => isUsageLimitChatOpen(store, id)
+  )
 
 export const isUsageLimitChatOpen = (store: OpenChats, id: string): boolean =>
-  store.isSessionTabVisible(id) || store.isSessionInBackground(id)
+  !store.getRecord(id)?.workerReleased &&
+  (store.isSessionTabVisible(id) || store.isSessionInBackground(id))
 
 /** Everything but a reset to wait for: Orca would continue this cut once it has one. */
 export function usageLimitCutContinuable(

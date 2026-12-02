@@ -217,8 +217,8 @@ function cancelContinue(
 
 function wake(state: AgentSessionStoreState, sessionId: string, at: number | undefined) {
   const record: AgentSessionRecord = requireWritableAgentSessionRecord(state, sessionId)
-  if (record.sleptAt !== undefined) {
-    const { sleptAt: _sleptAt, ...awake } = record
+  if (record.sleptAt !== undefined || record.workerReleased) {
+    const { sleptAt: _sleptAt, workerReleased: _workerReleased, ...awake } = record
     state.records.set(sessionId, { ...awake, updatedAt: at ?? record.updatedAt })
   }
 }

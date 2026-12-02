@@ -52,6 +52,9 @@ export async function inspectSessionWorker(
     paneKey: structured.paneKey,
     processIncarnation: structured.processIncarnation
   })
+  if (exact && db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state === 'released') {
+    return { terminal: null, exact, status: 'exited', addressable: false, terminalHandle: null }
+  }
   // One lineage walk, so status and `addressable` judge the same session even mid-`/clear`.
   const hold = holdStructuredWorker(structured, db)
   const observation =

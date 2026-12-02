@@ -1,9 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_THREAD
+} from '../../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from '../../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { structuredMailboxCustody } from '../../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import {
   mintStructuredWorkerHandle,
@@ -28,6 +35,23 @@ it.each(['manual', 'automatic'] as const)(
       expect(tabId).toBeTruthy()
       const message = await rig.workingSend()
       await rig.settleAccepted(message, 'before-release')
+      rig.providerEvents().appendItem(
+        { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-before-release', ordinal: 1 },
+        {
+          kind: 'turn',
+          turnId: 'turn-before-release',
+          userItemId: agentJournalSubmissionKey(message),
+          state: 'completed',
+          outcome: 'success',
+          startedAt: HOST_TEST_NOW,
+          completedAt: HOST_TEST_NOW
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await host.flushStreamedEvents(sessionId, true)
+      await eventually(async () => {
+        expect((await host.currentWork(sessionId))?.working()).toBe(false)
+      })
       const worktreeId = host.deps.store.getConversation(sessionId)!.location.workspaceId
       const task = db.createTask({ runId: activeRunId, spec: 'Keep the worker chat' })
       const { dispatch } = db.createStartingWorkerDispatch({
@@ -36,9 +60,10 @@ it.each(['manual', 'automatic'] as const)(
         taskId: task.id,
         startOptions: {}
       })
+      const handle = mintStructuredWorkerHandle()
       db.prepareStartingWorkerAuthority({
         dispatchId: dispatch.id,
-        handle: mintStructuredWorkerHandle(),
+        handle,
         paneKey: mintStructuredWorkerPaneKey(sessionId),
         processIncarnation: structuredWorkerProcessIncarnation(sessionId),
         hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
@@ -47,7 +72,7 @@ it.each(['manual', 'automatic'] as const)(
         effects: [],
         terminalOwnership: 'created'
       })
-      const settledAt = Date.parse('2027-01-15T08:00:00Z')
+      const settledAt = HOST_TEST_NOW
       const clock = vi.spyOn(Date, 'now')
       try {
         clock.mockReturnValue(settledAt)
@@ -62,14 +87,14 @@ it.each(['manual', 'automatic'] as const)(
         if (release === 'automatic') {
           clock.mockReturnValue(settledAt + 119_999)
           await scheduler.releaseDue()
-          expect(db.getWorkerTerminalResourceByOwner(dispatch.id)?.release_state).toBe(
-            'not_requested'
-          )
+          const resource = db.getWorkerTerminalResourceByOwner(dispatch.id)
+          expect(resource?.release_state).toBe('not_requested')
           clock.mockReturnValue(settledAt + 120_000)
           await scheduler.releaseDue()
         } else {
-          await expect(call('orchestration.workerRelease', { dispatch: dispatch.id })).resolves
-            .toMatchObject({ state: 'released' })
+          expect(await call('orchestration.workerRelease', { dispatch: dispatch.id })).toMatchObject({
+            state: 'released'
+          })
         }
       } finally {
         clock.mockRestore()
@@ -78,6 +103,16 @@ it.each(['manual', 'automatic'] as const)(
       expect(db.getWorkerTerminalResourceByOwner(dispatch.id)?.release_state).toBe('released')
       expect(host.reads.agentRunning(sessionId)).toBe(false)
       expect(host.getSessionTabId(sessionId)).toBe(tabId)
+      expect(host.deps.store.getRecord(sessionId)).toMatchObject({
+        sleptAt: HOST_TEST_NOW,
+        workerReleased: true
+      })
+      expect(await call('orchestration.workerAutoClose', { sessionId })).toEqual({
+        autoClose: null,
+        released: true
+      })
+      expect(structuredMailboxCustody(handle, db)).toEqual({ sessionId, dispatchId: null })
+      expect(structuredMailboxCustody(`dispatch:${dispatch.id}`, db)).toBe('elsewhere')
       const history = await host.history({ sessionId, direction: 'tail' })
       expect(history).toMatchObject({
         ok: true,
@@ -99,6 +134,8 @@ it.each(['manual', 'automatic'] as const)(
       expect(host.deps.store.getRecord(sessionId)?.providerHandleChain.at(-1)).toMatchObject({
         origin: 'resumed'
       })
+      expect(host.deps.store.getRecord(sessionId)?.sleptAt).toBeUndefined()
+      expect(host.deps.store.getRecord(sessionId)?.workerReleased).toBeUndefined()
       expect(host.getSessionTabId(sessionId)).toBe(tabId)
     } finally {
       scheduler.clear()

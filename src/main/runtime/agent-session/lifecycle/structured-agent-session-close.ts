@@ -59,6 +59,11 @@ export async function closeStructuredAgentSessionChild(
       ? null
       : (options.surface ?? captureStructuredSessionSurface(host, sessionId, options.runtime))
   const admitClose = options.admitClose
+  const admittedSends = options.keepTab ? host.deps.store.admittedSendCount(sessionId) : null
+  const finish = () =>
+    admittedSends === null
+      ? retireCapturedStructuredSessionSurface(host, sessionId, surface, options.runtime)
+      : markReleasedChatAsleep(host, sessionId, admittedSends)
   const startingOrWindingDown = () =>
     host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
   const wasStarting = startingOrWindingDown()
@@ -95,7 +100,7 @@ export async function closeStructuredAgentSessionChild(
       stopped: false,
       closeAttempted: true,
       reason: STARTING_AGENT_STOPPING_REASON,
-      whenStartEnds: settleCancelledStart(host, sessionId, surface, options.runtime)
+      whenStartEnds: settleCancelledStart(host, sessionId, finish)
     }
   }
   if (!admitted || !structuredSessionCloseSettled(sessionId)) {
@@ -108,7 +113,7 @@ export async function closeStructuredAgentSessionChild(
         'The structured session is still attached after close.'
     }
   }
-  await retireCapturedStructuredSessionSurface(host, sessionId, surface, options.runtime)
+  await finish()
   return {
     stopped: true,
     closeAttempted: true,
@@ -125,15 +130,14 @@ export const STARTING_AGENT_STOPPING_REASON =
 async function settleCancelledStart(
   host: StructuredAgentSessionHost,
   sessionId: string,
-  surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime | undefined
+  finish: () => Promise<unknown>
 ): Promise<boolean> {
   try {
     await host.reads.startAttemptsEnded(sessionId)
     if (!structuredSessionCloseSettled(sessionId)) {
       return false
     }
-    await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime)
+    await finish()
     return true
   } catch (error) {
     host.deps.logger.warn('settling a cancelled start failed', {
@@ -142,6 +146,41 @@ async function settleCancelledStart(
       error
     })
     return false
+  }
+}
+
+/** A retained worker tab stays owned by orchestration until a new send wakes it. */
+async function markReleasedChatAsleep(
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  admittedSends: number
+): Promise<void> {
+  const { store, logger } = host.deps
+  try {
+    await host.serialize(sessionId, async () => {
+      const record = store.getConversation(sessionId)
+      if (
+        !record ||
+        record.workerReleased ||
+        store.admittedSendCount(sessionId) !== admittedSends ||
+        !structuredSessionCloseSettled(sessionId)
+      ) {
+        return
+      }
+      await store.updateRecord(sessionId, {
+        kind: 'sleep',
+        now: host.deps.now?.() ?? Date.now(),
+        fence: record.currentFence,
+        workerReleased: true
+      })
+      host.publishRecordNotes(sessionId)
+    })
+  } catch (error) {
+    logger.warn('recording a released worker chat as asleep failed', {
+      scope: 'worker-chat-release',
+      sessionId,
+      error
+    })
   }
 }
 

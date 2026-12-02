@@ -25,11 +25,25 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     permission: 'workspace',
     params: OrchestrationWorkerSubjectParams,
     handler: (params, { runtime }) => {
-      const paneKey = resolveWorkerPaneKey(runtime, params)
+      if (!params.sessionId) {
+        const paneKey = resolveWorkerPaneKey(runtime, params)
+        return {
+          autoClose: paneKey
+            ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime, paneKey)
+            : null
+        }
+      }
+      const db = runtime.getOrchestrationDb()
+      const chat = resolveStructuredWorkerIdentityForSession(params.sessionId, db)
+      if (!chat) {
+        return { autoClose: null }
+      }
+      const autoClose = paneAutoCloseState(db, runtime, chat.paneKey)
       return {
-        autoClose: paneKey
-          ? paneAutoCloseState(runtime.getOrchestrationDb(), runtime, paneKey)
-          : null
+        autoClose,
+        ...(autoClose === null && db.getWorkerTerminalResourceByHandle(chat.handle)?.release_state === 'released'
+          ? { released: true }
+          : {})
       }
     }
   }),

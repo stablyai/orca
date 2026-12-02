@@ -92,7 +92,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'skip-async-questions'; itemId: string }
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
-  | { kind: 'sleep'; now: number; fence: number }
+  | { kind: 'sleep'; now: number; fence: number; workerReleased?: true }
   | {
       kind: 'acquisition-exit'
       receipt: Parameters<typeof recordAgentSessionAcquisitionExit>[1]
@@ -216,7 +216,12 @@ export function applyAgentSessionRecordCommand(
       if (record.lease.runtimeFence !== command.fence) {
         throw new Error('agent_session_checkpoint_stale')
       }
-      next = { ...record, sleptAt: command.now, updatedAt: command.now }
+      next = {
+        ...record,
+        sleptAt: command.now,
+        updatedAt: command.now,
+        ...(command.workerReleased ? { workerReleased: true } : {})
+      }
       break
     case 'acquisition-exit':
       next = recordAgentSessionAcquisitionExit(

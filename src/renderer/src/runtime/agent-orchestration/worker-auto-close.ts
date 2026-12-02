@@ -19,6 +19,7 @@ import {
   pollWorkerAutoClose,
   publishWorkerAutoClose,
   readPublishedWorkerAutoClose,
+  readWorkerAutoClosePollReply,
   readWorkerAutoCloseReply,
   subscribeWorkerAutoClose,
   type WorkerAutoCloseState
@@ -55,10 +56,10 @@ async function hostKeepsWorkersOpen(target: RuntimeClientTarget): Promise<boolea
   )
 }
 
-export function readWorkerAutoClose(
+function requestWorkerAutoClose(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject
-): Promise<WorkerAutoCloseState | null> {
+): Promise<unknown> {
   return hostKeepsWorkersOpen(target)
     .then((supported) =>
       supported
@@ -70,8 +71,14 @@ export function readWorkerAutoClose(
           )
         : null
     )
-    .then(readWorkerAutoCloseReply)
     .catch(() => null)
+}
+
+export function readWorkerAutoClose(
+  target: RuntimeClientTarget,
+  subject: WorkerAutoCloseSubject
+): Promise<WorkerAutoCloseState | null> {
+  return requestWorkerAutoClose(target, subject).then(readWorkerAutoCloseReply)
 }
 
 export function setWorkerKeptOpen(
@@ -156,7 +163,7 @@ export function useWorkerAutoClose(
       return
     }
     return pollWorkerAutoClose(
-      () => readWorkerAutoClose(target, subject),
+      () => requestWorkerAutoClose(target, subject).then(readWorkerAutoClosePollReply),
       (next) => publishWorkerAutoClose(key, next)
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
