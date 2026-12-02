@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import {
+  createEnvironmentFromPairingOffer,
+  type KnownRuntimeEnvironment
+} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getDefaultSourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings'
 import {
   ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY,
   ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE
 } from '../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
+import { runtimeEnvironmentRevisionFailure } from '../../ipc/runtime-environments/requests/runtime-environment-revision-guard'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { RelayedPhoneReplies, withRelayedDesktopDefaults } from './relayed-phone-frames'
 import {
@@ -56,17 +62,31 @@ function stampGenerationFrame(
 
 function createDesktopHosts(
   hostRepos: readonly MockHostRepo[],
-  calls: { method: string; params: unknown; expected?: unknown }[]
+  calls: { method: string; params: unknown; expected?: unknown }[],
+  options: { liveRuntimeId?: string; savedEnvironment?: KnownRuntimeEnvironment } = {}
 ): Pick<MobileDesktopRelayHosts, 'call'> {
+  const liveRuntimeId = options.liveRuntimeId ?? 'rt-1'
   return {
-    call: async (_host, method, params, options) => {
-      calls.push({ method, params, expected: options?.expected })
+    call: async (_host, method, params, callOptions) => {
+      calls.push({ method, params, expected: callOptions?.expected })
+      if (options.savedEnvironment) {
+        // Mirror runtime-environment-mobile-relay-hosts.ts + prepareFencedRuntimeRequest verbatim.
+        const revisionFailure = runtimeEnvironmentRevisionFailure(
+          options.savedEnvironment,
+          callOptions?.expected?.pairingRevision,
+          method,
+          callOptions?.expected?.runtimeId || undefined
+        )
+        if (revisionFailure) {
+          return revisionFailure
+        }
+      }
       if (method !== 'repo.show') {
         return {
           id: 'unexpected',
           ok: false,
           error: { code: 'method_not_found', message: 'method_not_found' },
-          _meta: { runtimeId: 'rt-1' }
+          _meta: { runtimeId: liveRuntimeId }
         }
       }
       const parsedParams = RepoShowParamsSchema.safeParse(params)
@@ -79,21 +99,26 @@ function createDesktopHosts(
           (targetHostId === undefined || (repo.hostId ?? 'local') === targetHostId)
       )
       if (matches.length === 1) {
-        return { id: 'show', ok: true, result: { repo: matches[0] }, _meta: { runtimeId: 'rt-1' } }
+        return {
+          id: 'show',
+          ok: true,
+          result: { repo: matches[0] },
+          _meta: { runtimeId: liveRuntimeId }
+        }
       }
       if (matches.length > 1) {
         return {
           id: 'show',
           ok: false,
           error: { code: 'selector_ambiguous', message: 'selector_ambiguous' },
-          _meta: { runtimeId: 'rt-1' }
+          _meta: { runtimeId: liveRuntimeId }
         }
       }
       return {
         id: 'show',
         ok: false,
         error: { code: 'repo_not_found', message: 'repo_not_found' },
-        _meta: { runtimeId: 'rt-1' }
+        _meta: { runtimeId: liveRuntimeId }
       }
     }
   }
@@ -102,8 +127,9 @@ function createDesktopHosts(
 function createMobileScopeSocket(
   replies: RelayedPhoneReplies,
   sent: Record<string, unknown>[],
-  options: { repoListReply?: Record<string, unknown> } = {}
+  options: { repoListReply?: Record<string, unknown>; runtimeId?: string } = {}
 ): RemoteRuntimePassthroughSocket {
+  const runtimeId = options.runtimeId ?? 'rt-1'
   return {
     send: (frame: string) => {
       const parsed = SentFrameSchema.parse(JSON.parse(frame))
@@ -116,9 +142,9 @@ function createMobileScopeSocket(
               ok: true,
               result: {
                 capabilities: [ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY],
-                runtimeId: 'rt-1'
+                runtimeId
               },
-              _meta: { runtimeId: 'rt-1' }
+              _meta: { runtimeId }
             })
           )
         })
@@ -197,7 +223,7 @@ describe('legacy host Antigravity preflight probes (STA-21575)', () => {
       {
         method: 'repo.show',
         params: { repo: 'id:repo-1', repoHostId: 'local' },
-        expected: { pairingRevision: 1, runtimeId: 'rt-1' }
+        expected: { pairingRevision: 1, runtimeId: null }
       }
     ])
   })
@@ -240,12 +266,12 @@ describe('legacy host Antigravity preflight probes (STA-21575)', () => {
       {
         method: 'repo.show',
         params: { repo: 'id:repo-1' },
-        expected: { pairingRevision: 1, runtimeId: 'rt-1' }
+        expected: { pairingRevision: 1, runtimeId: null }
       },
       {
         method: 'repo.show',
         params: { repo: 'id:repo-1', repoHostId: 'local' },
-        expected: { pairingRevision: 1, runtimeId: 'rt-1' }
+        expected: { pairingRevision: 1, runtimeId: null }
       }
     ])
   })
@@ -343,7 +369,7 @@ describe('legacy host Antigravity preflight probes (STA-21575)', () => {
       {
         method: 'repo.show',
         params: { repo: 'id:repo-1' },
-        expected: { pairingRevision: 1, runtimeId: 'rt-1' }
+        expected: { pairingRevision: 1, runtimeId: null }
       }
     ])
   })
@@ -511,5 +537,143 @@ describe('legacy host Antigravity preflight probes (STA-21575)', () => {
         timeoutMs: 15_000
       })
     ).rejects.toThrow('Unable to confirm the executing Orca server. Try again.')
+  })
+
+  it('succeeds after host restart when saved runtimeId lags behind the restarted host (STA-21661)', async () => {
+    const savedBeforeRestart = createEnvironmentFromPairingOffer({
+      id: 'env-1',
+      name: 'Remote',
+      now: 1,
+      offer: MOCK_HOST.pairing,
+      runtimeId: 'rt-1'
+    })
+
+    for (const savedRuntimeId of ['rt-1', null] as const) {
+      const replies = new RelayedPhoneReplies(() => 1)
+      const sent: Record<string, unknown>[] = []
+      const desktopCalls: { method: string; params: unknown; expected?: unknown }[] = []
+      const socket = createMobileScopeSocket(replies, sent, {
+        runtimeId: 'rt-2',
+        repoListReply: {
+          ok: false,
+          error: { code: 'reply_too_large', message: 'exceeds 4 MiB' }
+        }
+      })
+      const hosts = createDesktopHosts([{ id: 'repo-1' }], desktopCalls, {
+        liveRuntimeId: 'rt-2',
+        savedEnvironment: { ...savedBeforeRestart, runtimeId: savedRuntimeId }
+      })
+
+      await expect(
+        verifyRelayedAntigravityGeneration({
+          method: 'git.generateCommitMessage',
+          frame: stampGenerationFrame('g-restart-lag', 'id:repo-1::/w', 'claude'),
+          socket,
+          replies,
+          hosts,
+          host: MOCK_HOST,
+          isCurrent: () => true,
+          timeoutMs: 15_000
+        })
+      ).resolves.toBeUndefined()
+      expect(sent.map((frame) => frame.method)).toEqual(['status.get'])
+      expect(desktopCalls).toEqual([
+        {
+          method: 'repo.show',
+          params: { repo: 'id:repo-1' },
+          expected: { pairingRevision: 1, runtimeId: null }
+        }
+      ])
+    }
+  })
+
+  it('still fails closed on pairingRevision change and on cross-runtime repo.show replies (STA-21661)', async () => {
+    // Re-paired environment (pairingRevision 1 -> 2): must fail closed without falling back to repo.list.
+    {
+      const replies = new RelayedPhoneReplies(() => 1)
+      const sent: Record<string, unknown>[] = []
+      const desktopCalls: { method: string; params: unknown; expected?: unknown }[] = []
+      const socket = createMobileScopeSocket(replies, sent, { runtimeId: 'rt-2' })
+      const hosts = createDesktopHosts([{ id: 'repo-1' }], desktopCalls, {
+        liveRuntimeId: 'rt-2',
+        savedEnvironment: createEnvironmentFromPairingOffer({
+          id: 'env-1',
+          name: 'Remote',
+          now: 2,
+          offer: MOCK_HOST.pairing,
+          runtimeId: 'rt-2'
+        })
+      })
+
+      await expect(
+        verifyRelayedAntigravityGeneration({
+          method: 'git.generateCommitMessage',
+          frame: stampGenerationFrame('g-repair', 'id:repo-1::/w', 'claude'),
+          socket,
+          replies,
+          hosts,
+          host: MOCK_HOST,
+          isCurrent: () => true,
+          timeoutMs: 15_000
+        })
+      ).rejects.toThrow('Unable to confirm the executing Orca server. Try again.')
+      expect(sent.map((frame) => frame.method)).toEqual(['status.get'])
+    }
+
+    // Desktop repo.show answered by a different or empty runtime incarnation: fail closed.
+    const mismatchedReplies: RuntimeRpcResponse<unknown>[] = [
+      {
+        id: 'show',
+        ok: true,
+        result: { repo: { id: 'repo-1' } },
+        _meta: { runtimeId: 'rt-other' }
+      },
+      {
+        id: 'show',
+        ok: false,
+        error: { code: 'repo_not_found', message: 'repo_not_found' },
+        _meta: { runtimeId: 'rt-other' }
+      },
+      {
+        id: 'show',
+        ok: false,
+        error: { code: 'repo_not_found', message: 'repo_not_found' },
+        _meta: { runtimeId: null }
+      },
+      {
+        id: 'show',
+        ok: false,
+        error: { code: 'forbidden', message: 'forbidden' },
+        _meta: { runtimeId: 'rt-other' }
+      },
+      {
+        id: 'show',
+        ok: true,
+        result: { repo: { id: 'repo-1' } },
+        _meta: { runtimeId: '' }
+      }
+    ]
+    for (const badReply of mismatchedReplies) {
+      const replies = new RelayedPhoneReplies(() => 1)
+      const sent: Record<string, unknown>[] = []
+      const socket = createMobileScopeSocket(replies, sent, { runtimeId: 'rt-2' })
+      const hosts: Pick<MobileDesktopRelayHosts, 'call'> = {
+        call: async () => badReply
+      }
+
+      await expect(
+        verifyRelayedAntigravityGeneration({
+          method: 'git.generateCommitMessage',
+          frame: stampGenerationFrame('g-mismatch', 'id:repo-1::/w', 'claude'),
+          socket,
+          replies,
+          hosts,
+          host: MOCK_HOST,
+          isCurrent: () => true,
+          timeoutMs: 15_000
+        })
+      ).rejects.toThrow('Unable to confirm the executing Orca server. Try again.')
+      expect(sent.map((frame) => frame.method)).toEqual(['status.get'])
+    }
   })
 })
