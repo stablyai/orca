@@ -273,13 +273,11 @@ export function listUnreadBotGroupRoomMail(
   this: OrchestrationDb,
   address: string
 ): UnreadBotGroupRoomMailRow[] {
+  // Preserve node:sqlite's returned rows so unread backlog processing does not copy every row.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query projects exactly the narrow row shape.
   return this.db
     .prepare('SELECT id, thread_id FROM messages WHERE to_handle = ? AND read = 0')
-    .all(address)
-    .map((row) => ({
-      id: String(row.id),
-      thread_id: row.thread_id == null ? null : String(row.thread_id)
-    }))
+    .all(address) as UnreadBotGroupRoomMailRow[]
 }
 
 export function listBotGroupIdsWithUnreadRoomMail(this: OrchestrationDb): string[] {
