@@ -1,6 +1,9 @@
-import { createElement, useContext, type ContextType } from 'react'
+import { createElement, useContext, useEffect, useRef, useState, type ContextType } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
+import { HostStatusGatesContext } from '../components/host-connection/host-protocol-gates-context'
+import type { HostStatusGates } from '../transport/connection/host-status-gates'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import {
@@ -14,7 +17,13 @@ import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
 import { useMobileSessionBot } from './use-mobile-session-bot'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import type { MobileSessionPanelRouteActionsModel } from './use-mobile-session-panel-route-actions'
-import type { MobileBrowserTab, MobileSessionTab } from './tabs/mobile-session-tabs'
+import type {
+  MobileBrowserTab,
+  MobileSessionTab,
+  SessionTabsResult
+} from './tabs/mobile-session-tabs'
+import type { AppliedSnapshotMarker } from './tabs/session-tab-snapshot-gate'
+import { useMobileSessionTabApplication } from './tabs/use-mobile-session-tab-application'
 
 type TripsCtx = ContextType<typeof PhoneConnectTripContext>
 
@@ -227,6 +236,8 @@ function makeHostController(overrides: {
     handleCreateBrowserRef: overrides.handleCreateBrowserRef ?? { current: undefined },
     // Blurred session: fetchSessionTabs is a no-op because reconciliationActive is false.
     fetchSessionTabs: vi.fn(async () => {}),
+    getAuthoritativeBrowserSnapshot: () => null,
+    subscribeAuthoritativeBrowserSnapshot: () => () => {},
     openBotPanel: vi.fn(),
     dictation: { isStarting: false, isRecording: false, isProcessing: false },
     cancelDictation: vi.fn(),
@@ -568,5 +579,321 @@ describe('MobileSessionBotItemsHost showSignIn & memoization (STA-21490 & STA-21
     })
     const secondHost = seenHosts.at(-1)
     expect(secondHost).toBe(firstHost)
+  })
+})
+
+function makeTerminalTab(id: string, title: string, handle: string): MobileSessionTab {
+  return { type: 'terminal', id, title, terminal: handle, isActive: true }
+}
+
+function makeSnapshot(
+  overrides: Partial<SessionTabsResult> & { snapshotVersion: number; tabs: MobileSessionTab[] }
+): SessionTabsResult {
+  return {
+    worktree: 'id:wt-1',
+    publicationEpoch: 'renderer:1',
+    activeTabId: overrides.tabs[0]?.id ?? null,
+    activeTabType: overrides.tabs[0]?.type ?? null,
+    ...overrides
+  }
+}
+
+type LiveTabHarnessControl = {
+  applySessionTabs: (result: SessionTabsResult) => void
+  setLocalSessionTabs: (tabs: MobileSessionTab[]) => void
+}
+
+function createTabApplicationStubRefs(client: RpcClient, initialMarker?: AppliedSnapshotMarker) {
+  return {
+    terminalsRef: { current: [] },
+    appliedSnapshotMarkerRef: { current: initialMarker ?? { epoch: null, version: -1 } },
+    appliedSessionTabsRevisionRef: { current: 0 },
+    closedTabTombstonesRef: { current: new Map<string, number>() },
+    closingTerminalTabsRef: { current: new Set() },
+    terminalRowHandlesRef: { current: new Map() },
+    activeSessionTabIdRef: { current: null },
+    selectedSessionTabIdRef: { current: null },
+    markdownDocsRef: { current: new Map() },
+    terminalDiagnosticsRef: { current: { tabsApplied: () => {} } },
+    activeHandleRef: { current: null },
+    visibleTerminalHandlesRef: { current: [] },
+    activeSessionTabTypeRef: { current: null },
+    pendingSelectionRef: { current: null },
+    pendingBrowserFocusPageIdRef: { current: null },
+    initialSessionAutoCreateRef: { current: { sawSessionTabs: false } },
+    lastKnownTerminalCountRef: { current: 0 },
+    clientRef: { current: client },
+    creatingTerminalRef: { current: null },
+    hostId: 'host-1',
+    worktreeId: 'wt-1',
+    setTerminals: () => {},
+    setFileDocs: () => {},
+    setTerminalsLoaded: () => {},
+    setActiveHandle: () => {},
+    setActiveSessionTabId: () => {},
+    unsubscribeTerminal: () => {},
+    subscribeToTerminal: () => true,
+    setCreating: () => {},
+    setSplitTerminalHandles: () => {}
+  }
+}
+
+function LiveTabApplicationHostHarness({
+  client,
+  initialTabs,
+  initialMarker,
+  createBrowser,
+  controlRef
+}: {
+  client: RpcClient
+  initialTabs: MobileSessionTab[]
+  initialMarker?: AppliedSnapshotMarker
+  createBrowser: (url: string) => void
+  controlRef: { current: LiveTabHarnessControl | null }
+}) {
+  const [routeBot] = useState(makeRouteBot)
+  const [sessionTabs, setSessionTabs] = useState<MobileSessionTab[]>(initialTabs)
+  const sessionTabsRef = useRef<MobileSessionTab[]>(initialTabs)
+  const [stubScope] = useState(() => createTabApplicationStubRefs(client, initialMarker))
+  const handleCreateBrowserRef = useRef<((url: string) => void) | undefined>(createBrowser)
+
+  const tabApplication = useMobileSessionTabApplication(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies every property read by useMobileSessionTabApplication.
+    { ...stubScope, setSessionTabs, sessionTabsRef } as unknown as Parameters<
+      typeof useMobileSessionTabApplication
+    >[0]
+  )
+  const { applySessionTabs } = tabApplication
+
+  useEffect(() => {
+    controlRef.current = {
+      applySessionTabs: (result) => {
+        applySessionTabs(result, 'stream')
+      },
+      setLocalSessionTabs: (tabs) => {
+        sessionTabsRef.current = tabs
+        setSessionTabs(tabs)
+      }
+    }
+  }, [applySessionTabs, controlRef])
+
+  const controller = {
+    ...makeHostController({
+      routeBot,
+      client,
+      sessionTabs,
+      sessionTabsRef,
+      handleCreateBrowserRef
+    }),
+    ...tabApplication
+  }
+  return createElement(MobileSessionBotItemsHost, {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub merges real tabApplication into MobileSessionController.
+    controller: controller as unknown as MobileSessionController
+  })
+}
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostStatusGates fixture for useSessionSnapshotGate.
+const EMPTY_HOST_GATES = { hostCapabilities: [] } as unknown as HostStatusGates
+
+async function flushMicrotasks() {
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+}
+
+async function openFallbackSignInSheet(options: {
+  initialTabs: MobileSessionTab[]
+  initialMarker: AppliedSnapshotMarker
+  directSnapshot: { publicationEpoch: string; snapshotVersion: number; tabs: MobileSessionTab[] }
+}) {
+  const createBrowser = vi.fn()
+  const client = makeClient(async (method): Promise<RpcResponse> => {
+    if (method === 'bots.connect.start') {
+      return {
+        id: '1',
+        ok: true,
+        result: {
+          ok: true,
+          value: { tripId: 'trip-1', authorizeUrl: 'https://linear.app/oauth' }
+        }
+      }
+    }
+    if (method === 'browser.tabCreate') {
+      return { id: '2', ok: true, result: { browserPageId: 'page-42' } }
+    }
+    if (method === 'bots.connect.wait') {
+      return await new Promise<RpcResponse>(() => {})
+    }
+    if (method === 'session.tabs.list') {
+      return {
+        id: '3',
+        ok: true,
+        result: { worktree: 'id:wt-1', ...options.directSnapshot }
+      }
+    }
+    return { id: 'x', ok: true, result: {} }
+  })
+
+  const controlRef: { current: LiveTabHarnessControl | null } = { current: null }
+  mount(
+    createElement(
+      HostStatusGatesContext.Provider,
+      { value: EMPTY_HOST_GATES },
+      createElement(LiveTabApplicationHostHarness, {
+        client,
+        initialTabs: options.initialTabs,
+        initialMarker: options.initialMarker,
+        createBrowser,
+        controlRef
+      })
+    )
+  )
+  mount(createElement(PublishedPageHost, { hostId: 'host-1', worktreeId: 'wt-1' }))
+
+  await act(async () => {
+    capturedTrips!.start({ source: 'linear', switchAccount: false })
+    await flushMicrotasks()
+  })
+  await act(async () => {
+    capturedTrips!.showSignIn!({
+      kind: 'linear-setup',
+      workspaceId: undefined,
+      from: { kind: 'list' }
+    })
+    await flushMicrotasks()
+  })
+
+  expect(createBrowser).not.toHaveBeenCalled()
+  expect(mockSignInSheetProps.at(-1)?.tab?.browserPageId).toBe('page-42')
+  return controlRef.current!
+}
+
+describe('useMobileConnectSignIn fallback persistence across unrelated sessionTabs updates (STA-21591)', () => {
+  it('keeps MobileConnectSignInSheet open across terminal-only, stale, and non-authoritative updates until an authoritative fresh snapshot omits the tab', async () => {
+    const fallbackTab = makeBrowserTab('page-42', 'https://linear.app/oauth')
+    const term0 = makeTerminalTab('term-0', 'Shell', 'h-0')
+    const control = await openFallbackSignInSheet({
+      initialTabs: [term0],
+      initialMarker: { epoch: 'renderer:1', version: 3 },
+      directSnapshot: {
+        publicationEpoch: 'renderer:1',
+        snapshotVersion: 5,
+        tabs: [term0, fallbackTab]
+      }
+    })
+
+    // 1. Local terminal-only sessionTabs update (new array identity, no authoritative snapshot).
+    act(() => {
+      control.setLocalSessionTabs([term0, makeTerminalTab('term-local', 'New Shell', 'h-local')])
+    })
+    expect(mockSignInSheetProps.at(-1)?.tab?.browserPageId).toBe('page-42')
+
+    // 2. Stale authoritative snapshot (version 4 <= captured version 5) updates terminal title.
+    act(() => {
+      control.applySessionTabs(
+        makeSnapshot({
+          snapshotVersion: 4,
+          tabs: [makeTerminalTab('term-0', 'Shell — busy', 'h-0')]
+        })
+      )
+    })
+    expect(mockSignInSheetProps.at(-1)?.tab?.browserPageId).toBe('page-42')
+
+    // 3. Non-authoritative snapshot (clientHostedPagesUnreconciled: true) omits browser tabs.
+    const term0Unreconciled = makeTerminalTab('term-0', 'Shell — restarted', 'h-0')
+    act(() => {
+      control.applySessionTabs(
+        makeSnapshot({
+          snapshotVersion: 6,
+          clientHostedPagesUnreconciled: true,
+          tabs: [term0Unreconciled]
+        })
+      )
+    })
+    expect(mockSignInSheetProps.at(-1)?.tab?.browserPageId).toBe('page-42')
+
+    // 4. Non-authoritative unpublished placeholder snapshot omits all tabs.
+    act(() => {
+      control.applySessionTabs(
+        makeSnapshot({
+          publicationEpoch: UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH,
+          snapshotVersion: 0,
+          tabs: []
+        })
+      )
+    })
+    expect(mockSignInSheetProps.at(-1)?.tab?.browserPageId).toBe('page-42')
+
+    // 5. Authoritative fresh snapshot (version 7 > captured version 5) confirms the tab was closed.
+    act(() => {
+      control.applySessionTabs(
+        makeSnapshot({
+          publicationEpoch: 'renderer:1',
+          snapshotVersion: 7,
+          tabs: [term0Unreconciled]
+        })
+      )
+    })
+    expect(mockSignInSheetProps.at(-1)?.tab).toBeNull()
+  })
+
+  it('hands off cleanly to the live browser tab when an authoritative snapshot catches up and closes when later removed', async () => {
+    const fallbackTab = makeBrowserTab('page-42', 'https://linear.app/oauth')
+    const term0 = makeTerminalTab('term-0', 'Shell', 'h-0')
+    const control = await openFallbackSignInSheet({
+      initialTabs: [term0],
+      initialMarker: { epoch: 'renderer:1', version: 3 },
+      directSnapshot: {
+        publicationEpoch: 'renderer:1',
+        snapshotVersion: 5,
+        tabs: [term0, fallbackTab]
+      }
+    })
+
+    act(() => {
+      control.setLocalSessionTabs([term0, makeTerminalTab('term-1', 'Build', 'h-1')])
+    })
+    expect(mockSignInSheetProps.at(-1)?.tab?.browserPageId).toBe('page-42')
+
+    const rendersBeforeHandoff = mockSignInSheetProps.length
+    const liveTabUpdated: MobileBrowserTab = {
+      ...fallbackTab,
+      title: 'Linear — Authorize',
+      url: 'https://linear.app/oauth/authorize'
+    }
+    act(() => {
+      control.applySessionTabs(makeSnapshot({ snapshotVersion: 6, tabs: [term0, liveTabUpdated] }))
+    })
+    expect(mockSignInSheetProps.at(-1)?.tab).toEqual(liveTabUpdated)
+    expect(
+      mockSignInSheetProps
+        .slice(rendersBeforeHandoff)
+        .every((entry) => entry.tab?.browserPageId === 'page-42')
+    ).toBe(true)
+
+    act(() => {
+      control.applySessionTabs(makeSnapshot({ snapshotVersion: 7, tabs: [term0] }))
+    })
+    expect(mockSignInSheetProps.at(-1)?.tab).toBeNull()
+  })
+
+  it('closes the fallback sheet when a fresh authoritative snapshot confirms absence with identical sessionTabs', async () => {
+    const fallbackTab = makeBrowserTab('page-42', 'https://linear.app/oauth')
+    const control = await openFallbackSignInSheet({
+      initialTabs: [],
+      initialMarker: { epoch: 'renderer:1', version: 1 },
+      directSnapshot: {
+        publicationEpoch: 'renderer:1',
+        snapshotVersion: 2,
+        tabs: [fallbackTab]
+      }
+    })
+
+    // Authoritative fresh snapshot with identical empty tabs ([]) skips setSessionTabs yet still closes the sheet.
+    act(() => {
+      control.applySessionTabs(makeSnapshot({ snapshotVersion: 3, tabs: [] }))
+    })
+    expect(mockSignInSheetProps.at(-1)?.tab).toBeNull()
   })
 })
