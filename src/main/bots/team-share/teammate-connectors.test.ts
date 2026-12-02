@@ -16,14 +16,35 @@ import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-p
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import type * as BotToolsHost from '../bot-tools-host'
 import type * as BotToolsFile from '../bot-tools-file'
+import * as setupHomes from '../../composio/composio-setup-homes'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { botShareMethodNames } from '../../runtime/rpc/methods/rpc-method-share'
 import { teammateMethodClass } from './teammate-rules'
 import { makeTestBot } from '../bot.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
-import { composioSetupHomeOf } from '../../runtime/rpc/methods/bots-composio-setup-home'
+import {
+  COMPOSIO_SETUP_HOME_UNKNOWN,
+  composioSetupChatDeps,
+  composioSetupHomeOf
+} from '../../runtime/rpc/methods/bots-composio-setup-home'
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import type { GoogleConnect } from '../../google/google-connect'
 
+// Setup Homes kept in a folder of the test's own, as a restart reads them back.
+const homesFile = vi.hoisted(() => ({ path: '' }))
+vi.mock('../../composio/composio-setup-homes', async (importOriginal) => {
+  const real = await importOriginal<typeof setupHomes>()
+  let kept: InstanceType<typeof real.ComposioSetupHomes> | null = null
+  return {
+    ...real,
+    composioSetupHomes: () => (kept ??= new real.ComposioSetupHomes(() => homesFile.path)),
+    restartSetupHomes: () => {
+      kept = null
+    }
+  }
+})
 vi.mock('../bot-tools-host', async (importOriginal) => ({
   ...(await importOriginal<typeof BotToolsHost>()),
   listBotTools: vi.fn(async (): Promise<BotTools> => ({
@@ -321,12 +342,43 @@ it('holds a teammate’s connector calls made as the owner’s to the shared age
   }
 })
 
-it('lands a teammate’s Composio setup in their own Home Chat, and the owner’s in his', async () => {
-  vi.spyOn(instanceOf(runtime).setup, 'keyDeclined').mockResolvedValue(undefined)
-  await ownerUntouchedBy(() => call(TEAMMATE, 'bots.composio.declineKey', { botId: AGENT.id }))
-  expect(composioSetupHomeOf(runtime, AGENT.id)).toEqual({ accountId: 'acct-mate' })
-  await call(OWNER, 'bots.composio.declineKey', { botId: AGENT.id })
-  expect(composioSetupHomeOf(runtime, AGENT.id)).toBe('owner')
+/** As a host restart does: the next read of the setup Homes is from their file. */
+function restartHost(): void {
+  fake<{ restartSetupHomes: () => void }>(setupHomes).restartSetupHomes()
+}
+
+it('lands a teammate’s Composio setup in their own Home Chat after a restart, and the owner’s in his', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'composio-setup-homes-'))
+  homesFile.path = join(dir, 'homes.json')
+  restartHost()
+  try {
+    vi.spyOn(instanceOf(runtime).setup, 'keyDeclined').mockResolvedValue(undefined)
+    await ownerUntouchedBy(() => call(TEAMMATE, 'bots.composio.declineKey', { botId: AGENT.id }))
+    restartHost()
+    expect(composioSetupHomeOf(AGENT.id)).toEqual({ accountId: 'acct-mate' })
+    await call(OWNER, 'bots.composio.declineKey', { botId: AGENT.id })
+    restartHost()
+    expect(composioSetupHomeOf(AGENT.id)).toBe('owner')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('posts a Composio setup nowhere when whose it is isn’t known, never in the owner’s chat', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'composio-setup-homes-'))
+  // A host from before setup Homes were kept: nothing is known.
+  homesFile.path = join(dir, 'homes.json')
+  restartHost()
+  try {
+    const owners = { ...AGENT, chatSessionId: 'owners-home' }
+    const chat = composioSetupChatDeps(runtime, () => owners)
+    expect(chat.chatOf(AGENT.id)).toBeUndefined()
+    await expect(chat.tellBot(AGENT.id, 'Composio key added')).rejects.toThrow(
+      COMPOSIO_SETUP_HOME_UNKNOWN
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 it('answers a teammate’s agent update with their own copy, never the share list', async () => {

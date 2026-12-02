@@ -290,6 +290,7 @@ export const BOT_COMPOSIO_METHODS = [
     params: ComposioSetupCard,
     handler: async (params, context) => {
       const bot = setupBot(params, context)
+      noteComposioSetupHome(context, bot.id, true, params.callerSessionId)
       composio(context)
       const app = params.app
         ? { slug: params.app, name: params.name ?? composioAppName(params.app) }
