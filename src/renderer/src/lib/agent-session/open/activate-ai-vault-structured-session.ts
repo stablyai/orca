@@ -160,23 +160,25 @@ export async function openDesktopStructuredSession(
   // Resolve again after the lookup settles and keep the resolved pairing current through the open.
   const owner = redirectOwner
   const pairedServer = pairedServerToAsk(result, owner)
-  if (!pairedServer) {
+  if (pairedServer) {
+    const current =
+      owner.kind === 'environment'
+        ? () => pairedServerToAsk(result, owner) === pairedServer
+        : undefined
+    const opened = await openOnPairedServer(pairedServer, agent, base, (host, onServer) =>
+      attempt({ target: host, feedback: onServer, current })
+    )
+    if (current?.() !== false) {
+      return opened
+    }
+  }
+  if (deps?.current?.() !== false) {
     presentDesktopStructuredSession(result, source, base, openingPairedHostId(source, target), {
       owner,
       retry: retryOpen
     })
-    return result
   }
-  return openOnPairedServer(pairedServer, agent, base, (host, onServer) =>
-    attempt({
-      target: host,
-      feedback: onServer,
-      current:
-        owner.kind === 'environment'
-          ? () => pairedServerToAsk(result, owner) === pairedServer
-          : undefined
-    })
-  )
+  return pairedServer ? { kind: 'superseded' } : result
 }
 
 /** The chat an open is for, when the source names one before the host answers. */

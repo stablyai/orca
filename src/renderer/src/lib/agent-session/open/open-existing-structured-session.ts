@@ -193,9 +193,14 @@ export async function openDesktopStructuredSessionInteraction(
   const activation = (key === undefined ? execute() : Promise.resolve().then(execute))
     .then(
       (result) => {
-        if (initialized && (deps.current?.() ?? true)) {
-          options.present(result, owner)
+        if (!initialized) {
+          return result
         }
+        if (deps.current?.() === false) {
+          // A caller can focus a returned terminal even when presentation was skipped.
+          return { kind: 'superseded' } as const
+        }
+        options.present(result, owner)
         return result
       },
       (error: unknown) => {

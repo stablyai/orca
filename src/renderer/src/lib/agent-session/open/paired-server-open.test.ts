@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { openOnPairedServer, pairedServerToAsk, terminalEnvironmentId } from './paired-server-open'
 import { structuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
+import { openDesktopStructuredSessionInteraction } from './open-existing-structured-session'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
@@ -132,4 +133,34 @@ it('refuses a terminal the server places on another computer instead of addressi
       'env_server'
     )
   }
+})
+
+it('discards a terminal when the pairing becomes stale after the lookup settles', async () => {
+  let located = false
+  let current = true
+  const result = await openDesktopStructuredSessionInteraction(
+    {
+      kind: 'sender',
+      party: { address: 'dispatch:ctx_worker', terminalHandle: null, orcaSessionId: null },
+      messageIds: []
+    },
+    {
+      target: { kind: 'environment', environmentId: 'env_worker' },
+      locate: async () => {
+        located = true
+        return { location: { kind: 'terminal', handle: 'term_worker' } }
+      },
+      current: () => {
+        if (located && current) {
+          // Invalidate between the shared opener accepting the location and the desktop using it.
+          queueMicrotask(() => {
+            current = false
+          })
+        }
+        return current
+      },
+      present: () => {}
+    }
+  )
+  expect(result).toEqual({ kind: 'superseded' })
 })
