@@ -12,6 +12,7 @@ import {
   type WorkerReleaseFixture
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { readParentWorkerReservations } from '../../db/remote-owned/parent-worker-reservation-store'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { remoteServerPin } from '../../db/remote-owned/remote-run-links'
 import type { OrchestrationWorkerServer } from '../environment-transport'
@@ -249,3 +250,66 @@ it('moves a retry back to the server after a server attempt and a stopped retry 
     expect(server.db.getDispatchContext(s1.taskId)?.id).not.toBe(s1.dispatchId)
   })
 })
+
+it.each(['placed', 'unreachable'] as const)(
+  'keeps the parent hold through a lost start reply, then records a peer that is %s',
+  async (outcome) => {
+    await withPairedServer(async ({ home, startOnServer }) => {
+      vi.spyOn(home.runtime, 'resolveCallerParentForAnotherStore').mockResolvedValue({
+        parent: {
+          installationId: 'install_home',
+          instanceId: 'instance_parent',
+          workspaceKey: 'repo::worktree'
+        },
+        source: 'orchestration-context'
+      })
+      let requestKey: string | undefined
+      vi.mocked(home.runtime.callOrchestrationWorkerServer).mockImplementation(
+        async (_env, method, _payload, _timeout, meta) => {
+          if (method === 'orchestration.workerStart') {
+            requestKey = meta?.orchestrationRequestId
+            expect(readParentWorkerReservations(home.db, 'instance_parent')).toEqual([
+              { requestKey, dispatchId: null, serverName: 'server' }
+            ])
+            expect(readParentWorkerReservations(home.db, 'other_instance')).toEqual([])
+            throw new OrchestrationError('runtime_timeout', 'Start reply was lost.')
+          }
+          if (method === 'orchestration.requestShow') {
+            if (outcome === 'unreachable') {
+              throw new OrchestrationError('remote_runtime_unavailable', 'Server is unreachable.')
+            }
+            return {
+              requestId: requestKey,
+              state: 'completed',
+              method: 'orchestration.workerStart',
+              receipt: {
+                state: 'ready',
+                dispatchId: 'dispatch_remotechild',
+                effects: [{ kind: 'worktree', id: 'repo::child' }]
+              }
+            }
+          }
+          throw new Error(`Unexpected peer method ${method}`)
+        }
+      )
+
+      await expect(
+        startOnServer(
+          { spec: 'Use a paired child', agent: 'codex', worktree: 'new-child' },
+          'req_child'
+        )
+      ).rejects.toMatchObject({ code: 'runtime_timeout' })
+
+      expect(readParentWorkerReservations(home.db, 'instance_parent')).toEqual([
+        {
+          requestKey: expect.any(String),
+          dispatchId: outcome === 'placed' ? 'dispatch_remotechild' : null,
+          serverName: 'server'
+        }
+      ])
+      expect(getRemoteDispatch(home.db, 'dispatch_remotechild')?.worktree_id).toBe(
+        outcome === 'placed' ? 'repo::child' : undefined
+      )
+    })
+  }
+)

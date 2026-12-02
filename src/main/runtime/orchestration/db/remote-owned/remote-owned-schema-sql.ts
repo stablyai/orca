@@ -57,6 +57,25 @@ CREATE TABLE IF NOT EXISTS remote_placements (
 -- Closing a link visits only its own rows here and in remote_dispatches.
 CREATE INDEX IF NOT EXISTS idx_remote_placements_conversation ON remote_placements(conversation_id);
 
+-- Created empty on upgrade; no existing dispatch or placement history is rewritten.
+CREATE TABLE IF NOT EXISTS parent_worker_reservations (
+  task_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  request_key TEXT NOT NULL,
+  parent_instance_id TEXT NOT NULL,
+  dispatch_id TEXT,
+  PRIMARY KEY (task_id, conversation_id, request_key, parent_instance_id)
+);
+CREATE INDEX IF NOT EXISTS idx_parent_worker_reservations_parent
+  ON parent_worker_reservations(parent_instance_id);
+CREATE TRIGGER IF NOT EXISTS trg_parent_worker_reservation_never_sent
+  AFTER UPDATE OF never_sent_at ON remote_placements WHEN NEW.never_sent_at IS NOT NULL
+  BEGIN
+    DELETE FROM parent_worker_reservations
+      WHERE task_id = NEW.task_id AND conversation_id = NEW.conversation_id
+        AND request_key = NEW.request_key AND dispatch_id IS NULL;
+  END;
+
 -- What the server last said about one of its Dispatches here, and any stop this Orca owes it.
 CREATE TABLE IF NOT EXISTS remote_dispatches (
   dispatch_id        TEXT PRIMARY KEY,

@@ -108,3 +108,30 @@ export function inServerTerms<T>(value: T, { server, forward, link }: ServerTerm
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only string contents change; every shape is kept.
   return swap(value) as T
 }
+
+export const StartedOnServer = lazyZodSchema(() =>
+  z.object({
+    dispatchId: z.string().min(1),
+    run: z.object({ id: z.string().min(1) }).optional(),
+    agent: z.string().nullable().optional(),
+    launch: z.unknown().optional(),
+    state: z.string().optional(),
+    residualResources: z.array(z.unknown()).optional()
+  })
+)
+
+export const RemoteStartRequestReceipt = lazyZodSchema(() =>
+  z.object({
+    state: z.literal('completed'),
+    method: z.literal('orchestration.workerStart'),
+    requestId: z.string(),
+    receipt: z.unknown()
+  })
+)
+
+export function remoteStartOutcomeUnknown(error: unknown): boolean {
+  return (
+    (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
+    (serverNeverAnswered(error) && errorData(error)?.effectsApplied !== false)
+  )
+}

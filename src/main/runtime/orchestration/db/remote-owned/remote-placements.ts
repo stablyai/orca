@@ -2,12 +2,7 @@ import type { TaskRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
 import { taskNotFoundError } from '../../coordinator/dispatch/task-dispatch-refusal'
-import {
-  beginLifecycleWriteTransaction,
-  commitLifecycleWriteTransaction,
-  rollbackLifecycleWriteTransaction,
-  transitionLifecycleWithDb
-} from '../lifecycle-transition'
+import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import {
   getActiveDispatchForTask,
   reconcileTaskAfterDispatchInterruption
@@ -34,6 +29,10 @@ import {
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
 import type { DispatchCreator } from '../dispatch-depth'
+import {
+  bindParentWorkerReservation,
+  settleParentWorkerReservation
+} from './parent-worker-reservation-store'
 
 type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
 
@@ -53,12 +52,12 @@ export function reserveRemotePlacement(
     create?: TaskCreation
     retryOf?: string
     retriesAttemptHere?: boolean
+    parentInstanceId?: string
     /** Who is starting it, recorded as a local start records its Dispatch's creator. */
     creator: DispatchCreator
   }
 ): { placement: RemotePlacementRow; task: TaskRow; nothingSent: boolean; sendAttempt: number } {
-  const transaction = beginLifecycleWriteTransaction(db.db, 'reserve_remote_placement')
-  try {
+  return runLifecycleWriteTransaction(db.db, 'reserve_remote_placement', () => {
     const link = getOpenRemoteRunLink(db, params.link.conversation_id)
     if (!link) {
       throw new OrchestrationError(
@@ -78,7 +77,7 @@ export function reserveRemotePlacement(
       db.db
         .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
         .run(sendAttempt, params.taskId)
-      commitLifecycleWriteTransaction(db.db, transaction)
+      bindParentWorkerReservation(db, params)
       return {
         placement: { ...existing, never_sent_at: null, send_attempt: sendAttempt },
         task: writtenRow(db.getTask(params.taskId), `Task ${params.taskId}`),
@@ -137,17 +136,14 @@ export function reserveRemotePlacement(
       to: 'dispatched',
       projection: { result: null, completed_at: null }
     })
-    commitLifecycleWriteTransaction(db.db, transaction)
+    bindParentWorkerReservation(db, params)
     return {
       placement: writtenRow(getRemotePlacement(db, task.id), `Placement of ${task.id}`),
       task: writtenRow(db.getTask(task.id), `Task ${task.id}`),
       nothingSent: true,
       sendAttempt: 1
     }
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
-    throw error
-  }
+  })
 }
 
 /**
@@ -159,12 +155,21 @@ export function releaseRemotePlacement(
   db: OrchestrationDb,
   taskId: string,
   requestKey: string,
-  { createdByStart = false }: { createdByStart?: boolean } = {}
+  {
+    createdByStart = false,
+    unsentAttempt
+  }: { createdByStart?: boolean; unsentAttempt?: number } = {}
 ): void {
-  const transaction = beginLifecycleWriteTransaction(db.db, 'release_remote_placement')
-  try {
+  runLifecycleWriteTransaction(db.db, 'release_remote_placement', () => {
     const placement = getRemotePlacement(db, taskId)
     if (placement?.state === 'reserved' && placement.request_key === requestKey) {
+      if (placement.send_attempt === unsentAttempt) {
+        settleParentWorkerReservation(
+          db,
+          { taskId, conversationId: placement.conversation_id, requestKey },
+          null
+        )
+      }
       // A refused retry leaves the attempt it retried as the Task's current one.
       if (placement.dispatch_id) {
         db.db
@@ -185,11 +190,7 @@ export function releaseRemotePlacement(
         })
       }
     }
-    commitLifecycleWriteTransaction(db.db, transaction)
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
-    throw error
-  }
+  })
 }
 
 /**
@@ -208,16 +209,21 @@ export function recordRemoteStart(
     agent?: string | null
     /** The workspace the server's answer says the start created. */
     worktreeId?: string | null
+    failedBeforePlacement?: boolean
   }
 ): RemoteDispatchRow | undefined {
-  const transaction = beginLifecycleWriteTransaction(db.db, 'record_remote_start')
-  try {
+  return runLifecycleWriteTransaction(db.db, 'record_remote_start', () => {
     const link = getOpenRemoteRunLink(db, params.conversationId)
     const placement = getRemotePlacement(db, params.taskId)
     const ours =
       placement?.conversation_id === params.conversationId &&
       (placement.request_key === params.requestKey || placement.dispatch_id === params.dispatchId)
     const record = link && ours ? adoptRemoteAttempt(db, link, params) : undefined
+    settleParentWorkerReservation(
+      db,
+      params,
+      params.failedBeforePlacement ? null : params.dispatchId
+    )
     // This Orca's own receipt of the start it sent: its asker is the attempt's, as a local creator.
     if (record && placement?.request_key === params.requestKey && !placement.asker_unproven) {
       markRemoteAskerProven(db, record.dispatch_id, placement)
@@ -225,12 +231,8 @@ export function recordRemoteStart(
     if (record && params.peerRunId) {
       noteRemoteRunLinkPeerRun(db, params.conversationId, params.peerRunId)
     }
-    commitLifecycleWriteTransaction(db.db, transaction)
     return record
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
-    throw error
-  }
+  })
 }
 
 /**
