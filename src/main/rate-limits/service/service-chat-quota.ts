@@ -44,13 +44,16 @@ export abstract class RateLimitServiceChatQuota extends RateLimitServiceInactive
       return false
     }
     const last = this.chatCodexReads.get(target.id)
-    const count = last?.key === target.key && last.at >= since ? last.count : 0
+    const now = Date.now()
+    // A reset that has yet to happen cannot start a new retry budget.
+    const cutoff = since > now ? (last?.at ?? now) : since
+    const count = last?.key === target.key && last.at >= cutoff ? last.count : 0
     if (
       count >= CHAT_QUOTA_ATTEMPTS ||
       this.isRetryAfterActive(target.cachedReading()) ||
       (last?.key === target.key &&
         (this.isRetryAfterActive(last.reading) ||
-          Date.now() - last.at <
+          now - last.at <
             Math.max(notWithinMs, CHAT_QUOTA_BACKOFF_MS * 2 ** Math.max(0, count - 1))))
     ) {
       return false

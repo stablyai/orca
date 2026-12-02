@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
 import { usageLimitAccountSources } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import { fetchCodexBackendOnlyUsage } from '../providers/codex/codex-backend-only-usage'
 import { RateLimitService } from './rate-limit-service'
@@ -74,6 +75,76 @@ it('gives a later healthy destination a first read ahead of earlier failed retri
   expect(ask('a')).toBe(false)
   expect(order.slice(8)).toEqual(['a', 'a'])
 })
+
+it.each([
+  { cutoff: 'future', resetOffset: 3_600_000, automatic: true },
+  { cutoff: 'future', resetOffset: 3_600_000, automatic: false },
+  { cutoff: 'past', resetOffset: -10_000, automatic: true }
+])(
+  'caps reads at three with a $cutoff reset and automatic continuation $automatic',
+  async ({ resetOffset, automatic }) => {
+    let now = NOW
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const quota = (service = new RateLimitService())
+    const holds = new UsageLimitAccountHolds()
+    const home = { variable: 'CODEX_HOME' as const, path: '/fixture/destination' }
+    const accountId = 'destination'
+    const target = {
+      id: accountId,
+      accountId,
+      key: accountId,
+      home: home.path,
+      isCurrent: () => true,
+      cachedReading: () => null
+    }
+    const readsAt: number[] = []
+    vi.mocked(fetchCodexBackendOnlyUsage).mockImplementation(async () => {
+      readsAt.push(now - NOW)
+      return {
+        ...reading(accountId, 'ok'),
+        session: {
+          usedPercent: 100,
+          windowMinutes: 300,
+          resetsAt: NOW + resetOffset,
+          resetDescription: null
+        }
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution only reads these record fields.
+    const host = {
+      store: {
+        getRecord: () => ({
+          provider: 'codex',
+          location: { wslDistro: null },
+          launchedAccount: { fence: 4, accountHome: home },
+          lease: { runtimeFence: 4 }
+        })
+      },
+      launchAccountHome: async () => home,
+      usageLimitAutoContinue: {
+        accountUsage: async () => ({
+          scope: accountId,
+          requireFreshReading: true,
+          account: {
+            key: target.key,
+            read: () => quota.readScopedCodexUsage(target.id, target.key),
+            refresh: (notWithinMs?: number, since?: number) =>
+              since !== undefined && quota.requestScopedCodexUsage(target, since, notWithinMs)
+          }
+        })
+      }
+    } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
+    const cut = { turnItemId: 'turn', turnEndedAt: NOW - 20_000, fence: 3 }
+    for (let offset = 0; offset <= 360_000; offset += 10_000) {
+      now = NOW + offset
+      holds.beginPass(now)
+      await holds.attribute('chat', host, cut, now)
+      holds.askForQuota('chat', holds.withSwitchReset('chat', cut), now, automatic)
+      await vi.dynamicImportSettled()
+    }
+    expect(readsAt).toEqual([0, 60_000, 180_000])
+  }
+)
 
 it('retries an attributable native host reading when the active usage target is WSL', async () => {
   let now = NOW
