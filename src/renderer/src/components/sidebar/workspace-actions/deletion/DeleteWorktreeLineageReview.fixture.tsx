@@ -344,4 +344,24 @@ export const longNamesNarrow = lineageFixture({
   heightClassName: 'h-[520px]'
 })
 
+export const allRisksCombined = lineageFixture({
+  uncachedWorktreeIds: [childTwo.id],
+  dirtyByWorktreeId: { [childOne.id]: dirtyEntries },
+  unpushedByWorktreeId: { [childOne.id]: 2 },
+  statusByPath: {
+    [childTwo.path]: {
+      entries: [],
+      conflictOperation: 'unknown',
+      readError: 'fatal: not a git repository'
+    }
+  },
+  localFilesByPath: {
+    [parentWorktree.path]: parentLocalFiles,
+    [childOne.path]: childLocalFiles,
+    [childTwo.path]: childLocalFiles
+  },
+  width: 520,
+  heightClassName: 'h-[520px]'
+})
+
 export const splitReview = localOnlyFiles

@@ -186,7 +186,7 @@ export function DeleteWorktreeChangesSummary({
     'Changes could not be checked'
   )
   const upstreamUnknownLabel = upstreamUnknown
-    ? t('worktree.delete.upstreamUnknownShort', 'unpushed unknown')
+    ? t('worktree.delete.notCheckedShort', 'Not checked')
     : null
   const [tone, text]: [StatusTone, string] | [null, null] = uncommittedText
     ? ['danger', realLossText ?? uncommittedText]
@@ -273,10 +273,6 @@ export function DeleteWorktreeChangesSummary({
           <LoadingSpinner className="size-3.5" />
         ) : tone === 'clean' ? (
           <Check className="size-3.5 text-status-success" />
-        ) : tone === 'danger' ? (
-          <span className="size-1.5 rounded-full bg-destructive" />
-        ) : tone === 'warning' ? (
-          <span className="size-1.5 rounded-full bg-status-warning" />
         ) : (
           <Folder className="size-4 text-muted-foreground" />
         )}

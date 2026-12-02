@@ -26492,10 +26492,13 @@
         "orphanDirectory": "La carpeta del espacio de trabajo permanece en disco sin registro de Git.",
         "missingRegistration": "El worktree ya no está registrado en Git."
       },
-      "upstreamUnknownShort": "sin subir desconocido",
       "upstreamUnknownDetail": "No se pudieron comprobar los commits sin subir",
       "uncountedDirtyDetail": "Cambios sin confirmar (lista de archivos no disponible)",
-      "grandchildPreservedShort": "Permanecerá anidado bajo su espacio de trabajo principal."
+      "grandchildPreservedShort": "Permanecerá anidado bajo su espacio de trabajo principal.",
+      "notCheckedShort": "Sin comprobar",
+      "notCheckedCount_one": "{{count}} sin comprobar",
+      "notCheckedCount_other": "{{count}} sin comprobar",
+      "notCheckedCount_many": "{{count}} sin comprobar"
     }
   },
   "mediaPreview": {

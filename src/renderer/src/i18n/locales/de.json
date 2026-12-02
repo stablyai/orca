@@ -26001,10 +26001,12 @@
         "orphanDirectory": "Workspace-Ordner verbleibt ohne Git-Registrierung auf der Festplatte.",
         "missingRegistration": "Worktree ist nicht mehr bei Git registriert."
       },
-      "upstreamUnknownShort": "Ungepusht unbekannt",
       "upstreamUnknownDetail": "Nicht gepushte Commits konnten nicht geprüft werden",
       "uncountedDirtyDetail": "Nicht committete Änderungen (Dateiliste nicht verfügbar)",
-      "grandchildPreservedShort": "Bleibt unter seinem übergeordneten Workspace verschachtelt."
+      "grandchildPreservedShort": "Bleibt unter seinem übergeordneten Workspace verschachtelt.",
+      "notCheckedShort": "Nicht geprüft",
+      "notCheckedCount_one": "{{count}} nicht geprüft",
+      "notCheckedCount_other": "{{count}} nicht geprüft"
     }
   },
   "projectBoard": {

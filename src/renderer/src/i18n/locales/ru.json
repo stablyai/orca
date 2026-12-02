@@ -26885,10 +26885,14 @@
         "orphanDirectory": "Папка осталась на диске без регистрации в Git.",
         "missingRegistration": "Worktree больше не зарегистрирован в Git."
       },
-      "upstreamUnknownShort": "неотправл. неизвестно",
       "upstreamUnknownDetail": "Не удалось проверить неотправленные коммиты",
       "uncountedDirtyDetail": "Незафиксированные изменения (список файлов недоступен)",
-      "grandchildPreservedShort": "Останется вложенным в родительское пространство."
+      "grandchildPreservedShort": "Останется вложенным в родительское пространство.",
+      "notCheckedShort": "Не проверено",
+      "notCheckedCount_one": "{{count}} не проверено",
+      "notCheckedCount_other": "{{count}} не проверено",
+      "notCheckedCount_few": "{{count}} не проверено",
+      "notCheckedCount_many": "{{count}} не проверено"
     }
   },
   "projectBoard": {

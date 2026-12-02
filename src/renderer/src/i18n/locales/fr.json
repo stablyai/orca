@@ -26482,10 +26482,13 @@
         "orphanDirectory": "Le dossier reste sur le disque sans enregistrement Git.",
         "missingRegistration": "Le worktree n’est plus enregistré dans Git."
       },
-      "upstreamUnknownShort": "non poussés inconnus",
       "upstreamUnknownDetail": "Impossible de vérifier les commits non poussés",
       "uncountedDirtyDetail": "Modifications non validées (liste des fichiers indisponible)",
-      "grandchildPreservedShort": "Restera imbriqué sous son espace de travail parent."
+      "grandchildPreservedShort": "Restera imbriqué sous son espace de travail parent.",
+      "notCheckedShort": "Non vérifié",
+      "notCheckedCount_one": "{{count}} non vérifié",
+      "notCheckedCount_other": "{{count}} non vérifié",
+      "notCheckedCount_many": "{{count}} non vérifié"
     }
   },
   "mediaPreview": {

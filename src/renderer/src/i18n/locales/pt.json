@@ -26443,10 +26443,13 @@
         "orphanDirectory": "A pasta do workspace permanece no disco sem registro no Git.",
         "missingRegistration": "A worktree não está mais registrada no Git."
       },
-      "upstreamUnknownShort": "não enviados desconhecidos",
       "upstreamUnknownDetail": "Não foi possível verificar commits não enviados",
       "uncountedDirtyDetail": "Alterações não confirmadas (lista de arquivos indisponível)",
-      "grandchildPreservedShort": "Permanecerá aninhado sob o workspace pai."
+      "grandchildPreservedShort": "Permanecerá aninhado sob o workspace pai.",
+      "notCheckedShort": "Não verificado",
+      "notCheckedCount_one": "{{count}} não verificado",
+      "notCheckedCount_other": "{{count}} não verificado",
+      "notCheckedCount_many": "{{count}} não verificado"
     }
   },
   "projectBoard": {

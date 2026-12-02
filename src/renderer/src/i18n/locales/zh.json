@@ -25667,10 +25667,12 @@
         "orphanDirectory": "工作区文件夹仍留在磁盘上，但未在 Git 中注册。",
         "missingRegistration": "工作树已不再注册于 Git。"
       },
-      "upstreamUnknownShort": "未推送未知",
       "upstreamUnknownDetail": "无法检查未推送的提交",
       "uncountedDirtyDetail": "有未提交的更改（文件列表不可用）",
-      "grandchildPreservedShort": "将保留在其父工作区下。"
+      "grandchildPreservedShort": "将保留在其父工作区下。",
+      "notCheckedShort": "未检查",
+      "notCheckedCount_one": "{{count}} 未检查",
+      "notCheckedCount_other": "{{count}} 未检查"
     }
   },
   "mediaPreview": {

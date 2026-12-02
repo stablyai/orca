@@ -1,5 +1,5 @@
 // @protected-copy
-import { useId } from 'react'
+import { Fragment, useId } from 'react'
 import { ChevronRight, Folder, Workflow } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -14,6 +14,11 @@ import type {
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 
 export type WorktreeUpstreamCheckState = 'checking' | 'known' | 'unknown'
+
+export type WorktreeStatusSegment = {
+  text: string
+  tone: 'danger' | 'warning' | 'muted'
+}
 
 export type WorktreeReviewRow = {
   worktree: Worktree
@@ -52,6 +57,36 @@ export function formatUncommittedShort(
   return null
 }
 
+function segmentToneClass(tone: WorktreeStatusSegment['tone']): string {
+  if (tone === 'danger') {
+    return 'font-medium text-destructive'
+  }
+  if (tone === 'warning') {
+    return 'font-medium text-status-warning-text'
+  }
+  return 'text-muted-foreground'
+}
+
+export function StatusSegmentList({
+  segments,
+  className
+}: {
+  segments: readonly WorktreeStatusSegment[]
+  className?: string
+}): React.JSX.Element {
+  const fullText = segments.map((s) => s.text).join(' · ')
+  return (
+    <span className={cn('min-w-0 truncate whitespace-nowrap', className)} title={fullText}>
+      {segments.map((segment, index) => (
+        <Fragment key={`${segment.tone}-${segment.text}`}>
+          {index > 0 ? <span className="text-muted-foreground"> · </span> : null}
+          <span className={segmentToneClass(segment.tone)}>{segment.text}</span>
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
 export function DeleteWorktreeLineageRow({
   row,
   isExpanded,
@@ -68,75 +103,71 @@ export function DeleteWorktreeLineageRow({
   const Icon = row.isParent ? Folder : Workflow
   const localOnlyFiles = row.ignored?.status === 'complete' ? row.ignored.files : undefined
   const localOnlyCount = localOnlyFiles?.count ?? 0
-  const hasUncommitted = !row.kept && row.changeCount !== undefined
   const hasUnsaved = !row.kept && row.unsaved.length > 0
   const hasUnpushed = !row.kept && row.unpushedCount > 0
   const hasUnavailableGit = !row.kept && row.checkState === 'unavailable'
   const hasUnknownUpstream = !row.kept && row.upstreamState === 'unknown'
+  const hasLocalOnlyFailure =
+    !row.kept &&
+    ((localOnlyFiles !== undefined && localOnlyCount === 0 && !localOnlyFiles.complete) ||
+      row.ignored?.status === 'unsupported')
+  const hasNotChecked = hasUnavailableGit || hasUnknownUpstream || hasLocalOnlyFailure
   const isChecking =
     !row.kept &&
     (row.checkState === 'checking' ||
       row.ignored?.status === 'checking' ||
       row.upstreamState === 'checking')
 
-  const statusParts: string[] = []
+  const statusSegments: WorktreeStatusSegment[] = []
   if (row.kept) {
-    statusParts.push(t('worktree.delete.keptShort', 'Kept'))
+    statusSegments.push({ text: t('worktree.delete.keptShort', 'Kept'), tone: 'muted' })
   } else {
     const uncommittedText = formatUncommittedShort(row.changeCount ?? 0, row.changeCount === 0, t)
     if (uncommittedText) {
-      statusParts.push(uncommittedText)
+      statusSegments.push({ text: uncommittedText, tone: 'danger' })
     }
     if (hasUnsaved) {
-      statusParts.push(
-        t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: row.unsaved.length })
-      )
+      statusSegments.push({
+        text: t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', {
+          count: row.unsaved.length
+        }),
+        tone: 'warning'
+      })
     }
     if (hasUnpushed) {
-      statusParts.push(
-        t('worktree.delete.loss.unpushedShort', '{{count}} unpushed', { count: row.unpushedCount })
-      )
-    } else if (hasUnknownUpstream) {
-      statusParts.push(t('worktree.delete.upstreamUnknownShort', 'unpushed unknown'))
+      statusSegments.push({
+        text: t('worktree.delete.loss.unpushedShort', '{{count}} unpushed', {
+          count: row.unpushedCount
+        }),
+        tone: 'warning'
+      })
     }
-    if (hasUnavailableGit) {
-      statusParts.push(
-        t('components.workspace.delete.changes.unavailable', 'Changes could not be checked')
-      )
+    if (hasNotChecked) {
+      statusSegments.push({
+        text: t('worktree.delete.notCheckedShort', 'Not checked'),
+        tone: 'warning'
+      })
     }
     if (localOnlyCount > 0) {
-      statusParts.push(
-        localOnlyFiles?.complete === false
-          ? t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
-              count: localOnlyCount
-            })
-          : t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', {
-              count: localOnlyCount
-            })
-      )
-    } else if (localOnlyFiles && !localOnlyFiles.complete) {
-      statusParts.push(
-        t(
-          'components.workspace.delete.localOnlyFiles.unchecked',
-          'Local-only files could not be fully checked'
-        )
-      )
-    } else if (row.ignored?.status === 'unsupported') {
-      statusParts.push(
-        t('components.workspace.delete.localOnlyFiles.unavailable', 'Local-only files not checked')
-      )
+      statusSegments.push({
+        text:
+          localOnlyFiles?.complete === false
+            ? t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
+                count: localOnlyCount
+              })
+            : t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', {
+                count: localOnlyCount
+              }),
+        tone: 'muted'
+      })
     }
     if (isChecking) {
-      statusParts.push(t('components.workspace.delete.changes.checkingShort', 'Checking…'))
+      statusSegments.push({
+        text: t('components.workspace.delete.changes.checkingShort', 'Checking…'),
+        tone: 'muted'
+      })
     }
   }
-
-  const rowStatus = statusParts.length > 0 ? statusParts.join(' · ') : null
-  const statusToneClass = hasUncommitted
-    ? 'font-medium text-destructive'
-    : hasUnsaved || hasUnpushed || hasUnavailableGit
-      ? 'font-medium text-status-warning-text'
-      : 'text-muted-foreground'
 
   const hasFileList =
     (row.preview?.files.length ?? 0) > 0 ||
@@ -153,7 +184,7 @@ export function DeleteWorktreeLineageRow({
         aria-controls={isExpanded ? drawerId : undefined}
         onClick={onToggle}
         className={cn(
-          'group flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 py-1 text-left text-[13px] outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          'group flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 text-left text-[13px] outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           row.kept && 'opacity-55'
         )}
       >
@@ -166,13 +197,11 @@ export function DeleteWorktreeLineageRow({
         >
           {row.worktree.displayName}
         </span>
-        {rowStatus ? (
-          <span
-            className={cn('max-w-[55%] shrink text-right text-xs leading-snug', statusToneClass)}
-            title={rowStatus}
-          >
-            {rowStatus}
-          </span>
+        {statusSegments.length > 0 ? (
+          <StatusSegmentList
+            segments={statusSegments}
+            className="max-w-[60%] shrink text-right text-xs"
+          />
         ) : null}
         <ChevronRight
           aria-hidden="true"
@@ -227,7 +256,7 @@ export function DeleteWorktreeLineageRow({
                   })}
                 </p>
               ) : hasUnknownUpstream ? (
-                <p className="text-muted-foreground">
+                <p className="text-status-warning-text">
                   {t(
                     'worktree.delete.upstreamUnknownDetail',
                     'Unpushed commits could not be checked'

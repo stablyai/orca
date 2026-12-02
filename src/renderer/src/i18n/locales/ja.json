@@ -25630,10 +25630,12 @@
         "orphanDirectory": "Git 登録のないフォルダがディスク上に残っています。",
         "missingRegistration": "ワークツリーは Git に登録されていません。"
       },
-      "upstreamUnknownShort": "未プッシュ不明",
       "upstreamUnknownDetail": "未プッシュコミットを確認できませんでした",
       "uncountedDirtyDetail": "未コミットの変更あり（ファイル一覧を取得できません）",
-      "grandchildPreservedShort": "親ワークスペース配下に保持されます。"
+      "grandchildPreservedShort": "親ワークスペース配下に保持されます。",
+      "notCheckedShort": "未確認",
+      "notCheckedCount_one": "未確認 {{count}}",
+      "notCheckedCount_other": "未確認 {{count}}"
     }
   },
   "mediaPreview": {

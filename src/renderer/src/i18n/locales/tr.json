@@ -26001,10 +26001,12 @@
         "orphanDirectory": "Çalışma alanı klasörü Git kaydı olmadan diskte kalıyor.",
         "missingRegistration": "Worktree artık Git’te kayıtlı değil."
       },
-      "upstreamUnknownShort": "gönderilmemiş bilinmiyor",
       "upstreamUnknownDetail": "Gönderilmemiş commit’ler kontrol edilemedi",
       "uncountedDirtyDetail": "Commit edilmemiş değişiklikler (dosya listesi yok)",
-      "grandchildPreservedShort": "Üst çalışma alanının altında iç içe kalacak."
+      "grandchildPreservedShort": "Üst çalışma alanının altında iç içe kalacak.",
+      "notCheckedShort": "Kontrol edilmedi",
+      "notCheckedCount_one": "{{count}} kontrol edilmedi",
+      "notCheckedCount_other": "{{count}} kontrol edilmedi"
     }
   },
   "projectBoard": {

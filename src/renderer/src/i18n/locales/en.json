@@ -26336,10 +26336,13 @@
         "orphanDirectory": "Workspace folder remains on disk without Git registration.",
         "missingRegistration": "Worktree is no longer registered with Git."
       },
-      "upstreamUnknownShort": "unpushed unknown",
       "upstreamUnknownDetail": "Unpushed commits could not be checked",
       "uncountedDirtyDetail": "Uncommitted changes (file list unavailable)",
-      "grandchildPreservedShort": "Will stay nested under its parent workspace."
+      "grandchildPreservedShort": "Will stay nested under its parent workspace.",
+      "notCheckedShort": "Not checked",
+      "notCheckedCount_one": "{{count}} not checked",
+      "notCheckedCount_other": "{{count}} not checked",
+      "notCheckedCount": "{{count}} not checked"
     }
   },
   "projectBoard": {

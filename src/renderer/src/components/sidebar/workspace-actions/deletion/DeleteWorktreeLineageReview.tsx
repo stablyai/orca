@@ -17,8 +17,10 @@ import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-ris
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import {
   DeleteWorktreeLineageRow,
+  StatusSegmentList,
   formatUncommittedShort,
   type WorktreeReviewRow,
+  type WorktreeStatusSegment,
   type WorktreeUpstreamCheckState
 } from './DeleteWorktreeLineageRow'
 
@@ -117,9 +119,7 @@ export function DeleteWorktreeLineageReview({
   let totalUnpushed = 0
   let totalLocalOnly = 0
   let localOnlyIncomplete = false
-  let localOnlyUnsupported = false
-  let hasUnavailableGitCheck = false
-  let hasUnknownUpstream = false
+  let notCheckedCount = 0
   let isChecking = false
 
   for (const row of activeRows) {
@@ -132,19 +132,20 @@ export function DeleteWorktreeLineageReview({
     }
     totalUnsaved += row.unsaved.length
     totalUnpushed += row.unpushedCount
-    if (row.ignored?.status === 'complete') {
-      totalLocalOnly += row.ignored.files.count
-      if (!row.ignored.files.complete) {
+    const localFiles = row.ignored?.status === 'complete' ? row.ignored.files : undefined
+    if (localFiles) {
+      totalLocalOnly += localFiles.count
+      if (!localFiles.complete) {
         localOnlyIncomplete = true
       }
-    } else if (row.ignored?.status === 'unsupported') {
-      localOnlyUnsupported = true
     }
-    if (row.checkState === 'unavailable') {
-      hasUnavailableGitCheck = true
-    }
-    if (row.upstreamState === 'unknown') {
-      hasUnknownUpstream = true
+    const rowNotChecked =
+      row.checkState === 'unavailable' ||
+      row.upstreamState === 'unknown' ||
+      row.ignored?.status === 'unsupported' ||
+      (localFiles !== undefined && localFiles.count === 0 && !localFiles.complete)
+    if (rowNotChecked) {
+      notCheckedCount += 1
     }
     if (
       row.checkState === 'checking' ||
@@ -157,7 +158,6 @@ export function DeleteWorktreeLineageReview({
 
   const uncommittedText = formatUncommittedShort(totalUncommitted, hasUncountedDirty, t)
   const hasEstablishedUncommitted = uncommittedText !== null
-  const hasWarningState = totalUnpushed > 0 || totalUnsaved > 0 || hasUnavailableGitCheck
 
   // Latch auto-open on established uncommitted risk so async status updates never collapse focus.
   const [autoOpened, setAutoOpened] = useState(hasEstablishedUncommitted)
@@ -173,77 +173,62 @@ export function DeleteWorktreeLineageReview({
     defaultValue_one: '{{count}} workspace'
   })
 
-  const localOnlyCountLabel =
-    totalLocalOnly > 0
-      ? localOnlyIncomplete
-        ? t('components.workspace.delete.localOnlyFiles.countPlus', '{{count}}+ local-only files', {
-            count: totalLocalOnly
-          })
-        : t('components.workspace.delete.localOnlyFiles.count', '{{count}} local-only files', {
-            count: totalLocalOnly,
-            defaultValue_one: '{{count}} local-only file'
-          })
-      : null
-
-  const summaryParts: string[] = []
+  // Lead with neutral scope, then per-segment risk colors (red uncommitted, amber unpushed/not checked, muted rest).
+  const summarySegments: WorktreeStatusSegment[] = [{ text: workspaceCountLabel, tone: 'muted' }]
   if (uncommittedText) {
-    summaryParts.push(uncommittedText)
+    summarySegments.push({ text: uncommittedText, tone: 'danger' })
   }
-  summaryParts.push(workspaceCountLabel)
   if (totalUnsaved > 0) {
-    summaryParts.push(
-      t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: totalUnsaved })
-    )
+    summarySegments.push({
+      text: t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: totalUnsaved }),
+      tone: 'warning'
+    })
   }
   if (totalUnpushed > 0) {
-    summaryParts.push(
-      t('worktree.delete.loss.unpushedShort', '{{count}} unpushed', { count: totalUnpushed })
-    )
-  } else if (hasUnknownUpstream) {
-    summaryParts.push(t('worktree.delete.upstreamUnknownShort', 'unpushed unknown'))
+    summarySegments.push({
+      text: t('worktree.delete.loss.unpushedShort', '{{count}} unpushed', { count: totalUnpushed }),
+      tone: 'warning'
+    })
   }
-  if (localOnlyCountLabel) {
-    summaryParts.push(localOnlyCountLabel)
-  } else if (localOnlyIncomplete) {
-    summaryParts.push(
-      t(
-        'components.workspace.delete.localOnlyFiles.unchecked',
-        'Local-only files could not be fully checked'
-      )
-    )
-  } else if (localOnlyUnsupported) {
-    summaryParts.push(
-      t('components.workspace.delete.localOnlyFiles.unavailable', 'Local-only files not checked')
-    )
+  if (notCheckedCount > 0) {
+    summarySegments.push({
+      text: t('worktree.delete.notCheckedCount', '{{count}} not checked', {
+        count: notCheckedCount
+      }),
+      tone: 'warning'
+    })
   }
-  if (hasUnavailableGitCheck) {
-    summaryParts.push(
-      t('components.workspace.delete.changes.unavailable', 'Changes could not be checked')
-    )
+  if (totalLocalOnly > 0) {
+    summarySegments.push({
+      text: localOnlyIncomplete
+        ? t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
+            count: totalLocalOnly
+          })
+        : t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', {
+            count: totalLocalOnly
+          }),
+      tone: 'muted'
+    })
   }
   if (isChecking) {
-    summaryParts.push(t('components.workspace.delete.changes.checkingShort', 'Checking…'))
+    summarySegments.push({
+      text: t('components.workspace.delete.changes.checkingShort', 'Checking…'),
+      tone: 'muted'
+    })
   }
-  if (summaryParts.length === 1) {
-    summaryParts.push(t('components.workspace.delete.changes.noneLower', 'no uncommitted changes'))
+  if (summarySegments.length === 1) {
+    summarySegments.push({
+      text: t('components.workspace.delete.changes.noneLower', 'no uncommitted changes'),
+      tone: 'muted'
+    })
   }
 
-  const summaryLabel = summaryParts.join(' · ')
-  const borderClass = hasEstablishedUncommitted
-    ? 'border-destructive/30'
-    : hasWarningState
-      ? 'border-status-warning-border'
-      : 'border-border'
-  const triggerToneClass = hasEstablishedUncommitted
-    ? 'font-medium text-destructive'
-    : hasWarningState
-      ? 'font-medium text-status-warning-text'
-      : 'text-muted-foreground hover:text-foreground'
+  const summaryAnnouncement = summarySegments.map((s) => s.text).join(' · ')
 
   return (
-    <div className={cn('min-w-0 border-y', borderClass)}>
+    <div className="min-w-0 border-y border-border">
       <span className="sr-only" aria-live="polite">
-        {summaryLabel}
+        {summaryAnnouncement}
       </span>
       <button
         type="button"
@@ -252,23 +237,12 @@ export function DeleteWorktreeLineageReview({
         onClick={() => {
           setUserOpenChoice(!listOpen)
         }}
-        className={cn(
-          'group flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-          triggerToneClass
-        )}
+        className="group flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
-          {hasEstablishedUncommitted ? (
-            <span className="size-1.5 rounded-full bg-destructive" />
-          ) : hasWarningState ? (
-            <span className="size-1.5 rounded-full bg-status-warning" />
-          ) : (
-            <Folder className="size-4 text-muted-foreground" />
-          )}
+          <Folder className="size-4 text-muted-foreground" />
         </span>
-        <span className="min-w-0 flex-1 truncate" title={summaryLabel}>
-          {summaryLabel}
-        </span>
+        <StatusSegmentList segments={summarySegments} className="flex-1" />
         <ChevronRight
           aria-hidden="true"
           className={cn(
