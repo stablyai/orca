@@ -168,7 +168,7 @@ function readAtPath(input: unknown, path: readonly PropertyKey[]): unknown {
     if (current === null || typeof current !== 'object') {
       return undefined
     }
-    current = (current as Record<PropertyKey, unknown>)[segment]
+    current = Reflect.get(current, segment)
   }
   return current
 }

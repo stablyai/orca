@@ -10,8 +10,14 @@ vi.mock('../arguments/flag-or-stdin-payload', () => ({
 
 import { readReplyCard } from './bot-reply-card'
 import { BOT_REPLY_HANDLERS } from './bot-reply'
+import type { HandlerContext } from '../dispatch/dispatch'
 import { reportCliError } from '../output/cli-error'
 import { RuntimeClientError } from '../runtime/connection/types'
+
+function fakeClient(call: ReturnType<typeof vi.fn>): HandlerContext['client'] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bot reply tests only invoke client.call.
+  return { call } as unknown as HandlerContext['client']
+}
 
 const flags = (entries: Record<string, string | boolean>) =>
   new Map<string, string | boolean>(Object.entries(entries))
@@ -84,11 +90,11 @@ describe('orca bot reply --card-file', () => {
       message: 'Send the card in a reply of its own; use --react separately.'
     })
 
-    const client = { call: vi.fn() }
+    const callMock = vi.fn()
     await expect(
       BOT_REPLY_HANDLERS['bot reply']!({
         flags: flags({ 'leave-thread': true, 'card-file': 'missing.json' }),
-        client: client as never,
+        client: fakeClient(callMock),
         json: false,
         cwd: process.cwd()
       })
@@ -96,7 +102,7 @@ describe('orca bot reply --card-file', () => {
       code: 'invalid_argument',
       message: 'Use --leave-thread on its own: post anything else in its own reply first.'
     })
-    expect(client.call).not.toHaveBeenCalled()
+    expect(callMock).not.toHaveBeenCalled()
   })
 
   it('reports invalid JSON with line and column position as invalid_card', async () => {
@@ -107,13 +113,14 @@ describe('orca bot reply --card-file', () => {
     } catch (error) {
       caught = error
     }
-    expect(caught).toBeInstanceOf(RuntimeClientError)
-    const err = caught as RuntimeClientError
-    expect(err.code).toBe('invalid_card')
-    expect(err.message).toMatch(/The card wasn't posted/)
-    expect(err.message).toMatch(/1\. card: invalid JSON at line 4, column 1/)
+    if (!(caught instanceof RuntimeClientError)) {
+      throw new Error(`expected RuntimeClientError, got ${String(caught)}`)
+    }
+    expect(caught.code).toBe('invalid_card')
+    expect(caught.message).toMatch(/The card wasn't posted/)
+    expect(caught.message).toMatch(/1\. card: invalid JSON at line 4, column 1/)
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    reportCliError(err, true)
+    reportCliError(caught, true)
     const jsonErr = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))
     expect(jsonErr.ok).toBe(false)
     expect(jsonErr.error.code).toBe('invalid_card')
@@ -138,13 +145,14 @@ describe('orca bot reply --card-file', () => {
     } catch (error) {
       caught = error
     }
-    expect(caught).toBeInstanceOf(RuntimeClientError)
-    const err = caught as RuntimeClientError
-    expect(err.code).toBe('invalid_card')
-    expect(err.message).toContain('1. blocks[0].url: must start with https://')
-    expect(err.message).toContain("2. blocks[1].type: 'button' isn't a card block; use links")
+    if (!(caught instanceof RuntimeClientError)) {
+      throw new Error(`expected RuntimeClientError, got ${String(caught)}`)
+    }
+    expect(caught.code).toBe('invalid_card')
+    expect(caught.message).toContain('1. blocks[0].url: must start with https://')
+    expect(caught.message).toContain("2. blocks[1].type: 'button' isn't a card block; use links")
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    reportCliError(err, true)
+    reportCliError(caught, true)
     const jsonErr = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))
     expect(jsonErr.error.data).toEqual({
       issues: [
@@ -159,8 +167,8 @@ describe('orca bot reply --card-file', () => {
     readStdinMock.mockResolvedValue(JSON.stringify(VALID_CARD))
 
     const calls: { method: string; params: unknown }[] = []
-    const client = {
-      call: vi.fn(async (method: string, params: unknown) => {
+    const client = fakeClient(
+      vi.fn(async (method: string, params: unknown) => {
         calls.push({ method, params })
         return {
           id: 'req-1',
@@ -174,14 +182,14 @@ describe('orca bot reply --card-file', () => {
           }
         }
       })
-    }
+    )
 
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     const handler = BOT_REPLY_HANDLERS['bot reply']!
 
     await handler({
       flags: flags({ 'card-file': '-' }),
-      client: client as never,
+      client,
       json: false,
       cwd: process.cwd()
     })
@@ -200,7 +208,7 @@ describe('orca bot reply --card-file', () => {
     readStdinMock.mockResolvedValue(JSON.stringify(VALID_CARD))
     await handler({
       flags: flags({ 'card-file': '-' }),
-      client: client as never,
+      client,
       json: true,
       cwd: process.cwd()
     })
