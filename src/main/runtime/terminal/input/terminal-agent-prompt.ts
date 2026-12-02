@@ -52,14 +52,20 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const observationSignal = agentPromptObservationSignal(options)
     assertAgentPromptRequestActive(observationSignal)
     this.assertAgentPromptGeneration(ptyId, generation)
-    const permissionBaseline = this.getAgentPromptActivity(handle, ptyId)
-    const assertPermissionSafe = (current = this.getAgentPromptActivity(handle, ptyId)): void => {
-      if (options.onPermission === 'wait') {
-        this.throwIfAgentPromptPermissionReturned(permissionBaseline, current)
-      }
-      this.assertAgentPromptPermissionSafe(permissionBaseline, current)
-    }
-    assertPermissionSafe(permissionBaseline)
+    const lifecycleSignal = this.getPtyLifecycleSignal(ptyId)
+    const deliverySignal = options.signal
+      ? AbortSignal.any([options.signal, lifecycleSignal])
+      : lifecycleSignal
+    const admissionSignal = observationSignal
+      ? AbortSignal.any([observationSignal, deliverySignal])
+      : deliverySignal
+    const permission = await this.createAgentPromptPermissionGuard(
+      handle,
+      ptyId,
+      admissionSignal,
+      options.onPermission
+    )
+    const permissionBaseline = permission.baseline
     const writeHostPlatform = this.getPtyWriteHostPlatform(ptyId)
     const pty = this.ptysById.get(ptyId)
     // OMP needs paste and submit in one write; the foreground consumer wins, with launchAgent only a startup fallback.
@@ -77,13 +83,6 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       ? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
       : undefined
     const incarnationId = pty?.incarnationId
-    const lifecycleSignal = this.getPtyLifecycleSignal(ptyId)
-    const deliverySignal = options.signal
-      ? AbortSignal.any([options.signal, lifecycleSignal])
-      : lifecycleSignal
-    const admissionSignal = observationSignal
-      ? AbortSignal.any([observationSignal, deliverySignal])
-      : deliverySignal
     const assertWritable = (signal: AbortSignal): void => {
       assertAgentPromptRequestActive(signal)
       this.assertAgentPromptGeneration(ptyId, generation)
@@ -117,7 +116,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     try {
       await beforeWrite(admissionSignal)
       assertWritable(admissionSignal)
-      assertPermissionSafe()
+      await permission.assertSafe()
       activeWrite = await waitForAgentPromptPromise(
         prepareWindowsAntigravityPromptWrite({
           platform: writeHostPlatform,
@@ -131,7 +130,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       )
       stagedFilePath = activeWrite.filePath
       assertWritable(admissionSignal)
-      assertPermissionSafe()
+      await permission.assertSafe()
       // Claude can lose the start of a large bracketed paste split across writes; send the whole frame together.
       renderGate?.arm()
       const initialWrite = submitWithPaste
@@ -185,7 +184,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       baseline = preSubmitBaseline ?? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
       // A withheld Enter leaves the pasted brief for the caller to report, not a failed send.
       if (!withheldFor) {
-        this.assertAgentPromptPermissionSafe(permissionBaseline, baseline)
+        baseline = await permission.assertSubmitSafe(baseline, deliverySignal, waitTextCache)
       }
       if (!submitWithPaste && !withheldFor) {
         if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
