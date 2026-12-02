@@ -24,6 +24,8 @@ export type BotPackageSetup = {
   eventsSuggested: { name: string; source: string; event: string; prompt?: string }[]
   /** Shown as written: a sharer's note, or what a template needs that Orca can't set up. */
   sharerNote?: string
+  /** Source bot used an independent API provider; recipient must bind credentials on their execution device. */
+  providerBindingRequired?: boolean
 }
 
 export type BotPackageApply = {

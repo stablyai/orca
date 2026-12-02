@@ -1,0 +1,231 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import {
+  _resetSecretStoreForTests,
+  setSecretStore,
+  type SecretStore
+} from '../../shared/secure-storage/secret-store'
+import { BotProviderCredentialStore } from './bot-provider-credentials'
+import { BotProviderStore } from './bot-provider-store'
+import {
+  createBotProviderSessionResolver,
+  type WorkerBotLineageLookup
+} from './bot-provider-session-binding'
+import { botPackageFor } from './sharing/bot-package-export'
+import { botStartOptions } from './bot-start-options'
+
+function createMockSecretStore(): SecretStore {
+  return {
+    isEncryptionAvailable: () => true,
+    encryptString: (plainText: string) =>
+      Buffer.from(`ENC:${Buffer.from(plainText, 'utf8').toString('base64')}`, 'utf8'),
+    decryptString: (cipher: Buffer) =>
+      Buffer.from(cipher.toString('utf8').slice('ENC:'.length), 'base64').toString('utf8'),
+    describeProtectionGap: () => null,
+    describeSealing: () => ({ kind: 'os-keychain' })
+  }
+}
+
+function makeBot(overrides: Partial<Bot> = {}): Bot {
+  return {
+    id: overrides.id ?? 'bot-1',
+    name: overrides.name ?? 'Provider Bot',
+    hostId: 'local',
+    folder: overrides.folder ?? 'provider-bot',
+    folderWorkspaceId: overrides.folderWorkspaceId ?? 'fw-bot-1',
+    agent: overrides.agent ?? 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 1700000000000,
+    updatedAt: 1700000000000,
+    ...overrides
+  }
+}
+
+describe('Bot provider session binding, Worker inheritance & export safety (A01, A05, A09)', () => {
+  let tempRoot: string
+  let credentials: BotProviderCredentialStore
+  let providers: BotProviderStore
+
+  beforeEach(() => {
+    tempRoot = mkdtempSync(join(tmpdir(), 'orca-bot-provider-binding-'))
+    setSecretStore(createMockSecretStore())
+    credentials = new BotProviderCredentialStore(tempRoot)
+    providers = new BotProviderStore(tempRoot, credentials)
+  })
+
+  afterEach(() => {
+    _resetSecretStoreForTests()
+    rmSync(tempRoot, { recursive: true, force: true })
+  })
+
+  it('returns null for ordinary Claude sessions and host_default bots (A01)', () => {
+    const defaultBot = makeBot({ id: 'bot-default', folderWorkspaceId: 'fw-default' })
+    const resolver = createBotProviderSessionResolver({
+      getBots: () => [defaultBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'profiles')
+    })
+
+    // Ordinary workspace session (not a bot, not a bot worker)
+    expect(
+      resolver({
+        sessionId: 'sess-normal-1',
+        provider: 'claude',
+        location: { executionHostId: 'local', workspaceId: 'repo-1::/tmp/worktree-1' }
+      })
+    ).toBeNull()
+
+    // Legacy/host_default bot session
+    expect(
+      resolver({
+        sessionId: 'sess-bot-default',
+        provider: 'claude',
+        location: { executionHostId: 'local', workspaceId: folderWorkspaceKey('fw-default') }
+      })
+    ).toBeNull()
+  })
+
+  it('inherits Bot provider binding across Bot Home, automation/retry/resume, and nested/follow-up Workers (A05)', () => {
+    const prov = providers.create({
+      displayName: 'Team Claude API',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.anthropic.com',
+      defaultModel: 'claude-sonnet-4-5'
+    })
+    const secret = 'sk-ant-mock-worker-inherit-key'
+    credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: secret })
+
+    const bot = makeBot({
+      id: 'bot-alpha',
+      folderWorkspaceId: 'fw-alpha',
+      execution: { authMode: 'provider', providerId: prov.id, modelOverride: 'claude-opus-4-1' }
+    })
+
+    const workerLookup: WorkerBotLineageLookup = {
+      findInitiatingBotSessionId: (sessionId, workspaceId) => {
+        if (sessionId === 'worker-sess-1' || workspaceId === 'repo::/tmp/worker-wt-1') {
+          return 'bot-home-sess-1'
+        }
+        if (sessionId === 'worker-followup-sess-2') {
+          return 'bot-home-sess-1'
+        }
+        return null
+      },
+      getSessionWorkspaceId: (sessionId) =>
+        sessionId === 'bot-home-sess-1' ? folderWorkspaceKey('fw-alpha') : null
+    }
+
+    const resolver = createBotProviderSessionResolver({
+      getBots: () => [bot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'profiles'),
+      workerLineage: workerLookup
+    })
+
+    // 1. Direct Bot Home / Automation / Retry / Resume session
+    const directPlan = resolver({
+      sessionId: 'bot-automation-sess-1',
+      provider: 'claude',
+      location: { executionHostId: 'local', workspaceId: folderWorkspaceKey('fw-alpha') }
+    })
+    expect(directPlan).not.toBeNull()
+    expect(directPlan!.context.botId).toBe('bot-alpha')
+    expect(directPlan!.context.resolvedProviderId).toBe(prov.id)
+    expect(directPlan!.effectiveModel).toBe('claude-opus-4-1')
+    expect(directPlan!.envToInject.ANTHROPIC_API_KEY).toBe(secret)
+
+    // 2. Worker session in a separate git worktree inherits initiating Bot's provider
+    const workerPlan = resolver({
+      sessionId: 'worker-sess-1',
+      provider: 'claude',
+      location: { executionHostId: 'local', workspaceId: 'repo::/tmp/worker-wt-1' }
+    })
+    expect(workerPlan).not.toBeNull()
+    expect(workerPlan!.context.botId).toBe('bot-alpha')
+    expect(workerPlan!.context.inheritedFromBotId).toBe('bot-alpha')
+    expect(workerPlan!.context.resolvedProviderId).toBe(prov.id)
+    expect(workerPlan!.envToInject.ANTHROPIC_API_KEY).toBe(secret)
+
+    // 3. Follow-up / retried worker session continues to inherit the same Bot provider
+    const followUpPlan = resolver({
+      sessionId: 'worker-followup-sess-2',
+      provider: 'claude',
+      location: { executionHostId: 'local', workspaceId: 'repo::/tmp/worker-wt-2' }
+    })
+    expect(followUpPlan).not.toBeNull()
+    expect(followUpPlan!.context.inheritedFromBotId).toBe('bot-alpha')
+    expect(followUpPlan!.context.resolvedProviderId).toBe(prov.id)
+  })
+
+  it('applies Bot modelOverride and Provider defaultModel precedence in botStartOptions', () => {
+    const botWithOverride = makeBot({
+      launch: { model: 'claude-haiku-4-5' },
+      execution: { authMode: 'provider', providerId: 'prov-1', modelOverride: 'claude-opus-4-1' }
+    })
+    const opts = botStartOptions(() => ({}), botWithOverride, false, {
+      providerDefaultModel: 'claude-sonnet-4-5'
+    })
+    expect(opts.model).toBe('claude-opus-4-1')
+
+    const botWithProviderDefault = makeBot({
+      execution: { authMode: 'provider', providerId: 'prov-1' }
+    })
+    const optsDefault = botStartOptions(() => ({}), botWithProviderDefault, true, {
+      providerDefaultModel: 'claude-sonnet-4-5'
+    })
+    expect(optsDefault.model).toBe('claude-sonnet-4-5')
+  })
+
+  it('excludes secrets and credential refs from Bot share export and flags providerBindingRequired (A09)', () => {
+    const prov = providers.create({
+      displayName: 'Private Org API',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.anthropic.com'
+    })
+    const secret = 'sk-ant-mock-never-export-this'
+    credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: secret })
+
+    const bot = makeBot({
+      execution: { authMode: 'provider', providerId: prov.id, modelOverride: 'claude-sonnet-4-5' }
+    })
+
+    const pkg = botPackageFor(
+      bot,
+      {
+        soul: '# Code reviewer',
+        purpose: 'Code reviewer bot',
+        avatar: undefined,
+        avatarImage: null,
+        connectors: [],
+        skills: [],
+        tools: [],
+        schedules: [],
+        eventSuggestions: [],
+        memory: [],
+        leftOut: []
+      },
+      {}
+    )
+
+    const serialized = JSON.stringify(pkg)
+    expect(serialized).not.toContain(secret)
+    expect(serialized).not.toContain(prov.credentialRef)
+    expect(serialized).not.toContain(prov.id)
+    expect(pkg.providerBindingRequired).toBe(true)
+  })
+})

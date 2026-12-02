@@ -1,0 +1,66 @@
+import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import {
+  applyBotProviderLaunchEnv,
+  type BotProviderLaunchPlan
+} from '../../../bots/bot-provider-launch-env'
+import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
+import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
+
+export type PreparedClaudeLaunchAccount = {
+  accountRecipe: ClaudeAccountRecipe
+  effectiveBaseEnv: Record<string, string>
+  effectiveRecordHome: string
+  launchHome: string
+  launchEnv: Record<string, string>
+  inheritedEnvToDelete: readonly string[]
+}
+
+export function resolveClaudeProbeEnvWithProvider(
+  providerPlan: BotProviderLaunchPlan | null,
+  router: ClaudeProfileRouter | undefined,
+  probeEnv: Record<string, string>,
+  recordHome: string
+): Promise<Record<string, string>> {
+  if (providerPlan) {
+    return Promise.resolve({
+      ...probeEnv,
+      ...claudeConfigDirEnvPatch(providerPlan.isolatedConfigDir, { env: probeEnv })
+    })
+  }
+  return withClaudeLaunchAccountPin(router, probeEnv, recordHome)
+}
+
+export async function prepareClaudeAccountWithProvider(
+  providerPlan: BotProviderLaunchPlan | null,
+  router: ClaudeProfileRouter | undefined,
+  baseEnv: Record<string, string>,
+  recordHome: string,
+  refusedEnvToDelete: readonly string[]
+): Promise<PreparedClaudeLaunchAccount> {
+  const accountRecipe: ClaudeAccountRecipe = providerPlan
+    ? {
+        route: 'system',
+        home: providerPlan.isolatedConfigDir,
+        configDir: providerPlan.isolatedConfigDir
+      }
+    : await prepareClaudeLaunchAccount(router, baseEnv, recordHome)
+  const effectiveBaseEnv = providerPlan ? applyBotProviderLaunchEnv(baseEnv, providerPlan) : baseEnv
+  const effectiveRecordHome = providerPlan ? providerPlan.isolatedConfigDir : recordHome
+  const launchHome = accountRecipe.home
+  const launchEnv = {
+    ...effectiveBaseEnv,
+    ...claudeConfigDirEnvPatch(launchHome, { env: effectiveBaseEnv })
+  }
+  const inheritedEnvToDelete = providerPlan
+    ? [...new Set([...refusedEnvToDelete, ...providerPlan.envToDelete])]
+    : refusedEnvToDelete
+  return {
+    accountRecipe,
+    effectiveBaseEnv,
+    effectiveRecordHome,
+    launchHome,
+    launchEnv,
+    inheritedEnvToDelete
+  }
+}

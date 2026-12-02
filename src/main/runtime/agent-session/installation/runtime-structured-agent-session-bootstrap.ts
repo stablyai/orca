@@ -34,6 +34,12 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
+import {
+  createBotProviderSessionResolver,
+  createOrchestrationWorkerLineageLookup
+} from '../../../bots/bot-provider-session-binding'
+import { createHostBotProviderServices } from '../../../bots/bot-provider-store'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 
 type StructuredHostDeps = Exclude<
@@ -158,6 +164,20 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       logger,
       ...context.structuredAgentCatalogDependencies(),
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      resolveBotProviderLaunch: (() => {
+        const services = createHostBotProviderServices()
+        return createBotProviderSessionResolver({
+          getBots: () => context.requireStore().getBots?.() ?? [],
+          providerStore: services.providers,
+          credentialStore: services.credentials,
+          workerLineage: createOrchestrationWorkerLineageLookup({
+            getOrchestrationDb: () => context.getExistingOrchestrationDb(),
+            getSessionWorkspaceId: (sessionId) =>
+              getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location
+                .workspaceId ?? null
+          })
+        })
+      })(),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: { idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()) },

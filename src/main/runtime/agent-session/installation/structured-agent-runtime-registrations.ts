@@ -144,6 +144,9 @@ function createClaudeAdapter(
         resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
         attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
         ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
+        ...(deps.resolveBotProviderLaunch
+          ? { resolveBotProviderLaunch: deps.resolveBotProviderLaunch }
+          : {}),
         ...(deps.nativeChatPromptSuggestions
           ? { promptSuggestions: deps.nativeChatPromptSuggestions }
           : {})

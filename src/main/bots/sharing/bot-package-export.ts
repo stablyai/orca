@@ -77,7 +77,8 @@ export function botPackageFor(
     eventSuggestions: eventSuggestions.map(strip),
     memory: picked(shareable.memory, selection.memory ?? [], (entry) => entry.topic).map(
       ({ topic }) => ({ topic })
-    )
+    ),
+    ...(bot.execution?.authMode === 'provider' ? { providerBindingRequired: true } : {})
   })
 }
 

@@ -159,6 +159,15 @@ import {
   BotSlackIconWanted
 } from './bot-avatar-params'
 import {
+  BotProviderCreate,
+  BotProviderDelete,
+  BotProviderDeleteCredential,
+  BotProviderSetCredential,
+  BotProviderTestConnection,
+  BotProviderUpdate,
+  BotProvidersList
+} from './bot-provider-params'
+import {
   ComposioApp,
   ComposioApps,
   ComposioBot,
@@ -1426,6 +1435,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
   'bots.offer.answer': BotOfferAnswerParams,
+  'bots.providers.create': BotProviderCreate,
+  'bots.providers.delete': BotProviderDelete,
+  'bots.providers.deleteCredential': BotProviderDeleteCredential,
+  'bots.providers.list': BotProvidersList,
+  'bots.providers.setCredential': BotProviderSetCredential,
+  'bots.providers.testConnection': BotProviderTestConnection,
+  'bots.providers.update': BotProviderUpdate,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,
