@@ -2,8 +2,8 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { listQuickOpenFiles } from './filesystem-list-files'
 import {
+  createFileNameFilterMatcher,
   isFileNameFilterQueryTooLarge,
-  pathMatchesFileNameFilterTokens,
   splitFileNameFilterTokens
 } from '../../../../shared/file-listing/file-name-filter-tokens'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -43,6 +43,7 @@ export function registerFilesystemSearchHandlers(
           return []
         }
         const nameFilterTokens = args.nameFilter ? splitFileNameFilterTokens(args.nameFilter) : []
+        const matchesName = createFileNameFilterMatcher(nameFilterTokens)
         return await listQuickOpenFiles(
           args.rootPath,
           store,
@@ -51,7 +52,7 @@ export function registerFilesystemSearchHandlers(
           args.maxResults,
           undefined,
           nameFilterTokens.length > 0
-            ? (relativePath) => pathMatchesFileNameFilterTokens(relativePath, nameFilterTokens)
+            ? (relativePath) => matchesName(relativePath.toLowerCase())
             : undefined,
           args
         )
