@@ -87,6 +87,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
   setWorktreeCatalogRouteResolver(null)
   try {
     await mkdir(repoPath, { recursive: true })
+    await git('git', ['init', '-qb', 'outer'], { cwd: scratch })
     await git('git', ['init', '-qb', 'main'], { cwd: repoPath })
     await git(
       'git',
@@ -138,6 +139,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     // An empty mount point can remain visible while the filesystem is offline.
     await mkdir(repoPath, { recursive: true })
     await mkdir(linkedPath)
+    invalidateDetectedWorktreeScanCache(repo.id)
     expect(await list()).toMatchObject({ authoritative: false, source: 'metadata-fallback' })
     await syncWorktreeBaseDirectoryWatchers(store, mainWindow)
     registerFilesystemWatcherHandlers()

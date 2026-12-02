@@ -27,7 +27,9 @@ type ParentWatch = { watch: FSWatcher; children: Map<string, Set<PendingPath>> }
 // Some mounts cover existing directories without a directory event. Bound the shared stat backstop.
 const PROBE_INTERVAL_MS = 5_000
 const MAX_PATH_DELAY_MS = 60_000
-const MAX_BACKGROUND_PROBES = 8
+const MAX_PROBES_PER_BATCH = 8
+// Outstanding stats cannot be canceled. Keep a reserve for successors while earlier stats settle.
+const MAX_OUTSTANDING_PROBES = 2 * MAX_PROBES_PER_BATCH
 const MAX_QUEUE_VISITS = 32
 const pendingByPath = new Map<string, PendingPath>()
 const signaledPaths = new Set<PendingPath>()
@@ -141,7 +143,11 @@ async function probe(entry: PendingPath): Promise<void> {
     }
   } finally {
     entry.checking = false
+    const wasSaturated = checksInFlight === MAX_OUTSTANDING_PROBES
     checksInFlight--
+    if (wasSaturated) {
+      armBackstop(0)
+    }
   }
 }
 
@@ -150,16 +156,18 @@ function armBackstop(delay = PROBE_INTERVAL_MS): void {
     clearTimeout(backstop)
     backstop = undefined
   }
-  if (backstop || pendingByPath.size === 0) {
+  if (backstop || pendingByPath.size === 0 || checksInFlight >= MAX_OUTSTANDING_PROBES) {
     return
   }
   immediateBackstop = delay === 0
   backstop = setTimeout(() => {
     backstop = undefined
     const now = Date.now()
+    let admitted = 0
     const run = (entry: PendingPath): void => {
       signaledPaths.delete(entry)
       if (!entry.checking && entry.nextProbe <= now) {
+        admitted++
         void probe(entry).catch((error) => {
           if (!entry.lifetime.signal.aborted) {
             console.warn('[filesystem] path recovery failed', error)
@@ -172,7 +180,9 @@ function armBackstop(delay = PROBE_INTERVAL_MS): void {
     const maxVisits = Math.min(MAX_QUEUE_VISITS, pendingByPath.size)
     for (
       let visited = 0;
-      visited < maxVisits && checksInFlight < MAX_BACKGROUND_PROBES;
+      visited < maxVisits &&
+      admitted < MAX_PROBES_PER_BATCH &&
+      checksInFlight < MAX_OUTSTANDING_PROBES;
       visited++
     ) {
       const entry = signaledPaths.values().next().value ?? pendingByPath.values().next().value
