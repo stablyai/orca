@@ -2,7 +2,6 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerGone } from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
-import { readUsageLimitStall } from '../turn-stops/chat-worker-usage-limit-stall-read'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
 
@@ -27,8 +26,8 @@ export type TerminalWorkerExit = {
   gone: Omit<WorkerGone, 'from'>
 }
 
-/** A terminal worker ended or was lost: its Dispatch fails, and the coordinator hears so in the same
- *  transaction. Returns whether the surface had an active Dispatch. */
+/** A terminal worker ended or was lost: its Dispatch fails and it owes the coordinator a report.
+ *  Returns whether the surface had an active Dispatch. */
 export function observeTerminalWorkerExit(
   db: OrchestrationDb,
   runtimeId: string,
@@ -56,8 +55,8 @@ export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processE
   from: string
 }
 
-/** A worker that ended without its coordinator asking: its Dispatch fails, and the coordinator
- *  hears so in the same transaction. A stop the coordinator asked for settles quietly. */
+/** A worker that ended without its coordinator asking: its Dispatch fails and it owes the coordinator
+ *  a report. A stop the coordinator asked for settles quietly. */
 export function observeWorkerEnd(
   db: OrchestrationDb,
   runtimeId: string,
@@ -80,15 +79,13 @@ export function observeWorkerEnd(
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
-  const stored = observeWorker(
+  observeWorker(
     db,
     { kind: 'local', dispatch },
     {
       presence: 'gone',
       fence: end.fence,
       legacyStopKey: 'gone',
-      keepUsageLimitDeadline:
-        !!deps.usageLimitStall && readUsageLimitStall(db, dispatch.id) !== null,
       gone: { from: end.from, ...end.gone },
       settle: () => {
         const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
@@ -97,9 +94,7 @@ export function observeWorkerEnd(
     },
     deps
   )
-  if (stored) {
-    deps.usageLimitStall?.release(dispatch.id)
-  }
+  deps.usageLimitStall?.release(dispatch.id)
 }
 
 /** A paired server's worker has no local Dispatch; any exit it did not report reaches the Run home through the stop relay. */
