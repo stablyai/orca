@@ -9,19 +9,37 @@ type WriteResult = Awaited<ReturnType<AppState['updateWorktreeMeta']>>
 
 type WorkspaceWrites = {
   inFlight: number
-  /** The most recently sent write; -1 once that write failed, so nothing re-sends it. */
+  /** The most recently sent write. */
   latest: number
   latestGroups: WorkspaceAgentTaskGroups | null
+  /** Set once the most recent write failed; its caller already has that answer. */
+  latestFailed: boolean
+  /**
+   * Settles once every write here has: with the host's answer to the latest set sent again, or
+   * null when nothing was sent again because the host already ended on the latest set or refused it.
+   */
+  done: Promise<WriteResult | null>
+  finish: (result: Promise<WriteResult | null>) => void
 }
 
 const writesByWorkspace = new Map<string, WorkspaceWrites>()
 let nextWriteId = 0
 
+function openWrites(id: number, groups: WorkspaceAgentTaskGroups | null): WorkspaceWrites {
+  let finish: WorkspaceWrites['finish'] = () => {}
+  const done = new Promise<WriteResult | null>((resolve) => {
+    finish = resolve
+  })
+  return { inFlight: 0, latest: id, latestGroups: groups, latestFailed: false, done, finish }
+}
+
 /**
  * Saves one workspace's whole task group set with its host; the meta update shows it at once.
  * Why: a remote host stores each write when it finishes resolving, not in the order it was sent,
  * so an earlier write can land after a later one. When the last write to settle is not the most
- * recently sent one, the most recent set is sent again, so the host ends on it.
+ * recently sent one, the most recent set is sent again, so the host ends on it. The caller of the
+ * most recent set is answered only once that is known, so a failed resend reaches it as a refusal
+ * instead of leaving the host on the older set unnoticed.
  */
 export async function writeAgentTaskGroupsToHost(
   getState: () => AppState,
@@ -29,14 +47,11 @@ export async function writeAgentTaskGroupsToHost(
   groups: WorkspaceAgentTaskGroups | null
 ): Promise<WriteResult> {
   const id = ++nextWriteId
-  const writes = writesByWorkspace.get(workspaceKey) ?? {
-    inFlight: 0,
-    latest: id,
-    latestGroups: groups
-  }
+  const writes = writesByWorkspace.get(workspaceKey) ?? openWrites(id, groups)
   writes.inFlight += 1
   writes.latest = id
   writes.latestGroups = groups
+  writes.latestFailed = false
   writesByWorkspace.set(workspaceKey, writes)
   const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
   let result: WriteResult
@@ -47,22 +62,44 @@ export async function writeAgentTaskGroupsToHost(
       executionHostId ? { executionHostId } : undefined
     )
   } catch (error) {
-    settle(workspaceKey, writes, id, false)
+    settle(getState, workspaceKey, writes, id, false)
     throw error
   }
-  const resend = settle(workspaceKey, writes, id, result.ok)
-  return resend ? writeAgentTaskGroupsToHost(getState, workspaceKey, writes.latestGroups) : result
+  settle(getState, workspaceKey, writes, id, result.ok)
+  if (!result.ok || writes.latest !== id) {
+    // A refused set is never sent again, and a superseded one leaves the answer to the newer caller.
+    return result
+  }
+  const resent = await writes.done
+  return writes.latest === id && resent ? resent : result
 }
 
-/** Records a settled write; true when the host may now hold an older set than the latest sent. */
-function settle(workspaceKey: string, writes: WorkspaceWrites, id: number, ok: boolean): boolean {
+/** Records a settled write, and sends the latest set again when the host may hold an older one. */
+function settle(
+  getState: () => AppState,
+  workspaceKey: string,
+  writes: WorkspaceWrites,
+  id: number,
+  ok: boolean
+): void {
   writes.inFlight -= 1
   if (!ok && writes.latest === id) {
-    writes.latest = -1
+    writes.latestFailed = true
   }
   if (writes.inFlight > 0) {
-    return false
+    return
   }
   writesByWorkspace.delete(workspaceKey)
-  return ok && writes.latest !== id && writes.latest !== -1
+  if (ok && writes.latest !== id && !writes.latestFailed) {
+    writes.finish(
+      writeAgentTaskGroupsToHost(getState, workspaceKey, writes.latestGroups).catch(
+        (error: unknown): WriteResult => ({
+          ok: false,
+          error: error instanceof Error ? error.message : String(error)
+        })
+      )
+    )
+    return
+  }
+  writes.finish(Promise.resolve(null))
 }

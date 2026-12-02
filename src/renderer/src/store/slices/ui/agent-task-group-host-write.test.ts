@@ -44,15 +44,54 @@ describe('writeAgentTaskGroupsToHost', () => {
     const edit = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', edited)
 
     host.sent[1].finish(true)
-    await edit
+    await flush()
     host.sent[0].finish(true)
+    await expect(migration).resolves.toEqual({ ok: true })
     await flush()
 
     expect(host.stored()).toBe(moved)
     expect(host.sent).toHaveLength(3)
     host.sent[2].finish(true)
-    await expect(migration).resolves.toEqual({ ok: true })
+    await expect(edit).resolves.toEqual({ ok: true })
     expect(host.stored()).toBe(edited)
+  })
+
+  it("reports a failed resend to the latest set's caller instead of leaving the older set unnoticed", async () => {
+    const host = remoteHost()
+    const moved = groupsNamed('kept')
+    const migration = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', moved)
+    const edit = writeAgentTaskGroupsToHost(host.getState, 'repo::/w', groupsNamed('kept', 'added'))
+
+    host.sent[1].finish(true)
+    await flush()
+    host.sent[0].finish(true)
+    await expect(migration).resolves.toEqual({ ok: true })
+    await flush()
+
+    host.sent[2].finish(false)
+    await expect(edit).resolves.toEqual({ ok: false })
+    expect(host.stored()).toBe(moved)
+  })
+
+  it('reports a resend that throws as a refusal', async () => {
+    const host = remoteHost()
+    let throwOnSend = false
+    const getState = () => {
+      if (throwOnSend) {
+        throw new Error('disconnected')
+      }
+      return host.getState()
+    }
+    const migration = writeAgentTaskGroupsToHost(getState, 'repo::/w', groupsNamed('kept'))
+    const edit = writeAgentTaskGroupsToHost(getState, 'repo::/w', groupsNamed('kept', 'added'))
+
+    host.sent[1].finish(true)
+    await flush()
+    throwOnSend = true
+    host.sent[0].finish(true)
+    await migration
+
+    await expect(edit).resolves.toEqual({ ok: false, error: 'disconnected' })
   })
 
   it('sends nothing more when writes land in order', async () => {
