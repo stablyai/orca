@@ -87,8 +87,9 @@ export async function syncClaudeProfileAccountSettings(
     syncClaudeProfileSettings(source, target, record, { background })
   )
   const settings = report.surfaces['settings.json']
-  // Hooks after the copy so entries it replaced are put back; never through a linked file.
-  if (installHooks && settings !== 'failed' && settings !== 'user-owned') {
+  // Hooks after the copy so entries it replaced are put back, even when the System file is bad;
+  // never through a linked file.
+  if (installHooks && settings !== 'user-owned') {
     await runClaudeProfileSurface(report, 'hooks', () => {
       if (lstatIfPresent(target)?.isSymbolicLink()) {
         return 'user-owned'
@@ -110,6 +111,7 @@ export class ClaudeProfileSettingsSession {
   private readonly urgent = new Map<string, ClaudeProfileDescriptor>()
   private readonly background = new Map<string, ClaudeProfileDescriptor>()
   private received = 0
+  private urgentRun = 0
   private readSeq = -1
   private source: ClaudeProfileSettingsSource | null = null
   private current: string | null = null
@@ -189,10 +191,20 @@ export class ClaudeProfileSettingsSession {
   }
 
   private next(): { profile: ClaudeProfileDescriptor; background: boolean } | null {
-    for (const [queue, background] of [
-      [this.urgent, false],
-      [this.background, true]
-    ] as const) {
+    // Launches go first, but every fourth account is a waiting background one, so a stream of
+    // launches cannot hold a save back indefinitely.
+    this.urgentRun = this.urgent.size > 0 && this.urgentRun < 3 ? this.urgentRun + 1 : 0
+    const order =
+      this.urgentRun > 0 || this.background.size === 0
+        ? ([
+            [this.urgent, false],
+            [this.background, true]
+          ] as const)
+        : ([
+            [this.background, true],
+            [this.urgent, false]
+          ] as const)
+    for (const [queue, background] of order) {
       for (const [id, profile] of queue) {
         queue.delete(id)
         return { profile, background }

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { claudeProfileMarkerPath, describeClaudeProfile } from '../claude-profile-paths'
 import type { ClaudeProfileSettingsSessionOutput } from '../setup/claude-profile-settings-session'
+import { ClaudeProfileSettingsSession } from '../setup/claude-profile-settings-session'
 import { inProcessSettingsSessions } from '../setup/claude-profile-settings-session.test-support'
 import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
 import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-writes'
@@ -58,7 +59,8 @@ function setUp(
   options: {
     activeId?: string | null
     ids?: string[]
-    sessions?: ReturnType<typeof inProcessSettingsSessions>
+    sessions?: Pick<ReturnType<typeof inProcessSettingsSessions>, 'open' | 'opened' | 'synced'>
+    refreshWaitMs?: number
   } = {}
 ) {
   const ids = options.ids ?? ['a', 'b']
@@ -94,7 +96,7 @@ function setUp(
       return { outcome: 'prepared', surfaces: {}, warnings: [] }
     },
     openSettingsSession: sessions.open,
-    refreshWaitMs: 5_000
+    refreshWaitMs: options.refreshWaitMs ?? 5_000
   })
   const editBase = (value: unknown) =>
     writeFileSync(join(userHome, '.claude', 'settings.json'), JSON.stringify(value))
@@ -339,6 +341,83 @@ it.skipIf(process.platform === 'win32')(
     router.settings.dispose()
   }
 )
+
+it('launches within the refresh bound while a settings read is stuck', async () => {
+  const gate = deferred()
+  const sessions = inProcessSettingsSessions({ beforeRead: () => gate.promise })
+  const { router, editBase } = setUp({ ids: ['a'], activeId: 'a', sessions, refreshWaitMs: 50 })
+  editBase({ theme: 'custom:orca' })
+  await router.prepareLaunch()
+  gate.resolve()
+})
+
+it('lets a waiting save through while launches keep coming', async () => {
+  const profile = (id: string) =>
+    describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
+  const order: string[] = []
+  let seq = 1
+  const session: ClaudeProfileSettingsSession = new ClaudeProfileSettingsSession(
+    {
+      dataRoot: root,
+      userHome: join(root, 'personal'),
+      userConfigDir: undefined,
+      hooks: false,
+      claudeVersion: undefined
+    },
+    {
+      readThemeBeforeOrca: async () => undefined,
+      post: (message) => {
+        if (message.type !== 'account') {
+          return
+        }
+        order.push(message.accountId)
+        // Every result brings a new launch, as a busy user would.
+        setImmediate(() =>
+          session.receive(
+            order.length < 20
+              ? {
+                  type: 'sync',
+                  seq: ++seq,
+                  profiles: [profile(`l${order.length}`)],
+                  priority: true
+                }
+              : { type: 'close' }
+          )
+        )
+      }
+    }
+  )
+  session.receive({ type: 'sync', seq: 1, profiles: [profile('saved')], priority: false })
+  session.receive({ type: 'sync', seq: 1, profiles: [profile('l0')], priority: true })
+  await session.run()
+  expect(order.indexOf('saved')).toBeGreaterThanOrEqual(0)
+  expect(order.indexOf('saved')).toBeLessThan(4)
+})
+
+it('syncs an identical save again after a pass that did not finish', async () => {
+  const real = inProcessSettingsSessions()
+  let failNext = false
+  const sessions = {
+    ...real,
+    open: async (data: Parameters<typeof real.open>[0]) => {
+      if (failNext) {
+        failNext = false
+        throw new Error('ERR_WORKER_INIT_FAILED')
+      }
+      return real.open(data)
+    }
+  }
+  const { router, homes, editBase, accountSettings } = setUp({ ids: ['a'], sessions })
+  editBase({ model: 'one' })
+  router.settings.start()
+  await expect.poll(() => existsSync(join(homes[0], 'settings.json'))).toBe(true)
+  failNext = true
+  editBase({ model: 'two' })
+  await expect.poll(() => failNext).toBe(false)
+  editBase({ model: 'two' })
+  await expect.poll(() => accountSettings(homes[0]), { timeout: 5_000 }).toEqual({ model: 'two' })
+  router.settings.dispose()
+})
 
 it('admits no work after quit', async () => {
   const { router, editBase, profile, sessions } = setUp({ ids: ['a'] })

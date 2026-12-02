@@ -19,7 +19,8 @@ export class ClaudeSettingsSourceWatch {
 
   constructor(
     private readonly home: () => string,
-    private readonly changed: () => Promise<void>
+    /** Resolves false when a pass did not finish, so the same text is synced again next save. */
+    private readonly changed: () => Promise<boolean>
   ) {}
 
   /** Rebinds when no watch is live, after a failure or before the folder existed. */
@@ -123,7 +124,9 @@ export class ClaudeSettingsSourceWatch {
             return
           }
           this.lastText = text
-          await this.changed()
+          if (!(await this.changed())) {
+            this.lastText = undefined
+          }
         })
         .catch((error: unknown) => {
           console.warn('[claude-profile] Account settings sync failed:', error)

@@ -8,7 +8,7 @@ import { isDirectory } from '../claude-profile-homes'
 export async function prepareClaudeProfileForLaunch(
   profile: ClaudeProfileDescriptor,
   setUp: (profile: ClaudeProfileDescriptor) => Promise<ClaudeProfileSetupReport>,
-  /** Settings must be current at launch, so they are not left to the bounded refresh. */
+  /** Waited for with the refresh, within the same bound, so a stuck read cannot hold a launch. */
   syncSettings: (profile: ClaudeProfileDescriptor) => Promise<void>,
   waitMs = 5_000
 ): Promise<void> {
@@ -22,8 +22,14 @@ export async function prepareClaudeProfileForLaunch(
   const refresh = setUp(profile).catch((error: unknown) => {
     console.warn('[claude-profile] Account refresh failed:', error)
   })
-  await Promise.all([
-    syncSettings(profile),
-    Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
+  let timedOut = false
+  await Promise.race([
+    Promise.all([syncSettings(profile), refresh]),
+    new Promise((resolve) => setTimeout(resolve, waitMs).unref()).then(() => {
+      timedOut = true
+    })
   ])
+  if (timedOut) {
+    console.warn('[claude-profile] Launching before the account refresh finished')
+  }
 }

@@ -108,7 +108,12 @@ export function syncClaudeProfileSettings(
   }
   const lastSync = readClaudeProfileObject(record)
   const last = lastSync.kind === 'present' ? lastSync.value : null
-  if (options.background && current.kind === 'present' && (input.kind === 'absent' || !last)) {
+  // An unparsable copy may be a save Claude is still writing.
+  if (
+    options.background &&
+    (current.kind === 'unavailable' ||
+      (current.kind === 'present' && (input.kind === 'absent' || !last)))
+  ) {
     return 'unchanged'
   }
   const digests = digestSettings(defaults)
@@ -149,10 +154,10 @@ export function syncClaudeProfileSettings(
   let outcome: ClaudeProfileSurfaceOutcome = 'unchanged'
   if (!unchanged) {
     // Never wider than either file: the account copy can hold its own keys, the System one its own.
+    // Group and other bits never wider than either file; the owner can always read and write.
     const sourceMode = source.mode === undefined ? 0o600 : source.mode & 0o777
-    writeFileAtomically(target, `${JSON.stringify(settings, null, 2)}\n`, {
-      mode: existing ? existing.mode & 0o777 & sourceMode : 0o600 & sourceMode
-    })
+    const mode = ((existing ? existing.mode & 0o777 : 0o600) & sourceMode) | 0o600
+    writeFileAtomically(target, `${JSON.stringify(settings, null, 2)}\n`, { mode })
     outcome = 'synced'
   }
   if (JSON.stringify(digests) !== JSON.stringify(last)) {
