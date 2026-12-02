@@ -21,7 +21,7 @@ export async function agyDiscoveryFolder(dataDirectory: string) {
     nowMs: Date.now(),
     ttlMs: CRASH_GRACE_MS,
     ownsEntry: (name) => {
-      const match = /^run-([1-9]\d*)-[a-zA-Z0-9]{6}$/.exec(name)
+      const match = /^run-([1-9]\d*)-[a-zA-Z0-9._-]{6}$/.exec(name)
       return match !== null && inspectProcessSignal(Number(match[1])) === 'missing'
     }
   })
@@ -36,7 +36,13 @@ export async function agyDiscoveryFolder(dataDirectory: string) {
 }
 
 function ignoreMissing(error: unknown): void {
-  if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+  if (
+    !(
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+    )
+  ) {
     throw error
   }
 }

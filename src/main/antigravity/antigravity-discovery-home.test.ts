@@ -266,7 +266,10 @@ it('preserves other ACP arguments when replacing the home of a listing', async (
       '--process-per-session',
       '--gemini-dir',
       host.home,
+      '-gemini_dir',
+      host.home,
       '--app-data-dir=antigravity-cli',
+      '--app_data_dir=antigravity-cli',
       '--',
       'operand'
     ],

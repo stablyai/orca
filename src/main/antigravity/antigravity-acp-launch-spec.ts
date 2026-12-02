@@ -110,7 +110,16 @@ function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDiscovery
       const kept = removeAgentArgOption(
         'antigravity',
         args,
-        ['--gemini-dir', '--app-data-dir'],
+        [
+          '--gemini-dir',
+          '--gemini_dir',
+          '-gemini-dir',
+          '-gemini_dir',
+          '--app-data-dir',
+          '--app_data_dir',
+          '-app-data-dir',
+          '-app_data_dir'
+        ],
         undefined,
         'required'
       )
