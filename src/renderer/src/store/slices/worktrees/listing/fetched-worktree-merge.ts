@@ -12,6 +12,7 @@ import {
 } from './worktree-catalog-visibility'
 import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import { mergeDetectedWorktreesForHost } from './detected-worktree-host-merge'
+import { migrateCaseOnlyMainWorktreeIdentityBeforePurge } from './case-only-main-worktree-identity-migration'
 import {
   getRemovedWorktreeIdsAfterAuthoritativeScan,
   mergeWorktreesForHost,
@@ -151,6 +152,7 @@ export function mergeFetchedWorktrees(
   args: FencedWorktreeMergeArgs
 ): WorktreeListingMergeOutcome {
   let retireNotices: ((after: AppState) => void) | undefined
+  migrateCaseOnlyMainWorktreeIdentityBeforePurge(get(), args)
   if (args.purgeRemovedWorktrees !== false) {
     // Why before the updater: delayed views must commit text the purge may offer back.
     const state = get()
