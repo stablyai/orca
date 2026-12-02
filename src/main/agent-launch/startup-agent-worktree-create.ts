@@ -8,6 +8,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RuntimeManagedWorktreeCreateArgs } from '../runtime/workspaces/creation/runtime-managed-worktree-create-types'
 import { executeAgentLaunch, type AgentLaunchExecution } from './agent-launch-executor'
 import { AgentLaunchStartupAgentNotCreatedError } from './agent-launch-legacy-host'
+import { launchWarningFields } from './agent-launch-warnings'
 
 type StartupAgentCreateRuntime = AgentLaunchExecution['runtime'] &
   Pick<OrcaRuntimeService, 'createManagedWorktree' | 'showRepo' | 'resolveStartupDraftAgent'>
@@ -52,7 +53,7 @@ export async function createWorktreeWithStartupAgent(
             ...(created.startupTerminal?.paneKey
               ? { startupTerminalPaneKey: created.startupTerminal.paneKey }
               : {}),
-            ...(created.warning ? { warning: created.warning } : {})
+            ...launchWarningFields(created)
           }
         }
       }

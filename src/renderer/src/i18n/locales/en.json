@@ -32102,5 +32102,30 @@
       "earlierSuffix": "(earlier note)",
       "fromSuffix": "(note from {{clock}})"
     }
+  },
+  "workspaceCreateWarning": {
+    "title": {
+      "agentNotStarted": "{{agent}} didn't start",
+      "terminalNotOpened": "Terminal didn't open",
+      "setupNotRun": "Setup script didn't run",
+      "agentUnconfirmed": "Couldn't confirm {{agent}} started",
+      "terminalUnconfirmed": "Couldn't confirm the terminal opened",
+      "setupUnconfirmed": "Couldn't confirm the setup script started",
+      "agentProblem": "Problem opening the terminal for {{agent}}",
+      "terminalProblem": "Problem opening the terminal",
+      "setupProblem": "Problem starting the setup script"
+    },
+    "cause": {
+      "wslStopped": "WSL distro {{distro}} is stopped. Start it, then try again.",
+      "wslUnverifiable": "Orca couldn't check whether WSL distro {{distro}} is running. Start it, then try again.",
+      "hostTerminalCap": "This host has reached its terminal limit. Close a terminal, then try again.",
+      "ptyAllocationLimit": "This host ran out of terminal devices. Close unused terminals, then try again.",
+      "terminalProcessLimit": "This host can't start another terminal process. Close unused terminals or apps, then try again.",
+      "gitBashConsoleCapacity": "Git Bash reached its limit of 128 open terminals. Close some, then try again."
+    },
+    "moreCount_one": "Show {{count}} more",
+    "moreCount_other": "Show {{count}} more",
+    "showDetails": "Show details",
+    "showLess": "Show less"
   }
 }
