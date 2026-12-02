@@ -1,0 +1,127 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { collectOrcadTerminalCensus } from './orcad-terminal-census'
+import { createRelayCensusDaemon } from '../daemon/orcad-relay-census.test-fixture'
+import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
+import { discoverNewerProtocolHolds } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
+import { newerDaemonRelayClients } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import {
+  disconnectDaemon,
+  replaceDaemonProvider
+} from '../../daemon/providers/lifecycle/daemon-provider-state'
+import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
+import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
+import { rollbackRecountRefusal } from '../../managed-server/lifecycle/orcad-rollback-admission'
+import { countOrcadTerminals } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { retireOrcadDaemonIfIdle } from '../daemon/orcad-daemon-retirement'
+import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
+
+const cleanups: (() => Promise<void>)[] = []
+async function daemon(protocol?: number) {
+  const fixture = await createRelayCensusDaemon(protocol)
+  cleanups.unshift(fixture.remove)
+  return {
+    dir: fixture.dir,
+    start: async () => {
+      const running = await fixture.start()
+      cleanups.unshift(running.stop)
+      return running
+    }
+  }
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await discoverNewerProtocolHolds('/no-orca-relay-census-test-endpoint')
+  newerDaemonRelayClients()
+  await disconnectDaemon()
+  for (const cleanup of cleanups.splice(0)) {
+    await cleanup()
+  }
+})
+
+describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => {
+  it('conserves a held newer relay across a primary restart and rejects a replacement with an identical count', async () => {
+    const current = await daemon()
+    const primary = await current.start()
+    replaceDaemonProvider(primary.adapter)
+    const retained = await daemon(PROTOCOL_VERSION + 1)
+    const newer = await retained.start()
+    const kept = await newer.spawn('kept-newer')
+    await discoverNewerProtocolHolds(retained.dir)
+
+    const census = await collectOrcadTerminalCensus(0)
+    expect(census).toMatchObject({
+      liveSessions: 1,
+      liveRelays: 1,
+      startedSinceActivation: 0,
+      daemonProtocolVersions: [PROTOCOL_VERSION + 1]
+    })
+    expect(countOrcadTerminals(census)).toBe(0)
+    expect(rollbackRecountRefusal(census)).toMatchObject({ outcome: 'refused' })
+    const update = (protocolVersion: number) =>
+      planOrcadUpdate({
+        census,
+        candidateDaemonProtocol: { protocolVersion, previousProtocolVersions: [] },
+        record: { ...emptyOrcadActivationRecord(), active: 'old' },
+        candidateVersion: 'new',
+        force: true
+      })
+    expect(update(PROTOCOL_VERSION + 1)).toMatchObject({
+      action: 'proceed',
+      preservesLiveDaemon: true
+    })
+    expect(update(PROTOCOL_VERSION)).toMatchObject({ action: 'defer' })
+    expect(await retireOrcadDaemonIfIdle()).toMatchObject({ retirement: 'live', liveSessions: 1 })
+
+    await primary.stop()
+    replaceDaemonProvider((await current.start()).adapter)
+    expect(await collectOrcadTerminalCensus(0)).toEqual(census)
+    const held = newerDaemonRelayClients()[0]
+    await expect(held.request<ProviderRelayListResult>('relayList', {})).resolves.toMatchObject({
+      relays: [{ relayId: kept.relayId }],
+      daemonInstance: newer.launchNonce
+    })
+
+    await newer.stop()
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+    const replacement = await retained.start()
+    await replacement.spawn('different-relay-with-same-count')
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
+      liveSessions: null,
+      liveRelays: null
+    })
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+  })
+
+  it('refuses atomic retirement for a relay admitted after the stop census', async () => {
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    const realRequest = current.client.request.bind(current.client)
+    let admitted: string | undefined
+    vi.spyOn(current.client, 'request').mockImplementation(
+      async (type, payload, timeout, signal) => {
+        if (type === 'shutdownIfIdle') {
+          admitted = (await current.spawn('admitted-after-census')).relayId
+        }
+        return realRequest(type, payload, timeout, signal)
+      }
+    )
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({
+      retirement: 'live',
+      liveSessions: 1
+    })
+    expect(admitted).toBeDefined()
+    await expect(current.client.request('relayList', {})).resolves.toMatchObject({
+      relays: [{ relayId: admitted, exit: null }]
+    })
+  })
+
+  it('does not count a relay-capable owner whose hello lost its identity', async () => {
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    vi.spyOn(current.client, 'getDaemonIdentity').mockReturnValue(null)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+  })
+})

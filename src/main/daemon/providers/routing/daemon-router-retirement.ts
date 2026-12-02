@@ -22,12 +22,14 @@ export class DaemonRouterRetirement {
     }
   }
 
-  async requestIdleRetirement(): Promise<DaemonIdleRetirementResult> {
+  async requestIdleRetirement(
+    expected?: ReadonlyMap<DaemonPtyAdapter, string | null>
+  ): Promise<DaemonIdleRetirementResult> {
     if (this.idleRetirementPromise) {
       return this.idleRetirementPromise
     }
     this.admissionClosed = true
-    const request = this.finishIdleRetirementRequest().finally(() => {
+    const request = this.finishIdleRetirementRequest(expected).finally(() => {
       if (this.idleRetirementPromise === request) {
         this.idleRetirementPromise = null
       }
@@ -36,7 +38,9 @@ export class DaemonRouterRetirement {
     return request
   }
 
-  private async finishIdleRetirementRequest(): Promise<DaemonIdleRetirementResult> {
+  private async finishIdleRetirementRequest(
+    expected: ReadonlyMap<DaemonPtyAdapter, string | null> | undefined
+  ): Promise<DaemonIdleRetirementResult> {
     const adapters = this.allAdapters()
     if (this.spawnInFlight > 0) {
       this.admissionClosed = this.retirementAttempted
@@ -70,8 +74,22 @@ export class DaemonRouterRetirement {
         ...(!this.retirementAttempted ? { admissionReopened: true as const } : {})
       }
     }
+    if (
+      expected &&
+      (adapters.length !== expected.size ||
+        adapters.some(
+          (adapter) =>
+            !expected.get(adapter) ||
+            expected.get(adapter) !== adapter.getDaemonIdentity()?.launchNonce
+        ))
+    ) {
+      this.admissionClosed = this.retirementAttempted
+      return { state: 'unverifiable' }
+    }
     this.retirementAttempted = true
-    const results = await Promise.all(adapters.map((adapter) => adapter.requestIdleRetirement()))
+    const results = await Promise.all(
+      adapters.map((adapter) => adapter.requestIdleRetirement(expected?.get(adapter) ?? undefined))
+    )
     if (results.every((result) => result.state === 'retiring')) {
       this.retired = true
       return { state: 'retiring' }

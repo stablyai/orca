@@ -92,7 +92,13 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.recordAuthenticatedIdentity()
   }
 
-  async requestIdleRetirement(): Promise<DaemonIdleRetirementResult> {
+  async requestIdleRetirement(expectedInstance?: string): Promise<DaemonIdleRetirementResult> {
+    if (
+      expectedInstance !== undefined &&
+      this.client.getDaemonIdentity()?.launchNonce !== expectedInstance
+    ) {
+      return { state: 'unverifiable' }
+    }
     if (this.protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION) {
       return { state: 'unsupported' }
     }
@@ -111,7 +117,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.idleRetirementAdmissionClosed = true
     this.respawnAdoptionClosed = true
     this.idleRetirementState = 'checking'
-    const request = this.finishIdleRetirementRequest().finally(() => {
+    const request = this.finishIdleRetirementRequest(expectedInstance).finally(() => {
       if (this.idleRetirementPromise === request) {
         this.idleRetirementPromise = null
       }
@@ -120,11 +126,20 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     return request
   }
 
-  private async finishIdleRetirementRequest(): Promise<DaemonIdleRetirementResult> {
+  private async finishIdleRetirementRequest(
+    expectedInstance: string | undefined
+  ): Promise<DaemonIdleRetirementResult> {
     try {
       await this.client.ensureConnected()
     } catch {
       // No retirement RPC was sent; reopen this adapter's admission.
+      this.reopenAfterRefusedIdleRetirement()
+      return { state: 'unverifiable' }
+    }
+    if (
+      expectedInstance !== undefined &&
+      this.client.getDaemonIdentity()?.launchNonce !== expectedInstance
+    ) {
       this.reopenAfterRefusedIdleRetirement()
       return { state: 'unverifiable' }
     }

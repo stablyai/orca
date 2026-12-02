@@ -114,8 +114,10 @@ export class DaemonPtyRouter implements IPtyProvider {
     }
   }
 
-  requestIdleRetirement(): Promise<DaemonIdleRetirementResult> {
-    return this.retirement.requestIdleRetirement()
+  requestIdleRetirement(
+    expected?: ReadonlyMap<DaemonPtyAdapter, string | null>
+  ): Promise<DaemonIdleRetirementResult> {
+    return this.retirement.requestIdleRetirement(expected)
   }
 
   releaseIdleRetirementFence(): void {
