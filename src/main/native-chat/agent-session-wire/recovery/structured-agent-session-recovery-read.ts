@@ -90,12 +90,14 @@ export async function readStructuredSessionRecovery(
       })
     ])
     const readAccounts = deps.usageLimitAutoContinue?.readAccountRecovery
-    if (
-      cache.account &&
-      cache.account.key !== key &&
-      key !== (await recoveryIdentity(session, deps, sessionId))?.key
-    ) {
-      return { canSwitchAccount: false }
+    while (cache.account && cache.account.key !== key) {
+      const previous = cache.account
+      if (key !== (await recoveryIdentity(session, deps, sessionId))?.key) {
+        return { canSwitchAccount: false }
+      }
+      if (cache.account === previous) {
+        break
+      }
     }
     if (readAccounts && cache.account?.key !== key) {
       cache.account?.abort.abort()

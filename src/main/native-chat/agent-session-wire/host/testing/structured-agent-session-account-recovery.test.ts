@@ -192,6 +192,10 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
       kind: 'none',
       currentLabel: 'current@example.test'
     })
+    settings.managedAccountDisplayNames = { claude: { current: 'Work demo' } }
+    expect((await host.readOptions(SESSION)).accountRecovery).toMatchObject({
+      currentLabel: 'Work demo'
+    })
   } finally {
     await rig?.dispose()
     installClaudeProfileRouter(undefined)

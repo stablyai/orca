@@ -13,6 +13,7 @@ import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
 } from '../../../shared/agent-accounts/provider-account-order'
+import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
@@ -41,7 +42,13 @@ export type AccountRecoveryRead = {
 type LimitedChat = Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>
 
 type RecoverySettings = Partial<
-  Pick<GlobalSettings, 'claudeManagedAccounts' | 'codexManagedAccounts' | 'providerAccountOrder'>
+  Pick<
+    GlobalSettings,
+    | 'claudeManagedAccounts'
+    | 'codexManagedAccounts'
+    | 'providerAccountOrder'
+    | 'managedAccountDisplayNames'
+  >
 >
 type RecoveryDeps = {
   settings: () => RecoverySettings
@@ -122,6 +129,7 @@ async function readAccountCandidates(input: {
   )
   const modelWindow = hasFable ? 'fableWeekly' : undefined
   const accounts: AccountRecoveryCandidate[] = []
+  const names = settings.managedAccountDisplayNames
   let current: Pick<AccountRecoveryCandidate, 'id' | 'label' | 'spentUntil'> | undefined
   for (const account of normalizeProviderAccountOrder(
     roster,
@@ -130,7 +138,7 @@ async function readAccountCandidates(input: {
     input.signal?.throwIfAborted()
     const runtime =
       'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
-    const label = account.email
+    const label = getManagedAccountDisplayName(names, provider, account.id) ?? account.email
     if (account.id === currentId) {
       current = {
         id: account.id,
@@ -232,19 +240,15 @@ export async function resolveNextAccount(
   const spentUntil =
     laterAccountReset(cutReset, current?.spentUntil) ??
     (cut.resetsAt === undefined || current?.spentUntil === null ? null : undefined)
-  return deps.settings() === settings
-    ? {
-        ...nextAccountInOrder({
-          accounts,
-          current: {
-            id: hit.accountId ?? current?.id,
-            label: current?.label,
-            spentUntil
-          }
-        }),
-        validUntil
-      }
-    : undefined
+  if (deps.settings() !== settings) {
+    return undefined
+  }
+  const id = hit.accountId ?? current?.id
+  const choice = nextAccountInOrder({
+    accounts,
+    current: { id, label: current?.label, spentUntil }
+  })
+  return { ...choice, validUntil }
 }
 
 export async function resolveNextAccountForHost(
