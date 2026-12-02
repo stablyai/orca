@@ -20,6 +20,15 @@ export function webhooksOf(runtime: OrcaRuntimeService) {
   return service
 }
 
+/** The agent a webhook belongs to; null for a hook this host doesn't have, or without webhooks. */
+export function webhookAgentOf(runtime: OrcaRuntimeService, hookId: string): string | null {
+  try {
+    return webhooksOf(runtime).automationOf(hookId).bot?.botId ?? null
+  } catch {
+    return null
+  }
+}
+
 export async function createComposioIngress(
   runtime: OrcaRuntimeService,
   bot: Bot

@@ -5,7 +5,14 @@
 // keep the share guard every teammate has, so the tier only ever adds to what a teammate may do.
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { teammateMethodClass, writesHostTabList, writesNamedTabList } from './teammate-rules'
+import {
+  TEAMMATE_SHARED_AGENT_ONLY,
+  teammateMethodClass,
+  writesHostTabList,
+  writesNamedTabList
+} from './teammate-rules'
+import { botOfSession } from '../bot-session-tabs'
+import { webhookAgentOf } from '../../runtime/rpc/methods/bots-composio-ingress'
 import {
   admitBotShareCall,
   type BotShareRefusal
@@ -34,6 +41,39 @@ function namedWorktree(params: unknown): { worktree: string } | 'new' | 'none' {
   const named = NamedWorkspace.safeParse(params).data
   const worktree = named?.worktree ?? named?.target?.worktree
   return worktree !== undefined ? { worktree } : named?.target ? 'new' : 'none'
+}
+
+const NamedAgent = lazyZodSchema(() =>
+  z.looseObject({
+    botId: z.string().nullable().optional().catch(undefined),
+    hookId: z.string().optional().catch(undefined),
+    botToken: z.unknown().optional(),
+    callerSessionId: z.string().optional().catch(undefined)
+  })
+)
+
+/** Rule 1: a connector call the owner's would make names nothing but the shared agent; an agent's token
+ *  is the agent's own, never a teammate's to send. */
+function namesAnotherAgent(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  methodName: string,
+  params: unknown
+): boolean {
+  if (!TEAMMATE_SHARED_AGENT_ONLY.has(methodName)) {
+    return false
+  }
+  const named = NamedAgent.safeParse(params).data ?? {}
+  if (named.botToken !== undefined || (named.botId !== undefined && named.botId !== scope.botId)) {
+    return true
+  }
+  if (
+    named.callerSessionId !== undefined &&
+    botOfSession(context.runtime.bots, named.callerSessionId)?.id !== scope.botId
+  ) {
+    return true
+  }
+  return named.hookId !== undefined && webhookAgentOf(context.runtime, named.hookId) !== scope.botId
 }
 
 /** Rule 4: in their own Home a teammate's tab writes land in their own workspace; the host's list
@@ -73,7 +113,11 @@ export async function admitTeammateCall<A extends Admitted>(
       : { ...admitted, method: withWireWorkspaces(method), params: answer.params }
   }
   const kind = teammateMethodClass(method.name)
-  if (kind === 'refused' || (await writesHostTabsInOwnHome(context, scope, method.name, params))) {
+  if (
+    kind === 'refused' ||
+    namesAnotherAgent(context, scope, method.name, params) ||
+    (await writesHostTabsInOwnHome(context, scope, method.name, params))
+  ) {
     return { refusal: 'method_not_found' }
   }
   const listed = kind === 'filtered' ? withTeammateLists(method) : method

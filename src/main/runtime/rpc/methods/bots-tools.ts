@@ -40,7 +40,8 @@ import {
   botToolSignInStatus,
   connectBotTool,
   forgetBotToolSignIns,
-  finishBotToolSignIn
+  finishBotToolSignIn,
+  refuseHostBrowserSignIn
 } from '../../../bots/bot-tools-sign-in'
 import {
   cancelBotToolHealthChecks,
@@ -276,6 +277,8 @@ export const BOT_TOOLS_METHODS = [
     handler: async (params, context) => {
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
+      // A Windows host's CLI opens the browser on the host's screen, never the caller's.
+      refuseHostBrowserSignIn(context.caller)
       const owned = await connectOwnedBotTool(botHomeFolder(bot), params.name, context)
       return (
         owned ??

@@ -30,6 +30,13 @@ export function botShareScopeOf(
   return context.callerScope?.kind === 'bot-share' ? context.callerScope : null
 }
 
+/** Whose Home a call's chat work lands in: a teammate's own, the owner's on their view of his
+ *  workspace, and the owner's for anyone else. */
+export function callerBotHome(context: Pick<RpcContext, 'callerScope'>): BotHomeOf {
+  const scope = botShareScopeOf(context)
+  return scope && !scope.viewsOwnerList ? { accountId: scope.accountId } : 'owner'
+}
+
 /** The teammate who acts on a call (`botShareScopeOf`'s; on a view of someone's workspace its
  *  viewer, none for the owner, who acts as himself): for who did it and whose marks move, never for
  *  which list it reads. */

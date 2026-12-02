@@ -1,11 +1,17 @@
 // A shared agent's Home is a folder workspace on its host: until this window holds that row, Files,
-// Source Control and every tab keyed by it show nothing. The row arrives with the host's folder list,
-// which can fail or come before the share is live; this keeps reading it while the Home is active
-// and the row is missing, so a teammate is never left without their Home.
+// Source Control and every tab keyed by it show nothing, in the teammate's own workspace there and on
+// their view of someone else's. The row arrives with the host's folder list, which can fail or come
+// before the share is live; this reads it again while such a workspace is active and the row is
+// missing, a bounded number of times per link, so a teammate is never left without their Home.
 import type { AppState } from '@/store/types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { readSharedBotHosts, subscribeSharedBotHosts } from './shared-bot-host-catalog'
+import { parsePersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import {
+  readSharedBotHosts,
+  sharedBotHostIdOf,
+  subscribeSharedBotHosts
+} from './shared-bot-host-catalog'
 
 type HomeCatalogStore = {
   getState: () => Pick<
@@ -19,26 +25,53 @@ type HomeCatalogStore = {
   subscribe: (listener: () => void) => () => void
 }
 
-/** Waits between reads while the host answers but the row is still missing; the last repeats. */
+/** Waits between reads while the host answers but the row is still missing; after the last, it
+ *  waits for the link to come back or another workspace. Each is spread ±20% so teammates who
+ *  reconnect together don't read together. */
 export const SHARED_HOME_RETRY_MS = [2_000, 5_000, 15_000, 30_000] as const
+const JITTER = 0.2
 
-/** The shared host whose live link should list the active Home, while the row is missing. */
-function missingSharedHome(state: ReturnType<HomeCatalogStore['getState']>): string | null {
+/** The shared agent's host the active workspace's Home is on: its own Home there, or a view of a
+ *  person's workspace in it. */
+function sharedHomeHost(state: ReturnType<HomeCatalogStore['getState']>): string | null {
   const id = state.activeWorktreeId
-  const host = state.activeWorkspaceExecutionHostId
-  const parsed = host ? parseExecutionHostId(host) : null
-  if (!id || parsed?.kind !== 'runtime' || parseWorkspaceKey(id)?.type !== 'folder') {
+  if (!id) {
     return null
   }
-  const shared = readSharedBotHosts().find((view) => view.environmentId === parsed.environmentId)
-  if (!shared || shared.link !== 'live') {
+  const person = parsePersonWorkspaceKey(id)
+  const hostId = person ? sharedBotHostIdOf(person.botId) : state.activeWorkspaceExecutionHostId
+  const parsed = hostId ? parseExecutionHostId(hostId) : null
+  if (parsed?.kind !== 'runtime' || (!person && parseWorkspaceKey(id)?.type !== 'folder')) {
     return null
   }
-  return state.getKnownWorktreeById(id, host ?? undefined)?.path ? null : shared.environmentId
+  return readSharedBotHosts().some((view) => view.environmentId === parsed.environmentId)
+    ? parsed.environmentId
+    : null
+}
+
+function linkOf(environmentId: string | null): string | null {
+  return readSharedBotHosts().find((view) => view.environmentId === environmentId)?.link ?? null
+}
+
+/** The live shared host whose list should hold the active Home, while its row is missing. */
+function missingSharedHome(state: ReturnType<HomeCatalogStore['getState']>): string | null {
+  const environmentId = sharedHomeHost(state)
+  if (!environmentId || linkOf(environmentId) !== 'live') {
+    return null
+  }
+  const known = state.getKnownWorktreeById(
+    state.activeWorktreeId!,
+    state.activeWorkspaceExecutionHostId ?? undefined
+  )
+  return known?.path ? null : environmentId
 }
 
 /** Reads a live shared host's folder list while the active Home's row is missing; returns the stop. */
-export function installSharedBotHomeCatalog(store: HomeCatalogStore): () => void {
+export function installSharedBotHomeCatalog(
+  store: HomeCatalogStore,
+  random: () => number = Math.random
+): () => void {
+  let stopped = false
   let reading = false
   let attempt = 0
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -58,17 +91,22 @@ export function installSharedBotHomeCatalog(store: HomeCatalogStore): () => void
     } finally {
       reading = false
     }
-    if (missingSharedHome(store.getState()) === environmentId) {
-      const wait = SHARED_HOME_RETRY_MS[Math.min(attempt, SHARED_HOME_RETRY_MS.length - 1)]
-      attempt += 1
-      timer = setTimeout(() => {
-        timer = null
-        check()
-      }, wait)
+    if (
+      stopped ||
+      attempt >= SHARED_HOME_RETRY_MS.length ||
+      missingSharedHome(store.getState()) !== environmentId
+    ) {
+      return
     }
+    const wait = SHARED_HOME_RETRY_MS[attempt] * (1 + JITTER * (2 * random() - 1))
+    attempt += 1
+    timer = setTimeout(() => {
+      timer = null
+      check()
+    }, wait)
   }
   const check = (): void => {
-    if (reading || timer) {
+    if (stopped || reading || timer) {
       return
     }
     const environmentId = missingSharedHome(store.getState())
@@ -76,23 +114,34 @@ export function installSharedBotHomeCatalog(store: HomeCatalogStore): () => void
       void read(environmentId)
     }
   }
-  // Another Home, or a change to the shared hosts (a link that came back), starts the waits over.
   const restart = (): void => {
     attempt = 0
     clearTimer()
     check()
   }
+  // Another workspace starts the reads over; so does its Home's link coming up, while any other
+  // change to the shared hosts leaves them be.
+  let link = linkOf(sharedHomeHost(store.getState()))
   let watched: readonly unknown[] = []
   const stopStore = store.subscribe(() => {
     const { activeWorktreeId, activeWorkspaceExecutionHostId } = store.getState()
     if (activeWorktreeId !== watched[0] || activeWorkspaceExecutionHostId !== watched[1]) {
       watched = [activeWorktreeId, activeWorkspaceExecutionHostId]
+      link = linkOf(sharedHomeHost(store.getState()))
       restart()
     }
   })
-  const stopHosts = subscribeSharedBotHosts(restart)
+  const stopHosts = subscribeSharedBotHosts(() => {
+    const next = linkOf(sharedHomeHost(store.getState()))
+    const cameUp = next === 'live' && link !== 'live'
+    link = next
+    if (cameUp) {
+      restart()
+    }
+  })
   restart()
   return () => {
+    stopped = true
     stopStore()
     stopHosts()
     clearTimer()

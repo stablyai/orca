@@ -51,6 +51,8 @@ let sent: Sent[] = []
 // How the host answers its folder list: with the Home, or not at all (still connecting, or failing).
 let folderListAnswers = true
 let sharing: Awaited<ReturnType<typeof offerTeamSharing>> | null = null
+// Holds the host's folder list until released, as a slow host does.
+let folderListHeld: Promise<void> | null = null
 
 function shares(link: SharedHostLink): SharedBotHostsState {
   return {
@@ -94,6 +96,7 @@ async function shareThat(link: SharedHostLink): Promise<void> {
 beforeEach(() => {
   sent = []
   folderListAnswers = true
+  folderListHeld = null
   vi.stubGlobal('api', {
     ...window.api,
     runtimeEnvironments: {
@@ -101,6 +104,9 @@ beforeEach(() => {
       getStatus: vi.fn(async () => ({ id: 's', ok: true, result: STATUS })),
       call: vi.fn(async (args: Sent) => {
         sent.push(args)
+        if (args.method === 'folderWorkspace.list' && folderListHeld) {
+          await folderListHeld
+        }
         return { id: 'r', ...answer(args.method), _meta: { runtimeId: 'host-runtime' } }
       })
     }
@@ -211,4 +217,59 @@ it('reads the Home again when the link comes back after a drop', async () => {
   } finally {
     stop()
   }
+})
+
+const folderReads = (): number =>
+  sent.filter((call) => call.method === 'folderWorkspace.list').length
+
+it('reads the Home for a view of the owner’s workspace opened before this window listed it', async () => {
+  await shareThat('live')
+  const stop = installSharedBotHomeCatalog(useAppStore)
+  try {
+    useAppStore.getState().setActiveWorktree(OWNERS, teammateViewHostId(OWNERS), {
+      skipActivationSpawn: true
+    })
+    await vi.waitFor(async () => expect(await filesTab()).toEqual(HOME_FILES))
+  } finally {
+    stop()
+  }
+})
+
+it('stops reading after its last wait while the host keeps failing, until the link comes back', async () => {
+  vi.useFakeTimers()
+  await shareThat('live')
+  folderListAnswers = false
+  const stop = installSharedBotHomeCatalog(useAppStore, () => 1)
+  try {
+    useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+    await vi.advanceTimersByTimeAsync(SHARED_HOME_RETRY_MS.reduce((sum, wait) => sum + wait, 0) * 2)
+    expect(folderReads()).toBe(1 + SHARED_HOME_RETRY_MS.length)
+    // Another change to the shared hosts, its link still live: nothing more.
+    sharing!.publish({ ...shares('live'), requests: [] })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(folderReads()).toBe(1 + SHARED_HOME_RETRY_MS.length)
+    folderListAnswers = true
+    sharing!.publish(shares('offline'))
+    sharing!.publish(shares('live'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await filesTab()).toEqual(HOME_FILES)
+  } finally {
+    stop()
+  }
+})
+
+it('reads nothing more once stopped while a read was out', async () => {
+  vi.useFakeTimers()
+  await shareThat('live')
+  folderListAnswers = false
+  let release = (): void => {}
+  folderListHeld = new Promise((resolve) => (release = resolve))
+  const stop = installSharedBotHomeCatalog(useAppStore)
+  useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(folderReads()).toBe(1)
+  stop()
+  release()
+  await vi.advanceTimersByTimeAsync(SHARED_HOME_RETRY_MS.at(-1)! * 4)
+  expect(folderReads()).toBe(1)
 })

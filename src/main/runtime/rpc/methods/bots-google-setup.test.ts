@@ -22,6 +22,7 @@ const state = vi.hoisted(
     offers: number
     shown: boolean
     lines: string[]
+    homes: unknown[]
     accounts: GoogleAccountView[]
     cards: string[]
     duringCheck: (() => void) | null
@@ -30,6 +31,7 @@ const state = vi.hoisted(
     offers: 0,
     shown: true,
     lines: [],
+    homes: [],
     accounts: [],
     cards: [],
     duringCheck: null
@@ -80,8 +82,9 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
 })
 vi.mock('../../../bots/bot-chat-session', () => ({
   runtimeBotChats: () => ({
-    sendToChat: async (_botId: string, _of: unknown, line: string) => {
+    sendToChat: async (_botId: string, of: unknown, line: string) => {
       state.lines.push(line)
+      state.homes.push(of)
       return { sessionId: BOT.chatSessionId }
     }
   })
@@ -97,13 +100,14 @@ vi.mock('./bots-connector-offer', () => ({
 }))
 
 const { GOOGLE_SETUP_METHODS } = await import('./bots-google-setup')
-const [read, write, , start] = GOOGLE_SETUP_METHODS
+const [read, write, answer, start] = GOOGLE_SETUP_METHODS
 if (
   read.name !== 'bots.googleSetup.read' ||
   write.name !== 'bots.googleSetup.write' ||
+  answer.name !== 'bots.googleSetup.answer' ||
   start.name !== 'bots.googleSetup.start'
 ) {
-  throw new Error('bots.googleSetup.read, write or start moved')
+  throw new Error('bots.googleSetup.read, write, answer or start moved')
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write handler reads only bots and lookAround here.
@@ -123,6 +127,7 @@ beforeEach(() => {
   state.offers = 0
   state.shown = true
   state.lines = []
+  state.homes = []
   state.duringCheck = null
   state.accounts = []
   state.cards = []
@@ -440,5 +445,28 @@ describe('a step handed to the owner that they finished outside its card', () =>
     expect(() =>
       runs.apply(BOT.id, 'bot', { action: 'finished-outside', steps: ['publish'] })
     ).toThrow()
+  })
+})
+
+describe('a teammate’s Google setup', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only these fields.
+  const teammate = {
+    ...context,
+    callerScope: { kind: 'bot-share', botId: BOT.id, accountId: 'acct-mate', workspaceTier: true }
+  } as unknown as RpcContext
+
+  it('runs in their own Home Chat, never the owner’s, and the owner’s in his', async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, teammate)
+    expect(runs.get(BOT.id)?.homeAccountId).toBe('acct-mate')
+    await answer.handler({ botId: BOT.id, card: 'path', values: ['guide-browser'] }, teammate)
+    expect(state.homes.length).toBeGreaterThan(0)
+    expect(new Set(state.homes.map((home) => JSON.stringify(home)))).toEqual(
+      new Set([JSON.stringify({ accountId: 'acct-mate' })])
+    )
+    runs.apply(BOT.id, 'owner', { action: 'cancel' })
+    state.homes = []
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    expect(runs.get(BOT.id)?.homeAccountId).toBeUndefined()
+    expect(state.homes).toEqual(['owner'])
   })
 })

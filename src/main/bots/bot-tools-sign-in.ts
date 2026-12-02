@@ -1,3 +1,4 @@
+import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 // Signing a bot's own tool in: the agent's CLI names the page to open and waits on its own localhost
 // callback, which a browser on another computer can't reach, so the address it ended on can be pasted back.
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
@@ -62,6 +63,14 @@ export function forgetBotToolSignIns(botId: string, name?: string): void {
     if (name === undefined ? key.startsWith(`${botId}\0`) : key === signInKey(botId, name)) {
       signIns.delete(key)
     }
+  }
+}
+
+/** A Windows host's CLI opens its own browser there, so a sign-in asked from another computer (a
+ *  paired device or a teammate's Orca) is refused rather than opened on the host's screen. */
+export function refuseHostBrowserSignIn(caller: RpcCallerIdentity | undefined): void {
+  if (process.platform === 'win32' && caller?.kind === 'paired-device') {
+    throw new Error('This tool signs in on the computer the agent runs on. Sign in to it there.')
   }
 }
 

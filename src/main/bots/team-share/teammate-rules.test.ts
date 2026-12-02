@@ -5,7 +5,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
-import { TEAMMATE_METHOD_CLASS_TABLE, TEAMMATE_METHOD_CLASSES } from './teammate-rules'
+import {
+  TEAMMATE_SHARED_AGENT_ONLY,
+  TEAMMATE_METHOD_CLASS_TABLE,
+  TEAMMATE_METHOD_CLASSES
+} from './teammate-rules'
 import { TEAMMATE_HANDLER_FILTERED, TEAMMATE_LISTED_METHODS } from './teammate-workspace-lists'
 import { TEAMMATE_CLIENT_EVENT_DECISIONS } from './teammate-client-events'
 import { TEAMMATE_BROWSER_METHODS, teammateBrowserBucket } from './teammate-browser-methods'
@@ -66,8 +70,21 @@ describe('the workspace tier’s method table', () => {
         method.permission !== 'workspace' &&
         method.permission !== 'device-self'
     ).map((method) => method.name)
-    // A teammate's own pages send their network through the host, bound to their own lease.
-    expect(admittedAdmin).toEqual(['network.browserTunnel'])
+    // A teammate's own pages send their network through the host, bound to their own lease; the
+    // shared agent's connector links and sign-ins are held to that agent.
+    expect(admittedAdmin.filter((name) => !TEAMMATE_SHARED_AGENT_ONLY.has(name))).toEqual([
+      'network.browserTunnel'
+    ])
+  })
+
+  it('holds every connector method a teammate calls as the owner to the shared agent', () => {
+    for (const name of TEAMMATE_SHARED_AGENT_ONLY) {
+      expect([name, classOf.get(name)]).toEqual([name, 'scoped'])
+      expect([name, ALL_RPC_METHODS.find((method) => method.name === name)?.share]).toEqual([
+        name,
+        'not-shared'
+      ])
+    }
   })
 
   it('filters every filtered method somewhere, and classifies every filter as filtered', () => {

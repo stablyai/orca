@@ -1,6 +1,7 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots-caller-gates'
+import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import type { RpcContext } from '../core'
@@ -45,5 +46,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       deviceId: context.pairedDeviceId ?? null
     })
   }
-  return { bot }
+  // A teammate's copy, as their list has it: never the share list, and their own Home.
+  return { bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot }
 }

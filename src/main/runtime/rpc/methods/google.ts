@@ -206,7 +206,7 @@ export const GOOGLE_METHODS = [
   defineMethod({
     name: 'google.default.set',
     permission: 'workspace',
-    share: SHARE_BY_BOT,
+    share: 'not-shared',
     params: GoogleDefaultSetParams,
     // A bot with Google on may switch the default when its owner asks; it only picks among connected accounts.
     handler: async ({ botToken, account }, ctx) => {

@@ -109,7 +109,7 @@ export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.forgetGrant',
     permission: 'accounts-admin',
-    share: SHARE_BY_BOT,
+    share: 'not-shared',
     params: BotSlackTeam,
     handler: async ({ teamId }, context) =>
       withHostCloudClient(context, (client) => client.forgetSlackGrant(teamId))

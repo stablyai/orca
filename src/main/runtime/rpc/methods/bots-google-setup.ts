@@ -24,6 +24,8 @@ import { googleSetupRuns, type GoogleSetupActor } from '../../../google/google-s
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { googleSetupKeyRefusedLine } from '../../../google/google-setup-key-download'
 import { noWindowAnswersGoogleCards } from '../../../google/google-card-reach'
+import { botHome, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
+import { callerBotHome } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { requireSetupPageInAgentWorkspace } from '../../../google/google-setup-page-binding'
 import { reconcileGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
@@ -80,8 +82,15 @@ export function whose(
   return { botId: params.botId, actor: isAgentRpcCaller(context.caller) ? 'bot' : 'owner' }
 }
 
+/** The Home whose chat holds the bot's setup cards: whoever started its run. */
+function setupHomeOf(botId: string): BotHomeOf {
+  const accountId = googleSetupRuns().get(botId)?.homeAccountId
+  return accountId ? { accountId } : 'owner'
+}
+
 function chatOf(runtime: OrcaRuntimeService, botId: string): string | undefined {
-  return runtime.bots.list().find((entry) => entry.id === botId)?.chatSessionId ?? undefined
+  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  return (bot && botHome(bot, setupHomeOf(botId))) ?? undefined
 }
 
 /** A card answer: the run changes, the cards follow, and the bot reads it as its next turn. */
@@ -100,7 +109,7 @@ export async function answerGoogleSetupCard(
   }
   await runtimeBotChats(runtime).sendToChat(
     botId,
-    'owner',
+    setupHomeOf(botId),
     googleSetupAnswerLine(card, values),
     'card-answer'
   )
@@ -134,7 +143,7 @@ export async function recordGoogleSetupKeyMissed(
   writeGoogleSetupCards(chatOf(runtime, botId), prev, run)
   await runtimeBotChats(runtime).sendToChat(
     botId,
-    'owner',
+    setupHomeOf(botId),
     googleSetupKeyRefusedLine(reason),
     'card-answer'
   )
@@ -266,11 +275,17 @@ export const GOOGLE_SETUP_METHODS = [
       if (current?.state === 'running' && (!newApp || current.newApp)) {
         return { run: current }
       }
-      // The person clicks until the owner answers the path card.
-      const { prev, run } = applied(botId, actor, { action: 'start', mode: 'unchosen', newApp })
+      // The person clicks until the owner answers the path card. A teammate's run is in their own Home.
+      const home = callerBotHome(context)
+      const { prev, run } = applied(botId, actor, {
+        action: 'start',
+        mode: 'unchosen',
+        newApp,
+        ...(home === 'owner' ? {} : { homeAccountId: home.accountId })
+      })
       const { sessionId } = await runtimeBotChats(context.runtime).sendToChat(
         botId,
-        'owner',
+        home,
         googleSetupStartLine(from, newApp),
         'card-answer'
       )

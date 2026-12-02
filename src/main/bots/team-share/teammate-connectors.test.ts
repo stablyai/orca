@@ -11,7 +11,7 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
-import { composioBotsOf } from '../../runtime/rpc/methods/bots-composio'
+import { composioBotsOf, instanceOf } from '../../runtime/rpc/methods/bots-composio'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import type * as BotToolsHost from '../bot-tools-host'
@@ -20,6 +20,7 @@ import { botShareMethodNames } from '../../runtime/rpc/methods/rpc-method-share'
 import { teammateMethodClass } from './teammate-rules'
 import { makeTestBot } from '../bot.test-fixture'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { composioSetupHomeOf } from '../../runtime/rpc/methods/bots-composio-setup-home'
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import type { GoogleConnect } from '../../google/google-connect'
 
@@ -256,7 +257,6 @@ it('shares the agent’s own connector methods by its id alone, and none of the 
     'bots.googleSetup.importHostKey',
     'bots.googleSetup.start',
     'bots.slack.adoptApp',
-    'bots.slack.forgetGrant',
     'bots.slack.handOff',
     'bots.slack.members',
     'bots.slack.remove',
@@ -278,7 +278,6 @@ it('shares the agent’s own connector methods by its id alone, and none of the 
     'bots.tools.update',
     'google.bot.connected',
     'google.bot.set',
-    'google.default.set',
     'google.status',
     'webhooks.list'
   ])
@@ -286,4 +285,73 @@ it('shares the agent’s own connector methods by its id alone, and none of the 
   for (const method of ['google.gmail.send', 'google.drive.read', 'webhooks.call']) {
     expect(teammateMethodClass(method)).toBe('refused')
   }
+})
+
+/** Whether a teammate's call is refused at the door; null once it reaches its handler (whatever it answers). */
+async function refusalOf(method: string, params: unknown): Promise<string | null> {
+  const response = await dispatcher.dispatch(
+    { id: 'r', authToken: '', method, params },
+    {
+      callerScope: TEAMMATE,
+      pairedDeviceId: 'share-device',
+      clientKind: 'runtime',
+      caller: { kind: 'paired-device', deviceId: 'share-device' }
+    }
+  )
+  const refused =
+    !response.ok &&
+    (response.error.code === 'forbidden' || response.error.message === 'method_not_found')
+  return refused ? 'refused' : null
+}
+
+it('holds a teammate’s connector calls made as the owner’s to the shared agent', async () => {
+  const other = { workspaceId: 'L1', botId: 'owners-other-agent' }
+  expect(await refusalOf('bots.linear.setDefaultBot', other)).toBe('refused')
+  // Clearing the default could take it from another agent.
+  expect(await refusalOf('bots.linear.setDefaultBot', { ...other, botId: null })).toBe('refused')
+  expect(await refusalOf('bots.linear.setDefaultBot', { ...other, botId: AGENT.id })).toBeNull()
+  // A webhook of an agent this host doesn't share, and an agent's own token.
+  expect(await refusalOf('webhooks.pause', { hookId: 'wh_0123456789abcdef', paused: true })).toBe(
+    'refused'
+  )
+  expect(await refusalOf('bots.googleSetup.read', { botToken: 'agent-token' })).toBe('refused')
+  // The owner's account-wide removals reach every agent, so they stay his.
+  for (const method of ['bots.linear.unlink', 'bots.github.unlink', 'bots.composio.removeKey']) {
+    expect(await refusalOf(method, {})).toBe('refused')
+  }
+})
+
+it('lands a teammate’s Composio setup in their own Home Chat, and the owner’s in his', async () => {
+  vi.spyOn(instanceOf(runtime).setup, 'keyDeclined').mockResolvedValue(undefined)
+  await ownerUntouchedBy(() => call(TEAMMATE, 'bots.composio.declineKey', { botId: AGENT.id }))
+  expect(composioSetupHomeOf(runtime, AGENT.id)).toEqual({ accountId: 'acct-mate' })
+  await call(OWNER, 'bots.composio.declineKey', { botId: AGENT.id })
+  expect(composioSetupHomeOf(runtime, AGENT.id)).toBe('owner')
+})
+
+it('answers a teammate’s agent update with their own copy, never the share list', async () => {
+  const saved: Bot = {
+    ...AGENT,
+    chatSessionId: 'owners-home',
+    shares: [
+      { kind: 'invite', shareId: 'share-bo', email: 'bo@example.com', addedAt: 1 },
+      {
+        kind: 'account',
+        shareId: 'share-mate',
+        accountId: 'acct-mate',
+        name: 'Mate',
+        email: 'mate@example.com',
+        addedAt: 1,
+        acceptedAt: 2,
+        homeSessionId: 'mates-home'
+      }
+    ]
+  }
+  vi.spyOn(runtime.bots, 'update').mockResolvedValue(saved)
+  const answer = z
+    .object({ bot: z.looseObject({ chatSessionId: z.string() }) })
+    .parse(await call(TEAMMATE, 'bots.update', { botId: AGENT.id, updates: { name: 'Renamed' } }))
+  expect(JSON.stringify(answer)).not.toContain('bo@example.com')
+  expect(answer.bot).not.toHaveProperty('shares')
+  expect(answer.bot.chatSessionId).toBe('mates-home')
 })

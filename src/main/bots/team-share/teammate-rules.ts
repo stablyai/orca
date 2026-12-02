@@ -82,6 +82,10 @@ export function teammateMethodClass(methodName: string): TeammateMethodClass {
   return CLASS_BY_METHOD.get(methodName) ?? 'refused'
 }
 
+/** Connector methods a workspace teammate calls as the owner's call, held to the shared agent: an
+ *  agent, webhook or chat one names must be the shared agent's, and no agent's token is taken. */
+export const TEAMMATE_SHARED_AGENT_ONLY: ReadonlySet<string> = new Set(classes.sharedAgentOnly)
+
 /** Every classified method, for the census test. */
 export const TEAMMATE_METHOD_CLASS_TABLE = classes
 

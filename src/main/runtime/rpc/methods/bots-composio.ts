@@ -18,7 +18,6 @@ import {
   ComposioStartSetup
 } from '../../../../shared/rpc-contract/bots-composio-params'
 import { botOfCaller } from '../../../bots/bot-of-caller'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { noteInChat, writeInChat } from '../../../bots/bot-chat-status-line'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { ComposioBots } from '../../../composio/composio-bots'
@@ -29,7 +28,8 @@ import {
 } from '../../../composio/composio-key-store'
 import { ComposioSetup } from '../../../composio/composio-setup'
 import { ComposioEvents } from '../../../composio/composio-events'
-import { createComposioIngress, webhooksOf } from './bots-composio-ingress'
+import { createComposioIngress, webhookAgentOf, webhooksOf } from './bots-composio-ingress'
+import { composioSetupChatDeps, noteComposioSetupHome } from './bots-composio-setup-home'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   InvalidArgumentError,
@@ -68,22 +68,14 @@ export function instanceOf(runtime: OrcaRuntimeService) {
     })
     const setup = new ComposioSetup(bots, {
       botName: (botId) => botOf(runtime, botId).name,
-      tellBot: (botId, line) =>
-        runtimeBotChats(runtime).sendToChat(botId, 'owner', line, 'card-answer'),
-      chatOf: (botId) => botOf(runtime, botId).chatSessionId ?? undefined,
+      ...composioSetupChatDeps(runtime, (botId) => botOf(runtime, botId)),
       write: (sessionId, item) =>
         typeof item === 'string'
           ? noteInChat(sessionId, item)
           : writeInChat(sessionId, composioSetupCardBody(item), 'composio-setup')
     })
     const events = new ComposioEvents(bots, {
-      botOf: (hookId) => {
-        try {
-          return webhooksOf(runtime).automationOf(hookId).bot?.botId ?? null
-        } catch {
-          return null
-        }
-      },
+      botOf: (hookId) => webhookAgentOf(runtime, hookId),
       // Status runs on every bots change, so it reads the address without revealing the key.
       base: async (hookId) => (await webhooksOf(runtime).card(hookId)).url,
       url: async (hookId) => (await webhooksOf(runtime).reveal(hookId)).url,
@@ -171,6 +163,7 @@ export const BOT_COMPOSIO_METHODS = [
       // In the events lane, so no events setup or upkeep is part way through on the old key.
       await instanceOf(context.runtime).events.exclusive(() => bots.setKey(key))
       if (botId) {
+        noteComposioSetupHome(context, botId)
         await instanceOf(context.runtime).setup.keyAdded(botId, app)
       }
       return { key: await composioBotsOf(context.runtime).keyState() }
@@ -238,8 +231,10 @@ export const BOT_COMPOSIO_METHODS = [
     name: 'bots.composio.connect',
     ...sharedByBot('workspace'),
     params: ComposioConnect,
-    handler: ({ botId, app, card }, context) =>
-      composio(context, botId).connect(botId, app, card ?? null)
+    handler: ({ botId, app, card }, context) => {
+      noteComposioSetupHome(context, botId, card !== undefined)
+      return composio(context, botId).connect(botId, app, card ?? null)
+    }
   }),
   defineMethod({
     name: 'bots.composio.cancelConnect',
@@ -284,6 +279,7 @@ export const BOT_COMPOSIO_METHODS = [
     handler: async ({ botId, from, app }, context) => {
       ownerOnly(context, 'Your owner starts Composio setup from Orca.')
       composio(context, botId)
+      noteComposioSetupHome(context, botId)
       await instanceOf(context.runtime).setup.start(botId, from, app)
       return { started: true }
     }
@@ -309,6 +305,7 @@ export const BOT_COMPOSIO_METHODS = [
     handler: async ({ botId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
       composio(context, botId)
+      noteComposioSetupHome(context, botId)
       await instanceOf(context.runtime).setup.keyDeclined(botId)
       return { declined: true }
     }

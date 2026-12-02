@@ -15,6 +15,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { composio, instanceOf, setupBot } from './bots-composio'
 import { webhooksOf } from './bots-composio-ingress'
+import { noteComposioSetupHome } from './bots-composio-setup-home'
 import { ownerOnly } from './bots-caller-gates'
 
 // Every bot's events in one Composio project reach the same address; this keeps this bot's own.
@@ -80,6 +81,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
           (type) => type.name,
           () => trigger
         )
+      noteComposioSetupHome(context, botId)
       await setup.eventsSetUp(botId, hookId, name)
       return { done: true }
     }
@@ -95,6 +97,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
       const { events, setup } = instanceOf(context.runtime)
       const ingress = await events.byHand(botId, hookId)
       context.runtime.notifyBotsChanged({ kinds: ['settings'] })
+      noteComposioSetupHome(context, botId)
       await setup.eventsByHand(botId, ingress)
       return { hookId: ingress }
     }

@@ -38,7 +38,14 @@ const FileSchema = lazyZodSchema(() =>
 )
 
 export type GoogleSetupChange =
-  | { action: 'start'; mode?: GoogleSetupRunMode; browserPageId?: string; newApp?: true }
+  | {
+      action: 'start'
+      mode?: GoogleSetupRunMode
+      browserPageId?: string
+      newApp?: true
+      /** The teammate who started it, whose Home Chat gets its cards; none for the owner. */
+      homeAccountId?: string
+    }
   | {
       action: 'step'
       step: GoogleSetupStep
@@ -147,6 +154,7 @@ export class GoogleSetupRuns {
         answers: {},
         ...(change.browserPageId ? { browserPageId: change.browserPageId } : {}),
         ...(change.newApp ? { newApp: true } : {}),
+        ...(change.homeAccountId ? { homeAccountId: change.homeAccountId } : {}),
         startedAt: now,
         updatedAt: now,
         revision: (current?.revision ?? 0) + 1
