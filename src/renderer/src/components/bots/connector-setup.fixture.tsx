@@ -10,6 +10,7 @@ import { BotSlackSetupDialog } from './slack/BotSlackSetupDialog'
 import {
   GitHubSetup,
   acme,
+  atNarrowestDialog,
   clickWhenShown,
   gitHubDialog,
   linearDialog,
@@ -237,6 +238,14 @@ export const linearNeedsAdmin = defineFixture({
   render: () => linearDialog()
 })
 
+// Needs an admin at the narrowest dialog: the install line wraps above the waiting row.
+export const linearNeedsAdminNarrow = defineFixture({
+  width: 1100,
+  setup: () => stubConnectors([linearWorkspace({ installed: false })], [orcaBotTest]),
+  render: () => linearDialog(),
+  interact: atNarrowestDialog
+})
+
 const longLinearBot: Bot = {
   ...triage,
   name: 'Release Coordinator',
@@ -251,8 +260,7 @@ const longLinearBot: Bot = {
   ]
 }
 
-// The narrowest dialog (340px) with long bot, user, workspace and member names. The dialog is fixed
-// to the page, not the frame, so its width is pinned here.
+// The narrowest dialog (340px) with long bot, user, workspace and member names.
 export const linearLongNamesNarrow = defineFixture({
   width: 1100,
   setup: () => {
@@ -270,16 +278,7 @@ export const linearLongNamesNarrow = defineFixture({
     publishBots([longLinearBot, scout])
   },
   render: () => linearDialog(longLinearBot),
-  interact: async () => {
-    for (let tries = 0; tries < 50; tries++) {
-      const dialog = document.querySelector<HTMLElement>('[data-slot=dialog-content]')
-      if (dialog) {
-        dialog.style.maxWidth = '340px'
-        return
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
-  }
+  interact: atNarrowestDialog
 })
 
 // Linear's people search fails: the picker says so and offers Try again.

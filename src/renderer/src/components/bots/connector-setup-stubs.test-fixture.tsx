@@ -127,6 +127,19 @@ export async function clickWhenShown(name: string): Promise<void> {
   }
 }
 
+/** The dialog at its narrowest (340px). It is fixed to the page, not the fixture frame, so the width is
+ *  pinned on the dialog itself. */
+export async function atNarrowestDialog(): Promise<void> {
+  for (let tries = 0; tries < 50; tries++) {
+    const dialog = document.querySelector<HTMLElement>('[data-slot=dialog-content]')
+    if (dialog) {
+      dialog.style.maxWidth = '340px'
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
 export const linearDialog = (bot: Bot = triage): React.JSX.Element => (
   <ConfirmationDialogProvider>
     <BotLinearSetupDialog bot={bot} open onOpenChange={() => {}} />
