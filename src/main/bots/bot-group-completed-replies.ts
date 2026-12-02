@@ -39,13 +39,12 @@ export async function completedGroupReplies(
   const completed = new Map<string, string>()
   for (const turn of turns) {
     const journalTurn = read.get(turn.operationId)
-    if (turn.joinedTurn || journalTurn?.joined) {
-      continue
-    }
     const reply =
-      turn.reply === undefined
-        ? botGroupCompletedText(turn.frozenItems ?? journalTurn?.items ?? [])
-        : turn.reply
+      turn.joinedTurn || journalTurn?.joined
+        ? null
+        : turn.reply === undefined
+          ? botGroupCompletedText(turn.frozenItems ?? journalTurn?.items ?? [])
+          : turn.reply
     if (reply) {
       replies.set(turn.operationId, reply)
     }
