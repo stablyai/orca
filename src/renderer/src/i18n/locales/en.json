@@ -709,6 +709,16 @@
       "hoverReadFailed": "Could not read the hovered element",
       "noHover": "No element hovered",
       "copyFailed": "Couldn't copy"
+    },
+    "passkey": {
+      "notice": {
+        "titleWithHost": "{{host}} is waiting for a passkey",
+        "title": "This page is waiting for a passkey",
+        "macosDetail": "Touch ID and iCloud Keychain aren't available in Orca's browser.",
+        "systemDetail": "System passkeys aren't available in Orca's browser.",
+        "cancel": "Cancel passkey",
+        "openInBrowser": "Open in browser"
+      }
     }
   },
   "editor": {

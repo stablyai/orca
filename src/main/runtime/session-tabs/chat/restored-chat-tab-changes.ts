@@ -5,6 +5,7 @@ import { OrcaRuntimeWithCloseMobileSessionTab } from '../../session-lifecycle/cl
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { resolveLocalStructuredSessionSnapshotKey } from '../restoration/mobile-session-structured-alias-merge'
 import { retireStructuredAgentSessionTabFrom } from './structured-agent-session-tab-retirement'
 import { chatTabChangesMatchingIndex } from './structured-agent-session-tab-index-seed'
 import { chatTabId, type ChatTabChange } from './agent-session-tab-layout'
@@ -67,7 +68,7 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     let retired = false
     for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
       if (
-        (expectedWorktreeId && expectedWorktreeId !== worktreeId) ||
+        (expectedWorktreeId && !worktreeIdsEqual(expectedWorktreeId, worktreeId)) ||
         this.workspaceSessions.tryGetHostId(worktreeId) !== LOCAL_EXECUTION_HOST_ID
       ) {
         continue
@@ -80,6 +81,14 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
       retired = true
     }
     return retired
+  }
+
+  // Without a pairing registry no phone can have been shown anything.
+  private unrecordedPhoneExposure: () => boolean = () => false
+
+  /** A phone paired on an older host was shown workspaces nobody recorded; unknown counts as shown. */
+  setUnrecordedPhoneExposureSource(source: () => boolean): void {
+    this.unrecordedPhoneExposure = source
   }
 
   readChatCloseProtection(
@@ -116,7 +125,10 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
       return 'pinned'
     }
     // A phone keeps its drafts on the phone, where no host probe reaches them, so its history here is no coverage.
-    if (this.clientSessionTabSelections.hasClientSelection(worktreeId)) {
+    if (
+      this.unrecordedPhoneExposure() ||
+      this.clientSessionTabSelections.hasClientSelection(worktreeId)
+    ) {
       return 'paired_client'
     }
     // A recorded focus is a user claim, and the only main-side trace of a composer draft the renderer has not saved.
@@ -177,7 +189,12 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     ) {
       throw new Error('Chat presentation scope is unavailable')
     }
-    const snapshot = this.mobileSessionTabsByWorktree.get(record.location.workspaceId)
+    const snapshotWorktreeId = resolveLocalStructuredSessionSnapshotKey(
+      this.mobileSessionTabsByWorktree,
+      (id) => this.workspaceSessions.tryGetHostId(id),
+      record.location.workspaceId
+    )
+    const snapshot = this.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
     if (!snapshot) {
       return null
     }
@@ -191,6 +208,6 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
       this.localStructuredTabs.set(snapshot, ids)
     }
     const tabId = ids.get(sessionId)
-    return tabId ? { worktreeId: record.location.workspaceId, tabId } : null
+    return tabId ? { worktreeId: snapshotWorktreeId, tabId } : null
   }
 }

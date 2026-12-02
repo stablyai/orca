@@ -7,6 +7,7 @@ import type {
   PersistedMobileClientTabSelection,
   PersistedMobileClientTabSelections
 } from '../../../../shared/orca-profiles/persisted-state-types'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   forgetClosedClientSessionTabsByWorktree,
   projectWithoutClosedClientSessionTabs
@@ -21,13 +22,15 @@ import {
   topLevelTabId
 } from './client-session-tab-selection-projection'
 
+type PersistListener = (
+  state: PersistedMobileClientTabSelections,
+  opts: { durable: boolean }
+) => void
+
 export class ClientSessionTabSelectionStore {
   private statesByClient = new Map<string, Map<string, StoredClientSessionTabSelection>>()
-  private persistListener:
-    | ((state: PersistedMobileClientTabSelections, options: { durable: boolean }) => void)
-    | null = null
-  // Without a pairing registry no phone can have been shown anything.
-  private unrecordedExposure: () => boolean = () => false
+  private persistListener: PersistListener | null = null
+  private writes = 0
 
   // Persist across host restart so phones do not snap back to the first tab.
   hydrate(persisted: PersistedMobileClientTabSelections): void {
@@ -47,14 +50,7 @@ export class ClientSessionTabSelectionStore {
     }
   }
 
-  /** A phone paired on an older host was shown workspaces this store never recorded; unknown counts as shown. */
-  setUnrecordedExposureSource(source: () => boolean): void {
-    this.unrecordedExposure = source
-  }
-
-  setPersistListener(
-    listener: (state: PersistedMobileClientTabSelections, options: { durable: boolean }) => void
-  ): void {
+  setPersistListener(listener: PersistListener): void {
     this.persistListener = listener
   }
 
@@ -74,8 +70,6 @@ export class ClientSessionTabSelectionStore {
     }
     return persisted
   }
-
-  private writes = 0
 
   private persistNow(durable = false): void {
     this.persistListener?.(this.serialize(), { durable })
@@ -185,9 +179,6 @@ export class ClientSessionTabSelectionStore {
 
   /** A paired client that was ever shown this workspace, even only its first projection, may hold an unsent draft only its own device can see. */
   hasClientSelection(worktreeId: string): boolean {
-    if (this.unrecordedExposure()) {
-      return true
-    }
     for (const worktrees of this.statesByClient.values()) {
       if (worktrees.has(worktreeId)) {
         return true
@@ -274,14 +265,18 @@ export class ClientSessionTabSelectionStore {
   /** The host published this tab again (a chat keeps its id), so no client may keep hiding it. */
   reopenForAllClients(worktreeId: string, tabId: string): void {
     for (const statesByWorktree of this.statesByClient.values()) {
-      const state = statesByWorktree.get(worktreeId)
-      if (!state?.closedTabIds.has(tabId)) {
-        continue
+      for (const [key, state] of statesByWorktree) {
+        if (
+          (key !== worktreeId && !worktreeIdsEqual(key, worktreeId)) ||
+          !state.closedTabIds.has(tabId)
+        ) {
+          continue
+        }
+        const closedTabIds = new Set(state.closedTabIds)
+        closedTabIds.delete(tabId)
+        this.recordWrite()
+        statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
       }
-      const closedTabIds = new Set(state.closedTabIds)
-      closedTabIds.delete(tabId)
-      this.recordWrite()
-      statesByWorktree.set(worktreeId, { ...state, revision: state.revision + 1, closedTabIds })
     }
   }
 
