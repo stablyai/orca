@@ -1951,7 +1951,8 @@
       "sectionTitle": "Messages d’autres ordinateurs",
       "tooltip": "Les agents des ordinateurs autorisés peuvent envoyer des messages et des demandes aux bots d’ici.",
       "switchLabel": "Autoriser les agents de {{server}} à écrire aux bots d’ici",
-      "updateServer": "Mettez à jour Orca sur {{server}}"
+      "updateServer": "Mettez à jour Orca sur {{server}}",
+      "sharedAgent": "{{agent}} (partagé)"
     },
     "about": {
       "star": {

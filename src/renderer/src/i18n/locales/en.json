@@ -2415,7 +2415,8 @@
       "sectionTitle": "Messages from other computers",
       "tooltip": "Agents on allowed computers can send messages and requests to bots here.",
       "switchLabel": "Let agents on {{server}} message bots here",
-      "updateServer": "Update Orca on {{server}}"
+      "updateServer": "Update Orca on {{server}}",
+      "sharedAgent": "{{agent}} (shared)"
     },
     "about": {
       "star": {

@@ -16,6 +16,7 @@ import {
   recordAnnouncedPairing,
   serverRouteEnvironments
 } from '../../db/federation/paired-server-asks-store'
+import { pairedServerLabel } from './paired-server-display-name'
 
 const STATUS_TIMEOUT_MS = 15_000
 
@@ -168,7 +169,7 @@ export async function pairedServerAsksFor(
       : undefined
   return {
     environmentId,
-    serverName: server.name,
+    serverName: pairedServerLabel(server).name,
     serverKey,
     pairing,
     wire: {

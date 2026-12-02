@@ -18,7 +18,8 @@ export function PairedServerAgentAccessSwitch({
   platform,
   checked,
   onCheckedChange,
-  unsupported = false
+  unsupported = false,
+  sharedAgentName
 }: {
   serverName: string
   /** `process.platform` as the server's status named it; null until read. */
@@ -28,6 +29,8 @@ export function PairedServerAgentAccessSwitch({
   /** The server's Orca can't send these messages: the switch can't turn on until its update, but a
    *  saved allowance still shows on and can be turned off. */
   unsupported?: boolean
+  /** A shared agent's host: the agent, named in place of the platform. */
+  sharedAgentName?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const server = serverName.trim() || t('settings.pairedServerAccess.thisServer', 'this server')
@@ -39,7 +42,11 @@ export function PairedServerAgentAccessSwitch({
       detail={
         unsupported
           ? t('settings.pairedServerAccess.updateServer', 'Update Orca on {{server}}', { server })
-          : (hostPlatformDisplayName(platform) ?? undefined)
+          : sharedAgentName
+            ? t('settings.pairedServerAccess.sharedAgent', '{{agent}} (shared)', {
+                agent: sharedAgentName
+              })
+            : (hostPlatformDisplayName(platform) ?? undefined)
       }
       end={
         <Switch
@@ -103,6 +110,7 @@ export function PairedServerAgentAccessSection({
           platform={server.platform}
           checked={server.access === 'allowed'}
           unsupported={server.supported === false}
+          sharedAgentName={server.sharedAgentName}
           onCheckedChange={(allowed) => onChange(server, allowed)}
         />
       ))}

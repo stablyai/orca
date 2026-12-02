@@ -2241,7 +2241,8 @@
       "sectionTitle": "來自其他電腦的訊息",
       "tooltip": "已允許電腦上的代理程式可以向這裡的機器人傳送訊息和請求。",
       "switchLabel": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
-      "updateServer": "請更新 {{server}} 上的 Orca"
+      "updateServer": "請更新 {{server}} 上的 Orca",
+      "sharedAgent": "{{agent}}（共用）"
     },
     "about": {
       "star": {

@@ -1527,7 +1527,8 @@
       "sectionTitle": "来自其他电脑的消息",
       "tooltip": "已允许电脑上的代理可以向这里的机器人发送消息和请求。",
       "switchLabel": "允许 {{server}} 上的代理向这里的机器人发送消息",
-      "updateServer": "请更新 {{server}} 上的 Orca"
+      "updateServer": "请更新 {{server}} 上的 Orca",
+      "sharedAgent": "{{agent}}（共享）"
     },
     "about": {
       "star": {

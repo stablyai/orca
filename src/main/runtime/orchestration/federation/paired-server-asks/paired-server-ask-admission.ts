@@ -14,6 +14,7 @@ import {
 } from '../../db/federation/paired-server-asks-store'
 import { declineHeldPairedServerAsk, safeJson } from './paired-server-ask-import'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
+import { pairedServerLabel } from './paired-server-display-name'
 
 // Admissions running now, by message id, so two answers or two passes never admit one ask twice.
 const admitting = new Set<string>()
@@ -43,7 +44,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   // Named as this computer's own catalog names it, never as the server says.
   const serverName = await runtime
     .resolveOrchestrationWorkerServer(row.environment_id)
-    .then((server) => toSafeDisplayLine(server.name))
+    .then((server) => toSafeDisplayLine(pairedServerLabel(server).name))
     .catch(() => '')
   // Settled while the name was read (declined, or delivered by another pass): nothing to deliver.
   if (getPairedServerAsk(db, row.message_id)?.state !== 'admit') {

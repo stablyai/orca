@@ -1523,7 +1523,8 @@
       "sectionTitle": "他のコンピューターからのメッセージ",
       "tooltip": "許可したコンピューターの Agent は、ここのボットにメッセージやリクエストを送れます。",
       "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを許可",
-      "updateServer": "{{server}} の Orca を更新してください"
+      "updateServer": "{{server}} の Orca を更新してください",
+      "sharedAgent": "{{agent}}（共有）"
     },
     "about": {
       "star": {

@@ -16,6 +16,7 @@ import { declineHeldPairedServerAsk } from './paired-server-ask-import'
 import { admitPairedServerAsksNow } from './paired-server-asks-loop'
 import { isPairedServerAskAdmitting } from './paired-server-ask-admission'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
+import { pairedServerLabel } from './paired-server-display-name'
 
 export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'deny'
 
@@ -31,7 +32,7 @@ export async function pairedServerName(
 ): Promise<string> {
   const name = await runtime
     .resolveOrchestrationWorkerServer(environmentId)
-    .then((server) => toSafeDisplayLine(server.name))
+    .then((server) => toSafeDisplayLine(pairedServerLabel(server).name))
     .catch(() => '')
   return name || 'this server'
 }

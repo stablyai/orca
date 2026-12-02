@@ -25,6 +25,7 @@ import {
   PairedServerSetAccessParams,
   type PairedServerListItem
 } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import { pairedServerLabel } from '../../../orchestration/federation/paired-server-asks/paired-server-display-name'
 
 function requirePerson(ctx: RpcContext, what: string): void {
   if (!isPersonCaller(ctx)) {
@@ -48,7 +49,7 @@ async function serverNames(
           environmentId,
           await ctx.runtime
             .resolveOrchestrationWorkerServer(environmentId)
-            .then((server) => server.name)
+            .then((server) => pairedServerLabel(server).name)
             .catch(() => null)
         ] as const
     )
@@ -79,9 +80,11 @@ async function pairedServerItem(
   if (support === undefined) {
     void readServerAsksSupport(ctx.runtime, server).catch(() => undefined)
   }
+  const label = pairedServerLabel(server)
   return {
     environmentId: entry.environmentId,
-    serverName: server.name,
+    serverName: label.name,
+    ...(label.sharedAgentName ? { sharedAgentName: label.sharedAgentName } : {}),
     serverKey: server.peerFingerprint,
     platform: knownServerPlatform(ctx.runtime, server),
     access:

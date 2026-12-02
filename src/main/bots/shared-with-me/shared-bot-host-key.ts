@@ -22,6 +22,7 @@ export function sharedHostOfEntry(
   const secretKey = Buffer.from(entry.deviceKey.secretKeyB64, 'base64')
   return {
     name: entry.botName,
+    ownerName: entry.ownerName,
     offer,
     credential: {
       kind: 'device-key',
