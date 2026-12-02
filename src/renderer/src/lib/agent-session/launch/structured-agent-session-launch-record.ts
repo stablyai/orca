@@ -59,6 +59,8 @@ export type StructuredAgentLaunchPersistedRecord = {
   forkFrom?: StructuredAgentSessionForkSource
   /** The chat tab's id the create carries; absent, the tab keeps the legacy id. */
   tabId?: string
+  /** The folder inside the workspace the chat runs in (a task group's), so a retry keeps it. */
+  launchDirectory?: string
   firstMessage?: StructuredAgentSessionFirstMessage
   explicitLaunchOptions?: Readonly<Record<string, string>>
   optionsMode?: 'replace-model-selection'
@@ -74,8 +76,16 @@ export function structuredAgentLaunchRecordFor(
   intent: StructuredAgentSessionLaunchIntent,
   lifecycle: StructuredAgentLaunchPersistedLifecycle
 ): StructuredAgentLaunchPersistedRecord {
-  const { envelope, resumeFrom, forkFrom, tabId, firstMessage, optionsMode, options } =
-    intent.params
+  const {
+    envelope,
+    resumeFrom,
+    forkFrom,
+    tabId,
+    launchDirectory,
+    firstMessage,
+    optionsMode,
+    options
+  } = intent.params
   // A local launch re-reads this machine's settings on reload; only a paired server's seed is kept.
   const pairedSeed = intent.target.kind === 'local' ? undefined : intent.seedOptions
   return {
@@ -90,6 +100,7 @@ export function structuredAgentLaunchRecordFor(
     ...(resumeFrom ? { resumeFrom } : {}),
     ...(forkFrom ? { forkFrom } : {}),
     ...(tabId ? { tabId } : {}),
+    ...(launchDirectory ? { launchDirectory } : {}),
     ...(firstMessage ? { firstMessage } : {}),
     ...(optionsMode ? { optionsMode } : {}),
     ...(options ? { options } : {}),
@@ -135,6 +146,7 @@ export function validRecord(value: unknown): value is Omit<
   const executionHostId = 'executionHostId' in value ? value.executionHostId : undefined
   const failedAt = 'failedAt' in value ? value.failedAt : undefined
   const tabId = 'tabId' in value ? value.tabId : undefined
+  const launchDirectory = 'launchDirectory' in value ? value.launchDirectory : undefined
   const firstMessage = 'firstMessage' in value ? value.firstMessage : undefined
   const optionsMode = 'optionsMode' in value ? value.optionsMode : undefined
   const options = 'options' in value ? value.options : undefined
@@ -152,6 +164,8 @@ export function validRecord(value: unknown): value is Omit<
     (expectedRuntimeFence === null || typeof expectedRuntimeFence === 'number') &&
     (failedAt === undefined || Number.isFinite(failedAt)) &&
     (tabId === undefined || isAgentSessionSurfaceTabId(tabId)) &&
+    (launchDirectory === undefined ||
+      (typeof launchDirectory === 'string' && launchDirectory.length > 0)) &&
     (firstMessage === undefined || validFirstMessage(firstMessage)) &&
     (optionsMode === undefined || optionsMode === 'replace-model-selection') &&
     (options === undefined || isAgentSessionOptions(options)) &&

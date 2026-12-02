@@ -110,10 +110,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             (source) => this.getStructuredAgentCliSourceRoute(source)
           )
         : undefined)
-    const hostLaunchDirectory = await launchDirectoryForCreate(
-      input,
-      async (worktree) => (await this.resolveRuntimeFileTarget(worktree)).worktree.path
-    )
+    const resolveWorkspaceRoot = async (worktree: string): Promise<string> =>
+      (await this.resolveRuntimeFileTarget(worktree)).worktree.path
+    const hostLaunchDirectory = await launchDirectoryForCreate(input, resolveWorkspaceRoot)
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -131,8 +130,14 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             hostLaunchDirectory
           )
         )
-    return !resolved.hostLaunchDirectory && hostLaunchDirectory
-      ? { ...resolved, hostLaunchDirectory }
+    // Why: an adoption saved at the workspace root carries no pin of its own, and a requested
+    // (task group) folder must not move it; only a floating workspace's root pin still applies.
+    const pin =
+      resolved.adopt && input.launchDirectory
+        ? await launchDirectoryForCreate({ worktree: input.worktree }, resolveWorkspaceRoot)
+        : hostLaunchDirectory
+    return !resolved.hostLaunchDirectory && pin
+      ? { ...resolved, hostLaunchDirectory: pin }
       : resolved
   }
 

@@ -206,6 +206,8 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
   forkFrom?: StructuredAgentSessionForkSource
   /** The chat tab's id the recorded create carries, when it names one. */
   tabId?: string
+  /** The folder the recorded create runs in (a task group's), so a retry starts there again. */
+  launchDirectory?: string
   /** A paired server's seed, kept with the launch so a reload shows what create runs. */
   explicitLaunchOptions?: Readonly<Record<string, string>>
   seedOptions?: Readonly<Record<string, string>>
@@ -235,6 +237,7 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
       ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
       ...(args.forkFrom ? { forkFrom: args.forkFrom } : {}),
       ...(args.tabId ? { tabId: args.tabId } : {}),
+      ...(args.launchDirectory ? { launchDirectory: args.launchDirectory } : {}),
       ...(args.firstMessage ? { firstMessage: args.firstMessage } : {}),
       ...(args.optionsMode ? { optionsMode: args.optionsMode } : {}),
       ...(args.options ? { options: args.options } : {})
