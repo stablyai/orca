@@ -2,13 +2,22 @@ import type {
   RelayDeviceBinding,
   RelayRevokeOutboxItem
 } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
-import type { DeviceEntry, DeviceOrcaAccount, PairedDeviceTypist } from './pairing/device-entry'
+import {
+  isPairedMobileDevice,
+  type DeviceEntry,
+  type DeviceOrcaAccount,
+  type PairedDeviceTypist
+} from './pairing/device-entry'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
 import type {
   DelegatedPhone,
   DelegatedMobileDeviceSyncResult
 } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import type {
+  PairingListDevicesResult,
+  PairingRevokeDeviceResult
+} from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 import { droppedDelegatedPhones } from './pairing/delegated-mobile-devices'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
@@ -17,6 +26,33 @@ import { settleRemovedPairedClient } from '../../orchestration/federation/client
 export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   private onPushUnregisterQueued?: () => void
   private relayPhonesChangeQueued = false
+
+  protected listPairingDevices(): PairingListDevicesResult {
+    const devices = this.deviceRegistry?.listDevices({ fresh: true }) ?? []
+    return {
+      devices: devices
+        // Like Settings, include unused runtime links because their bearers already grant access.
+        .filter((device) => device.scope === 'runtime' || isPairedMobileDevice(device))
+        .sort((a, b) => b.pairedAt - a.pairedAt)
+        .map(({ deviceId, name, scope, pairedAt, lastSeenAt }) => ({
+          deviceId,
+          name,
+          scope,
+          pairedAt,
+          lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null
+        }))
+    }
+  }
+
+  protected revokePairingDevice(deviceId: string): PairingRevokeDeviceResult {
+    const device = this.deviceRegistry
+      ?.listDevices({ fresh: true })
+      .find((d) => d.deviceId === deviceId)
+    if (!device) {
+      return { status: 'not_found' }
+    }
+    return { status: this.revokeDevicesNow([device]) ? 'revoked' : 'cleanup_failed' }
+  }
 
   async revokeMobileDevice(deviceId: string): Promise<boolean> {
     const device = this.deviceRegistry?.getDevice(deviceId)
