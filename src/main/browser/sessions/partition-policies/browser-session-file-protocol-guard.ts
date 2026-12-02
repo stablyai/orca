@@ -1,13 +1,12 @@
 import { realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { net, type Session } from 'electron'
+import { holdBrowserSessionRequestGate } from '../requests/browser-session-request-gate'
 
-export type BrowserFileProtocolRequest = {
+export type BrowserFileWebRequest = {
   url: string
-  referrer?: string
-  mode?: string
-  destination?: string
+  resourceType?: string
+  pageUrl?: string
 }
 
 function tryFileUrlToPath(rawUrl: string): string | null {
@@ -27,87 +26,94 @@ function isInsideDirectory(directoryPath: string, targetPath: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
-async function isCanonicalTargetWithinReferrerDir(
-  targetPath: string,
-  referrerUrl: string,
-  resolveRealPath: (filePath: string) => Promise<string>
+function isHttpUrl(rawUrl: string): boolean {
+  return /^https?:/i.test(rawUrl.trim())
+}
+
+/**
+ * Prevents Electron's default file:// privileges from letting a local HTML preview read
+ * arbitrary host files via fetch/XHR, cross-directory subresources/iframes, or escaping symlinks.
+ */
+export async function isAllowedBrowserFileRequest(
+  request: BrowserFileWebRequest,
+  resolveRealPath: (filePath: string) => Promise<string> = realpath
 ): Promise<boolean> {
-  const referrerPath = tryFileUrlToPath(referrerUrl)
-  if (!referrerPath) {
+  if (!/^file:/i.test(request.url)) {
+    return true
+  }
+  const targetPath = tryFileUrlToPath(request.url)
+  if (!targetPath) {
+    return false
+  }
+  const pageUrl = request.pageUrl?.trim() ?? ''
+  if (request.resourceType === 'mainFrame') {
+    // Web origins must never navigate a guest to file://; direct user/host navigations are allowed.
+    return !isHttpUrl(pageUrl)
+  }
+  // Block programmatic fetch/XHR reads on file://, matching standard Chromium/Firefox/Safari behavior.
+  if (request.resourceType === 'xhr') {
+    return false
+  }
+  const pagePath = tryFileUrlToPath(pageUrl)
+  if (!pagePath) {
     return false
   }
   try {
-    const [canonicalTarget, canonicalReferrerDir] = await Promise.all([
+    const [canonicalTarget, canonicalPageDir] = await Promise.all([
       resolveRealPath(targetPath),
-      resolveRealPath(dirname(referrerPath))
+      resolveRealPath(dirname(pagePath))
     ])
-    return isInsideDirectory(canonicalReferrerDir, canonicalTarget)
+    return isInsideDirectory(canonicalPageDir, canonicalTarget)
   } catch {
     return false
   }
 }
 
 /**
- * Prevents Electron's default file:// privileges from letting a local HTML preview read
- * arbitrary host files via fetch/XHR, cross-directory subresources, symlinks, or window.open.
+ * Holds the session's onBeforeRequest gate only while this guest is on a file:// URL,
+ * keeping http(s):// browsing free of per-request main-process gating overhead.
  */
-export async function isAllowedBrowserFileProtocolRequest(
-  request: BrowserFileProtocolRequest,
-  resolveRealPath: (filePath: string) => Promise<string> = realpath
-): Promise<boolean> {
-  const targetPath = tryFileUrlToPath(request.url)
-  if (!targetPath) {
-    return false
-  }
-  const referrer = request.referrer?.trim() ?? ''
-  const isTopLevelNavigation = request.mode === 'navigate' && request.destination === 'document'
-  if (isTopLevelNavigation) {
-    // Direct host/user navigations (address bar, Open Preview to Side) have no referrer.
-    if (!referrer || referrer === 'about:client') {
-      return true
+export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents): () => void {
+  let releaseHold: (() => void) | null = null
+  const acquire = (): void => {
+    if (!releaseHold && !guest.isDestroyed() && guest.session) {
+      releaseHold = holdBrowserSessionRequestGate(guest.session)
     }
-    return isCanonicalTargetWithinReferrerDir(targetPath, referrer, resolveRealPath)
   }
-  // Block programmatic fetch/XHR reads from file:// pages, matching standard browser behavior.
-  if (!request.destination) {
-    return false
-  }
-  if (!referrer) {
-    return false
-  }
-  return isCanonicalTargetWithinReferrerDir(targetPath, referrer, resolveRealPath)
-}
-
-function forbiddenFileResponse(): Response {
-  return new Response('Forbidden', {
-    status: 403,
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-  })
-}
-
-export function installBrowserSessionFileProtocolGuard(sess: Session): void {
-  if (
-    typeof sess.protocol?.handle !== 'function' ||
-    typeof sess.protocol?.isProtocolHandled !== 'function' ||
-    sess.protocol.isProtocolHandled('file')
-  ) {
-    return
-  }
-  sess.protocol.handle('file', async (request) => {
-    if (!(await isAllowedBrowserFileProtocolRequest(request))) {
-      return forbiddenFileResponse()
+  const release = (): void => {
+    if (releaseHold) {
+      const done = releaseHold
+      releaseHold = null
+      done()
     }
-    return net.fetch(request.url, { bypassCustomProtocolHandlers: true })
-  })
-}
-
-export function removeBrowserSessionFileProtocolGuard(sess: Session): void {
-  if (
-    typeof sess.protocol?.unhandle !== 'function' ||
-    typeof sess.protocol?.isProtocolHandled !== 'function' ||
-    !sess.protocol.isProtocolHandled('file')
-  ) {
-    return
   }
-  sess.protocol.unhandle('file')
+  if (!guest.isDestroyed() && /^file:/i.test(guest.getURL())) {
+    acquire()
+  }
+  const onStartNavigation = (
+    _event: Electron.Event,
+    url: string,
+    _isInPlace: boolean,
+    isMainFrame: boolean
+  ): void => {
+    if (isMainFrame && /^file:/i.test(url)) {
+      acquire()
+    }
+  }
+  const onNavigate = (_event: Electron.Event, url: string): void => {
+    if (/^file:/i.test(url)) {
+      acquire()
+    } else {
+      release()
+    }
+  }
+  guest.on('did-start-navigation', onStartNavigation)
+  guest.on('did-navigate', onNavigate)
+  return () => {
+    release()
+    if (!guest.isDestroyed()) {
+      guest.off('did-start-navigation', onStartNavigation)
+      guest.off('did-navigate', onNavigate)
+    }
+  }
 }

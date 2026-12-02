@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isAllowedBrowserFileProtocolRequest } from './browser-session-file-protocol-guard'
+import { isAllowedBrowserFileRequest } from './browser-session-file-protocol-guard'
 
 let tempRoot: string | null = null
 
@@ -26,114 +26,92 @@ describe('browser-session-file-protocol-guard', () => {
     ])
 
     const indexPath = join(previewDir, 'index.html')
-    const siblingPagePath = join(previewDir, 'page2.html')
     const stylePath = join(nestedDir, 'style.css')
     const secretPath = join(secretDir, 'id_ed25519')
     const escapingSymlinkPath = join(previewDir, 'leak.css')
 
     await Promise.all([
       writeFile(indexPath, '<html></html>'),
-      writeFile(siblingPagePath, '<html></html>'),
       writeFile(stylePath, 'body {}'),
       writeFile(secretPath, 'PRIVATE KEY')
     ])
     await symlink(secretPath, escapingSymlinkPath)
 
     const indexUrl = pathToFileURL(indexPath).href
-    const siblingPageUrl = pathToFileURL(siblingPagePath).href
     const styleUrl = pathToFileURL(stylePath).href
     const secretUrl = pathToFileURL(secretPath).href
     const escapingSymlinkUrl = pathToFileURL(escapingSymlinkPath).href
 
-    // Direct top-level user navigation (no referrer) is allowed.
+    // Direct top-level user navigation is allowed; web-origin navigation to file:// is blocked.
     expect(
-      await isAllowedBrowserFileProtocolRequest({
+      await isAllowedBrowserFileRequest({
         url: indexUrl,
-        mode: 'navigate',
-        destination: 'document',
-        referrer: ''
+        resourceType: 'mainFrame',
+        pageUrl: ''
       })
     ).toBe(true)
-
-    // Same-directory subresources and link navigation are allowed.
     expect(
-      await isAllowedBrowserFileProtocolRequest({
+      await isAllowedBrowserFileRequest({
+        url: indexUrl,
+        resourceType: 'mainFrame',
+        pageUrl: 'https://evil.example/'
+      })
+    ).toBe(false)
+
+    // Same-directory subresources (CSS, JS, images) are allowed.
+    expect(
+      await isAllowedBrowserFileRequest({
         url: styleUrl,
-        mode: 'no-cors',
-        destination: 'style',
-        referrer: indexUrl
-      })
-    ).toBe(true)
-    expect(
-      await isAllowedBrowserFileProtocolRequest({
-        url: siblingPageUrl,
-        mode: 'navigate',
-        destination: 'document',
-        referrer: indexUrl
+        resourceType: 'stylesheet',
+        pageUrl: indexUrl
       })
     ).toBe(true)
 
-    // Programmatic fetch/XHR from file:// is blocked even for same-directory files.
+    // Programmatic fetch/XHR on file:// is blocked even for same-directory files.
     expect(
-      await isAllowedBrowserFileProtocolRequest({
+      await isAllowedBrowserFileRequest({
         url: styleUrl,
-        mode: 'cors',
-        destination: '',
-        referrer: indexUrl
+        resourceType: 'xhr',
+        pageUrl: indexUrl
+      })
+    ).toBe(false)
+    expect(
+      await isAllowedBrowserFileRequest({
+        url: secretUrl,
+        resourceType: 'xhr',
+        pageUrl: indexUrl
       })
     ).toBe(false)
 
-    // Cross-directory reads (fetch, iframe, stylesheet, window.open) are blocked.
+    // Cross-directory subresources/iframes and escaping symlinks are blocked.
     expect(
-      await isAllowedBrowserFileProtocolRequest({
+      await isAllowedBrowserFileRequest({
         url: secretUrl,
-        mode: 'no-cors',
-        destination: 'iframe',
-        referrer: indexUrl
+        resourceType: 'subFrame',
+        pageUrl: indexUrl
       })
     ).toBe(false)
     expect(
-      await isAllowedBrowserFileProtocolRequest({
-        url: secretUrl,
-        mode: 'navigate',
-        destination: 'document',
-        referrer: indexUrl
-      })
-    ).toBe(false)
-
-    // Symlinks escaping the preview directory are blocked.
-    expect(
-      await isAllowedBrowserFileProtocolRequest({
+      await isAllowedBrowserFileRequest({
         url: escapingSymlinkUrl,
-        mode: 'no-cors',
-        destination: 'style',
-        referrer: indexUrl
+        resourceType: 'stylesheet',
+        pageUrl: indexUrl
       })
     ).toBe(false)
 
-    // Web origins and no-referrer subresources cannot read file:// URLs.
+    // Web origins and pages without a file:// URL cannot load file:// subresources.
     expect(
-      await isAllowedBrowserFileProtocolRequest({
+      await isAllowedBrowserFileRequest({
         url: styleUrl,
-        mode: 'no-cors',
-        destination: 'style',
-        referrer: 'https://evil.example/'
+        resourceType: 'stylesheet',
+        pageUrl: 'https://evil.example/'
       })
     ).toBe(false)
     expect(
-      await isAllowedBrowserFileProtocolRequest({
+      await isAllowedBrowserFileRequest({
         url: styleUrl,
-        mode: 'no-cors',
-        destination: 'style',
-        referrer: ''
-      })
-    ).toBe(false)
-    expect(
-      await isAllowedBrowserFileProtocolRequest({
-        url: indexUrl,
-        mode: 'navigate',
-        destination: 'document',
-        referrer: 'https://evil.example/'
+        resourceType: 'stylesheet',
+        pageUrl: ''
       })
     ).toBe(false)
   })
