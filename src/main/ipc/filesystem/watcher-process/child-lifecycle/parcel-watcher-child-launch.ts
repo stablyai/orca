@@ -1,7 +1,7 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { constants as fsConstants, writeFileSync } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
   createWatcherCanaryDirectory,
@@ -13,6 +13,13 @@ import {
   wasWatcherChildSignalled
 } from './parcel-watcher-child-termination'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
+import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot,
+  resolveEntryScriptDir,
+  type WorkerEntryLayout
+} from '../../../../worker-threads/worker-thread-entry-path'
 
 export type LaunchedWatcherChild = {
   child: ChildProcess
@@ -31,16 +38,27 @@ function isRustSidecarEnabled(): boolean {
   return process.env.ORCA_USE_RUST_WATCHER !== '0'
 }
 
-function rustSidecarCandidates(): string[] {
+export function rustSidecarCandidates(
+  layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
+): string[] {
   const binName = process.platform === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
-  const resourcesPath =
-    'resourcesPath' in process && typeof process.resourcesPath === 'string'
-      ? process.resourcesPath
-      : null
+  const execDir = dirname(process.execPath)
+  // Electron's argv[1] is a user argument, not a script: only plain-Node hosts (orcad) get a script dir.
+  const scriptDir = resolveEntryScriptDir()
+  // Never resolve relative to process.cwd(): a cloned repo could plant native/orca-sidecar/... and run at startup.
+  const checkoutRoot = resolveDevCheckoutRoot(layout)
+  const devCandidates = checkoutRoot
+    ? [
+        join(checkoutRoot, 'native/orca-sidecar/.build', process.arch, binName),
+        join(checkoutRoot, 'native/orca-sidecar/target/release', binName)
+      ]
+    : []
   return [
-    ...(resourcesPath ? [join(resourcesPath, 'bin', binName)] : []),
-    resolve(process.cwd(), 'native', 'orca-sidecar', '.build', process.arch, binName),
-    resolve(process.cwd(), 'native', 'orca-sidecar', 'target', 'release', binName)
+    ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
+    ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),
+    join(execDir, 'bin', binName),
+    join(execDir, binName),
+    ...devCandidates
   ]
 }
 
@@ -118,6 +136,7 @@ export function launchWatcherChild(
           },
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
+        trackRustNativeDaemonLaunch({ daemon: 'file_watcher', outcome: 'launched', reason: 'ok' })
       } catch (spawnError) {
         console.error(
           '[parcel-watcher-process] failed to spawn orca-sidecar, falling back to Node:',
@@ -125,7 +144,19 @@ export function launchWatcherChild(
         )
         rustSidecarDisabledAfterFailure = true
         sidecarPath = null
+        trackRustNativeDaemonLaunch({
+          daemon: 'file_watcher',
+          outcome: 'fallback_node',
+          reason: 'spawn_error'
+        })
       }
+    } else {
+      const reason = !isRustSidecarEnabled()
+        ? 'disabled_env'
+        : rustSidecarDisabledAfterFailure
+          ? 'disabled_after_failure'
+          : 'binary_missing'
+      trackRustNativeDaemonLaunch({ daemon: 'file_watcher', outcome: 'fallback_node', reason })
     }
     if (!child) {
       child = forkNodeWatcherChild(entryPath, canaryDir)

@@ -6,9 +6,10 @@ import {
   type UsageWindowSection
 } from '../../../src/shared/agent-usage/display/usage-provider-windows'
 import {
+  createPoolGroupLabelIndex,
   formatPoolLabel,
   isGroupedUsagePool,
-  type UsagePoolSibling
+  type PoolGroupLabelIndex
 } from '../../../src/shared/agent-usage/display/grouped-usage-pool'
 import { UsageBar } from './usage/UsageBar'
 import { getUsageBarState, getWindowResetLabel } from './usage/usage-selectors'
@@ -37,12 +38,12 @@ function formatWindowLength(minutes: number, t: Translate): string {
 // The desktop roster's labels, except 5h and 7d use mobile's translated copy (desktop shows 7d as "wk").
 function getWindowLabel(
   section: UsageWindowSection,
-  buckets: readonly UsagePoolSibling[],
+  poolLabels: PoolGroupLabelIndex,
   t: Translate
 ): string {
   if (section.kind === 'bucket') {
     return isGroupedUsagePool(section.window)
-      ? formatPoolLabel(section.window, buckets, (minutes) => formatWindowLength(minutes, t))
+      ? formatPoolLabel(section.window, poolLabels, (minutes) => formatWindowLength(minutes, t))
       : section.name
   }
   if (section.kind === 'fableWeekly') {
@@ -74,6 +75,7 @@ export function ProviderUsageWindows({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const buckets = limits?.buckets ?? []
+  const poolLabels = createPoolGroupLabelIndex(buckets)
   const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(
     (section) => showEmptyWindows || section.window !== null
   )
@@ -90,7 +92,7 @@ export function ProviderUsageWindows({
         return (
           <UsageBar
             key={`${name}:${occurrence}`}
-            label={getWindowLabel(section, buckets, t)}
+            label={getWindowLabel(section, poolLabels, t)}
             usedPercent={bar.usedPercent}
             unavailable={bar.unavailable}
             loading={bar.loading}

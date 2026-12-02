@@ -292,6 +292,7 @@ export function ToolRow(props: {
   const name = props.title ?? botToolAppName(tool.name)
   return (
     <ListRow
+      emphasis="content"
       title={name}
       subtitle={keyMissingLine ?? signInLine ?? trouble ?? props.line ?? botToolSubtitle(tool)}
       subtitleColor={

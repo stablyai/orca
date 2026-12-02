@@ -2,7 +2,10 @@ import { desktopChatCreationHistory } from '../../../runtime/client/navigation/d
 import { revokeRemoteFilePreviewGrants } from '../../../media/preview-grant-registry'
 import { clearBrowserRoutePartitionStorageForEnvironment } from '../../../browser/routing/partitions/browser-route-partition-storage-runtime'
 import { retireBrowserRoutePartitionStorageForEnvironment } from '../../../browser/routing/partitions/browser-route-partition-storage-retirement'
-import { runAfterRuntimeEnvironmentRemoval } from './runtime-environment-removal-hooks'
+import {
+  notifyRuntimeEnvironmentRemoved,
+  runAfterRuntimeEnvironmentRemoval
+} from './runtime-environment-removal-hooks'
 import { clearRuntimeEnvironmentCapabilityEvidence } from '../connections/runtime-environment-capability-evidence'
 import { clearRuntimeEnvironmentManualDisconnect } from '../connectivity/runtime-environment-manual-disconnect'
 import { forgetPairedPortForwards } from '../../../ports/paired-forwards/paired-port-forwards'
@@ -34,6 +37,7 @@ export function retireRemovedRuntimeEnvironment(
   // The one place every removal path passes once the store no longer holds the server.
   void runAfterRuntimeEnvironmentRemoval(environmentId)
   clearRuntimeEnvironmentCapabilityEvidence(environmentId)
+  notifyRuntimeEnvironmentRemoved(environmentId)
   revokeRemoteFilePreviewGrants(environmentId)
   // Its forwards stop listening here before its pairing credential goes away, and never come back.
   void forgetPairedPortForwards(environmentId)

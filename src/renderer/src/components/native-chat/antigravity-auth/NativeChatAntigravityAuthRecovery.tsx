@@ -6,6 +6,10 @@ import { readWholeAgentSessionFailureFact } from '../../../../../shared/agent-se
 import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
 import { nativeChatNoticeLook } from '../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import {
+  useNativeChatOrcaStopView,
+  type NativeChatOrcaStopView
+} from '../messages/notices/native-chat-orca-stop-context'
+import {
   useNativeChatAntigravityAuth,
   type NativeChatAntigravityAuth
 } from './native-chat-antigravity-auth'
@@ -60,16 +64,64 @@ function resolveAuthRecoveryDecision(
   return { reason, option }
 }
 
+type UsageLimitRecoveryStopView = Pick<
+  NativeChatOrcaStopView,
+  | 'usageLimitCut'
+  | 'usageLimitTurnItemId'
+  | 'currentTurnItemId'
+  | 'usageLimitContinueAt'
+  | 'usageLimitLimitedAccount'
+>
+
+/** True while a usage-limit block is still the chat's active, blocked stop (not a superseded turn
+ *  and not already freed by an account/method switch or quota reset). */
+export function antigravityUsageLimitStillBlocked(
+  block: Pick<NativeChatTextBlock, 'usageLimitTurnItemId'>,
+  stopView: UsageLimitRecoveryStopView | null | undefined,
+  now = Date.now()
+): boolean {
+  if (
+    !stopView ||
+    (stopView.usageLimitCut === undefined && stopView.currentTurnItemId === undefined)
+  ) {
+    return true
+  }
+  const activeTurn =
+    stopView.usageLimitCut?.turnItemId ??
+    stopView.usageLimitTurnItemId ??
+    stopView.currentTurnItemId ??
+    null
+  if (block.usageLimitTurnItemId !== undefined && block.usageLimitTurnItemId !== activeTurn) {
+    return false
+  }
+  if (
+    stopView.usageLimitLimitedAccount === undefined &&
+    stopView.usageLimitContinueAt !== undefined &&
+    Number.isFinite(stopView.usageLimitContinueAt) &&
+    stopView.usageLimitContinueAt <= now
+  ) {
+    return false
+  }
+  return true
+}
+
 /** Whether a transcript notice block will actually render an Antigravity sign-in recovery offer. */
 export function antigravityNoticeOffersAuthRecovery(
   auth: Pick<NativeChatAntigravityAuth, 'detection' | 'keyAndAdc'> | null,
   agentName: string | undefined,
-  block: NativeChatTextBlock
+  block: NativeChatTextBlock,
+  stopView?: UsageLimitRecoveryStopView | null
 ): boolean {
   if (block.orcaStop !== undefined) {
     return false
   }
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  if (
+    failure?.kind === 'usageLimitReached' &&
+    !antigravityUsageLimitStillBlocked(block, stopView)
+  ) {
+    return false
+  }
   const look = nativeChatNoticeLook(block)
   return (
     resolveAuthRecoveryDecision(auth, {
@@ -96,10 +148,17 @@ export function NativeChatNoticeAuthRecovery({
   /** True when rendered without the surrounding usage-limit notice row above it, so the cause lead stays visible. */
   standalone?: boolean
 }): React.JSX.Element | null {
+  const stopView = useNativeChatOrcaStopView()
   if (block.orcaStop !== undefined) {
     return null
   }
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  if (
+    failure?.kind === 'usageLimitReached' &&
+    !antigravityUsageLimitStillBlocked(block, stopView)
+  ) {
+    return null
+  }
   const look = nativeChatNoticeLook(block)
   return (
     <NativeChatAntigravityAuthRecovery

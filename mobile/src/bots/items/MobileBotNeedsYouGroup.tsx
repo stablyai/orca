@@ -32,17 +32,17 @@ import { structuredAgentSessionHostSupport } from '../../session/native-chat/age
 import { useMobileStructuredAsyncQuestions } from '../../session/native-chat/agent-session/use-mobile-structured-async-questions'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAskAge, MobileBotItemOwnerLine } from './MobileBotItemRow'
+import { MobileBotRowAge, MobileBotItemOwnerLine } from './MobileBotItemRow'
 
 /** In a group's list: the member an ask is from. */
 export type PhoneAskOwner = { name: string; avatar: MobileBotAvatarSource }
 
 type Row = { key: string; approval: boolean; ask?: PhoneAsk; item?: BotItem }
 
-/** The row's title: the desktop's for Home Chat, else the chat's, worker's or item's own. */
-function askRowTitle(ask: PhoneAsk, botName: string, t: Translate): string {
+/** The row's title: Home Chat as the Chats tab names it, else the chat's, worker's or item's own. */
+function askRowTitle(ask: PhoneAsk, t: Translate): string {
   return ask.open && 'chat' in ask.open && ask.open.chat.origin === 'home'
-    ? t('bots.needs.chat', 'Your chat with {{name}}', { name: botName })
+    ? t('bots.chats.home', 'Home Chat')
     : ask.title
 }
 
@@ -70,7 +70,6 @@ const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
  *  with Skip to settle it here. */
 function AskRow({
   ask,
-  botName,
   owner,
   now,
   client,
@@ -79,7 +78,6 @@ function AskRow({
   onSkipFailed
 }: {
   ask: PhoneAsk
-  botName: string
   owner: PhoneAskOwner | undefined
   now: number
   client: RpcClient | null
@@ -102,11 +100,12 @@ function AskRow({
   // A prompt the turn stopped for is the one it waits on, as on the desktop; Skip is for the others.
   const asked = ask.approval || ask.question ? undefined : asyncQuestionSkip?.awaiting
   const save = asyncQuestionSkip?.save
-  const title = askRowTitle(ask, owner?.name ?? botName, t)
+  const title = askRowTitle(ask, t)
   const line = askLine(ask, t, ask.question ?? asked?.text)
   return (
     <ListRow
       title={title}
+      emphasis="content"
       titlePrefix={ask.number === null ? undefined : formatBotItemNumber(ask.number)}
       subtitle={owner ? undefined : line}
       subtitleLines={1}
@@ -134,7 +133,7 @@ function AskRow({
             }
           />
         ) : ask.at !== null ? (
-          <MobileBotAskAge at={ask.at} now={now} />
+          <MobileBotRowAge at={ask.at} now={now} />
         ) : undefined
       }
       disabled={disabled || !ask.open}
@@ -168,12 +167,13 @@ function AccessAskRow({
   return (
     <ListRow
       title={title}
+      emphasis="content"
       subtitle={[CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
         .filter(Boolean)
         .join(' · ')}
       subtitleLines={1}
       leading={<UserPlus {...NEED_GLYPH} color={colors.agentQuestion} />}
-      accessory={<MobileBotAskAge at={request.createdAt} now={now} />}
+      accessory={<MobileBotRowAge at={request.createdAt} now={now} />}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
@@ -215,12 +215,13 @@ function PairedAskRow({
   return (
     <ListRow
       title={title}
+      emphasis="content"
       subtitle={(serverAccess ? [card.serverName] : [card.serverName, card.subject])
         .filter(Boolean)
         .join(' · ')}
       subtitleLines={1}
       leading={<Shield {...NEED_GLYPH} color={colors.agentQuestion} />}
-      accessory={ask.at !== null ? <MobileBotAskAge at={ask.at} now={now} /> : undefined}
+      accessory={ask.at !== null ? <MobileBotRowAge at={ask.at} now={now} /> : undefined}
       disabled={disabled || !onOpen}
       accessibilityRole="button"
       accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
@@ -253,6 +254,7 @@ function ConnectorsAskRow({
   return (
     <ListRow
       title={title}
+      emphasis="content"
       subtitle={
         several
           ? [...new Set(needs.map((need) => need.service))].join(
@@ -317,7 +319,9 @@ export function MobileBotNeedsYouGroup({
   return (
     <>
       <SectionHeader
-        title={`${botItemStatusName('needs_you', t)} ${botNeedsYouCount(asks.length, items.length)}`}
+        title={botItemStatusName('needs_you', t)}
+        count={botNeedsYouCount(asks.length, items.length)}
+        accessibilityLabel={`${botItemStatusName('needs_you', t)} ${botNeedsYouCount(asks.length, items.length)}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />
@@ -356,7 +360,6 @@ export function MobileBotNeedsYouGroup({
                   <AskRow
                     key={row.key}
                     ask={row.ask}
-                    botName={botName}
                     owner={ownerOf?.(row.ask)}
                     now={now}
                     client={client}

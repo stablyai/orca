@@ -64,8 +64,7 @@ export function terminalCensusLabel(
   return t(
     'auto.components.settings.managedServers.terminals.count',
     'Running terminals: {{count}}',
-    // The count also holds chats the daemon keeps; this line names terminals alone.
-    { count: terminals.liveSessions - Math.min(terminals.liveRelays ?? 0, terminals.liveSessions) }
+    { count: terminals.liveSessions }
   )
 }
 
@@ -216,7 +215,7 @@ export function managedServerOutcomeLabel(
   if (result.verdict === 'live' || LIVE_TERMINAL_CODES.has(code)) {
     return t(
       'auto.components.settings.managedServers.outcome.live',
-      'Not done: terminals or chats on this server are still running. Close them and try again.'
+      'Not done: terminals on this server are still running. Close them and try again.'
     )
   }
   if (result.verdict === 'unverifiable' || UNVERIFIABLE_CODES.has(code)) {

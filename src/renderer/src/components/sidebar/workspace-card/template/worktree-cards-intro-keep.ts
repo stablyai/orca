@@ -39,7 +39,7 @@ async function runKeep(): Promise<void> {
   if (store().settings?.experimentalNewWorktreeCardStyle === true) {
     trackWorktreeCardsIntroAction('kept', 'new')
     trackWorktreeCardStyleChanged(true, 'intro_note')
-    store().setWorktreeCardsIntroKeptHintOpen(true)
+    store().setWorkspaceOptionsHint('cards-kept')
     return
   }
   // A newer settings write answered or fenced this one; close quietly and let publication settle.

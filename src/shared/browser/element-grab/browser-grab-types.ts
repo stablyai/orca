@@ -165,7 +165,12 @@ export type BrowserGrabRejectReason =
   | 'injection-failed'
 
 export type BrowserSetGrabModeResult =
-  | { ok: true; clean?: boolean }
+  | {
+      ok: true
+      clean?: boolean
+      /** Streamed pages: frames whose `cleanMark` reached this were captured after the teardown. Older hosts omit it. */
+      cleanFrameMark?: number
+    }
   | { ok: false; reason: BrowserGrabRejectReason }
 
 /**
