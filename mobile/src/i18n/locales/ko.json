@@ -8386,11 +8386,8 @@
       "composioKeyMissingPermission": "이 Composio 키에 Orca에 필요한 권한이 빠져 있습니다."
     },
     "pairedServers": {
-      "heading": "페어링된 서버",
       "remove": "제거",
-      "removeServer": "{{server}} 제거",
-      "unnamed": "페어링된 서버",
-      "footer": "목록에 있는 서버의 에이전트는 내 승인 없이 요청할 수 있습니다."
+      "removeServer": "{{server}} 제거"
     },
     "automations": {
       "couldNotFinish": "완료하지 못함",

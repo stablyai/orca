@@ -7659,11 +7659,8 @@
       "composioKeyMissingPermission": "Esta chave do Composio não tem uma permissão de que o Orca precisa."
     },
     "pairedServers": {
-      "heading": "Servidores pareados",
       "remove": "Remover",
-      "removeServer": "Remover {{server}}",
-      "unnamed": "Servidor pareado",
-      "footer": "Os agentes desses servidores podem pedir sem a sua aprovação."
+      "removeServer": "Remover {{server}}"
     },
     "automations": {
       "couldNotFinish": "Não conseguiu terminar",
