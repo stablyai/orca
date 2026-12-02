@@ -17,16 +17,12 @@ import type {
   StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
 import { structuredMailCardBody } from '../structured-mail/structured-mail-batch'
-import {
-  takeSplitSource,
-  type StructuredMailAdmissionCache
-} from './structured-mail-admission-cache'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
-import { readReportItems } from './structured-mail-report-items'
+import { readReportItems, withItemReads } from './structured-mail-report-items'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
@@ -54,8 +50,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   mailboxHandle: string,
   target: StructuredPointerTarget,
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver,
-  admissionCache?: StructuredMailAdmissionCache
+  senderSnapshot: SenderSnapshotResolver
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -85,19 +80,12 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     }
     return 'park'
   }
-  const cache: StructuredMailAdmissionCache = admissionCache ?? { provenance: new Map() }
-  const precomputedFrom =
-    members.length === 1
-      ? takeSplitSource(cache, sessionId, mailboxHandle, target.dispatchId, fence, members[0]!.id)
-      : undefined
   const render = {
     db,
     mailboxHandle,
     ...target,
     cliCommand: ctx.deps.getCliCommand(),
     senderSnapshot,
-    provenanceCache: cache.provenance,
-    ...(precomputedFrom ? { precomputedFrom } : {}),
     conversationPlace: (from: AgentMessageSource) =>
       ctx.deps.conversationPlace?.(sessionId, from) ?? null
   }
@@ -110,7 +98,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       message.whole_offer_operation_id !==
         again?.find(({ row }) => row.message_id === message.id)?.row.operation_id
   )
-  const { body, whole, splitSources } = structuredMailCardBody({
+  const { body, whole } = structuredMailCardBody({
     ...render,
     members: current.map((message, index) => ({
       message,
@@ -121,40 +109,26 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     }))
   })
   if (!body) {
-    if (splitSources) {
-      cache.split = {
-        sessionId,
-        mailboxHandle,
-        dispatchId: target.dispatchId,
-        fence,
-        sources: splitSources
-      }
-    }
     if (!again) {
       return 'split'
     }
     // An earlier card that no longer fits one: each of its messages again, under its own new id.
     let step: StructuredMailAdmitStep = 'next'
     const order = new Map(members.map((message, at) => [message.id, at]))
-    try {
-      for (const one of again.toSorted(
-        (a, b) => (order.get(a.row.message_id) ?? 0) - (order.get(b.row.message_id) ?? 0)
-      )) {
-        step = await admitStructuredMailCard(
-          ctx,
-          db,
-          mailboxHandle,
-          target,
-          [{ ...one, renew: true }],
-          senderSnapshot,
-          cache
-        )
-        if (step === 'park') {
-          return step
-        }
+    for (const one of again.toSorted(
+      (a, b) => (order.get(a.row.message_id) ?? 0) - (order.get(b.row.message_id) ?? 0)
+    )) {
+      step = await admitStructuredMailCard(
+        ctx,
+        db,
+        mailboxHandle,
+        target,
+        [{ ...one, renew: true }],
+        senderSnapshot
+      )
+      if (step === 'park') {
+        return step
       }
-    } finally {
-      cache.split = undefined
     }
     return step
   }
@@ -292,4 +266,44 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       // Pending or rejected: the record decides on a later pass.
       return 'next'
   }
+}
+
+/** Earlier cards made again, each as one card, oldest first by their messages' sequence. */
+export async function resendStructuredMailCards<TWaiter extends OrchestrationMessageWaiter>(
+  base: StructuredMailCardAdmission<TWaiter>,
+  db: OrchestrationDb,
+  mailboxHandle: string,
+  target: StructuredPointerTarget,
+  resend: readonly mailCustody.StructuredMailResend[],
+  senderSnapshot: SenderSnapshotResolver
+): Promise<StructuredMailAdmitStep> {
+  const ctx = withItemReads(base)
+  const mine = resend.filter((again) => again.row.session_id === target.sessionId)
+  // Only the sequences, to order the cards; each card reads its own messages when it is made.
+  const sequences = new Map<string, number>()
+  for (let at = 0; at < mine.length; at += 256) {
+    const ids = mine.slice(at, at + 256).map(({ row }) => row.message_id)
+    for (const row of db.db
+      .prepare(`SELECT id, sequence FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
+      .all(...ids)) {
+      sequences.set(String(row.id), Number(row.sequence))
+    }
+  }
+  const cards = new Map<string, { first: number; rows: mailCustody.StructuredMailResend[] }>()
+  for (const again of mine) {
+    const sequence = sequences.get(again.row.message_id) ?? Number.MAX_SAFE_INTEGER
+    const card = cards.get(again.row.operation_id) ?? { first: sequence, rows: [] }
+    card.first = Math.min(card.first, sequence)
+    card.rows.push(again)
+    cards.set(again.row.operation_id, card)
+  }
+  for (const card of [...cards.values()].toSorted((a, b) => a.first - b.first)) {
+    if (
+      (await admitStructuredMailCard(ctx, db, mailboxHandle, target, card.rows, senderSnapshot)) ===
+      'park'
+    ) {
+      return 'park'
+    }
+  }
+  return 'next'
 }
