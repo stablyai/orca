@@ -7,6 +7,7 @@ import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/a
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotPairedServerAsk } from '@/lib/bot-catalog'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
@@ -30,7 +31,9 @@ import { useBotHostLabel } from './use-bot-host-label'
 /** Shared row facts. The collapsed preview reads them only while the card is open. */
 export function useBotRowDetails(bot: Bot, home: FolderWorkspace) {
   const workspaceId = folderWorkspaceKey(home.id)
-  const status = foldBotStatus(useWorktreeActivityStatus(workspaceId), bot.paused)
+  const activity = foldBotStatus(useWorktreeActivityStatus(workspaceId), bot.paused)
+  // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
+  const status = useBotPairedServerAsk(bot) && !bot.paused ? 'permission' : activity
   const hostLabel = useBotHostLabel(bot.hostId)
   const offline = useBotHostOffline(bot.hostId)
   const description = useBotSoulDescription({ bot, folderPath: home.folderPath })

@@ -53,7 +53,10 @@ it('reaches old-history retirement at serving on empty profiles through both hos
   const runtime = {
     legacyStructuredSessionTabIds: [],
     openAgentSessionRecordStore: OrcaRuntimeWithGetWorktreePs.prototype.openAgentSessionRecordStore,
-    startPullRequestWatches: () => {}
+    startPullRequestWatches: () => {},
+    bots: { enabled: () => false, list: () => [] },
+    listOrchestrationWorkerServers: async () => [],
+    ensureOrchestrationPeerMailRelay: () => {}
   }
 
   Object.assign(mainProcessState.core, { runtime })

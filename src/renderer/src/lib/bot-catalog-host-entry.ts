@@ -32,6 +32,8 @@ export type BotHostEntry = {
   connectorStatus: BotHostConnectorStatus | undefined
   // Each bot's waits from the last full read; an older host sends none.
   waits: BotListWaits
+  // The agents showing a paired server's prompt, from the last full read; an older host sends none.
+  pairedServerAskBotIds: readonly string[]
   // Each bot's Needs you items that aren't stale, from this session's last full read or items notice;
   // an older host sends none, and a kept list never carries them.
   // With each counted bot's newest event by anyone but its owner among those items (`othersLast`; an older
@@ -53,6 +55,7 @@ export function emptyBotHostEntry(state: BotHostState): BotHostEntry {
     connectorNeedsSignIn: false,
     connectorStatus: undefined,
     waits: {},
+    pairedServerAskBotIds: [],
     needsYou: undefined,
     needsYouAt: undefined,
     needsYouStaleAt: undefined
@@ -80,6 +83,7 @@ export function startingBotHostEntry(hostId: ExecutionHostId, state: BotHostStat
         connectorNeedsSignIn: kept.connectorNeedsSignIn,
         connectorStatus: kept.connectorStatus,
         waits: kept.waits,
+        pairedServerAskBotIds: [],
         needsYou: undefined,
         needsYouAt: undefined,
         needsYouStaleAt: undefined
@@ -115,6 +119,7 @@ export function botHostEntryFacts(entry: BotHostEntry): unknown[] {
     entry.threadReplies,
     entry.webhooks,
     entry.waits,
+    entry.pairedServerAskBotIds,
     entry.needsYou,
     entry.connectorNeedsSignIn,
     entry.connectorStatus

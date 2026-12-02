@@ -7585,11 +7585,8 @@
       "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 需要的權限。"
     },
     "pairedServers": {
-      "heading": "已配對的伺服器",
       "remove": "移除",
-      "removeServer": "移除 {{server}}",
-      "unnamed": "已配對的伺服器",
-      "footer": "它們的代理程式不需你核准即可提問。"
+      "removeServer": "移除 {{server}}"
     },
     "automations": {
       "couldNotFinish": "無法完成",
@@ -7612,7 +7609,8 @@
       "waitingCount": "等待中的事件：{{count}}",
       "waitingFor": "正在等待 {{label}}",
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
-      "idle": "閒置"
+      "idle": "閒置",
+      "permissionNeeded": "需要權限"
     },
     "apps": {
       "line": {

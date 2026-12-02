@@ -59,6 +59,7 @@ export function publishBots(
     threadReplies: boolean
     webhooks: boolean | undefined
     waits?: BotListWaits
+    pairedServerAskBotIds?: readonly string[]
     needsYou?: Readonly<Record<string, number>>
     needsYouOthersLast?: Readonly<Record<string, number>>
     needsYouAt?: number
@@ -80,6 +81,10 @@ export function publishBots(
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
     entry.waits = reuseEqualJson(entry.waits, answer.waits ?? {})
+    entry.pairedServerAskBotIds = reuseEqualJson(
+      entry.pairedServerAskBotIds,
+      answer.pairedServerAskBotIds ?? []
+    )
     if (!answer.needsYou) {
       // An older host never counts; this host counted before, so its count failed: keep the last.
       if (entry.needsYouAt === undefined) {
@@ -258,6 +263,13 @@ export function readBotWaits(
 ): readonly BotListWait[] {
   const waits = entryOf(bot.hostId)?.waits
   return waits && Object.hasOwn(waits, bot.id) ? waits[bot.id] : NO_WAITS
+}
+
+/** Whether the agent shows a paired server's prompt, as its host's last list read said. */
+export function readBotPairedServerAsk(
+  bot: Pick<Bot, 'id'> & { hostId: ExecutionHostId }
+): boolean {
+  return entryOf(bot.hostId)?.pairedServerAskBotIds.includes(bot.id) ?? false
 }
 
 /** Hears later changes to the list without loading it; the sidebar keeps it loaded. */

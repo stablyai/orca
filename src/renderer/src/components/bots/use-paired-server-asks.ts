@@ -47,7 +47,7 @@ export function usePairedServerAsks(bot: Bot | null): readonly PairedServerAskCa
   return useBotHostRead(botCardsRead, bot) ?? NO_CARDS
 }
 
-// Every card this computer holds, for the server chats they are answered in.
+// Every prompt this computer holds, for the server chats whose asks wait behind them.
 let localCards: readonly PairedServerAskCard[] = NO_CARDS
 let localReading: Promise<void> | null = null
 let localAgain = false
@@ -97,33 +97,15 @@ const readLocalSnapshot = (): readonly PairedServerAskCard[] => localCards
 const readNoCards = (): readonly PairedServerAskCard[] => NO_CARDS
 const subscribeToNothing = (): (() => void) => () => {}
 
-/** The cards this computer holds for asks from one chat on a paired server (its root chat). */
-export function usePairedServerCardsForChat(
-  environmentId: string | null,
-  rootSession: string | null
-): readonly PairedServerAskCard[] {
-  // Only a server's chat can hold its cards: a chat here never reads the list.
-  const remote = environmentId !== null && rootSession !== null
-  const cards = useSyncExternalStore(
-    remote ? subscribeLocalCards : subscribeToNothing,
-    remote ? readLocalSnapshot : readNoCards,
-    remote ? readLocalSnapshot : readNoCards
-  )
-  if (!environmentId || !rootSession) {
-    return NO_CARDS
-  }
-  const shown = cards.filter(
-    (card) => card.environmentId === environmentId && card.rootSession === rootSession
-  )
-  return shown.length === 0 ? NO_CARDS : shown
-}
-
-/** Whether this computer still holds the card for an ask (it leaves once let in or declined). */
+/** Whether this computer still holds an ask behind a server's prompt (it leaves once let in or declined). */
 export function useHeldPairedServerAsk(messageId: string | undefined, watch: boolean): boolean {
   const cards = useSyncExternalStore(
     watch ? subscribeLocalCards : subscribeToNothing,
     watch ? readLocalSnapshot : readNoCards,
     watch ? readLocalSnapshot : readNoCards
   )
-  return messageId !== undefined && cards.some((card) => card.messageId === messageId)
+  return (
+    messageId !== undefined &&
+    cards.some((card) => (card.waitingMessageIds ?? [card.messageId]).includes(messageId))
+  )
 }
