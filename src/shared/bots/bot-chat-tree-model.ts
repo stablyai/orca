@@ -264,6 +264,7 @@ export function botChatTreeDispatchWorker(
     title: clipActivityTitle(worker.title),
     state,
     ...(state === 'running' && worker.backgroundWait ? { waitsOnBackground: true as const } : {}),
+    ...(state === 'running' && worker.activity === 'done' ? { idle: true as const } : {}),
     startedAt: worker.startedAt,
     // The list's own order and cursor read this time.
     ...(dispatch.settled ? { settledAt: dispatch.at } : {}),

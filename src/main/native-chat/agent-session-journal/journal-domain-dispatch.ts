@@ -78,8 +78,6 @@ export function applyJournalDomainDispatch(
   const lateAccepted =
     operation.kind === 'accept-late' ||
     (operation.kind === 'late-dispatch' && operation.input.state === 'accepted')
-  const skip =
-    !applies && (lateAccepted || (operation.kind === 'dispatch' && operation.onlyIfUnsettled))
   const result: JournalDomainSubmissionCommit = {
     cursor,
     value: operation.kind === 'dispatch' ? null : undefined,
@@ -90,7 +88,7 @@ export function applyJournalDomainDispatch(
     cards: [],
     inputChanged: false
   }
-  if (skip) {
+  if (!applies && (lateAccepted || (operation.kind === 'dispatch' && operation.onlyIfUnsettled))) {
     return result
   }
   const input = journalDomainDispatchInput(operation, attempt?.submission)
@@ -252,6 +250,9 @@ export function applyJournalDomainDispatch(
         JSON.stringify(receipt)
       )
       result.receipts.push(receipt)
+      if (operation.kind === 'late-dispatch' && handover) {
+        result.value = { epoch: target.epoch, sequence: handover.sequence }
+      }
     }
     result.inputChanged = true
     if (input.state === 'accepted') {

@@ -1,6 +1,9 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  RateLimitState,
+  RuntimeTargetUsageProvider
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
@@ -16,11 +19,16 @@ const RESUBSCRIBE_DELAY_MS = 5_000
 
 export function fetchAccountsSnapshot(
   refreshUsage: boolean,
-  refreshProvider?: ExplicitUsageRefreshProvider
+  refreshProvider?: ExplicitUsageRefreshProvider,
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<ProviderAccountsSnapshot> {
   return callRuntimeResult<ProviderAccountsSnapshot>(
     'accounts.list',
-    refreshProvider ? { refreshUsage, refreshProvider } : { refreshUsage },
+    {
+      refreshUsage,
+      ...(refreshProvider ? { refreshProvider } : {}),
+      ...(displayedAccounts?.length ? { displayedAccounts } : {})
+    },
     ACCOUNTS_REFRESH_TIMEOUT_MS
   )
 }
@@ -123,10 +131,11 @@ function stopStream(): void {
 
 async function readRateLimits(
   refreshUsage: boolean,
-  refreshProvider?: ExplicitUsageRefreshProvider
+  refreshProvider?: ExplicitUsageRefreshProvider,
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
   try {
-    const snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider)
+    const snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
     if (snapshot.rateLimits) {
       publishRateLimits(snapshot.rateLimits)
       return snapshot.rateLimits
@@ -140,7 +149,12 @@ async function readRateLimits(
 let pendingRefresh: Promise<RateLimitState> | null = null
 
 // Share forced refresh slots; Accounts fires concurrent requests that wait for server provider fetches.
-function refreshRateLimits(): Promise<RateLimitState> {
+function refreshRateLimits(
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
+): Promise<RateLimitState> {
+  if (displayedAccounts?.length) {
+    return readRateLimits(true, undefined, displayedAccounts)
+  }
   pendingRefresh ??= readRateLimits(true).finally(() => {
     pendingRefresh = null
   })
@@ -158,13 +172,13 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refresh,
     // The server keeps polling while this stream is subscribed.
     refreshOnOwnerReturn: async () => {},
-    refreshCodexForTarget: refresh,
+    refreshCodexForTarget: () => refresh(['codex']),
     // Why: redemption is desktop-only; report the safe no-credit outcome with the server's usage.
     consumeCodexResetCredit: async () => ({
       outcome: 'noCredit',
       state: await readRateLimits(false)
     }),
-    refreshClaudeForTarget: refresh,
+    refreshClaudeForTarget: () => refresh(['claude']),
     fetchInactiveClaudeAccounts: refreshInactive,
     fetchInactiveCodexAccounts: refreshInactive,
     refreshGrok: () => readRateLimits(true, 'grok'),
