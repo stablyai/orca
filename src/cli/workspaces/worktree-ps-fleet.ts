@@ -20,7 +20,8 @@ type PsParams = { limit?: number; includeAgentWait?: true }
 
 async function serverRows(
   hostId: ExecutionHostId,
-  params: PsParams
+  params: PsParams,
+  signal?: AbortSignal
 ): Promise<RuntimeWorktreePsResult | null> {
   const host = parseExecutionHostId(hostId)
   if (host?.kind !== 'runtime') {
@@ -34,7 +35,9 @@ async function serverRows(
   }
   const server = new RuntimeClient(undefined, WORKTREE_PS_PAIRED_READ_TIMEOUT_MS, null, known.id)
   // An unreachable server stays listed as not covered.
-  const reply = await server.call<RuntimeWorktreePsResult>('worktree.ps', params).catch(() => null)
+  const reply = await server
+    .call<RuntimeWorktreePsResult>('worktree.ps', params, signal ? { signal } : undefined)
+    .catch(() => null)
   if (!reply) {
     return null
   }
@@ -45,19 +48,15 @@ async function serverRows(
   }
 }
 
-async function readWithinPairedServerBudget<T>(read: () => Promise<T>): Promise<T | null> {
-  let timeout: ReturnType<typeof setTimeout> | undefined
+async function readWithinPairedServerBudget<T>(
+  read: (signal: AbortSignal) => Promise<T>
+): Promise<T | null> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), WORKTREE_PS_PAIRED_READ_TIMEOUT_MS)
   try {
-    return await Promise.race([
-      read(),
-      new Promise<null>((resolve) => {
-        timeout = setTimeout(resolve, WORKTREE_PS_PAIRED_READ_TIMEOUT_MS, null)
-      })
-    ])
+    return await read(controller.signal)
   } finally {
-    if (timeout !== undefined) {
-      clearTimeout(timeout)
-    }
+    clearTimeout(timeout)
   }
 }
 
@@ -65,7 +64,8 @@ async function readWithinPairedServerBudget<T>(read: () => Promise<T>): Promise<
 export async function readWorktreePsAcrossServers(
   client: RuntimeClient,
   params: PsParams,
-  readRows: typeof serverRows = serverRows
+  readRows: typeof serverRows = serverRows,
+  budgeted = true
 ): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>> {
   const local = await client.call<WithAnnotatedHostScope<RuntimeWorktreePsResult>>(
     'worktree.ps',
@@ -76,7 +76,9 @@ export async function readWorktreePsAcrossServers(
   const servers = await Promise.all(
     omitted.map(async (hostId) => ({
       hostId,
-      rows: await readWithinPairedServerBudget(() => readRows(hostId, params))
+      rows: budgeted
+        ? await readWithinPairedServerBudget((signal) => readRows(hostId, params, signal))
+        : await readRows(hostId, params)
     }))
   )
   const reached = servers.flatMap((server) => {
