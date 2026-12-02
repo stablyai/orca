@@ -253,6 +253,7 @@ export function claudeStructuredLaunchPart(
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
+        ...(providerPlan ? { omitClaudeEntrypoint: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),
         ...(fork && head && !continuesChain
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }

@@ -1,4 +1,4 @@
-import { withOrcaClaudeChatEntrypoint } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { claudeChatEntrypointEnv } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { claudeStartupAnswerObservation } from './child-process/claude-startup-answer-observation'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk'
@@ -51,6 +51,8 @@ export type ClaudeStreamJsonLaunch = {
   env?: Record<string, string>
   /** Delete these keys after merging inherited and launch env. */
   envToDelete?: readonly string[]
+  /** Strip Claude's entrypoint env var so provider-backed Bot CLIs resolve their own entrypoint. */
+  omitClaudeEntrypoint?: true
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
 }
@@ -121,7 +123,7 @@ export async function openClaudeStreamJsonConnection(
     options: {
       ...launch.options,
       cwd: launch.cwd,
-      env: withOrcaClaudeChatEntrypoint(env, process.platform),
+      env: claudeChatEntrypointEnv(env, process.platform, launch.omitClaudeEntrypoint),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
       ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),

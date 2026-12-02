@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs'
+import { withoutClaudeChatEntrypoint } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
@@ -78,5 +79,5 @@ export function applyBotProviderLaunchEnv(
     next[key] = value
   }
 
-  return next
+  return withoutClaudeChatEntrypoint(next, platform)
 }

@@ -1,4 +1,5 @@
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import { withoutClaudeChatEntrypoint } from '../../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import {
   applyBotProviderLaunchEnv,
   type BotProviderLaunchPlan
@@ -23,9 +24,10 @@ export function resolveClaudeProbeEnvWithProvider(
   recordHome: string
 ): Promise<Record<string, string>> {
   if (providerPlan) {
+    const cleanProbeEnv = withoutClaudeChatEntrypoint(probeEnv, process.platform)
     return Promise.resolve({
-      ...probeEnv,
-      ...claudeConfigDirEnvPatch(providerPlan.isolatedConfigDir, { env: probeEnv })
+      ...cleanProbeEnv,
+      ...claudeConfigDirEnvPatch(providerPlan.isolatedConfigDir, { env: cleanProbeEnv })
     })
   }
   return withClaudeLaunchAccountPin(router, probeEnv, recordHome)

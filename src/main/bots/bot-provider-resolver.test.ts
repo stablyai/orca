@@ -217,7 +217,8 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
         Path: 'C:\\Windows\\System32',
         anthropic_api_key: 'stale-lower-key',
         Claude_Code_Oauth_Token: 'stale-mixed-oauth',
-        anthropic_base_url: 'https://stale.example.com'
+        anthropic_base_url: 'https://stale.example.com',
+        Claude_Code_Entrypoint: 'orca'
       },
       resolved.launchPlan!,
       { platform: 'win32' }
@@ -225,6 +226,7 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     expect(winEnv.anthropic_api_key).toBeUndefined()
     expect(winEnv.Claude_Code_Oauth_Token).toBeUndefined()
     expect(winEnv.anthropic_base_url).toBeUndefined()
+    expect(winEnv.Claude_Code_Entrypoint).toBeUndefined()
     expect(winEnv.ANTHROPIC_API_KEY).toBe('sk-ant-mock-win-key')
   })
 

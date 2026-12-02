@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createFakePipedChild } from '../../../../shared/__fixtures__/fake-spawned-child'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -14,6 +15,7 @@ import { BotProviderCredentialStore } from '../../../bots/bot-provider-credentia
 import { BotProviderStore } from '../../../bots/bot-provider-store'
 import { createBotProviderSessionResolver } from '../../../bots/bot-provider-session-binding'
 import { buildClaudeChildProcessEnv } from '../../child-process/claude-child-process-environment'
+import { openClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
 import { claudeNamingLaunchInputs } from '../../conversation-naming/claude-naming-invocation'
 import { claudeConfigDirEnvPatch, withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
 import { createClaudeStructuredLaunchResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
@@ -319,6 +321,125 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
       expect(namingInputs.env.ANTHROPIC_API_KEY).toBe(fakeKey)
       expect(namingInputs.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
       expect(namingInputs.env.CLAUDE_CONFIG_DIR).toBe(launch.claudeConfigDir)
+    }
+  })
+
+  it('strips CLAUDE_CODE_ENTRYPOINT from final child env in provider mode while keeping orca in host_default mode', async () => {
+    const prov = providers.create({
+      displayName: 'Entrypoint Test Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.anthropic.com',
+      defaultModel: 'claude-haiku-5-5'
+    })
+    const fakeKey = 'sk-ant-fake-entrypoint-key-777'
+    credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: fakeKey })
+
+    const providerBot = makeBot('bot-prov-ep', 'fw-prov-ep', {
+      authMode: 'provider',
+      providerId: prov.id
+    })
+    const hostDefaultBot = makeBot('bot-host-ep', 'fw-host-ep', {
+      authMode: 'host_default'
+    })
+
+    const records = new Map<string, AgentSessionRecord>([
+      ['sess-prov-ep', makeRecord('sess-prov-ep', folderWorkspaceKey('fw-prov-ep'))],
+      ['sess-worker-ep', makeRecord('sess-worker-ep', 'repo::/tmp/worker-ep')],
+      ['sess-host-ep', makeRecord('sess-host-ep', folderWorkspaceKey('fw-host-ep'))],
+      ['sess-normal-ep', makeRecord('sess-normal-ep', 'repo::/tmp/normal-ep')]
+    ])
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [providerBot, hostDefaultBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'isolated-homes'),
+      workerLineage: {
+        findInitiatingBotSessionId: (sessionId) =>
+          sessionId === 'sess-worker-ep' ? 'sess-prov-ep' : null,
+        getSessionWorkspaceId: (sessionId) =>
+          sessionId === 'sess-prov-ep' ? folderWorkspaceKey('fw-prov-ep') : null
+      }
+    })
+
+    const resolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: (id) => records.get(id) ?? null,
+        pinLaunchDirectory: async (id) => records.get(id)!
+      },
+      resolveWorkspacePath: async () => tempRoot,
+      resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
+      resolveLaunchArgs: () => [],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({
+        PATH: '/usr/bin:/bin',
+        HOME: '/Users/example',
+        CLAUDE_CODE_ENTRYPOINT: 'orca'
+      }),
+      resolveBotProviderLaunch
+    })
+
+    const captureSpawnedEnv = async (
+      sessionId: string,
+      workspaceId: string
+    ): Promise<Record<string, string | undefined>> => {
+      const launch = await resolver({
+        identity: makeIdentity(sessionId, workspaceId),
+        spawnToken: null
+      })
+      let capturedEnv: Record<string, string | undefined> | undefined
+      const child = createFakePipedChild(54321)
+      child.kill.mockImplementation(() => false)
+      const connection = await openClaudeStreamJsonConnection(
+        {
+          pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
+          prefixArgs: launch.prefixArgs,
+          options: launch.options,
+          cwd: launch.cwd,
+          env: {
+            ...launch.env,
+            ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
+          },
+          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {}),
+          ...(launch.omitClaudeEntrypoint ? { omitClaudeEntrypoint: true as const } : {})
+        },
+        {},
+        (spec) => {
+          capturedEnv = { ...spec.env }
+          return child
+        }
+      )
+      child.emit('exit', 0, null)
+      child.emit('close', 0, null)
+      child.stdout.end()
+      child.stderr.end()
+      await connection.close()
+      if (!capturedEnv) {
+        throw new Error(`spawnImpl did not run for ${sessionId}`)
+      }
+      return capturedEnv
+    }
+
+    // Provider mode (direct Bot + Bot-spawned Worker): final child env must omit CLAUDE_CODE_ENTRYPOINT
+    for (const [sessionId, workspaceId] of [
+      ['sess-prov-ep', folderWorkspaceKey('fw-prov-ep')],
+      ['sess-worker-ep', 'repo::/tmp/worker-ep']
+    ] as const) {
+      const spawnedEnv = await captureSpawnedEnv(sessionId, workspaceId)
+      expect('CLAUDE_CODE_ENTRYPOINT' in spawnedEnv).toBe(false)
+      expect(spawnedEnv.CLAUDE_CODE_ENTRYPOINT).toBeUndefined()
+      expect(spawnedEnv.ANTHROPIC_API_KEY).toBe(fakeKey)
+      expect(spawnedEnv.ORCA_BOT_PROVIDER_ID).toBe(prov.id)
+    }
+
+    // host_default Bot + normal Claude session: CLAUDE_CODE_ENTRYPOINT stays 'orca'
+    for (const [sessionId, workspaceId] of [
+      ['sess-host-ep', folderWorkspaceKey('fw-host-ep')],
+      ['sess-normal-ep', 'repo::/tmp/normal-ep']
+    ] as const) {
+      const spawnedEnv = await captureSpawnedEnv(sessionId, workspaceId)
+      expect(spawnedEnv.CLAUDE_CODE_ENTRYPOINT).toBe('orca')
     }
   })
 })

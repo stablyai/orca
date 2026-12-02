@@ -49,6 +49,8 @@ export type ClaudeStructuredLaunch = {
   cwd: string
   env?: Record<string, string>
   envToDelete?: readonly string[]
+  /** Strip Claude's entrypoint env var so provider-backed Bot CLIs resolve their own entrypoint. */
+  omitClaudeEntrypoint?: true
   claudeConfigDir: string
   accountRecipe?: ClaudeAccountRecipe
   providerSessionId: string
