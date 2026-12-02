@@ -6,8 +6,13 @@ vi.mock('./repository-ref', () => ({
   getGiteaRepoRef: async () => ({
     owner: 'team',
     repo: 'repo',
+    host: 'gitea.example',
     apiBaseUrl: 'https://gitea.example/api/v1'
   })
+}))
+
+vi.mock('./servers/gitea-server-store', () => ({
+  getServerForRepo: async () => null
 }))
 
 afterEach(() => {
