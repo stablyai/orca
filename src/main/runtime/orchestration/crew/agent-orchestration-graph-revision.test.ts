@@ -1,54 +1,87 @@
-import { describe, expect, it } from 'vitest'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { afterEach, expect, it } from 'vitest'
+import { OrchestrationDb } from '../db/orchestration-db'
+import '../db/contract-constants'
+import '../db/messages/mailbox-routing-page'
+import '../db/dispatch-row-writer'
+import '../db/attempt-outcome-projection'
+import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import {
+  mintStructuredWorkerHandle,
+  mintStructuredWorkerPaneKey,
+  structuredWorkerProcessIncarnation
+} from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { AgentOrchestrationGraphRevision } from './agent-orchestration-graph-revision'
+import { createOrchestrationReplyInputs } from './orchestration-reply-inputs'
+import { RuntimeAgentOrchestrationProjection } from './runtime-agent-orchestration-projection'
 
-function makeContext(displayName: string): AgentStatusOrchestrationContext {
-  return { taskId: 'task-1', dispatchId: 'disp-1', displayName }
-}
+const WORKER = testOrcaSessionId('ce3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
+let db: OrchestrationDb
 
-describe('AgentOrchestrationGraphRevision', () => {
-  it('omits payload when revision matches and rebuilds immediately on invalidate, session revision change, or TTL expiry', () => {
-    let now = 1_000
-    let sessionRevision = 1
-    let current: Record<string, AgentStatusOrchestrationContext> = {
-      'tab-1:leaf-1': makeContext('worker')
-    }
-    const cache = new AgentOrchestrationGraphRevision(
-      { buildByPaneKey: () => current },
-      { cacheTtlMs: 1_000, now: () => now, getSessionRevision: () => sessionRevision }
-    )
+afterEach(() => db.close())
 
-    const first = cache.since(undefined)
-    expect(first.agentOrchestrationByPaneKey).toEqual(current)
-    expect(first.agentOrchestrationRevision).toBe(1)
-
-    // Within TTL and no invalidation: returns matching revision without payload.
-    now = 1_400
-    expect(cache.since(first.agentOrchestrationRevision)).toEqual({
-      agentOrchestrationRevision: first.agentOrchestrationRevision
-    })
-
-    // Session-record revision bump forces an immediate rebuild even inside the TTL window.
-    sessionRevision = 2
-    current = { 'tab-1:leaf-1': makeContext('coordinator') }
-    now = 1_500
-    const afterSession = cache.since(first.agentOrchestrationRevision)
-    expect(afterSession.agentOrchestrationRevision).toBe(2)
-    expect(afterSession.agentOrchestrationByPaneKey).toEqual(current)
-
-    // Explicit invalidation (DB / status / leaf change) forces an immediate rebuild inside TTL.
-    current = { 'tab-1:leaf-1': makeContext('worker') }
-    cache.invalidate()
-    now = 1_600
-    const afterInvalidate = cache.since(afterSession.agentOrchestrationRevision)
-    expect(afterInvalidate.agentOrchestrationRevision).toBe(3)
-    expect(afterInvalidate.agentOrchestrationByPaneKey).toEqual(current)
-
-    // TTL expiry picks up time-driven changes without an explicit invalidation.
-    current = { 'tab-1:leaf-1': makeContext('coordinator') }
-    now = 2_700
-    const afterTtl = cache.since(afterInvalidate.agentOrchestrationRevision)
-    expect(afterTtl.agentOrchestrationRevision).toBe(4)
-    expect(afterTtl.agentOrchestrationByPaneKey).toEqual(current)
+it('rebuilds inside the TTL after a question write, even once another reader consumed it', () => {
+  db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'ask',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: null
   })
+  const handle = mintStructuredWorkerHandle()
+  const dispatch = db.createDispatchContext({
+    taskId: db.createTask({ runId: run.id, spec: 'Ask the lead' }).id,
+    assigneeHandle: handle,
+    assigneePaneKey: mintStructuredWorkerPaneKey(WORKER),
+    processIncarnation: structuredWorkerProcessIncarnation(WORKER),
+    creator: { kind: 'system' },
+    maxDepth: 99
+  })
+  const projection = new RuntimeAgentOrchestrationProjection({
+    getDb: () => db,
+    getLeaves: () => [],
+    getPtys: () => [],
+    getSessionRecords: () => null,
+    paneOf: () => ({ tabId: null, paneKey: null, recordedAtGraphSequence: 0 }),
+    issueLeafHandle: () => '',
+    issuePtyHandle: () => '',
+    makePaneKey: () => '',
+    getWorktreeId: () => null,
+    getHandleForPaneKey: () => null,
+    getPaneKey: () => null,
+    getDispatchAuthority: () => null,
+    getAgentStatusSnapshot: () => []
+  })
+  // A frozen clock keeps every read inside the TTL.
+  const reply = new AgentOrchestrationGraphRevision(projection, {
+    now: () => 1_000,
+    readInputs: createOrchestrationReplyInputs({ getDb: () => db, getSessionRecords: () => null })
+  })
+
+  const before = reply.since(undefined)
+  expect(before.agentOrchestrationByPaneKey).toBeDefined()
+  expect(reply.since(before.agentOrchestrationRevision)).toEqual({
+    agentOrchestrationRevision: before.agentOrchestrationRevision
+  })
+
+  const question = db.createQuestion({
+    runId: run.id,
+    dispatchId: dispatch.id,
+    askerHandle: handle,
+    question: 'A or B?'
+  })
+  const asked = reply.since(before.agentOrchestrationRevision)
+  expect(asked.agentOrchestrationRevision).toBe(before.agentOrchestrationRevision + 1)
+  expect(asked.agentOrchestrationByPaneKey).not.toEqual(before.agentOrchestrationByPaneKey)
+
+  db.answerQuestion({
+    messageId: question.message.id,
+    runId: run.id,
+    body: 'A',
+    consumerGeneration: run.consumer_generation
+  })
+  // A process listing or bot read refreshes the shared facts before the window syncs.
+  projection.buildByPaneKey()
+  const answered = reply.since(asked.agentOrchestrationRevision)
+  expect(answered.agentOrchestrationRevision).toBe(asked.agentOrchestrationRevision + 1)
+  expect(answered.agentOrchestrationByPaneKey).not.toEqual(asked.agentOrchestrationByPaneKey)
 })

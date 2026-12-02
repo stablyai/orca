@@ -91,6 +91,7 @@ export function haveOrchestrationRelevantLeavesChanged(
       !prev ||
       prev.ptyId !== leaf.ptyId ||
       prev.ptyGeneration !== leaf.ptyGeneration ||
+      prev.connected !== leaf.connected ||
       prev.writable !== leaf.writable ||
       prev.worktreeId !== leaf.worktreeId
     ) {
