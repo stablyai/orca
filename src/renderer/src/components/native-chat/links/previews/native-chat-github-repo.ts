@@ -7,18 +7,25 @@ import {
   REPO_SLUG_FAILURE_TTL_MS,
   repoSlugCacheKey
 } from '@/lib/workspace/catalog/repo-slug-cache'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../actions/native-chat-file-link-context'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { authorityKey } from '../../../../../../shared/execution-host/host-authority'
+import {
+  authorityKey,
+  parseHostAuthorityKey
+} from '../../../../../../shared/execution-host/host-authority'
 import { githubPreviewRepoAuthorityKey } from './native-chat-github-route-repo'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   isUnresolvedOwnerHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import {
   githubHostFromIdentityKey,
   githubRepoIdentityKey,
@@ -33,7 +40,7 @@ export type NativeChatGitHubRepo = {
   repo: Repo
   /** Origin then upstream identity keys; main answers previews for any repo on their hosts. */
   identityKeys: readonly string[]
-  /** Where bare `#123` points: upstream unless the repo prefers origin. github.com only. */
+  /** Where bare `#123` points, using the project's GitHub issue source. */
   referenceRepo: GitHubRepoReference | null
 }
 
@@ -41,6 +48,36 @@ function readCachedOriginKey(repo: Repo | null): string | null {
   const cacheKey = repo ? repoSlugCacheKey(repo) : null
   const cached = cacheKey ? readRepoSlugCache(cacheKey) : null
   return cached?.hit ? cached.value : null
+}
+
+const issueSourceRequests = new WeakMap<Repo, Promise<string | null>>()
+
+function resolveReferenceSource(repo: Repo, originKey: string): Promise<string | null> {
+  const pending = issueSourceRequests.get(repo)
+  if (pending) {
+    return pending
+  }
+  const authority = parseHostAuthorityKey(githubPreviewRepoAuthorityKey(repo))
+  if (!authority) {
+    return Promise.resolve(null)
+  }
+  const { target, at } = hostRouteForAuthority(authority)
+  const request = callRuntimeRpc<GitHubRepositoryIdentity | null>(
+    target,
+    'github.repoIssueSource',
+    { repo: `id:${repo.id}`, repoHostId: at },
+    { background: true, timeoutMs: 30_000 }
+  )
+    .then((source) => (source ? githubRepoIdentityKey(source) : null))
+    .catch((error: unknown) => {
+      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+        return repoUpstreamIdentityKey(repo, originKey) ?? originKey
+      }
+      throw error
+    })
+    .finally(() => issueSourceRequests.delete(repo))
+  issueSourceRequests.set(repo, request)
+  return request
 }
 
 type NativeChatRepoState = Pick<
@@ -109,12 +146,20 @@ export function useNativeChatGitHubRepo(
     [worktreeId, hostId]
   )
   const repo = useAppStore(selectRepo)
+  // Query only projects where a different issue source could change the existing origin link.
+  const needsIssueSource = Boolean(
+    repo &&
+    repo.issueSourcePreference !== 'origin' &&
+    (repo.upstream || repo.issueSourcePreference === 'upstream')
+  )
   const [resolved, setResolved] = useState(() => ({
     repo,
     originKey: readCachedOriginKey(repo),
+    issueSourceKey: null as string | null,
     failed: false
   }))
   const originKey = resolved.repo === repo ? resolved.originKey : readCachedOriginKey(repo)
+  const issueSourceKey = resolved.repo === repo ? resolved.issueSourceKey : null
   const failed = resolved.repo === repo && resolved.failed
 
   const [attempt, setAttempt] = useState(0)
@@ -123,17 +168,30 @@ export function useNativeChatGitHubRepo(
       return
     }
     let cancelled = false
-    void resolveRepoSlug(repo).then((key) => {
-      if (!cancelled) {
-        setResolved({ repo, originKey: key, failed: !key })
+    void resolveRepoSlug(repo).then(async (key) => {
+      if (cancelled) {
+        return
+      }
+      setResolved({ repo, originKey: key, issueSourceKey: null, failed: !key })
+      if (key && needsIssueSource) {
+        try {
+          const source = await resolveReferenceSource(repo, key)
+          if (!cancelled) {
+            setResolved({ repo, originKey: key, issueSourceKey: source, failed: false })
+          }
+        } catch {
+          if (!cancelled) {
+            setResolved({ repo, originKey: key, issueSourceKey: null, failed: true })
+          }
+        }
       }
     })
     return () => {
       cancelled = true
     }
-  }, [repo, attempt])
+  }, [repo, needsIssueSource, attempt])
 
-  // A failed lookup is cached briefly; ask again once it expires so cards recover.
+  // Retry after the origin's negative cache expires so cards and issue links can recover.
   useEffect(() => {
     if (!failed) {
       return
@@ -152,9 +210,9 @@ export function useNativeChatGitHubRepo(
     return {
       repo,
       identityKeys,
-      referenceRepo: githubReferenceRepo(repo, originKey)
+      referenceRepo: githubReferenceRepo(needsIssueSource ? issueSourceKey : originKey)
     }
-  }, [repo, originKey])
+  }, [repo, originKey, needsIssueSource, issueSourceKey])
 }
 
 export function githubLinkBelongsToRepo(

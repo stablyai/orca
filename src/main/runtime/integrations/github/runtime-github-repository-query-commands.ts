@@ -18,11 +18,13 @@ import { getRateLimit } from '../../../github/api/rate-limit'
 import { resolveGhAccountRequiredHost } from '../../../github/accounts/account-binding-required-host'
 import { getWorkItemDetails } from '../../../github/work-items/work-item-details'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
 type RuntimeGitHubRepositoryQueryCommandsDeps = {
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
 }
 
@@ -124,15 +126,17 @@ export class RuntimeGitHubRepositoryQueryCommands {
   }
 
   /** The GitHub repo the project's issues live in, by its issue source setting; null when unknown. */
-  async getRepoIssueSource(repoSelector: string): Promise<GitHubOwnerRepo | null> {
+  async getRepoIssueSource(repoSelector: RuntimeRepoSelector): Promise<GitHubOwnerRepo | null> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const resolved = await resolveIssueGitHubApiRepositorySource(
+    const options = this.deps.getLocalGitArgs(repo)[0] ?? {}
+    await assertWslUncPathRunning(repo.path, options.wslDistro)
+    const { source } = await resolveIssueGitHubApiRepositorySource(
       repo.path,
       repo.issueSourcePreference,
       getRepoRoutingConnectionId(repo),
-      this.deps.getLocalGitArgs(repo)[0] ?? {}
+      options
     )
-    return resolved.source
+    return source
   }
 
   async countRepoWorkItems(repoSelector: string, query?: string): Promise<number> {

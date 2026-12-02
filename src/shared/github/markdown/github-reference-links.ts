@@ -1,8 +1,4 @@
-import type { Repo } from '../../repository/repo-types'
-import {
-  githubHostFromIdentityKey,
-  repoUpstreamIdentityKey
-} from '../repositories/repository-identity-key'
+import { githubHostFromIdentityKey } from '../repositories/repository-identity-key'
 
 export type GitHubRepoReference = {
   owner: string
@@ -20,18 +16,11 @@ type MarkdownNode = {
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
 
-/** Where bare `#123` points: upstream unless the repo prefers origin. github.com only. */
-export function githubReferenceRepo(
-  repo: Pick<Repo, 'upstream' | 'issueSourcePreference'>,
-  originIdentityKey: string
-): GitHubRepoReference | null {
-  const upstreamKey = repoUpstreamIdentityKey(repo, originIdentityKey)
-  const key =
-    upstreamKey && repo.issueSourcePreference !== 'origin' ? upstreamKey : originIdentityKey
-  if (githubHostFromIdentityKey(key)) {
+export function githubReferenceRepo(identityKey: string | null): GitHubRepoReference | null {
+  if (!identityKey || githubHostFromIdentityKey(identityKey)) {
     return null
   }
-  const [owner, name] = key.split('/')
+  const [owner, name] = identityKey.split('/')
   return owner && name ? { owner, repo: name } : null
 }
 
