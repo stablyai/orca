@@ -1,5 +1,6 @@
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
 
 /** Keep this reachable from plain-Node entries; the build guard rejects Electron imports here. */
 export type WorkerEntryLayout = {
@@ -35,7 +36,9 @@ export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
       'resourcesPath' in process && typeof process.resourcesPath === 'string'
         ? process.resourcesPath
         : undefined,
-    moduleDir: resolveMainBundleDir(moduleDir)
+    moduleDir: isBunCompiledExecutable()
+      ? dirname(process.execPath)
+      : resolveMainBundleDir(moduleDir)
   }
 }
 
