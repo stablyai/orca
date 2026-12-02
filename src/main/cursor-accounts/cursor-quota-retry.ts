@@ -47,12 +47,15 @@ async function resend(
   if (!host) {
     throw new Error('Could not retry the Cursor call.')
   }
-  await moveChatsToSelectedAccount(
+  const moved = await moveChatsToSelectedAccount(
     host,
     'cursor',
     CURSOR_LOGIN_SELECTION,
     () => CURSOR_LOGIN_SELECTION.target() === nextId
   )
+  if (!moved) {
+    throw new Error('Could not retry the Cursor call.')
+  }
   const blocks = await cursorQuotaRetryBlocks(prompt)
   if (CURSOR_LOGIN_SELECTION.target() !== nextId) {
     throw new Error('Could not retry the Cursor call.')

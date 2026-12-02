@@ -547,6 +547,20 @@ it('puts a removed account back when the login cannot be changed', async () => {
   expect(rig.subject()).toBe('user-a')
 })
 
+it('keeps the usage reading when remove cannot change the login', async () => {
+  const shared: CursorUsageInput = { ...remaining, sharedPool: true }
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com')],
+    usage: new Map([['user-a', shared]]),
+    failCredential: true
+  })
+  expect((await rig.pool.list()).sharedPool).toBe(true)
+  const state = await rig.pool.remove('user-a')
+  expect(state.error).toBe('The Cursor login changed before it could be updated.')
+  expect(state.sharedPool).toBe(true)
+  expect(state.accounts[0]?.usage).not.toBeNull()
+})
+
 it('restores the previous login when the new account cannot be saved', async () => {
   let vaultWrites = 0
   const rig = harness({

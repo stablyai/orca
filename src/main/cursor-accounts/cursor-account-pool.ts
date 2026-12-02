@@ -141,7 +141,6 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
         const index = vault.accounts.findIndex((account) => account.id === id)
         const removed = index === -1 ? undefined : vault.accounts[index]
         vault.accounts = vault.accounts.filter((account) => account.id !== id)
-        book.forget(id)
         await deps.writeVault(vault)
         try {
           await book.install(vault, login, true)
@@ -152,6 +151,7 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
           }
           return book.viewInstalled(vault, login, error)
         }
+        book.forget(id)
         return book.view(vault)
       }),
     add: () => {

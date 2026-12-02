@@ -510,12 +510,14 @@ it('lets a running turn finish on its saved account, and keeps one note in the c
   const removed = vi.spyOn(journal, 'appendTombstone')
   const select = async (key: string) => {
     chat.select(key)
-    await moveChatsToSelectedAccount(
-      chat.rig.host,
-      'claude',
-      { target: () => key, email: (account) => `${account}@example.com` },
-      () => true
-    )
+    expect(
+      await moveChatsToSelectedAccount(
+        chat.rig.host,
+        'claude',
+        { target: () => key, email: (account) => `${account}@example.com` },
+        () => true
+      )
+    ).toBe(true)
   }
   await select('account-b')
   await select('account-c')

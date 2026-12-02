@@ -55,14 +55,14 @@ export async function moveChatsToSelectedAccount(
    *  key's email. */
   selection: { target(): string | null; email(key: string): string | null },
   committed: () => boolean
-): Promise<void> {
+): Promise<boolean> {
   if (!host) {
-    return
+    return false
   }
   await releaseIdleChatsOnOtherAccount(host, agent, committed)
   const to = selection.target()
   if (to === null || !committed()) {
-    return
+    return false
   }
   const notes = runningNotes.get(host) ?? new Map<string, string>()
   runningNotes.set(host, notes)
@@ -95,6 +95,7 @@ export async function moveChatsToSelectedAccount(
       ).catch(warn)
     })
   )
+  return true
 }
 
 /** A chat that started on another account than the selected one it was prepared for says why. */
