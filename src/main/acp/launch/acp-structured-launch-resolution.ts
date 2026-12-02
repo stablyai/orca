@@ -88,6 +88,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   preparedAccount?: AcpPreparedAccount
   /** The launched program's version, when its check or managed release names it. */
   version?: string
+  /** The home this launch runs on (moved home before first turn, else the record's home). */
+  accountHome?: AgentSessionAccountHome
   /** The home this launch moved the chat to, which the chat keeps from now on. */
   launchedAccountHome?: AgentSessionAccountHome
   resume: {
@@ -301,6 +303,7 @@ export function acpStructuredLaunchPart(
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
+        accountHome,
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),
         ...(invocation.kept ? { kept: invocation.kept } : {}),
         resume: await resolveAcpLaunchResume({
