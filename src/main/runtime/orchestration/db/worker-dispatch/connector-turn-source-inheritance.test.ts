@@ -11,6 +11,7 @@ import type { OrchestrationWorkerServer } from '../../federation/environment-tra
 
 const BOT_SESSION = '7d3c1e52-9a4b-4f0e-8c21-5b6a7f8e9d01'
 const OTHER_SESSION = '8e4d2f63-0b5c-4a1f-9d32-6c7b8a9f0e12'
+const NOW = 1_700_000_000_000
 if (!isOrcaSessionId(BOT_SESSION) || !isOrcaSessionId(OTHER_SESSION)) {
   throw new Error('fixture needs Orca session ids')
 }
@@ -112,7 +113,7 @@ describe('direct connector creator_turn_source inheritance', () => {
     expect(followUp.dispatch.creator_turn_source).toBe('connector')
     expect(reportWorkerDoneToThread(db, run.id, followUp.dispatch.id, followUp.task.id)).toBe(true)
     expect(
-      readConnectorWorkerCandidates(db, [BOT_SESSION], Date.now()).candidates.map(
+      readConnectorWorkerCandidates(db, [BOT_SESSION], NOW).candidates.map(
         (candidate) => candidate.row.dispatchId
       )
     ).toContain(followUp.dispatch.id)
@@ -143,7 +144,7 @@ describe('direct connector creator_turn_source inheritance', () => {
     expect(retry.dispatch.creator_turn_source).toBe('connector')
     expect(reportWorkerDoneToThread(db, run.id, retry.dispatch.id, retry.task.id)).toBe(true)
     expect(
-      readConnectorWorkerCandidates(db, [BOT_SESSION], Date.now()).candidates.map(
+      readConnectorWorkerCandidates(db, [BOT_SESSION], NOW).candidates.map(
         (candidate) => candidate.row.dispatchId
       )
     ).toContain(retry.dispatch.id)
@@ -175,9 +176,7 @@ describe('direct connector creator_turn_source inheritance', () => {
       startOptions: {}
     })
     expect(crossCreatorFollowUp.dispatch.creator_turn_source).toBeNull()
-    expect(readConnectorWorkerCandidates(db, [OTHER_SESSION], Date.now()).candidates).toHaveLength(
-      0
-    )
+    expect(readConnectorWorkerCandidates(db, [OTHER_SESSION], NOW).candidates).toHaveLength(0)
 
     const orcaStart = db.createStartingWorkerDispatch({
       creator: BOT_NON_CONNECTOR_TURN,
@@ -199,7 +198,7 @@ describe('direct connector creator_turn_source inheritance', () => {
       reportWorkerDoneToThread(db, run.id, orcaFollowUp.dispatch.id, orcaFollowUp.task.id)
     ).toBe(false)
     expect(
-      readConnectorWorkerCandidates(db, [BOT_SESSION], Date.now()).candidates.map(
+      readConnectorWorkerCandidates(db, [BOT_SESSION], NOW).candidates.map(
         (candidate) => candidate.row.dispatchId
       )
     ).not.toContain(orcaFollowUp.dispatch.id)
