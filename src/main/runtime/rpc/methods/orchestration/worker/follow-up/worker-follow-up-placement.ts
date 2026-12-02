@@ -17,6 +17,7 @@ import type {
   RetainedWorkerAuthority,
   RetainedWorkerTerminal
 } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
+import type { KeptOpenWorkerTerminalReason } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { RunningStructuredSession } from '../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 
 /** What a follow-up continues, and for a closed worker how it comes back once the follow-up holds its Dispatch. */
@@ -38,6 +39,8 @@ export type WorkerFollowUp = {
   takesMailOf?: string
   /** Appended to the Task when a reopen falls back to a fresh agent. */
   earlierWork?: string
+  /** The keep-open placement took when it closed the earlier terminal; the new one keeps it. */
+  keptOpen?: KeptOpenWorkerTerminalReason
 }
 
 /** `userOpened`: the user's own tab, which stays theirs and is never closed by Orca. */

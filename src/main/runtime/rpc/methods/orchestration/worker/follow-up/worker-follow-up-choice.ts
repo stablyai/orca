@@ -14,7 +14,10 @@ import {
 } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
-import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import type {
+  KeptOpenWorkerTerminalReason,
+  WorkerTerminalResourceRow
+} from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   resolveStructuredWorkerIdentity,
@@ -34,6 +37,7 @@ import {
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
+import { requestReplacedWorkerTerminalRelease } from '../../../../../orchestration/db/worker-terminal/worker-terminal-follow-up-keep-open'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
 
@@ -53,6 +57,7 @@ export type WorkerFollowUpPlacement = {
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
+  keptOpen?: KeptOpenWorkerTerminalReason
 }
 
 export async function chooseWorkerFollowUpPlacement(
@@ -119,9 +124,11 @@ export async function chooseWorkerFollowUpPlacement(
     resource && !released(resource)
       ? await openWorkerTerminal(runtime, db, resource, release)
       : null
-  if (open) {
-    return { delivery: 'follow_up', worktreeId, terminal: open }
+  if (open?.handle) {
+    return { delivery: 'follow_up', worktreeId, terminal: open.handle }
   }
+  // Keep open belongs to the conversation, not to the terminal this follow-up just closed.
+  const keptOpen = open?.keptOpen ? { keptOpen: open.keptOpen } : {}
   // Read after any close above, which saves the conversation the pane last reported.
   const session = readWorkerResumeSession(resource && db.getWorkerTerminalResource(resource.id))
   if (session && isResumableTuiAgent(session.agent)) {
@@ -133,7 +140,8 @@ export async function chooseWorkerFollowUpPlacement(
           worktreeId,
           agent: session.agent,
           earlierWork: earlierWork(db, latest),
-          reopen: (dispatchId) => reopenWorkerTerminal(runtime, worktreeId, session, dispatchId)
+          reopen: (dispatchId) => reopenWorkerTerminal(runtime, worktreeId, session, dispatchId),
+          ...keptOpen
         }
   }
   if (!options.agent) {
@@ -145,17 +153,19 @@ export async function chooseWorkerFollowUpPlacement(
     agent: options.agent,
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),
-    earlierWork: earlierWork(db, latest)
+    earlierWork: earlierWork(db, latest),
+    ...keptOpen
   }
 }
 
-/** The handle a follow-up takes in place, or null once its agent is proven gone; never a guess. */
+/** The handle a follow-up takes in place, or none once its agent is proven gone; never a guess.
+ *  `keptOpen`: what closing its leftover terminal took. */
 async function openWorkerTerminal(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   resource: WorkerTerminalResourceRow,
   release: LeftoverShellRelease
-): Promise<string | null> {
+): Promise<{ handle?: string; keptOpen?: KeptOpenWorkerTerminalReason }> {
   const inspected = await inspectWorkerTerminal(runtime, db, resource.owner_dispatch_id)
   if (inspected.status === 'unverifiable') {
     throw unverifiable(resource.owner_dispatch_id, inspected.reason ?? 'unknown')
@@ -172,16 +182,18 @@ async function openWorkerTerminal(
     if (process !== 'exited') {
       throw unverifiable(resource.owner_dispatch_id, `its process is ${process}`)
     }
-    return null
+    return {}
   }
   const live = inspected.status === 'live' ? inspected.terminalHandle : null
   if (live && (await runtime.isTerminalRunningAgent(live))) {
-    return live
+    return { handle: live }
   }
   if ((live || inspected.status === 'exited') && resource.ownership_state === 'owned') {
-    await releaseLeftoverShell(runtime, db, resource.owner_dispatch_id, release)
+    return {
+      keptOpen: await releaseLeftoverShell(runtime, db, resource.owner_dispatch_id, release)
+    }
   }
-  return null
+  return {}
 }
 
 /** The agent exited and left Orca's shell behind: close it the way worker-release does before replacing it. */
@@ -190,9 +202,9 @@ async function releaseLeftoverShell(
   db: OrchestrationDb,
   dispatchId: string,
   release: LeftoverShellRelease
-): Promise<void> {
+): Promise<KeptOpenWorkerTerminalReason | undefined> {
   release.admit()
-  const requested = db.requestWorkerTerminalRelease(dispatchId)
+  const { requested, keptOpen } = requestReplacedWorkerTerminalRelease(db, dispatchId)
   if (requested.disposition === 'requested') {
     release.requested(dispatchId)
     await completeWorkerTerminalRelease({
@@ -203,6 +215,7 @@ async function releaseLeftoverShell(
       keepBound: true
     })
   }
+  return keptOpen
 }
 
 /** A close in progress is final; wait it out so the worker is reopened rather than fought over. */

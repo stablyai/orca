@@ -213,7 +213,8 @@ export async function startLocalWorker(args: {
       worktreeId: resolvedWorktree.id,
       terminalHandle,
       setup: setupReceipt,
-      effects
+      effects,
+      keptOpen: followUp?.keptOpen
     }
     recordCreatedWorkerTerminalCustody(runtime, setupStage, created && !structuredSession)
     if (persistGatedSetupSpawnFailure(setupStage)) {

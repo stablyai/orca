@@ -2,6 +2,8 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
 import type { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
+import { inheritFollowUpKeepOpenInTransaction } from '../worker-terminal/worker-terminal-follow-up-keep-open'
+import type { KeptOpenWorkerTerminalReason } from '../../terminal-authority/release/worker-terminal-ownership'
 
 export function prepareStartingWorkerAuthority(
   this: OrchestrationDb,
@@ -129,7 +131,7 @@ export function prepareStartingWorkerAuthority(
     }
     if (params.terminalOwnership && !this.getWorkerTerminalResourceByOwner(params.dispatchId)) {
       if (params.terminalOwnership === 'created') {
-        this.createWorkerTerminalResourceStatement({
+        const created = this.createWorkerTerminalResourceStatement({
           dispatchId: params.dispatchId,
           worktreeId: params.worktreeId,
           terminalHandle: params.handle,
@@ -140,6 +142,7 @@ export function prepareStartingWorkerAuthority(
           hostScope: params.hostScope,
           ownership: 'owned'
         })
+        inheritFollowUpKeepOpenInTransaction(this, params.dispatchId, created.id)
       } else {
         // A chat has no process to transfer and remains the user's external resource.
         const exact =
@@ -201,6 +204,8 @@ export function recordCreatedWorkerTerminalCustody(
     processIncarnation: string
     worktreeId: string
     hostScope?: string | null
+    /** The keep-open a follow-up's own close took from the terminal this one replaces. */
+    keptOpen?: KeptOpenWorkerTerminalReason
   }
 ): void {
   this.db.exec('BEGIN IMMEDIATE')
@@ -215,7 +220,7 @@ export function recordCreatedWorkerTerminalCustody(
       )
     }
     if (!this.getWorkerTerminalResourceByOwner(params.dispatchId)) {
-      this.createWorkerTerminalResourceStatement({
+      const created = this.createWorkerTerminalResourceStatement({
         dispatchId: params.dispatchId,
         worktreeId: params.worktreeId,
         terminalHandle: params.handle,
@@ -226,6 +231,7 @@ export function recordCreatedWorkerTerminalCustody(
         hostScope: params.hostScope,
         ownership: 'owned'
       })
+      inheritFollowUpKeepOpenInTransaction(this, params.dispatchId, created.id, params.keptOpen)
     }
     this.db.exec('COMMIT')
   } catch (error) {
