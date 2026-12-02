@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { registerLazyIpcHandleGroup } from '../../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   GitConflictOperation,
   GitStagingArea,
@@ -10,11 +10,7 @@ import type { GitStatusRefBindingRequest as GitStatusUpstreamRefWatchRequest } f
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../../git/source-control/submodules/submodule-status'
-import {
-  abortMerge,
-  abortRebase,
-  detectConflictOperation
-} from '../../../git/source-control/mutations/git-conflict-operation'
+import { detectConflictOperation } from '../../../git/source-control/mutations/git-conflict-operation'
 import { getDiff } from '../../../git/source-control/diffs/file-diff'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
 import type { GitMutationInFlight } from '../../../../shared/git/commands/git-mutation-in-flight'
@@ -43,37 +39,14 @@ import {
   wslDistroForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-const FILESYSTEM_GIT_HISTORY_CHANNELS = ['git:refs', 'git:history', 'git:blame'] as const
-const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
-  'git:atRiskLocalFiles',
-  'git:cancelAtRiskLocalFiles'
-] as const
-const FILESYSTEM_GIT_REBASE_CHANNELS = ['git:continueRebase', 'git:rebaseAutoStash'] as const
-
-export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerContext): void {
+export async function registerFilesystemGitStatusHandlers(
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): Promise<void> {
   const { store, gitStatusCancellations } = context
-  for (const channel of [
-    ...FILESYSTEM_GIT_HISTORY_CHANNELS,
-    ...FILESYSTEM_GIT_AT_RISK_CHANNELS,
-    ...FILESYSTEM_GIT_REBASE_CHANNELS
-  ]) {
-    ipcMain.removeHandler(channel)
-  }
-  registerLazyIpcHandleGroup(FILESYSTEM_GIT_HISTORY_CHANNELS, async (ipc) => {
-    const { registerFilesystemGitHistoryHandlers } =
-      await import('./filesystem-git-history-handlers')
-    registerFilesystemGitHistoryHandlers(context, ipc)
-  })
-  registerLazyIpcHandleGroup(FILESYSTEM_GIT_AT_RISK_CHANNELS, async (ipc) => {
-    const { registerFilesystemGitAtRiskLocalFilesHandlers } =
-      await import('./filesystem-git-at-risk-local-files-handlers')
-    registerFilesystemGitAtRiskLocalFilesHandlers(context, ipc)
-  })
-  registerLazyIpcHandleGroup(FILESYSTEM_GIT_REBASE_CHANNELS, async (ipc) => {
-    const { registerFilesystemGitRebaseHandlers } = await import('./filesystem-git-rebase-handlers')
-    registerFilesystemGitRebaseHandlers(context, ipc)
-  })
-  ipcMain.handle(
+  const { registerFilesystemGitHistoryHandlers } = await import('./filesystem-git-history-handlers')
+  registerFilesystemGitHistoryHandlers(context, ipc)
+  ipc.handle(
     'git:status',
     async (
       event,
@@ -140,18 +113,18 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle('git:cancelStatus', (event, args: { requestToken: string }): void => {
+  ipc.handle('git:cancelStatus', (event, args: { requestToken: string }): void => {
     gitStatusCancellations.cancel(event, args.requestToken)
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'git:setStatusUpstreamRefWatch',
     (_event, args: GitStatusUpstreamRefWatchRequest): Promise<void> =>
       applyGitStatusUpstreamRefWatchRequest(store, args)
   )
 
   // Parent status exposes only gitlinks; read inner changes from each submodule worktree.
-  ipcMain.handle(
+  ipc.handle(
     'git:submoduleStatus',
     async (
       _event,
@@ -177,7 +150,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:checkIgnored',
     async (
       _event,
@@ -198,7 +171,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:findHugeFoldersToIgnore',
     async (_event, args: { worktreePath: string }): Promise<string[]> =>
       readWorktreeGitUnlessWslStopped(store, args.worktreePath, false, (worktreePath, gitOptions) =>
@@ -206,7 +179,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
       )
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:appendGitignore',
     async (_event, args: { worktreePath: string; folderName: string }): Promise<boolean> => {
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
@@ -215,7 +188,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
   )
 
   // Filesystem probes clear inactive-worktree conflict badges without a full Git status.
-  ipcMain.handle(
+  ipc.handle(
     'git:conflictOperation',
     async (
       _event,
@@ -234,7 +207,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:mutationInFlight',
     async (
       _event,
@@ -251,35 +224,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
-    'git:abortMerge',
-    async (_event, args: { worktreePath: string; connectionId?: string }): Promise<void> => {
-      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      await abortMerge(worktreePath, { ...gitOptions, admissionTier: 'interactive' })
-    }
-  )
-
-  ipcMain.handle(
-    'git:abortRebase',
-    async (_event, args: { worktreePath: string; connectionId?: string }): Promise<void> => {
-      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      await abortRebase(worktreePath, { ...gitOptions, admissionTier: 'interactive' })
-    }
-  )
-
-  ipcMain.handle(
+  ipc.handle(
     'git:diff',
     async (
       _event,

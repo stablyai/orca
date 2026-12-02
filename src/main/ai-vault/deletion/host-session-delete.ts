@@ -5,12 +5,17 @@ import { invalidateAiVaultSessionListCache } from '../listing/cached-session-lis
 import { deleteAiVaultSessionFile, type AiVaultSessionPathRemover } from './session-delete'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import { invalidateAiVaultBackgroundCache } from '../scan-service/session-scanner-background'
+import { antigravitySiblingTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type {
   AiVaultDeleteSessionArgs,
   AiVaultDeleteSessionResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { deleteHostCodexSession } from './codex-session-delete'
+import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
 import {
   getRemoteAiVaultSessionDeleteDeps,
   removeAiVaultSessionPathPermanently,
@@ -40,29 +45,47 @@ export async function deleteHostAiVaultSession(
 ): Promise<AiVaultDeleteSessionResult> {
   // Default absent payload fields because the validator destructures its input.
   const wslHomeDirs = await getAiVaultWslHomeDirs()
-  const result = await deleteAiVaultSessionFile(
-    {
-      // SAFETY: the validator rejects any agent outside the deletable list.
-      agent: args?.agent as AiVaultAgent,
-      sessionId: args?.sessionId,
-      filePath: args?.filePath ?? '',
-      executionHostId: args?.executionHostId,
-      wslHomeDirs
-    },
-    deps.removePath
-  )
+  const agent = args?.agent as AiVaultAgent
+  const filePath = args?.filePath ?? ''
+  const result =
+    agent === 'codex'
+      ? await deleteHostCodexSession({
+          filePath,
+          sessionId: args?.sessionId,
+          executionHostId: args?.executionHostId,
+          wslHomeDirs
+        })
+      : isAiVaultDatabaseRowAgent(agent)
+        ? await deleteHostOpenCodeSession({
+            agent,
+            filePath,
+            sessionId: args?.sessionId,
+            executionHostId: args?.executionHostId,
+            wslHomeDirs
+          })
+        : await deleteAiVaultSessionFile(
+            {
+              agent,
+              sessionId: args?.sessionId,
+              filePath,
+              executionHostId: args?.executionHostId,
+              wslHomeDirs
+            },
+            deps.removePath
+          )
 
   if (result.outcome === 'deleted') {
+    const cachePaths = deletedCachePaths(agent, filePath, args?.sessionId)
     // Invalidate desktop, shared runtime/mobile and raw-path parse caches to prevent resurrection.
     deps.invalidateMultiHostListCache?.()
     invalidateAiVaultSessionListCache()
     // Use the scanner's raw key; path normalization could miss its parse-cache entry.
-    invalidateSessionParseCacheEntry(args?.filePath ?? '')
-    await (deps.invalidateBackgroundCache ?? invalidateAiVaultBackgroundCache)([
-      args?.filePath ?? ''
-    ]).catch((error) => {
-      console.warn('[ai-vault] background cache invalidation failed:', error)
-    })
+    cachePaths.forEach(invalidateSessionParseCacheEntry)
+    await (deps.invalidateBackgroundCache ?? invalidateAiVaultBackgroundCache)(cachePaths).catch(
+      (error) => {
+        console.warn('[ai-vault] background cache invalidation failed:', error)
+      }
+    )
   }
 
   return result
@@ -93,6 +116,7 @@ export async function deleteHostAiVaultSessionsPermanently(
 ): Promise<{ deleted: number; failed: number; freedBytes: number }> {
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const deletedPaths: string[] = []
+  let deleted = 0
   let failed = 0
   let freedBytes = 0
   // Measured per validated removal, so companion folders count and a refused removal doesn't.
@@ -110,13 +134,28 @@ export async function deleteHostAiVaultSessionsPermanently(
       removeAndMeasure
     )
     if (result.outcome === 'deleted') {
-      deletedPaths.push(target.filePath)
+      deleted += 1
+      deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
     } else {
       failed += 1
     }
   }
   await invalidateDeletedAiVaultSessionPaths(deletedPaths)
-  return { deleted: deletedPaths.length, failed, freedBytes }
+  return { deleted, failed, freedBytes }
+}
+
+function deletedCachePaths(
+  agent: AiVaultAgent | undefined,
+  filePath: string,
+  sessionId?: string
+): string[] {
+  if (agent && isAiVaultDatabaseRowAgent(agent)) {
+    const row = resolveOpenCodeSessionRow(filePath, sessionId)
+    const candidatePath = row ? buildOpenCodeSqliteCandidatePath(row.dbPath, row.sessionId) : null
+    return candidatePath && candidatePath !== filePath ? [filePath, candidatePath] : [filePath]
+  }
+  const sibling = agent === 'antigravity' ? antigravitySiblingTranscriptPath(filePath) : null
+  return sibling ? [filePath, sibling] : [filePath]
 }
 
 /** After a permanent delete: every list and parse cache, so deleted rows cannot resurrect. */

@@ -52,7 +52,7 @@ const events: BotItemEvent[] = [
   }
 ]
 
-// The Activity as it reads on an item: event lines between message cards, one cut at Show more.
+// The Activity as it reads on an item: event lines between message cards, each shown whole.
 function Activity(): React.JSX.Element {
   return (
     <div className="bg-sidebar px-3.5 py-3">
@@ -62,7 +62,48 @@ function Activity(): React.JSX.Element {
 }
 
 export const narrow = defineFixture({ width: 340, render: () => <Activity /> })
+export const medium = defineFixture({ width: 560, render: () => <Activity /> })
 export const wide = defineFixture({ width: 700, render: () => <Activity /> })
+
+// Event lines with notes: at the narrowest pane each time goes under its line, so a note keeps the
+// line's full width; wider panes keep the time beside it.
+const noteEvents: BotItemEvent[] = [
+  { id: 'n1', kind: 'made', actor: by, data: {}, at: minutes(0) },
+  {
+    id: 'n2',
+    kind: 'status',
+    actor: by,
+    data: {
+      from: 'working',
+      to: 'needs_you',
+      note: 'Two reviews are in; the second wants the release notes trimmed before sign-off.'
+    },
+    at: minutes(31)
+  },
+  {
+    id: 'n3',
+    kind: 'status',
+    actor: by,
+    data: {
+      from: 'needs_you',
+      to: 'working',
+      note: 'Signed in again; the build list showed release-2026-11-20-x86_64-linux at 14:58, all fine.'
+    },
+    at: minutes(62)
+  }
+]
+
+function NoteActivity(): React.JSX.Element {
+  return (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={item} events={noteEvents} />
+    </div>
+  )
+}
+
+export const withNoteNarrow = defineFixture({ width: 340, render: () => <NoteActivity /> })
+export const withNoteMedium = defineFixture({ width: 560, render: () => <NoteActivity /> })
+export const withNoteWide = defineFixture({ width: 700, render: () => <NoteActivity /> })
 
 // A worker that stopped without a report shows the reason the chat's worker strip shows.
 const stoppedItem = makeTestBotItem(1391, {
@@ -91,6 +132,128 @@ export const stoppedWorker = defineFixture({
   render: () => (
     <div className="bg-sidebar px-3.5 py-3">
       <BotItemActivityList bot={bot} item={stoppedItem} events={events.slice(0, 1)} />
+    </div>
+  )
+})
+
+// A PR watch re-armed after its deadline, a second wait cancelled, and the live one: each link reads
+// "set wait <name>" and each end one line with the chat it woke.
+const PR = 'stablyai/orca#48061'
+const watchFacts = (id: string) => ({
+  id,
+  name: `PR ${PR}`,
+  on: ['ci_finished', 'review'].map((event) => ({ source: 'github', event, subject: PR }))
+})
+const recheck = { id: 'w3', name: 'Light recheck', on: [] }
+const orca = { kind: 'orca' as const, why: 'wait' }
+const waitEvents: BotItemEvent[] = [
+  { id: 'w1', kind: 'made', actor: by, data: {}, at: minutes(0) },
+  {
+    id: 'w2',
+    kind: 'linked',
+    actor: by,
+    data: { links: ['automation:w-a'], automations: [watchFacts('w-a')] },
+    at: minutes(1)
+  },
+  {
+    id: 'w3',
+    kind: 'wait_ended',
+    actor: orca,
+    data: { ...watchFacts('w-a'), ending: { kind: 'deadline', at: minutes(120) }, chatId: 'c1' },
+    at: minutes(120)
+  },
+  {
+    id: 'w4',
+    kind: 'linked',
+    actor: by,
+    data: { links: ['automation:w-b'], automations: [watchFacts('w-b')] },
+    at: minutes(122)
+  },
+  {
+    id: 'w5',
+    kind: 'wait_ended',
+    actor: orca,
+    data: {
+      ...watchFacts('w-b'),
+      ending: {
+        kind: 'event',
+        at: minutes(150),
+        event: { source: 'github', event: 'ci_finished' }
+      },
+      chatId: 'c1'
+    },
+    at: minutes(150)
+  },
+  {
+    id: 'w6',
+    kind: 'linked',
+    actor: by,
+    data: { links: ['automation:w3'], automations: [recheck] },
+    at: minutes(151)
+  },
+  {
+    id: 'w7',
+    kind: 'wait_ended',
+    actor: orca,
+    data: { ...recheck, ending: { kind: 'cancelled', at: minutes(160) } },
+    at: minutes(160)
+  }
+]
+
+export const waitLines = defineFixture({
+  width: 560,
+  render: () => (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={item} events={waitEvents} />
+    </div>
+  )
+})
+
+const answeredOwnerEvents: BotItemEvent[] = [
+  {
+    id: 'a1',
+    kind: 'commented',
+    actor: by,
+    data: {
+      text: 'Staging checks finished.\n\nApprove deploying the staging build?\n   - Approve\n   - Hold',
+      ask: {
+        context: 'Staging checks finished.',
+        questions: [
+          {
+            prompt: 'Approve deploying the staging build?',
+            options: [{ label: 'Approve' }, { label: 'Hold' }]
+          }
+        ]
+      }
+    },
+    at: minutes(1)
+  },
+  {
+    id: 'a2',
+    kind: 'commented',
+    actor: by,
+    data: {
+      text: 'Added the latest migration summary to the staging run notes.'
+    },
+    at: minutes(2)
+  },
+  {
+    id: 'a3',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: {
+      text: 'Hold off on deploying until the migration finishes.',
+      answers: 'a1'
+    },
+    at: minutes(12)
+  }
+]
+
+export const answeredOwnerReply = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={item} events={answeredOwnerEvents} />
     </div>
   )
 })

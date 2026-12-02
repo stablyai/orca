@@ -140,14 +140,25 @@ async function run(ctx) {
     pidFile: path.join(runDir, 'marker.pid'),
     heartbeatFile
   })
-  check('desktop terminal heartbeat advancing', await probeHeartbeatAdvancing(heartbeatFile))
+  const heartbeatOk = await probeHeartbeatAdvancing(heartbeatFile)
+  const initialScreen = await readTerminalTextBestEffort(ctx.session.page)
+  if (!heartbeatOk) {
+    await captureFailureDiagnostics(ctx.session.page, 'artifacts/diag', 'heartbeat-fail').catch(
+      () => {}
+    )
+  }
+  check(
+    'desktop terminal heartbeat advancing',
+    heartbeatOk,
+    heartbeatOk ? '' : `screen=${JSON.stringify(initialScreen.slice(-240))}`
+  )
   // Best effort, as in run.mjs: the text read can be empty under the WebGL renderer.
-  const canaryReadable = (await readTerminalTextBestEffort(ctx.session.page)).includes(canary)
+  const canaryReadable = initialScreen.includes(canary)
   const before = scopedDaemon(userDataDir)
   ctx.daemonPid = before.pid
   check(
     'desktop daemon runs from the relocated daemon-host',
-    /\\Orca\\daemon-host(?:-profiles)?\\/i.test(before.commandLine),
+    /\\Orca\\(?:rust-)?daemon-host(?:-profiles)?\\/i.test(before.commandLine),
     before.commandLine.slice(0, 160)
   )
   await closeApp(ctx.session.app, 45_000, { allowForceKill: false })

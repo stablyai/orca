@@ -33,6 +33,13 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
   resumeOutcomeOf(paneKey: string) {
     return this.paneResumeOutcomes?.peek(paneKey) ?? null
   }
+  leafRecord(tabId: string, leafId: string) {
+    return this.leaves.get(this.getLeafKey(tabId, leafId))
+  }
+  adoptedTitleForPty(ptyId: string) {
+    const pty = this.ptysById.get(ptyId)
+    return pty ? this.getAdoptedPtyTitle(pty) : null
+  }
 }
 
 export function setupLayoutOwnerRuntime() {

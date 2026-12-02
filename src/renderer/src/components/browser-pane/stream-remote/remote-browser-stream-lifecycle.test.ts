@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  BrowserScreencastOpcode,
+  decodeBrowserScreencastControlMessage,
+  encodeBrowserScreencastFrame
+} from '../../../../../shared/browser/screencast/browser-screencast-protocol'
+import {
   createHarness,
   openStreamAndConfirmReady,
   rpcError,
@@ -232,6 +237,7 @@ describe('RemoteBrowserStreamLifecycle', () => {
     harness.identity.mounted = false
     harness.lifecycle.dispose()
     closeStream()
+    expect(harness.streams[0].unsubscribeCount).toBe(1)
     harness.identity.mounted = true
     harness.lifecycle.open()
     await settle()
@@ -453,5 +459,181 @@ describe('RemoteBrowserStreamLifecycle flapping host', () => {
 
     expect(harness.reconnectOffered).toBe(true)
     expect(harness.busyLog.at(-1)).toBe(false)
+  })
+})
+
+describe('RemoteBrowserStreamLifecycle fast startup and binary control', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('skips status.get and duplicate tabShow on reopen, coalesces binary acks, and updates viewport in-place', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    expect(harness.rpcLog).toEqual(['browser.tabShow'])
+    expect(harness.streams).toHaveLength(1)
+
+    const stream = harness.streams[0]!
+    stream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+
+    // Stream 6 frames: frame 1 acks immediately, subsequent frames coalesce every 2 frames over binary.
+    for (let seq = 1; seq <= 6; seq += 1) {
+      stream.emitFrame(
+        encodeBrowserScreencastFrame({
+          opcode: BrowserScreencastOpcode.Frame,
+          seq,
+          format: 'jpeg',
+          metadata: { deviceWidth: 800, deviceHeight: 600 },
+          image: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+        })
+      )
+    }
+    await vi.advanceTimersByTimeAsync(40)
+    const controls = stream.sentBinary
+      .map((bytes) => decodeBrowserScreencastControlMessage(bytes))
+      .filter((msg) => msg !== null)
+    const ackSeqs = controls
+      .filter((msg) => msg.opcode === BrowserScreencastOpcode.Ack)
+      .map((msg) => msg.seq)
+    expect(ackSeqs).toEqual([1, 3, 5, 6])
+    expect(harness.rpcLog).toEqual(['browser.tabShow'])
+
+    // Resizing sends an in-place binary UpdateViewport without restarting or unsubscribing the stream.
+    harness.syncViewportLog.length = 0
+    harness.setViewportSize({ width: 1440, height: 900 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    expect(harness.streams).toHaveLength(1)
+    expect(stream.unsubscribeCount).toBe(0)
+    // CSS viewport sync waits for host confirmation instead of racing pre-resize geometry.
+    expect(harness.syncViewportLog).toEqual([])
+    const lastControl = decodeBrowserScreencastControlMessage(stream.sentBinary.at(-1)!)
+    expect(lastControl).toMatchObject({
+      opcode: BrowserScreencastOpcode.UpdateViewport,
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      deviceScaleFactor: 1,
+      mobile: false
+    })
+
+    // Host confirmation commits the new viewport, cancels timeout fallback, and triggers CSS viewport sync.
+    stream.emitViewportUpdated({
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      deviceScaleFactor: 1,
+      mobile: false
+    })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(harness.streams).toHaveLength(1)
+    expect(harness.syncViewportLog).toEqual(['page-1'])
+  })
+
+  it('falls back to reopening the stream when binary UpdateViewport send fails over transport', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    const firstStream = harness.streams[0]!
+    firstStream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+
+    harness.setTrySendBinaryResult(false)
+    harness.setViewportSize({ width: 1440, height: 900 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    await settle()
+
+    expect(firstStream.unsubscribeCount).toBe(1)
+    expect(harness.streams).toHaveLength(2)
+    expect(harness.streams[1]!.viewportWidth).toBe(1440)
+  })
+
+  it('confirms binary UpdateViewport from resized frames on older hosts and reopens if unconfirmed', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    const firstStream = harness.streams[0]!
+    firstStream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+    harness.syncViewportLog.length = 0
+
+    // Older #54108 host omits viewportUpdated; observing a resized frame confirms the update.
+    harness.setViewportSize({ width: 1280, height: 720 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    expect(harness.syncViewportLog).toEqual([])
+    firstStream.emitFrame(
+      encodeBrowserScreencastFrame({
+        opcode: BrowserScreencastOpcode.Frame,
+        seq: 1,
+        format: 'jpeg',
+        metadata: { deviceWidth: 1280, deviceHeight: 720 },
+        image: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+      })
+    )
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(harness.streams).toHaveLength(1)
+    expect(harness.syncViewportLog).toEqual(['page-1'])
+
+    // If a subsequent resize is silently dropped by the host, timeout falls back to reopening.
+    harness.setViewportSize({ width: 1600, height: 900 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await settle()
+    expect(firstStream.unsubscribeCount).toBe(1)
+    expect(harness.streams).toHaveLength(2)
+    expect(harness.streams[1]!.viewportWidth).toBe(1600)
+  })
+
+  it('does not confirm a later device change from a delayed frame matching an earlier unconfirmed size', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    const stream = harness.streams[0]!
+    stream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+    harness.syncViewportLog.length = 0
+
+    // From confirmed 800x600 desktop, request 900x600 desktop, then 900x600 mobile before #1 confirms.
+    harness.setViewportSize({ width: 900, height: 600 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    harness.setViewportSize({
+      width: 900,
+      height: 600,
+      device: { deviceScaleFactor: 2, mobile: true }
+    })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+
+    // Delayed 900x600 desktop frame must not confirm the 900x600 mobile request or trigger CSS sync.
+    stream.emitFrame(
+      encodeBrowserScreencastFrame({
+        opcode: BrowserScreencastOpcode.Frame,
+        seq: 1,
+        format: 'jpeg',
+        metadata: { deviceWidth: 900, deviceHeight: 600 },
+        image: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+      })
+    )
+    expect(harness.syncViewportLog).toEqual([])
+
+    // Explicit viewportUpdated with matching device settings confirms the mobile request.
+    stream.emitViewportUpdated({
+      viewportWidth: 900,
+      viewportHeight: 600,
+      deviceScaleFactor: 2,
+      mobile: true
+    })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(harness.streams).toHaveLength(1)
+    expect(harness.syncViewportLog).toEqual(['page-1'])
   })
 })

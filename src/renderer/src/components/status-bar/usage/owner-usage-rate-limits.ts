@@ -47,6 +47,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   kimi: 'kimi',
   minimax: 'minimax',
   grok: 'grok',
+  antigravity: 'antigravity',
   cursor: 'cursor',
   zcode: 'zcode',
   muse: 'muse'
@@ -149,6 +150,7 @@ const NOT_SET_UP_FAILURE_KINDS: ReadonlySet<UsageRateLimitFailureKind> = new Set
 const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'minimax',
   'zcode',
+  'antigravity',
   'cursor',
   'muse'
 ])

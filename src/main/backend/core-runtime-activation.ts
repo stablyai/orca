@@ -87,6 +87,10 @@ export async function activateBackendRuntime(
   let uninstallObservedStatusIdentity = (): void => {}
   // Cleanups run in reverse: RPC, then recovery and watchers, then the final flush; the daemon
   // disconnect, registered above, runs last.
+  // Registered first so it runs after every consumer of the orchestration database has stopped: a reclaim
+  // commit while one still reads would rebuild its history caches on this thread.
+  let returnFreePagesAtStop: (() => Promise<void>) | undefined
+  registerCleanup(({ failed }) => (failed ? undefined : returnFreePagesAtStop?.()))
   registerCleanup(() => stopOrcadAgentListeners(agentHookServer))
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
@@ -244,6 +248,11 @@ export async function activateBackendRuntime(
   void runtime.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
 
   registerOrcadRuntimeShutdownSteps(runtime, registerCleanup)
+  returnFreePagesAtStop = async () => {
+    const { maintainOrchestrationDbAtQuit } =
+      await import('../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
+    await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+  }
 
   // Recovery establishes terminal/dispatch identities before fencing observations.
   observedStatusCapture.attach(runtime)
@@ -262,6 +271,18 @@ export async function activateBackendRuntime(
   registerCleanup(() => rpc.stop())
   await timed('rpc', () => rpc.start())
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
+  void import('../workspaces/removal/worktree-trash')
+    .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
+      sweepStaleWorktreeTrash(
+        await collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings(), {
+          signal: worktreeRemovalLifetime.signal
+        }),
+        { signal: worktreeRemovalLifetime.signal }
+      )
+    )
+    .catch((error) => {
+      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
+    })
   startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()
   relay.start(rpc)

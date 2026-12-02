@@ -188,6 +188,8 @@ export const CONNECTOR_CLOUD_FEATURES = [
   'triggers.github2',
   // github.workflow_finished: one GitHub Actions run, named by a rule's `run`, finished.
   'triggers.workflows',
+  // A rule's `exceptFrom`: never these people's events.
+  'triggers.except',
   // Files go straight between the machine and the source: `upload` with stage hands out the source's
   // upload URL, attach takes staged `files`, and read's `stream` answers a link to the bytes.
   'files.direct'
@@ -224,6 +226,8 @@ export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 // The cloud shows a usage-limit pause that will resume (a turn-ended's `resumes`) as paused. Kept out
 // of CONNECTOR_CLOUD_FEATURES: only the code that renders it lists it, behind its switch.
 export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
+// The cloud takes a reply's stop_covered outcome: told by its stopped turn's own notice.
+export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 // A machine feature: it answers a byReply prompt from an answer delivery's text.
 export const CONNECTOR_ANSWER_TEXT_FEATURE = 'answer.text'
 // A machine feature: it takes a send's `resume`, which continues a chat whose newest turn failed.

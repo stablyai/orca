@@ -1,7 +1,11 @@
-import { isQuietBotResult, quietBotResultText } from '../../../bot-quiet-result'
+import {
+  isOnlyQuietBotMarker,
+  isQuietBotResult,
+  quietBotSaysNothingToReport
+} from '../../../bot-quiet-result'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 import { nativeChatRowRunsPullRequestCreate } from '../../tools/native-chat-opened-pull-requests'
-import type { NativeChatMessage } from '../../native-chat-types'
+import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
 
@@ -74,8 +78,7 @@ export function nativeChatQuietTurns(
       settledQuietly(completedByTurn[key]) &&
       !asked.has(key) &&
       !openedPullRequest.has(key) &&
-      isQuietBotResult(words) &&
-      quietBotResultText(words) === '' &&
+      isOnlyQuietBotMarker(words) &&
       !keepsTurn(key)
         ? [key]
         : []
@@ -89,4 +92,66 @@ export function nativeChatQuietTurns(
     }
   })
   return { rows: hidden, turns }
+}
+
+function deriveDrawsOnlyQuietMarker(message: NativeChatMessage): boolean {
+  // Raw blocks first, so prose rows never build their markdown here.
+  if (
+    message.role !== 'assistant' ||
+    !message.blocks.some((block) => isTextBlock(block) && isQuietBotResult(block.text))
+  ) {
+    return false
+  }
+  const content = deriveNativeChatRowContent(message.blocks)
+  return (
+    !content.hasImages &&
+    content.tools.length === 0 &&
+    content.subagentGroups.length === 0 &&
+    content.backgroundTasks.length === 0 &&
+    isOnlyQuietBotMarker(content.markdown)
+  )
+}
+
+const markerOnlyRows = new WeakMap<NativeChatMessage, boolean>()
+
+function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
+  let markerOnly = markerOnlyRows.get(message)
+  if (markerOnly === undefined) {
+    markerOnly = deriveDrawsOnlyQuietMarker(message)
+    markerOnlyRows.set(message, markerOnly)
+  }
+  return markerOnly
+}
+
+const NO_ROWS: ReadonlySet<number> = new Set()
+
+/** Marker-only bot answers take no row, so they never split a tool run; a settled turn's last may
+ *  still read "Nothing to report". */
+export function nativeChatUndrawnQuietAnswers(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  turns: {
+    automationTurns: ReadonlySet<string>
+    actingTurns: ReadonlySet<string>
+    working: (index: number) => boolean
+  }
+): ReadonlySet<number> {
+  const markerOnly = rows.flatMap((message, index) =>
+    drawsOnlyQuietMarker(message) ? [index] : []
+  )
+  if (markerOnly.length === 0) {
+    return NO_ROWS
+  }
+  const lastByTurn = new Map(markerOnly.map((index) => [turnKeys[index], index]))
+  return new Set(
+    markerOnly.filter((index) => {
+      const turnKey = turnKeys[index]
+      const endsSettledTurn = !turns.working(index) && lastByTurn.get(turnKey) === index
+      const nothingToReport = quietBotSaysNothingToReport({
+        inAutomationTurn: turnKey !== undefined && turns.automationTurns.has(turnKey),
+        inActingTurn: turnKey !== undefined && turns.actingTurns.has(turnKey)
+      })
+      return !(endsSettledTurn && nothingToReport)
+    })
+  )
 }

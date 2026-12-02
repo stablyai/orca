@@ -1,7 +1,10 @@
 // One Slack workspace's page in Connectors: the desktop's BotSlackCard and BotSlackSection. How to ask, its
 // waiting requests and people, who replies post as, and the card's menu and Remove.
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
-import { BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import {
+  BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
+  BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY
+} from '../../../../src/shared/bot-runtime-capabilities'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Ellipsis, ExternalLink, Plus, RefreshCw } from 'lucide-react-native'
 import { botMembersFrom, slackMembersOf, type BotMember } from '../../../../src/shared/bot-types'
@@ -21,7 +24,10 @@ import type { MobileBotAccessDecisionContent } from '../MobileBotAccessDecision'
 import type { BotAccessRequests } from '../use-bot-access-requests'
 import { slackCall, slackRemove } from './bot-slack-operations'
 import { slackErrorMessage, slackRowFace } from './mobile-slack-copy'
-import { slackTeamState } from '../../../../src/shared/connector-bot-slack-contract'
+import {
+  BOT_SLACK_REMOVE_TIMEOUT_MS,
+  slackTeamState
+} from '../../../../src/shared/connector-bot-slack-contract'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import { useConnectorPeople } from './MobileConnectorAccountParts'
 import { MobileSlackPostAsPage, slackPosterNames } from './MobileSlackPostAsPage'
@@ -52,6 +58,7 @@ export function MobileBotSlackPage(props: {
   const [postAsOpen, setPostAsOpen] = useState(false)
   // An older host keeps Post as read-only: it refuses bots.slack.setPostAs from a phone.
   const canPostAs = useRouteCapability(BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY)
+  const scopedRemove = useRouteCapability(BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY)
   const [busy, setBusy] = useState(false)
   const alive = useRef(true)
   useEffect(() => {
@@ -64,9 +71,8 @@ export function MobileBotSlackPage(props: {
   const team = slack.view.status === 'ready' ? slackTeamState(slack.view.slack, teamId) : null
   const installed = team?.state === 'installed' ? team : null
   const postAs = installed?.postAs
-  // A workspace's page can also remove an app that was never installed.
-  const removable = installed ?? (teamId !== undefined && team && 'teamId' in team ? team : null)
-  const place = face.workspace ?? BOT_CONNECTOR_NAMES.slack
+  const removable = teamId !== undefined && (scopedRemove || (team !== null && 'teamId' in team))
+  const place = face.workspace ?? teamId ?? BOT_CONNECTOR_NAMES.slack
   const people = useConnectorPeople({
     bot,
     accessBot: props.accessBot,
@@ -126,7 +132,7 @@ export function MobileBotSlackPage(props: {
           setConfirmRemove(false)
           const client = props.client
           const removeTeam = teamId
-          if (!client || removeTeam === undefined) {
+          if (!client || !removable || removeTeam === undefined) {
             return
           }
           setBusy(true)
@@ -136,7 +142,7 @@ export function MobileBotSlackPage(props: {
                 client,
                 // The page's own workspace: without one the host removes every workspace.
                 { botId: bot.id, teamId: removeTeam },
-                { failWhenDisconnected: true }
+                { failWhenDisconnected: true, timeoutMs: BOT_SLACK_REMOVE_TIMEOUT_MS }
               ),
             slackRemove.interpret
           ).then(async (result) => {
@@ -253,10 +259,12 @@ export function MobileBotSlackPage(props: {
           />
         </SettingsSection>
       ) : null}
-      {removable && teamId !== undefined ? (
+      {removable ? (
         <SettingsSection>
           <ListRow
-            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
+            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', {
+              place: face.workspace ?? BOT_CONNECTOR_NAMES.slack
+            })}
             destructive
             disabled={!props.online || busy}
             accessibilityRole="button"

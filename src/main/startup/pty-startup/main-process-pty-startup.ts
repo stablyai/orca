@@ -1,4 +1,5 @@
 import { installProviderProcessHost } from '../../provider-process/provider-process-spawn'
+import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 import { installProviderRelayRoute } from '../../provider-relay/app-provider-relays'
 import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/native-chat-idle-stop'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
@@ -18,6 +19,7 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
+import { newerDaemonUnreachable } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import {
   hasAnyRecordedLegacyWslCodexPane,
@@ -243,8 +245,11 @@ export function bindTerminalRuntimeStartupServices(
         return getProviderRelayHostClients()
       },
       appVersion: app.getVersion(),
-      idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings())
+      idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings()),
+      heldByNewerOrca: (instance) => newerDaemonUnreachable(instance)
     })
+    // Bots' tool grants kept by the daemon for agents that outlive the app; deleted bots' are dropped.
+    configureKeptToolGrants({ bots: () => state.store?.getBots() ?? null })
   }
   state.firstWindowStartupServicesReady = services.then((value) => value.firstWindowReady)
   state.localPtyStartupReady = services.then((value) => value.localPtyReady)

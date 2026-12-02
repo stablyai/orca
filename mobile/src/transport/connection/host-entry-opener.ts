@@ -172,6 +172,8 @@ export async function openHostClientEntry(
       },
       unsubConnectionPath
     }
+    // A Retry press with no holder dials once; timed retries need a screen holding the host.
+    client.setHeld?.(entry.refCount > 0)
     state.pendingAcquisitions.delete(hostId)
     state.store.set(hostId, entry)
     syncPushRegistration(entry.state)

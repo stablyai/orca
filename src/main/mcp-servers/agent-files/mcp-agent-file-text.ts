@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import {
   agentMcpConfigEntry,
+  hasOrcaBridgeCommand,
   isOrcaOwnedAgentMcpServer
 } from '../../../shared/mcp/agent-mcp-config-entry'
 import {
@@ -19,7 +20,7 @@ import {
   removeEmptyJsonObjectProperty,
   removeJsonProperties
 } from '../agent-configs/json-property-removal'
-import type { McpAgentFileEntry } from './mcp-agent-file-entry'
+import { mcpHostServerNameOfEntry, type McpAgentFileEntry } from './mcp-agent-file-entry'
 
 export type McpAgentFileFormat = 'toml' | 'json'
 
@@ -84,17 +85,50 @@ export function otherOrcasServerNames(
   )
 }
 
+/** Whether a JSON entry is identifiable as one this Orca wrote (for crash recovery without a ledger). */
+function isUnrecordedOwnJsonEntry(name: string, raw: unknown, userDataPath: string): boolean {
+  const entry = agentMcpConfigEntry(name, raw, 'mcp-json')
+  const server = entry?.server
+  return Boolean(
+    server &&
+    hasOrcaBridgeCommand(server) &&
+    !('url' in server) &&
+    mcpHostServerNameOfEntry(name, server.env, userDataPath) !== null
+  )
+}
+
+/** Whether a JSON file holds any entry identifiable as this Orca's (when no ledger record exists). */
+export function hasOwnJsonEntries(
+  edit: McpAgentFileEdit,
+  text: string,
+  userDataPath: string
+): boolean {
+  if (edit.format !== 'json') {
+    return false
+  }
+  const parsed = parseAgentMcpConfigText(text, 'json')
+  const servers = valueAtKeyPath(parsed, [SERVERS_KEY[edit.agent]])
+  if (!parsed || typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
+    return false
+  }
+  return Object.entries(servers).some(([name, value]) =>
+    isUnrecordedOwnJsonEntry(name, value, userDataPath)
+  )
+}
+
 /**
  * `text` without this Orca's entries: its marker block in TOML; in JSON each entry that still holds
- * what the ledger says Orca wrote (`owned`) or what it would write now (`recognized`), then the
- * servers' table when Orca added it (`addedTable`) and nothing else, not even a comment, is left in it.
+ * what the ledger says Orca wrote (`owned`) or what it would write now (`recognized`), or when no
+ * ledger exists (`unrecordedUserDataPath`) entries identifiable as this Orca's, then the servers'
+ * table when Orca added it (`addedTable`) and nothing else, not even a comment, is left in it.
  */
 export function withoutOrcaEntries(
   edit: McpAgentFileEdit,
   text: string,
   owned: Readonly<Record<string, unknown>>,
   recognized: ReadonlyMap<string, unknown>,
-  addedTable: boolean
+  addedTable: boolean,
+  unrecordedUserDataPath?: string
 ): string {
   if (edit.format === 'toml') {
     const blocks = findManagedTomlBlocks(text, edit.markers).filter((block) => block.terminated)
@@ -110,7 +144,9 @@ export function withoutOrcaEntries(
     .filter(
       ([name, value]) =>
         (Object.hasOwn(owned, name) && isDeepStrictEqual(value, owned[name])) ||
-        (recognized.has(name) && isDeepStrictEqual(value, recognized.get(name)))
+        (recognized.has(name) && isDeepStrictEqual(value, recognized.get(name))) ||
+        (unrecordedUserDataPath !== undefined &&
+          isUnrecordedOwnJsonEntry(name, value, unrecordedUserDataPath))
     )
     .map(([name]) => name)
   const next = removeJsonProperties(text, [key], ours)

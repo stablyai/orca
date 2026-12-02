@@ -1,6 +1,7 @@
 // Gathers each tui-idle evaluation's evidence from runtime state; tui-idle-evidence.ts ranks it.
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   detectTerminalWaitBlockedReason,
@@ -17,6 +18,7 @@ import {
 import type { TuiIdleHookTurn } from './tui-idle-hook-lane'
 import {
   hasTerminalAgentPainted,
+  hasTerminalCommandPainted,
   isCurrentCommandStatus,
   isCurrentFirstPartyReport,
   isShellInFront
@@ -50,6 +52,12 @@ export type TuiIdleEvidenceSource = {
   isSettledForDelivery?(ptyId: string): boolean
   /** Whether the caught-up screen's cursor rests in a composer with no typed text and no prompt is up. */
   hasEmptyInputComposer?(ptyId: string): boolean
+  /** The rows around the cursor of a screen model caught up on every PTY chunk; null when unknown. */
+  readCursorLineContext?(ptyId: string, rowsAroundCursor: number): TerminalCursorContext | null
+  hasUnexpectedLaunchComposerText?(
+    ptyId: string,
+    readScreen?: () => readonly string[] | null
+  ): boolean
   /** The foreground process a poll read during the pane's current quiet stretch; absent before any
    *  such read, and once output has moved on. Only the idle polls supply it. */
   getQuietForegroundProcess?(ptyId: string | null | undefined): string | null
@@ -221,7 +229,13 @@ export function ptyTuiIdleEvidence(
         agent !== 'hermes' &&
         titleIsCurrent &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
-      (isKnownReadyPromptBody(waitText(), agent, readScreen, record.lastOutputAt !== null) &&
+      (isKnownReadyPromptBody(
+        waitText(),
+        agent,
+        readScreen,
+        record.lastOutputAt !== null,
+        (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null
+      ) &&
         readScreenPainted()),
     readQuietReadyBodyEvidence: () =>
       isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),
@@ -231,6 +245,15 @@ export function ptyTuiIdleEvidence(
       acceptsMidTurnInput && agent === 'claude'
         ? () => readScreenPainted() && source.hasEmptyInputComposer?.(pty.ptyId) === true
         : undefined,
+    readLaunchUnexpectedComposerText: source.hasUnexpectedLaunchComposerText
+      ? () =>
+          !isShellInFront(pty) &&
+          hasTerminalCommandPainted(pty) &&
+          source.hasUnexpectedLaunchComposerText?.(
+            pty.ptyId,
+            readsTrustedScreen(agent) ? readScreen : undefined
+          ) === true
+      : undefined,
     readProgramSignInWaitScreen: () => isProgramSignInWaitScreen(waitText()),
     titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
     agent,

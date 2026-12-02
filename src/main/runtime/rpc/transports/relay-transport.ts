@@ -1,5 +1,7 @@
-import WebSocket, { type RawData } from 'ws'
+import type WebSocket from 'ws'
+import type { RawData } from 'ws'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { createEnvProxiedWebSocket } from '../../../../shared/network/websocket/env-proxy-websocket-agent'
 import type { RpcTransport } from '../transport'
 import { relayWebSocketOrigin } from './relay-websocket-origin'
 import type {
@@ -65,7 +67,10 @@ export class CloudRelayTransport implements RpcTransport, MobileSocketTransport 
     this.createSocket =
       options.createSocket ??
       ((url) =>
-        new WebSocket(url, { perMessageDeflate: false, maxPayload: MAX_RELAY_MESSAGE_BYTES }))
+        createEnvProxiedWebSocket(url, {
+          perMessageDeflate: false,
+          maxPayload: MAX_RELAY_MESSAGE_BYTES
+        }))
   }
 
   onMessage(handler: Parameters<MobileSocketTransport['onMessage']>[0]): void {
@@ -191,7 +196,11 @@ export class CloudRelayTransport implements RpcTransport, MobileSocketTransport 
           this.onDataDialSettled?.(connection.connId, openedAfterMs, true)
         }
         const message: RelayMessagePayload = isBinary
-          ? new Uint8Array(raw as Buffer)
+          ? Buffer.isBuffer(raw)
+            ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
+            : Array.isArray(raw)
+              ? Buffer.concat(raw)
+              : new Uint8Array(raw)
           : raw.toString()
         this.messageHandler?.(
           message,

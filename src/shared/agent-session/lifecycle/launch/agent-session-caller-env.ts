@@ -1,6 +1,12 @@
 /** Injected session identity resolves the orchestration caller without guessing a terminal. Valid only on the same host/user: refuse claims across SSH, pairing or WSL, and omit it from SSH passthrough. */
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../identity/orca-session-address-prefix'
 import { isStructuredWorkerHandle } from '../../../orchestration/workers/structured-worker-handle'
+import { ORCA_STRUCTURED_SESSION_ENV } from '../../../agent-launch/environment/structured-session-marker'
+import {
+  RUNTIME_SOURCE_ID_ENV,
+  RUNTIME_SOURCE_INCARNATION_ENV,
+  RUNTIME_SOURCE_PROFILE_PATH_ENV
+} from '../../../remote-runtime/host-catalog/runtime-source-env'
 
 export const ORCA_AGENT_SESSION_ID_ENV = 'ORCA_AGENT_SESSION_ID'
 
@@ -33,6 +39,25 @@ export const BOT_TOOLS_TOKEN_ENV = 'ORCA_BOT_TOOLS_TOKEN'
 
 /** A non-bot session's key to the relay for its host's MCP servers; it names no bot. */
 export const MCP_TOKEN_ENV = 'ORCA_MCP_TOKEN'
+
+/** Which runtime the `orca` CLI targets; an inherited one points a child's CLI at another Orca. */
+export const REMOTE_RUNTIME_SELECTOR_ENV_KEYS = [
+  'ORCA_ENVIRONMENT',
+  'ORCA_PAIRING_CODE',
+  'ORCA_REMOTE_PAIRING'
+] as const
+
+/** The names that route Orca's CLI, as the seal sets them; a shared process's tools need them too,
+ *  and one the seal left unset must not keep the value of whoever started the shared process. */
+export const SHARED_TOOL_PROCESS_CLI_ENV: readonly string[] = [
+  ORCA_STRUCTURED_SESSION_ENV,
+  'ORCA_USER_DATA_PATH',
+  'ORCA_CLI_COMMAND',
+  ...REMOTE_RUNTIME_SELECTOR_ENV_KEYS,
+  RUNTIME_SOURCE_ID_ENV,
+  RUNTIME_SOURCE_INCARNATION_ENV,
+  RUNTIME_SOURCE_PROFILE_PATH_ENV
+]
 
 /** What names the calling chat or bot: a process other chats share must never carry one chat's. */
 export const CALLER_IDENTITY_ENV: readonly string[] = [
