@@ -25928,7 +25928,6 @@
         "uncommittedShort": "미커밋 {{count}}",
         "uncountedShort": "미커밋",
         "unsavedShort": "미저장 {{count}}",
-        "unpushedShort": "미푸시 {{count}}",
         "uncommittedPlusShort_one": "미커밋 {{count}}+",
         "uncommittedPlusShort_other": "미커밋 {{count}}+"
       },
@@ -25951,16 +25950,13 @@
       "keptShort": "유지됨",
       "childrenPreservedShort": "최상위 워크스페이스가 됩니다.",
       "keepChildren": "하위 유지",
-      "unpushedCommitsLine_one": "푸시되지 않은 커밋 {{count}}개",
-      "unpushedCommitsLine_other": "푸시되지 않은 커밋 {{count}}개",
       "forceReason": {
         "runningAgentSession": "에이전트 세션이 아직 실행 중이어서 삭제할 수 없습니다.",
         "unstoppedPty": "터미널 프로세스가 아직 실행 중이어서 삭제할 수 없습니다.",
-        "submodules": "서브모듈이 포함되어 있어 Git에서 삭제할 수 없습니다.",
+        "submodules": "서브모듈이 포함되어 있어 Git에서 삭제할 수 없습니다. 강제 삭제하면 함께 제거됩니다.",
         "orphanDirectory": "Git 등록 없이 워크스페이스 폴더가 디스크에 남아 있습니다.",
         "missingRegistration": "워크트리가 더 이상 Git에 등록되어 있지 않습니다."
       },
-      "upstreamUnknownDetail": "푸시되지 않은 커밋을 확인할 수 없습니다",
       "uncountedDirtyDetail": "커밋되지 않은 변경 사항 (파일 목록 사용 불가)",
       "grandchildPreservedShort": "상위 워크스페이스 아래에 유지됩니다.",
       "notCheckedShort": "확인 불가",

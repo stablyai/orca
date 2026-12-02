@@ -25598,7 +25598,6 @@
         "uncommittedShort": "未コミット {{count}}",
         "uncountedShort": "未コミット",
         "unsavedShort": "未保存 {{count}}",
-        "unpushedShort": "未プッシュ {{count}}",
         "uncommittedPlusShort_one": "未コミット {{count}}+",
         "uncommittedPlusShort_other": "未コミット {{count}}+"
       },
@@ -25621,16 +25620,13 @@
       "keptShort": "保持",
       "childrenPreservedShort": "トップレベルのワークスペースになります。",
       "keepChildren": "子を保持",
-      "unpushedCommitsLine_one": "{{count}} 件の未プッシュコミット",
-      "unpushedCommitsLine_other": "{{count}} 件の未プッシュコミット",
       "forceReason": {
         "runningAgentSession": "Agent セッションが実行中のため削除できませんでした。",
         "unstoppedPty": "ターミナルプロセスが実行中のため削除できませんでした。",
-        "submodules": "サブモジュールが含まれているため Git で削除できませんでした。",
+        "submodules": "サブモジュールが含まれているため Git で削除できませんでした。強制削除するとこれらも削除されます。",
         "orphanDirectory": "Git 登録のないフォルダがディスク上に残っています。",
         "missingRegistration": "ワークツリーは Git に登録されていません。"
       },
-      "upstreamUnknownDetail": "未プッシュコミットを確認できませんでした",
       "uncountedDirtyDetail": "未コミットの変更あり（ファイル一覧を取得できません）",
       "grandchildPreservedShort": "親ワークスペース配下に保持されます。",
       "notCheckedShort": "未確認",

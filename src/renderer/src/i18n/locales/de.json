@@ -25969,7 +25969,6 @@
         "uncommittedShort": "{{count}} nicht committet",
         "uncountedShort": "Nicht committet",
         "unsavedShort": "{{count}} ungespeichert",
-        "unpushedShort": "{{count}} nicht gepusht",
         "uncommittedPlusShort_one": "{{count}}+ nicht committet",
         "uncommittedPlusShort_other": "{{count}}+ nicht committet"
       },
@@ -25992,16 +25991,13 @@
       "keptShort": "Behalten",
       "childrenPreservedShort": "Wird zu einem obersten Workspace.",
       "keepChildren": "Unter-Workspaces behalten",
-      "unpushedCommitsLine_one": "{{count}} nicht gepushter Commit",
-      "unpushedCommitsLine_other": "{{count}} nicht gepushte Commits",
       "forceReason": {
         "runningAgentSession": "Konnte nicht gelöscht werden, da noch eine Agent-Sitzung läuft.",
         "unstoppedPty": "Konnte nicht gelöscht werden, da noch ein Terminalprozess läuft.",
-        "submodules": "Git konnte nicht löschen, da Submodule enthalten sind.",
+        "submodules": "Git konnte es nicht löschen, da es Submodule enthält. Beim erzwungenen Löschen werden sie ebenfalls entfernt.",
         "orphanDirectory": "Workspace-Ordner verbleibt ohne Git-Registrierung auf der Festplatte.",
         "missingRegistration": "Worktree ist nicht mehr bei Git registriert."
       },
-      "upstreamUnknownDetail": "Nicht gepushte Commits konnten nicht geprüft werden",
       "uncountedDirtyDetail": "Nicht committete Änderungen (Dateiliste nicht verfügbar)",
       "grandchildPreservedShort": "Bleibt unter seinem übergeordneten Workspace verschachtelt.",
       "notCheckedShort": "Nicht geprüft",

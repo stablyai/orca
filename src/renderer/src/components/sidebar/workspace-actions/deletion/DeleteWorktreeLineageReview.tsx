@@ -1,61 +1,25 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useState } from 'react'
 import { ChevronRight, Folder } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  buildProjectGroupingIndex,
-  getProjectGroupingForRepo
-} from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
-import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import {
   DeleteWorktreeLineageRow,
   StatusSegmentList,
   formatUncommittedShort,
   type WorktreeReviewRow,
-  type WorktreeStatusSegment,
-  type WorktreeUpstreamCheckState
+  type WorktreeStatusSegment
 } from './DeleteWorktreeLineageRow'
-
-function resolveRowUpstream(
-  worktree: Worktree,
-  identity: string,
-  kept: boolean,
-  isFolder: boolean,
-  upstreamStatusByWorktreeIdentity: ReadonlyMap<string, GitUpstreamStatus | null>
-): { unpushedCount: number; upstreamState: WorktreeUpstreamCheckState | undefined } {
-  if (kept || isFolder || worktree.isMainWorktree) {
-    return { unpushedCount: 0, upstreamState: undefined }
-  }
-  if (!upstreamStatusByWorktreeIdentity.has(identity)) {
-    return { unpushedCount: 0, upstreamState: 'checking' }
-  }
-  const status = upstreamStatusByWorktreeIdentity.get(identity)
-  if (!status) {
-    return { unpushedCount: 0, upstreamState: 'unknown' }
-  }
-  if (status.ahead > 0) {
-    return { unpushedCount: status.ahead, upstreamState: 'known' }
-  }
-  return status.hasUpstream
-    ? { unpushedCount: 0, upstreamState: 'known' }
-    : { unpushedCount: 0, upstreamState: 'unknown' }
-}
 
 export function DeleteWorktreeLineageReview({
   parent,
   descendants,
   directChildIdentities,
-  repoMap,
   dirtyChanges,
-  upstreamStatusByWorktreeIdentity,
   atRiskLocalFilesByIdentity,
   unsavedFiles,
   keepChildren
@@ -63,22 +27,13 @@ export function DeleteWorktreeLineageReview({
   parent: Worktree
   descendants: readonly Worktree[]
   directChildIdentities: ReadonlySet<string>
-  repoMap: Map<string, Repo>
   dirtyChanges: ReturnType<typeof useDeleteWorktreeDirtyChanges>
-  upstreamStatusByWorktreeIdentity: ReadonlyMap<string, GitUpstreamStatus | null>
   atRiskLocalFilesByIdentity: ReadonlyMap<string, DeleteWorktreeLocalFilesState>
   unsavedFiles: readonly OpenFile[]
   keepChildren: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const listId = useId()
-  const projects = useAppStore((s) => s.projects)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const projectIndex = useMemo(
-    () => buildProjectGroupingIndex({ projects, projectHostSetups }),
-    [projects, projectHostSetups]
-  )
-  const parentGroup = getProjectGroupingForRepo(parent.repoId, repoMap, projectIndex)
   const unsavedByWorkspace = Map.groupBy(unsavedFiles, (file) => file.worktreeId)
 
   const rows = [parent, ...descendants].map((worktree): WorktreeReviewRow => {
@@ -86,29 +41,17 @@ export function DeleteWorktreeLineageReview({
     const changeKey = worktree.hostId ? identity : worktree.id
     const isParent = worktree === parent
     const kept = !isParent && (keepChildren || worktree.isMainWorktree)
-    const isFolder = isFolderWorkspaceDelete(repoMap, worktree)
-    const group = getProjectGroupingForRepo(worktree.repoId, repoMap, projectIndex)
-    const { unpushedCount, upstreamState } = resolveRowUpstream(
-      worktree,
-      identity,
-      kept,
-      isFolder,
-      upstreamStatusByWorktreeIdentity
-    )
     return {
       worktree,
       identity,
       isParent,
       isDirectChild: directChildIdentities.has(identity),
       kept,
-      projectLabel: group.key === parentGroup.key ? undefined : group.label,
       changeCount: dirtyChanges.counts.get(changeKey),
       checkState: dirtyChanges.checkStates.get(changeKey),
       preview: dirtyChanges.previews.get(changeKey),
       ignored: atRiskLocalFilesByIdentity.get(identity),
-      unsaved: unsavedByWorkspace.get(worktree.id) ?? [],
-      unpushedCount,
-      upstreamState
+      unsaved: unsavedByWorkspace.get(worktree.id) ?? []
     }
   })
 
@@ -116,7 +59,6 @@ export function DeleteWorktreeLineageReview({
   let totalUncommitted = 0
   let hasUncountedDirty = false
   let totalUnsaved = 0
-  let totalUnpushed = 0
   let totalLocalOnly = 0
   let localOnlyIncomplete = false
   let notCheckedCount = 0
@@ -131,7 +73,6 @@ export function DeleteWorktreeLineageReview({
       }
     }
     totalUnsaved += row.unsaved.length
-    totalUnpushed += row.unpushedCount
     const localFiles = row.ignored?.status === 'complete' ? row.ignored.files : undefined
     if (localFiles) {
       totalLocalOnly += localFiles.count
@@ -141,17 +82,12 @@ export function DeleteWorktreeLineageReview({
     }
     const rowNotChecked =
       row.checkState === 'unavailable' ||
-      row.upstreamState === 'unknown' ||
       row.ignored?.status === 'unsupported' ||
-      (localFiles !== undefined && localFiles.count === 0 && !localFiles.complete)
+      (localFiles !== undefined && !localFiles.complete)
     if (rowNotChecked) {
       notCheckedCount += 1
     }
-    if (
-      row.checkState === 'checking' ||
-      row.ignored?.status === 'checking' ||
-      row.upstreamState === 'checking'
-    ) {
+    if (row.checkState === 'checking' || row.ignored?.status === 'checking') {
       isChecking = true
     }
   }
@@ -173,7 +109,7 @@ export function DeleteWorktreeLineageReview({
     defaultValue_one: '{{count}} workspace'
   })
 
-  // Lead with neutral scope, then per-segment risk colors (red uncommitted, amber unpushed/not checked, muted rest).
+  // Lead with neutral scope, then per-segment risk colors (red uncommitted, amber unsaved/not checked, muted rest).
   const summarySegments: WorktreeStatusSegment[] = [{ text: workspaceCountLabel, tone: 'muted' }]
   if (uncommittedText) {
     summarySegments.push({ text: uncommittedText, tone: 'danger' })
@@ -181,12 +117,6 @@ export function DeleteWorktreeLineageReview({
   if (totalUnsaved > 0) {
     summarySegments.push({
       text: t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: totalUnsaved }),
-      tone: 'warning'
-    })
-  }
-  if (totalUnpushed > 0) {
-    summarySegments.push({
-      text: t('worktree.delete.loss.unpushedShort', '{{count}} unpushed', { count: totalUnpushed }),
       tone: 'warning'
     })
   }
@@ -233,7 +163,7 @@ export function DeleteWorktreeLineageReview({
       <button
         type="button"
         aria-expanded={listOpen}
-        aria-controls={listOpen ? listId : undefined}
+        aria-controls={listId}
         onClick={() => {
           setUserOpenChoice(!listOpen)
         }}
@@ -242,7 +172,7 @@ export function DeleteWorktreeLineageReview({
         <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
           <Folder className="size-4 text-muted-foreground" />
         </span>
-        <StatusSegmentList segments={summarySegments} wrap className="flex-1" />
+        <StatusSegmentList segments={summarySegments} wrap className="flex-1 text-left" />
         <ChevronRight
           aria-hidden="true"
           className={cn(
@@ -252,28 +182,29 @@ export function DeleteWorktreeLineageReview({
         />
       </button>
 
-      {listOpen ? (
-        <ul
-          id={listId}
-          aria-label={t('worktree.delete.workspacesToReview', 'Workspaces to review')}
-          className="scrollbar-sleek max-h-56 divide-y divide-border/60 overflow-y-auto border-t border-border/60"
-        >
-          {rows.map((row) => (
-            <DeleteWorktreeLineageRow
-              key={row.identity}
-              row={row}
-              isExpanded={!!expandedByIdentity[row.identity]}
-              keepChildren={keepChildren}
-              onToggle={() =>
-                setExpandedByIdentity((prev) => ({
-                  ...prev,
-                  [row.identity]: !prev[row.identity]
-                }))
-              }
-            />
-          ))}
-        </ul>
-      ) : null}
+      <div id={listId} hidden={!listOpen}>
+        {listOpen ? (
+          <ul
+            aria-label={t('worktree.delete.workspacesToReview', 'Workspaces to review')}
+            className="scrollbar-sleek max-h-56 divide-y divide-border/60 overflow-y-auto border-t border-border/60"
+          >
+            {rows.map((row) => (
+              <DeleteWorktreeLineageRow
+                key={row.identity}
+                row={row}
+                isExpanded={!!expandedByIdentity[row.identity]}
+                keepChildren={keepChildren}
+                onToggle={() =>
+                  setExpandedByIdentity((prev) => ({
+                    ...prev,
+                    [row.identity]: !prev[row.identity]
+                  }))
+                }
+              />
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </div>
   )
 }

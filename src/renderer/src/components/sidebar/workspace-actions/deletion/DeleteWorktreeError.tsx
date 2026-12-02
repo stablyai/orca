@@ -32,7 +32,7 @@ function getForceDeleteSummary(
     case 'submodules':
       return t(
         'worktree.delete.forceReason.submodules',
-        "Git couldn't delete it because it contains submodules."
+        "Git couldn't delete it because it contains submodules. Force delete will remove them too."
       )
     case 'orphan-directory':
       return t(
@@ -58,20 +58,17 @@ export function DeleteWorktreeError({
 }): React.JSX.Element {
   const t = useTranslate()
   const resolvedReason = canForceDelete
-    ? (forceDeleteReason ?? classifyWorktreeForceDeleteReason(message))
+    ? (classifyWorktreeForceDeleteReason(message) ?? forceDeleteReason ?? null)
     : null
   const reasonSummary = getForceDeleteSummary(resolvedReason, t)
-  const firstLine = message.split('\n')[0]?.trim() || message
-  const summary = reasonSummary ?? firstLine
-  const needsDetails =
-    canForceDelete || message.includes('\n') || message.length > 90 || summary !== message
+  const showDetails = reasonSummary !== null && reasonSummary !== message
 
   return (
     <div className="min-w-0 space-y-1.5">
-      <DialogError title={summary}>
-        <span className="block min-w-0 truncate">{summary}</span>
+      <DialogError>
+        <span className="whitespace-pre-wrap break-words">{reasonSummary ?? message}</span>
       </DialogError>
-      {needsDetails ? (
+      {showDetails ? (
         <DialogDisclosure
           label={t('worktree.delete.showDetails', 'Show details')}
           variant="code"

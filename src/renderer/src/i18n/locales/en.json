@@ -26303,7 +26303,6 @@
         "uncommittedShort": "{{count}} uncommitted",
         "uncountedShort": "Uncommitted",
         "unsavedShort": "{{count}} unsaved",
-        "unpushedShort": "{{count}} unpushed",
         "uncommittedPlusShort_one": "{{count}}+ uncommitted",
         "uncommittedPlusShort_other": "{{count}}+ uncommitted",
         "uncommittedPlusShort": "{{count}}+ uncommitted"
@@ -26321,8 +26320,6 @@
       "errorDetails": "Details",
       "changesIncomplete": "Some changes couldn’t be fully checked.",
       "workspacesToReview": "Workspaces to review",
-      "unpushedCommitsLine_one": "{{count}} unpushed commit",
-      "unpushedCommitsLine_other": "{{count}} unpushed commits",
       "showDetails": "Show details",
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces",
@@ -26332,11 +26329,10 @@
       "forceReason": {
         "runningAgentSession": "Couldn't delete because an agent session is still running.",
         "unstoppedPty": "Couldn't delete because a terminal process is still running.",
-        "submodules": "Git couldn't delete it because it contains submodules.",
+        "submodules": "Git couldn't delete it because it contains submodules. Force delete will remove them too.",
         "orphanDirectory": "Workspace folder remains on disk without Git registration.",
         "missingRegistration": "Worktree is no longer registered with Git."
       },
-      "upstreamUnknownDetail": "Unpushed commits could not be checked",
       "uncountedDirtyDetail": "Uncommitted changes (file list unavailable)",
       "grandchildPreservedShort": "Will stay nested under its parent workspace.",
       "notCheckedShort": "Not checked",

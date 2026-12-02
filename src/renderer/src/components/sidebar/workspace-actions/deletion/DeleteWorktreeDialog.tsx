@@ -179,15 +179,16 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   )
   const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, isOpen)
   const deleteError = !isBatchDelete ? getWorktreeDeleteErrorToShow(worktree, deleteState, t) : null
+  const showingHostListedError = Boolean(worktree?.removalError && !deleteState?.isDeleting)
   const canForceDelete = !isBatchDelete && (deleteState?.canForceDelete ?? false)
-  const forceDeleteReason = !isBatchDelete ? (deleteState?.forceDeleteReason ?? null) : null
-  const { gitStatusByWorktreeIdentity, upstreamStatusByWorktreeIdentity } =
-    useDeleteWorktreeStatusHydration({
-      isOpen,
-      deleteTargets,
-      visibleTargets: worktrees,
-      repoMap
-    })
+  const forceDeleteReason =
+    !isBatchDelete && !showingHostListedError ? (deleteState?.forceDeleteReason ?? null) : null
+  const gitStatusByWorktreeIdentity = useDeleteWorktreeStatusHydration({
+    isOpen,
+    deleteTargets,
+    visibleTargets: worktrees,
+    repoMap
+  })
   const directChildIdentities = useMemo(
     () => new Set(lineageDelete.directChildren.map(getWorktreeHostIdentity)),
     [lineageDelete.directChildren]
@@ -341,9 +342,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
             parent={worktree}
             descendants={lineageDelete.descendants}
             directChildIdentities={directChildIdentities}
-            repoMap={repoMap}
             dirtyChanges={dirtyChanges}
-            upstreamStatusByWorktreeIdentity={upstreamStatusByWorktreeIdentity}
             atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
             unsavedFiles={unsavedFiles}
             keepChildren={preserveChildrenSelected && canPreserveChildren}
@@ -368,7 +367,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           <DeleteWorktreeChangesSummary
             worktree={worktree}
             dirtyChanges={dirtyChanges}
-            upstreamStatusByWorktreeIdentity={upstreamStatusByWorktreeIdentity}
             unsavedFiles={unsavedFiles}
             atRiskLocalFilesByIdentity={atRiskLocalFilesByIdentity}
           />

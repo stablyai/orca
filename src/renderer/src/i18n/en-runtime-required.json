@@ -4276,8 +4276,6 @@
       },
       "notCheckedCount_one": "{{count}} not checked",
       "notCheckedCount_other": "{{count}} not checked",
-      "unpushedCommitsLine_one": "{{count}} unpushed commit",
-      "unpushedCommitsLine_other": "{{count}} unpushed commits",
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces"
     }

@@ -4,7 +4,6 @@ import { Check, Folder } from 'lucide-react'
 import { DialogDisclosure } from '@/components/ui/dialog-parts'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
@@ -43,7 +42,6 @@ const CHEVRON_ROOM_REM = 1.25
 export function DeleteWorktreeChangesSummary({
   worktree,
   dirtyChanges,
-  upstreamStatusByWorktreeIdentity,
   unsavedFiles,
   atRiskLocalFilesByIdentity
 }: {
@@ -53,7 +51,6 @@ export function DeleteWorktreeChangesSummary({
     checkStates: ReadonlyMap<string, DeleteWorktreeChangeCheckState>
     previews: ReadonlyMap<string, DeleteWorktreeDirtyChangePreview>
   }
-  upstreamStatusByWorktreeIdentity: ReadonlyMap<string, GitUpstreamStatus | null>
   unsavedFiles: readonly UnsavedFile[]
   atRiskLocalFilesByIdentity: ReadonlyMap<string, DeleteWorktreeLocalFilesState>
 }): JSX.Element | null {
@@ -63,16 +60,10 @@ export function DeleteWorktreeChangesSummary({
   const changeCount = dirtyChanges.counts.get(key)
   const checkState = dirtyChanges.checkStates.get(key)
   const preview = dirtyChanges.previews.get(key)
-  const upstreamChecked = upstreamStatusByWorktreeIdentity.has(identity)
-  const upstreamStatus = upstreamStatusByWorktreeIdentity.get(identity)
-  const unpushedCount = upstreamStatus && upstreamStatus.ahead > 0 ? upstreamStatus.ahead : 0
-  const upstreamUnknown =
-    upstreamChecked &&
-    (!upstreamStatus || (!upstreamStatus.hasUpstream && upstreamStatus.ahead === 0))
   const localFilesState = atRiskLocalFilesByIdentity.get(identity)
   const atRiskLocalFiles =
     localFilesState?.status === 'complete' ? localFilesState.files : undefined
-  // Auto-open only for established uncommitted working-tree changes (not unsaved-only or unpushed-only).
+  // Auto-open only for established uncommitted working-tree changes (not unsaved-only).
   const hasEstablishedUncommitted = changeCount !== undefined
   const [autoOpened, setAutoOpened] = useState(hasEstablishedUncommitted)
   if (hasEstablishedUncommitted && !autoOpened) {
@@ -141,11 +132,6 @@ export function DeleteWorktreeChangesSummary({
       t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: unsavedFiles.length })
     )
   }
-  if (unpushedCount > 0) {
-    warningParts.push(
-      t('worktree.delete.loss.unpushedShort', '{{count}} unpushed', { count: unpushedCount })
-    )
-  }
   const uncommittedText =
     changeCount !== undefined
       ? changeCount > 0
@@ -185,9 +171,6 @@ export function DeleteWorktreeChangesSummary({
     'components.workspace.delete.changes.unavailable',
     'Changes could not be checked'
   )
-  const upstreamUnknownLabel = upstreamUnknown
-    ? t('worktree.delete.notCheckedShort', 'Not checked')
-    : null
   const [tone, text]: [StatusTone, string] | [null, null] = uncommittedText
     ? ['danger', realLossText ?? uncommittedText]
     : warningParts.length > 0
@@ -201,7 +184,7 @@ export function DeleteWorktreeChangesSummary({
             : // An open panel outlives its last loss (e.g. an autosave), so it never collapses on its own.
               checkState === 'complete'
               ? [
-                  ignoredFailure || upstreamUnknownLabel ? 'muted' : 'clean',
+                  ignoredFailure ? 'muted' : 'clean',
                   t('components.workspace.delete.changes.none', 'No uncommitted changes')
                 ]
               : ignoredFailure
@@ -217,18 +200,13 @@ export function DeleteWorktreeChangesSummary({
   const note = [
     (realLossText || changesFailed) && localOnlyText ? localOnlyText : null,
     realLossText && changesFailed ? failedLabel : null,
-    unpushedCount === 0 ? upstreamUnknownLabel : null,
     text === ignoredFailure ? null : ignoredFailure
   ]
     .filter(Boolean)
     .join(' · ')
   const changedFiles = preview?.files ?? []
   const ignoredPaths = atRiskLocalFiles?.paths ?? atRiskLocalFiles?.samplePaths ?? []
-  const hasDetails =
-    changedFiles.length > 0 ||
-    unsavedFiles.length > 0 ||
-    unpushedCount > 0 ||
-    ignoredPaths.length > 0
+  const hasDetails = changedFiles.length > 0 || unsavedFiles.length > 0 || ignoredPaths.length > 0
   // An open or focused toggle outlives its last loss, so an autosave never collapses or unfocuses it.
   const keepsToggle = hasDetails || open || focused
   // A toggle that exists only because of clipping takes the chevron's room from the text itself.
@@ -257,8 +235,7 @@ export function DeleteWorktreeChangesSummary({
     return null
   }
   const fullText = note ? `${text} · ${note}` : text
-  const hasChangedOrUnsaved =
-    changedFiles.length > 0 || unsavedFiles.length > 0 || unpushedCount > 0
+  const hasChangedOrUnsaved = changedFiles.length > 0 || unsavedFiles.length > 0
   const hasIgnored = ignoredPaths.length > 0 && atRiskLocalFiles !== undefined
   const showSectionHeaders = hasChangedOrUnsaved && hasIgnored
   const sectionLabelClass =
@@ -365,15 +342,6 @@ export function DeleteWorktreeChangesSummary({
                   {t('worktree.delete.loss.uncountedChanges', 'Uncommitted changes')}
                 </div>
               )}
-              {unpushedCount > 0 ? (
-                <p className="mb-1.5 font-mono text-xs text-status-warning-text">
-                  ↑{' '}
-                  {t('worktree.delete.unpushedCommitsLine', '{{count}} unpushed commits', {
-                    count: unpushedCount,
-                    defaultValue_one: '{{count}} unpushed commit'
-                  })}
-                </p>
-              ) : null}
               <DeleteWorktreeChangesFileList preview={preview} unsavedFiles={unsavedFiles} />
             </div>
           )}

@@ -26457,7 +26457,6 @@
         "uncommittedShort": "{{count}} sin confirmar",
         "uncountedShort": "Sin confirmar",
         "unsavedShort": "{{count}} sin guardar",
-        "unpushedShort": "{{count}} sin subir",
         "uncommittedPlusShort_one": "{{count}}+ sin confirmar",
         "uncommittedPlusShort_other": "{{count}}+ sin confirmar",
         "uncommittedPlusShort_many": "{{count}}+ sin confirmar"
@@ -26482,17 +26481,13 @@
       "keptShort": "Conservado",
       "childrenPreservedShort": "Pasará a ser un espacio de trabajo principal.",
       "keepChildren": "Conservar secundarios",
-      "unpushedCommitsLine_one": "{{count}} commit sin subir",
-      "unpushedCommitsLine_other": "{{count}} commits sin subir",
-      "unpushedCommitsLine_many": "{{count}} commits sin subir",
       "forceReason": {
         "runningAgentSession": "No se pudo eliminar porque aún hay una sesión de agente en ejecución.",
         "unstoppedPty": "No se pudo eliminar porque aún hay un proceso de terminal en ejecución.",
-        "submodules": "Git no pudo eliminarlo porque contiene submódulos.",
+        "submodules": "Git no pudo eliminarlo porque contiene submódulos. La eliminación forzada también los eliminará.",
         "orphanDirectory": "La carpeta del espacio de trabajo permanece en disco sin registro de Git.",
         "missingRegistration": "El worktree ya no está registrado en Git."
       },
-      "upstreamUnknownDetail": "No se pudieron comprobar los commits sin subir",
       "uncountedDirtyDetail": "Cambios sin confirmar (lista de archivos no disponible)",
       "grandchildPreservedShort": "Permanecerá anidado bajo su espacio de trabajo principal.",
       "notCheckedShort": "Sin comprobar",

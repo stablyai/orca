@@ -26408,7 +26408,6 @@
         "uncommittedShort": "{{count}} não confirmadas",
         "uncountedShort": "Não confirmadas",
         "unsavedShort": "{{count}} não salvos",
-        "unpushedShort": "{{count}} não enviados",
         "uncommittedPlusShort_one": "{{count}}+ não confirmadas",
         "uncommittedPlusShort_other": "{{count}}+ não confirmadas",
         "uncommittedPlusShort_many": "{{count}}+ não confirmadas"
@@ -26433,17 +26432,13 @@
       "keptShort": "Mantido",
       "childrenPreservedShort": "Tornar-se-á um workspace de nível superior.",
       "keepChildren": "Manter filhos",
-      "unpushedCommitsLine_one": "{{count}} commit não enviado",
-      "unpushedCommitsLine_other": "{{count}} commits não enviados",
-      "unpushedCommitsLine_many": "{{count}} commits não enviados",
       "forceReason": {
         "runningAgentSession": "Não foi possível excluir porque uma sessão de agente ainda está em execução.",
         "unstoppedPty": "Não foi possível excluir porque um processo de terminal ainda está em execução.",
-        "submodules": "O Git não pôde excluir porque contém submódulos.",
+        "submodules": "O Git não pôde excluí-lo porque ele contém submódulos. A exclusão forçada também os removerá.",
         "orphanDirectory": "A pasta do workspace permanece no disco sem registro no Git.",
         "missingRegistration": "A worktree não está mais registrada no Git."
       },
-      "upstreamUnknownDetail": "Não foi possível verificar commits não enviados",
       "uncountedDirtyDetail": "Alterações não confirmadas (lista de arquivos indisponível)",
       "grandchildPreservedShort": "Permanecerá aninhado sob o workspace pai.",
       "notCheckedShort": "Não verificado",

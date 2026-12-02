@@ -25964,7 +25964,6 @@
         "uncommittedShort": "{{count}} commit edilmemiş",
         "uncountedShort": "Commit edilmemiş",
         "unsavedShort": "{{count}} kaydedilmemiş",
-        "unpushedShort": "{{count}} gönderilmemiş",
         "uncommittedPlusShort_one": "{{count}}+ commit edilmemiş",
         "uncommittedPlusShort_other": "{{count}}+ commit edilmemiş"
       },
@@ -25992,16 +25991,13 @@
       "keptShort": "Korundu",
       "childrenPreservedShort": "Üst düzey çalışma alanı olacak.",
       "keepChildren": "Altları koru",
-      "unpushedCommitsLine_one": "{{count}} gönderilmemiş commit",
-      "unpushedCommitsLine_other": "{{count}} gönderilmemiş commit",
       "forceReason": {
         "runningAgentSession": "Bir ajan oturumu hâlâ çalıştığı için silinemedi.",
         "unstoppedPty": "Bir terminal işlemi hâlâ çalıştığı için silinemedi.",
-        "submodules": "Git, alt modüller içerdiği için silemedi.",
+        "submodules": "Alt modüller içerdiği için Git bunu silemedi. Zorla silme işlemi bunları da kaldıracaktır.",
         "orphanDirectory": "Çalışma alanı klasörü Git kaydı olmadan diskte kalıyor.",
         "missingRegistration": "Worktree artık Git’te kayıtlı değil."
       },
-      "upstreamUnknownDetail": "Gönderilmemiş commit’ler kontrol edilemedi",
       "uncountedDirtyDetail": "Commit edilmemiş değişiklikler (dosya listesi yok)",
       "grandchildPreservedShort": "Üst çalışma alanının altında iç içe kalacak.",
       "notCheckedShort": "Kontrol edilmedi",

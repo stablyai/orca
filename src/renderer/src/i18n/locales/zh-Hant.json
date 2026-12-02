@@ -25625,7 +25625,6 @@
         "uncommittedShort": "{{count}} 未提交",
         "uncountedShort": "未提交",
         "unsavedShort": "{{count}} 未儲存",
-        "unpushedShort": "{{count}} 未推送",
         "uncommittedPlusShort_one": "{{count}}+ 未提交",
         "uncommittedPlusShort_other": "{{count}}+ 未提交"
       },
@@ -25648,16 +25647,13 @@
       "keptShort": "保留",
       "childrenPreservedShort": "將成為頂層工作區。",
       "keepChildren": "保留子工作區",
-      "unpushedCommitsLine_one": "{{count}} 個未推送提交",
-      "unpushedCommitsLine_other": "{{count}} 個未推送提交",
       "forceReason": {
         "runningAgentSession": "仍有代理工作階段正在執行，無法刪除。",
         "unstoppedPty": "仍有終端機程序正在執行，無法刪除。",
-        "submodules": "包含子模組，Git 無法刪除。",
+        "submodules": "由於包含子模組，Git 無法將其刪除。強制刪除也會將它們一併移除。",
         "orphanDirectory": "工作區資料夾仍留在磁碟上，但未在 Git 中註冊。",
         "missingRegistration": "工作樹已不再註冊於 Git。"
       },
-      "upstreamUnknownDetail": "無法檢查未推送的提交",
       "uncountedDirtyDetail": "有未提交的變更（檔案清單不可用）",
       "grandchildPreservedShort": "將保留在其父工作區下。",
       "notCheckedShort": "未檢查",

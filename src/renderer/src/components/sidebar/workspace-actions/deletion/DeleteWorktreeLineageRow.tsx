@@ -13,8 +13,6 @@ import type {
 } from './delete-worktree-dirty-change-counts'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 
-export type WorktreeUpstreamCheckState = 'checking' | 'known' | 'unknown'
-
 export type WorktreeStatusSegment = {
   text: string
   tone: 'danger' | 'warning' | 'muted'
@@ -26,14 +24,11 @@ export type WorktreeReviewRow = {
   isParent: boolean
   isDirectChild: boolean
   kept: boolean
-  projectLabel: string | undefined
   changeCount: number | undefined
   checkState: DeleteWorktreeChangeCheckState | undefined
   preview: DeleteWorktreeDirtyChangePreview | undefined
   ignored: DeleteWorktreeLocalFilesState | undefined
   unsaved: readonly OpenFile[]
-  unpushedCount: number
-  upstreamState: WorktreeUpstreamCheckState | undefined
 }
 
 export function formatUncommittedShort(
@@ -131,19 +126,14 @@ export function DeleteWorktreeLineageRow({
   const localOnlyFiles = row.ignored?.status === 'complete' ? row.ignored.files : undefined
   const localOnlyCount = localOnlyFiles?.count ?? 0
   const hasUnsaved = !row.kept && row.unsaved.length > 0
-  const hasUnpushed = !row.kept && row.unpushedCount > 0
   const hasUnavailableGit = !row.kept && row.checkState === 'unavailable'
-  const hasUnknownUpstream = !row.kept && row.upstreamState === 'unknown'
   const hasLocalOnlyFailure =
     !row.kept &&
-    ((localOnlyFiles !== undefined && localOnlyCount === 0 && !localOnlyFiles.complete) ||
+    ((localOnlyFiles !== undefined && !localOnlyFiles.complete) ||
       row.ignored?.status === 'unsupported')
-  const hasNotChecked = hasUnavailableGit || hasUnknownUpstream || hasLocalOnlyFailure
+  const hasNotChecked = hasUnavailableGit || hasLocalOnlyFailure
   const isChecking =
-    !row.kept &&
-    (row.checkState === 'checking' ||
-      row.ignored?.status === 'checking' ||
-      row.upstreamState === 'checking')
+    !row.kept && (row.checkState === 'checking' || row.ignored?.status === 'checking')
 
   const statusSegments: WorktreeStatusSegment[] = []
   if (row.kept) {
@@ -157,14 +147,6 @@ export function DeleteWorktreeLineageRow({
       statusSegments.push({
         text: t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', {
           count: row.unsaved.length
-        }),
-        tone: 'warning'
-      })
-    }
-    if (hasUnpushed) {
-      statusSegments.push({
-        text: t('worktree.delete.loss.unpushedShort', '{{count}} unpushed', {
-          count: row.unpushedCount
         }),
         tone: 'warning'
       })
@@ -196,19 +178,23 @@ export function DeleteWorktreeLineageRow({
     }
   }
 
+  const statusAnnouncement =
+    statusSegments.length > 0
+      ? `${row.worktree.displayName}: ${statusSegments.map((s) => s.text).join(' · ')}`
+      : ''
   const hasFileList =
-    (row.preview?.files.length ?? 0) > 0 ||
-    row.unsaved.length > 0 ||
-    row.unpushedCount > 0 ||
-    localOnlyCount > 0
+    (row.preview?.files.length ?? 0) > 0 || row.unsaved.length > 0 || localOnlyCount > 0
   const hasUncountedDirtyOnly = row.changeCount === 0 && (row.preview?.files.length ?? 0) === 0
 
   return (
     <li className="min-w-0">
+      <span className="sr-only" aria-live="polite">
+        {statusAnnouncement}
+      </span>
       <button
         type="button"
         aria-expanded={isExpanded}
-        aria-controls={isExpanded ? drawerId : undefined}
+        aria-controls={drawerId}
         onClick={onToggle}
         className={cn(
           'group flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 text-left text-[13px] outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
@@ -239,94 +225,77 @@ export function DeleteWorktreeLineageRow({
         />
       </button>
 
-      {isExpanded ? (
-        <div id={drawerId} className="min-w-0 space-y-1.5 pb-2.5 pl-6 pt-0.5 text-xs">
-          <div
-            className="truncate font-mono text-[11px] text-muted-foreground"
-            title={row.worktree.path}
-          >
-            {row.worktree.path}
-          </div>
-          {row.kept ? (
-            <p className="text-muted-foreground">
-              {keepChildren
-                ? row.isDirectChild
-                  ? t(
-                      'worktree.delete.childrenPreservedShort',
-                      'Will become a top-level workspace.'
-                    )
+      <div id={drawerId} hidden={!isExpanded}>
+        {isExpanded ? (
+          <div className="min-w-0 space-y-1.5 pb-2.5 pl-6 pt-0.5 text-xs">
+            <div
+              className="truncate font-mono text-[11px] text-muted-foreground"
+              title={row.worktree.path}
+            >
+              {row.worktree.path}
+            </div>
+            {row.kept ? (
+              <p className="text-muted-foreground">
+                {keepChildren
+                  ? row.isDirectChild
+                    ? t(
+                        'worktree.delete.childrenPreservedShort',
+                        'Will become a top-level workspace.'
+                      )
+                    : t(
+                        'worktree.delete.grandchildPreservedShort',
+                        'Will stay nested under its parent workspace.'
+                      )
                   : t(
-                      'worktree.delete.grandchildPreservedShort',
-                      'Will stay nested under its parent workspace.'
-                    )
-                : t(
-                    'auto.components.sidebar.DeleteWorktreeDialog.gitBlocksMainWorktree',
-                    'Git does not allow removing the main worktree.'
-                  )}
-            </p>
-          ) : (
-            <>
-              {hasUncountedDirtyOnly ? (
-                <p className="text-destructive">
-                  {t(
-                    'worktree.delete.uncountedDirtyDetail',
-                    'Uncommitted changes (file list unavailable)'
-                  )}
-                </p>
-              ) : null}
-              {row.unpushedCount > 0 ? (
-                <p className="font-mono text-xs text-status-warning-text">
-                  ↑{' '}
-                  {t('worktree.delete.unpushedCommitsLine', '{{count}} unpushed commits', {
-                    count: row.unpushedCount,
-                    defaultValue_one: '{{count}} unpushed commit'
-                  })}
-                </p>
-              ) : hasUnknownUpstream ? (
-                <p className="text-status-warning-text">
-                  {t(
-                    'worktree.delete.upstreamUnknownDetail',
-                    'Unpushed commits could not be checked'
-                  )}
-                </p>
-              ) : null}
-              {(row.preview?.files.length ?? 0) > 0 || row.unsaved.length > 0 ? (
-                <DeleteWorktreeChangesFileList preview={row.preview} unsavedFiles={row.unsaved} />
-              ) : null}
-              {hasUnavailableGit ? (
-                <p className="text-status-warning-text">
-                  {t(
-                    'components.workspace.delete.changes.unavailable',
-                    'Changes could not be checked'
-                  )}
-                </p>
-              ) : null}
-              {localOnlyFiles && (localOnlyFiles.count > 0 || !localOnlyFiles.complete) ? (
-                <DeleteWorktreeLocalFilesList files={localOnlyFiles} />
-              ) : row.ignored?.status === 'unsupported' ? (
-                <p className="text-muted-foreground">
-                  {t(
-                    'components.workspace.delete.localOnlyFiles.unavailable',
-                    'Local-only files not checked'
-                  )}
-                </p>
-              ) : null}
-              {!hasFileList &&
-              !hasUncountedDirtyOnly &&
-              !hasUnavailableGit &&
-              !hasUnknownUpstream &&
-              !(localOnlyFiles && !localOnlyFiles.complete) &&
-              row.ignored?.status !== 'unsupported' ? (
-                <p className="text-muted-foreground">
-                  {isChecking
-                    ? t('components.workspace.delete.changes.checking', 'Checking for changes…')
-                    : t('components.workspace.delete.changes.none', 'No uncommitted changes')}
-                </p>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : null}
+                      'auto.components.sidebar.DeleteWorktreeDialog.gitBlocksMainWorktree',
+                      'Git does not allow removing the main worktree.'
+                    )}
+              </p>
+            ) : (
+              <>
+                {hasUncountedDirtyOnly ? (
+                  <p className="text-destructive">
+                    {t(
+                      'worktree.delete.uncountedDirtyDetail',
+                      'Uncommitted changes (file list unavailable)'
+                    )}
+                  </p>
+                ) : null}
+                {(row.preview?.files.length ?? 0) > 0 || row.unsaved.length > 0 ? (
+                  <DeleteWorktreeChangesFileList preview={row.preview} unsavedFiles={row.unsaved} />
+                ) : null}
+                {hasUnavailableGit ? (
+                  <p className="text-status-warning-text">
+                    {t(
+                      'components.workspace.delete.changes.unavailable',
+                      'Changes could not be checked'
+                    )}
+                  </p>
+                ) : null}
+                {localOnlyFiles && (localOnlyFiles.count > 0 || !localOnlyFiles.complete) ? (
+                  <DeleteWorktreeLocalFilesList files={localOnlyFiles} />
+                ) : row.ignored?.status === 'unsupported' ? (
+                  <p className="text-muted-foreground">
+                    {t(
+                      'components.workspace.delete.localOnlyFiles.unavailable',
+                      'Local-only files not checked'
+                    )}
+                  </p>
+                ) : null}
+                {!hasFileList &&
+                !hasUncountedDirtyOnly &&
+                !hasUnavailableGit &&
+                !(localOnlyFiles && !localOnlyFiles.complete) &&
+                row.ignored?.status !== 'unsupported' ? (
+                  <p className="text-muted-foreground">
+                    {t('components.workspace.delete.changes.none', 'No uncommitted changes')}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
+      </div>
     </li>
   )
 }
