@@ -69,23 +69,27 @@ export function canReuseLocalWslAlias(
 export function findLocalMacOpenEditFileAlias(
   state: AppState,
   worktreeId: string,
-  filePath: string
+  filePath: string,
+  options?: { preferExact: boolean }
 ): OpenFile | undefined {
   if (!isMacUserAgent() || isPairedWebClientWindow()) {
     return undefined
   }
-  // Git can report the composed spelling of a name that the directory lists decomposed.
-  const composed = composeQuickOpenText(filePath)
   const isLocalEdit = (file: OpenFile) =>
     file.mode === 'edit' &&
     isSameEditorOwner(file, worktreeId, null) &&
     !file.externalSshTargetId &&
     getOpenFileExecutionHostId(file) === 'local'
-  const match =
-    state.openFiles.find((file) => file.filePath === filePath && isLocalEdit(file)) ??
-    state.openFiles.find(
+  let match = options?.preferExact
+    ? state.openFiles.find((file) => file.filePath === filePath && isLocalEdit(file))
+    : undefined
+  // Git can report the composed spelling of a name that the directory lists decomposed.
+  if (!match) {
+    const composed = composeQuickOpenText(filePath)
+    match = state.openFiles.find(
       (file) => isLocalEdit(file) && composeQuickOpenText(file.filePath) === composed
     )
+  }
   return match &&
     getConnectionIdForFileFromState(state, worktreeId, filePath) === null &&
     getConnectionIdForFileFromState(state, worktreeId, match.filePath) === null

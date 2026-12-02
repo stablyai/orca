@@ -200,7 +200,7 @@ export function useFileExplorerHandlers({
       const state = useAppStore.getState()
       const alias =
         node.operationOwner?.kind === 'local'
-          ? findLocalMacOpenEditFileAlias(state, activeWorktreeId, node.path)
+          ? findLocalMacOpenEditFileAlias(state, activeWorktreeId, node.path, { preferExact: true })
           : undefined
       makePreviewFilePermanent(alias?.id ?? node.path)
     },
