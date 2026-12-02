@@ -2458,6 +2458,18 @@
         "browserBlockGuidance": "End the browser process (PID {{pids}}), then retry. Its server keeps running.",
         "browserBlockGuidanceMany": "End the browser processes (PIDs {{pids}}), then retry. Their servers keep running."
       }
+    },
+    "integrations": {
+      "gitea": {
+        "invalidServerUrl": "Enter a valid http:// or https:// Gitea server URL.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea server URL",
+        "saveServerUrl": "Save",
+        "tokenNeedsServerUrl": "is set. Enter your Gitea server URL below (or set",
+        "tokenNeedsServerUrlSuffix": ") so Orca only sends your token to your Gitea host.",
+        "configureServerUrlPrompt": "and enter your Gitea server URL below (or set",
+        "configureServerUrlPromptSuffix": ") for private repositories."
+      }
     }
   },
   "menu": {
@@ -13304,9 +13316,7 @@
                   "793a06e899": "Re-check",
                   "1a9475dace": "Learn more",
                   "19fb419c12": "Gitea credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Orca if environment variables changed.",
-                  "60708f23da": "only when Orca cannot derive the API URL from the remote.",
                   "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6da9dfa5de": "for private repositories, and set",
                   "6d5c2a3005": "ORCA_GITEA_TOKEN",
                   "fcbe0469fd": "Public repositories are detected from their git remote. Set",
                   "0613928cb3": "Gitea status is not available in this runtime yet.",
