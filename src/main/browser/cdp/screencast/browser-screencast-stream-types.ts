@@ -74,6 +74,8 @@ export type PendingScreencastFrame = {
   metadata: BrowserScreencastFrameMetadata
   image: Uint8Array
   sessionId?: number
+  rawBase64?: string
+  rawMetadata?: BrowserScreencastFrameMetadata
 }
 
 export type ScreencastImageSize = {

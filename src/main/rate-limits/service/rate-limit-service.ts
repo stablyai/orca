@@ -18,7 +18,6 @@ import {
   type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
-  type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
@@ -147,22 +146,28 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    const { nextState, stateChanged, reEnabled } = this.providerUsageGate.reconcileState(
-      this.state,
-      this.usageViewers > 0,
-      (provider) => {
+    const { nextState, stateChanged, reEnabled, configuredOnlyChanged } =
+      this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
         this.activeFailureStreakByProvider[provider] = 0
-      }
-    )
+        if (provider === 'antigravity') {
+          this.antigravityFetchQueued = null
+        }
+      })
 
     if (stateChanged) {
       this.updateState(nextState)
     }
-    if (options.triggerRefresh !== false && reEnabled && this.shouldBackgroundPoll()) {
+    if (
+      options.triggerRefresh !== false &&
+      (reEnabled || configuredOnlyChanged) &&
+      this.shouldBackgroundPoll()
+    ) {
       if (this.isFetching) {
-        if (this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
+        if (configuredOnlyChanged || this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
           this.fullFetchQueued ??= { force: false }
         }
+      } else if (configuredOnlyChanged) {
+        void this.fetchAll().catch(() => {})
       } else {
         void this.refreshIfWatched()
       }
@@ -170,34 +175,33 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return reEnabled
   }
 
-  setAntigravityUsageEnabledResolver(resolver: AntigravityUsageEnabledResolver): void {
-    this.antigravityUsageEnabledResolver = resolver
-  }
-
   setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
     const changed =
       localAccountRuntimeTargetKey(this.antigravityFetchTarget) !==
       localAccountRuntimeTargetKey(target)
     this.antigravityFetchTarget = target
-    if (!changed) {
-      return
-    }
-    this.lastGoodBlocked.add('antigravity')
-    this.abortAntigravityUsageFetch()
-    this.antigravityFetchGeneration += 1
-    this.activeFailureStreakByProvider.antigravity = 0
-    if (this.state.antigravity !== null) {
-      this.updateState({ ...this.state, antigravity: null })
+    if (changed) {
+      this.stopAntigravityReading(false)
     }
   }
 
   discardAntigravityUsage(): void {
+    this.stopAntigravityReading(true)
+  }
+
+  // discard forces a null reading; a target change keeps a disabled snapshot when usage is off.
+  private stopAntigravityReading(discard: boolean): void {
     this.lastGoodBlocked.add('antigravity')
     this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
     this.activeFailureStreakByProvider.antigravity = 0
-    if (this.state.antigravity !== null) {
-      this.updateState({ ...this.state, antigravity: null })
+    this.providerUsageGate.clearSuspendedReading('antigravity')
+    const next =
+      discard || this.isProviderUsageEnabled('antigravity')
+        ? null
+        : providerDisabledUsageSnapshot('antigravity')
+    if (this.state.antigravity !== next) {
+      this.updateState({ ...this.state, antigravity: next })
     }
   }
 

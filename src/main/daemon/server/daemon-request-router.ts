@@ -1,6 +1,10 @@
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
-import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
+import {
+  answerShutdown,
+  answerShutdownIfIdle,
+  daemonIdleExceptSessions
+} from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
 import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
@@ -204,12 +208,22 @@ export class DaemonRequestRouter {
       case 'ptySpawnHealth':
       case 'asyncIoHealth':
         return this.health.handle(request)
-      case 'exportSessions':
-        return this.options.host.exportSessions(
+      case 'exportSessions': {
+        if (request.payload.retire === true && !daemonIdleExceptSessions(this.options, clientId)) {
+          throw new Error(
+            'Daemon owns live relays, other clients, or in-flight spawns; refusing handover export'
+          )
+        }
+        const exported = await this.options.host.exportSessions(
           request.payload.targetSocketPath,
           request.payload.targetToken,
           request.payload.senderBinPath
         )
+        if (request.payload.retire !== true) {
+          return exported
+        }
+        return { ...exported, ...answerShutdownIfIdle(this.options, clientId, request.id) }
+      }
       case 'shutdown':
         return answerShutdown(this.options, clientId, request.id, request.payload.killSessions)
     }

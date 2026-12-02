@@ -45,6 +45,60 @@ function sameCookieAttributes(saved: CdpCookie, live: Cookie): boolean {
   )
 }
 
+function savedCookieLiveSignature(cookie: CdpCookie): string {
+  return JSON.stringify([
+    cookie.value,
+    cookie.secure ?? null,
+    cookie.httpOnly ?? null,
+    cookie.sameSite ?? null
+  ])
+}
+
+function liveCookieSignature(cookie: Cookie): string {
+  return JSON.stringify([
+    cookie.value,
+    cookie.secure ?? null,
+    cookie.httpOnly ?? null,
+    cdpSameSite(cookie.sameSite) ?? null
+  ])
+}
+
+function countBySignature<T>(
+  cookies: readonly T[],
+  signatureOf: (cookie: T) => string
+): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const cookie of cookies) {
+    const signature = signatureOf(cookie)
+    counts.set(signature, (counts.get(signature) ?? 0) + 1)
+  }
+  return counts
+}
+
+/**
+ * At quit (no CDP available) for a restored scope that only saw session inserts/overwrites: keep
+ * only saved rows whose exact value and protections still appear at least as many times live as
+ * saved, so every kept value is still live in the scope. Electron's list has no partition keys, so
+ * twins that took each other's value in this window can't be told from untouched ones.
+ */
+function unchangedSavedCookies(
+  savedInScope: readonly CdpCookie[],
+  liveSession: readonly Cookie[]
+): CdpCookie[] {
+  if (liveSession.length < savedInScope.length) {
+    return []
+  }
+  const savedCounts = countBySignature(savedInScope, savedCookieLiveSignature)
+  const liveCounts = countBySignature(liveSession, liveCookieSignature)
+  return savedInScope.filter((cookie) => {
+    if (exactCookieIdentity(cookie) === null) {
+      return false
+    }
+    const signature = savedCookieLiveSignature(cookie)
+    return (liveCounts.get(signature) ?? 0) >= (savedCounts.get(signature) ?? 0)
+  })
+}
+
 export function noteScopeChange(
   changes: Map<string, ScopeChange>,
   key: string,
@@ -57,9 +111,9 @@ export function noteScopeChange(
 
 export type SavedCookiesAfterChangesOptions = {
   /**
-   * At quit (no CDP available): a scope saved with partitioned twins keeps them all while a live
-   * session cookie remains there, since which twin changed can't be told. A scope with one saved
-   * cookie is still dropped: its saved value is the one known to be replaced or removed.
+   * At quit (no CDP available): when a restored scope only saw session inserts/overwrites, keep
+   * saved cookies whose exact value and protections still appear unambiguously in the live jar.
+   * Removals, persistent replacements, rotated values, and ambiguous twins are dropped.
    */
   preserveUncertain?: boolean
   unrestored?: ReadonlyMap<string, CdpCookie[]>
@@ -98,8 +152,8 @@ export function savedCookiesAfterChanges(
       return [{ ...cookie, value: liveSession[0].value }]
     }
     certain = false
-    return options.preserveUncertain && savedInScope.length > 1 && liveSession.length > 0
-      ? savedInScope
+    return options.preserveUncertain && change === 'value' && !options.unrestored?.has(key)
+      ? unchangedSavedCookies(savedInScope, liveSession)
       : []
   })
   return { cookies, certain }

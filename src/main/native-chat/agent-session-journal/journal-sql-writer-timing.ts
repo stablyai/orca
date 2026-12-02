@@ -27,6 +27,7 @@ export function journalSqlTimingOp(command: JournalSqlRequest['command']): strin
     case 'close':
     case 'promote':
     case 'stored-output-writes':
+    case 'text-tail-writes':
       return command.type
   }
 }
