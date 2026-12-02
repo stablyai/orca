@@ -19,13 +19,14 @@ import {
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { isBotItemReplyingTo } from '../../../../src/shared/bots/bot-item-replying'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
+import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatFloatingControls } from '../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
@@ -34,6 +35,7 @@ import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/use-b
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
+import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
 import {
   MobileBotItemAskStrip,
@@ -94,7 +96,7 @@ export function MobileBotItemPage({
   hostName: string
   onBack: () => void
   setSheet: (sheet: BotItemSheet) => void
-  onOpenChat: (item: BotItem) => void
+  onOpenChat: (item: BotItem, chatId?: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
   onOpenFile: (path: string) => void
   /** The docked box's height, so a toast sits just above it. */
@@ -154,12 +156,16 @@ export function MobileBotItemPage({
     loaded: view.item !== null,
     host: view.item ? { item: view.item, events: view.events } : null,
     onOpenWithCard: jump.top,
-    send: quick
+    send: quick,
+    commentScope: `bot-item-comment:${uid}`,
+    hasDraft: !boxEmpty
   })
   const commentField = useRef<TextInputInstance>(null)
   const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })
-  const back = <MobileBotItemPageHeader stepper={stepper} online={online} onBack={onBack} />
   const item = view.item
+  const back = (
+    <MobileBotItemPageHeader item={item} stepper={stepper} online={online} onBack={onBack} />
+  )
   if (!item) {
     return (
       <View style={styles.page}>
@@ -187,7 +193,7 @@ export function MobileBotItemPage({
     )
   }
   const chatTitle = botItemChatName(item, t)
-  const ChatIcon = item.chat.kind === 'home' ? House : MessageSquare
+  const ChatIcon = item.chat.kind === 'home' || item.chat.gone === true ? House : MessageSquare
   const closed = item.status === 'done' || item.status === 'canceled'
   return links.around(
     // Paths in the item's text open as the item's file links do, as chat's do in chat.
@@ -255,7 +261,7 @@ export function MobileBotItemPage({
                       <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
                     </View>
                   }
-                  navigates
+                  picker
                   disabled={!online || view.failed}
                   onPress={() => setSheet({ kind: 'status', item })}
                 />
@@ -269,7 +275,7 @@ export function MobileBotItemPage({
                         })}
                       </Text>
                     }
-                    navigates
+                    picker
                     disabled={!online || view.failed}
                     onPress={() => setSheet({ kind: 'snooze', items: [item] })}
                   />
@@ -304,16 +310,18 @@ export function MobileBotItemPage({
                   onPress={view.loadEarlier}
                 />
               ) : null}
-              <MobileBotItemActivity
-                item={item}
-                events={view.events}
-                attachments={{ client, onOpenFile }}
-                botAvatar={mobileBotAvatarSource(bot)}
-                pending={pending}
-                onReveal={jump.center}
-                sent={sent}
-                asking={askOpen}
-              />
+              <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
+                <MobileBotItemActivity
+                  item={item}
+                  events={view.events}
+                  attachments={{ client, onOpenFile }}
+                  botAvatar={mobileBotAvatarSource(bot)}
+                  pending={pending}
+                  onReveal={jump.center}
+                  sent={sent}
+                  asking={askOpen}
+                />
+              </ItemWaitChatOpener>
             </ScrollView>
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
             <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />
@@ -372,33 +380,40 @@ const stylesSheet = themedStyleSheet((colors) => ({
   askSlot: { flexShrink: 1, minHeight: 0, marginHorizontal: -spacing.sm },
   scroll: { flex: 1 },
   content: { gap: spacing.sm, paddingBottom: spacing.lg },
-  head: { paddingHorizontal: spacing.xs, gap: spacing.xs },
-  title: { fontSize: typography.titleSize, fontWeight: '600', color: colors.textPrimary },
+  // Two edges: the groups' at the page inset, every text line at the rows' text. 16 below the header and,
+  // with the content gap, 16 above the first group.
+  head: {
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.sm,
+    gap: spacing.xs
+  },
+  title: { ...type.detailTitle, color: colors.textPrimary },
   number: { fontWeight: '400', color: colors.textMuted, fontVariant: ['tabular-nums'] },
   note: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingVertical: spacing.md,
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup
   },
-  noteText: { fontSize: 13, color: colors.textMuted, lineHeight: 18 },
+  noteText: { ...type.footnote, color: colors.textMuted },
   noteBody: { color: colors.textPrimary },
-  value: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 180 },
-  valueText: { fontSize: 15, color: colors.textSecondary, flexShrink: 1 },
+  value: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, maxWidth: 180 },
+  valueText: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1 },
   doneMeans: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.md,
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
     gap: 2
   },
-  doneMeansLabel: { fontSize: 13, color: colors.textMuted },
-  doneMeansText: { fontSize: 15, lineHeight: 20, color: colors.textPrimary },
+  doneMeansLabel: { ...type.footnote, color: colors.textMuted },
+  doneMeansText: { ...type.body, color: colors.textPrimary },
   missing: { alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm },
-  missingTitle: { fontSize: typography.bodySize, fontWeight: '600', color: colors.textPrimary },
+  missingTitle: { ...type.emptyTitle, color: colors.textPrimary, textAlign: 'center' },
   missingBody: {
-    fontSize: 13,
-    color: colors.textMuted,
+    ...type.emptyBody,
+    color: colors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: spacing.lg
   }

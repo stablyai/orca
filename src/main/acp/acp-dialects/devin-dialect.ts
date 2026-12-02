@@ -6,7 +6,8 @@ import {
   acpFormElicitationPresentation
 } from '../requests/acp-form-elicitation'
 import { isAcpUrlElicitation } from '../requests/acp-url-elicitation'
-import { AcpRpcError } from '../transport/acp-errors'
+import { AcpRpcError, acpErrorDataWords } from '../transport/acp-errors'
+import { devinRateLimitFailure } from './devin-rate-limit'
 
 const CLOUD_SETUP_META_PREFIX = 'cognition.ai/cloudSetup'
 const askUserQuestionSchema = lazyZodSchema(() =>
@@ -36,5 +37,8 @@ export const DEVIN_ACP_DIALECT: AcpDialect = {
     method === ACP_FORM_ELICITATION_METHOD && !isAcpUrlElicitation(params)
       ? askUserQuestionPresentation(params)
       : undefined,
+  // A spent model pool or usage quota fails the prompt with Devin's own refusal text.
+  promptFailure: (error, at) =>
+    devinRateLimitFailure([acpErrorDataWords(error.data), error.message].join('\n'), at),
   withheldCommands: ['ask', 'plan', 'code', 'smart', 'bypass', 'login', 'logout']
 }

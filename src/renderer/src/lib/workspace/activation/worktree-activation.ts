@@ -254,6 +254,7 @@ export function activateAndRevealWorktreeWithOutcome(
             ...(providesInitialSurface ? { callerProvidesSurface: true } : {}),
             ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {}),
             ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
+            ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {}),
             reseedEmptiedWorkspace: !providesInitialSurface
           }
         )

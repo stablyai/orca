@@ -53,6 +53,11 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
     registerDiagnosticsHandlers(ipc)
   })
 
+  registerLazyIpcHandleGroup(['diagnostics:readFrameWindowState'], async (ipc) => {
+    const { registerFrameWindowStateHandler } = await import('../frame-window-state')
+    registerFrameWindowStateHandler(ipc)
+  })
+
   registerLazyIpcHandleGroup(DEVELOPER_PERMISSION_CHANNELS, async (ipc) => {
     const { registerDeveloperPermissionHandlers } =
       await import('../developer-permissions/developer-permissions')

@@ -10,11 +10,15 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   searchKeybindingSeed: 'done',
   nonMacSearchKeybindingSeed: 'done',
   nativeChatMarkNewMessages: false,
+  nativeChatComposerDetails: false,
   floatingWorkspaceInSettings: false,
   claudeCodeThemeSync: false,
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
-  experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail
+  experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
+  showMobileButton: false,
+  deleteOrcaChatsWithWorkspace: true,
+  deleteAgentTranscriptsWithWorkspace: false
 } as const satisfies Partial<GlobalSettings>
 
 export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {

@@ -79,6 +79,18 @@ describe('automations watch-pr', () => {
     expect(params.on).toHaveLength(8)
   })
 
+  it('marks a plain chat target for caller binding on older hosts', async () => {
+    const args = [PR, '--bot', 'ranger', '--runs-in']
+    expect(await watchPr([...args, 'chat'])).toMatchObject({
+      bot: { runsIn: 'chat' },
+      runsInDefault: true
+    })
+    expect(await watchPr([...args, 'new'])).not.toHaveProperty('runsInDefault')
+    expect(
+      await watchPr([...args, 'chat:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'])
+    ).not.toHaveProperty('runsInDefault')
+  })
+
   it('takes a pull request tab link, --for or --by, and the caller name and prompt', async () => {
     const forty = await watchPr([
       'http://www.github.com/stablyai/orca/pull/482/checks?x=1',

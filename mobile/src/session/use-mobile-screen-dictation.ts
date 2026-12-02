@@ -18,7 +18,8 @@ import {
 } from '../dictation/use-mobile-dictation-destination'
 import {
   dictationFailureMessage,
-  isDictationSetupRequiredError
+  isDictationSetupRequiredError,
+  isDictationHostUpdateRefusal
 } from '../dictation/mobile-dictation-setup'
 import { useMobileDictationLeaveHold } from '../dictation/mobile-dictation-leave-hold'
 import { useMobileDictationHost } from '../dictation/mobile-dictation-host'
@@ -81,7 +82,7 @@ export function useMobileScreenDictation(
   const navigation = useNavigation()
 
   // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
-  const hostUpdateLine = useHostUpdateToast().message
+  const hostUpdate = useHostUpdateToast(hostId)
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
   const reportDictationFailure = useCallback(
     (err: unknown) => {
@@ -91,9 +92,13 @@ export function useMobileScreenDictation(
         return
       }
       triggerError()
-      showToast(dictationFailureMessage(message, translate, hostUpdateLine))
+      showToast({
+        message: dictationFailureMessage(message, translate, hostUpdate.message),
+        // A refusal only a newer Orca fixes carries the shared notice's Update.
+        action: isDictationHostUpdateRefusal(message) ? hostUpdate.action : null
+      })
     },
-    [hostUpdateLine, setShowDictationSetup, showToast]
+    [hostUpdate, setShowDictationSetup, showToast]
   )
 
   const clipboard = useClipboardWriter()
@@ -233,6 +238,7 @@ export function useMobileScreenDictation(
       instance,
       sessionKey,
       client,
+      hostId,
       target:
         target?.field === 'chat'
           ? target.scope === null
@@ -251,6 +257,7 @@ export function useMobileScreenDictation(
     })
   }, [
     computerName,
+    hostId,
     activeHandle,
     busyElsewhere,
     client,

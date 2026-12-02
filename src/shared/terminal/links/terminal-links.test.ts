@@ -217,6 +217,19 @@ describe('terminal path helpers', () => {
     expect(osc).toBeNull()
   })
 
+  it.each([
+    ['docs/가이드.md와 docs/설치.md를 고쳤습니다', ['docs/가이드.md', 'docs/설치.md']],
+    ['package.json에 스크립트를 추가했습니다', ['package.json']]
+  ])('offers the paths in %s without the prose glued onto them', (line, paths) => {
+    expect(pathTexts(line)).toEqual(expect.arrayContaining(paths))
+  })
+
+  it('keeps a bare name with glued prose a guess so a tap on prose still reaches the TUI', () => {
+    const { links, guesses } = extractTerminalFileLinkReadings('console.log를 호출합니다')
+    expect(links).toEqual([])
+    expect(guesses.map((link) => link.pathText)).toEqual(['console.log'])
+  })
+
   describe('plain-text file:// URIs', () => {
     it('does not also emit a bare-path link for the URI body', () => {
       const links = extractTerminalFileLinks('file:///Users/dev/orca/report.html')

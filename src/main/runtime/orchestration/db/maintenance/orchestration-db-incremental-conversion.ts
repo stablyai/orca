@@ -6,8 +6,9 @@ import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable
 import { settleWithinMs } from '../../../../startup/quit/quit-teardown-deadline'
 
 const MIB = 1024 * 1024
-// 60 MiB live in a 1.8 GB file took 1.4-1.6 s on a fast SSD; larger files keep reusing their free pages.
-const MAX_LIVE_BYTES = 32 * MIB
+// Measured 78.7 MiB live in a 133.7 MiB file at ~1.05 s on SSD, well within CONVERSION_BUDGET_MS;
+// slower disks still abort atomically at the 2 s kill budget.
+const MAX_LIVE_BYTES = 128 * MIB
 // The whole conversion, spawn to exit; a slower disk is killed here and SQLite rolls the VACUUM back.
 export const CONVERSION_BUDGET_MS = 2_000
 // Quit's own wait: the budget plus admission's file checks and the runtime's close.

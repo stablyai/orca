@@ -5,8 +5,9 @@ import { postConnectorAction } from './connector-actions'
 import { isConnectorWorkspaceRef } from '../../shared/connector-action-contract'
 import { isRefOf } from '../../shared/connector-place-names'
 
-/** place: a channel, repo or Linear team; subject: a thread, issue or pull request. */
-export type ConnectorRefRole = 'place' | 'subject'
+/** place: a channel, repo or Linear team; subject: a thread, issue or pull request; project: a
+ *  Linear project. */
+export type ConnectorRefRole = 'place' | 'subject' | 'project'
 /** key: the id or key an older peer names it by (C0123ABCD, ENG-42), when the cloud says. */
 export type ResolvedConnectorRef = { ref: string; label: string; key?: string }
 

@@ -7,6 +7,7 @@ import {
   stylesSheet,
   type MarkdownToneName
 } from './mobile-markdown-styles'
+import { chatStylesSheet, type MarkdownRamp } from './mobile-markdown-chat-ramp'
 import { renderBlocks, type MarkdownBlockContext } from './blocks/mobile-markdown-blocks'
 import { MarkdownText } from './mobile-markdown-text'
 import { MobileMarkdownRemoteImage } from './blocks/MobileMarkdownRemoteImage'
@@ -30,8 +31,9 @@ type Props = {
   rangeSelectable?: boolean
   /** Forward long presses from interactive Android transcript spans to the message. */
   onLongPress?: () => void
-  /** Multiplier for every text size. Defaults to 1; the chat view passes >1 so its prose reads
-   *  larger than the compact base. */
+  /** Which sizes the text starts from: the compact base, or the chat's type roles. */
+  ramp?: MarkdownRamp
+  /** Multiplier for every text size (the reader's text size and pinch); defaults to 1. */
   textScale?: number
   /** Multiplies the prose's line heights; code keeps its own. */
   lineSpacing?: number
@@ -66,6 +68,7 @@ function MobileMarkdownContent({
   content,
   fallback = '',
   rangeSelectable = false,
+  ramp = 'compact',
   textScale = 1,
   lineSpacing = 1,
   fontFamily,
@@ -78,7 +81,7 @@ function MobileMarkdownContent({
   tone: toneName = 'default',
   slackMentions = false
 }: Props) {
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(ramp === 'chat' ? chatStylesSheet : stylesSheet)
   const tones = useThemedStyles(markdownTonesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
