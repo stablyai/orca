@@ -35,6 +35,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
+import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -91,6 +92,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
     requireStore: () => RuntimeStore
   ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
+  usageRateLimits: () => RateLimitService | null
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
   prepareStructuredAgentLaunchAccountHome: NonNullable<
     StructuredHostDeps['prepareLaunchAccountHome']
@@ -160,6 +162,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
+      onClaudeRateLimits: (event) => context.usageRateLimits()?.ingestLiveClaudeRateLimits(event),
+      onCodexRateLimits: (home, payload) =>
+        context.usageRateLimits()?.ingestLiveCodexRateLimits(home, payload),
       idleSweep: { idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()) },
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false

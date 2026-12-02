@@ -7,6 +7,7 @@ export function subscribeRuntimeAccountChanges(
   services: RuntimeAccountServices,
   snapshots: {
     stream: () => Promise<AccountsSnapshot>
+    initial?: () => Promise<AccountsSnapshot>
     dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
   },
   listener: (snapshot: AccountsSnapshot) => void
@@ -14,14 +15,16 @@ export function subscribeRuntimeAccountChanges(
   let active = true
   let revision = 0
   let running = false
+  let lastSnapshot: AccountsSnapshot | undefined
   let pending:
     | {
         revision: number
         generations: readonly [number, number]
         usage?: AccountsSnapshot['rateLimits']
+        liveOnly: boolean
       }
     | undefined
-  const publish = (usage?: AccountsSnapshot['rateLimits']) => {
+  const publish = (usage?: AccountsSnapshot['rateLimits'], liveOnly = false) => {
     if (!active) {
       return
     }
@@ -29,7 +32,12 @@ export function subscribeRuntimeAccountChanges(
     if (!usage) {
       revision++
     }
-    pending = { revision, generations: services.rateLimits.getAccountRefreshGenerations(), usage }
+    pending = {
+      revision,
+      generations: services.rateLimits.getAccountRefreshGenerations(),
+      usage,
+      liveOnly: liveOnly && pending?.liveOnly !== false
+    }
     if (running) {
       return
     }
@@ -40,14 +48,19 @@ export function subscribeRuntimeAccountChanges(
           const change = pending
           pending = undefined
           try {
-            const snapshot = change.usage
-              ? {
-                  ...snapshots.dataAccounts(),
-                  claude: services.claudeAccounts.listAccounts(),
-                  codex: await services.codexAccounts.listAccounts(),
-                  rateLimits: change.usage
-                }
-              : await snapshots.stream()
+            // Keep live quota frames off roster discovery and its account probes.
+            const roster = change.liveOnly && (lastSnapshot ?? (await snapshots.initial?.()))
+            const snapshot =
+              roster && change.usage
+                ? { ...roster, rateLimits: change.usage }
+                : change.usage
+                  ? {
+                      ...snapshots.dataAccounts(),
+                      claude: services.claudeAccounts.listAccounts(),
+                      codex: await services.codexAccounts.listAccounts(),
+                      rateLimits: change.usage
+                    }
+                  : await snapshots.stream()
             const currentGenerations = services.rateLimits.getAccountRefreshGenerations()
             if (
               active &&
@@ -56,6 +69,7 @@ export function subscribeRuntimeAccountChanges(
                 (generation, index) => generation === currentGenerations[index]
               )
             ) {
+              lastSnapshot = snapshot
               listener(snapshot)
             }
           } catch (error) {

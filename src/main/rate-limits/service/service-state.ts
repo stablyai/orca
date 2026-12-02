@@ -26,6 +26,7 @@ import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-a
 import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
+import type { LiveUsageAccountResolver } from './live-usage-account'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -150,6 +151,7 @@ export abstract class RateLimitServiceState {
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
+  protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
   protected inactiveClaudeFetching = new Set<string>()
   protected inactiveClaudeFetchInFlight = false
   protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
@@ -159,22 +161,27 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
-  protected stateListeners = new Set<(state: RateLimitState) => void>()
+  protected stateListeners = new Set<(state: RateLimitState, liveOnly: boolean) => void>()
 
   private publicationPending = false
+  private publicationLiveOnly = true
   private publicationInFlight: Promise<void> | null = null
   protected publicationStopped = false
 
   constructor() {}
 
-  onStateChange(listener: (state: RateLimitState) => void): () => void {
+  setLiveUsageAccountResolver(resolver: LiveUsageAccountResolver): void {
+    this.resolveLiveUsageAccount = resolver
+  }
+
+  onStateChange(listener: (state: RateLimitState, liveOnly: boolean) => void): () => void {
     this.stateListeners.add(listener)
     return () => {
       this.stateListeners.delete(listener)
     }
   }
 
-  protected abstract getState(): Promise<RateLimitState>
+  protected abstract getState(liveOnly?: boolean): Promise<RateLimitState>
 
   protected buildInactiveArray(
     cache: Map<string, ProviderRateLimits>,
@@ -228,11 +235,12 @@ export abstract class RateLimitServiceState {
     return [this.claudeFetchGeneration, this.codexFetchGeneration]
   }
 
-  protected pushToRenderer(): void {
+  protected pushToRenderer(liveOnly = false): void {
     if (this.publicationStopped) {
       return
     }
     this.publicationPending = true
+    this.publicationLiveOnly &&= liveOnly
     if (!this.publicationInFlight) {
       this.publicationInFlight = Promise.resolve().then(() => this.publishLatestState())
       void this.publicationInFlight.catch((error: unknown) =>
@@ -245,6 +253,8 @@ export abstract class RateLimitServiceState {
     try {
       while (this.publicationPending && !this.publicationStopped) {
         this.publicationPending = false
+        const liveOnly = this.publicationLiveOnly
+        this.publicationLiveOnly = true
         if (!this.stateListeners.size && (!this.mainWindow || this.mainWindow.isDestroyed())) {
           continue
         }
@@ -252,7 +262,7 @@ export abstract class RateLimitServiceState {
         const codexGeneration = this.codexFetchGeneration
         let state: RateLimitState
         try {
-          state = await this.getState()
+          state = await this.getState(liveOnly)
         } catch (error) {
           if (this.publicationPending && !this.publicationStopped) {
             continue
@@ -269,7 +279,7 @@ export abstract class RateLimitServiceState {
         }
         for (const listener of this.stateListeners) {
           try {
-            listener(state)
+            listener(state, liveOnly)
           } catch {
             // One failing listener must not interrupt delivery.
           }

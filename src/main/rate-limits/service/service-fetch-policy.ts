@@ -1,5 +1,5 @@
 import { RateLimitServiceFetchTargets } from './service-fetch-targets'
-import { withoutResetWindows } from './service-result-policy'
+import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 import {
   LIVE_CLAUDE_INGEST_DEDUPE_MS,
   MIN_REFETCH_MS,
@@ -29,9 +29,18 @@ import {
 } from '../providers/claude/claude-live-usage-session-reports'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import { withUsageReadingAccount } from '../providers/usage-reading-account'
+import { liveUsageHomeKey } from './live-usage-account'
+import { readCodexAccountRateLimits } from '../providers/codex/codex-rate-limit-window-classification'
+import { mapCodexRpcRateLimits } from '../providers/codex/codex-rpc-rate-limit-mapper'
+import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 
 export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchTargets {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
+  private readonly codexLiveNotifications = new WeakSet<object>()
+  private readonly livePublishedAt = new WeakMap<ProviderRateLimits, number>()
 
   protected isClaudeOAuthUsageEnabled(): boolean {
     return this.claudeOAuthUsageEnabledResolver?.() ?? true
@@ -124,7 +133,40 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
         ? { ...current, usageMetadata: { ...current.usageMetadata, retryAtMs } }
         : current
     }
-    return this.applyStalePolicy(fresh, previous)
+    return this.applyFetchAlongsideLive(fresh, previous, current)
+  }
+
+  protected applyFetchAlongsideLive(
+    fresh: ProviderRateLimits,
+    before: ProviderRateLimits | null,
+    current: ProviderRateLimits | null
+  ): ProviderRateLimits {
+    if (
+      !current ||
+      current === before ||
+      current.usageMetadata?.source !== 'live-session' ||
+      hasKnownProvenanceChange(current, fresh) ||
+      fresh.status === 'unavailable' ||
+      (fresh.provider === 'codex' && isCodexUsageSignInRequired(fresh))
+    ) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    // The request was already running when the provider sent these windows.
+    const live = withoutResetWindows(current, Date.now())
+    const settled = this.applyStalePolicy(fresh, live)
+    return {
+      ...settled,
+      session: live.session ?? settled.session,
+      weekly: live.weekly ?? settled.weekly,
+      monthly: live.session || live.weekly ? settled.monthly : (live.monthly ?? settled.monthly),
+      updatedAt: live.updatedAt,
+      usageMetadata: {
+        ...settled.usageMetadata,
+        source: 'live-session',
+        lastSuccessfulSource: 'live-session',
+        readingAccount: live.usageMetadata?.readingAccount ?? settled.usageMetadata?.readingAccount
+      }
+    }
   }
 
   protected rememberClaudeAuthSnapshot(
@@ -151,8 +193,8 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       readingAccount: authPreparation?.readingAccount
     }
     if (
-      snapshot.configDir !== this.lastClaudeAuthSnapshot?.configDir ||
-      snapshot.provenance !== this.lastClaudeAuthSnapshot?.provenance
+      this.liveClaudeUsage?.usageMetadata?.authProvenance !== snapshot.provenance ||
+      (this.lastClaudeAuthSnapshot && snapshot.configDir !== this.lastClaudeAuthSnapshot.configDir)
     ) {
       this.liveClaudeUsage = null
     }
@@ -160,28 +202,53 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
   }
 
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
-    // Wait for a selected-account snapshot rather than guessing live-post attribution.
-    const snapshot = this.lastClaudeAuthSnapshot
+    if (this.publicationStopped || !this.isProviderUsageEnabled('claude')) {
+      return
+    }
+    const configDir = normalizeClaudeConfigDir(event.configDir)
+    const key = event.configDir && liveUsageHomeKey(event.configDir)
+    const selectedSnapshot = this.lastClaudeAuthSnapshot
+    const slot = event.configDir
+      ? this.resolveLiveUsageAccount('claude', event.configDir)
+      : undefined
+    const matchesSelected =
+      slot?.selectedOnHost !== false &&
+      (configDir === selectedSnapshot?.configDir ||
+        (key &&
+          selectedSnapshot?.configDir &&
+          key === liveUsageHomeKey(selectedSnapshot.configDir)))
+    const active =
+      matchesSelected ||
+      (!selectedSnapshot && this.claudeFetchTarget.runtime === 'host' && slot?.selectedOnHost)
+    const accountId = slot?.account.accountId
+    const snapshot =
+      (matchesSelected ? selectedSnapshot : null) ??
+      (slot && accountId
+        ? {
+            configDir: key || configDir,
+            home: event.configDir ?? undefined,
+            provenance: `profile:${accountId}`,
+            readingAccount: slot.account
+          }
+        : null)
     if (!snapshot) {
-      console.debug('[rate-limits] dropped live Claude usage: no auth snapshot yet', {
-        eventConfigDir: event.configDir
-      })
       return
     }
-    // Different accounts/runtimes report their own quota; never merge them into this bar.
-    if (normalizeClaudeConfigDir(event.configDir) !== snapshot.configDir) {
-      console.debug('[rate-limits] dropped live Claude usage: configDir mismatch', {
-        eventConfigDir: event.configDir,
-        snapshotConfigDir: snapshot.configDir
-      })
+    const cacheId = active ? null : accountId
+    if (!active && (!cacheId || slot?.selectedOnHost)) {
       return
     }
+    const cached = cacheId ? this.inactiveClaudeCache.get(cacheId) : this.state.claude
     const previous =
-      this.state.claude === providerDisabledUsageSnapshot('claude')
-        ? this.providerUsageGate.peekSuspendedReading('claude')
-        : this.state.claude
+      !snapshot.readingAccount ||
+      isSameUsageSlot(
+        cached?.usageMetadata?.readingAccount ?? cached?.usageMetadata?.attemptedAccount,
+        snapshot.readingAccount
+      )
+        ? cached
+        : null
     const now = Date.now()
-    const configDir = snapshot.configDir
+    const reportHome = key || snapshot.configDir
     // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.
     const reporterKey = event.sessionId
       ? event.paneKey
@@ -198,17 +265,21 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       if (!incoming) {
         return null
       }
-      const reset = sessionReports.recordReset(reporterKey, configDir, kind, incoming, now)
+      if (incoming.resetsAt !== null && incoming.resetsAt <= now) {
+        return null
+      }
+      const reset = sessionReports.recordReset(reporterKey, reportHome, kind, incoming, now)
       if (
         current &&
-        sessionReports.isUnchanged(reporterKey, configDir, kind, incoming) &&
+        sessionReports.isUnchanged(reporterKey, reportHome, kind, incoming) &&
         !isSameClaudeUsageWindow(current, incoming) &&
-        sessionReports.isResetWindow(configDir, kind, incoming, now)
+        sessionReports.isResetWindow(reportHome, kind, incoming, now)
       ) {
         return null
       }
       if (
-        isStaleClaudeUsageWindow(current, incoming, now) &&
+        (isStaleClaudeUsageWindow(current, incoming, now) ||
+          (current && incoming.resetsAt === null && incoming.usedPercent < current.usedPercent)) &&
         !(reset && isSameClaudeUsageReset(current?.resetsAt ?? null, incoming.resetsAt))
       ) {
         return null
@@ -222,7 +293,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     if (reporterKey !== null) {
       sessionReports.remember(
         reporterKey,
-        configDir,
+        reportHome,
         {
           session: incomingSession,
           weekly: incomingWeekly
@@ -249,42 +320,43 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     ) {
       return
     }
-    const priorLive = this.liveClaudeUsage ? withoutResetWindows(this.liveClaudeUsage, now) : null
     const readingAccount =
       snapshot.readingAccount ?? (sameLogin ? inherited.usageMetadata?.readingAccount : undefined)
-    this.liveClaudeUsage = {
-      provider: 'claude',
-      session: freshSession ?? priorLive?.session ?? null,
-      weekly: freshWeekly ?? priorLive?.weekly ?? null,
-      updatedAt: now,
-      error: null,
-      status: 'ok',
-      usageMetadata: {
-        source: 'live-session',
-        lastSuccessfulSource: 'live-session',
-        authProvenance: snapshot.provenance,
-        ...(snapshot.readingAccount ? { readingAccount: snapshot.readingAccount } : {})
+    if (active) {
+      const priorLive = this.liveClaudeUsage ? withoutResetWindows(this.liveClaudeUsage, now) : null
+      this.liveClaudeUsage = {
+        provider: 'claude',
+        session: freshSession ?? priorLive?.session ?? null,
+        weekly: freshWeekly ?? priorLive?.weekly ?? null,
+        updatedAt: now,
+        error: null,
+        status: 'ok',
+        usageMetadata: {
+          source: 'live-session',
+          lastSuccessfulSource: 'live-session',
+          authProvenance: snapshot.provenance,
+          ...(snapshot.readingAccount ? { readingAccount: snapshot.readingAccount } : {})
+        }
       }
+      this.rememberUsageReadingAccount(
+        'claude',
+        this.claudeFetchTarget,
+        snapshot.home,
+        snapshot.provenance
+      )
     }
-    this.rememberUsageReadingAccount(
-      'claude',
-      this.claudeFetchTarget,
-      snapshot.home,
-      snapshot.provenance
-    )
     if (
       previous?.status === 'ok' &&
       previous.usageMetadata?.source === 'live-session' &&
-      now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS &&
+      (cacheId || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS) &&
       isSameClaudeUsageWindow(previous.session, session) &&
       isSameClaudeUsageWindow(previous.weekly, weekly)
     ) {
+      this.publishPendingLiveUsage(previous, now)
       return
     }
-    this.activeFailureStreakByProvider.claude = 0
-    this.updateState({
-      ...this.state,
-      claude: {
+    this.applyLiveUsage(
+      {
         provider: 'claude',
         session,
         weekly,
@@ -292,7 +364,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
         fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
         extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
         ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
-        updatedAt: Date.now(),
+        updatedAt: now,
         error: null,
         status: 'ok',
         usageMetadata: {
@@ -303,7 +375,125 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
           authProvenance: snapshot.provenance,
           ...(readingAccount ? { readingAccount } : {})
         }
+      },
+      'claude',
+      cacheId,
+      previous
+    )
+  }
+
+  ingestLiveCodexRateLimits(home: string, payload: object): void {
+    if (
+      this.publicationStopped ||
+      this.codexLiveNotifications.has(payload) ||
+      !this.isProviderUsageEnabled('codex')
+    ) {
+      return
+    }
+    // Shared servers hand the same account notification to each attached chat.
+    this.codexLiveNotifications.add(payload)
+    const slot = this.resolveLiveUsageAccount('codex', home)
+    const rateLimits = slot && readCodexAccountRateLimits(payload)
+    if (!slot || !rateLimits) {
+      return
+    }
+    if (slot.selectedOnHost && this.codexFetchTarget.runtime !== 'host') {
+      return
+    }
+    const fresh = mapCodexRpcRateLimits({ rateLimits })
+    const cacheId = slot.selectedOnHost
+      ? null
+      : (slot.account.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.codex)
+    const cached = cacheId ? this.inactiveCodexCache.get(cacheId) : this.state.codex
+    const previous = isSameUsageSlot(
+      cached?.usageMetadata?.readingAccount ?? cached?.usageMetadata?.attemptedAccount,
+      slot.account
+    )
+      ? (cached ?? null)
+      : null
+    const keepIfNewer = (
+      incoming: RateLimitWindow | null | undefined,
+      current: RateLimitWindow | null | undefined
+    ): RateLimitWindow | null => {
+      const now = fresh.updatedAt
+      const live = current && (current.resetsAt === null || current.resetsAt > now) ? current : null
+      if (
+        !incoming ||
+        (incoming.resetsAt !== null && incoming.resetsAt <= now) ||
+        (live &&
+          ((live.resetsAt !== null &&
+            (incoming.resetsAt === null || incoming.resetsAt < live.resetsAt)) ||
+            (incoming.resetsAt === live.resetsAt && incoming.usedPercent < live.usedPercent)))
+      ) {
+        return live
       }
-    })
+      return live?.resetsAt === incoming.resetsAt && live.usedPercent === incoming.usedPercent
+        ? live
+        : incoming
+    }
+    const session = keepIfNewer(fresh.session, previous?.session)
+    const weekly = keepIfNewer(fresh.weekly, previous?.weekly)
+    const monthly = session || weekly ? null : keepIfNewer(fresh.monthly, previous?.monthly)
+    if (!session && !weekly && !monthly) {
+      return
+    }
+    if (
+      previous?.status === 'ok' &&
+      session === previous.session &&
+      weekly === previous.weekly &&
+      monthly === (previous.monthly ?? null)
+    ) {
+      this.publishPendingLiveUsage(previous, fresh.updatedAt)
+      return
+    }
+    this.applyLiveUsage(
+      withUsageReadingAccount(
+        {
+          ...previous,
+          ...fresh,
+          planType:
+            fresh.planType && fresh.planType !== 'unknown' ? fresh.planType : previous?.planType,
+          session,
+          weekly,
+          monthly,
+          usageMetadata: { source: 'live-session', lastSuccessfulSource: 'live-session' }
+        },
+        slot.account
+      ),
+      'codex',
+      cacheId,
+      previous
+    )
+  }
+
+  private applyLiveUsage(
+    reading: ProviderRateLimits,
+    provider: 'claude' | 'codex',
+    cacheId: string | null | undefined,
+    previous: ProviderRateLimits | null | undefined
+  ): void {
+    if (cacheId) {
+      const cache = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
+      cache.set(cacheId, reading)
+    } else {
+      this.activeFailureStreakByProvider[provider] = 0
+      this.state = { ...this.state, [provider]: reading }
+    }
+    const last = previous && this.livePublishedAt.get(previous)
+    if (last != null && reading.updatedAt >= last && reading.updatedAt - last < 1000) {
+      // Keep the newest snapshot readable. The next report outside the burst can publish it.
+      this.livePublishedAt.set(reading, last)
+      return
+    }
+    this.livePublishedAt.set(reading, reading.updatedAt)
+    this.pushToRenderer(true)
+  }
+
+  private publishPendingLiveUsage(reading: ProviderRateLimits, now: number): void {
+    const last = this.livePublishedAt.get(reading)
+    if (last !== undefined && last < reading.updatedAt && now - last >= 1000) {
+      this.livePublishedAt.set(reading, now)
+      this.pushToRenderer(true)
+    }
   }
 }

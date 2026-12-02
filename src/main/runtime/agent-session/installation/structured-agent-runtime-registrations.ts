@@ -66,6 +66,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
   return new CodexStructuredSessionAdapter({
     providerInvocation,
     resolveAccountKind: deps.resolveCodexAccountKind,
+    ...(deps.onCodexRateLimits ? { onAccountRateLimits: deps.onCodexRateLimits } : {}),
     atRestCommands: createCodexAtRestSkillCatalog({
       ...providerInvocation,
       ...(deps.prepareCodexCatalogProbeHome
@@ -128,6 +129,7 @@ function createClaudeAdapter(
   const resolveAccountHome = deps.resolveAgentAccountHome
   return createStructuredClaudeRuntimeAdapter({
     store,
+    ...(deps.onClaudeRateLimits ? { onAccountRateLimits: deps.onClaudeRateLimits } : {}),
     namingInputs: claudeNamingInvocation(
       structuredAgentLaunchSources(context),
       () => deps.resolveLaunchArgs('claude'),

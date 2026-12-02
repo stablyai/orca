@@ -39,6 +39,7 @@ export type StructuredClaudeRuntimeAdapterDeps = {
   /** Which version-gated flags a Claude CLI takes; absent never passes one. */
   claudeCliFlags?: ClaudeCliFlagSupport
   openClaudeConnection?: ClaudeStructuredSessionAdapterDeps['openConnection']
+  onAccountRateLimits?: ClaudeStructuredSessionAdapterDeps['onAccountRateLimits']
   readProcessStartTime?: ClaudeStructuredSessionAdapterDeps['readProcessStartTime']
   onLifecycleEvent: (event: StructuredAgentSessionLifecycleEvent) => void
   onDispatchSettledLate?: ClaudeStructuredSessionAdapterDeps['onDispatchSettledLate']
@@ -101,6 +102,7 @@ export function createStructuredClaudeRuntimeAdapter(
       ...(deps.atRestDiscovery ? { discovery: deps.atRestDiscovery } : {})
     }),
     resolveLaunch: deps.resolveLaunch,
+    ...(deps.onAccountRateLimits ? { onAccountRateLimits: deps.onAccountRateLimits } : {}),
     ...(deps.namingInputs
       ? {
           namingInputs: deps.namingInputs,

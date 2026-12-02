@@ -273,17 +273,28 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.mainWindow = null
   }
 
-  async getState(): Promise<RateLimitState> {
-    const [minimaxCookieConfigured, minimaxApiKeyConfigured, zcodePlanApiKeyConfigured] =
-      await Promise.all([hasMiniMaxSessionCookie(), hasMiniMaxApiKey(), hasZcodePlanApiKey()])
-    this.pruneInactiveClaudeState()
-    this.pruneInactiveCodexState()
+  private credentialPresence = {
+    minimaxCookieConfigured: false,
+    minimaxApiKeyConfigured: false,
+    zcodePlanApiKeyConfigured: false
+  }
+
+  async getState(liveOnly = false): Promise<RateLimitState> {
+    if (!liveOnly) {
+      const [minimaxCookieConfigured, minimaxApiKeyConfigured, zcodePlanApiKeyConfigured] =
+        await Promise.all([hasMiniMaxSessionCookie(), hasMiniMaxApiKey(), hasZcodePlanApiKey()])
+      // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
+      this.credentialPresence = {
+        minimaxCookieConfigured,
+        minimaxApiKeyConfigured,
+        zcodePlanApiKeyConfigured
+      }
+      this.pruneInactiveClaudeState()
+      this.pruneInactiveCodexState()
+    }
     return {
       ...this.state,
-      // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
-      minimaxCookieConfigured,
-      minimaxApiKeyConfigured,
-      zcodePlanApiKeyConfigured,
+      ...this.credentialPresence,
       opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
       grokAuthConfigured: this.grokAuthConfigured,
       cursorAuthConfigured: this.cursorAuthConfigured,

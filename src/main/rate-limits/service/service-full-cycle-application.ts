@@ -144,7 +144,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         ? this.resolveClaudeFetchApply(claude, previousState.claude)
         : this.state.claude,
       codex: shouldApplyCodex
-        ? this.applyStalePolicy(codex, previousState.codex)
+        ? this.applyFetchAlongsideLive(codex, previousState.codex, this.state.codex)
         : codexBecameUnavailable
           ? codexStateBeforeFetch
           : this.state.codex,
