@@ -14,6 +14,7 @@ import {
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
 import { paneKeyTabId } from './agent-terminal-presence'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 /** Changed keys since the last read (`null`: read the whole source); only keys that still exist. */
 type ArrivalDirt = {
@@ -119,7 +120,7 @@ function collectAgentTerminalIds(
     return worktreeId !== null && acceptWorktree(state, worktreeId)
   }
   if (dirt.tabs === null) {
-    for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
+    for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
       for (const tab of tabs) {
         if (tab.launchAgent && wanted.has(tab.launchAgent) && acceptWorktree(state, worktreeId)) {
           agents.add(tab.launchAgent)
