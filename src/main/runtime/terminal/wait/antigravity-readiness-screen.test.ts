@@ -343,6 +343,23 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
       evaluateAgentStateRules('antigravity', { readScreenLines: () => quotedReplyLines })
     ).toMatchObject({ state: 'idle', ruleId: 'composer_ready' })
 
+    const expectedRuleByFixture: Record<string, string> = {
+      'antigravity-1-2-14-busy-streaming.txt': 'composer_not_shown',
+      'antigravity-1-2-14-turn-ended.txt': 'composer_ready',
+      'antigravity-1-4-11-busy-with-background-task.txt': 'composer_not_shown',
+      'antigravity-1-4-11-draft-with-background-task.txt': 'composer_not_shown',
+      'antigravity-1-4-11-ready-background-task.txt': 'composer_ready_background_tasks',
+      'antigravity-1-4-11-ready-two-background-tasks.txt': 'composer_ready_background_tasks',
+      'antigravity-busy-mid-turn.txt': 'composer_not_shown',
+      'antigravity-busy-turn-ended.txt': 'composer_ready',
+      'antigravity-dialog-command-palette.txt': 'composer_not_shown',
+      'antigravity-dialog-dismissed.txt': 'composer_ready_custom_status_line',
+      'antigravity-dialog-model-picker.txt': 'composer_not_shown',
+      'antigravity-dialog-trust-workspace.txt': 'composer_not_shown',
+      'antigravity-plan-hint-as-draft-127.txt': 'composer_not_shown',
+      'antigravity-ready-account-info-hidden.txt': 'composer_not_shown',
+      'antigravity-ready-api-key-gemini-model.txt': 'composer_not_shown'
+    }
     const fixtures = readdirSync(FIXTURES_DIR).filter(
       (file) => file.startsWith('antigravity-') && file.endsWith('.txt')
     )
@@ -351,7 +368,115 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
       const lines = await replayFixture(file)
       expect(hasAntigravityAnnouncementBanner(lines), file).toBe(false)
       expect(isAntigravitySigningInScreen(lines), file).toBe(false)
+      expect(
+        evaluateAgentStateRules('antigravity', { readScreenLines: () => lines })?.ruleId,
+        file
+      ).toBe(expectedRuleByFixture[file])
     }
+  })
+
+  it('reads an idle composer with stacked statusLine (stack_with_default: true) and holds non-idle screens (#51722)', () => {
+    const hint = '? for shortcuts                         auto · Gemini 4 Argon · medium'
+    const xhighHint = '? for shortcuts                        auto · Gemini 4 Neon · xhigh'
+    const bgHint = '? for shortcuts               Gemini 3.8 Flash · low · 2 task(s) · /tasks'
+    const busyHint = 'esc to cancel                           auto · Gemini 4 Argon · medium'
+    const modePrompt = '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)'
+    const tasks = [
+      '● [14:46:49] sleep 300 running',
+      '● [14:47:10] sleep 240 running',
+      '● [14:47:30] sleep 180 running',
+      '● [14:47:50] sleep 120 running',
+      '● [14:48:13] sleep 40 running',
+      '● [14:48:30] sleep 20 running',
+      '● [14:48:45] sleep 10 running'
+    ]
+    const rule = (lines: readonly string[]) =>
+      evaluateAgentStateRules('antigravity', { readScreenLines: () => lines })
+
+    // 1 to 3 custom status rows below `? for shortcuts`, including xhigh effort, narrow bare hint, and decorative dividers.
+    expect(rule(['⣷ build saved', RULE, modePrompt, RULE, hint, '📁 orca · main'])).toMatchObject({
+      state: 'idle',
+      ruleId: 'composer_ready'
+    })
+    expect(
+      rule([RULE, '>', RULE, xhighHint, '📁 orca · main', '────────────', '42% context'])
+    ).toMatchObject({ state: 'idle', ruleId: 'composer_ready' })
+    expect(rule([RULE, modePrompt, RULE, '? for shortcuts', '📁 orca · main'])).toMatchObject({
+      state: 'idle',
+      ruleId: 'composer_ready'
+    })
+
+    // 1 to 6 running background tasks with 1 to 3 stacked custom rows.
+    expect(
+      rule([RULE, '>', RULE, ...tasks.slice(0, 6), RULE, bgHint, '📁 orca · main', '42% context'])
+    ).toMatchObject({ state: 'idle', ruleId: 'composer_ready_background_tasks' })
+
+    // Stacked statusLine still blocks on announcement banners, busy turns, drafts (including xhigh/max), 4+ rows, 7 tasks, and superseded footers.
+    expect(rule([...ANNOUNCEMENT_NEON_LINES, '📁 orca · main'])).toMatchObject({
+      state: 'hold',
+      ruleId: 'composer_not_shown'
+    })
+    expect(
+      evaluateTuiIdle(
+        ptyTuiIdleEvidence(
+          makeSource({
+            readRuledScreen: () => ({
+              lines: [...ANNOUNCEMENT_NEON_LINES, '📁 orca · main'],
+              alternateScreen: false
+            }),
+            readCaughtUpRuledScreen: () => ({
+              lines: [...ANNOUNCEMENT_NEON_LINES, '📁 orca · main'],
+              alternateScreen: false
+            }),
+            getFirstPartyAgentStatus: () => ({
+              state: 'done',
+              updatedAt: FIXED_NOW,
+              programAtRest: true
+            })
+          }),
+          makePty(),
+          () => [...ANNOUNCEMENT_NEON_LINES, '📁 orca · main'].join('\n')
+        )
+      )
+    ).toEqual({ kind: 'blocked', reason: 'agent-startup-menu-prompt' })
+    expect(rule([RULE, '>', RULE, busyHint, '📁 orca · main'])).toMatchObject({ state: 'hold' })
+    expect(
+      rule([RULE, '> dark mode: fix toggle', RULE, 'auto · Gemini 4 Neon · xhigh', '📁 orca'])
+    ).toMatchObject({ state: 'hold' })
+    expect(rule([RULE, '>', RULE, hint, 'row 1', 'row 2', 'row 3', 'row 4'])).toMatchObject({
+      state: 'hold'
+    })
+    expect(rule([RULE, '>', RULE, ...tasks, RULE, bgHint, '📁 orca · main'])).toMatchObject({
+      state: 'hold'
+    })
+    expect(rule([RULE, '>', RULE, hint, RULE, '> unsent draft', RULE])).toMatchObject({
+      state: 'hold',
+      ruleId: 'stacked_newer_composer_below_hint'
+    })
+    expect(
+      rule([RULE, '>', RULE, tasks[0], RULE, bgHint, '📁 orca', RULE, '> unsent draft'])
+    ).toMatchObject({
+      state: 'hold',
+      ruleId: 'stacked_newer_composer_below_hint'
+    })
+    expect(
+      rule([RULE, '>', RULE, hint, '📁 orca', '42% context', RULE, '> unsent draft'])
+    ).toMatchObject({
+      state: 'hold',
+      ruleId: 'composer_not_shown'
+    })
+    expect(rule([RULE, '>', RULE, hint, '>', 'esc to cancel', '📁 orca'])).toMatchObject({
+      state: 'hold',
+      ruleId: 'stacked_invalid_footer'
+    })
+    expect(rule([RULE, '>', RULE, hint, '↑/↓ Navigate · enter Select'])).toMatchObject({
+      state: 'hold',
+      ruleId: 'stacked_invalid_footer'
+    })
+    expect(rule([RULE, '>', RULE, hint, '? for shortcuts'])).toMatchObject({
+      state: 'hold',
+      ruleId: 'stacked_invalid_footer'
+    })
   })
 
   it('auto-dismisses stacked announcement banners with Esc during fresh worker-start and refuses unsafe states', async () => {
