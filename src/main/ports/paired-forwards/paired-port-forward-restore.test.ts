@@ -136,4 +136,21 @@ describe('paired port forward restore', () => {
       resetWindowsSecurityLoadForTests()
     }
   })
+
+  it('rejects verified ensure and leaves no listener or saved forward when the server tunnel cannot attach', async () => {
+    const port = await freePort()
+    const hostKey = Buffer.alloc(32, 1).toString('base64')
+    const saved = configureWithSaved(
+      { hostKeyFingerprint: runtimeHostKeyFingerprint(hostKey), forwards: [] },
+      hostKey
+    )
+    await expect(
+      ensurePairedPortForward({ environmentId: 'env-1', remotePort: port, verify: true })
+    ).rejects.toThrow(/Could not connect to the remote Orca runtime|ECONNREFUSED|unavailable/i)
+    expect(listPairedPortForwards('env-1')).toEqual([])
+    expect(saved.get('env-1')).toEqual({
+      hostKeyFingerprint: runtimeHostKeyFingerprint(hostKey),
+      forwards: []
+    })
+  })
 })

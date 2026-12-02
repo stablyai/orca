@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveManagedRuntimeEnvironment } from '../managed-orcad/runtime-environment-managed-tunnel'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
@@ -81,7 +81,13 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
       if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
         throw new Error(runtimeEnvironmentManualDisconnectReason(environmentId))
       }
-      const environment = await resolveEnvironment(options.getUserDataPath(), environmentId)
+      // Ensure sshAccess/managed tunnels and WSL bridges are live before dialing the forward.
+      const environment = await resolveManagedRuntimeEnvironment(
+        options.getUserDataPath(),
+        environmentId,
+        undefined,
+        'network.portForward'
+      )
       return getPreferredPairedRuntimeConnection(environment)
     },
     onChanged: publishPortForwardsChanged,
@@ -106,7 +112,8 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
         environmentId: EnvironmentId,
         remotePort: Port,
         label: Label,
-        session: Session.optional()
+        session: Session.optional(),
+        verify: z.boolean().optional()
       })
       .parse(input)
     if (args.session) {

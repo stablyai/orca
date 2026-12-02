@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
   toRuntimeExecutionHostId,
@@ -70,25 +71,30 @@ export async function openServerLoopbackInSystemBrowser(
   }
   const sshTargetId = serverSshForwardTargetId(environmentId)
   if (sshTargetId) {
-    await openSshTargetLoopback(rawUrl, port, sshTargetId, host)
+    const sshResult = await tryOpenSshTargetLoopback(rawUrl, port, sshTargetId, host)
+    if (sshResult.outcome === 'opened') {
+      return
+    }
+    // Fall back to the paired server's own forward tunnel when SSH forwarding cannot start.
+    const pairedResult = await tryOpenPairedServerLoopback(rawUrl, port, environmentId, host)
+    if (pairedResult.outcome === 'opened') {
+      return
+    }
+    if (sshResult.outcome === 'unavailable' && pairedResult.outcome === 'unsupported') {
+      toast.error(
+        translate(
+          'auto.lib.workspace.ports.serverPortForward.useSshPorts',
+          "Couldn't forward port {{port}} from {{host}}. Forward it in Ports, then try again.",
+          { port, host }
+        )
+      )
+      return
+    }
+    showPortForwardFailure(port, host, pairedResult.detail ?? sshResult.detail)
     return
   }
-  const known = forwardedTargetForRemoteUrl(
-    rawUrl,
-    state.portForwardsByConnection[environmentId] ?? []
-  )
-  if (known) {
-    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'paired')
-    return
-  }
-  const api = window.api.runtimeEnvironments.portForwards
-  const supported =
-    api !== undefined &&
-    (await runtimeEnvironmentSupportsCapability(
-      environmentId,
-      NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
-    ).catch(() => false))
-  if (!api || !supported) {
+  const pairedResult = await tryOpenPairedServerLoopback(rawUrl, port, environmentId, host)
+  if (pairedResult.outcome === 'unsupported') {
     toast.error(
       translate(
         'auto.lib.workspace.ports.serverPortForward.updateServer',
@@ -98,9 +104,9 @@ export async function openServerLoopbackInSystemBrowser(
     )
     return
   }
-  await openThroughNewForward(rawUrl, port, host, 'paired', () =>
-    api.ensure({ environmentId, remotePort: port })
-  )
+  if (pairedResult.outcome === 'failed') {
+    showPortForwardFailure(port, host, pairedResult.detail)
+  }
 }
 
 /** Opens an SSH host's localhost URL in the system browser through a forward of its port, starting
@@ -117,25 +123,8 @@ export async function openSshLoopbackInSystemBrowser(
     useAppStore.getState(),
     toSshExecutionHostId(targetId)
   )
-  await openSshTargetLoopback(rawUrl, port, targetId, host)
-}
-
-async function openSshTargetLoopback(
-  rawUrl: string,
-  port: number,
-  targetId: string,
-  host: string
-): Promise<void> {
-  const known = forwardedTargetForRemoteUrl(
-    rawUrl,
-    useAppStore.getState().portForwardsByConnection[targetId] ?? []
-  )
-  if (known) {
-    await openForwardedUrlInSystemBrowser(known.url, known.forward, 'ssh')
-    return
-  }
-  const ensure = window.api.ssh?.ensurePortForward
-  if (!ensure || !sshForwardsPorts(targetId)) {
+  const result = await tryOpenSshTargetLoopback(rawUrl, port, targetId, host)
+  if (result.outcome === 'unavailable') {
     toast.error(
       translate(
         'auto.lib.workspace.ports.serverPortForward.useSshPorts',
@@ -145,7 +134,71 @@ async function openSshTargetLoopback(
     )
     return
   }
-  await openThroughNewForward(rawUrl, port, host, 'ssh', () =>
+  if (result.outcome === 'failed') {
+    showPortForwardFailure(port, host, result.detail)
+  }
+}
+
+type ForwardOpenAttempt =
+  | { outcome: 'opened' }
+  | { outcome: 'unavailable' | 'unsupported'; detail?: undefined }
+  | { outcome: 'failed'; detail?: string }
+
+async function tryOpenPairedServerLoopback(
+  rawUrl: string,
+  port: number,
+  environmentId: string,
+  host: string
+): Promise<ForwardOpenAttempt> {
+  const api = window.api.runtimeEnvironments.portForwards
+  if (!api) {
+    const known = forwardedTargetForRemoteUrl(
+      rawUrl,
+      useAppStore.getState().portForwardsByConnection[environmentId] ?? []
+    )
+    if (known) {
+      await openForwardedUrlInSystemBrowser(known.url, known.forward, 'paired')
+      return { outcome: 'opened' }
+    }
+    return { outcome: 'unsupported' }
+  }
+  let supported: boolean
+  try {
+    supported = await runtimeEnvironmentSupportsCapability(
+      environmentId,
+      NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
+    )
+  } catch (error) {
+    console.error(`Failed to check port forwarding capability for ${host}:`, error)
+    return { outcome: 'failed', detail: readIpcErrorMessage(error) }
+  }
+  if (!supported) {
+    return { outcome: 'unsupported' }
+  }
+  return openThroughEnsuredForward(rawUrl, port, host, 'paired', () =>
+    api.ensure({ environmentId, remotePort: port, verify: true })
+  )
+}
+
+async function tryOpenSshTargetLoopback(
+  rawUrl: string,
+  port: number,
+  targetId: string,
+  host: string
+): Promise<ForwardOpenAttempt> {
+  const ensure = window.api.ssh?.ensurePortForward
+  if (!ensure || !sshForwardsPorts(targetId)) {
+    const known = forwardedTargetForRemoteUrl(
+      rawUrl,
+      useAppStore.getState().portForwardsByConnection[targetId] ?? []
+    )
+    if (known) {
+      await openForwardedUrlInSystemBrowser(known.url, known.forward, 'ssh')
+      return { outcome: 'opened' }
+    }
+    return { outcome: 'unavailable' }
+  }
+  return openThroughEnsuredForward(rawUrl, port, host, 'ssh', () =>
     ensure({ targetId, remotePort: port })
   )
 }
@@ -159,32 +212,25 @@ function remoteUrlPort(rawUrl: string): number | null {
   }
 }
 
-async function openThroughNewForward(
+async function openThroughEnsuredForward(
   rawUrl: string,
   port: number,
   host: string,
   forwardKind: 'ssh' | 'paired',
   ensure: () => Promise<{ entry: PortForwardEntry; created: boolean }>
-): Promise<void> {
+): Promise<ForwardOpenAttempt> {
   let target: { url: string; forward: PortForwardEntry } | null
   let created: boolean
   try {
     const result = await ensure()
     target = forwardedTargetForRemoteUrl(rawUrl, [result.entry])
     created = result.created
-  } catch {
-    target = null
-    created = false
+  } catch (error) {
+    console.error(`Failed to forward port ${port} from ${host}:`, error)
+    return { outcome: 'failed', detail: readIpcErrorMessage(error) }
   }
   if (!target) {
-    toast.error(
-      translate(
-        'auto.lib.workspace.ports.serverPortForward.failed',
-        "Couldn't forward port {{port}} from {{host}}. Check the connection and try again.",
-        { port, host }
-      )
-    )
-    return
+    return { outcome: 'failed' }
   }
   const opened = await openForwardedUrlInSystemBrowser(target.url, target.forward, forwardKind)
   if (opened && created) {
@@ -203,6 +249,18 @@ async function openThroughNewForward(
       }
     )
   }
+  return { outcome: 'opened' }
+}
+
+function showPortForwardFailure(port: number, host: string, detail?: string): void {
+  toast.error(
+    translate(
+      'auto.lib.workspace.ports.serverPortForward.failed',
+      "Couldn't forward port {{port}} from {{host}}. Check the connection and try again.",
+      { port, host }
+    ),
+    detail ? { description: detail } : undefined
+  )
 }
 
 /** Tells the person once that a forward restored after a restart listens on another port here. */
