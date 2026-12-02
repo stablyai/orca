@@ -2,7 +2,7 @@ import '../dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { STATUS_METHODS } from '../methods/host-management/status'
@@ -46,6 +46,12 @@ describe('update candidate admission fence', () => {
       // Bound, so the supervisor can judge a real endpoint, yet undiscoverable.
       expect(direct).toMatch(/^ws:\/\//u)
       expect(readRuntimeMetadata(userDataPath)).toBeNull()
+      // Nothing was published, so there is nothing to reclaim or to report reclaimed.
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await server.checkRuntimeMetadataOwnership()
+      expect(warned).not.toHaveBeenCalled()
+      expect(readRuntimeMetadata(userDataPath)).toBeNull()
+      warned.mockRestore()
       // An unauthenticated probe gets the same answer: even a rejection would carry the runtime id.
       for (const authToken of ['wrong', undefined]) {
         const fenced = await sendRequest(local, { id: 'probe', authToken, method: 'status.get' })

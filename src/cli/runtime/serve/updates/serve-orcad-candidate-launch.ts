@@ -31,15 +31,18 @@ function exitOf(child: ChildProcess): ChildExit | null {
 
 /** Asks the server to stop and waits for its exit, forcing it only past its own shutdown deadline. */
 export async function stopServeChildAndWait(child: ChildProcess): Promise<void> {
-  if (exitOf(child)) {
+  // A child that never spawned has no pid and emits `error`, never `exit`.
+  if (exitOf(child) || child.pid === undefined) {
     return
   }
   await new Promise<void>((resolveExit) => {
     const killTimer = setTimeout(() => child.kill('SIGKILL'), SERVE_CHILD_KILL_AFTER_MS)
-    child.once('exit', () => {
+    const done = (): void => {
       clearTimeout(killTimer)
       resolveExit()
-    })
+    }
+    child.once('exit', done)
+    child.once('error', done)
     child.kill('SIGTERM')
   })
 }
@@ -75,10 +78,6 @@ export async function launchForegroundCandidate(options: {
   const { transactionId: txn } = options
   const child = options.spawnChild(options.spec)
   const stopSignal = supervisedStopSignal()
-  const tracked = {
-    pid: child.pid ?? null,
-    stop: () => void (exitOf(child) ?? child.kill('SIGTERM'))
-  }
   let exited = exitOf(child)
   const ended = Promise.withResolvers<{ kind: 'exit'; exit: ChildExit } | { kind: 'stopped' }>()
   const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
@@ -87,13 +86,16 @@ export async function launchForegroundCandidate(options: {
   }
   let stopping: Promise<void> | undefined
   const stopChild = (): Promise<void> => (stopping ??= stopServeChildAndWait(child))
+  // Every stop, including an install park's, carries the escalation timer.
+  const tracked = { pid: child.pid ?? null, stop: () => void stopChild() }
   // A stop reaches the child at once in every phase, including while a hook is still running.
   const onStop = (): void => {
     void stopChild()
     ended.resolve({ kind: 'stopped' })
   }
   child.once('exit', onExit)
-  child.once('error', () => onExit(null, null))
+  // A failed spawn or a send to a dead child reports here; unhandled, either would end the supervisor.
+  child.on('error', () => onExit(null, null))
   stopSignal.addEventListener('abort', onStop, { once: true })
   trackServeChild(tracked)
   const release = (): void => {
@@ -128,15 +130,21 @@ export async function launchForegroundCandidate(options: {
   const timedOut = new Promise<{ kind: 'timeout' }>((resolveTimeout) => {
     timer = setTimeout(() => resolveTimeout({ kind: 'timeout' }), options.timeoutMs)
   })
-  const send = (kind: 'arm' | 'commit'): boolean =>
-    child.connected === true && child.send(orcadSupervisorMessage(txn, { kind }))
-  try {
-    await options.beforeArm?.(child)
-    if (stopSignal.aborted) {
-      return await fail({ outcome: 'interrupted' })
+  const send = (kind: 'arm' | 'commit'): void => {
+    if (child.connected && !exited) {
+      child.send(orcadSupervisorMessage(txn, { kind }), () => {})
     }
-    send('arm')
-    const waited = await Promise.race([bound, ended.promise, timedOut])
+  }
+  try {
+    // The deadline, a stop and the child's exit all bound the pre-arm step too.
+    const armed = Promise.resolve(options.beforeArm?.(child)).then(() => {
+      if (!stopSignal.aborted) {
+        send('arm')
+      }
+      return bound
+    })
+    armed.catch(() => {})
+    const waited = await Promise.race([armed, ended.promise, timedOut])
     if (waited.kind === 'stopped') {
       return await fail({ outcome: 'interrupted' })
     }

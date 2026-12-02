@@ -38,6 +38,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     if (this.candidateFenced) {
       this.candidateFenced = false
       this.writeMetadata()
+      this.watchMetadataOwnership()
     }
   }
 

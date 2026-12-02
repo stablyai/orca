@@ -4,7 +4,6 @@ import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { watchRuntimeMetadataOwnership } from './runtime-metadata-ownership-watch'
 import type { RpcTransport } from '../transport'
 import { UnixSocketTransport } from '../transports/unix-socket-transport'
 import {
@@ -176,24 +175,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       throw error
     }
 
-    this.metadataOwnershipWatch = watchRuntimeMetadataOwnership({
-      userDataPath: this.userDataPath,
-      ownedPid: this.pid,
-      ownedRuntimeId: this.runtime.getRuntimeId(),
-      pollIntervalMs: this.metadataOwnershipPollMs,
-      republish: () => {
-        // Never publish torn-down endpoints.
-        if (this.activeTransports.length === 0) {
-          return
-        }
-        this.writeMetadata()
-      },
-      onReclaim: (previous) => {
-        console.warn(
-          `[runtime] Reclaimed orca-runtime.json from a dead runtime (pid ${previous?.pid ?? 'none'}); republished pid ${this.pid}.`
-        )
-      }
-    })
+    this.watchMetadataOwnership()
   }
 
   // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants must never trigger reconnect exposure (STA-2370).

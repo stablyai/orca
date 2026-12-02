@@ -681,11 +681,39 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     expect(launch.notes).toEqual(['stopping'])
   })
 
+  it('rejects a candidate whose program cannot be started instead of hanging', async () => {
+    const commit = vi.fn(async () => {})
+    const result = await launchForegroundCandidate({
+      spec: { ...candidateSpec(''), program: join(tmpdir(), 'orca-no-such-runtime') },
+      transactionId: CUTOVER,
+      spawnChild: (spec) => spawn(spec.program, spec.args ?? [], { stdio: spec.stdio }),
+      expected: EXPECTED,
+      timeoutMs: 5_000,
+      commit
+    })
+    expect(result).toMatchObject({ outcome: 'rejected' })
+    expect(commit).not.toHaveBeenCalled()
+    expect(currentServeChild()).toBeNull()
+  })
+
+  it('applies the launch deadline to a pre-arm step that never finishes', async () => {
+    const launch = launchCandidate(`on('arm', () => send({ note: 'armed' }));`, {
+      timeoutMs: 300,
+      beforeArm: () => new Promise<void>(() => {})
+    })
+    const result = await launch.result
+    expect(result).toMatchObject({ outcome: 'rejected' })
+    expect(result.outcome === 'rejected' && result.reason).toContain('did not report')
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(launch.notes).toEqual([])
+  })
+
   it('lets a stopping server use its whole shutdown deadline before forcing it', async () => {
     vi.useFakeTimers()
     try {
       const signals: string[] = []
       const child = Object.assign(new EventEmitter(), {
+        pid: 4242,
         exitCode: null,
         signalCode: null,
         kill: (signal: string) => signals.push(signal) > 0
