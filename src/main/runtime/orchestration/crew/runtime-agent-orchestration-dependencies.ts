@@ -12,6 +12,7 @@ import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-s
 
 export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends OrcaRuntimeWithRuntimeId {
   abstract retrySleptMailboxWakes(): void
+  protected abstract cancelRestoredMailRedrive(handle: string): void
   /** Whether a shell, not the pane's agent, is in front; see OrchestrationMailboxDeliveryTarget. */
   protected abstract mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null
   protected abstract requestSleptMailboxWake(
