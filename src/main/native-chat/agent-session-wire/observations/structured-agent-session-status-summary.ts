@@ -116,6 +116,7 @@ export function structuredAgentSessionStatusSummary({
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...childWork,
     ...(providerSession ? { providerSession } : {}),
+    ...(record?.botId ? { botId: record.botId } : {}),
     ...(launchDirectory ? { launchDirectory } : {}),
     ...structuredSummaryHostProgram(record),
     ...structuredSummaryConversationNaming(record, namingFailure),

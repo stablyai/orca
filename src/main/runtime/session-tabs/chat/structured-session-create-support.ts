@@ -25,11 +25,12 @@ import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-sessi
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
-type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
+type CreateSupportOptions = { requireInstalledChatProgram?: boolean; workingDirectory?: string }
 type CreateSupport = StructuredAgentCreateSupportReply & {
   installation?: AgentCliInstallationProblem
 }
@@ -53,11 +54,14 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const at = { ...options, agent, runtime: this }
     if (typeof place === 'string') {
       const target = () => this.resolveRuntimeFileTarget(place)
-      const location = await this.resolveStructuredAgentSessionLocation(place)
+      const location = await this.resolveStructuredAgentSessionLocation(
+        place,
+        options?.workingDirectory
+      )
       return structuredAgentCreateSupportAt({
         ...at,
         location,
-        workspacePath: async () => (await target()).worktree.path
+        workspacePath: async () => options?.workingDirectory ?? (await target()).worktree.path
       })
     }
     const repo = await this.resolveRepoSelector(place.repo)
@@ -110,9 +114,11 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             (source) => this.getStructuredAgentCliSourceRoute(source)
           )
         : undefined)
-    const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
-      ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
-      : undefined
+    const hostLaunchDirectory =
+      input.workingDirectory ??
+      (isFloatingWorkspaceSelector(input.worktree)
+        ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
+        : undefined)
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -130,29 +136,25 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             hostLaunchDirectory
           )
         )
-    return !resolved.hostLaunchDirectory && hostLaunchDirectory
-      ? { ...resolved, hostLaunchDirectory }
-      : resolved
+    return {
+      ...resolved,
+      ...(input.botId && !resolved.botId ? { botId: input.botId } : {}),
+      ...(!resolved.hostLaunchDirectory && hostLaunchDirectory ? { hostLaunchDirectory } : {})
+    }
   }
 
   protected async resolveStructuredAgentSessionIntent(
     input: StructuredAgentSessionCreateIntentInput,
     resolveAccountHome:
       | ((
-          context: {
-            launchEnv: NodeJS.ProcessEnv
-            location: {
-              executionHostId: string
-              wslDistro: string | null
-              workspaceId: string
-              workspaceKind: 'folder' | 'git-worktree'
-            }
-          },
+          context: { launchEnv: NodeJS.ProcessEnv; location: AgentSessionExecutionLocation },
           permissionMode?: string
         ) => AgentSessionAccountHome | Promise<AgentSessionAccountHome>)
       | null
   ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
-    const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent)
+    const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent, {
+      workingDirectory: input.workingDirectory
+    })
     // Adopting a conversation reads the agent's own transcript, so only an agent registered with an
     // importer adopts.
     const transcriptImport = structuredAgentRuntimeMetadata(input.agent)?.transcriptImport
@@ -172,7 +174,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       },
       input.agent
     )
-    const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
+    const location = await this.resolveStructuredAgentSessionLocation(
+      input.worktree,
+      input.workingDirectory
+    )
     const definition = this.requireRegisteredStructuredAgent(input.agent)
     const host = getStructuredAgentSessionHost()
     const committedReplay = resolveCommittedStructuredAgentSessionAdoptionIntent({
@@ -214,16 +219,11 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             prepareCodexResume: this.prepareAiVaultSessionResumeFn ?? undefined,
             selectedAccountHome,
             launchEnv: await resolveHostStructuredAgentLaunchEnvironment(input.agent, settings),
-            workspaceCwd: workspaceCwd
+            workspaceCwd
           })
         : null
     return {
-      envelope: {
-        sessionId: input.envelope.sessionId,
-        clientOperationId: input.envelope.clientOperationId,
-        expectedRuntimeFence: null,
-        payloadFingerprint: ''
-      },
+      envelope: { ...input.envelope, expectedRuntimeFence: null, payloadFingerprint: '' },
       location,
       provider: input.agent,
       agent: input.agent,

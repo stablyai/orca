@@ -36,6 +36,8 @@ export type BotActivityHost = {
   externalConversations: (folderWorkspaceId: string) => readonly ExternalConversationLink[]
   /** The workspace's chat tabs. */
   chatTabs: (workspaceId: string) => Promise<readonly { sessionId: string; title: string }[]>
+  /** Indexed chats owned by `bot` across all workspaces (including external `botId` sessions). */
+  botChats?: (bot: Bot) => readonly { sessionId: string; title: string }[]
   statusRows: () => readonly AgentStatusIpcPayload[]
   /** Each pane's Dispatch, which hook status rows never carry. */
   orchestrationByPaneKey?: () =>
@@ -174,7 +176,12 @@ export async function readBotActivity(
   }
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   const links = host.externalConversations(bot.folderWorkspaceId)
-  const sessions = (await host.chatTabs(workspaceId)).map((tab) => ({
+  const tabRows = await host.chatTabs(workspaceId)
+  const seenSessions = new Set(tabRows.map((tab) => tab.sessionId))
+  const extraBotChats = (host.botChats?.(bot) ?? []).filter(
+    (chat) => !seenSessions.has(chat.sessionId)
+  )
+  const sessions = [...tabRows, ...extraBotChats].map((tab) => ({
     paneKey: chatPaneKey(tab.sessionId),
     sessionId: tab.sessionId,
     label: tab.title
@@ -243,6 +250,15 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       runtime.listFolderWorkspaces().find((folder) => folder.id === folderWorkspaceId)
         ?.externalConversations ?? [],
     chatTabs: async (workspaceId) => runtime.listChatSessionTabs(workspaceId),
+    botChats: (bot) => {
+      const base = runtime.botChatTreeIndex?.base(bot)
+      return base
+        ? [...base.chats.values()].map((chat) => ({
+            sessionId: chat.liveSessionId ?? base.sessionOfChat.get(chat.chatId) ?? chat.chatId,
+            title: chat.title
+          }))
+        : []
+    },
     statusRows: () => runtime.getAgentStatusSnapshotFn?.() ?? [],
     orchestrationByPaneKey: () => runtime.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),

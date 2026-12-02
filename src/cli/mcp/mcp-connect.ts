@@ -12,6 +12,7 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
+import { callMcpConnectWithCallerPidCompat } from './mcp-caller-pid-compat'
 import { mcpCallerWorkspace } from './mcp-caller-workspace'
 import { runMcpCommandBridge } from './mcp-command-launch'
 import { readOrcaCliVersion } from '../cli-version'
@@ -51,14 +52,18 @@ async function readConnection(
       // A server may be off in one of the workspaces: offer none rather than guess.
       return { on: false }
     }
-    const response = await client.call<McpServerConnection>('mcpServers.connect', {
+    const bareEnv = !botToken && !callerSessionId
+    const callerPid =
+      bareEnv && Number.isSafeInteger(process.ppid) && process.ppid > 0 ? process.ppid : undefined
+    const baseParams = {
       id: params.id,
       agent: params.agent,
       workspaceId,
       cwd: params.cwd,
       ...(botToken ? { botToken } : {}),
       ...(callerSessionId ? { callerSessionId } : {})
-    })
+    }
+    const response = await callMcpConnectWithCallerPidCompat(client, baseParams, callerPid)
     return response.result
   } catch (error) {
     if (error instanceof RuntimeRpcFailureError) {

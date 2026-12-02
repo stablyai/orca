@@ -41,7 +41,10 @@ export function nativeChatImageFileLinkContext(
     return null
   }
   if (runtimeContext.worktreeId && runtimeContext.worktreeId !== fileLinkContext.worktreeId) {
-    return { ...fileLinkContext, pathBase: runtimeContext.worktreePath }
+    return {
+      ...fileLinkContext,
+      pathBase: fileLinkContext.pathBase ?? runtimeContext.worktreePath
+    }
   }
   return {
     ...fileLinkContext,

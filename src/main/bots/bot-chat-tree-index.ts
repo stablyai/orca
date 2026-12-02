@@ -20,8 +20,7 @@ import {
 } from './bot-chat-tree-base'
 import { BotChatTreeFullChecks } from './bot-chat-tree-full-checks'
 import {
-  botChatTreeRecordShowsNew,
-  botChatTreeCommitTouched,
+  applyBotChatTreeRecordChanges,
   botChatTreeStampsMissed,
   indexBotChatTreeCreators,
   newBotChatTreeEntry,
@@ -146,10 +145,12 @@ export class BotChatTreeIndex {
       // A reader that can't say its commits is read whole, as before the index.
       return reader.listRecords()
     }
-    return [...this.records.idsIn(folderWorkspaceKey(bot.folderWorkspaceId))].flatMap((id) => {
-      const record = reader.getRecord(id)
-      return record ? [record] : []
-    })
+    return [...this.records.idsIn(folderWorkspaceKey(bot.folderWorkspaceId), bot.id)].flatMap(
+      (id) => {
+        const record = reader.getRecord(id)
+        return record ? [record] : []
+      }
+    )
   }
 
   /** O(the bot's chats): no commit went unheard by the store's own counts, and each home record is the
@@ -194,31 +195,15 @@ export class BotChatTreeIndex {
   /** The store committed these records: each bot whose home they were or are in hears of it, and each
    *  bot a deleted one worked for. */
   private recordsChanged(changes: readonly RecordWorkspaceChange[], tabsChanged: boolean): void {
-    const reader = this.deps.records()
-    const touched = botChatTreeCommitTouched(this.entries, reader, changes, tabsChanged)
-    const botOfHome = this.botOfHomeMap()
-    for (const { sessionId, before, after } of changes) {
-      for (const workspace of new Set([before, after])) {
-        const botId = workspace === undefined ? undefined : botOfHome.get(workspace)
-        const entry = botId ? this.entries.get(botId) : undefined
-        if (!botId) {
-          continue
-        }
-        if (entry && before !== after) {
-          entry.full = true
-        } else if (
-          entry &&
-          reader &&
-          !botChatTreeRecordShowsNew(entry, sessionId, reader, this.records)
-        ) {
-          // A lease renewal or another write no chat row shows.
-          continue
-        } else {
-          entry?.dirtySessions.add(sessionId)
-        }
-        touched.add(botId)
-      }
-    }
+    const touched = applyBotChatTreeRecordChanges({
+      entries: this.entries,
+      reader: this.deps.records(),
+      home: this.records,
+      botOfHome: this.botOfHomeMap(),
+      knownBotIds: new Set(this.deps.bots().map((bot) => bot.id)),
+      changes,
+      tabsChanged
+    })
     if (touched.size > 0) {
       this.tell({ botIds: [...touched], kinds: ['chats'] })
     }
@@ -254,9 +239,13 @@ export class BotChatTreeIndex {
 
   /** The bot whose chat, worker or run this session is; null for none the index knows. */
   botOfSession(sessionId: string): string | null {
+    const savedRecord = this.deps.records()?.getRecord(sessionId)
+    const explicitBotId = this.records.botIdOfSession(sessionId) ?? savedRecord?.botId
+    if (explicitBotId) {
+      return this.deps.bots().some((bot) => bot.id === explicitBotId) ? explicitBotId : null
+    }
     const workspace =
-      this.records.workspaceOfSession(sessionId) ??
-      this.deps.records()?.getRecord(sessionId)?.location.workspaceId
+      this.records.workspaceOfSession(sessionId) ?? savedRecord?.location.workspaceId
     const home = workspace ? this.botOfHomeMap().get(workspace) : undefined
     return home ?? this.find((entry) => entry.creatorSessions.has(sessionId))
   }

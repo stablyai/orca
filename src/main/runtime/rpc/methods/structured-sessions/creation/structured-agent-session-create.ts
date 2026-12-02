@@ -51,8 +51,8 @@ export type PreparedStructuredAgentSessionCreate = {
   atRest?: StructuredAgentSessionCreateOptions
 }
 
-export { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
 import { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
+export { structuredAgentSessionCreateIntentFingerprint }
 
 /** Run throwing pre-commit work inside resolveUncommittedStructuredCreate so clients receive a no-effects refusal. */
 export async function prepareStructuredAgentSessionCreateForWorktree(args: {
@@ -61,6 +61,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   ensureHost: () => Promise<StructuredAgentSessionHost>
   envelope: AgentSessionMutationEnvelope
   worktree: string
+  workingDirectory?: string
+  botId?: string
   agent: StructuredAgentId
   caller: StructuredAgentSessionCaller
   forkFrom?: { sessionId: string; throughItemId: string }
@@ -97,6 +99,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   const resolved = await args.runtime.resolveStructuredAgentSessionCreateIntent({
     envelope: args.envelope,
     worktree: args.worktree,
+    ...(args.workingDirectory ? { workingDirectory: args.workingDirectory } : {}),
+    ...(args.botId ? { botId: args.botId } : {}),
     agent: args.agent,
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
@@ -182,11 +186,17 @@ export async function commitStructuredAgentSessionCreate(args: {
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const { prepared } = args
   const tab = prepared.tab
-  const tabPlace = {
-    ...(args.capture ? { capture: args.capture } : {}),
-    ...(args.placedByWindow ? { placedByWindow: true } : {}),
-    ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
-  }
+  const publishSessionTab = (sessionId: string, tabId?: string) =>
+    args.runtime.publishStructuredAgentSessionTab({
+      workspaceId: tab!.workspaceId,
+      sessionId,
+      agent: tab!.agent,
+      activate: args.activate,
+      ...(args.capture ? { capture: args.capture } : {}),
+      ...(args.placedByWindow ? { placedByWindow: true } : {}),
+      ...(args.tabPlacement ? { placement: args.tabPlacement } : {}),
+      ...(tabId ? { tabId } : {})
+    })
   if (prepared.atRest) {
     return prepared.host.create(args.caller, prepared.attachParams, {
       ...prepared.atRest,
@@ -202,22 +212,10 @@ export async function commitStructuredAgentSessionCreate(args: {
               const tableId =
                 prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
               args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
-              if (
-                ORCA_LAYOUT_OWNER_IS_MAIN &&
+              return ORCA_LAYOUT_OWNER_IS_MAIN &&
                 structuredAgentSessionClosedBeforeCreate(sessionId)
-              ) {
-                return Promise.resolve()
-              }
-              return args.runtime.publishStructuredAgentSessionTab({
-                workspaceId: tab.workspaceId,
-                sessionId,
-                agent: tab.agent,
-                activate: args.activate,
-                ...tabPlace,
-                ...(prepared.attachParams.surfaceTabId
-                  ? { tabId: prepared.attachParams.surfaceTabId }
-                  : {})
-              })
+                ? Promise.resolve()
+                : publishSessionTab(sessionId, prepared.attachParams.surfaceTabId)
             }
           }
         : {})
@@ -227,7 +225,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
     ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
   })
-  if (!result.ok || !prepared.tab) {
+  if (!result.ok || !tab) {
     return result
   }
   const surfaceTabId =
@@ -243,14 +241,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     return result
   }
   try {
-    await args.runtime.publishStructuredAgentSessionTab({
-      workspaceId: prepared.tab.workspaceId,
-      sessionId: result.value.sessionId,
-      agent: prepared.tab.agent,
-      activate: args.activate,
-      ...tabPlace,
-      ...(surfaceTabId ? { tabId: surfaceTabId } : {})
-    })
+    await publishSessionTab(result.value.sessionId, surfaceTabId)
   } catch (error) {
     prepared.host.deps.logger.warn('publishing the tab of a created chat failed', {
       scope: 'create-tab-publication',
@@ -277,6 +268,8 @@ export async function createStructuredAgentSessionForWorktree(args: {
   caller: StructuredAgentSessionCaller
   envelope: AgentSessionMutationEnvelope
   worktree: string
+  workingDirectory?: string
+  botId?: string
   agent: StructuredAgentId
   activate: boolean
   optionsMode?: 'replace-model-selection'

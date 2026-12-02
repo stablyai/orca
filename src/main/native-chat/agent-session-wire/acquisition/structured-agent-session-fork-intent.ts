@@ -40,7 +40,10 @@ export async function resolveStructuredAgentSessionForkIntent(input: {
   // under that folder.
   const source = host.deps.store.getRecord(input.forkFrom.sessionId)
   const pinned = source && agentSessionPinnedLaunchDirectory(source)
-  return pinned && source.location.workspaceId === input.location.workspaceId
-    ? { ...resolved, hostLaunchDirectory: pinned }
-    : resolved
+  const sameWorkspace = source?.location.workspaceId === input.location.workspaceId
+  return {
+    ...resolved,
+    ...(sameWorkspace && source?.botId ? { botId: source.botId } : {}),
+    ...(sameWorkspace && pinned ? { hostLaunchDirectory: pinned } : {})
+  }
 }

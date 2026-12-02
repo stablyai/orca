@@ -1,14 +1,15 @@
 // Labels a bot's automation runs carry, and which of its home files a turn's edits wrote.
 
-import { basename } from 'node:path'
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import {
   cleanBotMemoryLabel as clean,
   withBotMemoryLink as withLink
 } from '../../shared/bots/bot-memory-source'
+import { getRuntimePathBasename } from '../../shared/file-access/cross-platform-path'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
 import { editFilesFromToolPair } from '../../shared/native-chat/tools/native-chat-edit-normalize'
+import { resolveBotHostPath } from './bot-home-containment'
 
 /** An automation run's label, as its message carries it: the event that started it, else itself. */
 export function automationRunMemoryLabel(
@@ -40,6 +41,30 @@ function editedPaths(body: AgentJournalItemBody): string[] {
 }
 
 /** Whether an edit in the bot's own turn changed this home file. */
-export function writesHomeFile(body: AgentJournalItemBody, name: 'SOUL.md' | 'MEMORY.md'): boolean {
-  return editedPaths(body).some((path) => basename(path) === name)
+export function writesHomeFile(
+  body: AgentJournalItemBody,
+  name: 'SOUL.md' | 'MEMORY.md',
+  homeFolder?: string,
+  launchDirectory?: string
+): boolean {
+  const paths = editedPaths(body)
+  if (!homeFolder) {
+    return paths.some((path) => getRuntimePathBasename(path) === name)
+  }
+  const target = resolveBotHostPath(homeFolder, homeFolder, name)
+  const base = launchDirectory ?? homeFolder
+  return paths.some((path) => resolveBotHostPath(homeFolder, base, path) === target)
+}
+
+export function turnWroteHomeFile(
+  since: number | null,
+  turn: readonly { body: AgentJournalItemBody }[],
+  name: 'SOUL.md' | 'MEMORY.md',
+  homeFolder: string,
+  launchDirectory?: string
+): boolean {
+  return (
+    since !== null &&
+    turn.some((item) => writesHomeFile(item.body, name, homeFolder, launchDirectory))
+  )
 }

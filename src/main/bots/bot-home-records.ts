@@ -9,6 +9,8 @@ export type RecordWorkspaceChange = {
   sessionId: string
   before: string | undefined
   after: string | undefined
+  beforeBotId?: string
+  afterBotId?: string
 }
 
 type Followed = {
@@ -22,6 +24,8 @@ type Followed = {
 export class BotHomeRecords {
   private readonly workspaceOf = new Map<string, string>()
   private readonly idsByWorkspace = new Map<string, Set<string>>()
+  private readonly botIdOf = new Map<string, string>()
+  private readonly idsByBotId = new Map<string, Set<string>>()
   private followed: Followed | null = null
 
   constructor(
@@ -56,8 +60,10 @@ export class BotHomeRecords {
     this.stop()
     this.workspaceOf.clear()
     this.idsByWorkspace.clear()
+    this.botIdOf.clear()
+    this.idsByBotId.clear()
     for (const record of reader.listRecords()) {
-      this.track(record.sessionId, record.location.workspaceId)
+      this.track(record.sessionId, record.location.workspaceId, record.botId)
     }
     const stop = reader.onRecordsChanged!((ids, tabsChanged) =>
       this.recordsChanged(ids, tabsChanged)
@@ -86,12 +92,24 @@ export class BotHomeRecords {
     return reader.recordStamp !== undefined
   }
 
-  idsIn(workspaceId: string): ReadonlySet<string> {
-    return this.idsByWorkspace.get(workspaceId) ?? new Set()
+  idsIn(workspaceId: string, botId?: string): ReadonlySet<string> {
+    const inWorkspace = this.idsByWorkspace.get(workspaceId)
+    const byBot = botId ? this.idsByBotId.get(botId) : undefined
+    if (!byBot || byBot.size === 0) {
+      return inWorkspace ?? new Set()
+    }
+    if (!inWorkspace || inWorkspace.size === 0) {
+      return byBot
+    }
+    return new Set([...inWorkspace, ...byBot])
   }
 
   workspaceOfSession(sessionId: string): string | undefined {
     return this.workspaceOf.get(sessionId)
+  }
+
+  botIdOfSession(sessionId: string): string | undefined {
+    return this.botIdOf.get(sessionId)
   }
 
   /** O(1): what the store says that a commit went unheard, if anything (its record count, its lineage). */
@@ -109,23 +127,38 @@ export class BotHomeRecords {
     return null
   }
 
-  private track(sessionId: string, workspaceId: string | undefined): void {
+  private track(sessionId: string, workspaceId: string | undefined, botId?: string): void {
     const before = this.workspaceOf.get(sessionId)
-    if (before === workspaceId) {
-      return
-    }
-    if (before !== undefined) {
-      this.idsByWorkspace.get(before)?.delete(sessionId)
-      this.workspaceOf.delete(sessionId)
-    }
-    if (workspaceId !== undefined) {
-      this.workspaceOf.set(sessionId, workspaceId)
-      let ids = this.idsByWorkspace.get(workspaceId)
-      if (!ids) {
-        ids = new Set()
-        this.idsByWorkspace.set(workspaceId, ids)
+    if (before !== workspaceId) {
+      if (before !== undefined) {
+        this.idsByWorkspace.get(before)?.delete(sessionId)
+        this.workspaceOf.delete(sessionId)
       }
-      ids.add(sessionId)
+      if (workspaceId !== undefined) {
+        this.workspaceOf.set(sessionId, workspaceId)
+        let ids = this.idsByWorkspace.get(workspaceId)
+        if (!ids) {
+          ids = new Set()
+          this.idsByWorkspace.set(workspaceId, ids)
+        }
+        ids.add(sessionId)
+      }
+    }
+    const beforeBot = this.botIdOf.get(sessionId)
+    if (beforeBot !== botId) {
+      if (beforeBot !== undefined) {
+        this.idsByBotId.get(beforeBot)?.delete(sessionId)
+        this.botIdOf.delete(sessionId)
+      }
+      if (botId !== undefined) {
+        this.botIdOf.set(sessionId, botId)
+        let ids = this.idsByBotId.get(botId)
+        if (!ids) {
+          ids = new Set()
+          this.idsByBotId.set(botId, ids)
+        }
+        ids.add(sessionId)
+      }
     }
   }
 
@@ -137,9 +170,18 @@ export class BotHomeRecords {
     followed.lineage = followed.reader.lineageRevision?.()
     const changes = ids.map((sessionId): RecordWorkspaceChange => {
       const before = this.workspaceOf.get(sessionId)
-      const after = followed.reader.getRecord(sessionId)?.location.workspaceId
-      this.track(sessionId, after)
-      return { sessionId, before, after }
+      const beforeBotId = this.botIdOf.get(sessionId)
+      const record = followed.reader.getRecord(sessionId)
+      const after = record?.location.workspaceId
+      const afterBotId = record?.botId
+      this.track(sessionId, after, afterBotId)
+      return {
+        sessionId,
+        before,
+        after,
+        ...(beforeBotId ? { beforeBotId } : {}),
+        ...(afterBotId ? { afterBotId } : {})
+      }
     })
     this.onChanged(changes, tabsChanged)
   }

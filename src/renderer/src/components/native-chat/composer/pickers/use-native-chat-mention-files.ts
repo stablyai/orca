@@ -3,9 +3,9 @@ import { useAppStore } from '@/store/index'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { rankQuickOpenFilesWithHistory } from '@/components/file-actions/quick-open/quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
-import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { withFolderPaths } from '../../../../../../shared/quick-open/quick-open-folder-paths'
+import { resolveNativeChatMentionWorkspace } from './native-chat-file-mention-token'
 
 const MENTION_FILE_LIMIT = 20
 const NO_FILES: readonly string[] = []
@@ -28,7 +28,8 @@ export function useNativeChatMentionFiles(args: {
   // Closed is the common state, so the tab scan only runs while a token is open.
   const worktreeId = useAppStore((state) =>
     enabled
-      ? (structuredWorktreeId ?? findTerminalTabWorktreeId(state.tabsByWorktree, terminalTabId))
+      ? (resolveNativeChatMentionWorkspace(state, terminalTabId, structuredWorktreeId)
+          ?.worktreeId ?? null)
       : null
   )
   const worktreePath = useFileListWorktree(worktreeId)?.path ?? null

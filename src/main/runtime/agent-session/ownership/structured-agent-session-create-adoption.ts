@@ -33,6 +33,8 @@ import {
 export type StructuredAgentSessionCreateIntentInput = {
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
+  workingDirectory?: string
+  botId?: string
   agent: StructuredAgentId
   callerKey?: string
   forkFrom?: { sessionId: string; throughItemId: string }
@@ -75,6 +77,7 @@ export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {
       payloadFingerprint: ''
     },
     location: input.location,
+    ...(replay.record.botId ? { botId: replay.record.botId } : {}),
     provider: input.agent,
     agent: input.agent,
     accountHome: replay.record.accountHome,

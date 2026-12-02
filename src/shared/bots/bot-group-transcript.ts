@@ -1,9 +1,55 @@
 import type { BotGroup, BotGroupMessage } from './bot-group'
 
+export type BotGroupSessionLocation = {
+  workspaceId: string
+  launchDirectory?: string
+}
+
+export function buildBotGroupMemberSessionRefs(
+  group: Pick<BotGroup, 'members' | 'formerSessionIds'> | undefined,
+  messages: readonly Pick<BotGroupMessage, 'turns'>[],
+  sessionLocations?: Readonly<Record<string, BotGroupSessionLocation>>
+) {
+  if (!group) {
+    return []
+  }
+  const toRef = (botId: string, sessionId: string, retired?: boolean) => {
+    const loc = sessionLocations?.[sessionId]
+    return {
+      botId,
+      sessionId,
+      ...(retired ? { retired: true } : {}),
+      ...(loc
+        ? {
+            persistedWorkspaceId: loc.workspaceId,
+            ...(loc.launchDirectory ? { persistedLaunchDirectory: loc.launchDirectory } : {})
+          }
+        : {})
+    }
+  }
+  const bySession = new Map<string, ReturnType<typeof toRef>>()
+  for (const member of group.members) {
+    bySession.set(member.sessionId, toRef(member.botId, member.sessionId))
+  }
+  for (const sessionId of group.formerSessionIds ?? []) {
+    if (!bySession.has(sessionId)) {
+      bySession.set(sessionId, toRef('', sessionId, true))
+    }
+  }
+  for (const message of messages) {
+    for (const turn of message.turns) {
+      const current = bySession.get(turn.sessionId)
+      bySession.set(turn.sessionId, toRef(turn.botId, turn.sessionId, current?.retired))
+    }
+  }
+  return [...bySession.values()]
+}
+
 export type BotGroupTranscript = {
   group: BotGroup
   messages: BotGroupMessage[]
   hasEarlier: boolean
+  sessionLocations?: Record<string, BotGroupSessionLocation>
 }
 
 export type BotGroupTranscriptAction =
@@ -66,7 +112,12 @@ export function reduceBotGroupTranscript(
         page.messages.length === 0 ||
         current.messages.some((message) => message.id === page.messages[0].id)
       return accepted === 'same' && joins
-        ? { ...current, group, messages: upsert(current.messages, page.messages) }
+        ? {
+            ...current,
+            group,
+            messages: upsert(current.messages, page.messages),
+            sessionLocations: { ...current.sessionLocations, ...page.sessionLocations }
+          }
         : page
     }
     case 'earlier':
@@ -74,7 +125,8 @@ export function reduceBotGroupTranscript(
         ? {
             ...current,
             hasEarlier: action.page.hasEarlier,
-            messages: upsert(current.messages, action.page.messages)
+            messages: upsert(current.messages, action.page.messages),
+            sessionLocations: { ...action.page.sessionLocations, ...current.sessionLocations }
           }
         : current
     case 'group':

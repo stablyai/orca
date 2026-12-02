@@ -12,6 +12,8 @@ import {
   isFloatingWorkspaceId,
   isFloatingWorkspaceSelector
 } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { composeWorktreeId, splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
@@ -68,13 +70,17 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
   }
 
-  protected async resolveStructuredAgentSessionLocation(worktreeSelector: string) {
+  protected async resolveStructuredAgentSessionLocation(
+    worktreeSelector: string,
+    workingDirectoryOverride?: string
+  ) {
     const target = await this.resolveRuntimeFileTarget(worktreeSelector)
-    return this.structuredAgentSessionLocationForTarget(target)
+    return this.structuredAgentSessionLocationForTarget(target, workingDirectoryOverride)
   }
 
   protected structuredAgentSessionLocationForTarget(
-    target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveRuntimeFileTarget']>>
+    target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveRuntimeFileTarget']>>,
+    workingDirectoryOverride?: string
   ) {
     const routing = resolveWorktreeHostRouting(this.store?.getRepos() ?? [], target.worktree)
     if (routing.kind === 'ambiguous') {
@@ -90,6 +96,7 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
       executionHostId: target.executionHostId,
       workspaceId: target.worktree.id,
       workspacePath: target.worktree.path,
+      workingDirectoryOverride,
       folderWorkspace
     })
   }
@@ -111,24 +118,63 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     executionHostId: AgentSessionExecutionLocation['executionHostId']
     workspaceId: string
     workspacePath: string
+    workingDirectoryOverride?: string
     folderWorkspace: boolean
   }): AgentSessionExecutionLocation {
-    const { repo, folderWorkspace } = place
+    const { repo, folderWorkspace, workingDirectoryOverride } = place
     // WSL routing describes *this* machine; no remote or runtime host may inherit
     // it. Both branches key on executionHostId: the target no longer carries a
     // connectionId, which used to spell remote, unresolved and local alike.
     const isLocalHost = place.executionHostId === LOCAL_EXECUTION_HOST_ID
+    if (workingDirectoryOverride !== undefined) {
+      if (
+        /^[/\\]{2}[?.][/\\]/.test(workingDirectoryOverride) ||
+        (place.workspacePath &&
+          isWindowsAbsolutePathLike(workingDirectoryOverride) !==
+            isWindowsAbsolutePathLike(place.workspacePath))
+      ) {
+        throw agentSessionRefusalError('structured_agent_session_unsupported', {
+          reason: 'hostUnsupported'
+        })
+      }
+      if (!isLocalHost && parseWslUncPath(workingDirectoryOverride)) {
+        throw agentSessionRefusalError('structured_agent_session_unsupported', {
+          reason: 'hostUnsupported'
+        })
+      }
+    }
+    const sameWslDistro = (left: string | null, right: string | null): boolean =>
+      (left?.toLowerCase() ?? null) === (right?.toLowerCase() ?? null)
     const configuredWslDistro =
       repo && isLocalHost
         ? (getLocalProjectWorktreeGitOptions(this.requireStore(), repo).wslDistro ?? null)
         : null
+    const workspaceWslDistro =
+      folderWorkspace && isLocalHost ? (parseWslUncPath(place.workspacePath)?.distro ?? null) : null
+    const overrideWslDistro =
+      workingDirectoryOverride !== undefined
+        ? (parseWslUncPath(workingDirectoryOverride)?.distro ?? null)
+        : undefined
+    if (isLocalHost && overrideWslDistro !== undefined) {
+      if (configuredWslDistro !== null && !sameWslDistro(overrideWslDistro, configuredWslDistro)) {
+        throw agentSessionRefusalError('structured_agent_session_unsupported', {
+          reason: 'hostUnsupported'
+        })
+      }
+      if (!folderWorkspace && configuredWslDistro === null && overrideWslDistro !== null) {
+        throw agentSessionRefusalError('structured_agent_session_unsupported', {
+          reason: 'hostUnsupported'
+        })
+      }
+      if (folderWorkspace && !sameWslDistro(overrideWslDistro, workspaceWslDistro)) {
+        throw agentSessionRefusalError('structured_agent_session_unsupported', {
+          reason: 'hostUnsupported'
+        })
+      }
+    }
     // Folder workspaces have no repo Git options, so a WSL UNC path is the only
     // durable signal that native Windows structured Codex cannot safely use it.
-    const wslDistro =
-      configuredWslDistro ??
-      (folderWorkspace && isLocalHost
-        ? (parseWslUncPath(place.workspacePath)?.distro ?? null)
-        : null)
+    const wslDistro = configuredWslDistro ?? workspaceWslDistro
     return {
       executionHostId: place.executionHostId,
       wslDistro,

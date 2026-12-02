@@ -1,7 +1,7 @@
 // Home names the bot's one Chat; a Home Chat a new one replaced becomes an ordinary chat of the bot's.
 import type { Bot } from '../../shared/bot-types'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { botOfSessionRecord } from '../../shared/bots/bot-homes'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
@@ -48,7 +48,6 @@ export async function nameNewHome(
 /** Every Home in the bot's home but its Chat gives up the name and is named from its content, as
  *  side chats are. Naming is metadata: a chat that cannot be renamed keeps its name, blocking nothing. */
 export async function releaseReplacedHomes(host: BotHomeHost, bot: Bot): Promise<void> {
-  const home = folderWorkspaceKey(bot.folderWorkspaceId)
   const resolve = createCanonicalOrcaSessionResolver({
     listRecords: host.deps.store.listConversations,
     lineageRevision: host.deps.store.lineageRevision
@@ -58,7 +57,7 @@ export async function releaseReplacedHomes(host: BotHomeHost, bot: Bot): Promise
   const chat = bot.chatSessionId ? rootOf(bot.chatSessionId) : null
   for (const conversation of host.deps.store.listConversations()) {
     if (
-      conversation.location.workspaceId === home &&
+      botOfSessionRecord([bot], conversation) !== null &&
       bearsBotHomeName(conversation) &&
       rootOf(conversation.sessionId) !== chat
     ) {

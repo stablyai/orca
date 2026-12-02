@@ -3,7 +3,7 @@
 // missing link there: it never removes, replaces or rewrites anything in an agent's folder, so a
 // skill taken out of skills/ leaves its links dangling. Skills an agent's folder holds itself (older
 // bots) stay where they are and load for that agent only.
-import { lstat, mkdir, readdir, realpath, symlink } from 'node:fs/promises'
+import { lstat, readdir, realpath, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   BOT_AGENT_SKILLS_FOLDERS,
@@ -12,6 +12,10 @@ import {
 } from '../../shared/bots/bot-package'
 import type { BotOwnSkillsView } from '../../shared/bots/bot-skill-projects'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
+import {
+  resolvePhysicalPathUnderRoot,
+  withPinnedRealDirectory
+} from './bot-home-physical-containment'
 import { admittedSkill, type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
 export type BotOwnSkills = {
@@ -100,8 +104,11 @@ export async function botOwnSkillsView(home: string): Promise<BotOwnSkillsView> 
 
 /** Creates each missing link from the agents' folders to skills/. Whatever is already at a name
  *  (a file, a folder, any link, even a dangling one) is left as it is, and nothing is ever removed. */
-export async function linkBotOwnSkills(home: string): Promise<void> {
-  const realHome = await realpath(home)
+export async function linkBotOwnSkills(home: string, botsRoot?: string): Promise<void> {
+  const realHome =
+    botsRoot !== undefined
+      ? await resolvePhysicalPathUnderRoot(botsRoot, home)
+      : await realpath(home)
   const skills = await ownSkillEntries(home, realHome)
   if (skills.length === 0) {
     return
@@ -112,20 +119,23 @@ export async function linkBotOwnSkills(home: string): Promise<void> {
     if (state === 'other') {
       continue
     }
-    if (state === 'missing') {
-      await mkdir(join(realHome, ...segments), { recursive: true })
-    }
-    for (const skill of skills) {
-      await symlink(
-        join(realHome, BOT_OWN_SKILLS_FOLDER, skill.entry),
-        join(realHome, ...segments, skill.entry),
-        process.platform === 'win32' ? 'junction' : 'dir'
-      ).catch((error: NodeJS.ErrnoException) => {
-        // Taken, or not creatable: left alone either way.
-        if (error.code !== 'EEXIST') {
-          console.warn('[bots] a skill link could not be made', folder, skill.entry, error.code)
+    await withPinnedRealDirectory(
+      join(realHome, ...segments),
+      botsRoot ?? realHome,
+      async (pinnedSkillsDir) => {
+        for (const skill of skills) {
+          await symlink(
+            join(realHome, BOT_OWN_SKILLS_FOLDER, skill.entry),
+            join(pinnedSkillsDir, skill.entry),
+            process.platform === 'win32' ? 'junction' : 'dir'
+          ).catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== 'EEXIST') {
+              console.warn('[bots] a skill link could not be made', folder, skill.entry, error.code)
+            }
+          })
         }
-      })
-    }
+      },
+      { syncAfter: true }
+    )
   }
 }

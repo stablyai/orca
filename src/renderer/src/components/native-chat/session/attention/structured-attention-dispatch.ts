@@ -37,7 +37,9 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
+import { botOfHomeWorkspace } from '../../../../../../shared/bots/bot-homes'
+import { isBotNotificationSilenced } from '../../../../../../shared/bot-notifications'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
@@ -97,11 +99,6 @@ function dispatchStructuredAttention(
   if (promptWasRead()) {
     return
   }
-  const botHome = botHomeOfSession(sessionId)
-  if (isBotAttentionSilenced(readBots(), botHome ?? tab.worktreeId, news)) {
-    return
-  }
-  const attentionKey = agentSessionAttentionKey(edge)
   const state = useAppStore.getState()
   const paneKey = chatPaneKey(tab.entityId)
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
@@ -110,6 +107,17 @@ function dispatchStructuredAttention(
     (subscriptionTarget?.kind === 'environment'
       ? toRuntimeExecutionHostId(subscriptionTarget.environmentId)
       : undefined)
+  const { bot, directBotConversation } = sessionBotOnHost(
+    sessionId,
+    tab.worktreeId,
+    readExecutionHostId() ?? 'local',
+    subscriptionTarget
+  )
+  const botHome = bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
+  if (isBotNotificationSilenced(bot, news)) {
+    return
+  }
+  const attentionKey = agentSessionAttentionKey(edge)
   const decision = resolveAgentAttention(
     {
       // Address the renderer tab’s workspace; host scope ids may name different remote workspaces.
@@ -121,9 +129,9 @@ function dispatchStructuredAttention(
       hasFreshActivityEvidence: true,
       coordinatorOnlyNews: () =>
         isCoordinatorOnlyChatNews(edge, news.agentState, readOrchestration),
-      // A bot group member is a bot itself, whatever room it talks in.
+      // A bot's own chat (direct, external side/fork, or group member) is not a spawned worker; workers inside Home still mute.
       botSpawnedNews: () =>
-        botHome === null &&
+        !directBotConversation &&
         isBotSpawnedNewsMuted(
           botSpawnedChatNews(edge, news.agentState),
           () =>
@@ -228,16 +236,35 @@ function isSlackThreadSession(
   )
 }
 
-/** A group member's news is still its bot's: that bot's switches silence it, though it reads in the room. */
-function botHomeOfSession(sessionId: string): string | null {
+/** Resolves the bot that owns `sessionId` on `hostId` across direct, external `botId`, and group sessions. */
+function sessionBotOnHost(
+  sessionId: string,
+  worktreeId: string,
+  hostId: string,
+  subscriptionTarget: RuntimeClientTarget | undefined
+) {
+  const bots = readBots().filter((candidate) => candidate.hostId === hostId)
+  const summaryBotId = subscriptionTarget
+    ? getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot().get(sessionId)?.botId
+    : undefined
+  if (summaryBotId) {
+    const bot = bots.find((candidate) => candidate.id === summaryBotId) ?? null
+    return { bot, directBotConversation: bot !== null }
+  }
   const room = isBotGroupMemberSession(sessionId)
-    ? findBotGroupRoomOfSession(readBotGroups(), sessionId)
+    ? findBotGroupRoomOfSession(
+        readBotGroups().filter((group) => group.hostId === hostId),
+        sessionId
+      )
     : null
-  const botId = room
+  const memberOrDirectId = room
     ? botGroupRoomMembers(room.group)
         .flat()
         .find((member) => member.sessionId === sessionId)?.botId
-    : undefined
-  const bot = botId ? readBots().find((candidate) => candidate.id === botId) : undefined
-  return bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
+    : bots.find((candidate) => candidate.chatSessionId === sessionId)?.id
+  if (memberOrDirectId) {
+    const bot = bots.find((candidate) => candidate.id === memberOrDirectId) ?? null
+    return { bot, directBotConversation: bot !== null }
+  }
+  return { bot: botOfHomeWorkspace(bots, worktreeId), directBotConversation: false }
 }

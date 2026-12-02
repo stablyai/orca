@@ -18,6 +18,7 @@ import {
  *  changes no chat. */
 export function botChatRecordShown(record: AgentSessionConversationView): string {
   return JSON.stringify([
+    record.botId ?? null,
     record.location.workspaceId,
     record.conversationName ?? null,
     record.conversationNameSource ?? null,
@@ -125,6 +126,46 @@ export function botChatTreeCommitTouched(
       if (entry.creatorSessions.has(sessionId)) {
         touched.add(botId)
       }
+    }
+  }
+  return touched
+}
+
+/** Marks affected entries dirty or full for committed session workspace/botId changes and returns touched bot ids. */
+export function applyBotChatTreeRecordChanges(input: {
+  entries: ReadonlyMap<string, BotChatTreeEntry>
+  reader: AgentSessionRecordReader | null
+  home: Pick<BotHomeRecords, 'stampOf'>
+  botOfHome: ReadonlyMap<string, string>
+  knownBotIds: ReadonlySet<string>
+  changes: readonly RecordWorkspaceChange[]
+  tabsChanged: boolean
+}): Set<string> {
+  const { entries, reader, home, botOfHome, knownBotIds, changes, tabsChanged } = input
+  const touched = botChatTreeCommitTouched(entries, reader, changes, tabsChanged)
+  for (const { sessionId, before, after, beforeBotId, afterBotId } of changes) {
+    const candidateBotIds = new Set<string>()
+    for (const workspace of new Set([before, after])) {
+      const botId = workspace === undefined ? undefined : botOfHome.get(workspace)
+      if (botId) {
+        candidateBotIds.add(botId)
+      }
+    }
+    for (const explicitBotId of [beforeBotId, afterBotId]) {
+      if (explicitBotId && knownBotIds.has(explicitBotId)) {
+        candidateBotIds.add(explicitBotId)
+      }
+    }
+    for (const botId of candidateBotIds) {
+      const entry = entries.get(botId)
+      if (entry && (before !== after || beforeBotId !== afterBotId)) {
+        entry.full = true
+      } else if (entry && reader && !botChatTreeRecordShowsNew(entry, sessionId, reader, home)) {
+        continue
+      } else {
+        entry?.dirtySessions.add(sessionId)
+      }
+      touched.add(botId)
     }
   }
   return touched

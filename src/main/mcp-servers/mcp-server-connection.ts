@@ -6,11 +6,13 @@ import {
   normalizeMcpAgentId,
   type McpServerConnection
 } from '../../shared/mcp-servers/mcp-servers'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { BotController } from '../bots/bot-controller'
 import { botHomeFolder } from '../bots/bot-home'
 import type { BotLookAroundStore } from '../bots/bot-look-around-store'
 import { botOfCaller, botOfToken } from '../bots/bot-of-caller'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace, botOfSessionRecord } from '../../shared/bots/bot-homes'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   botToolRelay,
   MCP_HOST_LIST_RELAY_OWNER,
@@ -18,9 +20,11 @@ import {
   type BotToolRelay
 } from '../bots/tool-relay/bot-tool-relay'
 import { isAbsolute } from 'node:path'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readAgentProjectMcpServerNames } from './agent-configs/agent-mcp-config-read'
 import { MCP_CONFIG_AGENTS } from './agent-configs/agent-mcp-config-locations'
 import { relayProcessUrl } from '../bots/tool-relay/bot-tool-relay-grants'
+import { resolveBareEnvMcpCaller, type McpProcessParentRow } from './mcp-caller-session-pid'
 import { mcpServerForLaunch } from './mcp-host-list-launch'
 import { sharedMcpProcessServer } from './mcp-shared-process-servers'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -34,22 +38,38 @@ export type McpConnectCaller = {
   cwd?: string
   botToken?: string
   callerSessionId?: string
+  callerPid?: number
   pairedDeviceId?: string
 }
 
-type CallerRuntime = {
+export type CallerRuntime = {
   bots: Pick<BotController, 'enabled' | 'list'>
   lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+  ensureStructuredAgentSessionHost: () => Promise<unknown>
+  listLocalTerminalRootProcesses: () => Promise<
+    readonly { rootProcessId: number; worktreeId?: string }[]
+  >
 }
 
 const notForCaller = (message: string): McpServersError =>
   new McpServersError('mcp_server_not_for_caller', message)
 
+type CallerLookupDeps = {
+  records?: readonly AgentSessionRecord[]
+  verifiedNormalRootPids?: readonly number[]
+  readProcessParents?: () => Promise<readonly McpProcessParentRow[] | null>
+}
+
 /** Where the caller's session may take servers from, and who owns its relay token. */
-function callerTarget(
+async function callerTarget(
   runtime: CallerRuntime,
-  caller: McpConnectCaller
-): { workspace: { key: string | null }; relayOwner: string; botFolder: string | undefined } {
+  caller: McpConnectCaller,
+  lookupDeps: CallerLookupDeps = {}
+): Promise<{
+  workspace: { key: string | null }
+  relayOwner: string
+  botFolder: string | undefined
+}> {
   if (caller.pairedDeviceId !== undefined) {
     throw notForCaller('Only agents on this host connect to its MCP servers.')
   }
@@ -65,15 +85,101 @@ function callerTarget(
   if (byToken.kind === 'ended') {
     throw notForCaller('This bot run’s Orca token has ended.')
   }
-  // An agent that starts its MCP servers with a bare environment drops the token and session id;
-  // its working folder still names the bot's home.
-  const bot =
-    byToken.kind === 'bot'
-      ? byToken.bot
-      : (botOfCaller(runtime, session, undefined) ??
-        (runtime.bots.enabled()
-          ? botOfHomeWorkspace(runtime.bots.list(), caller.workspaceId)
-          : null))
+  const botsEnabled = runtime.bots.enabled()
+  const bots = botsEnabled ? runtime.bots.list() : []
+
+  if (
+    byToken.kind !== 'bot' &&
+    lookupDeps.records === undefined &&
+    !getStructuredAgentSessionHost()
+  ) {
+    try {
+      await runtime.ensureStructuredAgentSessionHost()
+    } catch {
+      if (botsEnabled || Boolean(session)) {
+        throw notForCaller(
+          'Could not verify session ownership while the session store is unavailable.'
+        )
+      }
+    }
+  }
+
+  const allRecords =
+    lookupDeps.records ?? getStructuredAgentSessionHost()?.deps.store.listRecords() ?? []
+  const findRecord = (sessionId: string) =>
+    lookupDeps.records?.find((entry) => entry.sessionId === sessionId) ??
+    getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId) ??
+    null
+
+  let bot = byToken.kind === 'bot' ? byToken.bot : null
+  if (!bot && session) {
+    const record = findRecord(session)
+    if (!record) {
+      throw notForCaller('Could not verify whether this session belongs to an active bot.')
+    }
+    if (record.botId !== undefined) {
+      if (!botsEnabled) {
+        throw notForCaller('Bots are turned off on this host.')
+      }
+      if (!bots.some((entry) => entry.id === record.botId)) {
+        throw notForCaller('This bot no longer exists.')
+      }
+    }
+    bot =
+      (botsEnabled ? botOfSessionRecord(bots, record) : null) ??
+      botOfCaller(runtime, session, undefined) ??
+      (botsEnabled ? botOfHomeWorkspace(bots, caller.workspaceId) : null)
+  }
+
+  if (
+    !bot &&
+    byToken.kind !== 'bot' &&
+    !session &&
+    (botsEnabled || allRecords.some((entry) => entry.botId !== undefined))
+  ) {
+    const localPtys =
+      lookupDeps.verifiedNormalRootPids ??
+      (
+        await runtime
+          .listLocalTerminalRootProcesses()
+          .catch((): readonly { rootProcessId: number; worktreeId?: string }[] => [])
+      )
+        .filter(
+          (pty) =>
+            !pty.worktreeId ||
+            (botOfHomeWorkspace(bots, pty.worktreeId) === null &&
+              botOfHomeWorkspace(bots, folderWorkspaceKey(pty.worktreeId)) === null)
+        )
+        .map((pty) => pty.rootProcessId)
+    const bareCaller = await resolveBareEnvMcpCaller({
+      workspaceId: caller.workspaceId,
+      callerPid: caller.callerPid,
+      bots,
+      records: lookupDeps.records ?? allRecords,
+      verifiedNormalRootPids: localPtys,
+      readProcessParents: lookupDeps.readProcessParents
+    })
+    if (bareCaller.kind === 'unverified') {
+      throw notForCaller('Could not verify whether this MCP bridge belongs to an active bot.')
+    }
+    if (bareCaller.kind === 'verified-bot') {
+      if (
+        runtime.lookAround.botOfLook(bareCaller.record.sessionId) !== null ||
+        runtime.lookAround.botOfTidyUp(bareCaller.record.sessionId) !== null
+      ) {
+        throw notForCaller('A read-only session gets no MCP servers.')
+      }
+      if (bareCaller.record.botId !== undefined) {
+        if (!botsEnabled) {
+          throw notForCaller('Bots are turned off on this host.')
+        }
+        if (!bots.some((entry) => entry.id === bareCaller.record.botId)) {
+          throw notForCaller('This bot no longer exists.')
+        }
+      }
+      bot = botOfSessionRecord(bots, bareCaller.record)
+    }
+  }
   if (bot) {
     if (!bot.hostMcpServers) {
       throw notForCaller(`${bot.name} doesn’t use this host’s MCP servers.`)
@@ -106,9 +212,9 @@ export async function mcpServerConnection(
   deps: {
     relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
     folder?: string
-  } = {}
+  } & CallerLookupDeps = {}
 ): Promise<McpServerConnection> {
-  const { workspace, relayOwner } = callerTarget(runtime, caller)
+  const { workspace, relayOwner } = await callerTarget(runtime, caller, deps)
   const relay = deps.relay ?? botToolRelay
   const hostGen = relay.hostRevocationGeneration?.(relayOwner)
   const folder = deps.folder ?? mcpHostListFolder()
@@ -119,15 +225,19 @@ export async function mcpServerConnection(
   ) {
     return { on: false }
   }
-  const viaRelay = async (address: (origin: string) => string) => {
-    // Re-check owner, opt-in, and revocation generation right before granting so a delete or disable wins.
-    const latest = callerTarget(runtime, caller)
+  // Re-verify owner, opt-in, and revocation generation before EVERY `on: true` exit so mid-flight revocations win.
+  const verifyGrantStillCurrent = async () => {
+    const latest = await callerTarget(runtime, caller, deps)
     if (
       latest.relayOwner !== relayOwner ||
       (hostGen !== undefined && relay.hostRevocationGeneration?.(latest.relayOwner) !== hostGen)
     ) {
       throw notForCaller('This bot no longer uses this host’s MCP servers.')
     }
+    return latest
+  }
+  const viaRelay = async (address: (origin: string) => string) => {
+    const latest = await verifyGrantStillCurrent()
     const { origin, token } = await relay.grant(
       latest.relayOwner,
       {
@@ -144,16 +254,20 @@ export async function mcpServerConnection(
   }
   if (!('url' in server)) {
     // A command Orca runs once for every agent is reached through the relay, as chats reach it.
-    return (await sharedMcpProcessServer(caller.id, folder))?.name === server.name
-      ? viaRelay((origin) => relayProcessUrl(origin, caller.id))
-      : { on: true, command: server.command, args: server.args, env: server.env ?? {} }
+    if ((await sharedMcpProcessServer(caller.id, folder))?.name === server.name) {
+      return viaRelay((origin) => relayProcessUrl(origin, caller.id))
+    }
+    await verifyGrantStillCurrent()
+    return { on: true, command: server.command, args: server.args, env: server.env ?? {} }
   }
   if (!server.credential) {
     // Header values live in the credential store; one still in the file was never moved, so it
     // never launches (as SessionMcpTools refuses it).
-    return Object.keys(server.headers ?? {}).length > 0
-      ? { on: false }
-      : { on: true, url: server.url, headers: {} }
+    if (Object.keys(server.headers ?? {}).length > 0) {
+      return { on: false }
+    }
+    await verifyGrantStillCurrent()
+    return { on: true, url: server.url, headers: {} }
   }
   const { credential } = server
   return viaRelay((origin) => relayToolUrl(origin, 'host', credential))

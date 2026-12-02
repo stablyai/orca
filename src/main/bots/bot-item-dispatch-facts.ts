@@ -2,7 +2,7 @@
 // started for (`worker-start --item`), the chat that started it, and a Dispatch's lineage.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { Bot } from '../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfSessionRecord } from '../../shared/bots/bot-homes'
 import type { BotItemLinkInput } from './bot-items-input'
 import {
   lineageLiveSession,
@@ -81,6 +81,6 @@ export function dispatchStarterBotId(
   const creator = db.getDispatchContextById(dispatchId)?.creator_orca_session_id
   const record = creator ? records?.getRecord(creator) : null
   return record && records && isBotOwnChat(record, db, records)
-    ? (botOfHomeWorkspace(bots, record.location.workspaceId)?.id ?? null)
+    ? (botOfSessionRecord(bots, record)?.id ?? null)
     : null
 }
