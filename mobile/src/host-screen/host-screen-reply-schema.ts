@@ -143,6 +143,7 @@ export const hostViewSettingsSchema = z
         'agentActivityDisplayMode',
         z.enum(WORKSPACE_AGENT_ACTIVITY_LAYOUT_ARMS)
       ),
+      showAgentLastResponse: salvagedOptional('showAgentLastResponse', z.boolean()),
       alwaysShowDefaultBranchWorkspace: salvagedOptional(
         'alwaysShowDefaultBranchWorkspace',
         z.boolean()

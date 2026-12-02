@@ -20,7 +20,10 @@ import {
 } from '../agent-row-display'
 import { AgentStateDot } from '../../../agents/presentation/AgentStateDot'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import type { AgentChildRowModel } from '../../../../../src/shared/agent-status/presentation/agent-child-row-model'
+import {
+  withoutAgentChildRowMessage,
+  type AgentChildRowModel
+} from '../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import { mobileAgentChildRowText } from '../mobile-agent-child-row-text'
 
 export const AGENT_ROW_INDENT_PER_DEPTH = 14
@@ -36,6 +39,7 @@ type Props = {
   onPress?: (paneKey: string) => void
   onLongPress?: () => void
   trailing?: ReactNode
+  showLastResponse?: boolean
 }
 
 // Match compact desktop DashboardAgentRow: state→identity→message/prompt→age.
@@ -48,23 +52,28 @@ function WorktreeAgentRowComponent({
   isReadOnly,
   onPress,
   onLongPress,
-  trailing
+  trailing,
+  showLastResponse = true
 }: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const dotState = childRow?.displayState ?? agentDotState(agent, now)
   // Visuals render only in transcript; row keeps surrounding prose and treats visual-only reply as empty.
-  const reply = agent.lastAssistantMessage
+  const reply = showLastResponse ? agent.lastAssistantMessage : null
   const label = agentDisplayLabel(
-    reply
-      ? { ...agent, lastAssistantMessage: withoutNativeChatVisualDirectiveLines(reply) }
-      : agent,
+    { ...agent, lastAssistantMessage: reply ? withoutNativeChatVisualDirectiveLines(reply) : null },
     now,
     t
   )
   const forkedLead = agentDisplayForkedLead(agent, label)
-  const childText = childRow ? mobileAgentChildRowText(childRow, now, t) : null
+  const childText = childRow
+    ? mobileAgentChildRowText(
+        showLastResponse ? childRow : withoutAgentChildRowMessage(childRow),
+        now,
+        t
+      )
+    : null
   const timeAt = childRow ? childRow.firstObservedAt : agentRowTimeAt(agent)
   // Like desktop, a silent row reports how long since its last update, not when its turn began.
   const ts =

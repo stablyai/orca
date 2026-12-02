@@ -51,6 +51,7 @@ export type MobileViewState = {
   /** May hold a property a newer desktop added; it is carried back unchanged. */
   worktreeCardProperties: readonly WorktreeCardProperty[]
   agentActivityDisplayMode: AgentActivityDisplayMode
+  showAgentLastResponse: boolean
   // Null until ui.get arrives, preventing new-host other-client marks from hiding rows before their filter value.
   // Older desktops mark only rows their own filter hides.
   sharesOtherClientFilter: boolean | null
@@ -68,6 +69,7 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
   projectOrderBy: null,
   worktreeCardProperties: DEFAULT_WORKTREE_CARD_PROPERTIES,
   agentActivityDisplayMode: 'compact',
+  showAgentLastResponse: true,
   sharesOtherClientFilter: null,
   compactWorktreeCards: false,
   newCardStyle: false
@@ -134,6 +136,9 @@ export function buildWorkspaceViewSettingsUpdate(
   if ('agentActivityDisplayMode' in patch) {
     update.agentActivityDisplayMode = next.agentActivityDisplayMode
   }
+  if ('showAgentLastResponse' in patch) {
+    update.showAgentLastResponse = next.showAgentLastResponse
+  }
   if ('collapsedGroups' in patch) {
     update.collapsedGroups = [...next.collapsedGroups]
   }
@@ -175,6 +180,8 @@ export function applyDesktopViewSettings(
     projectOrderBy: settings.projectOrderBy ?? current.projectOrderBy,
     worktreeCardProperties: settings.worktreeCardProperties ?? current.worktreeCardProperties,
     agentActivityDisplayMode: settings.agentActivityDisplayMode ?? current.agentActivityDisplayMode,
+    // An older desktop omits it and always shows replies, so a refused toggle reverts here.
+    showAgentLastResponse: settings.showAgentLastResponse !== false,
     // Each ui.get is the desktop's whole state, so the field's absence means it keeps the filter.
     sharesOtherClientFilter: settings.hideWorkspacesFromOtherDevices !== undefined,
     compactWorktreeCards: current.compactWorktreeCards,
