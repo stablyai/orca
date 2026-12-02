@@ -61,6 +61,8 @@ export function handleTerminalFileLink(
 ): boolean {
   if (isTerminalLinkDirectActivation(event)) {
     event?.preventDefault?.()
+    // The open wins the gesture, so the mouse reports held back for the TUI are dropped.
+    actionContext?.claimPtyMouse()
     openDetectedFilePath(filePath, line, column, {
       ...deps,
       openWithSystemDefault: Boolean(event?.shiftKey)

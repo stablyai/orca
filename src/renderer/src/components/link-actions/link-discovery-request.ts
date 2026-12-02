@@ -16,7 +16,7 @@ import { parseRoutableExecutionHostId } from '../../../../shared/execution-host/
 import { resolveWorktreeOperationRouteForHost } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { LinkActionRequest } from './link-action-request'
 import {
-  isActiveDiscoveryTrigger,
+  refocusActiveDiscovery,
   startLinkDiscoveryInteraction,
   type LinkDiscoveryTrigger
 } from './link-discovery-interaction'
@@ -97,7 +97,7 @@ export function showLinkDiscovery<Extra extends object>(args: {
 }): void {
   const { url, source, actionContext, event, trigger, restoreFocus, open } = args
   event.preventDefault()
-  if (isActiveDiscoveryTrigger(event)) {
+  if (refocusActiveDiscovery(event)) {
     return
   }
   const stillOwned = (): boolean => {

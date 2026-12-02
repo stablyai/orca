@@ -14,6 +14,18 @@ import { openLinkSettings } from '@/lib/links/preferences/link-preference-notice
 import { usesHttpLinkMode } from '@/lib/links/preferences/http-link-mode'
 
 const MENU_ITEM_SELECTOR = '[data-link-popover-item]'
+const discoveryKeys = new WeakMap<object, number>()
+let nextDiscoveryKey = 0
+
+/** A replacement chooser remounts, so its open-time focus runs again. */
+function discoveryKeyOf(request: object): number {
+  let key = discoveryKeys.get(request)
+  if (key === undefined) {
+    key = ++nextDiscoveryKey
+    discoveryKeys.set(request, key)
+  }
+  return key
+}
 
 type LinkActionPopoverProps<TRequest extends LinkActionRequest> = {
   request: TRequest | null
@@ -202,7 +214,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
 
   if (request && discovery) {
     return (
-      <Popover open>
+      <Popover open key={discoveryKeyOf(request)}>
         <PopoverAnchor virtualRef={virtualRef} />
         <PopoverContent
           ref={attachDiscovery}

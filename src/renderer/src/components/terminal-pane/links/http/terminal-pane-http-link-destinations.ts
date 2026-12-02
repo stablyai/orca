@@ -13,7 +13,10 @@ type PaneTransport = Pick<PtyTransport, 'getPtyId' | 'getRuntimeEnvironmentId' |
 /** A pane's link destinations. Owner and local evidence both come from its transport, so a
  *  restored pane with no live process never gets the localhost shortcut. */
 export function terminalPaneHttpLinkDestinations(
-  settings: { openLinksInApp?: boolean } | null | undefined,
+  settings:
+    | { openLinksInApp?: boolean; openLinksInAppModifierInverts?: boolean }
+    | null
+    | undefined,
   transport: PaneTransport | null | undefined,
   canOpenOwnedBrowser: boolean,
   url?: string,

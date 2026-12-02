@@ -1,0 +1,66 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Terminal } from '@xterm/xterm'
+import { installTerminalLinkPtyMouseSuppression } from './terminal-link-pty-mouse-suppression'
+
+const PRESS = '\x1b[<0;5;3M'
+const RELEASE = '\x1b[<0;5;3m'
+const cleanups: (() => void)[] = []
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) {
+    cleanup()
+  }
+})
+
+/** A mouse-aware TUI pane whose xterm emits one SGR report per press and release. */
+function mouseAwarePane(winner?: (claim: () => boolean) => void) {
+  const element = document.createElement('div')
+  document.body.append(element)
+  const terminal = { element, options: {} } as unknown as Terminal
+  const suppression = installTerminalLinkPtyMouseSuppression(
+    terminal,
+    () => false,
+    () => false,
+    () => true,
+    () => true
+  )
+  const forwarded: string[] = []
+  const emit = (data: string) => suppression.handlePtyInput(data, (d) => forwarded.push(d))
+  let opened = 0
+  element.addEventListener('mousedown', () => emit(PRESS))
+  element.addEventListener('mouseup', (event) => {
+    emit(RELEASE)
+    if (winner) {
+      winner(suppression.claimAction)
+      opened += 1
+      event.stopPropagation()
+    }
+  })
+  cleanups.push(() => {
+    suppression.dispose()
+    element.remove()
+  })
+  const click = async () => {
+    const init = { bubbles: true, button: 0, metaKey: true, ctrlKey: true }
+    element.dispatchEvent(new MouseEvent('mousedown', init))
+    element.dispatchEvent(new MouseEvent('mouseup', init))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  return { click, forwarded, opened: () => opened }
+}
+
+describe('deferred PTY mouse input on a Cmd/Ctrl link click (F13)', () => {
+  it('drops the held reports when the file open claims the gesture', async () => {
+    const pane = mouseAwarePane((claim) => expect(claim()).toBe(true))
+    await pane.click()
+    expect(pane.opened()).toBe(1)
+    expect(pane.forwarded).toEqual([])
+  })
+
+  it('replays the held reports in order when nothing claims the gesture', async () => {
+    const pane = mouseAwarePane()
+    await pane.click()
+    expect(pane.forwarded).toEqual([PRESS, RELEASE])
+  })
+})

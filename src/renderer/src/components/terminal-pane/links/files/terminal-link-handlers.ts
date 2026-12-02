@@ -274,6 +274,7 @@ export function installFilePathLinkClickFallback(
       { ...fileClickDeps(paneId, deps), openWithSystemDefault: event.shiftKey }
     )
     if (opened) {
+      deps.getLinkActionContext?.(paneId)?.claimPtyMouse()
       event.preventDefault()
       event.stopPropagation()
       terminal.clearSelection()

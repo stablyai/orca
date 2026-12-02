@@ -94,6 +94,11 @@ export function registerSettingsHandlers(
     }
   )
 
+  ipcMain.handle('settings:get-committed', async () => {
+    const { readCommittedSettings } = await import('./settings-set-handler')
+    return readCommittedSettings(store)
+  })
+
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
   ipcMain.on('settings:get-sync', async (event) => {
     event.returnValue = await readSettings()

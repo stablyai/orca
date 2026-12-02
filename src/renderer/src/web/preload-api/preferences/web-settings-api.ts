@@ -35,6 +35,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
   return {
     settings: {
       get: async () => getRuntimeBackedStoredSettings(),
+      getCommitted: async () => getRuntimeBackedStoredSettings(),
       // Why: localStorage-backed settings are synchronous, so the pre-hydration kill-switch read works the same as desktop.
       getSync: () => settingsForActiveVisibilityOwner(getStoredSettings()),
       setPerfNoticeOff: async ({ id, off }) => {

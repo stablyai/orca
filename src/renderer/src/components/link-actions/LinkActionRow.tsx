@@ -18,7 +18,9 @@ export function LinkActionRow({
   const isMac = navigator.userAgent.includes('Mac')
   const keys =
     shortcut === 'alternate'
-      ? ['⇧', isMac ? '⌘' : 'Ctrl', 'Click']
+      ? action.noShiftShortcut
+        ? null
+        : ['⇧', isMac ? '⌘' : 'Ctrl', 'Click']
       : shortcut === 'primary'
         ? [isMac ? '⌘' : 'Ctrl', 'Click']
         : null

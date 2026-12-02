@@ -11,12 +11,18 @@ const accepted = (fields: LinkPreferenceFields): GlobalSettings => ({
   ...fields
 })
 
-const notices = vi.hoisted((): { shown: unknown[]; dismissed: number } => ({
+const notices = vi.hoisted((): { shown: unknown[]; dismissed: number; throws: boolean } => ({
   shown: [],
-  dismissed: 0
+  dismissed: 0,
+  throws: false
 }))
 vi.mock('./link-preference-notice', () => ({
-  showLinkPreferenceNotice: (notice: unknown) => notices.shown.push(notice),
+  showLinkPreferenceNotice: (notice: unknown) => {
+    notices.shown.push(notice)
+    if (notices.throws) {
+      throw new Error('notice render failed')
+    }
+  },
   dismissLinkPreferenceNotice: () => {
     notices.dismissed += 1
   }
@@ -49,6 +55,7 @@ beforeEach(async () => {
   vi.resetModules()
   notices.shown = []
   notices.dismissed = 0
+  notices.throws = false
   ops = await import('./link-preference-operation')
 })
 
@@ -144,7 +151,8 @@ describe('Remember operation', () => {
           acknowledge(accepted(settings.getState().settings ?? {}))
         }
       })
-      expect(changes).toBe(1)
+      // The write's own reply is this window's echo, not another window's choice (F2).
+      expect(changes).toBe(0)
       expect(w.writes).toEqual([ORCA])
       expect(notices.shown).toEqual([{ kind: 'saved', openLinksInApp: true }])
     } finally {
@@ -171,6 +179,126 @@ describe('Remember operation', () => {
     await ops.writeLinkPreference(op, writer())
     ops.noteLinkFieldsArrived({ openLinksInApp: true, httpLinkClickBehavior: 'ask' })
     expect(notices.dismissed).toBe(1)
+  })
+})
+
+describe('older replies against a newer selection (F2)', () => {
+  const SYSTEM = {
+    openLinksInApp: false,
+    httpLinkClickBehavior: 'open',
+    openLinksInAppPreferencePrompted: true
+  } as const
+
+  async function windowStore() {
+    const { applyArrivedLinkFields } = await import('./link-preference-publication')
+    const settings = createStore<{ settings: GlobalSettings | null }>(() => ({
+      settings: accepted({
+        openLinksInApp: false,
+        httpLinkClickBehavior: 'ask',
+        openLinksInAppPreferencePrompted: false
+      })
+    }))
+    return {
+      settings,
+      arrive: (fields: LinkPreferenceFields) => applyArrivedLinkFields(settings.setState, fields)
+    }
+  }
+
+  it("keeps B when A's held reply lands after B was selected", async () => {
+    const { arrive } = await windowStore()
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const a = ops.beginLinkPreferenceOperation('remember', ORCA)
+    ops.admitLinkPreferenceOperation(a, 'admitted')
+    const writingA = ops.writeLinkPreference(a, {
+      ...writer(),
+      updateSettingsOrThrow: async (updates, acknowledge) => {
+        await held
+        arrive(updates)
+        acknowledge(accepted(updates))
+      }
+    })
+    const b = ops.beginLinkPreferenceOperation('remember', SYSTEM)
+    release()
+    await writingA
+    expect(ops.admitLinkPreferenceOperation(b, 'admitted')).toBe(true)
+    const w = writer()
+    await ops.writeLinkPreference(b, w)
+    expect(w.writes).toEqual([SYSTEM])
+    // A is no longer the newest choice, so only B announces.
+    expect(notices.shown).toEqual([{ kind: 'saved', openLinksInApp: false }])
+  })
+
+  it("ends B when a reply first shows another window's choice, and its later broadcast is a no-op", async () => {
+    const { settings, arrive } = await windowStore()
+    const b = ops.beginLinkPreferenceOperation('remember', ORCA)
+    let changes = 0
+    const unsubscribe = ops.onNewLinkPreferenceChoice(() => {
+      changes += 1
+    })
+    try {
+      // A reply to an unrelated write carries the second window's choice before its broadcast.
+      arrive({ httpLinkClickBehavior: 'open', openLinksInAppPreferencePrompted: true })
+      expect(changes).toBe(1)
+      ops.noteIncomingLinkPatch(
+        { httpLinkClickBehavior: 'open', openLinksInAppPreferencePrompted: true },
+        settings.getState().settings
+      )
+      expect(changes).toBe(1)
+      expect(ops.admitLinkPreferenceOperation(b, 'admitted')).toBe(false)
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('still yields to a reply that carries more than its own in-flight write', async () => {
+    const { arrive } = await windowStore()
+    const a = ops.beginLinkPreferenceOperation('settings', { httpLinkClickBehavior: 'open' })
+    let b: ReturnType<typeof ops.beginLinkPreferenceOperation> | undefined
+    await ops.writeLinkPreference(a, {
+      ...writer(),
+      updateSettingsOrThrow: async (updates, acknowledge) => {
+        b = ops.beginLinkPreferenceOperation('remember', ORCA)
+        // Another window also switched the browser; A's write does not explain that field.
+        arrive({ ...updates, openLinksInApp: true })
+        acknowledge(accepted({ ...updates, openLinksInApp: true }))
+      }
+    })
+    expect(ops.admitLinkPreferenceOperation(b!, 'admitted')).toBe(false)
+  })
+})
+
+describe('notice presentation failure (F3)', () => {
+  it('keeps a saved write saved, without reconciling or rejecting', async () => {
+    notices.throws = true
+    const reconcile = vi.fn(async () => ORCA)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const op = ops.beginLinkPreferenceOperation('remember', ORCA)
+    ops.admitLinkPreferenceOperation(op, 'admitted')
+    await expect(ops.writeLinkPreference(op, writer({ reconcile }))).resolves.toBeUndefined()
+    expect(reconcile).not.toHaveBeenCalled()
+    expect(notices.shown).toEqual([{ kind: 'saved', openLinksInApp: true }])
+    expect(errors).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not reconcile when work after an acknowledged reply throws', async () => {
+    const reconcile = vi.fn(async () => ORCA)
+    const op = ops.beginLinkPreferenceOperation('remember', ORCA)
+    ops.admitLinkPreferenceOperation(op, 'admitted')
+    await ops.writeLinkPreference(
+      op,
+      writer({
+        updateSettingsOrThrow: async (updates, acknowledge) => {
+          acknowledge(accepted(updates))
+          throw new Error('follow-up refresh failed')
+        },
+        reconcile
+      })
+    )
+    expect(reconcile).not.toHaveBeenCalled()
+    expect(notices.shown).toEqual([{ kind: 'saved', openLinksInApp: true }])
   })
 })
 

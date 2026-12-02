@@ -13,6 +13,8 @@ import type { PreloadApi } from '../../api-types'
 export const settingsApi = {
   get: () => ipcRenderer.invoke('settings:get'),
 
+  getCommitted: () => ipcRenderer.invoke('settings:get-committed'),
+
   getSync: () => ipcRenderer.sendSync('settings:get-sync'),
 
   set: (args: Record<string, unknown>) => ipcRenderer.invoke('settings:set', args),
