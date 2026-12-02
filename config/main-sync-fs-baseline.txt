@@ -208,7 +208,7 @@
 1 src/main/daemon/shell-readiness/shell-ready.ts
 1 src/main/daemon/transport/client/daemon-client-token.ts
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
-4 src/main/devin/hook-config-json.ts
+1 src/main/devin/hook-config-json.ts
 3 src/main/dsh/dsh-hook-packages.ts
 3 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
