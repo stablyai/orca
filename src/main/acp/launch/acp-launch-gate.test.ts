@@ -8,6 +8,7 @@ import { commandDiscoveryRig } from '../discovery/testing/acp-command-discovery.
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpStructuredSessionAdapter } from '../session/acp-structured-session-adapter'
+import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { AcpLaunchGate, acpSpawnWindowKey } from './acp-launch-gate'
 import type { AcpLaunchSpec } from './acp-launch-contract'
@@ -175,6 +176,43 @@ function testSpec(gate: AcpLaunchGate, accountHomePath: string): AcpLaunchSpec {
   }
 }
 
+function chatAdapter(
+  spec: AcpLaunchSpec,
+  dataDirectory: string,
+  accountPath: string,
+  connect: NonNullable<AcpStructuredSessionAdapterDeps['connect']>
+): AcpStructuredSessionAdapter {
+  const launch = async () => ({
+    spec,
+    accountHome: home(accountPath),
+    command: 'agy',
+    prefixArgs: [],
+    args: ['acp'],
+    cwd: dataDirectory,
+    env: { HOME: dataDirectory },
+    envToDelete: [],
+    fullAccess: false,
+    resume: null
+  })
+  return new AcpStructuredSessionAdapter({
+    spec,
+    dataDirectory,
+    resolveLaunch: launch,
+    readLaunch: launch,
+    connect,
+    readProcessStartTime: async () => 1
+  })
+}
+
+const acquireChat = (adapter: AcpStructuredSessionAdapter, sessionId: string) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a scripted acquire reads only these fields
+  adapter.acquire({
+    identity: { sessionId },
+    fence: 1,
+    spawnToken: `tok-${sessionId}`,
+    events: { tryAppendTransition: () => ({ accepted: true }) }
+  } as never)
+
 describe('ACP startup window across real session, listing, and command paths', () => {
   it('holds the startup window from chat acquire through open session/new against a concurrent model listing', async () => {
     const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-acp-window-'))
@@ -188,56 +226,39 @@ describe('ACP startup window across real session, listing, and command paths', (
     let chatChild: FakeAcpChild | undefined
     let listingSpawned = false
 
-    const adapter = new AcpStructuredSessionAdapter({
-      spec,
-      dataDirectory,
-      resolveLaunch: async () => ({
-        spec,
-        accountHome: home(accountPath),
-        command: 'agy',
-        prefixArgs: [],
-        args: ['acp'],
-        cwd: dataDirectory,
-        env: { HOME: dataDirectory },
-        envToDelete: [],
-        fullAccess: false,
-        resume: null
-      }),
-      connect: (spawn, options) => {
-        events.push('chat:spawn')
-        chatChild = new FakeAcpChild(spawn, options)
-        chatChild.agent.on('initialize', (frame) => {
-          events.push('chat:initialize')
-          chatChild!.agent.reply(frame, {
-            protocolVersion: ACP_PROTOCOL_VERSION,
-            agentCapabilities: {}
-          })
+    const adapter = chatAdapter(spec, dataDirectory, accountPath, (spawn, options) => {
+      events.push('chat:spawn')
+      chatChild = new FakeAcpChild(spawn, options)
+      chatChild.agent.on('initialize', (frame) => {
+        events.push('chat:initialize')
+        chatChild!.agent.reply(frame, {
+          protocolVersion: ACP_PROTOCOL_VERSION,
+          agentCapabilities: {}
         })
-        chatChild.agent.on('session/new', (frame) => {
-          events.push('chat:session/new:start')
-          void sessionNewGate.promise.then(() => {
-            events.push('chat:session/new:done')
-            chatChild!.agent.reply(frame, { sessionId: 'agy-chat-1' })
-          })
+      })
+      chatChild.agent.on('session/new', (frame) => {
+        events.push('chat:session/new:start')
+        void sessionNewGate.promise.then(() => {
+          events.push('chat:session/new:done')
+          chatChild!.agent.reply(frame, { sessionId: 'agy-chat-1' })
         })
-        chatChild.agent.on('session/set_config_option', (frame) =>
-          chatChild!.agent.reply(frame, {
-            configOptions: [
-              {
-                id: 'mode',
-                name: 'Mode',
-                type: 'select',
-                category: 'mode',
-                currentValue: 'default',
-                options: []
-              }
-            ]
-          })
-        )
-        return chatChild
-      },
-      readProcessStartTime: async () => 1
-    } as never)
+      })
+      chatChild.agent.on('session/set_config_option', (frame) =>
+        chatChild!.agent.reply(frame, {
+          configOptions: [
+            {
+              id: 'mode',
+              name: 'Mode',
+              type: 'select',
+              category: 'mode',
+              currentValue: 'default',
+              options: []
+            }
+          ]
+        })
+      )
+      return chatChild
+    })
 
     const probe = createAcpModelCatalogProbe(spec, {
       dataDirectory,
@@ -270,14 +291,7 @@ describe('ACP startup window across real session, listing, and command paths', (
       }
     })
 
-    const acquired = await adapter.acquire({
-      identity: { sessionId: 'chat-1' },
-      fence: 1,
-      spawnToken: 'tok-1',
-      events: {
-        tryAppendTransition: () => ({ accepted: true })
-      }
-    } as never)
+    const acquired = await acquireChat(adapter, 'chat-1')
 
     // Start the model listing while chat-1 has spawned but has not finished open() yet.
     const listingPromise = probe(home(accountPath))
@@ -323,78 +337,51 @@ describe('ACP startup window across real session, listing, and command paths', (
     const spawned: string[] = []
     let closeGate: PromiseWithResolvers<void> | undefined
 
-    const adapter = new AcpStructuredSessionAdapter({
-      spec,
-      dataDirectory,
-      resolveLaunch: async () => ({
-        spec,
-        accountHome: home(accountPath),
-        command: 'agy',
-        prefixArgs: [],
-        args: ['acp'],
-        cwd: dataDirectory,
-        env: { HOME: dataDirectory },
-        envToDelete: [],
-        fullAccess: false,
-        resume: null
-      }),
-      connect: (spawn, options) => {
-        const index = spawned.length + 1
-        spawned.push(`chat-${index}`)
-        const child = new FakeAcpChild(spawn, options)
-        child.agent.on('initialize', (frame) =>
+    const adapter = chatAdapter(spec, dataDirectory, accountPath, (spawn, options) => {
+      const index = spawned.length + 1
+      spawned.push(`chat-${index}`)
+      const child = new FakeAcpChild(spawn, options)
+      child.agent.on('initialize', (frame) =>
+        child.agent.reply(frame, {
+          protocolVersion: ACP_PROTOCOL_VERSION,
+          agentCapabilities: {}
+        })
+      )
+      if (index === 1) {
+        child.agent.on('session/new', (frame) =>
+          child.agent.fail(frame, -32000, 'Authentication required')
+        )
+        closeGate = Promise.withResolvers<void>()
+        child.proveClose = async () => {
+          await closeGate!.promise
+          child.exit()
+          return true
+        }
+      } else {
+        child.agent.on('session/new', (frame) =>
+          child.agent.reply(frame, { sessionId: 'agy-chat-2' })
+        )
+        child.agent.on('session/set_config_option', (frame) =>
           child.agent.reply(frame, {
-            protocolVersion: ACP_PROTOCOL_VERSION,
-            agentCapabilities: {}
+            configOptions: [
+              {
+                id: 'mode',
+                name: 'Mode',
+                type: 'select',
+                category: 'mode',
+                currentValue: 'default',
+                options: []
+              }
+            ]
           })
         )
-        if (index === 1) {
-          child.agent.on('session/new', (frame) =>
-            child.agent.fail(frame, -32000, 'Authentication required')
-          )
-          closeGate = Promise.withResolvers<void>()
-          child.proveClose = async () => {
-            await closeGate!.promise
-            child.exit()
-            return true
-          }
-        } else {
-          child.agent.on('session/new', (frame) =>
-            child.agent.reply(frame, { sessionId: 'agy-chat-2' })
-          )
-          child.agent.on('session/set_config_option', (frame) =>
-            child.agent.reply(frame, {
-              configOptions: [
-                {
-                  id: 'mode',
-                  name: 'Mode',
-                  type: 'select',
-                  category: 'mode',
-                  currentValue: 'default',
-                  options: []
-                }
-              ]
-            })
-          )
-        }
-        return child
-      },
-      readProcessStartTime: async () => 1
-    } as never)
+      }
+      return child
+    })
 
-    const first = await adapter.acquire({
-      identity: { sessionId: 'chat-1' },
-      fence: 1,
-      spawnToken: 'tok-1',
-      events: { tryAppendTransition: () => ({ accepted: true }) }
-    } as never)
+    const first = await acquireChat(adapter, 'chat-1')
 
-    const secondAcquire = adapter.acquire({
-      identity: { sessionId: 'chat-2' },
-      fence: 1,
-      spawnToken: 'tok-2',
-      events: { tryAppendTransition: () => ({ accepted: true }) }
-    } as never)
+    const secondAcquire = acquireChat(adapter, 'chat-2')
 
     await expect(
       adapter.open({
