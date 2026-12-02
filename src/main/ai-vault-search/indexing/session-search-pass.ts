@@ -124,7 +124,9 @@ export async function runSessionSearchPass(
           enumeratedContainers: args.full
             ? sessionSearchEnumeratedContainers(
                 swept.candidates.flatMap(physicalSessionCandidates),
-                issues
+                issues,
+                args.roots.orcaJournalDbPath ? [args.roots.orcaJournalDbPath] : undefined,
+                swept.discoveries
               )
             : undefined,
           emptiedRoots: previousRootsWithFiles
@@ -159,7 +161,7 @@ export async function runSessionSearchPass(
     return {
       rootsWithFiles,
       degradedRoots: mergeDegradedRoots(
-        scanIssueDegradedRoots(roots, issues),
+        scanIssueDegradedRoots(roots, issues, swept.discoveries),
         retirement.degradedRoots,
         unlistable
       ),

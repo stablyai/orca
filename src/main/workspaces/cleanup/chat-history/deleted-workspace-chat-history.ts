@@ -15,7 +15,8 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
 import {
   sweepGoneWorkspaceFolderGroups,
-  type ChatHistorySweepResult
+  type ChatHistorySweepResult,
+  type GoneFolderGroupKeptCounts
 } from './gone-workspace-folder-groups'
 import {
   forgetHostNativeChats,
@@ -23,20 +24,31 @@ import {
   nativeChatWorkspaceFolder
 } from './deleted-workspace-native-chats'
 import { isChatStillIdleInGoneFolder } from './transcript-last-cwd'
-import { isCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
+import { checkCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { deleteCodexRolloutsPermanently } from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
+import {
+  createCodexRolloutDeleteKeptCounts,
+  deleteCodexRolloutsPermanently,
+  type CodexRolloutDeleteKeptCounts
+} from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
 import { listHostCodexRolloutHomes } from '../../../codex/history/cleanup/codex-host-rollout-homes'
 import { createCodexRolloutHistoryReferencesClient } from '../../../codex/history/cleanup/codex-rollout-history-references-client'
+import {
+  createCodexWriterLockSession,
+  prepareCodexRolloutWriterLocks
+} from '../../../codex/history/cleanup/codex-rollout-writer-lock'
+import {
+  buildChatHistorySweepSummary,
+  logChatHistorySweepSummary,
+  type ChatHistorySweepKeptCounts,
+  type ChatHistorySweepSummary
+} from './chat-history-sweep-summary'
 
-export type { ChatHistorySweepResult }
-
-/** Each part under its own setting; a part that is off reports nothing deleted. */
+export type { ChatHistorySweepKeptCounts, ChatHistorySweepResult, ChatHistorySweepSummary }
 export type ChatHistorySweepParts = {
   transcripts: ChatHistorySweepResult
   orcaChats: ChatHistorySweepResult
 }
-
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
 
 type SweptSession = Pick<
@@ -48,56 +60,47 @@ export type ChatHistorySweepDeps = {
   store: RuntimeStore
   now: number
   signal?: AbortSignal
-  /** Sessions whose cwd is inside one of `scopePaths`, at most AI_VAULT_SCOPE_PATHS_MAX_COUNT of them. */
   listSessions: (scopePaths: string[], signal?: AbortSignal) => Promise<AiVaultSession[]>
-  /**
-   * `shouldDelete` runs right before each removal, after any earlier removal in the batch;
-   * `stillGone` is its cheap part (setting, rows, folder) for a last check nearest the unlink.
-   */
   deleteSessions: (
     targets: ChatHistoryTarget[],
     shouldDelete: (target: ChatHistoryTarget) => Promise<boolean>,
     stillGone: () => Promise<boolean>
   ) => Promise<ChatHistorySweepResult>
-  /** Orca's own chats on this host; absent sweeps none. */
   listNativeChats?: () => readonly AgentSessionRecord[]
-  /** `shouldForget` runs right before each chat's deletion. */
   forgetNativeChats?: (
     chats: AgentSessionRecord[],
     shouldForget: (chat: AgentSessionRecord) => Promise<boolean>
   ) => Promise<ChatHistorySweepResult>
-  /** Claude Code and Codex transcripts; read before each deletion, as the user may turn it off mid-scan. */
   isEnabled: () => boolean
-  /** Orca's own chats, under their own setting; absent means off. */
   isOrcaChatsEnabled?: () => boolean
+  codexKept?: CodexRolloutDeleteKeptCounts
+  prepareTargets?: (targets: readonly ChatHistoryTarget[]) => Promise<void>
+  onSummary?: (summary: ChatHistorySweepSummary) => void
 }
 
-/**
- * Agents whose transcripts record the cwd on every message (Claude) or turn (Codex), so a chat
- * resumed in another workspace shows it. Agents that record it once (Pi, OMP, Copilot, Cursor)
- * can't prove that and are kept.
- */
 const SWEPT_AGENTS: ReadonlySet<AiVaultAgent> = new Set(['claude', 'codex'])
 
-function isSweepableSession(session: SweptSession, now: number): boolean {
+function classifySession(
+  session: SweptSession,
+  now: number
+): 'sweepable' | 'idleGrace' | 'ignored' {
+  if (
+    normalizeExecutionHostId(session.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
+    !SWEPT_AGENTS.has(session.agent) ||
+    parseWslUncPath(session.filePath)
+  ) {
+    return 'ignored'
+  }
   const modifiedAt = Date.parse(session.modifiedAt)
-  return (
-    normalizeExecutionHostId(session.executionHostId) === LOCAL_EXECUTION_HOST_ID &&
-    SWEPT_AGENTS.has(session.agent) &&
-    // A WSL distro's history is its own to clean, and reading it can boot the distro.
-    !parseWslUncPath(session.filePath) &&
-    // Recently written history may belong to a workspace still in use or being recreated.
-    Number.isFinite(modifiedAt) &&
-    now - modifiedAt >= WORKSPACE_CLEANUP_RULE_GRACE_MS
-  )
+  return !Number.isFinite(modifiedAt) || now - modifiedAt < WORKSPACE_CLEANUP_RULE_GRACE_MS
+    ? 'idleGrace'
+    : 'sweepable'
 }
 
-/** Scope-only listing caps its paths, so a host with many workspace directories lists in batches. */
 async function listInScope(
   deps: ChatHistorySweepDeps,
   scopePaths: string[]
 ): Promise<SweptSession[]> {
-  // Only the fields the sweep reads: a batch's full rows (previews, titles) are let go right away.
   const sessions = new Map<string, SweptSession>()
   for (let start = 0; start < scopePaths.length; start += AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
     const batch = scopePaths.slice(start, start + AI_VAULT_SCOPE_PATHS_MAX_COUNT)
@@ -111,49 +114,113 @@ async function listInScope(
   return [...sessions.values()]
 }
 
-/** Deletes Orca chats and, under their own setting, transcripts whose Orca workspace folder is gone, however the workspace was deleted. */
+/** Deletes Orca chats and transcripts whose Orca workspace folder is gone. */
 export async function sweepDeletedWorkspaceChatHistory(
   deps: ChatHistorySweepDeps
 ): Promise<ChatHistorySweepParts> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   const listed = await readListedFolders(deps.store)
-  // A listed path whose symlinks couldn't be followed could protect any folder: prove nothing.
   if (!listed.complete) {
+    console.info('[workspace-cleanup] Chat history sweep skipped: listed folders incomplete')
     return { transcripts: result, orcaChats: result }
   }
   const parents = await readWorkspaceParents(deps.store, listed)
   if (parents.ids.size === 0) {
+    if (deps.isEnabled()) {
+      console.info('[workspace-cleanup] Chat history sweep skipped: no workspace parent folders')
+    }
     return { transcripts: result, orcaChats: result }
   }
-  const scope = { ...deps, listed, parentIds: parents.ids }
+  const groupKept: GoneFolderGroupKeptCounts = {
+    stillExists: 0,
+    notInParent: 0,
+    listedClaim: 0,
+    stillAllowedFalse: 0
+  }
+  let idleGrace = 0
+  let resumedElsewhere = 0
+  let unreadable = 0
+  const scope = { ...deps, listed, parentIds: parents.ids, kept: groupKept }
   const sessions = deps.isEnabled() ? await listInScope(deps, parents.scopePaths) : []
+  const candidates: { path: string; chat: ChatHistoryTarget }[] = []
+  for (const session of sessions) {
+    if (!session.cwd) {
+      continue
+    }
+    const status = classifySession(session, deps.now)
+    if (status === 'sweepable') {
+      candidates.push({
+        path: session.cwd,
+        chat: { agent: session.agent, filePath: session.filePath }
+      })
+    } else if (status === 'idleGrace') {
+      idleGrace += 1
+    }
+  }
   const transcripts = await sweepGoneWorkspaceFolderGroups(
     scope,
-    // The recorded cwd only: cached scope aliases can describe an earlier symlink target.
-    sessions.flatMap((session) =>
-      session.cwd && isSweepableSession(session, deps.now)
-        ? [{ path: session.cwd, chat: { agent: session.agent, filePath: session.filePath } }]
-        : []
-    ),
-    // Reading one transcript can take a while, so each is checked right before its own removal:
-    // the slow transcript reads first, then the cheap folder and row checks nearest the rm.
+    candidates,
     (key, targets, stillGone) =>
       deps.deleteSessions(
         targets,
-        async (target) =>
-          (await (
-            target.agent === 'codex'
-              ? isCodexRolloutStillIdleInGoneFolder
-              : isChatStillIdleInGoneFolder
-          )(target.filePath, key, Date.now())) && (await stillGone()),
+        async (target) => {
+          if (target.agent === 'codex') {
+            const verdict = await checkCodexRolloutStillIdleInGoneFolder(
+              target.filePath,
+              key,
+              Date.now()
+            )
+            if (verdict !== 'eligible') {
+              if (verdict === 'idleGrace') {
+                idleGrace += 1
+              } else if (verdict === 'resumedElsewhere') {
+                resumedElsewhere += 1
+              } else {
+                unreadable += 1
+              }
+              return false
+            }
+            if (!(await stillGone())) {
+              groupKept.stillAllowedFalse += 1
+              return false
+            }
+            return true
+          }
+          return (
+            (await isChatStillIdleInGoneFolder(target.filePath, key, Date.now())) && stillGone()
+          )
+        },
         stillGone
-      )
+      ),
+    deps.prepareTargets ? (groups) => deps.prepareTargets?.(groups.flat()) : undefined
   )
+  if (deps.isEnabled()) {
+    const summary = buildChatHistorySweepSummary({
+      listed: sessions.length,
+      transcripts,
+      groupKept,
+      idleGrace,
+      resumedElsewhere,
+      unreadable,
+      codexKept: deps.codexKept
+    })
+    if (deps.onSummary) {
+      deps.onSummary(summary)
+    } else {
+      logChatHistorySweepSummary(summary)
+    }
+  }
   const { listNativeChats, forgetNativeChats, isOrcaChatsEnabled } = deps
   const nativeChats =
     listNativeChats && forgetNativeChats && isOrcaChatsEnabled?.()
       ? await sweepGoneWorkspaceFolderGroups(
-          { ...scope, isEnabled: isOrcaChatsEnabled },
+          {
+            store: deps.store,
+            signal: deps.signal,
+            listed,
+            parentIds: parents.ids,
+            isEnabled: isOrcaChatsEnabled
+          },
           listNativeChats().flatMap((record) => {
             const path = nativeChatWorkspaceFolder(record, deps.now)
             return path ? [{ path, chat: record }] : []
@@ -164,22 +231,26 @@ export async function sweepDeletedWorkspaceChatHistory(
   return { transcripts, orcaChats: nativeChats }
 }
 
-/** The sweep against this host's real session history: AI Vault's listing and its validated delete. */
+/** The explicit backfill / sweep against this host's real session history. */
 export function deleteChatHistoryOfDeletedWorkspaces(
   store: RuntimeStore,
   signal: AbortSignal,
   onlyOrcaChats?: ReadonlySet<string>
 ): Promise<ChatHistorySweepParts> {
-  // One fork index for the whole sweep, in its own worker: each gone folder's batch reuses it.
   const references = createCodexRolloutHistoryReferencesClient(signal)
+  const writerLocks = createCodexWriterLockSession()
+  const codexKept = createCodexRolloutDeleteKeptCounts()
+  const listCodexHomes = () => listHostCodexRolloutHomes(store.getSettings())
   return sweepDeletedWorkspaceChatHistory({
     store,
     now: Date.now(),
     signal,
+    codexKept,
+    prepareTargets: (targets) =>
+      prepareCodexRolloutWriterLocks(writerLocks, targets, listCodexHomes, signal),
     listSessions: async (scopePaths, scanSignal) =>
       (
         await listAiVaultSessions(
-          // Unlimited: a capped list would leave older sessions of deleted workspaces behind.
           { unlimited: true, scopePaths, scopeOnly: true },
           { signal: scanSignal }
         )
@@ -191,15 +262,15 @@ export function deleteChatHistoryOfDeletedWorkspaces(
       const empty: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
       const swept =
         others.length > 0 ? await deleteHostAiVaultSessionsPermanently(others, shouldDelete) : empty
-      // AI Vault lists one name per rollout and refuses Codex deletes: links would bring it back.
       const rollouts =
         codex.length > 0
           ? await deleteCodexRolloutsPermanently(
               codex,
               shouldDelete,
-              () => listHostCodexRolloutHomes(store.getSettings()),
+              listCodexHomes,
               references,
-              stillGone
+              stillGone,
+              { referenceScope: 'backfill', writerLocks, kept: codexKept, signal }
             )
           : empty
       return {
@@ -208,7 +279,6 @@ export function deleteChatHistoryOfDeletedWorkspaces(
         freedBytes: swept.freedBytes + rollouts.freedBytes
       }
     },
-    // A retry of chats left for later lists no transcripts and checks only those chats.
     listNativeChats: onlyOrcaChats
       ? () => listHostNativeChats().filter((chat) => onlyOrcaChats.has(chat.sessionId))
       : listHostNativeChats,

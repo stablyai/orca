@@ -2,17 +2,13 @@
 
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
+import { buildSyncedLeafRecord, type SyncLeafRecordInput } from './sync-leaf-record'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
 import {
   verifyLeafKeyCache,
   verifyLeafRecordReuse
 } from '../terminal/surface/graph-sync-cache-oracle'
-
-/** The fields a graph sync derives for a leaf; the rest are the graph leaf's own or carried over. */
-export type DerivedLeafFields = Pick<
-  RuntimeLeafRecord,
-  'ptyId' | 'ptyGeneration' | 'connected' | 'writable'
->
 
 type CarriedTailField =
   | 'lastOutputAt'
@@ -26,15 +22,11 @@ type CarriedTailField =
   | 'tailRedrawCursor'
   | 'tailTruncated'
   | 'tailLinesTotal'
-  | 'preview'
   | 'waitBlockedAt'
   | 'lastAgentStatus'
   | 'lastAgentStatusObservedLive'
   | 'lastOscTitle'
   | 'lastOscTitleAt'
-
-/** The leaf's terminal tail a sync carries over: the record's own, or its terminal's record. */
-export type LeafTailSource = Partial<Pick<RuntimeLeafRecord, CarriedTailField>>
 
 /** Carried tail fields a sync fills with null when missing; the rest get a non-null default. */
 const NULL_DEFAULT_TAIL_FIELDS = [
@@ -56,7 +48,6 @@ const VALUE_DEFAULT_TAIL_FIELDS = [
   'tailPendingAnsi',
   'tailTruncated',
   'tailLinesTotal',
-  'preview',
   'lastAgentStatusObservedLive'
 ] as const satisfies readonly CarriedTailField[]
 
@@ -67,6 +58,7 @@ const LEAF_FIELDS = [
   'leafId',
   'paneRuntimeId',
   'paneTitle',
+  'paneTitleAuthoritativeRevision',
   'title',
   'parked'
 ] as const satisfies readonly (keyof RuntimeSyncedLeaf)[]
@@ -79,57 +71,24 @@ const RECORD_FIELDS = new Set<string>([
   'connected',
   'writable',
   'paneTitleUpdatedAt',
+  // Carried as is from the record itself, null included.
+  'tailPreview',
   ...NULL_DEFAULT_TAIL_FIELDS,
   ...VALUE_DEFAULT_TAIL_FIELDS
 ])
 
-/** A new record for the leaf: its own fields, the derived ones, and its terminal's tail. */
-export function buildLeafRecord(
-  leaf: RuntimeSyncedLeaf,
-  derived: DerivedLeafFields,
-  existing: RuntimeLeafRecord | undefined,
-  tailSource: LeafTailSource | undefined,
-  syncedAt: number
-): RuntimeLeafRecord {
-  return {
-    ...leaf,
-    ...derived,
-    lastOutputAt: tailSource?.lastOutputAt ?? null,
-    lastExitCode: tailSource?.lastExitCode ?? null,
-    lastExitCause: tailSource?.lastExitCause ?? null,
-    tailBuffer: tailSource?.tailBuffer ?? [],
-    tailTranscriptBuffer: tailSource?.tailTranscriptBuffer ?? [],
-    tailTranscriptChars: tailSource?.tailTranscriptChars ?? 0,
-    tailPartialLine: tailSource?.tailPartialLine ?? '',
-    tailPendingAnsi: tailSource?.tailPendingAnsi ?? '',
-    tailRedrawCursor: tailSource?.tailRedrawCursor ?? null,
-    tailTruncated: tailSource?.tailTruncated ?? false,
-    tailLinesTotal: tailSource?.tailLinesTotal ?? 0,
-    preview: tailSource?.preview ?? '',
-    waitBlockedAt: tailSource?.waitBlockedAt ?? null,
-    lastAgentStatus: tailSource?.lastAgentStatus ?? null,
-    lastAgentStatusObservedLive: tailSource?.lastAgentStatusObservedLive ?? false,
-    lastOscTitle: tailSource?.lastOscTitle ?? null,
-    lastOscTitleAt: tailSource?.lastOscTitleAt ?? null,
-    paneTitleUpdatedAt:
-      existing?.ptyId === derived.ptyId && existing.paneTitle === leaf.paneTitle
-        ? existing.paneTitleUpdatedAt
-        : syncedAt
-  }
-}
-
 /** Same terminal (so the tail and title stamp carry over from the record itself) and same derived fields. */
-function keepsDerivedAndTail(
-  existing: RuntimeLeafRecord,
-  leaf: RuntimeSyncedLeaf,
-  derived: DerivedLeafFields
-): boolean {
+function keepsDerivedAndTail(existing: RuntimeLeafRecord, input: SyncLeafRecordInput): boolean {
+  const { leaf, existingPty } = input
   if (
-    existing.ptyId !== derived.ptyId ||
-    existing.ptyGeneration !== derived.ptyGeneration ||
-    existing.connected !== derived.connected ||
-    existing.writable !== derived.writable ||
-    existing.paneTitle !== leaf.paneTitle
+    existing.ptyId !== input.ptyId ||
+    existing.ptyGeneration !== input.ptyGeneration ||
+    existing.connected !== input.connected ||
+    existing.writable !== input.writable ||
+    existing.paneTitle !== leaf.paneTitle ||
+    // A newer title on the terminal's own record replaces the pane's.
+    (existingPty !== undefined &&
+      (existingPty.lastOscTitleAt ?? -1) > (existing.lastOscTitleAt ?? -1))
   ) {
     return false
   }
@@ -176,20 +135,41 @@ export class LeafRecordReuse {
     return key
   }
 
-  /** Whether `record` is known to have been installed from this very leaf object. */
-  builtFromLeaf(record: RuntimeLeafRecord, leaf: RuntimeSyncedLeaf): boolean {
-    return this.builtFrom.get(record) === leaf
+  /** This sync's records to tie to the leaf each was built or kept from, once its map is final. */
+  private pending: [string, RuntimeLeafRecord, RuntimeSyncedLeaf][] = []
+
+  /** The leaf's record for this sync: kept when a rebuild would match it; with the switch off, always built. */
+  record(leafKey: string, input: SyncLeafRecordInput): RuntimeLeafRecord {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return buildSyncedLeafRecord(input)
+    }
+    const kept = this.reusable(input)
+    const record = kept ?? buildSyncedLeafRecord(input)
+    if (!(kept && this.builtFrom.get(kept) === input.leaf)) {
+      this.pending.push([leafKey, record, input.leaf])
+    }
+    return record
+  }
+
+  /** Ties the installed copy of each record the sync still holds under its key (a duplicate leaf or a
+   *  kept detached one can replace it) to the leaf it was built from. */
+  settle(
+    built: ReadonlyMap<string, RuntimeLeafRecord>,
+    installed: ReadonlyMap<string, RuntimeLeafRecord>
+  ): void {
+    for (const [leafKey, record, leaf] of this.pending) {
+      const copy = built.get(leafKey) === record ? installed.get(leafKey) : undefined
+      if (copy) {
+        this.builtFrom.set(copy, leaf)
+      }
+    }
+    this.pending = []
   }
 
   /** `existing` when the sync would rebuild it field for field; null when it must build a new one. */
-  reusable(
-    existing: RuntimeLeafRecord | undefined,
-    leaf: RuntimeSyncedLeaf,
-    derived: DerivedLeafFields,
-    tailSource: LeafTailSource | undefined,
-    syncedAt: number
-  ): RuntimeLeafRecord | null {
-    if (!existing || !keepsDerivedAndTail(existing, leaf, derived)) {
+  private reusable(input: SyncLeafRecordInput): RuntimeLeafRecord | null {
+    const { existing, leaf } = input
+    if (!existing || !keepsDerivedAndTail(existing, input)) {
       return null
     }
     // Only a pane's wait state is set on a record after install, and a rebuild drops it.
@@ -204,20 +184,8 @@ export class LeafRecordReuse {
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
       isMainLayoutCacheOracleEnabled()
     ) {
-      verifyLeafRecordReuse(
-        existing,
-        buildLeafRecord(leaf, derived, existing, tailSource, syncedAt),
-        `${leaf.tabId}::${leaf.leafId}`
-      )
+      verifyLeafRecordReuse(existing, buildSyncedLeafRecord(input), `${leaf.tabId}::${leaf.leafId}`)
     }
     return existing
-  }
-
-  /** The record installed for a leaf, after the identity source took its copy; only for a
-   *  record the sync still holds under its key (a later entry may replace it). */
-  installed(record: RuntimeLeafRecord | undefined, leaf: RuntimeSyncedLeaf): void {
-    if (record) {
-      this.builtFrom.set(record, leaf)
-    }
   }
 }

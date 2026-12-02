@@ -1,10 +1,4 @@
 import { EAGER_CORE_RPC_METHODS, EAGER_SERVICE_RPC_METHODS } from './eager-rpc-method-registry'
-import {
-  LAYOUT_APPLY_METHODS,
-  LAYOUT_VIEW_REPORT_METHODS,
-  WORKSPACE_LAYOUT_METHODS
-} from './workspace-layout/workspace-layout'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { DESKTOP_WINDOW_METHODS } from './host-management/desktop-window'
 import { AGENT_HOOK_METHODS } from './agent-hooks/agent-hooks'
 import { HOST_CAPABILITY_METHODS } from './host-management/host-capabilities'
@@ -76,6 +70,7 @@ import { USAGE_CREDENTIAL_METHODS } from './accounts/usage-credentials'
 import { GITHUB_METHODS } from './source-control/github/github'
 import { ORCAD_MIGRATION_METHODS } from './orcad/orcad-migration'
 import { WORKSPACE_CLEANUP_RUNNER_METHODS } from './workspaces/workspace-cleanup-runner-methods'
+import { WORKSPACE_CLEANUP_SCAN_METHODS } from './workspaces/workspace-cleanup-scan-method'
 import { WORKTREE_ARCHIVE_METHODS } from './workspaces/worktree-archive-methods'
 import { AGENT_CONVERSATION_METHODS } from './agent-conversations/agent-conversation-methods'
 import { NOTIFICATION_METHODS } from './notifications/notifications'
@@ -115,6 +110,7 @@ const CORE_RPC_METHODS = [
   ...REFERENCE_METHODS,
   ...ORCAD_MIGRATION_METHODS,
   ...WORKSPACE_CLEANUP_RUNNER_METHODS,
+  ...WORKSPACE_CLEANUP_SCAN_METHODS,
   ...WORKTREE_ARCHIVE_METHODS,
   ...AGENT_CONVERSATION_METHODS,
   ...ORCAD_TERMINAL_CENSUS_METHODS,
@@ -131,8 +127,6 @@ const CORE_RPC_METHODS = [
 
 const SERVICE_RPC_METHODS = [
   ...EAGER_SERVICE_RPC_METHODS,
-  ...WORKSPACE_LAYOUT_METHODS,
-  ...(ORCA_LAYOUT_OWNER_IS_MAIN ? [...LAYOUT_APPLY_METHODS, ...LAYOUT_VIEW_REPORT_METHODS] : []),
   ...HOST_CAPABILITY_METHODS,
   ...RUNTIME_CLIENT_CAPABILITY_METHODS,
   ...SIDEBAR_REPO_ICON_METHODS,

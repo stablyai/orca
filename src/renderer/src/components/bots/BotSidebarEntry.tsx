@@ -1,8 +1,4 @@
 import React, { useEffect, useMemo } from 'react'
-import { ChevronDown, GitBranch } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
@@ -15,14 +11,11 @@ import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  BOT_ACTIVE_WORKSPACE_LINE_LIMIT,
-  capBotWorkspaceLines,
-  countLiveBotWorkspaces
-} from '../../../../shared/bots/bot-sidebar-workspaces'
+import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
+import { BotSidebarWorkspaces } from './BotSidebarWorkspaces'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -207,7 +200,6 @@ function BotSidebarList({
   onFoldBot: () => void
   onOpen: () => void
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -241,57 +233,23 @@ function BotSidebarList({
         onStep={setChatSteps}
         showOlder={showOlderChats}
         onToggleOlder={toggleOlderChats}
+        showAllWorkspaces={showAllWorkspaces}
+        onToggleWorkspaces={toggleWorkspaces}
         onOpen={onOpen}
       />
     )
   }
-  if (workspaces.length === 0) {
-    return null
-  }
-  const shown = showAllWorkspaces ? workspaces : capBotWorkspaceLines(workspaces, activeLine)
-  const hidden = workspaces.length - shown.length
   return (
-    <>
-      {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
-      <button
-        type="button"
-        className="flex min-w-0 cursor-pointer items-center gap-1 self-start rounded-sm pt-0.5 pb-px pl-1 text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        aria-expanded
-        onClick={onFoldBot}
-      >
-        <GitBranch className="size-2.5 shrink-0" />
-        <span className="truncate">
-          {t('bots.workspaces.heading', 'Workspaces · {{total}}', {
-            total: workspaces.length
-          })}
-        </span>
-        <ChevronDown className="size-2.5 shrink-0" />
-      </button>
-      <AttachedWorktreeCards
-        roots={shown}
-        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        compactLine
-        lineOwnerHostId={bot.hostId}
-        onOpen={onOpen}
-      />
-      {workspaces.length > BOT_ACTIVE_WORKSPACE_LINE_LIMIT ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="ml-1 self-start"
-          onClick={toggleWorkspaces}
-        >
-          <span className="text-muted-foreground">
-            {showAllWorkspaces
-              ? t('bots.workspaces.showFewer', 'Show fewer')
-              : t('bots.workspaces.showMore', 'Show {{count}} more', {
-                  count: hidden
-                })}
-          </span>
-        </Button>
-      ) : null}
-    </>
+    <BotSidebarWorkspaces
+      workspaces={workspaces}
+      activeLine={activeLine}
+      lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+      hostId={bot.hostId}
+      expanded={showAllWorkspaces}
+      onToggle={toggleWorkspaces}
+      onFoldBot={onFoldBot}
+      onOpen={onOpen}
+    />
   )
 }
 

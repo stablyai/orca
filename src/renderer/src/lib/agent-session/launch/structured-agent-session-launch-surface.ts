@@ -31,8 +31,10 @@ import {
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { holdFrameDrawnProvisionalChatTab } from '../../../store/workspace-layout/frames/frame-drawn-chat-tab-placement'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
-import type { OpenedAgentSessionTab } from './pane/structured-agent-session-tab-open-through-layout-owner'
+import {
+  openAgentSessionTabThroughLayoutOwner,
+  type OpenedAgentSessionTab
+} from './pane/structured-agent-session-tab-open-through-layout-owner'
 import {
   clearWebSessionFocusIntentIfMatches,
   peekWebSessionFocusIntent,
@@ -205,7 +207,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   }
   // Switch point: main opens the chat's tab and its frame draws it.
   const sent = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? requireRendererLayoutOwner().openAgentSessionTabThroughLayoutOwner({
+    ? openAgentSessionTabThroughLayoutOwner({
         worktreeId: args.worktreeId,
         executionHostId: args.executionHostId,
         sessionId: args.sessionId,

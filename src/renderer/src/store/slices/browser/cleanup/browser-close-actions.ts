@@ -11,7 +11,10 @@ import { findWorkspace } from '../pages/browser-page-records'
 import { pickNeighbor } from '../../tabs/tab-selection-history'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
-import { getFallbackTabTypeForWorktree, isLocalBrowserPageOwner } from '../hosts/browser-host-state'
+import {
+  getFallbackTabTypeForWorktree,
+  isDesktopActiveTrackedBrowserPage
+} from '../hosts/browser-host-state'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
@@ -23,8 +26,11 @@ import {
   forgetBrowserAgentPage,
   forgetBrowserAgentWorktree
 } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
-import type { DrawnBrowserTab } from '../tabs/browser-tab-close-through-layout-owner'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import {
+  closeBrowserTabThroughLayoutOwner,
+  withDrawnBrowserPages,
+  type DrawnBrowserTab
+} from '../tabs/browser-tab-close-through-layout-owner'
 
 export function createBrowserCloseActions(
   set: BrowserSliceSet,
@@ -41,9 +47,7 @@ export function createBrowserCloseActions(
         let docPageIdsToRelease: string[] = []
         let activeBrowserWorktreeIdToNotify: string | null = null
         set((current) => {
-          const s = drawn
-            ? requireRendererLayoutOwner().withDrawnBrowserPages(current, drawn)
-            : current
+          const s = drawn ? withDrawnBrowserPages(current, drawn) : current
           // Main's frame already dropped a drawn tab's record.
           let owningWorktreeId: string | null = drawn?.worktreeId ?? null
           let closedWorkspace: BrowserWorkspace | null = drawn?.record ?? null
@@ -242,9 +246,10 @@ export function createBrowserCloseActions(
             : undefined
           if (
             activeWorkspace?.activePageId &&
-            isLocalBrowserPageOwner(
+            isDesktopActiveTrackedBrowserPage(
               state,
               activeBrowserWorktreeIdToNotify,
+              activeWorkspace.activePageId,
               activePage?.browserRuntimeEnvironmentId
             ) &&
             typeof window !== 'undefined' &&
@@ -262,7 +267,7 @@ export function createBrowserCloseActions(
         : undefined
       if (
         ORCA_LAYOUT_OWNER_IS_MAIN &&
-        requireRendererLayoutOwner().closeBrowserTabThroughLayoutOwner(
+        closeBrowserTabThroughLayoutOwner(
           get,
           tabId,
           isCleanup ? 'cleanup' : 'user',

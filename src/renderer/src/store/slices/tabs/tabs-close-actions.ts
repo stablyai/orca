@@ -31,7 +31,7 @@ import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { removeTabsAttention } from '../workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../workspace-attention/attention-removal-follow-up'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import { closeContentTabThroughLayoutOwner } from './content-tab-close-through-layout-owner'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -105,6 +105,7 @@ export function createTabsCloseActions(
             target,
             worktreeId,
             sessionId: tab.entityId,
+            tabId: tab.id,
             provisional,
             layoutOwner: state,
             // Switch point: main's frames draw this machine's chats, so main opens it again.
@@ -231,7 +232,7 @@ export function createTabsCloseActions(
       // Switch point: main closes an editor, browser, chat or simulator tab first; its frame drops it.
       if (
         ORCA_LAYOUT_OWNER_IS_MAIN &&
-        requireRendererLayoutOwner().closeContentTabThroughLayoutOwner(get, tab, {
+        closeContentTabThroughLayoutOwner(get, tab, {
           nextActiveTabId,
           ...(isEditorTabContentType(tab.contentType)
             ? { recordClose: opts?.recordClose ?? editorTabReopenRecord(state, tab) }

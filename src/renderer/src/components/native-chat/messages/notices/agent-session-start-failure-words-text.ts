@@ -40,6 +40,23 @@ export const START_FAILURE_PIECES = {
     translate(
       'components.native-chat.failureWords.startTimedOutKeepsHappening',
       COPY.startTimedOutKeepsHappening
+    ),
+  sessionBackendChanged: () =>
+    translate(
+      'components.native-chat.failureWords.sessionBackendChanged',
+      COPY.sessionBackendChanged
+    ),
+  sessionRestoredWithHistory: (values) =>
+    translate(
+      'components.native-chat.failureWords.sessionRestoredWithHistory',
+      COPY.sessionRestoredWithHistory,
+      values
+    ),
+  sessionNotRestored: (values) =>
+    translate(
+      'components.native-chat.failureWords.sessionNotRestored',
+      COPY.sessionNotRestored,
+      values
     )
 } satisfies Partial<
   Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string>

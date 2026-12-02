@@ -282,6 +282,8 @@ export class RpcDispatcher {
                 recordMutationReceipt: mutation?.recordReceipt,
                 markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
                 markMutationEffectPossible: mutation?.markEffectPossible,
+                checkpointMutationReceipt: mutation?.checkpointReceipt,
+                pendingMutationCheckpoint: mutation?.pendingCheckpoint,
                 orchestrationMutation: mutation?.identity,
                 replayedMutationReceipt: mutation?.replayedReceipt,
                 legacyCoordinatorRunId,

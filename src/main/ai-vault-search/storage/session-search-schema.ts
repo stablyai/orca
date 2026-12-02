@@ -114,6 +114,12 @@ const FILES_REPAIR_SQL =
   filesRepairSql('omp_thinking_files_version', 'omp') +
   // Legacy JSON message bodies were omitted before their separate part files were read.
   filesRepairSql('opencode_json_parts_files_version', 'opencode', '*.json') +
+  // Orca journal FTS captures before the messageCount fix saved message_count = 0.
+  sessionFilesRepairSql(
+    'orca_journal_message_count_files_version',
+    'sessions.message_count = 0',
+    '*#orca-journal:*'
+  ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
   sessionFilesRepairSql(

@@ -19,8 +19,10 @@ import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
 import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconcile'
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
-import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+// oxfmt-ignore
+import { isAgentStatusHooksEnabledForAgent, isAgentStatusHooksSwitchedOnForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+import { registerAgentHookConsentIpc } from '../agent-hooks/installation/agent-hook-consent-ipc'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
@@ -41,7 +43,7 @@ import {
 } from './desktop-core-deferred-maintenance'
 import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-import { ensureMainLayoutOwner } from '../layout-owner/main-layout-owner-slot'
+import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
@@ -263,6 +265,7 @@ export async function composeDesktopCore(
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   installAgentTurnWorktreeActivity()
   await initializeMainProcessPlugins(core, store)
+  registerAgentHookConsentIpc(store, { shouldHydrateShellPath: paths.isPackaged })
   startBrowserAutomation(core, runtime, native, paths.userData)
   let releaseProviderMaintenance: () => void = () => {}
   const providerMaintenanceReady = new Promise<void>((resolve) => {
@@ -285,7 +288,7 @@ export async function composeDesktopCore(
       ])
     startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
   })
-  // Grok's, Cursor's and Droid's own MCP files follow the host list; off with the MCP servers switch.
+  // Grok's, Cursor's and Droid's own MCP files follow the host list.
   void providerMaintenanceReady.then(async () => {
     const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
     deps.registerCleanup(startMcpAgentFileSync())
@@ -295,6 +298,7 @@ export async function composeDesktopCore(
     startAfter: providerMaintenanceReady,
     pathReady: paths.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve(),
     isEnabled: () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex'),
+    shouldWarmAnswer: () => isAgentStatusHooksSwitchedOnForAgent(store.getSettings(), 'codex'),
     resolveLaunchHome: () => {
       if (!core.codexRuntimeHome) {
         throw new Error('Codex runtime home service is not initialized')
@@ -303,8 +307,10 @@ export async function composeDesktopCore(
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    reconcileStartupManagedAgentHooks({
+    void reconcileStartupManagedAgentHooks({
       getSettings: () => store.getSettings(),
+      writeConsent: (agentHookConsent) =>
+        store.updateSettings({ agentHookConsent }, { notifyListeners: true }),
       isQuitting: native.isQuitting,
       shouldHydrateShellPath: paths.isPackaged
     })
@@ -312,7 +318,6 @@ export async function composeDesktopCore(
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const { repairDuplicatePtyPanesOnStart } = await ensureMainLayoutOwner()
     await repairDuplicatePtyPanesOnStart(store, runtime)
   }
   logStartupMilestone('services-initialized')

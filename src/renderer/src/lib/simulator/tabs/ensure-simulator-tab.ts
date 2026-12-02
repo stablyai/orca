@@ -15,7 +15,12 @@ import {
 import { isExecutionHostAliasForWorktree } from '../../workspace/ownership/worktree-execution-host-alias'
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
+import {
+  frameDrawnServerOfSimulatorTab,
+  noteSimulatorTabCreatedHere,
+  openingSimulatorTabId,
+  openSimulatorTabThroughLayoutOwner
+} from './simulator-tab-layout-owner'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { SIMULATOR_DEFAULT_TAB_LABEL } from './simulator-tab-label'
 
@@ -134,7 +139,7 @@ export function ensureSimulatorTab(
       : null
   // Paired-server frame groups belong to another host; use the group beside which this desktop would split.
   const serverEnvironmentId = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? requireRendererLayoutOwner().frameDrawnServerOfSimulatorTab(store, worktreeId)
+    ? frameDrawnServerOfSimulatorTab(store, worktreeId)
     : null
   const rightSplit =
     options?.placement === 'rightSplit' &&
@@ -169,12 +174,11 @@ export function ensureSimulatorTab(
     return id
   }
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const layoutOwner = requireRendererLayoutOwner()
-    const opening = layoutOwner.openingSimulatorTabId(worktreeId)
+    const opening = openingSimulatorTabId(worktreeId)
     if (opening) {
       return opening
     }
-    const sent = layoutOwner.openSimulatorTabThroughLayoutOwner(store, {
+    const sent = openSimulatorTabThroughLayoutOwner(store, {
       worktreeId,
       label,
       groupId,
@@ -192,11 +196,7 @@ export function ensureSimulatorTab(
   }
   const drawnId = drawHere()
   if (drawnId && serverEnvironmentId) {
-    requireRendererLayoutOwner().noteSimulatorTabCreatedHere(
-      serverEnvironmentId,
-      worktreeId,
-      drawnId
-    )
+    noteSimulatorTabCreatedHere(serverEnvironmentId, worktreeId, drawnId)
   }
   return drawnId
 }

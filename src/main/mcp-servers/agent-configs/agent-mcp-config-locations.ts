@@ -2,6 +2,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
+import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
@@ -17,7 +18,8 @@ export const MCP_CONFIG_AGENTS = [
   'grok',
   'cursor',
   'droid',
-  'amp'
+  'amp',
+  'antigravity'
 ] as const
 export type McpConfigAgent = (typeof MCP_CONFIG_AGENTS)[number]
 
@@ -33,6 +35,8 @@ export type AgentMcpConfigContext = {
   homeDir: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
+  /** `env` is one session's launch environment, not Orca's own. */
+  forLaunch?: boolean
 }
 
 const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
@@ -101,6 +105,15 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
       return [join(envDir(env, 'FACTORY_HOME_OVERRIDE') ?? homeDir, '.factory', 'mcp.json')]
     case 'amp':
       return [join(xdgConfigHome(context), 'amp', 'settings.json')]
+    case 'antigravity': {
+      // Only an Orca-owned chat home (`--gemini-dir`) relocates the file; agy ignores GEMINI_HOME.
+      const geminiHome = context.forLaunch ? envDir(env, 'GEMINI_HOME') : undefined
+      const chatHome =
+        geminiHome && antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path: geminiHome })
+          ? geminiHome
+          : undefined
+      return [join(chatHome ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')]
+    }
   }
 }
 
@@ -127,6 +140,7 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
       return [join(projectPath, '.factory', 'mcp.json')]
     case 'copilot':
     case 'amp':
+    case 'antigravity':
       return []
   }
 }
@@ -236,10 +250,12 @@ export function agentMcpServerBlocks(
     }
     case 'amp':
       return [{ path: ['amp.mcpServers'], dialect: 'mcp-json' }]
+    case 'pi':
+      return [{ path: ['mcpServers'], dialect: 'pi-json' }]
     case 'copilot':
     case 'cursor':
     case 'droid':
-    case 'pi':
+    case 'antigravity':
       return [{ path: ['mcpServers'], dialect: 'mcp-json' }]
   }
 }

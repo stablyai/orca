@@ -7,24 +7,15 @@ import type {
   RuntimeMobileSessionTabMoveResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { resolveSessionTabRow as ResolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces-slot'
+import { translateSessionTabMove } from '../../../../shared/workspace-layout/old-client/old-client-method-translation'
+import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { OrcaRuntimeWithMainLayoutRenames } from './main-layout-renames'
 import { liveTerminalsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { isPaneColumnSplitDropNoOp } from '../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import { selectMobileSessionTab } from './mobile-session-tab-selection'
-
-let loadedResolveSessionTabRow: typeof ResolveSessionTabRow | null = null
-
-export async function preloadOldClientTabMoveHelpers(): Promise<void> {
-  if (!loadedResolveSessionTabRow) {
-    const mod =
-      await import('../../../../shared/workspace-layout/old-client/old-client-session-tab-rows')
-    loadedResolveSessionTabRow = mod.resolveSessionTabRow
-  }
-}
 
 export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithMainLayoutRenames {
   protected abstract toMobileSessionTabsResult(
@@ -55,7 +46,7 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
   /** The tab main's layout lists a row under (a chat row's id is not its tab's), if it holds it. */
   protected mainLayoutTabOfRow(worktreeId: string, rowId: string | undefined): string | undefined {
     const workspace = rowId ? this.mainLayoutWorkspace(worktreeId) : undefined
-    return workspace && rowId ? loadedResolveSessionTabRow?.(workspace, rowId)?.tab.id : undefined
+    return workspace && rowId ? resolveSessionTabRow(workspace, rowId)?.tab.id : undefined
   }
 
   /** Validate moves against rows the client saw; retain refusal codes. Null leaves unowned workspaces on the legacy path. */
@@ -74,10 +65,6 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
     if (!workspace) {
       throw new Error('tab_not_found')
     }
-    const [{ translateSessionTabMove }] = await Promise.all([
-      import('../../../../shared/workspace-layout/old-client/old-client-method-translation'),
-      preloadOldClientTabMoveHelpers()
-    ])
     const translation = translateSessionTabMove(
       worktreeId,
       workspace,
@@ -108,8 +95,9 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
   /** As the window's drop: the split tab is selected, and its new group is the active one. */
   private selectSplitTab(worktreeId: string, workspace: WorkspaceLayout, tabId: string): void {
     const held = this.mobileSessionTabsByWorktree.get(worktreeId)
-    const resolveRow = loadedResolveSessionTabRow
-    const rows = held?.tabs.filter((row) => resolveRow?.(workspace, row.id)?.tab.id === tabId)
+    const rows = held?.tabs.filter(
+      (row) => resolveSessionTabRow(workspace, row.id)?.tab.id === tabId
+    )
     const moved = rows?.find((row) => row.isActive) ?? rows?.[0]
     if (!held || !moved) {
       return

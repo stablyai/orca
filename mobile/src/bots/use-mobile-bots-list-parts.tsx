@@ -1,4 +1,5 @@
-import type { ReactElement } from 'react'
+import type { ReactElement, RefObject } from 'react'
+import type { HostInstance } from 'react-native'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import type {
   Section,
@@ -12,7 +13,11 @@ import {
 } from './MobileBotsSectionHeader'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
-import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
+import {
+  MobileBotChatPaging,
+  MobileBotChatRow,
+  MobileBotWorkspacesHeading
+} from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
@@ -23,6 +28,7 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
     (view.botFacts ||
       view.botGroupFacts ||
       view.botWorkspace ||
+      view.botWorkspaceCount ||
       view.botChat ||
       view.botChatPaging ||
       view.botsShowMore)
@@ -46,8 +52,8 @@ export function useMobileBotsListParts(controller: HostScreenController) {
     const collapseKey = section.collapseKey ?? section.key
     const newBotHostId = section.newBotHostId
     // One "+" for every computer: New bot picks where it runs; New group is this computer's.
-    const onNew = () =>
-      groupEditor.chooseNew(() => newBot.open(newBotHostId ?? null), section.botCount ?? 0)
+    const onNew = (anchor: RefObject<HostInstance | null>) =>
+      groupEditor.chooseNew(() => newBot.open(newBotHostId ?? null), section.botCount ?? 0, anchor)
     return (
       <MobileBotsSectionHeader
         section={section}
@@ -77,6 +83,9 @@ export function useMobileBotsListParts(controller: HostScreenController) {
     view: WorktreeRowView,
     isReadOnly: boolean
   ): ReactElement | null => {
+    if (view.botWorkspaceCount !== undefined) {
+      return <MobileBotWorkspacesHeading total={view.botWorkspaceCount} />
+    }
     if (view.botChat) {
       return (
         <MobileBotChatRow

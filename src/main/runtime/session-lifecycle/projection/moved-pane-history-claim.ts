@@ -24,7 +24,9 @@ export async function claimMovedPaneHistorySession(
       return undefined
     }
     const sessionId = movedPaneHistorySessionId(worktreeId, makePaneKey(tabId, leafId))
-    const probe = new HistoryReader(getDaemonHistoryDir()).probeRestorableHistory(sessionId)
+    const probe = await new HistoryReader(getDaemonHistoryDir()).probeRestorableHistoryAsync(
+      sessionId
+    )
     return probe.status === 'restorable' ? sessionId : undefined
   } catch {
     // Why: history is best effort; the pane still starts, only without what it showed before.

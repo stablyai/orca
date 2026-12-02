@@ -1,5 +1,9 @@
 import { installProviderProcessHost } from '../../provider-process/provider-process-spawn'
 import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
+import {
+  adoptExistingLazyRelayClient,
+  ensureLazyRelayClient
+} from '../../daemon/provider-relay/lazy-relay-daemon-host'
 import { installProviderRelayRoute } from '../../provider-relay/app-provider-relays'
 import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/native-chat-idle-stop'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
@@ -29,8 +33,10 @@ import {
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import {
   isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
+  isAgentStatusHooksEnabledForAgent,
+  isAgentStatusHooksSwitchedOnForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { readAgentHookConsent } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createLocalTmuxManagedPtyResolver } from '../../agent-hooks/observations/local-tmux-managed-pty'
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
@@ -150,7 +156,11 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
           reconcileCodexPaneAccountsWithLivePtys(livePtyIds)
           const settings = state.store?.getSettings()
           // #16441: retained homes may each need an app-server grant; awaiting N sessions delays first paint, while shells cannot invoke Codex before provider readiness.
-          if (hasRetainedManagedHostPane) {
+          // Unanswered Codex: leave retained homes as they are (an upgrade's hooks stay, none added).
+          const codexUnanswered =
+            isAgentStatusHooksSwitchedOnForAgent(settings, 'codex') &&
+            readAgentHookConsent(settings, 'codex') === null
+          if (hasRetainedManagedHostPane && !codexUnanswered) {
             const runtimeHomePaths =
               state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
             void Promise.all([
@@ -223,7 +233,14 @@ export function bindTerminalRuntimeStartupServices(
     installProviderProcessHost(
       async () => {
         await state.localPtyProviderStartupReady
-        return getProviderProcessHostClient()
+        const primary = getProviderProcessHostClient()
+        if (!primary) {
+          return null
+        }
+        if (primary.getDaemonIdentity()?.providerSpawn) {
+          return primary
+        }
+        return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
       },
       (verdict) => {
         void reportDaemonPtyCwdVerdict({
@@ -233,16 +250,29 @@ export function bindTerminalRuntimeStartupServices(
       }
     )
   }
-  // Chat agents run under the terminal daemon so they outlive a restart; Windows keeps today's launch.
-  if ((process.platform === 'darwin' || process.platform === 'linux') && !state.isServeMode) {
+  // Chat agents run under the terminal daemon so they outlive a restart.
+  if (!state.isServeMode) {
     installProviderRelayRoute({
       current: async () => {
         await state.localPtyProviderStartupReady
-        return getProviderRelayHostClient()
+        const primary = getProviderRelayHostClient()
+        if (!primary) {
+          return null
+        }
+        if (primary.getDaemonIdentity()?.providerRelay) {
+          return primary
+        }
+        return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
       },
       all: async () => {
         await state.localPtyProviderStartupReady
-        return getProviderRelayHostClients()
+        const clients = getProviderRelayHostClients().filter(
+          (client) => client.getDaemonIdentity()?.providerRelay
+        )
+        const lazy = await adoptExistingLazyRelayClient(
+          getDaemonEndpointFacts()?.runtimeDir ?? null
+        )
+        return lazy && !clients.includes(lazy) ? [lazy, ...clients] : clients
       },
       appVersion: app.getVersion(),
       idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings()),

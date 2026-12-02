@@ -9,10 +9,7 @@ import {
   isWslCodexHomeForHost
 } from '../../pty/shell-startup/codex-home-wsl-env'
 import { addOrcaWslInteropEnv } from '../../pty/shell-startup/wsl-orca-env'
-import {
-  POWERLEVEL10K_WIZARD_DISABLE_ENV,
-  seedPowerlevel10kWizardEnv
-} from '../../pty/shell-startup/powerlevel10k-wizard-env'
+import { seedStartupPromptSuppressionEnv } from '../../pty/shell-startup/shell-startup-prompt-suppression-env'
 import {
   resolveSafePtyDefaultCwd,
   assertSafeAgentStartupCwd
@@ -94,7 +91,7 @@ export function createPtyShellLaunchPlan(
       pathWin32.basename(shellPath) === shellPath
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellPath === WINDOWS_GIT_BASH_SHELL) {
+    } else if (shellPath.trim() === WINDOWS_GIT_BASH_SHELL) {
       shellPath = 'powershell.exe'
     } else {
       shellPath = shouldResolvePowerShellFamily
@@ -227,14 +224,11 @@ export function createPtyShellLaunchPlan(
     shellArgs = userShellArgs ?? shellLaunch.args ?? ['-l']
   }
 
-  seedPowerlevel10kWizardEnv(env, { envToDelete: opts.envToDelete })
-  if (
-    env[POWERLEVEL10K_WIZARD_DISABLE_ENV] !== undefined &&
-    process.platform === 'win32' &&
-    pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe'
-  ) {
-    addWslEnvKeys(env, [POWERLEVEL10K_WIZARD_DISABLE_ENV])
-  }
+  seedStartupPromptSuppressionEnv(env, {
+    hasStartupCommand: Boolean(opts.command),
+    shellPath,
+    envToDelete: opts.envToDelete
+  })
   finalizeDaemonPtyEnvironment(env, opts.env, opts.envToDelete)
 
   return {

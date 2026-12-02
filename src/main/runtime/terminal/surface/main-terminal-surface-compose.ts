@@ -32,6 +32,7 @@ function composedLeaf(
     ...leaf,
     paneRuntimeId: shown.paneRuntimeId,
     paneTitle: shown.paneTitle ?? null,
+    paneTitleAuthoritativeRevision: shown.paneTitleAuthoritativeRevision,
     ...(shown.parked ? { parked: true } : {})
   }
 }

@@ -19,6 +19,11 @@ import {
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
+import {
+  readActiveBotItemCleanupHolds,
+  type BotItemsCleanupHoldsQuery,
+  type BotItemsCleanupHoldsResult
+} from './bot-items-cleanup-holds-read'
 
 export type BotItemListQuery = {
   botId: string
@@ -50,6 +55,11 @@ export class BotItemsReads extends BotItemsTables {
       .flatMap((row) => linkRecordOf(row) ?? [])
   }
 
+  /** Active (open or owed-mail) item links matching the requested cleanup refs, plus active file links. */
+  activeCleanupHolds(query: BotItemsCleanupHoldsQuery): BotItemsCleanupHoldsResult {
+    return readActiveBotItemCleanupHolds(this.db, query)
+  }
+
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
   itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {
     if (refs.length === 0) {
@@ -77,6 +87,18 @@ export class BotItemsReads extends BotItemsTables {
       .get(uid)
     const startedIn = made?.started_in
     return { item, startedIn: typeof startedIn === 'string' && startedIn ? startedIn : null }
+  }
+
+  /** Whom the item was added for, as its `made` event kept it; null when the add could not tell. */
+  madeActsFor(uid: string): BotRequestAsker[] | null {
+    const made = this.db
+      .prepare(
+        "SELECT json_extract(data, '$.actsFor') AS acts_for FROM item_events WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1"
+      )
+      .get(uid)
+    const actsFor: unknown = typeof made?.acts_for === 'string' ? JSON.parse(made.acts_for) : null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host writes actsFor, from a turn's askers.
+    return Array.isArray(actsFor) ? (actsFor as BotRequestAsker[]) : null
   }
 
   /** Every Dispatch any item links. */

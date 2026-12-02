@@ -1,6 +1,7 @@
 import type { OrchestrationCompatibilityTerminalAuthority } from '../terminal-authority/orchestration-compatibility-authority'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { requireMainLayoutOwner } from '../../../layout-owner/main-layout-owner-slot'
+import { mainTerminalSourceInputs } from '../../terminal/surface/pty-pane-query'
+import { runtimeLayoutLoadContext } from '../../terminal/surface/workspace-layout-projection'
 import type {
   TerminalIdentityRawInputs,
   TerminalIdentityReadContext
@@ -85,14 +86,13 @@ export function watchCrewRuntimeSources(
   })
   const namesByHost = new Map(hostIds().map((hostId) => [hostId, names(hostId)]))
   const topology = (id: HostId, scope = relevance()) => {
-    const owner = requireMainLayoutOwner()
     const session = deps.store?.getWorkspaceSession?.(id)
-    const context = owner.runtimeLayoutLoadContext(deps.store, id)
+    const context = runtimeLayoutLoadContext(deps.store, id)
     return {
       scope,
       value: scope
         ? crewTopologyInputs(session, context, scope, locatedFor(id, scope)!)
-        : owner.mainTerminalSourceInputs(session, context)
+        : mainTerminalSourceInputs(session, context)
     }
   }
   const topologyByHost = new Map(

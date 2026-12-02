@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import {
+  normalizeBrowserNavigationUrl,
+  redactKagiSessionToken
+} from '../../../../shared/browser/navigation/browser-url'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
@@ -87,6 +90,18 @@ export class RuntimeBrowserTabCreation {
         ? { ...requested, split: undefined, splitFromTabId: undefined }
         : requested
     const url = params.url ?? 'about:blank'
+    const isPairedOrRemoteCaller = Boolean(
+      caller?.pairedDeviceId || caller?.clientKind === 'mobile' || caller?.clientKind === 'runtime'
+    )
+    if (
+      isPairedOrRemoteCaller &&
+      (/^file:/i.test(url.trim()) || normalizeBrowserNavigationUrl(url)?.startsWith('file:'))
+    ) {
+      throw new BrowserError(
+        'invalid_argument',
+        'Paired or remote browser tab creation cannot open file: URLs.'
+      )
+    }
     const focus = resolveBrowserTabCreateFocus({
       activate: params.activate,
       navigation: params.navigation,
@@ -153,6 +168,7 @@ export class RuntimeBrowserTabCreation {
       params.page,
       undefined,
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
+      undefined,
       // Switch point: a window's page joins, or follows, the tab a paired desktop named.
       ORCA_LAYOUT_OWNER_IS_MAIN
         ? { browserTabId: params.browserTabId, afterTabId: params.afterTabId }

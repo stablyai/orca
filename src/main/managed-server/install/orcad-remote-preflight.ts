@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
 import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
   ORCAD_PROFILE_PREFLIGHT_FLAG,
   ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
@@ -42,19 +43,26 @@ export function orcadProfilePreflightCommand(
   probeDaemonsUnder?: string
 ): string {
   assertPosixOrcadHost(host)
-  // New candidates always use pinned Node; host Node fallback could mask an incomplete slot.
+  const standalone = quotePosixShell(
+    joinRemotePath(host, directory, ORCAD_STANDALONE_POSIX_EXECUTABLE)
+  )
+  // New candidates use either a standalone binary or pinned Node; host Node fallback could mask an incomplete slot.
   const marker = quotePosixShell(
     joinRemotePath(host, directory, ORCAD_NODE_RUNTIME_MARKER_FILENAME)
   )
   const launch = [
     'ORCA_BACKGROUND_LAUNCH=1',
     '"$orcad_runtime"',
-    '"$orcad_entry"',
+    '${orcad_entry:+"$orcad_entry"}',
     ORCAD_PROFILE_PREFLIGHT_FLAG,
     quotePosixShell(nonce),
     ...(probeDaemonsUnder === undefined ? [] : [quotePosixShell(probeDaemonsUnder)])
   ].join(' ')
-  return `[ -e ${marker} ] || exit 78; ${orcadNodeSlotRuntimeCommand(host, directory)}${selectOrcadSlotEntryCommand(host, directory)}; ${launch}`
+  return (
+    `if [ -x ${standalone} ]; then orcad_runtime=${standalone}; orcad_entry=; ` +
+    `elif [ -e ${marker} ]; then ${orcadNodeSlotRuntimeCommand(host, directory)}${selectOrcadSlotEntryCommand(host, directory)}; ` +
+    `else exit 78; fi; ${launch}`
+  )
 }
 
 /** Qualify the candidate; given the served data root, it also names the daemon generations alive there. */
@@ -80,7 +88,12 @@ export async function preflightInstalledOrcad(options: {
     timeoutMs: ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
     wrapCommand: !isWindowsRemoteHost(options.host)
   })
-  return parseOrcadProfilePreflight(output, nonce, ORCAD_NODE_RUNTIME_IDENTITY, options.fullVersion)
+  return parseOrcadProfilePreflight(
+    output,
+    nonce,
+    [ORCAD_NODE_RUNTIME_IDENTITY, { runtime: 'bun', runtimeVersion: '*' }],
+    options.fullVersion
+  )
 }
 
 async function execPreflightCommand(
@@ -124,8 +137,9 @@ async function windowsOrcadProfilePreflightCommand(
   if (!runtime) {
     throw new Error('The Windows host did not name the runtime this orcad slot needs.')
   }
+  const slotEntry = readWindowsOrcadSlotEntry(slotAnswer, host, remoteInstallDir)
   return orcadWindowsNodeCommandLine(runtime, [
-    readWindowsOrcadSlotEntry(slotAnswer, host, remoteInstallDir),
+    ...(slotEntry ? [slotEntry] : []),
     ORCAD_PROFILE_PREFLIGHT_FLAG,
     nonce,
     ...(options.probeDaemonsUnder === undefined ? [] : [options.probeDaemonsUnder])

@@ -63,6 +63,11 @@ export function syncEditorPanelContentCache(
     }
   }
   for (const [id, entry] of Object.entries(diffContents)) {
+    if (entry.loadError) {
+      // A failed read must not seed a remount, and the last good diff is no longer current.
+      cachedDiffContents.delete(id)
+      continue
+    }
     const size = (entry.originalContent?.length ?? 0) + (entry.modifiedContent?.length ?? 0)
     if (openIds.has(id) && size <= MAX_CACHED_CHARS) {
       setWithLRU(cachedDiffContents, id, entry, MAX_CACHED_DIFFS)

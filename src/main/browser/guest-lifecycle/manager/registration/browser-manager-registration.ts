@@ -14,6 +14,10 @@ import {
   cancelBrowserPagePrompts,
   showBrowserPagePromptsAwaitingRegistration
 } from '../../prompts/browser-page-prompts'
+import {
+  clearBrowserPasskeyRequestForPage,
+  syncBrowserPasskeyRequestForGuest
+} from '../../../webauthn/browser-passkey-requests'
 
 export type BrowserGuestRegistration = {
   browserPageId?: string
@@ -111,10 +115,9 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.flushPendingPermissionEvents(browserTabId, webContentsId)
     this.flushPendingPopupEvents(browserTabId, webContentsId)
     this.flushPendingDownloadRequests(browserTabId, webContentsId)
-    showBrowserPagePromptsAwaitingRegistration(
-      webContentsId,
-      this.getRendererContextForGuest(webContentsId)
-    )
+    const rendererContext = this.getRendererContextForGuest(webContentsId)
+    showBrowserPagePromptsAwaitingRegistration(webContentsId, rendererContext)
+    syncBrowserPasskeyRequestForGuest(webContentsId, rendererContext)
     // Events before registration named no page; the row reads the page whole now.
     this.windowPageRows.changed(worktreeId)
     return true
@@ -160,6 +163,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
         disposeGrabModeStateForPage(browserTabId)
       })
       this.completeGuestCleanup('prompts', () => cancelBrowserPagePrompts(browserTabId))
+      this.completeGuestCleanup('passkeys', () => clearBrowserPasskeyRequestForPage(browserTabId))
       this.completeGuestCleanup('audio', () => this.notifyAudioStateChanged(browserTabId, false))
       this.completeGuestCleanup('agent activity', () => this.agentActivity.end(browserTabId))
       if (wcId !== undefined) {

@@ -1,10 +1,7 @@
 // Compares TerminalSurfaceIndex, WorkspaceSurfaceCache, MainOwnedSessionRows, and republish caches against full recomputes.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type {
-  RuntimeMobileSessionTabsSnapshot,
-  RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   diffJsonValues,
   diffStringSets,
@@ -246,20 +243,6 @@ export function verifyComposedLeafCache(cached: unknown, fresh: unknown, leafKey
   const diffs = diffJsonValues(`composedLeaf[${JSON.stringify(leafKey)}]`, cached, fresh)
   if (diffs.length > 0) {
     failMainLayoutCacheOracle('compose-main-terminal-surfaces', leafKey, diffs)
-  }
-}
-
-export function verifyOwnedTabCache(
-  cached: Readonly<RuntimeSyncedTab> | undefined,
-  input: RuntimeSyncedTab,
-  count: number
-): void {
-  if (!cached || count > 256 || !isMainLayoutCacheOracleEnabled()) {
-    return
-  }
-  const diffs = diffJsonValues(`ownedTab[${JSON.stringify(input.tabId)}]`, cached, input)
-  if (diffs.length > 0) {
-    failMainLayoutCacheOracle('terminal-identity-owned-tabs', input.tabId, diffs)
   }
 }
 

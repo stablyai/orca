@@ -10,6 +10,8 @@ export type BrowserTabCreateRequest = {
   sessionPartition?: string
   activate?: boolean
   fallbackWorktreeId?: string
+  /** Opens a paired server's This-device tab beside this client-hosted page in its route session. */
+  clientHostedSourcePageId?: string
   split?: BrowserTabSplitDirection
   splitFromTabId?: string
   /** Layout owner: an existing tab the page joins; a new tab when the window has no such tab. */
