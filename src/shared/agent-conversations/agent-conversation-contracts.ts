@@ -64,6 +64,22 @@ export type AgentReadResult = {
   limited: boolean
 }
 
+/** How full a chat's context window is, from the usage its chat history last recorded. */
+export type AgentContextResult = {
+  orcaSessionId: string
+  agent: string | null
+  /** Tokens the model read on the newest measured request: what fills the window. */
+  contextTokens: number
+  /** The model's window, when the chat knows it. */
+  windowTokens: number | null
+  /** contextTokens as a percentage of windowTokens; may read above 100. */
+  percentage: number | null
+  /** `report`: the provider's own context answer; `estimate`: the newest response's usage. */
+  source: 'report' | 'estimate'
+  /** When the usage was recorded, in epoch milliseconds. */
+  measuredAt: number
+}
+
 export const AGENT_READ_DEFAULT_LIMIT = 20
 export const AGENT_READ_MAX_LIMIT = 100
 
@@ -76,7 +92,8 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  noContext: 'agent_no_context'
 } as const
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000

@@ -33,6 +33,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: AGENT_ID_FLAG_HELP,
     limit: '--limit <n>            Newest entries to return (default 20, at most 100)'
   },
+  'agent context': {
+    id: "--id <id>              The agent's orca_session_id: ID (default: the calling chat)"
+  },
   'agent send': {
     id: AGENT_ID_FLAG_HELP,
     text: '--text <text>          The message to send',

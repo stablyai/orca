@@ -16,6 +16,7 @@ import {
 } from '../hosts/omitted-host-scope-selectors'
 import {
   AGENT_READ_MAX_LIMIT,
+  type AgentContextResult,
   type AgentConversationRow,
   type AgentListResult,
   type AgentReadEntry,
@@ -23,6 +24,7 @@ import {
   type AgentReadTool,
   type AgentShowResult
 } from '../../shared/agent-conversations/agent-conversation-contracts'
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { AGENT_STATUS_STATES } from '../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
@@ -76,6 +78,19 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, formatAgentRead)
+  },
+  'agent context': async ({ flags, client, json }) => {
+    const id = getOptionalStringFlag(flags, 'id') ?? readInjectedAgentSessionId()
+    if (!id) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Name the agent by its orca_session_id: ID; only a command run inside an Orca chat can omit it.'
+      )
+    }
+    const result = await callAgentMethod<AgentContextResult>(client, 'agent.context', {
+      id: resolveAgentId(id)
+    })
+    printResult(result, json, formatAgentContext)
   }
 }
 
@@ -152,6 +167,13 @@ function formatAgentShow(result: AgentShowResult): string {
     return `Agent ${id} (${result.kind}) isn't open in any workspace right now.`
   }
   return result.places.map(formatAgentRow).join('\n\n')
+}
+
+function formatAgentContext(result: AgentContextResult): string {
+  const window = result.windowTokens
+    ? ` of ${result.windowTokens} (${result.percentage}%)`
+    : ' (window unknown)'
+  return `${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}: ${result.contextTokens} tokens${window}, ${result.source} at ${new Date(result.measuredAt).toISOString()}`
 }
 
 function formatTool(tool: AgentReadTool): string {
