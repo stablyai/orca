@@ -4,7 +4,8 @@
  * cold-restores the checkpoint once (history, screen and cwd); the daemon's own checkpoints take over.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { access, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import {
@@ -17,7 +18,11 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
 import { isTerminalCheckpointFile } from '../../../daemon/history/restoration/terminal-history-checkpoint-reader'
 import type { SessionMeta } from '../../../daemon/history/storage/terminal-history-metadata'
-import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  syncDirectory,
+  writeFileDurable
+} from '../../../filesystem/durable-file-write'
 import {
   getOrcadMigrationReceivedBlobPath,
   listOrcadMigrationReceivedBlobNames
@@ -68,10 +73,11 @@ export type OrcadMigrationTerminalHistoryInstall = {
 /**
  * Idempotent: a session folder that already holds `meta.json` is the pane's own by now (restored,
  * or written since), so the blob is only deleted. A write failure keeps the blob for the retry.
+ * Async so the 4N+2 fsyncs that make the files outlive their deleted blob run off the event loop.
  */
-export function installOrcadMigrationTerminalHistory(
+export async function installOrcadMigrationTerminalHistory(
   install: OrcadMigrationTerminalHistoryInstall
-): void {
+): Promise<void> {
   for (const key of listOrcadMigrationReceivedBlobNames(
     install.root,
     install.migration,
@@ -83,7 +89,7 @@ export function installOrcadMigrationTerminalHistory(
     })
     let document: OrcadMigrationTerminalHistoryDocument | null = null
     try {
-      document = readDocument(path)
+      document = decodeDocument(await readFile(path))
     } catch (error) {
       // The pre-commit check passed these bytes, so only a damaged file lands here; the pane
       // starts fresh rather than holding back the rest of the move.
@@ -95,33 +101,36 @@ export function installOrcadMigrationTerminalHistory(
     const worktreeId = document ? install.paneWorktreeId(document.paneKey) : null
     const cwd = worktreeId ? (document?.cwd ?? install.workspacePath(worktreeId)) : null
     if (document && worktreeId && cwd) {
-      writeSessionFolder(
+      await writeSessionFolder(
         install.historyRoot,
         movedPaneHistorySessionId(worktreeId, document.paneKey),
         { ...document, cwd },
         install.now
       )
+      // Why: the session folder's own entry must reach disk before its only other copy is deleted.
+      await syncDirectory(install.historyRoot)
     }
-    rmSync(path, { force: true })
-    syncDirectoryDurablySync(dirname(path))
+    await rm(path, { force: true })
+    await syncDirectory(dirname(path))
   }
 }
 
-function writeSessionFolder(
+async function writeSessionFolder(
   historyRoot: string,
   sessionId: string,
   document: OrcadMigrationTerminalHistoryDocument & { cwd: string },
   now: number
-): void {
+): Promise<void> {
   const dir = join(historyRoot, getHistorySessionDirName(sessionId))
   const metaPath = join(dir, 'meta.json')
-  if (existsSync(metaPath)) {
+  if (await pathExists(metaPath)) {
     return
   }
   // A crash before meta.json left no session yet; redo the folder whole.
-  rmSync(dir, { recursive: true, force: true })
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  writeAtomically(
+  await rm(dir, { recursive: true, force: true })
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  // Each write syncs the folder after its rename, so checkpoint.json is durable before meta.json names the session.
+  await writeFileDurableHere(
     join(dir, 'checkpoint.json'),
     JSON.stringify({ ...document.checkpoint, cwd: document.cwd })
   )
@@ -135,19 +144,34 @@ function writeSessionFolder(
     exitCode: null
   }
   // Why last: meta.json is what makes the folder a session.
-  writeAtomically(metaPath, JSON.stringify(meta))
-  syncDirectoryDurablySync(dir)
+  await writeFileDurableHere(metaPath, JSON.stringify(meta))
 }
 
-function writeAtomically(path: string, text: string): void {
-  writeFileSync(`${path}.tmp`, text, { mode: 0o600 })
-  renameSync(`${path}.tmp`, path)
+function writeFileDurableHere(path: string, text: string): Promise<void> {
+  return writeFileDurable(durableWriteTempPath(path), path, text, 0o600)
+}
+
+function pathExists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false
+  )
 }
 
 function readDocument(path: string): OrcadMigrationTerminalHistoryDocument {
+  let bytes: Uint8Array
+  try {
+    bytes = readFileSync(path)
+  } catch {
+    throw new Error('orcad_migration_terminal_history_not_utf8')
+  }
+  return decodeDocument(bytes)
+}
+
+function decodeDocument(bytes: Uint8Array): OrcadMigrationTerminalHistoryDocument {
   let text: string
   try {
-    text = UTF8.decode(readFileSync(path))
+    text = UTF8.decode(bytes)
   } catch {
     throw new Error('orcad_migration_terminal_history_not_utf8')
   }

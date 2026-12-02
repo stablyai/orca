@@ -92,14 +92,16 @@ export type OrcadMigrationBlobInstall = {
   now: number
 }
 
-/** Retain failed blobs for retry; installed-migration markers prevent consumed hints from reviving. */
+/**
+ * Retain failed blobs for retry; installed-migration markers prevent consumed hints from reviving.
+ * Terminal history installs apart, asynchronously, through `installOrcadMigrationReceivedTerminalHistory`.
+ */
 export function installOrcadMigrationReceivedBlobs(install: OrcadMigrationBlobInstall): void {
   let firstError: unknown = null
   // Keep failures independent so other blob kinds can still install.
   for (const installKind of [
     installTerminalRestoreHints,
     installShellHistory,
-    installTerminalHistory,
     removeImportedAutomationRunHistory
   ]) {
     try {
@@ -124,12 +126,15 @@ function removeImportedAutomationRunHistory(install: OrcadMigrationBlobInstall):
   )
 }
 
-function installTerminalHistory(install: OrcadMigrationBlobInstall): void {
+/** A failure keeps the blob for the next install; callers serialize these so two never race on one blob. */
+export async function installOrcadMigrationReceivedTerminalHistory(
+  install: OrcadMigrationBlobInstall
+): Promise<void> {
   // Only a WSL host advertises terminal history, so no other destination should hold any.
   if (!servesWslMovedPaneHistory()) {
     return
   }
-  installOrcadMigrationTerminalHistory({
+  await installOrcadMigrationTerminalHistory({
     migration: install.migration,
     root: install.root,
     historyRoot: install.terminalHistoryRoot,
