@@ -59,6 +59,8 @@ describe('opening a v51-v53 database from main or an earlier sharing build', () 
   function shape(path: string, version: number, drop: readonly string[]): void {
     const raw = new Database(path)
     dropDerivedDeliverySchema(raw)
+    // Rebuilt on every open; the builds these shapes stand for had no trigger on the progress columns.
+    raw.exec('DROP TRIGGER IF EXISTS trg_peer_run_dispatch_progress')
     for (const column of drop) {
       raw.exec(`ALTER TABLE dispatch_contexts DROP COLUMN ${column}`)
     }

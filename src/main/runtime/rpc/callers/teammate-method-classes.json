@@ -1,5 +1,6 @@
 {
   "scoped": [
+    "agentSession.earlierOperations",
     "agent.launch",
     "agent.launchReplay",
     "agentSession.accountUsage",
@@ -329,7 +330,6 @@
     "markdown.saveTab",
     "nativeChat.readSession",
     "nativeChat.subscribe",
-    "orchestration.crewSubscribe",
     "orchestration.federationAttachStart",
     "orchestration.partyLocation",
     "orchestration.partyOpen",
@@ -525,6 +525,14 @@
     "terminal.unsubscribe"
   ],
   "refused": [
+    "agent.send",
+    "agent.wait",
+    "agentSession.switchProvider",
+    "automation.cancelRun",
+    "bots.chats.open",
+    "git.localBaseBranchSyncStatus",
+    "git.syncLocalBaseBranch",
+    "git.undoLocalBaseBranchSync",
     "accounts.addClaudeFromConfigDir",
     "accounts.addCodexFromHome",
     "accounts.addDataFromHome",
@@ -586,7 +594,6 @@
     "agentCliUpdate.subscribe",
     "agentHooks.prepareCodexForWslPane",
     "agentSession.restartContinue",
-    "agentSession.endHostChats",
     "agentSession.restartLaunchSettled",
     "agentSession.restartResumable",
     "agentSession.restartResumableDismiss",
@@ -1337,6 +1344,7 @@
       ]
     },
     "none": [
+      "agentSession.earlierOperations",
       "agent.launch",
       "agent.launchReplay",
       "agent.list",
@@ -1619,7 +1627,6 @@
       "nativeChat.subscribe",
       "nativeChat.unsubscribe",
       "network.browserTunnel",
-      "orchestration.crewSubscribe",
       "orchestration.federationAttachStart",
       "orchestration.partyLocation",
       "orchestration.partyOpen",
