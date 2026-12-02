@@ -434,6 +434,7 @@ it('forces the reveal sweep when reconciliation started while the window was hid
   await stop()
 })
 
+// #54723: an activity poke stat'd every entry's in-place leaves on a 1,900-worktree repo.
 it('bounds activity pokes to a rotating slice on large fleets while still detecting adds immediately', async () => {
   const { unsubscribe: stop } = await startReconciliation()
   await vi.advanceTimersByTimeAsync(30_000)

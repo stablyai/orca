@@ -140,6 +140,10 @@ export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promis
     hash.update(reftable).update(FIELD_SEPARATOR)
     hash.update(String(names.length))
     if (names.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES) {
+      // Reftable keeps linked HEADs in per-entry stacks that neither this stamp nor head-identity reads see.
+      if (reftable !== MISSING) {
+        return null
+      }
       // Constant-cost structural fingerprint for giant repos: 1 readdir (above) + adminDir stamp.
       const adminDirStamp = await readFileStamp(adminDir)
       hash.update(FIELD_SEPARATOR).update('coarse').update(FIELD_SEPARATOR).update(adminDirStamp)

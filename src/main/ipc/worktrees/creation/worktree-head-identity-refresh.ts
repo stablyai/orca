@@ -27,6 +27,8 @@ type HeadIdentityWatchHost = {
 type UnverifiedHeadFallback = {
   entryKeys: ReadonlySet<string>
   primary: boolean
+  /** A packed-refs pass can evict any cached entry, not only named ones. */
+  anyEntry: boolean
   run: () => void
   /** `fresh` holds this pass's re-read heads for the callback's own entries, moved or not. */
   onVerified?: (
@@ -151,6 +153,7 @@ export async function refreshWorktreeHeadIdentities(
     state.queuedUnverified.push({
       entryKeys: scope.entryNames,
       primary: scope.primary || scope.all,
+      anyEntry: scope.packedRefs === true,
       run: onUnverified,
       onVerified
     })
@@ -250,6 +253,7 @@ export async function refreshWorktreeHeadIdentities(
         if (
           !read?.complete ||
           (fallback.primary && read.primaryHeadless) ||
+          (fallback.anyEntry && read.headlessEntryKeys.size > 0) ||
           [...fallback.entryKeys].some((key) => read?.headlessEntryKeys.has(key))
         ) {
           fallback.run()

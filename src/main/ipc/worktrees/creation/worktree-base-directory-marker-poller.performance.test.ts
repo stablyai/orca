@@ -7,7 +7,7 @@ import {
 } from './worktree-base-directory-marker-poller'
 import type { WorktreeBaseWatchTarget } from './worktree-base-directory-event-filter'
 
-// Perf contract: backstop ticks on large worktree fleets must carry confirmed `.git` markers
+// Perf contract (#54723): backstop ticks on large worktree fleets must carry confirmed `.git` markers
 // forward and re-probe only a bounded rotating slice instead of stat'ing all N worktrees.
 
 type Node = { dir: boolean; mtimeMs: number; ino: number }
