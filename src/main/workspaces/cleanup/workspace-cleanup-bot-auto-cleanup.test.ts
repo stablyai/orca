@@ -431,9 +431,12 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       )
     const makeRemote: BotItemsHostDeps['db']['items'] = (_path, around = (_op, run) => run()) => {
       const methods: Pick<BotItemsRemote, 'add' | 'activeCleanupHolds'> = {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host's wrapper forwards the typed store result.
-        add: (...args) =>
-          around('add', async () => items.add(...args), args) as ReturnType<BotItemsRemote['add']>,
+        add: (...args) => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host's wrapper forwards the typed store result.
+          return around('add', async () => items.add(...args), args) as ReturnType<
+            BotItemsRemote['add']
+          >
+        },
         activeCleanupHolds: async (query) => {
           const snapshot = items.activeCleanupHolds(query)
           if (lateItem && queue.hints()[queueKey]?.kind === 'delete') {
