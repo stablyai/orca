@@ -23082,6 +23082,7 @@
         "restartedNewSession": "{{agent}} a redémarré dans une nouvelle session. Les messages précédents ne font pas partie de son contexte.",
         "runningAgain": "{{agent}} s’exécute de nouveau.",
         "resumeSession": "Reprendre la session",
+        "noSessionToResume": "Orca n'a aucun identifiant de session pour ce chat, il ne peut donc pas être repris.",
         "resumePreviousSession": "Reprendre la session précédente",
         "resuming": "Reprise de {{agent}}…",
         "starting": "Démarrage d’une nouvelle session {{agent}}…",

@@ -12,32 +12,45 @@ export type NativeChatAgentWatchdogControls = {
   onClose: () => void
 }
 
-export type NativeChatAgentExitAction = { label: string; onClick: () => void; restarts: boolean }
+export type NativeChatAgentExitAction = {
+  label: string
+  onClick: () => void
+  restarts: boolean
+  /** Shown but not clickable: Resume when no session can be resumed. */
+  disabled?: boolean
+}
 
-/** Resume, Restart with history, Start fresh, Close (and Discard for kept messages), primary first: Resume when the
- *  session can be resumed, else Restart with history when its history is known, else Start fresh. */
+/** Why Resume is off, when it is: the session file is gone, or no session is known at all. */
+export function nativeChatAgentResumeBlocker(
+  restart: NativeChatAgentRestart,
+  watchdog: NativeChatAgentWatchdogControls | undefined
+): 'file_missing' | 'no_session' | null {
+  if (watchdog?.state?.sessionFileMissing || watchdog?.state?.lastFailure === 'no_resume') {
+    return 'file_missing'
+  }
+  return restart.canResume ? null : 'no_session'
+}
+
+/** Resume session, Restart with history, Start fresh, then Discard (for kept messages) and Close. Resume always
+ *  leads, shown off when the session can't be resumed; Restart with history appears when the history is known. */
 export function nativeChatAgentExitActionList(
   restart: NativeChatAgentRestart,
   watchdog: NativeChatAgentWatchdogControls | undefined,
   t: Translate
 ): NativeChatAgentExitAction[] {
-  const cannotResume = !restart.canResume || watchdog?.state?.lastFailure === 'no_resume'
   const resume: NativeChatAgentExitAction = {
     label: t('components.native-chat.agentPresence.resumeSession', 'Resume session'),
     onClick: () => restart.restart('resume'),
-    restarts: true
+    restarts: true,
+    ...(nativeChatAgentResumeBlocker(restart, watchdog) ? { disabled: true } : {})
   }
-  const history: NativeChatAgentExitAction | null =
-    watchdog?.onRestartWithHistory && cannotResume
-      ? {
-          label: t(
-            'components.native-chat.agentWatchdog.restartWithHistory',
-            'Restart with history'
-          ),
-          onClick: watchdog.onRestartWithHistory,
-          restarts: true
-        }
-      : null
+  const history: NativeChatAgentExitAction | null = watchdog?.onRestartWithHistory
+    ? {
+        label: t('components.native-chat.agentWatchdog.restartWithHistory', 'Restart with history'),
+        onClick: watchdog.onRestartWithHistory,
+        restarts: true
+      }
+    : null
   const fresh: NativeChatAgentExitAction = {
     label: t('components.native-chat.agentWatchdog.startFresh', 'Start fresh'),
     onClick: () => restart.restart('fresh'),
@@ -57,8 +70,7 @@ export function nativeChatAgentExitActionList(
         restarts: false
       }
     : null
-  const ordered = cannotResume ? [history, fresh] : [resume, history, fresh]
-  return [...ordered, discard, close].filter(
+  return [resume, history, fresh, discard, close].filter(
     (action): action is NativeChatAgentExitAction => action !== null
   )
 }

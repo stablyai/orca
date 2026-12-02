@@ -22188,6 +22188,7 @@
         "restartedNewSession": "{{agent}} は新しいセッションで再起動しました。以前のメッセージはそのコンテキストに含まれません。",
         "runningAgain": "{{agent}} が再び実行中です。",
         "resumeSession": "セッションを再開",
+        "noSessionToResume": "このチャットのセッション ID が Orca にないため、再開できません。",
         "resumePreviousSession": "前のセッションを再開",
         "resuming": "{{agent}} を再開しています…",
         "starting": "新しい {{agent}} セッションを開始しています…",

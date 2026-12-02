@@ -65,7 +65,9 @@ const chatAgentWatchdogSchema = z
     attempts: z.array(z.number()),
     nextAttemptAt: z.number().optional(),
     lastFailure: z.string().optional(),
-    transcriptPath: z.string().optional()
+    sessionId: z.string().nullable().optional(),
+    transcriptPath: z.string().optional(),
+    sessionFileMissing: z.literal(true).optional()
   })
   .optional()
   .catch(undefined)

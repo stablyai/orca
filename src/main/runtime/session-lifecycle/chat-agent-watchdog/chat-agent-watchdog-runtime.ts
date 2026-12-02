@@ -9,6 +9,7 @@ import { heldLaunchConfig } from '../../terminal/launch/launch-evidence'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { ChatAgentWatchdogState } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { ChatAgentWatchdog } from './chat-agent-watchdog'
 import type {
   ChatAgentRestartOutcome,
@@ -16,6 +17,7 @@ import type {
   ChatAgentWatchdogRecord
 } from './chat-agent-watchdog-types'
 import { readKernelOomKillSince } from './chat-agent-oom-probe'
+import { withSessionFileCheck } from './chat-agent-session-file-check'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type {
   PaneAgentRestartReply,
@@ -53,20 +55,45 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
     const status = await super.getTerminalAgentStatus(handle)
     this.kickChatAgentHeartbeat()
     await this.chatAgentWatchdogLoaded
-    const chatAgent = this.chatAgentStateForHandle(handle)
+    const chatAgent = await this.chatAgentStateForHandle(handle)
     return chatAgent ? { ...status, chatAgent } : status
   }
 
-  /** A window's own chat pane, which it names by pane key rather than by terminal handle. */
-  chatAgentStateForPaneKey(paneKey: string): ChatAgentWatchdogState | null {
+  /** A window's own chat pane, which it names by pane key rather than by terminal handle; only that window gets the
+   *  launch recipe, for a Resume that keeps the model after Orca restarted. */
+  async chatAgentStateForPaneKey(paneKey: string): Promise<ChatAgentWatchdogState | null> {
     this.kickChatAgentHeartbeat()
-    return this.chatAgentWatchdogInstance?.stateOf(paneKey) ?? null
+    const record = this.chatAgentWatchdogInstance?.recordOf(paneKey)
+    if (!record) {
+      return null
+    }
+    const state = await withSessionFileCheck(record.state)
+    return record.launchConfig ? { ...state, launchConfig: record.launchConfig } : state
   }
 
-  chatAgentStateForHandle(handle: string): ChatAgentWatchdogState | null {
+  async chatAgentStateForHandle(handle: string): Promise<ChatAgentWatchdogState | null> {
+    const paneKey = this.chatAgentPaneKeyForHandle(handle)
+    const state = paneKey ? this.chatAgentWatchdogInstance?.recordOf(paneKey)?.state : null
+    return state ? withSessionFileCheck(state) : null
+  }
+
+  /** What a Resume of this chat's agent names when the caller knows no session: the saved one and its recipe. */
+  chatAgentResumeRecord(
+    handle: string
+  ): { sessionId: string | null; launchConfig?: SleepingAgentLaunchConfig } | null {
+    const paneKey = this.chatAgentPaneKeyForHandle(handle)
+    const record = paneKey ? this.chatAgentWatchdogInstance?.recordOf(paneKey) : null
+    return record
+      ? {
+          sessionId: record.state.sessionId,
+          ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
+        }
+      : null
+  }
+
+  private chatAgentPaneKeyForHandle(handle: string): string | null {
     const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
-    const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
-    return pane ? (this.chatAgentWatchdogInstance?.stateOf(pane.paneKey) ?? null) : null
+    return (ptyId ? this.chatAgentPaneForPty(ptyId)?.paneKey : null) ?? null
   }
 
   /** A chat send must not reach a shell: refused when this pane's agent is known gone, or just found gone. */
@@ -181,7 +208,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
           tab.launchAgent ??
           (evidence?.kind === 'held' ? evidence.agent : undefined) ??
           rows.map((row) => row.agentType).find(isTuiAgent) ??
-          this.chatAgentWatchdogInstance?.stateOf(paneKey)?.agent
+          this.chatAgentWatchdogInstance?.recordOf(paneKey)?.state.agent
         if (!agent || !isTuiAgent(agent)) {
           continue
         }
@@ -244,7 +271,8 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
           mode: 'resume',
           agent: pane.agent,
           sessionId: record.state.sessionId,
-          transcriptPath: record.state.transcriptPath ?? null
+          transcriptPath: record.state.transcriptPath ?? null,
+          ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
         },
         timeoutMs: WINDOW_RESTART_TIMEOUT_MS,
         timeoutMessage: 'Agent restart timed out'

@@ -160,7 +160,9 @@ function resolveRestartSource(
         : remembered?.agent === agent
           ? remembered.sessionlessLaunchConfig
           : undefined
-      : undefined)
+      : undefined) ??
+    // After an Orca restart the pane knows no recipe; the host's saved one launched this same session.
+    (providerSession && providerSession.id === request.sessionId ? request.launchConfig : undefined)
   return { agent, providerSession, ...(launchConfig ? { launchConfig } : {}) }
 }
 

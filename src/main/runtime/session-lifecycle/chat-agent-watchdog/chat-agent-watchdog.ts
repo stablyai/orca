@@ -3,8 +3,7 @@ import {
   isChatAgentSuspension,
   isDeliberateChatAgentExit,
   nextChatAgentRestartDelay,
-  recentChatAgentRestarts,
-  type ChatAgentWatchdogState
+  recentChatAgentRestarts
 } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import type {
   ChatAgentRestartOutcome,
@@ -14,6 +13,7 @@ import type {
 } from './chat-agent-watchdog-types'
 import { ClosedChatPaneSweep } from './closed-chat-pane-sweep'
 import { ChatAgentShellFinishes } from './chat-agent-shell-finishes'
+import { ReplacedChatTerminalShells } from './replaced-chat-terminal-shells'
 
 /** A restart that has not shown its agent by then failed, even when its terminal started. */
 const RESTART_PROOF_MS = 45_000
@@ -27,6 +27,7 @@ export class ChatAgentWatchdog {
   private readonly restartsInFlight = new Set<string>()
   private readonly restartProofDeadline = new Map<string, number>()
   private readonly closedPanes = new ClosedChatPaneSweep()
+  private readonly replacedShells = new ReplacedChatTerminalShells()
   /** The shell's last reported exit code per terminal, for an exit a later read confirms. */
   private readonly finishes = new ChatAgentShellFinishes()
   private ticking = false
@@ -48,8 +49,9 @@ export class ChatAgentWatchdog {
     return this.records.size === 0 && this.deps.listChatPanes().length === 0
   }
 
-  stateOf(paneKey: string): ChatAgentWatchdogState | null {
-    return this.records.get(paneKey)?.state ?? null
+  /** The verdict, with the saved session and launch recipe, which outlive the terminal and Orca itself. */
+  recordOf(paneKey: string): ChatAgentWatchdogRecord | null {
+    return this.records.get(paneKey) ?? null
   }
 
   /** The chat must not type into this pane: its agent left and is not back yet. */
@@ -134,7 +136,12 @@ export class ChatAgentWatchdog {
     }
     const { phase } = record.state
     if (phase === 'running') {
-      if (foreground === 'shell' && record.seenPtyId === pane.ptyId) {
+      // A replaced terminal (Orca restarted, its agent killed with the old one) is believed after a while.
+      if (
+        foreground === 'shell' &&
+        (record.seenPtyId === pane.ptyId ||
+          this.replacedShells.settled(pane.paneKey, pane.ptyId, this.deps.now()))
+      ) {
         await this.recordExit(pane, null)
       }
       return
@@ -309,6 +316,7 @@ export class ChatAgentWatchdog {
       (paneKey) => open.has(paneKey) || this.restartsInFlight.has(paneKey)
     )
     for (const paneKey of closed) {
+      this.replacedShells.forget(paneKey)
       this.cancelTimer(paneKey)
       this.records.delete(paneKey)
     }

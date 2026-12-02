@@ -15,6 +15,7 @@ import { nativeChatAgentRestartFailureText } from './native-chat-agent-restart-c
 import { nativeChatAgentWatchdogText } from './native-chat-agent-watchdog-copy'
 import {
   nativeChatAgentExitActionList,
+  nativeChatAgentResumeBlocker,
   type NativeChatAgentWatchdogControls
 } from './native-chat-agent-exit-actions'
 
@@ -53,8 +54,18 @@ export function nativeChatAgentPresenceNotices(args: {
           { agent }
         )
       : null
-    const text =
+    const blocker = args.restart ? nativeChatAgentResumeBlocker(args.restart, watchdog) : null
+    // The host's line already says a missing file can't be resumed; a missing session id is said here.
+    const noSession =
+      blocker === 'no_session'
+        ? t(
+            'components.native-chat.agentPresence.noSessionToResume',
+            "Orca has no session id for this chat, so it can't be resumed."
+          )
+        : null
+    const exitText =
       progress ?? failure ?? hostText ?? nativeChatAgentExitText(args.presence.exit, agent, t)
+    const text = noSession && !progress ? `${exitText} ${noSession}` : exitText
     return [
       {
         key: 'agent-exited',
@@ -161,14 +172,14 @@ function exitActions(
       label: primary.label,
       onClick: primary.onClick,
       primary: true,
-      disabled: restarting,
+      disabled: restarting || primary.disabled === true,
       status: (
         <>
           {rest.map((action) => (
             <NativeChatActionButton
               key={action.label}
               label={action.label}
-              disabled={restarting && action.restarts}
+              disabled={(restarting && action.restarts) || action.disabled === true}
               onClick={action.onClick}
             />
           ))}

@@ -28,8 +28,8 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
       }
       return {
         chatAgent: params.terminal
-          ? runtime.chatAgentStateForHandle(params.terminal)
-          : runtime.chatAgentStateForPaneKey(params.paneKey ?? '')
+          ? await runtime.chatAgentStateForHandle(params.terminal)
+          : await runtime.chatAgentStateForPaneKey(params.paneKey ?? '')
       }
     }
   }),
@@ -44,11 +44,17 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
       if (!paneKey) {
         return { restart: { ok: false, reason: 'pane_unavailable' } }
       }
+      // After an Orca restart the chat may know no session: the watchdog's saved one and its recipe stand in.
+      const saved = params.mode === 'resume' ? runtime.chatAgentResumeRecord(params.terminal) : null
+      const sessionId = params.sessionId ?? saved?.sessionId ?? null
       const request = {
         mode: params.mode,
         agent: params.agent,
-        sessionId: params.sessionId,
-        transcriptPath: params.transcriptPath
+        sessionId,
+        transcriptPath: params.transcriptPath,
+        ...(saved?.launchConfig && saved.sessionId === sessionId
+          ? { launchConfig: saved.launchConfig }
+          : {})
       }
       let windowId: number | null = null
       try {
