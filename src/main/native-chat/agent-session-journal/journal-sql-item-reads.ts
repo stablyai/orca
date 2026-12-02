@@ -36,7 +36,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import type { ClaudeJournalSnapshot } from '../../claude/subagents/claude-subagent-journaled-identities'
 import {
   readJournalDomainClaudeIdentities,
-  readLatestClaudeMessageUuid
+  readSavedClaudeMessageId
 } from './journal-sql-claude-identities'
 import type {
   JournalSqlLifecycleRead,
@@ -56,7 +56,7 @@ export type JournalSqlItemRead =
     }
   | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
-  | { kind: 'latest-claude-message-uuid'; providerSessionId: string }
+  | { kind: 'saved-claude-message-id'; itemIds: readonly string[] }
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
   | { kind: 'context-floor' }
   | { kind: 'running-turn' }
@@ -73,7 +73,7 @@ export type JournalSqlItemReadResult =
   | { kind: 'items-by-kind'; items: AgentJournalRenderItem[]; nextOrdinal: number | null }
   | { kind: 'history-items'; items: readonly JournalHistoryItem[] }
   | { kind: 'claude-history-prompts'; prompts: readonly JournalHistoryPrompt[] }
-  | { kind: 'latest-claude-message-uuid'; uuid: string | undefined }
+  | { kind: 'saved-claude-message-id'; itemId: string | undefined }
   | { kind: 'canonical-item-ids'; items: { itemId: string; canonicalItemId: string }[] }
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
   | { kind: 'running-turn'; running: { item: AgentJournalRenderItem; turnId: string } | null }
@@ -148,10 +148,10 @@ export function readJournalDomainItems(
       }
     case 'restart-cut':
       return { kind: 'restart-cut', cut: readJournalDomainRestartCut(db, target) }
-    case 'latest-claude-message-uuid':
+    case 'saved-claude-message-id':
       return {
         kind: operation.kind,
-        uuid: readLatestClaudeMessageUuid(db, prefix, operation.providerSessionId)
+        itemId: readSavedClaudeMessageId(db, prefix, operation.itemIds)
       }
     case 'continuation-context':
     case 'continuation-spill':

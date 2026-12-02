@@ -17,7 +17,10 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
-import { readClaudeTranscriptTail } from './claude-transcript-tail'
+import {
+  readClaudeTranscriptTail,
+  readClaudeTranscriptTailFromSavedMessage
+} from './claude-transcript-tail'
 import {
   isClaudeTranscriptRootPrompt,
   matchesClaudeRunningPrompt
@@ -208,29 +211,30 @@ export async function catchUpClaudeTranscript(input: {
       }
     }
     settle = settleHere
-    // A first turn imported before reads on from its newest row, so a later open repeats nothing.
-    const leaf = afterFirstPrompt
-      ? ((await history.reads.latestClaudeMessageUuid(providerSessionId, signal)) ?? '')
-      : input.leafUuid
-    check()
-    const rereadLeaf = afterFirstPrompt && runningTurn !== undefined
-    let leafAbsent = leaf === '' && (!!planned.covered || afterFirstPrompt)
-    const tail = leafAbsent
-      ? null
-      : await readClaudeTranscriptTail({
+    let leafAbsent = input.leafUuid === ''
+    const tail = afterFirstPrompt
+      ? await readClaudeTranscriptTailFromSavedMessage({
           filePath,
-          leafUuid: leaf,
-          includeLeaf: rereadLeaf,
+          providerSessionId,
+          includeLeaf: runningTurn !== undefined,
           check,
-          onLeafAbsent: () => {
-            leafAbsent = true
-          }
+          readSavedMessageId: (itemIds) => history.reads.savedClaudeMessageId(itemIds, signal)
         })
+      : leafAbsent
+        ? null
+        : await readClaudeTranscriptTail({
+            filePath,
+            leafUuid: input.leafUuid,
+            check,
+            onLeafAbsent: () => {
+              leafAbsent = true
+            }
+          })
     check()
-    if (rereadLeaf && tail?.rewound) {
+    if (afterFirstPrompt && runningTurn && tail?.rewound) {
       return null
     }
-    if (!tail && !(leafAbsent && (planned.covered || afterFirstPrompt))) {
+    if (!tail && !afterFirstPrompt && !(leafAbsent && planned.covered)) {
       // Past the tail's read budget: as over the caps as a too-large import.
       settleHere()
       warn('leaf-not-in-tail')

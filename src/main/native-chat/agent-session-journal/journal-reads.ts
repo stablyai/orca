@@ -34,6 +34,8 @@ import type {
   JournalRestartProgress
 } from './journal-lifecycle-reads'
 
+export const CLAUDE_MESSAGE_PROBE_BATCH = 96
+
 /** Which items a visit decodes; a database serves only the named kinds, in sequence order. */
 export type JournalItemFilter = {
   kinds: readonly AgentJournalItemBody['kind'][]
@@ -136,8 +138,8 @@ export type AgentSessionJournalReads = {
     uuids: readonly string[],
     signal?: AbortSignal
   ): Promise<readonly JournalHistoryPrompt[]>
-  latestClaudeMessageUuid(
-    providerSessionId: string,
+  savedClaudeMessageId(
+    itemIds: readonly string[],
     signal?: AbortSignal
   ): Promise<string | undefined>
   submission(clientMessageId: string): Promise<AgentJournalSubmission | undefined>

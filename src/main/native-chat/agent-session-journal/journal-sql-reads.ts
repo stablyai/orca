@@ -172,8 +172,8 @@ export function journalSqlReads(
     },
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
-    latestClaudeMessageUuid: async (providerSessionId, signal) =>
-      (await read({ kind: 'latest-claude-message-uuid', providerSessionId }, { signal })).uuid,
+    savedClaudeMessageId: async (itemIds, signal) =>
+      (await read({ kind: 'saved-claude-message-id', itemIds }, { signal })).itemId,
     submission: async (clientMessageId) =>
       (await read({ kind: 'submission', clientMessageId })).submission,
     submissionBody: async (clientMessageId, options) =>

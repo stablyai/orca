@@ -116,25 +116,39 @@ async function relaunchAfter(
     savedReply?: 'none' | 'partial' | 'final'
     transcriptHome?: string
     oversized?: boolean
+    rowsBeforeTail?: number
   } = {}
 ) {
-  const { leafUuid = 'a0', savedReply = 'partial', transcriptHome, oversized = false } = options
+  const {
+    leafUuid = 'a0',
+    savedReply = 'partial',
+    transcriptHome,
+    oversized = false,
+    rowsBeforeTail = 0
+  } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
   roots.push(root)
   const configDir = join(root, 'claude')
   const writeHome = transcriptHome ?? configDir
   await mkdir(join(writeHome, 'projects', '-workspace'), { recursive: true })
   const filePath = join(writeHome, 'projects', '-workspace', `${PROVIDER}.jsonl`)
-  const jsonl = `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`
+  const lines = transcript.map((entry) => `${JSON.stringify(entry)}\n`)
   if (oversized) {
     const file = await open(filePath, 'w')
     try {
-      await file.write(`\n${jsonl}`, 16 * 1024 * 1024)
+      const prefix = lines.slice(0, rowsBeforeTail).join('')
+      if (prefix.length) {
+        await file.write(prefix, 0)
+      }
+      await file.write(
+        `\n${lines.slice(rowsBeforeTail).join('')}`,
+        Buffer.byteLength(prefix) + 16 * 1024 * 1024
+      )
     } finally {
       await file.close()
     }
   } else {
-    await writeFile(filePath, jsonl)
+    await writeFile(filePath, lines.join(''))
   }
   const base = claudeRecord(leafUuid, PROVIDER)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record fixture with this test's account home and its run's death.
@@ -327,6 +341,21 @@ it('skips whole-transcript recovery when the first turn has no derivable leaf an
   expect(relaunched.warnings).toEqual([expect.stringContaining('transcript-too-large')])
   expect(relaunched.state).toBe('interrupted')
   expect(relaunched.replies).toEqual([])
+})
+
+it('leaves a saved reply outside the transcript tail budget and skips whole-file recovery', async () => {
+  const recover = vi.spyOn(transcriptRecovery, 'recoverClaudeTranscript')
+  const relaunched = await relaunchAfter(finishedFirstTurn, {
+    leafUuid: null,
+    savedReply: 'partial',
+    oversized: true,
+    rowsBeforeTail: 2
+  })
+
+  expect(recover).not.toHaveBeenCalled()
+  expect(relaunched.warnings).toEqual([expect.stringContaining('transcript-too-large')])
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.replies).toEqual([numbers(1, 120)])
 })
 
 it('completes the first turn when its saved final reply is the only end marker', async () => {
