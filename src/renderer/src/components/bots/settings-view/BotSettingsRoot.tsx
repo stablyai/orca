@@ -5,6 +5,7 @@ import {
   BookOpen,
   Bot as BotIcon,
   Brain,
+  Cpu,
   Eye,
   Laptop,
   Moon,
@@ -39,6 +40,7 @@ import { BotPictureButton } from '../BotPictureButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
 import { botAgentLabel } from '../bot-presentation'
 import {
+  botModelValue,
   countValue,
   lookAroundValue,
   memoryValue,
@@ -338,6 +340,13 @@ export function BotSettingsRoot({
           value={botAgentLabel(bot.agent)}
           page="agent"
           onOpen={() => open('agent')}
+        />
+        <SettingsInsetRow
+          icon={<Cpu />}
+          title={t('settings.bots.model', 'Model')}
+          value={botModelValue(bot)}
+          page="model"
+          onOpen={() => open('model')}
         />
         <SettingsInsetRow
           icon={<Shield />}
