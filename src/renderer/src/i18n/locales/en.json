@@ -23533,6 +23533,27 @@
         "switchTo": "Switch to {{agent}}",
         "pendingNextTurn": "Switches to {{agent}} for your next message",
         "failed": "Could not switch agent"
+      },
+      "shortcutPeek": {
+        "connectPrompt": "Connect Shortcut in Settings to see this story here.",
+        "connect": "Connect Shortcut",
+        "notFound": "This story was not found.",
+        "otherWorkspace": "This story is in a different Shortcut workspace than the saved token.",
+        "authFailed": "Shortcut rejected the saved token. Update it in Settings.",
+        "unavailable": "Preview unavailable.",
+        "typeFeature": "Feature",
+        "typeBug": "Bug",
+        "typeChore": "Chore",
+        "blocked": "Blocked",
+        "archived": "{{state}} (archived)",
+        "owners": "Owners",
+        "epic": "Epic",
+        "estimate": "Estimate",
+        "tasks": "Tasks",
+        "tasksDone": "{{done}} of {{total}} done",
+        "pullRequests": "PRs",
+        "comment": "Comment",
+        "open": "Open in Shortcut"
       }
     },
     "tab": {
@@ -24973,6 +24994,22 @@
         "sendNotesToAgent_other": "Send {{count}} notes to an agent",
         "sentNotesStillListed": "Notes sent, but they're still in the list.",
         "removeSentNotes": "Remove"
+      }
+    },
+    "integrations": {
+      "shortcut": {
+        "invalidToken": "Shortcut did not accept this token.",
+        "connectFailed": "Could not reach Shortcut.",
+        "disconnectFailed": "Could not remove the saved Shortcut token.",
+        "description": "Hover a Shortcut story link or SC-123 in chat to see its status. Read-only.",
+        "connected": "Connected",
+        "notConnected": "Not connected",
+        "saved": "An API token is saved.",
+        "disconnect": "Disconnect Shortcut",
+        "tokenPlaceholder": "API token",
+        "tokenLabel": "Shortcut API token",
+        "connect": "Connect",
+        "getToken": "Get a token"
       }
     }
   },
