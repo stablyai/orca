@@ -169,8 +169,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         ...(support.installation ? { agentInstallation: support.installation } : {})
       })
     }
-    // A Claude chat refreshes its WSL profile when it actually starts a provider.
-    await this.accounts.prepareHostAgentLaunch(input.agent, { refreshClaudeProfile: false })
+    await this.accounts.prepareHostAgentLaunch(input.agent, assertActive)
     assertActive?.()
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)

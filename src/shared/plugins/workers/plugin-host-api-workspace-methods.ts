@@ -215,7 +215,7 @@ const agentLaunchParams = lazyZodSchema(() =>
     workspaceId,
     agent: pluginAgentSchema,
     /** Sent to the agent as its first message. */
-    prompt: z.string().min(1).max(TEXT_MAX).optional(),
+    prompt: z.string().max(TEXT_MAX).optional(),
     surface: z.enum(AGENT_LAUNCH_SURFACES).optional()
   })
 )
@@ -322,7 +322,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'agent.launch': spec({
     summary:
-      "Starts an agent in the background using the user's Chat or CLI preference unless `surface` is specified. Returns `sessionId` for chat or `terminalId` for CLI. If Orca cannot confirm Chat support, even `surface: 'chat'` can open a terminal. On Host API 1.11 or newer, pass `surface: 'terminal'` to use terminal methods on the result. A `prompt` can still be waiting for the agent when the launch returns. Delivery failures are logged without changing the launch result. A chat launch without a prompt creates an idle session without opening a tab.",
+      "Starts an agent in the background using the user's Chat or CLI preference unless `surface` is specified. On Host API 1.11, Chat launches require a non-blank `prompt` and return `invalid_params` if it is missing or blank. CLI launches can omit the prompt. Returns `sessionId` for chat or `terminalId` for CLI. If Orca cannot confirm Chat support, even `surface: 'chat'` can open a terminal. Pass `surface: 'terminal'` on Host API 1.11 or newer to use terminal methods on the result. A `prompt` can still be waiting for the agent when the launch returns. Delivery failures are logged without changing the launch result.",
     since: 3,
     paramsSince: { surface: 11 },
     scope: 'any-workspace',

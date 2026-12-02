@@ -107,23 +107,19 @@ export class HostAccountLaunchEnvState {
    *  briefly), then a refresh of the selected Claude folder, as the desktop's launches do. */
   async prepareHostAgentLaunch(
     agent: string | null | undefined,
-    options?: { refreshClaudeProfile?: false; claudeConfigDir?: string }
+    assertActive?: () => void
   ): Promise<void> {
     await this.firstHostLaunchEnv.wait()
     const refresh = this.refreshClaudeProfile
-    if (agent !== 'claude' || !refresh || options?.refreshClaudeProfile === false) {
-      return
+    if (agent === 'claude' && refresh) {
+      await refreshSelectedClaudeProfile(
+        (env) => {
+          assertActive?.()
+          return refresh(env)
+        },
+        () => this.hostLaunchEnv
+      )
     }
-    const launchEnv = this.hostLaunchEnv
-    if (options?.claudeConfigDir && launchEnv) {
-      // A chat can keep its original account after the desktop selects another.
-      await refresh({
-        ...launchEnv,
-        claude: { ...launchEnv.claude, CLAUDE_CONFIG_DIR: options.claudeConfigDir }
-      })
-      return
-    }
-    await refreshSelectedClaudeProfile(refresh, () => this.hostLaunchEnv)
   }
 
   /** The desktop-selected account env for a process `agent` starts here; empty when none. */

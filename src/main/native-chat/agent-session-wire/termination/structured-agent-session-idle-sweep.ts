@@ -75,14 +75,7 @@ export class StructuredAgentSessionIdleSweep {
 
   constructor(private readonly deps: StructuredAgentSessionIdleSweepDeps) {}
 
-  syncTimer(): void {
-    if (this.deps.sessions.size === 0) {
-      this.dispose()
-      return
-    }
-    if (this.timer || this.deps.isDisposed()) {
-      return
-    }
+  start(): void {
     this.timer = setInterval(
       () => void this.tick(),
       this.deps.intervalMs ?? STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS

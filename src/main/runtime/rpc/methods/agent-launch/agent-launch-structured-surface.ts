@@ -13,12 +13,10 @@ import {
   type AgentLaunchSurfaceFactory
 } from '../../../../agent-launch/agent-launch-surface-factories'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
 import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
-import { createBackgroundStructuredAgentSession } from '../structured-agent-session-create-background'
 import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
-import type { HostLaunchContext } from './agent-launch-host-context'
+import { PluginChatPromptRequiredError, type HostLaunchContext } from './agent-launch-host-context'
 
 export function agentLaunchStructuredSurface(
   context: HostLaunchContext,
@@ -52,24 +50,14 @@ export function agentLaunchStructuredSurface(
         : Object.keys(supported).length > 0
           ? supported
           : undefined)
-    const withoutTab = assertActive !== undefined && firstMessage === undefined
     const atRest =
-      withoutTab ||
       firstMessage !== undefined ||
       (withoutPrompt === true &&
         context.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) ===
           true)
-    const createSession = withoutTab
-      ? createBackgroundStructuredAgentSession
-      : createStructuredAgentSessionForWorktree
-    let installed: StructuredAgentSessionHost | undefined
-    const created = await createSession({
+    const created = await createStructuredAgentSessionForWorktree({
       runtime: context.runtime,
       ensureHost: async () => {
-        // An already committed hidden chat uses the same host to finish recording its visibility.
-        if (installed) {
-          return installed
-        }
         assertActive?.()
         await (assertActive
           ? context.runtime.ensureStructuredAgentSessionHost({ refuseDuringShutdown: true })
@@ -79,7 +67,6 @@ export function agentLaunchStructuredSurface(
         if (!host) {
           throw new Error('structured_agent_session_unsupported')
         }
-        installed = host
         return host
       },
       caller: operationCallerKey ? { callerKey: operationCallerKey } : structuredCallerFor(context),
@@ -130,6 +117,9 @@ export function agentLaunchStructuredSurface(
   return async (args) => {
     if (!context.plugin?.onAgentLaunchPublished) {
       return create(args)
+    }
+    if (!args.firstMessage) {
+      throw new PluginChatPromptRequiredError()
     }
     const { assertBackgroundChatCreateActive, trackBackgroundChatCreate } =
       await import('../../../agent-session/installation/structured-agent-session-runtime')

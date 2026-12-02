@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentLaunchSurface } from '../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createRestTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
 import { stopStructuredAgentSessionRuntime } from '../../runtime/agent-session/installation/structured-agent-session-runtime'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
@@ -11,7 +12,6 @@ import { clearPluginOpenedTerminals } from '../workers/host-api/plugin-opened-te
 import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-bindings'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import { createPluginServiceHostCall } from './plugin-service-host-call'
-import { wslClaudeProfile } from './plugin-claude-wsl-profile.test-fixture'
 
 vi.mock(
   '../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create',
@@ -34,7 +34,7 @@ afterEach(() => {
   clearPluginOpenedTerminals(plugin)
 })
 
-function setup(agent: 'codex' | 'claude' = 'codex') {
+function setup(host?: StructuredAgentSessionHost) {
   let preferChat = false
   let approved = true
   const delivered = Promise.withResolvers<boolean>()
@@ -49,12 +49,10 @@ function setup(agent: 'codex' | 'claude' = 'codex') {
   )
   const focusLaunchedChatInHostWindow = vi.fn()
   const createChat = vi.mocked(createStructuredAgentSessionForWorktree)
-  const setSessionTabVisibility = vi.fn()
   const ensureStructuredAgentSessionHost = vi.fn(async () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hidden chat cleanup calls only this method.
-    setStructuredAgentSessionHost({
-      setSessionTabVisibility
-    } as unknown as StructuredAgentSessionHost)
+    if (host) {
+      setStructuredAgentSessionHost(host)
+    }
   })
   const resolveStructuredAgentSessionCreateIntent =
     vi.fn<OrcaRuntimeService['resolveStructuredAgentSessionCreateIntent']>()
@@ -97,7 +95,7 @@ function setup(agent: 'codex' | 'claude' = 'codex') {
   }))
   const runtime = {
     getRuntimeId: () => 'fixture-runtime',
-    requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { [agent]: preferChat } }) }),
+    requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: preferChat } }) }),
     showTerminalWorkspaceLaunchScope: async () => ({
       id: workspaceId,
       path: '/fixture-worktree',
@@ -106,6 +104,7 @@ function setup(agent: 'codex' | 'claude' = 'codex') {
     getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
     resolveStructuredAgentSessionCreateIntent,
     ensureStructuredAgentSessionHost,
+    publishStructuredAgentSessionTab: async () => {},
     showTerminal: async () => ({ worktreeId: workspaceId }),
     isTerminalLaunchStarting: () => true,
     deliverStartupFollowup,
@@ -149,9 +148,9 @@ function setup(agent: 'codex' | 'claude' = 'codex') {
         'agent.launch',
         {
           workspaceId,
-          agent,
+          agent: 'codex',
           ...(surface ? { surface } : {}),
-          ...(firstPrompt ? { prompt: firstPrompt } : {})
+          ...(firstPrompt === undefined ? {} : { prompt: firstPrompt })
         },
         'worker',
         { signal }
@@ -191,53 +190,48 @@ it('launches on the user’s CLI or Chat preference and submits the prompt in ch
   expect(focusLaunchedChatInHostWindow).not.toHaveBeenCalled()
 })
 
-it.each(['prompted', 'empty'] as const)(
-  'refreshes changed WSL Claude settings before provider start for %s plugin chats',
-  async (launchKind) => {
-    const fixture = setup('claude')
-    const profile = await wslClaudeProfile(sessionId)
-    const deny = { permissions: { deny: ['Read(./private.txt)'] } }
-    let settingsAtLaunch: unknown
-    try {
-      const create = fixture.createChat.getMockImplementation()
-      if (!create) {
-        throw new Error('chat creation fixture is missing')
-      }
-      await profile.changeSettings(deny)
-      fixture.createChat.mockImplementation(async (input) => {
-        if (input.firstMessage) {
-          settingsAtLaunch = await profile.start()
-        }
-        return create(input)
-      })
-      await expect(
-        fixture.launch(true, 'chat', launchKind === 'prompted' ? prompt : undefined)
-      ).resolves.toEqual({ ok: true, value: { sessionId } })
-      if (launchKind === 'empty') {
-        expect(profile.refresh).not.toHaveBeenCalled()
-        settingsAtLaunch = await profile.start()
-      }
-      expect(settingsAtLaunch).toEqual(deny)
-      expect(profile.refresh).toHaveBeenCalledOnce()
-    } finally {
-      await profile.close()
-    }
+it('rejects missing and blank Chat prompts before creating either surface', async () => {
+  const fixture = setup()
+  const failure = { ok: false, code: 'invalid_params', error: 'chat launches need a prompt' }
+  await expect(fixture.launch(true)).resolves.toMatchObject(failure)
+  await expect(fixture.launch(false, 'chat', '')).resolves.toMatchObject(failure)
+  await expect(fixture.launch(true, undefined, '  \n')).resolves.toMatchObject(failure)
+  expect(fixture.createChat).not.toHaveBeenCalled()
+  expect(fixture.createTerminal).not.toHaveBeenCalled()
+})
+
+it('starts the chat provider with the supplied prompt and returns its session id', async () => {
+  const rig = await createRestTestRig()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(rig.clock.now)
+  try {
+    const fixture = setup(rig.host)
+    const { started, release } = holdChatPreparation(fixture)
+    const launched = fixture.launch(true, undefined, prompt)
+    await started
+    release()
+    await expect(launched).resolves.toMatchObject({
+      ok: true,
+      value: { sessionId: expect.any(String) }
+    })
+    await vi.waitFor(() => {
+      expect(rig.adapter.dispatch).toHaveBeenCalled()
+    })
+  } finally {
+    now.mockRestore()
+    await rig.dispose()
   }
-)
+})
 
 it('honors explicit surfaces and returns the CLI handle while its prompt waits for readiness', async () => {
   const { launch, createChat, createTerminal, deliverStartupFollowup, delivered } = setup()
 
-  await expect(launch(false, 'chat')).resolves.toEqual({ ok: true, value: { sessionId } })
+  await expect(launch(false, 'chat', prompt)).resolves.toEqual({ ok: true, value: { sessionId } })
   try {
     await expect(launch(true, 'terminal', prompt)).resolves.toEqual({
       ok: true,
       value: { terminalId }
     })
     expect(createChat).toHaveBeenCalledOnce()
-    expect(createChat).toHaveBeenCalledWith(
-      expect.objectContaining({ atRest: true, publishTab: false })
-    )
     expect(createTerminal).toHaveBeenCalledExactlyOnceWith(
       `id:${workspaceId}`,
       expect.objectContaining({ presentation: 'background' })
@@ -277,12 +271,12 @@ function holdChatPreparation(fixture: ReturnType<typeof setup>) {
 }
 
 it.each(['abort', 'revoke'] as const)(
-  'does not install a host for an empty chat after %s',
+  'does not install a host for a prompted chat after %s',
   async (cancel) => {
     const fixture = setup()
     const { started, release } = holdChatPreparation(fixture)
     const controller = new AbortController()
-    const launch = fixture.launch(true, undefined, undefined, controller.signal)
+    const launch = fixture.launch(true, undefined, prompt, controller.signal)
     await started
     if (cancel === 'abort') {
       controller.abort()

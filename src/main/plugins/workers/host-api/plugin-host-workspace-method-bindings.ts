@@ -6,10 +6,12 @@ import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { claimPluginReplacedActionRun } from '../../commands/plugin-command-replacement-deadline'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { PluginChatPromptRequiredError } from '../../../runtime/rpc/methods/agent-launch/agent-launch-host-context'
 import {
   pluginHostEffect as effect,
   pluginHostRenderer as renderer,
   pluginHostRpc as rpc,
+  pluginRuntimeErrorIs,
   pluginWorkspaceSelector as workspaceSelector
 } from './plugin-host-runtime-call'
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
@@ -144,6 +146,10 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     }
   }),
   'agent.launch': bind(api['agent.launch'], async (params, ctx) => {
+    const prompt = params.prompt?.trim() ? params.prompt : undefined
+    if (params.surface === 'chat' && !prompt) {
+      throw new PluginHostCallError('invalid_params', PluginChatPromptRequiredError.message)
+    }
     const published = Promise.withResolvers<unknown>()
     const launch = effect(
       ctx,
@@ -152,12 +158,17 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
         target: { kind: 'existing', worktree: workspaceSelector(params.workspaceId) },
         agent: params.agent,
         ...(params.surface ? { surface: params.surface } : {}),
-        ...(params.prompt ? { prompt: { text: params.prompt, delivery: 'submit' } } : {}),
+        ...(prompt ? { prompt: { text: prompt, delivery: 'submit' } } : {}),
         presentation: 'background',
         launchSource: 'plugin'
       },
       published.resolve
-    )
+    ).catch((error: unknown) => {
+      if (pluginRuntimeErrorIs(error, PluginChatPromptRequiredError)) {
+        throw new PluginHostCallError('invalid_params', PluginChatPromptRequiredError.message)
+      }
+      throw error
+    })
     // A CLI prompt may still be waiting for its composer when the plugin gets the handle.
     const { outcome } = agentLaunchAnswer.parse(await Promise.race([published.promise, launch]))
     // A plugin that lost approval, or a worker that cancelled, while the call ran gains no close
@@ -166,7 +177,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     if (outcome.kind === 'terminal' && !ctx.scope.signal?.aborted) {
       recordPluginOpenedTerminal(ctx.pluginId, outcome.handle)
     }
-    if (params.prompt) {
+    if (prompt) {
       const id = outcome.kind === 'terminal' ? outcome.handle : outcome.sessionId
       const logUndelivered = (detail = '') =>
         ctx.scope.log?.(`agent.launch: the prompt did not reach ${id}${detail}`)

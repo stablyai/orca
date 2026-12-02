@@ -155,8 +155,7 @@ export function mergeClaudeProfilePromptHistory(
   if (!lstatIfPresent(destination)) {
     writeFileSync(destination, '', { flag: 'wx', mode: 0o600 })
   }
-  let shared: Set<string> | undefined
-  const readShared = () => (shared ??= new Set(readFileSync(destination, 'utf8').split('\n')))
+  const shared = new Set(readFileSync(destination, 'utf8').split('\n'))
   const pendings: { name: string; generation: number }[] = []
   for (const item of readdirSync(profile, { withFileTypes: true })) {
     const generation = pendingGeneration(item.name)
@@ -172,15 +171,12 @@ export function mergeClaudeProfilePromptHistory(
       throw crossFilesystem()
     }
   }
-  if (pendings.length > 0) {
-    const history = readShared()
-    for (const { name } of pendings) {
-      try {
-        drainHistory(join(profile, name), destination, history)
-      } catch (error) {
-        // A failed drain must not prevent linking the profile.
-        warnClaudeProfile(report, HISTORY, error)
-      }
+  for (const { name } of pendings) {
+    try {
+      drainHistory(join(profile, name), destination, shared)
+    } catch (error) {
+      // A failed drain must not prevent linking the profile.
+      warnClaudeProfile(report, HISTORY, error)
     }
   }
   const current = lstatIfPresent(source)
@@ -208,7 +204,6 @@ export function mergeClaudeProfilePromptHistory(
     // A replaced shared file must not regain deleted history from the old hardlink.
     replaced = identity !== undefined && identity === readLinkRecord(profile)
   }
-  const history = current && !replaced ? readShared() : undefined
   let aside: string | undefined
   if (current) {
     aside = nextFreePath(join(profile, replaced ? `${HISTORY}.orca-profile-conflict` : PENDING))
@@ -236,8 +231,8 @@ export function mergeClaudeProfilePromptHistory(
   if (aside && replaced) {
     const detail = `Shared prompt history was replaced; the old copy is kept at ${aside}`
     warnClaudeProfile(report, HISTORY, new ClaudeProfileSurfaceError('retained-conflict', detail))
-  } else if (aside && history) {
-    drainHistory(aside, destination, history)
+  } else if (aside) {
+    drainHistory(aside, destination, shared)
   }
   return 'linked'
 }

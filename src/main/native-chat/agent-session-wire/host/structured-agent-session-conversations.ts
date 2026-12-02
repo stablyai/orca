@@ -48,7 +48,6 @@ export class StructuredAgentSessionConversations extends Map<
       logger: StructuredAgentSessionLogger
       /** Opening makes waiting state re-derive. */
       onOpened?: (sessionId: string) => void
-      onPresenceChanged?: () => void
       workChanged?: (sessionId: string) => void
       now: () => number
     }
@@ -150,11 +149,7 @@ export class StructuredAgentSessionConversations extends Map<
     })
     this.attachments.set(sessionId, source)
     this.activity.set(sessionId, this.delivery.now())
-    const wasEmpty = this.size === 0
     const adopted = super.set(sessionId, session)
-    if (wasEmpty) {
-      this.delivery.onPresenceChanged?.()
-    }
     session.workChanged()
     this.publish(sessionId, 'reset')
     this.delivery.observe?.(sessionId, journal)
@@ -270,9 +265,6 @@ export class StructuredAgentSessionConversations extends Map<
     this.delivery.forget?.(sessionId)
     this.activity.delete(sessionId)
     const removed = super.delete(sessionId)
-    if (removed && this.size === 0) {
-      this.delivery.onPresenceChanged?.()
-    }
     this.delivery.workChanged?.(sessionId)
     if (removed) {
       this.publish(sessionId, 'detach')

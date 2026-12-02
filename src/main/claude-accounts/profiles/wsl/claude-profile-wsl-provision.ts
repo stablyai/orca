@@ -3,7 +3,6 @@ import {
   type ClaudeProfileSetupReport
 } from '../setup/claude-profile-setup'
 import { wslClaudeProfile } from './claude-profile-wsl-paths'
-import type { ClaudeProfileConfigSync } from '../setup/claude-profile-provisioning'
 
 /**
  * Sets up or refreshes a WSL account's folder from the guest user's own Claude state, run as Linux
@@ -13,15 +12,8 @@ import type { ClaudeProfileConfigSync } from '../setup/claude-profile-provisioni
 export function provisionWslClaudeAccountProfile(
   userHome: string,
   distro: string,
-  accountId: string,
-  configSync?: ClaudeProfileConfigSync
+  accountId: string
 ): Promise<ClaudeProfileSetupReport> {
   const { dataRoot, profile } = wslClaudeProfile(userHome, distro, accountId)
-  return provisionClaudeAccountProfile({
-    dataRoot,
-    profile,
-    userHome,
-    installHooks: null,
-    configSync
-  })
+  return provisionClaudeAccountProfile({ dataRoot, profile, userHome, installHooks: null })
 }

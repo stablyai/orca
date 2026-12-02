@@ -15,7 +15,6 @@ const HELD_CHILD: AgentSessionOwnerProbe = {
 
 export class StructuredAgentSessionLeaseRenewer {
   private timer: ReturnType<typeof setInterval> | null = null
-  private stopWatching: (() => void) | null = null
   private running = false
   /** Never rejects: timer failures are logged and must not also fail teardown. */
   private inFlight: Promise<void> = Promise.resolve()
@@ -35,18 +34,6 @@ export class StructuredAgentSessionLeaseRenewer {
   ) {}
 
   start(): void {
-    if (this.stopWatching) {
-      return
-    }
-    this.stopWatching = this.input.store.onRecordsChanged(this.syncTimer)
-    this.syncTimer()
-  }
-
-  private syncTimer = (): void => {
-    if (!this.input.store.hasLeaseHolders()) {
-      this.clearTimer()
-      return
-    }
     if (this.timer) {
       return
     }
@@ -56,17 +43,11 @@ export class StructuredAgentSessionLeaseRenewer {
 
   /** Join in-flight commits; clearing the timer alone lets writes outlive host teardown. */
   stop(): Promise<void> {
-    this.stopWatching?.()
-    this.stopWatching = null
-    this.clearTimer()
-    return this.inFlight
-  }
-
-  private clearTimer(): void {
     if (this.timer) {
       clearInterval(this.timer)
       this.timer = null
     }
+    return this.inFlight
   }
 
   renewNow(): Promise<void> {
