@@ -28612,6 +28612,24 @@
         "copied": "Copied"
       }
     },
+    "dingtalk": {
+      "access": "Let this bot list the DingTalk calendars available to the account signed in to dws on this computer, when you ask in Orca.",
+      "checkAgain": "Check again",
+      "checkFailed": "Couldn’t check the CLI",
+      "checkFailedNote": "Check that dws is up to date and runs in your terminal, then try again.",
+      "checking": "Checking the CLI…",
+      "connectFailed": "Couldn’t add DingTalk CLI. Try again after checking its sign-in.",
+      "copyLogin": "Copy sign-in command",
+      "description": "Read calendars with the local DingTalk CLI",
+      "howToAsk": "In Orca desktop, ask: <code>Which DingTalk calendars can I see?</code>",
+      "install": "Open the official DingTalk CLI installation guide",
+      "missing": "CLI not found",
+      "remove": "Disconnect DingTalk CLI",
+      "removeFailed": "Couldn’t disconnect DingTalk CLI.",
+      "runOnComputer": "Run on this computer",
+      "signInNeeded": "Sign-in needed",
+      "signedIn": "Signed in on this computer"
+    },
     "whoCanAsk": {
       "searching": "Searching…",
       "incomplete": "Not everyone is listed. Search by name to find someone.",

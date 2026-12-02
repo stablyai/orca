@@ -27601,6 +27601,24 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "dingtalk": {
+      "access": "你在 Orca 中提问时，此 bot 可以列出本机 dws 登录账号可访问的钉钉日历。",
+      "checkAgain": "重新检查",
+      "checkFailed": "无法检查 CLI 状态",
+      "checkFailedNote": "确认 dws 已更新到最新版且能在终端运行，然后重试。",
+      "checking": "正在检查 CLI…",
+      "connectFailed": "无法添加钉钉 CLI，请检查登录状态后重试。",
+      "copyLogin": "复制登录命令",
+      "description": "通过本机钉钉 CLI 读取日历",
+      "howToAsk": "在 Orca 桌面端问：<code>我能看到哪些钉钉日历？</code>",
+      "install": "打开钉钉 CLI 官方安装指南",
+      "missing": "未找到 CLI",
+      "remove": "断开钉钉 CLI",
+      "removeFailed": "无法断开钉钉 CLI。",
+      "runOnComputer": "在本机终端运行",
+      "signInNeeded": "需要登录",
+      "signedIn": "本机已登录"
+    },
     "deepLink": {
       "missing": "该对话未在此电脑上打开",
       "unreachable": "无法连接到 {{hosts}}。bot 可能在那里，请在其恢复连接后重新打开链接",

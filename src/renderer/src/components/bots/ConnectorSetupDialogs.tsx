@@ -37,6 +37,11 @@ const GoogleHostChoiceDialog = lazy(() =>
     default: module.GoogleHostChoiceDialog
   }))
 )
+const BotDingTalkSetupDialog = lazy(() =>
+  import('./dingtalk/BotDingTalkConnector').then((module) => ({
+    default: module.BotDingTalkSetupDialog
+  }))
+)
 
 /** Each account connector's own setup, as Add connector opens it; `start` opens one. `workspace`:
  *  the org or workspace asked for, e.g. by a chat card. */
@@ -93,6 +98,12 @@ export function useConnectorSetup(bot: Bot): {
   }
   const dialogs = (
     <Suspense fallback={null}>
+      {setupOpen === 'dingtalk' ? (
+        <BotDingTalkSetupDialog
+          bot={bot}
+          onOpenChange={(next) => setSetupOpen(next ? 'dingtalk' : null)}
+        />
+      ) : null}
       {setupOpen === 'slack' ? (
         <BotSlackSetupDialog
           bot={bot}

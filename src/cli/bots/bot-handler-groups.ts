@@ -58,7 +58,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   },
   {
     name: 'bot-connectors',
-    keys: ['bot connectors'],
+    keys: ['bot connectors', 'bot dingtalk calendars'],
     load: async () => (await import('./bot-connectors.js')).BOT_CONNECTORS_HANDLERS
   },
   {
