@@ -33,10 +33,18 @@ export async function enterAcpListingGate(
     releaseSpawnWindow = undefined
     release?.()
   }
+  let retainedConnection: ProviderAcquisitionConnection | undefined
+  let retainedExited = false
   return {
     signal: entered?.signal ?? signal,
     retain: <C extends ProviderAcquisitionConnection>(connection: C): C => {
+      retainedConnection = connection
+      retainedExited = false
       gate?.retain(connection)
+      connection.onExit(() => {
+        retainedExited = true
+        sessionStarted()
+      })
       return connection
     },
     stopped: (error: unknown): unknown =>
@@ -49,7 +57,13 @@ export async function enterAcpListingGate(
       sessionStarted()
     },
     leave: () => {
-      sessionStarted()
+      if (
+        !retainedConnection ||
+        retainedExited ||
+        retainedConnection.lastCloseResult?.root === 'exited'
+      ) {
+        sessionStarted()
+      }
       entered?.leave()
     }
   }

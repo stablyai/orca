@@ -335,7 +335,9 @@ describe('ACP startup window across real session, listing, and command paths', (
     const gate = new AcpLaunchGate('Antigravity')
     const spec = testSpec(gate, accountPath)
     const spawned: string[] = []
+    let firstChild: FakeAcpChild | undefined
     let closeGate: PromiseWithResolvers<void> | undefined
+    let failFirstClose = true
 
     const adapter = chatAdapter(spec, dataDirectory, accountPath, (spawn, options) => {
       const index = spawned.length + 1
@@ -348,12 +350,17 @@ describe('ACP startup window across real session, listing, and command paths', (
         })
       )
       if (index === 1) {
+        firstChild = child
         child.agent.on('session/new', (frame) =>
           child.agent.fail(frame, -32000, 'Authentication required')
         )
         closeGate = Promise.withResolvers<void>()
         child.proveClose = async () => {
           await closeGate!.promise
+          if (failFirstClose) {
+            failFirstClose = false
+            return false
+          }
           child.exit()
           return true
         }
@@ -393,12 +400,20 @@ describe('ACP startup window across real session, listing, and command paths', (
       })
     ).rejects.toThrow()
 
-    const closing = adapter.closeSession('chat-1')
+    // Retiring startup while the child is still closing must not release the window early.
+    adapter.retireStartup('chat-1', first.acquisitionGeneration)
+    const firstClose = adapter.closeSession('chat-1')
     await flush()
     expect(spawned).toEqual(['chat-1'])
 
+    // Unproven close keeps the window held while the child is still alive.
     closeGate!.resolve()
-    await closing
+    expect(await firstClose).toBe(false)
+    await flush()
+    expect(spawned).toEqual(['chat-1'])
+
+    // Proven exit frees the window so chat-2 can spawn and open.
+    firstChild!.exit()
     const second = await secondAcquire
     expect(spawned).toEqual(['chat-1', 'chat-2'])
     await adapter.open({

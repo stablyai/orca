@@ -207,7 +207,6 @@ export class AcpStructuredChildren {
           return proven
         })
         .finally(() => {
-          session.releaseSpawnWindow?.()
           session.closing = undefined
         })
       return session.closing

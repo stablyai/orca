@@ -118,7 +118,9 @@ export async function startAcpStructuredSession(
     const exitedOnItsOwn =
       connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
     const cleaned = connection && (await connection.close().catch(() => false))
-    releaseSpawnWindow?.()
+    if (!connection || cleaned) {
+      releaseSpawnWindow?.()
+    }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.
     const refused = connection?.lostBeforeExit
     const cause = refused ? acpRefusedStart(refused) : error

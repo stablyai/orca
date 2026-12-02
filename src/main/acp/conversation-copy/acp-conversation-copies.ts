@@ -17,7 +17,13 @@ export class AcpConversationCopies {
   copy: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (input) => {
     const gate = this.deps.spec.launchGate?.enter(this.shutdown.signal)
     const signal = gate?.signal ?? this.shutdown.signal
+    let tracked: AcpStructuredConnection | undefined
     let releaseSpawnWindow: (() => void) | undefined
+    const release = (): void => {
+      const fn = releaseSpawnWindow
+      releaseSpawnWindow = undefined
+      fn?.()
+    }
     try {
       releaseSpawnWindow = await this.deps.spec.launchGate?.enterSpawnWindow(
         acpSpawnWindowKey(input.accountHome),
@@ -26,18 +32,24 @@ export class AcpConversationCopies {
       const copy = copyAcpConversation(this.deps, input, {
         signal,
         track: (connection) => {
+          tracked = connection
+          connection.onExit(release)
           this.children.retainFailed(randomUUID(), connection)
           this.deps.spec.launchGate?.retain(connection)
         }
       })
       this.pending.add(copy)
       try {
-        return await copy
+        const copied = await copy
+        release()
+        return copied
       } finally {
         this.pending.delete(copy)
       }
     } finally {
-      releaseSpawnWindow?.()
+      if (!tracked || tracked.exited) {
+        release()
+      }
       gate?.leave()
     }
   }

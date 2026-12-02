@@ -145,7 +145,10 @@ export async function spawnAcpStructuredConnection(input: {
         }
       } catch (error) {
         if (relayed && !relayed.reattached) {
-          await relayed.managed.close().catch(() => undefined)
+          const closed = await relayed.managed.close().catch(() => null)
+          if (closed?.root !== 'exited') {
+            relayed.managed.onExit(handoff())
+          }
         }
         throw error
       }
