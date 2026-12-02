@@ -205,7 +205,7 @@ describe('GitHub throttle classification', () => {
     }
   })
 
-  it('keeps a 403 whose error body cannot be read out of the write-denied and throttle paths', async () => {
+  it('keeps a PATCH 403 without a recognizable GitHub message out of the write-denied and throttle paths', async () => {
     const brokenBody = () =>
       new Response(
         new ReadableStream({
@@ -216,12 +216,14 @@ describe('GitHub throttle classification', () => {
         { status: 403 }
       )
     const hangingBody = () => new Response(new ReadableStream({}), { status: 403 })
+    const htmlBody = () => new Response('<html>Forbidden</html>', { status: 403 })
     for (const [unreadable, note] of [
       [brokenBody, 'error body unreadable'],
-      [hangingBody, 'error body read timed out']
+      [hangingBody, 'error body read timed out'],
+      [htmlBody, 'not a GitHub JSON message']
     ]) {
       const { budget } = fakeClockBudget(60_000, { diagnosticReadMs: 20 })
-      const { fetchImpl } = scripted([unreadable])
+      const { fetchImpl } = scripted([{ body: { body: '' } }, unreadable])
       const error = await updatePullRequest({
         ...repoArgs,
         totals: sumChangedFiles(FILES),
@@ -229,16 +231,34 @@ describe('GitHub throttle classification', () => {
         fetchImpl
       }).catch((caught) => caught)
       expect(error).toBeInstanceOf(GitHubApiError)
-      expect(error).toMatchObject({ bodyUnreadable: true, rateLimited: false })
+      expect(error).toMatchObject({ unclassified: true, rateLimited: false })
       expect(error.message).toContain(note)
     }
+  })
+
+  it('measures the primary reset wait after the error body is read', async () => {
+    const clock = fakeClockBudget(60_000)
+    const reset = String((FAKE_START_MS + 50_000) / 1000)
+    const slowBody = steppedStream([
+      (controller) => {
+        clock.advance(3_000)
+        controller.close()
+      }
+    ])
+    const throttled = new Response(slowBody.stream, {
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }
+    })
+    const { fetchImpl } = scripted([() => throttled, { body: FILES }])
+    await listPullFiles({ ...repoArgs, fetchImpl, budget: clock.budget })
+    expect(clock.sleeps).toEqual([47_000])
   })
 
   it('does not classify a complete JSON prefix whose EOF arrives after the read deadline', async () => {
     const rateLimitJson = '{"message":"API rate limit exceeded for installation."}'
     for (const [advanceMs, expected] of [
-      [0, { rateLimited: true, bodyUnreadable: false }],
-      [10_000, { rateLimited: false, bodyUnreadable: true }]
+      [0, { rateLimited: true, unclassified: false }],
+      [10_000, { rateLimited: false, unclassified: true }]
     ]) {
       const clock = fakeClockBudget(0)
       const body = steppedStream([
@@ -277,7 +297,7 @@ describe('GitHub throttle classification', () => {
     const message = JSON.stringify({ message: 'API rate limit exceeded for installation.' })
     const oversized = `${message.slice(0, -1)}, "padding": "${'x'.repeat(20_000)}"}`
     const error = await listFailure(() => new Response(oversized, { status: 403 }))
-    expect(error).toMatchObject({ rateLimited: false, bodyUnreadable: true })
+    expect(error).toMatchObject({ rateLimited: false, unclassified: true })
     expect(error.message).toContain('error body truncated')
   })
 
@@ -420,7 +440,8 @@ describe('PR body publication', () => {
     const deniedRead = scripted([{ status: 403, body: { message: 'Forbidden' } }])
     await expect(
       updatePullRequest({ ...repoArgs, totals, fetchImpl: deniedRead.fetchImpl })
-    ).resolves.toBe('write-denied')
+    ).rejects.toMatchObject({ status: 403, rateLimited: false })
+    expect(deniedRead.calls).toHaveLength(1)
 
     const flaky = scripted([
       { body: { body: '' } },

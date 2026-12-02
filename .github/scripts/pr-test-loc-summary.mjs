@@ -4,7 +4,7 @@ import { mergeLocBlock, renderLocBlock, sumChangedFiles } from './pr-test-loc-ta
 
 export const PR_FILES_PAGE_LIMIT = 3000
 export const SKIP_WARNING_TITLE = 'PR test LoC skipped'
-// One deadline for every request: the 2-minute job timeout also covers the bootstrap and Node startup.
+// Deadline for retries and their waits across counting and publication; first attempts rely on the 2-minute job timeout.
 export const RETRY_WINDOW_MS = 60_000
 // GitHub asks for at least a minute before retrying a secondary limit that gives no hint.
 const UNHINTED_RATE_LIMIT_WAIT_MS = 60_000
@@ -45,18 +45,18 @@ function githubHeaders(token) {
   }
 }
 
-// rateLimited: a confirmed throttle. writeUncertain: a mutation may have applied. bodyUnreadable: a 403 we could not classify.
+// rateLimited: a confirmed throttle. writeUncertain: a mutation may have applied. unclassified: a 403 without a recognizable GitHub message.
 export class GitHubApiError extends Error {
   constructor(
     message,
-    { status, rateLimited = false, writeUncertain = false, bodyUnreadable = false }
+    { status, rateLimited = false, writeUncertain = false, unclassified = false }
   ) {
     super(message)
     this.name = 'GitHubApiError'
     this.status = status
     this.rateLimited = rateLimited
     this.writeUncertain = writeUncertain
-    this.bodyUnreadable = bodyUnreadable
+    this.unclassified = unclassified
   }
 }
 
@@ -198,9 +198,11 @@ function parseGitHubMessage({ text, state }) {
 }
 
 // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
-async function describeFailure(response, { wallNowMs, readTimeoutMs, now }) {
+async function describeFailure(response, { wallNow, readTimeoutMs, now }) {
   const header = (name) => response.headers.get(name)
   const body = await readErrorBody(response, readTimeoutMs, { now })
+  // Sampled after the body read so a slow read does not inflate the reset wait.
+  const wallNowMs = wallNow()
   const githubMessage = parseGitHubMessage(body)
   const retryAfterSeconds = parseSeconds(header('retry-after'))
   const resetSeconds = parseSeconds(header('x-ratelimit-reset'))
@@ -240,7 +242,7 @@ async function describeFailure(response, { wallNowMs, readTimeoutMs, now }) {
     .join(' ')
   return {
     rateLimited,
-    bodyUnreadable: body.state !== 'complete' && response.status === 403 && !rateLimited,
+    unclassified: response.status === 403 && !rateLimited && githubMessage == null,
     waitMs,
     detail
   }
@@ -287,7 +289,7 @@ async function requestGitHub(url, init, { action, fetchImpl, budget, mutation = 
     }
     const failure = await describeFailure(response, {
       now: budget.now,
-      wallNowMs: budget.wallNow(),
+      wallNow: budget.wallNow,
       readTimeoutMs: isRetry
         ? Math.min(budget.diagnosticReadMs, budget.remaining())
         : budget.diagnosticReadMs
@@ -300,7 +302,7 @@ async function requestGitHub(url, init, { action, fetchImpl, budget, mutation = 
         status: response.status,
         rateLimited: failure.rateLimited && !writeMayHaveApplied,
         writeUncertain: writeMayHaveApplied,
-        bodyUnreadable: failure.bodyUnreadable
+        unclassified: failure.unclassified
       }
     )
     let waitMs
@@ -370,11 +372,11 @@ function isWriteDenied(error) {
     error.status === 403 &&
     !error.rateLimited &&
     !error.writeUncertain &&
-    !error.bodyUnreadable
+    !error.unclassified
   )
 }
 
-// Resolves to 'updated', 'current' or 'write-denied'; throttles and uncertain writes throw.
+// Resolves to 'updated', 'current' or 'write-denied' (PATCH only); read failures, throttles and uncertain writes throw.
 export async function updatePullRequest({
   owner,
   repo,
@@ -387,19 +389,19 @@ export async function updatePullRequest({
   const headers = githubHeaders(token)
   const url = `https://api.github.com/repos/${owner}/${repo}/pulls/${pullNumber}`
 
-  try {
-    const response = await requestGitHub(
-      url,
-      { headers },
-      { action: `Failed to read PR #${pullNumber}`, fetchImpl, budget }
-    )
-    const pull = await response.json()
-    const nextBody = mergeLocBlock(pull.body, totals)
-    if (nextBody === (pull.body ?? '')) {
-      console.log(`PR #${pullNumber} LoC header already current.`)
-      return 'current'
-    }
+  const response = await requestGitHub(
+    url,
+    { headers },
+    { action: `Failed to read PR #${pullNumber}`, fetchImpl, budget }
+  )
+  const pull = await response.json()
+  const nextBody = mergeLocBlock(pull.body, totals)
+  if (nextBody === (pull.body ?? '')) {
+    console.log(`PR #${pullNumber} LoC header already current.`)
+    return 'current'
+  }
 
+  try {
     await requestGitHub(
       url,
       {
