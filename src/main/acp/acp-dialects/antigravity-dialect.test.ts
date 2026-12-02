@@ -115,14 +115,19 @@ it('preserves colon and hyphen separators in concrete, launch, and seed model re
       { modelId: 'gemini-3.5-flash-low', name: 'Gemini 3.5 Flash (Low)' }
     ]
   }
+  expect(
+    acpConcreteModelId('magpie/copilot/gemini-4-neon', 'high', state, ANTIGRAVITY_ACP_DIALECT)
+  ).toBe('magpie/copilot/gemini-4-neon:high')
+  // Another agent's `:<effort>` id beside its base is a different model, not this one's effort.
   expect(acpConcreteModelId('magpie/copilot/gemini-4-neon', 'high', state)).toBe(
-    'magpie/copilot/gemini-4-neon:high'
+    'magpie/copilot/gemini-4-neon'
   )
   expect(acpConcreteModelId('gemini-4-argon', 'high', state)).toBe('gemini-4-argon-high')
   expect(acpConcreteModelId('gemini-3.5-flash', 'low', state)).toBe('gemini-3.5-flash')
-  expect(composeAntigravityLaunchModel('magpie/copilot/gemini-4-neon:high', 'low')).toBe(
-    'magpie/copilot/gemini-4-neon'
+  expect(composeAntigravityLaunchModel('magpie/copilot/claude-opus-4-6:high', 'low')).toBe(
+    'magpie/copilot/claude-opus-4-6:high'
   )
+  expect(composeAntigravityLaunchModel('gemini-4-argon-high', 'low')).toBe('gemini-4-argon')
   expect(composeAntigravityLaunchModel('magpie/copilot/gemini-4-neon:high', 'high')).toBe(
     'magpie/copilot/gemini-4-neon:high'
   )
@@ -244,6 +249,11 @@ it('collapses flat agy acp colon variants and writes effort through the model co
     confirmed: ['model', 'effort']
   })
   expect(options.concreteModelId()).toBe('magpie/copilot/gemini-4-neon:high')
+
+  // Sending the family row again keeps the running variant instead of resetting to the base id.
+  writes.length = 0
+  await runMessage({ model: 'magpie/copilot/gemini-4-neon', effort: 'high' })
+  expect(writes).toEqual([])
 
   // Switching to a colon family without an unsuffixed base never writes the nonexistent bare id.
   writes.length = 0

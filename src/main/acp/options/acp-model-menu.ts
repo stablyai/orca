@@ -176,7 +176,8 @@ export function resolveAcpOptionWrite(
 export function acpConcreteModelId(
   model: string | undefined,
   effort: string | undefined,
-  state: SessionModelState | null
+  state: SessionModelState | null,
+  dialect?: Pick<AcpDialect, 'modelVariantFamilies'>
 ): string | undefined {
   if (!model) {
     return undefined
@@ -188,7 +189,7 @@ export function acpConcreteModelId(
   const hasBase = available.some((entry) => entry.modelId === model)
   if (effort) {
     const colonVariant = `${model}:${effort}`
-    if (available.some((entry) => entry.modelId === colonVariant)) {
+    if (dialect?.modelVariantFamilies && available.some((e) => e.modelId === colonVariant)) {
       return colonVariant
     }
     if (!hasBase) {

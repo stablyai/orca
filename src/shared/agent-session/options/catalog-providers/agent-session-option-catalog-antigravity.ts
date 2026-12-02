@@ -31,10 +31,13 @@ export function parseAntigravityLevelModelId(
   return { family, separator, level: match[2] as AntigravityEffortLevel }
 }
 
-/** agy's TUI runs its default model for a leveled id that conflicts with --effort (#39556). */
+/** agy's TUI runs its default model for a leveled id that conflicts with --effort (#39556).
+ *  A gateway's `:<level>` id is the model itself, and its family may not be one. */
 export function composeAntigravityLaunchModel(modelId: string, effort: unknown): string {
-  const match = ANTIGRAVITY_LEVEL_SUFFIX.exec(modelId)
-  return typeof effort === 'string' && match && match[2] !== effort ? match[1] : modelId
+  const parsed = parseAntigravityLevelModelId(modelId)
+  return typeof effort === 'string' && parsed?.separator === '-' && parsed.level !== effort
+    ? parsed.family
+    : modelId
 }
 
 const ANTIGRAVITY_EFFORT: CatalogOption = {

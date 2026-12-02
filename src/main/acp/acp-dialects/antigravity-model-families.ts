@@ -162,9 +162,7 @@ export const ANTIGRAVITY_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
       const candidate = `${family}:${effort}`
       return rawModels.some((model) => model.id === candidate) ? candidate : null
     }
-    if (rawModels.some((model) => model.id === family)) {
-      return family
-    }
+    // A running variant of the family stays, so picking its row does not drop the effort.
     if (currentRawModel) {
       const current = parseAntigravityLevelModelId(currentRawModel)
       if (
@@ -174,6 +172,9 @@ export const ANTIGRAVITY_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
       ) {
         return currentRawModel
       }
+    }
+    if (rawModels.some((model) => model.id === family)) {
+      return family
     }
     return (
       rawModels.find((model) => {
