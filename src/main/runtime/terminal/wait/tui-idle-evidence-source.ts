@@ -11,7 +11,7 @@ import {
 import { readScreenInputVeto, type RuledScreen } from './screen-input-veto'
 import { screenClearsBlockedTail } from './blocked-tail-screen-clear'
 import {
-  detectAntigravityAnnouncementBlockedReason,
+  detectPaneAntigravityAnnouncement,
   isAntigravitySigningInScreen,
   isAntigravitySigningInTail
 } from './antigravity-readiness-screen'
@@ -237,10 +237,10 @@ export function ptyTuiIdleEvidence(
         }
       }
       // Dismissible agy announcement cards block tui-idle readiness only, never permission/submit guards (#51191).
-      if ((agent === 'antigravity' || agent === null) && !isShellInFront(pty)) {
-        return detectAntigravityAnnouncementBlockedReason(readScreen(), tail)
+      if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
+        return null
       }
-      return null
+      return detectPaneAntigravityAnnouncement(agent, record.lastOscTitle, readScreen, tail)
     },
     // Why the paint fence on screens: a reused pane still shows the previous agent's ready screen
     // until the command now running paints its own.

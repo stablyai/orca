@@ -1,3 +1,4 @@
+import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
 import type { RuledScreen } from './screen-input-veto'
 
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
@@ -157,6 +158,22 @@ export function detectAntigravityAnnouncementBlockedReason(
       ? hasAntigravityAnnouncementBanner(screenLines)
       : findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) !== null
   return shown ? 'agent-startup-menu-prompt' : null
+}
+
+/** tui-idle announcement block for a pane that is agy's or unidentified. Why lazy: an unidentified
+ *  pane pays the screen read only once its title or tail points at agy, never per streamed chunk. */
+export function detectPaneAntigravityAnnouncement(
+  agent: 'antigravity' | null,
+  title: string | null | undefined,
+  readScreen: () => readonly string[] | null,
+  tail: string
+): 'agent-startup-menu-prompt' | null {
+  const identified =
+    agent !== null || (!!title && resolveTerminalTitlePolicyAgentType(title) === 'antigravity')
+  if (!identified && findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) === null) {
+    return null
+  }
+  return detectAntigravityAnnouncementBlockedReason(readScreen(), tail)
 }
 
 /** True when Antigravity's bordered composer box (`─` / `> ...` / `─`) owns the screen without a picker. */
