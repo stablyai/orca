@@ -2050,7 +2050,7 @@
       "diffFileEncoding": "Кодировка файлов",
       "diffFileEncodingDescription": "Выберите, как показывать изменения Git в файлах, сохранённых в устаревшей кодировке, например GBK.",
       "diffGuessFileEncoding": "Определять кодировку файлов",
-      "diffGuessFileEncodingDescription": "При открытии изменений Git пробует определить кодировку файлов, сохранённых не в UTF-8.",
+      "diffGuessFileEncodingDescription": "При открытии сравнения Git Orca пытается определить кодировку файлов, сохранённых не в UTF-8.",
       "diffEncodingKeywordDiff": "сравнение",
       "diffEncodingKeywordEncoding": "кодировка",
       "diffEncodingKeywordCharset": "набор символов",
