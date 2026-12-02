@@ -23667,6 +23667,7 @@
         "opensAntigravitySettings": "Открывает «Настройки → Учётные записи → Antigravity»",
         "signIn": "Войти",
         "signsInClaudeAccount": "Выполняет вход в эту учётную запись Claude",
+        "signsInCodexAccount": "Выполняет вход в эту учётную запись Codex",
         "runsCommand": "Выполняет {{command}} в терминале",
         "thenSlashCommand": "Войдите, затем введите {{slashCommand}}.",
         "signsInAgy": "Выполняет вход в agy через Google в браузере"

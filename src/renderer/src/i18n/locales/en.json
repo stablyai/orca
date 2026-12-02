@@ -23363,6 +23363,7 @@
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
         "signsInClaudeAccount": "Signs in this Claude account",
+        "signsInCodexAccount": "Signs in this Codex account",
         "runsCommand": "Runs {{command}} in a terminal",
         "thenSlashCommand": "Sign in, then type {{slashCommand}}.",
         "signsInAgy": "Signs agy in with Google in your browser"
