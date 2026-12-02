@@ -93,7 +93,7 @@ export function createAntigravityChildSessionObserver(
     }
   }
 
-  const pollChildTranscript = async (child: TrackedAntigravityChild): Promise<void> => {
+  const pollChildTranscript = async (child: TrackedAntigravityChild): Promise<boolean> => {
     let drained
     try {
       drained = await drainChildTranscript(
@@ -104,10 +104,10 @@ export function createAntigravityChildSessionObserver(
       )
     } catch {
       // Leave needsFinalDrain intact so the next tick retries without blocking other children.
-      return
+      return false
     }
     if (disposed) {
-      return
+      return false
     }
     child.stepCursor = drained.nextStepCursor
     if (drained.turnEnded !== undefined) {
@@ -136,6 +136,7 @@ export function createAntigravityChildSessionObserver(
       emitStatus(child)
     }
     roster.refreshFinalDrain(child)
+    return true
   }
 
   const directiveCtx: DirectiveApplyContext = {

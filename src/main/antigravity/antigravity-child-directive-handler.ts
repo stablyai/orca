@@ -12,7 +12,7 @@ export type DirectiveApplyContext = {
   pendingInvokeLabels: string[]
   isDisposed: () => boolean
   emitStatus: (child: TrackedAntigravityChild, forceStarted?: boolean) => void
-  pollChildTranscript: (child: TrackedAntigravityChild) => Promise<void>
+  pollChildTranscript: (child: TrackedAntigravityChild) => Promise<boolean>
 }
 
 const startWorking = (ctx: DirectiveApplyContext, child: TrackedAntigravityChild): void => {
@@ -96,9 +96,9 @@ export async function applyAntigravityParentDirective(
   if (directive.kind === 'idle') {
     const child = ctx.roster.get(directive.id)
     if (child?.kind === 'subagent') {
-      await ctx.pollChildTranscript(child)
+      const drained = await ctx.pollChildTranscript(child)
       if (!ctx.isDisposed()) {
-        ctx.roster.markCompleted(child)
+        ctx.roster.markCompleted(child, drained)
         ctx.emitStatus(child)
       }
     }

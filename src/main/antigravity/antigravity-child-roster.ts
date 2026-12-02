@@ -177,9 +177,9 @@ export class AntigravityChildRoster {
     child.state = 'working'
   }
 
-  markCompleted(child: TrackedAntigravityChild): void {
+  markCompleted(child: TrackedAntigravityChild, drained = true): void {
     child.state = 'completed'
-    this.refreshFinalDrain(child)
+    child.needsFinalDrain = !drained || child.tail.offset < child.tail.size
   }
 
   refreshFinalDrain(child: TrackedAntigravityChild): void {
