@@ -202,6 +202,7 @@ export async function activateBackendRuntime(
       }
     }
   })
+  bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
   profileShutdown.paneGrids = runtime
   profileShutdown.paintLedger = runtime
   runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
@@ -263,7 +264,6 @@ export async function activateBackendRuntime(
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)
 
   const bindHost = resolveOrcadBindHost(options.bind)
-  bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, options, bindHost)
   pairedEnvironments.bindRpc(rpc)
   runtime.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())

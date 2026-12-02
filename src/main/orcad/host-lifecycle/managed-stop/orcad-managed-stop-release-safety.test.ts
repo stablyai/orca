@@ -177,6 +177,7 @@ describe('managed stop admission', () => {
   })
 
   it('counts the launch through first attach and cleanup after that attach fails', async () => {
+    vi.useFakeTimers()
     const admission = new TerminalUpdateAdmission(async () => [])
     const atAttach = Promise.withResolvers<void>()
     const finishAttach = Promise.withResolvers<never>()
@@ -210,12 +211,20 @@ describe('managed stop admission', () => {
       markers: { agent: 'test', markers: [] },
       only: 'spawn'
     })
-    await Promise.race([atAttach.promise, launch])
+    await expect(Promise.race([atAttach.promise.then(() => 'attaching'), launch])).resolves.toBe(
+      'attaching'
+    )
     admission.close(5_000)
-    await expect(admission.waitForSpawnsToSettle(0)).resolves.toBe(false)
+    const beforeAttach = admission.waitForSpawnsToSettle(100)
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(beforeAttach).resolves.toBe(false)
     finishAttach.reject(new Error('first attach failed'))
-    await Promise.race([atCleanup.promise, launch])
-    await expect(admission.waitForSpawnsToSettle(0)).resolves.toBe(false)
+    await expect(Promise.race([atCleanup.promise.then(() => 'cleaning'), launch])).resolves.toBe(
+      'cleaning'
+    )
+    const beforeCleanup = admission.waitForSpawnsToSettle(100)
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(beforeCleanup).resolves.toBe(false)
     finishCleanup.resolve()
     await expect(launch).resolves.toBeNull()
     await expect(admission.waitForSpawnsToSettle(0)).resolves.toBe(true)
@@ -239,7 +248,7 @@ function installTestRelay(
       launchNonce: 'test-daemon'
     }),
     onEvent: () => () => {},
-    onDisconnected: () => () => {},
+    onConnectionClosed: () => () => {},
     request: async (type: string) =>
       type === 'probeProviderCwd' ? { outcome: 'ok' } : request(type)
   }
