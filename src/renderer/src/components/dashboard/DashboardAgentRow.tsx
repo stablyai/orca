@@ -200,7 +200,9 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       : [formatAgentTypeLabel(agent.agentType), model].filter(Boolean).join(' · ')
   // Surface failed main-agent outcomes even while subagents continue running.
   const dotState: AgentDotState = dotStateOverride ?? agentRowDisplayDotState(agent)
-  const isApproval = agent.entry.waitKind === 'approval'
+  const isApproval =
+    agent.entry.waitKind === 'approval' &&
+    (dotState === 'permission' || dotState === 'waiting' || dotState === 'blocked')
   const dotStatusLabel = agentStateProgressLabel(
     dotState,
     presentation.progress,
