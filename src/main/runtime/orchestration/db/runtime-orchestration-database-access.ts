@@ -9,8 +9,7 @@ import { structuredWorkerIdentityFromRow } from '../terminal-authority/structure
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
-import { listUndecidedGoneWorkersForRun } from './worker-presence/worker-presence-store'
-import { reconsiderWorkerRest } from '../workers/turn-stops/worker-presence-report'
+import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
@@ -22,7 +21,13 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
-  private readonly pendingCoordinatorBindRedrives = new Set<string>()
+  private readonly coordinatorBindRedrive = new RunCoordinatorBindRedrive({
+    isCurrentDb: (db) => this._orchestrationDb === db,
+    isShuttingDown: () => this.orchestrationDbClosedForQuit || isHostShuttingDown(),
+    getReportDeps: () => this.workerTurnStopReportDeps,
+    notifyWorkerReport: (...mail) =>
+      this.orchestrationMailboxNotifications.notifyWorkerReport(...mail)
+  })
 
   abstract ensureOrchestrationFederationRelay(
     runId?: string,
@@ -182,7 +187,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
     this.restoredMailRedrive.stop()
-    this.pendingCoordinatorBindRedrives.clear()
+    this.coordinatorBindRedrive.reset()
     this._orchestrationDb = db
     this.bindMailHandBack(db)
     this.bindCrewChanges(db)
@@ -211,71 +216,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     db.mailReadWanted = () => this.owesAnySleepingMail()
     db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
     db.runCoordinatorBoundListener = (runId) => {
-      this.scheduleRunCoordinatorBindRedrive(db, runId)
-    }
-  }
-
-  private scheduleRunCoordinatorBindRedrive(
-    db: OrchestrationDb,
-    runId: string,
-    yieldEventLoop = false
-  ): void {
-    if (this.pendingCoordinatorBindRedrives.has(runId)) {
-      return
-    }
-    this.pendingCoordinatorBindRedrives.add(runId)
-    const run = () => {
-      this.pendingCoordinatorBindRedrives.delete(runId)
-      if (this._orchestrationDb === db) {
-        this.redriveRunAfterCoordinatorBind(db, runId)
-      }
-    }
-    if (yieldEventLoop) {
-      setImmediate(run)
-    } else {
-      queueMicrotask(run)
-    }
-  }
-
-  /** Re-drives retained gone reports and pending Run escalations when a coordinator attaches or takes over. */
-  private redriveRunAfterCoordinatorBind(db: OrchestrationDb, runId: string): void {
-    if (this._orchestrationDb !== db || this.orchestrationDbClosedForQuit || isHostShuttingDown()) {
-      return
-    }
-    try {
-      const mailbox = `run:${runId}`
-      const pendingEscalationId = firstPendingRunEscalationId(db, mailbox)
-      const notified = new Map<string, { type: string; id?: string }>()
-      const coalescedDeps = {
-        ...this.workerTurnStopReportDeps,
-        notify: (handle: string, type: string, id?: string) => {
-          if (!notified.has(handle)) {
-            notified.set(handle, { type, id })
-          }
-        }
-      }
-      const dispatches = listUndecidedGoneWorkersForRun(db, runId, GONE_REDRIVE_CHUNK_LIMIT)
-      let progressed = false
-      for (const dispatchId of dispatches) {
-        if (reconsiderWorkerRest(db, dispatchId, coalescedDeps)) {
-          progressed = true
-        }
-      }
-      if (pendingEscalationId && !notified.has(mailbox)) {
-        notified.set(mailbox, { type: 'escalation', id: pendingEscalationId })
-      }
-      for (const [handle, mail] of notified) {
-        this.orchestrationMailboxNotifications.notifyWorkerReport(handle, mail.type, mail.id)
-      }
-      if (dispatches.length === GONE_REDRIVE_CHUNK_LIMIT && progressed) {
-        this.scheduleRunCoordinatorBindRedrive(db, runId, true)
-      }
-    } catch (error) {
-      console.warn(
-        '[orchestration] failed to redrive Run escalations after coordinator bind',
-        runId,
-        error
-      )
+      this.coordinatorBindRedrive.schedule(db, runId)
     }
   }
 
@@ -299,25 +240,6 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.mailPointerRepointScheduler.schedule(handBack.mailbox)
     }
   }
-}
-
-const GONE_REDRIVE_CHUNK_LIMIT = 25
-
-function firstPendingRunEscalationId(db: OrchestrationDb, mailbox: string): string | null {
-  const row = db.db
-    .prepare(
-      `SELECT id FROM messages INDEXED BY idx_messages_native_direct_work
-        WHERE to_handle = ?
-          AND type = 'escalation'
-          AND read = 0
-          AND delivered_at IS NULL
-          AND delivery_contract <> 'audit_only'
-          AND delivery_contract = 'current_delivery'
-          AND pointer_enter_pending = 0
-        LIMIT 1`
-    )
-    .get(mailbox)
-  return typeof row?.id === 'string' ? row.id : null
 }
 
 /** Whether a released chat worker's reference read would find its chat on this host. */
