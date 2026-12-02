@@ -21,6 +21,9 @@ export function botLinkUpdateNeededLine(
   hostNames: readonly string[],
   intlLocale: string
 ): string {
+  if (hostNames.length === 0) {
+    return t('bots.link.updateNeededUnnamed', 'Update Orca on your computer to open this link.')
+  }
   return t('bots.link.updateNeeded', 'Update Orca on {{names}} to open this link.', {
     names: joinHostNames(t, hostNames, intlLocale)
   })
@@ -31,6 +34,12 @@ export function botLinkUnreachableLine(
   hostNames: readonly string[],
   intlLocale: string
 ): string {
+  if (hostNames.length === 0) {
+    return t(
+      'bots.link.unreachableUnnamed',
+      'Couldn’t reach your computer. Make sure Orca is running there, then try again.'
+    )
+  }
   if (hostNames.length === 1) {
     return t(
       'bots.link.unreachableSingle',
@@ -57,6 +66,12 @@ export function botLinkAmbiguousLine(
   hostNames: readonly string[],
   intlLocale: string
 ): string {
+  if (hostNames.length === 0) {
+    return t(
+      'bots.link.ambiguousUnnamed',
+      'This bot is on more than one computer. Open the chat in Orca on the one you want.'
+    )
+  }
   return t(
     'bots.link.ambiguous',
     'This bot is on {{names}}. Open the chat in Orca on the one you want.',
@@ -68,7 +83,13 @@ export function botLinkMissingLine(t: Translate): string {
   return t('bots.link.missing', 'None of your paired computers has this bot.')
 }
 
-export function botLinkOfflineLine(t: Translate, name: string): string {
+export function botLinkOfflineLine(t: Translate, name: string | undefined): string {
+  if (name === undefined) {
+    return t(
+      'bots.link.offlineUnnamed',
+      'Your computer is offline. Open the link again when it’s back online.'
+    )
+  }
   return t('bots.link.offline', '{{name}} is offline. Open the link again when it’s back online.', {
     name
   })
@@ -76,13 +97,26 @@ export function botLinkOfflineLine(t: Translate, name: string): string {
 
 export function botLinkOpenFailureLine(
   t: Translate,
-  name: string,
+  name: string | undefined,
   failure?: StructuredSessionOpenFailure
 ): string {
   if (failure?.reason === 'workspace-missing') {
-    return t('bots.link.workspaceDeleted', 'This chat’s workspace was deleted on {{name}}.', {
-      name
-    })
+    return name === undefined
+      ? t(
+          'bots.link.workspaceUnavailableUnnamed',
+          'This chat’s workspace is no longer available on your computer.'
+        )
+      : t(
+          'bots.link.workspaceUnavailable',
+          'This chat’s workspace is no longer available on {{name}}.',
+          { name }
+        )
+  }
+  if (name === undefined) {
+    return t(
+      'bots.link.chatOpenFailedUnnamed',
+      'Your computer couldn’t open this chat. Try the link again.'
+    )
   }
   return t('bots.link.chatOpenFailed', '{{name}} couldn’t open this chat. Try the link again.', {
     name

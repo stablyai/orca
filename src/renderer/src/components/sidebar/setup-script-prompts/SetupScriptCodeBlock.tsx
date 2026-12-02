@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { countScriptLines } from '@/components/script-editor/rows/script-textarea-rows'
+import { shownRowCount } from '../../../../../shared/list-overflow'
 
 export const SETUP_SCRIPT_COLLAPSED_LINES = 5
 const LINE_HEIGHT_PX = 20
@@ -20,7 +21,7 @@ export function SetupScriptCodeBlock({
   const t = useTranslate()
   const contentId = useId()
   const lineCount = useMemo(() => countScriptLines(script), [script])
-  const collapsible = lineCount > SETUP_SCRIPT_COLLAPSED_LINES
+  const collapsible = shownRowCount(lineCount, SETUP_SCRIPT_COLLAPSED_LINES) < lineCount
   const [expanded, setExpanded] = useState(false)
   const collapsed = collapsible && !expanded
   const preRef = useRef<HTMLPreElement>(null)

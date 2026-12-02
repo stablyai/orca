@@ -1,9 +1,17 @@
-// The host list's servers for an agent's terminal, added at spawn on the host that runs it. With the
-// host's switch off, or for a launch that starts no agent of a known CLI afresh, nothing changes.
+// The host list's servers for an agent's terminal, added at spawn on the host that runs it. For a
+// launch that starts no agent of a known CLI afresh, nothing changes.
 import { createHash } from 'node:crypto'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
+import {
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_USER_CONFIG_DIR_ENV
+} from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
@@ -12,10 +20,8 @@ import { terminalServers, type WslLaunch } from './terminal-mcp-servers'
 import { readBotToolsSnapshot } from '../../bots/bot-tools-file'
 import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
-import { agentOwnMcpServerNames } from '../agent-own-mcp-server-names'
+import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
 import { codexArgsMcpServerNames } from '../../codex/structured/launch/codex-structured-launch-args'
-import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { isMcpServersFeatureEnabled } from '../mcp-servers-feature'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
 import { noteTerminalMcpDelivery } from '../mcp-agent-problems'
 import {
@@ -24,6 +30,7 @@ import {
   type TerminalMcpAdapter,
   type TerminalMcpDelivery
 } from './terminal-mcp-adapters'
+import { effectiveLaunchEnv, resolveAgentCommandCwd } from './terminal-mcp-delivery'
 
 /** What a pane got, so a later change to the list can tell whether it still matches. */
 export type TerminalMcpPaneLaunch = {
@@ -36,6 +43,8 @@ export type TerminalMcpPaneLaunch = {
   wslDistro?: string | null
   /** Of the servers it was offered; null when its CLI couldn't take them, so no restart helps. */
   fingerprint: string | null
+  /** Basename of the per-launch JSON file written for this pane, if any. */
+  launchFile?: string
 }
 
 export type TerminalMcpLaunchInput = {
@@ -95,7 +104,7 @@ type FingerprintedPane = Pick<TerminalMcpPaneLaunch, 'agent' | 'workspaceId' | '
 
 /**
  * The fingerprint each pane launched with these settings would have now, from one read of the host
- * list, shared by panes with the same settings; null with the switch off or the list unreadable.
+ * list, shared by panes with the same settings; null when the list can't be read.
  */
 export async function currentTerminalMcpFingerprints<Pane extends FingerprintedPane>(
   panes: readonly Pane[],
@@ -107,9 +116,7 @@ export async function currentTerminalMcpFingerprints<Pane extends FingerprintedP
   }
   const hostFolder = deps.hostFolder ?? mcpHostListFolder()
   // Fresh for each count: an edit made outside Orca moves no epoch, and a restart stops agents on it.
-  const snapshot = !isMcpServersFeatureEnabled()
-    ? null
-    : await readBotToolsSnapshot(hostFolder).catch(() => null)
+  const snapshot = await readBotToolsSnapshot(hostFolder).catch(() => null)
   const bySettings = new Map<string, Promise<string | null>>()
   for (const pane of panes) {
     const wsl = pane.wsl ? { distro: pane.wslDistro ?? null } : null
@@ -134,34 +141,27 @@ export async function currentTerminalMcpFingerprints<Pane extends FingerprintedP
 function adapterAndExecutable(
   input: TerminalMcpLaunchInput
 ): { adapter: TerminalMcpAdapter; executable: string } | null {
-  if (
-    !input.isFreshLaunch ||
-    input.connectionId ||
-    !input.command ||
-    !input.launchAgent ||
-    !isMcpServersFeatureEnabled()
-  ) {
+  if (!input.isFreshLaunch || input.connectionId || !input.command || !input.launchAgent) {
     return null
   }
   const adapter = terminalMcpAdapterFor(input.launchAgent)
-  if (!adapter) {
-    return null
-  }
-  const executable = terminalMcpExecutable(adapter, {
-    servers: [],
-    token: null,
-    command: input.command,
-    shell: input.shell,
-    env: input.env,
-    cwd: input.cwd
-  })
-  return executable ? { adapter, executable } : null
+  const executable = adapter
+    ? terminalMcpExecutable(adapter, {
+        servers: [],
+        token: null,
+        command: input.command,
+        shell: input.shell,
+        env: input.env,
+        cwd: input.cwd
+      })
+    : null
+  return adapter && executable ? { adapter, executable } : null
 }
 
 /**
  * Adds the host list's servers to an agent's fresh terminal launch: the command it runs and the
  * variables it gets. Answers the command and what the pane got, or none for a launch it leaves as
- * main would (switch off, a restore, an SSH relay, an agent or command it doesn't know).
+ * main would (a restore, an SSH relay, an agent or command it doesn't know).
  */
 export async function withTerminalMcpServers(
   input: TerminalMcpLaunchInput,
@@ -175,13 +175,14 @@ export async function withTerminalMcpServers(
   const { adapter, executable } = found
   const wsl = input.wsl ?? null
   const workspaceId = input.worktreeId ?? null
-  const pane = (fingerprint: string | null): TerminalMcpPaneLaunch => ({
+  const pane = (fingerprint: string | null, launchFile?: string): TerminalMcpPaneLaunch => ({
     agent: adapter.agent,
     workspaceKey: workspaceId ? mcpServerWorkspaceKeyOf(workspaceId) : null,
     workspaceId,
     wsl: wsl !== null,
     ...(wsl ? { wslDistro: wsl.distro } : {}),
-    fingerprint
+    fingerprint,
+    ...(launchFile ? { launchFile } : {})
   })
   if (wsl && !adapter.wsl) {
     return { command: input.command, pane: pane(null) }
@@ -197,20 +198,36 @@ export async function withTerminalMcpServers(
     )
     return unchanged
   }
-  const fingerprint = fingerprintOf(offered)
   if (offered.tools.servers.length === 0) {
-    return { command: input.command, pane: pane(fingerprint) }
+    return { command: input.command, pane: pane(fingerprintOf(offered)) }
   }
+  // Clear Orca's managed-home markers so codexSourceHome() and readUserClaudeConfigDir() read
+  // the actual home/config dir this terminal launches with rather than falling back to defaults.
   const ownEnv: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...input.env,
-    ...(input.codexHome ? { CODEX_HOME: input.codexHome } : {})
+    ...effectiveLaunchEnv({ env: input.env, envToDelete: input.envToDelete }),
+    ...(input.codexHome ? { CODEX_HOME: input.codexHome } : {}),
+    ORCA_CODEX_HOME: undefined,
+    [CLAUDE_INJECTED_CONFIG_DIR_ENV]: undefined,
+    [CLAUDE_USER_CONFIG_DIR_ENV]: undefined
   }
+  const commandSlice = unwrapAgentCommandSlice(input.command!, input.shell)
+  const resolvedCwd = resolveAgentCommandCwd(commandSlice, input.cwd)
+  if (!resolvedCwd.ok) {
+    return { command: input.command, pane: pane(null) }
+  }
+  const ownConfig = !wsl
+    ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null)
+    : null
   // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
-    adapter.agent === 'codex' ? tokenizeStartupCommand(input.command!, input.shell) : null
+    adapter.agent === 'codex'
+      ? tokenizeStartupCommand(
+          input.command!.slice(commandSlice.start, commandSlice.end),
+          input.shell
+        )
+      : null
   const { tools, skipped } = offered.tools.beside([
-    ...(input.cwd && !wsl ? await agentOwnMcpServerNames(adapter.agent, ownEnv, input.cwd) : []),
+    ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
     ...(parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
   ])
   if (skipped.length > 0) {
@@ -219,8 +236,16 @@ export async function withTerminalMcpServers(
     )
   }
   if (tools.servers.length === 0) {
-    return { command: input.command, pane: pane(fingerprint) }
+    // Every offered server is shadowed by the agent's own config, so no stale fingerprint is recorded.
+    return { command: input.command, pane: pane(null) }
   }
+  const deliveredNames = new Set(tools.servers.map((server) => server.name))
+  const wslDelivery = input.wsl
+    ? {
+        ...input.wsl,
+        interop: new Set(offered.bridged.map((s) => s.name).filter((n) => deliveredNames.has(n)))
+      }
+    : undefined
   const delivery = await adapter
     .deliver(
       {
@@ -230,20 +255,8 @@ export async function withTerminalMcpServers(
         shell: input.shell,
         env: input.env,
         envToDelete: input.envToDelete,
-        cwd: input.cwd,
-        ...(input.wsl
-          ? {
-              wsl: {
-                ...input.wsl,
-                // In WSL each rewritten server runs the guest's `orca`, which needs interop.
-                interop: new Set(
-                  offered.bridged
-                    .map((server) => server.name)
-                    .filter((name) => tools.servers.some((server) => server.name === name))
-                )
-              }
-            }
-          : {})
+        cwd: resolvedCwd.cwd,
+        ...(wslDelivery ? { wsl: wslDelivery } : {})
       },
       executable
     )
@@ -266,7 +279,10 @@ export async function withTerminalMcpServers(
     )
     return { command: input.command, pane: pane(null) }
   }
-  const added = { ...relayEnv(input.env, tools, delivery.tokenInEnv), ...delivery.env }
+  const added = {
+    ...relayEnv(input.env, input.envToDelete, tools, delivery.tokenInEnv),
+    ...delivery.env
+  }
   Object.assign(input.env, added)
   for (const key of Object.keys(added)) {
     const at = input.envToDelete.indexOf(key)
@@ -275,9 +291,16 @@ export async function withTerminalMcpServers(
     }
   }
   if (wsl) {
-    addWslEnvKeys(input.env, Object.keys(added))
+    // /u forwards Win32 -> WSL only so inline configs/tokens never leak back to Windows children.
+    addWslEnvKeys(
+      input.env,
+      Object.keys(added).map((key) => `${key}/u`)
+    )
   }
-  return { command: delivery.command ?? input.command, pane: pane(fingerprint) }
+  return {
+    command: delivery.command ?? input.command,
+    pane: pane(fingerprintOf(offered), delivery.launchFile)
+  }
 }
 
 /**
@@ -286,6 +309,7 @@ export async function withTerminalMcpServers(
  */
 function relayEnv(
   env: Readonly<Record<string, string>>,
+  envToDelete: readonly string[],
   tools: SessionMcpTools,
   tokenInEnv: boolean
 ): Record<string, string> {
@@ -293,7 +317,7 @@ function relayEnv(
     return {}
   }
   const given = (key: 'NO_PROXY' | 'no_proxy'): Record<string, string> => {
-    const value = env[key] ?? process.env[key]
+    const value = env[key] ?? (envToDelete.includes(key) ? undefined : process.env[key])
     return value === undefined ? {} : { [key]: value }
   }
   const merged = withSessionMcpToolsEnv({ ...given('NO_PROXY'), ...given('no_proxy') }, tools)

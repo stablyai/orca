@@ -12,6 +12,15 @@ export function formatBytes(bytes: number): string {
     unitIndex += 1
   }
 
-  const precision = value >= 100 || unitIndex === 0 ? 0 : value >= 10 ? 1 : 2
-  return `${value.toFixed(precision)} ${BYTE_UNITS[unitIndex]}`
+  // Why: rounding can carry into the next unit or precision band (1023.6 B, 9.996 KB).
+  let rounded = Number(value.toFixed(precisionFor(value, unitIndex)))
+  if (rounded >= 1024 && unitIndex < BYTE_UNITS.length - 1) {
+    rounded /= 1024
+    unitIndex += 1
+  }
+  return `${rounded.toFixed(precisionFor(rounded, unitIndex))} ${BYTE_UNITS[unitIndex]}`
+}
+
+function precisionFor(value: number, unitIndex: number): number {
+  return value >= 100 || unitIndex === 0 ? 0 : value >= 10 ? 1 : 2
 }

@@ -49,7 +49,9 @@ export class RuntimeBrowserGrab {
       RuntimeBrowserCommandTargets,
       'resolveBrowserCommandTarget' | 'resolveBrowserPageWebContents'
     >,
-    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>
+    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>,
+    /** Streams viewers a frame captured after a teardown and returns the mark its frames carry. */
+    private readonly emitCleanFrame?: (browserPageId: string) => number | undefined
   ) {}
 
   /** Passive lookups never wake, mount or wait on a page; a dormant page resolves no guest. */
@@ -153,6 +155,10 @@ export class RuntimeBrowserGrab {
     if (params.enabled && signal?.aborted) {
       cancelBrowserGrabMode(browserPageId, resolveGuest, params.requestId, 'runtime')
       return supersededGrabMode()
+    }
+    if (!params.enabled && result.ok && result.clean === true) {
+      const cleanFrameMark = this.emitCleanFrame?.(browserPageId)
+      return cleanFrameMark === undefined ? result : { ...result, cleanFrameMark }
     }
     return result
   }

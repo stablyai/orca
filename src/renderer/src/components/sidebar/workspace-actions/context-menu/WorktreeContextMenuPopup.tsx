@@ -27,7 +27,12 @@ import {
   WorktreeProjectGroupSubMenu
 } from './WorktreeContextMenuSubMenus'
 import { shouldRevealWorktreeDeveloperMenu } from './worktree-context-menu-policy'
+import { HideDefaultBranchMenuItem } from '../../workspace-visibility/HideDefaultBranchMenuItem'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
+import {
+  shouldShowWorktreeContextMenuDeleteShortcut,
+  useWorktreeContextMenuDeleteShortcut
+} from './use-worktree-context-menu-delete-shortcut'
 
 export function WorktreeContextMenuPopup({
   model,
@@ -37,7 +42,9 @@ export function WorktreeContextMenuPopup({
   openedFromAgentRow: boolean
 }): React.JSX.Element {
   const {
+    batchDeleteWorktrees,
     contentClassName,
+    contextDeletePending,
     contextMenuOpenedAtRef,
     contextWorkspaceStatus,
     deletingContext,
@@ -47,6 +54,7 @@ export function WorktreeContextMenuPopup({
     handleAssignWorkspaceStatus,
     handleCloseAutoFocus,
     handleCloseTerminals,
+    handleDelete,
     handleRemoveParentLink,
     handleRename,
     handleSleepSubtree,
@@ -70,6 +78,18 @@ export function WorktreeContextMenuPopup({
     workspaceStatuses
   } = model
   const t = useTranslate()
+  useWorktreeContextMenuDeleteShortcut({
+    enabled:
+      menuOpen &&
+      !openedFromAgentRow &&
+      !contextDeletePending &&
+      shouldShowWorktreeContextMenuDeleteShortcut({
+        isMultiContext,
+        worktree,
+        batchDeleteCount: batchDeleteWorktrees.length
+      }),
+    onDelete: handleDelete
+  })
   const sleepItems = (
     <WorkspaceSleepMenuItems
       isMultiContext={isMultiContext}
@@ -163,6 +183,7 @@ export function WorktreeContextMenuPopup({
                   ? t('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
                   : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
               </DropdownMenuItem>
+              <HideDefaultBranchMenuItem worktree={worktree} repo={repo} disabled={isDeleting} />
             </>
           )}
           <WorktreeStatusMenuItems

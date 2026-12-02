@@ -1,7 +1,8 @@
 // One row of the Items tab: its status glyph (a check circle while selecting), number and title, the
 // bot's question under a Needs you row, the unseen dot and its age (a snoozed row's wake time); and the
 // floating bar while rows are checked.
-import { Pressable, Text, View } from 'react-native'
+import { useRef, type RefObject } from 'react'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { Circle, CircleCheck, CircleHelp, X } from 'lucide-react-native'
 import {
   botItemActivityAt,
@@ -15,7 +16,7 @@ import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
@@ -46,7 +47,8 @@ export function MobileBotItemRow({
   now: number
   disabled: boolean
   onPress: () => void
-  onLongPress: () => void
+  /** The row, for a menu to hang from. */
+  onLongPress: (anchor: RefObject<HostInstance | null>) => void
   /** In a group's list: the bot the item is from, named under its title. */
   owner?: { name: string; avatar: MobileBotAvatarSource }
 }) {
@@ -54,6 +56,7 @@ export function MobileBotItemRow({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const anchor = useRef<HostInstance>(null)
   const asking = !stale && !snoozed && item.status === 'needs_you'
   // Only Needs you and Waiting have a second line, the bot's question or what it waits on; In
   // progress's spinner is its live signal.
@@ -64,54 +67,58 @@ export function MobileBotItemRow({
       : undefined
   const Check = checked ? CircleCheck : Circle
   return (
-    <ListRow
-      title={item.title}
-      titlePrefix={formatBotItemNumber(item.number)}
-      subtitle={owner ? undefined : question}
-      subtitleLines={1}
-      detail={owner ? <MobileBotItemOwnerLine owner={owner} line={question} /> : undefined}
-      leading={
-        checked === null ? (
-          asking ? (
-            // Needs you's own glyph, as its other asks draw theirs.
-            <CircleHelp size={17} strokeWidth={2.1} color={colors.agentQuestion} />
+    <View ref={anchor} collapsable={false}>
+      <ListRow
+        title={item.title}
+        titlePrefix={formatBotItemNumber(item.number)}
+        emphasis="content"
+        strong={unseen}
+        subtitle={owner ? undefined : question}
+        subtitleLines={1}
+        detail={owner ? <MobileBotItemOwnerLine owner={owner} line={question} /> : undefined}
+        leading={
+          checked === null ? (
+            asking ? (
+              // Needs you's own glyph, as its other asks draw theirs.
+              <CircleHelp size={17} strokeWidth={2.1} color={colors.agentQuestion} />
+            ) : (
+              <MobileBotItemStatusIcon
+                status={item.status}
+                live={isBotItemLive(item)}
+                stale={stale || snoozed}
+              />
+            )
           ) : (
-            <MobileBotItemStatusIcon
-              status={item.status}
-              live={isBotItemLive(item)}
-              stale={stale || snoozed}
+            <Check
+              size={18}
+              color={checked ? colors.textPrimary : colors.textMuted}
+              strokeWidth={2}
             />
           )
-        ) : (
-          <Check
-            size={18}
-            color={checked ? colors.textPrimary : colors.textMuted}
-            strokeWidth={2}
-          />
-        )
-      }
-      accessory={
-        <View style={styles.trailing}>
-          {unseen ? <View style={styles.unseen} /> : null}
-          <Text style={styles.age}>
-            {snoozed && item.snoozedUntil !== null
-              ? t('bots.items.snooze.rowUntil', 'until {{when}}', {
-                  when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
-                })
-              : formatTimeAgo(botItemActivityAt(item, now), now, t)}
-          </Text>
-        </View>
-      }
-      disabled={disabled && checked === null}
-      accessibilityRole={checked === null ? 'button' : 'checkbox'}
-      accessibilityLabel={
-        checked === null
-          ? `${formatBotItemNumber(item.number)} ${item.title}, ${botItemStatusName(item.status, t)}`
-          : t('bots.items.row.select', 'Select {{title}}', { title: item.title })
-      }
-      onPress={onPress}
-      onLongPress={onLongPress}
-    />
+        }
+        accessory={
+          <View style={styles.trailing}>
+            {unseen ? <View style={styles.unseen} /> : null}
+            <Text style={styles.age}>
+              {snoozed && item.snoozedUntil !== null
+                ? t('bots.items.snooze.rowUntil', 'until {{when}}', {
+                    when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
+                  })
+                : formatTimeAgo(botItemActivityAt(item, now), now, t)}
+            </Text>
+          </View>
+        }
+        disabled={disabled && checked === null}
+        accessibilityRole={checked === null ? 'button' : 'checkbox'}
+        accessibilityLabel={
+          checked === null
+            ? `${formatBotItemNumber(item.number)} ${item.title}, ${botItemStatusName(item.status, t)}`
+            : t('bots.items.row.select', 'Select {{title}}', { title: item.title })
+        }
+        onPress={onPress}
+        onLongPress={() => onLongPress(anchor)}
+      />
+    </View>
   )
 }
 
@@ -125,8 +132,8 @@ function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
   return text ? botItemQuestionLine(text) : undefined
 }
 
-/** An ask's age in a Needs you row, in the item rows' muted style. */
-export function MobileBotAskAge({ at, now }: { at: number; now: number }) {
+/** A row's age in an agent's lists (items, asks, chats): meta, muted, in the trailing slot. */
+export function MobileBotRowAge({ at, now }: { at: number; now: number }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   return <Text style={styles.age}>{formatTimeAgo(at, now, t)}</Text>
@@ -191,9 +198,9 @@ export function MobileBotItemSelectionBar({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  owner: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
-  ownerText: { flexShrink: 1, fontSize: typography.metaSize, color: colors.textSecondary },
-  age: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  owner: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
+  ownerText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
+  age: { ...type.meta, color: colors.textMuted },
   bar: {
     position: 'absolute',
     left: spacing.md,

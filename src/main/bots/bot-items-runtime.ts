@@ -21,6 +21,7 @@ import {
   type BotItemGitHubCache
 } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
+import type { ItemWaitEnded } from '../../shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -137,18 +138,20 @@ export class BotItemsHost {
   }
 
   private async recover(): Promise<void> {
+    if (await this.existingStore()) {
+      await this.sendOwedMail()
+    }
+  }
+
+  /** This profile's store, opened only when its items file exists. */
+  private async existingStore(): Promise<BotItemsRemote | null> {
     const path = botItemsStoreFile(getProfileUserDataPath())
-    if (!this.stores.has(path)) {
-      const exists = await access(path).then(
+    const onDisk = () =>
+      access(path).then(
         () => true,
         () => false
       )
-      if (!exists) {
-        return
-      }
-      this.store()
-    }
-    await this.sendOwedMail()
+    return this.stores.has(path) || (await onDisk()) ? this.store() : null
   }
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
@@ -219,6 +222,19 @@ export class BotItemsHost {
     const scope = botItemsChangeScope(items)
     if (scope) {
       this.deps.notify(scope)
+    }
+  }
+
+  /** A linked automation ended: each item linking it records how. Never fails what ended it; with no
+   *  items file yet, nothing links it. */
+  async waitEnded(ended: ItemWaitEnded): Promise<void> {
+    try {
+      const items = await (await this.existingStore())?.waitEnded(ended)
+      if (items?.length) {
+        this.changed(items)
+      }
+    } catch (error) {
+      warn(error)
     }
   }
 

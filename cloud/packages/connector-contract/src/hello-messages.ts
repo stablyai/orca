@@ -188,6 +188,8 @@ export const CONNECTOR_CLOUD_FEATURES = [
   'triggers.github2',
   // github.workflow_finished: one GitHub Actions run, named by a rule's `run`, finished.
   'triggers.workflows',
+  // A rule's `exceptFrom`: never these people's events.
+  'triggers.except',
   // Files go straight between the machine and the source: `upload` with stage hands out the source's
   // upload URL, attach takes staged `files`, and read's `stream` answers a link to the bytes.
   'files.direct'

@@ -16,11 +16,8 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
-import type {
-  JournalSqlDatabaseRead,
-  JournalSqlDatabaseReadResult
-} from './journal-sql-database-read'
-import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
+import type { JournalSqlDatabaseRead } from './journal-sql-database-read'
+import type { JournalSqlPointRead } from './journal-sql-point-read'
 import type { AgentSessionHistoryResult } from '../../../shared/agent-session/agent-session-wire'
 import type {
   JournalDomainHistoryFrame,
@@ -256,16 +253,19 @@ export class JournalSqlReaderPool {
     return response.storage
   }
 
-  async database(operation: JournalSqlDatabaseRead): Promise<JournalSqlDatabaseReadResult> {
-    const response = await this.slot(false, operation).request({ kind: 'database', operation })
+  async database(operation: JournalSqlDatabaseRead, options?: { signal?: AbortSignal }) {
+    const response = await this.slot(false, operation).request(
+      { kind: 'database', operation },
+      options
+    )
     if (response.type !== 'database') {
       throw new Error('journal reader returned no database result')
     }
     return response.result
   }
 
-  async point(request: JournalSqlPointRead): Promise<JournalSqlPointReadResult> {
-    const response = await this.slot().request({ kind: 'point', request })
+  async point(request: JournalSqlPointRead, options?: { signal?: AbortSignal }) {
+    const response = await this.slot().request({ kind: 'point', request }, options)
     if (response.type !== 'point') {
       throw new Error('journal reader returned no point result')
     }
