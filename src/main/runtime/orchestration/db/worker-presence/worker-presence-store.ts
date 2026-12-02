@@ -1,5 +1,4 @@
 import type { OrchestrationDb } from '../orchestration-db'
-import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { exposeUtcTimestamp } from '../utc-timestamp'
 
 /** One row per Dispatch whose worker was observed: what it is doing now, and which of its rests the
@@ -13,11 +12,16 @@ CREATE TABLE IF NOT EXISTS worker_presence (
   report               TEXT,
   reported_generation  INTEGER,
   reported_mail_count  INTEGER,
-  run_id               TEXT,
   updated_at           TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS worker_presence_undecided ON worker_presence(dispatch_id)
   WHERE report IS NOT NULL AND presence != 'working';
+CREATE TABLE IF NOT EXISTS undecided_gone_workers (
+  run_id               TEXT NOT NULL,
+  dispatch_id          TEXT PRIMARY KEY
+);
+CREATE INDEX IF NOT EXISTS idx_undecided_gone_workers_run
+  ON undecided_gone_workers(run_id, dispatch_id);
 `
 
 export type WorkerPresence = 'working' | 'resting' | 'prompt' | 'gone'
@@ -84,14 +88,8 @@ export function writeWorkerPresence(
   db.db
     .prepare(
       `INSERT INTO worker_presence (
-         dispatch_id, presence, generation, fence, report, reported_generation, reported_mail_count, run_id
-       ) VALUES (
-         ?, ?, ?, ?, ?, ?, ?,
-         CASE WHEN ? = 'gone' AND ? IS NOT NULL
-           THEN (SELECT run_id FROM dispatch_contexts WHERE id = ?)
-           ELSE NULL
-         END
-       )
+         dispatch_id, presence, generation, fence, report, reported_generation, reported_mail_count
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(dispatch_id) DO UPDATE SET
          presence = excluded.presence,
          generation = excluded.generation,
@@ -99,7 +97,6 @@ export function writeWorkerPresence(
          report = excluded.report,
          reported_generation = excluded.reported_generation,
          reported_mail_count = excluded.reported_mail_count,
-         run_id = excluded.run_id,
          updated_at = datetime('now')`
     )
     .run(
@@ -109,11 +106,26 @@ export function writeWorkerPresence(
       row.fence,
       row.report,
       row.reportedGeneration,
-      row.reportedMailCount,
-      row.presence,
-      row.report,
-      dispatchId
+      row.reportedMailCount
     )
+  if (row.presence === 'gone' && row.report !== null) {
+    recordUndecidedGoneWorker(db, dispatchId)
+  } else {
+    clearUndecidedGoneWorker(db, dispatchId)
+  }
+}
+
+export function recordUndecidedGoneWorker(db: OrchestrationDb, dispatchId: string): void {
+  db.db
+    .prepare(
+      `INSERT OR REPLACE INTO undecided_gone_workers (run_id, dispatch_id)
+       SELECT run_id, id FROM dispatch_contexts WHERE id = ?`
+    )
+    .run(dispatchId)
+}
+
+export function clearUndecidedGoneWorker(db: OrchestrationDb, dispatchId: string): void {
+  db.db.prepare('DELETE FROM undecided_gone_workers WHERE dispatch_id = ?').run(dispatchId)
 }
 
 /** The current rest is decided as no news: its report is dropped unsent. */
@@ -139,41 +151,6 @@ export function listUndecidedWorkerRests(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
 }
 
-/** Backfills `run_id` on at most `limit` undecided gone rows written by an older build; returns count repaired. */
-export function repairUnscopedGoneWorkerRunIds(db: OrchestrationDb, limit = 25): number {
-  const dispatchIds = db.db
-    .prepare(
-      `SELECT dispatch_id
-         FROM worker_presence INDEXED BY worker_presence_undecided_gone_unscoped
-        WHERE report IS NOT NULL
-          AND presence = 'gone'
-          AND run_id IS NULL
-        LIMIT ?`
-    )
-    .all(Math.max(1, Math.floor(limit)))
-    .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
-  if (dispatchIds.length === 0) {
-    return 0
-  }
-  return runLifecycleWriteTransaction(db.db, 'repair_worker_presence_run_id', () => {
-    const update = db.db.prepare(
-      `UPDATE worker_presence
-          SET run_id = COALESCE(
-                (SELECT d.run_id FROM dispatch_contexts d WHERE d.id = worker_presence.dispatch_id),
-                ''
-              )
-        WHERE dispatch_id = ? AND run_id IS NULL`
-    )
-    let repaired = 0
-    for (const dispatchId of dispatchIds) {
-      if (update.run(dispatchId).changes > 0) {
-        repaired += 1
-      }
-    }
-    return repaired
-  })
-}
-
 /** Dispatches in this Run whose worker went away with a report still undecided (bounded per chunk). */
 export function listUndecidedGoneWorkersForRun(
   db: OrchestrationDb,
@@ -183,10 +160,8 @@ export function listUndecidedGoneWorkersForRun(
   return db.db
     .prepare(
       `SELECT dispatch_id
-         FROM worker_presence INDEXED BY worker_presence_undecided_gone_run
+         FROM undecided_gone_workers
         WHERE run_id = ?
-          AND report IS NOT NULL
-          AND presence = 'gone'
         LIMIT ?`
     )
     .all(runId, Math.max(1, Math.floor(limit)))

@@ -13,7 +13,8 @@ import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
 import {
   listUndecidedWorkerRests,
-  readWorkerPresence
+  readWorkerPresence,
+  recordUndecidedGoneWorker
 } from '../../db/worker-presence/worker-presence-store'
 import { isWorkerStartOrStopUndecided } from '../lifecycle/worker-exit-observation'
 import type { DispatchContextRow } from '../../db/orchestration-records'
@@ -250,6 +251,10 @@ export async function reportWorkerStopsAcrossRestart(
       visit(dispatchId, () => {
         // An escalation that goes out only now promises a continue too.
         reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
+        const remaining = readWorkerPresence(db, dispatchId)
+        if (remaining?.presence === 'gone' && remaining.report !== null) {
+          recordUndecidedGoneWorker(db, dispatchId)
+        }
         deps.armUsageLimitStall?.(dispatchId)
       })
     }

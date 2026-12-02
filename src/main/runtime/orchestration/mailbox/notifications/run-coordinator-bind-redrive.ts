@@ -1,8 +1,8 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
+  clearUndecidedGoneWorker,
   listUndecidedGoneWorkersForRun,
-  readWorkerPresence,
-  repairUnscopedGoneWorkerRunIds
+  readWorkerPresence
 } from '../../db/worker-presence/worker-presence-store'
 import { reconsiderWorkerRest } from '../../workers/turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../../workers/turn-stops/worker-turn-stop-report'
@@ -71,10 +71,6 @@ export class RunCoordinatorBindRedrive {
     }
     try {
       const mailbox = `run:${runId}`
-      const repaired = repairUnscopedGoneWorkerRunIds(db, GONE_REDRIVE_CHUNK_LIMIT)
-      if (repaired === GONE_REDRIVE_CHUNK_LIMIT) {
-        return true
-      }
       const pendingEscalationId = firstPendingRunEscalationId(db, mailbox)
       const notified = new Map<string, { type: string; id?: string }>()
       const coalescedDeps: WorkerTurnStopReportDeps = {
@@ -88,11 +84,14 @@ export class RunCoordinatorBindRedrive {
       const dispatches = listUndecidedGoneWorkersForRun(db, runId, GONE_REDRIVE_CHUNK_LIMIT)
       let progressed = false
       for (const dispatchId of dispatches) {
-        if (
-          reconsiderWorkerRest(db, dispatchId, coalescedDeps) ||
-          readWorkerPresence(db, dispatchId)?.report === null
-        ) {
+        if (reconsiderWorkerRest(db, dispatchId, coalescedDeps)) {
           progressed = true
+        } else {
+          const presence = readWorkerPresence(db, dispatchId)
+          if (!presence || presence.presence !== 'gone' || presence.report === null) {
+            clearUndecidedGoneWorker(db, dispatchId)
+            progressed = true
+          }
         }
       }
       if (pendingEscalationId && !notified.has(mailbox)) {
