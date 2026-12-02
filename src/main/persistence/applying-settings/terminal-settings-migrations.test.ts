@@ -11,7 +11,8 @@ it("drops only an Antigravity Command whose program is Orca's deleted agy copy",
   for (const antigravity of orcaCopies) {
     const stored = {
       agentCmdOverrides: { antigravity, claude: '/opt/claude' },
-      antigravityManagedAgyEnabled: false
+      antigravityManagedAgyEnabled: false,
+      antigravityUsageEnabled: false
     }
     expect(stripRetiredGlobalSettings(stored)).toEqual({
       agentCmdOverrides: { claude: '/opt/claude' }
