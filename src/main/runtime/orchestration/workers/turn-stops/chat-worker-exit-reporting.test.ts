@@ -24,6 +24,8 @@ import {
   USAGE_LIMIT_STALL_STARTUP_DEFER_MS,
   USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
 } from './chat-worker-usage-limit-stall'
+import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import { reportWorkerStopsAcrossRestart } from './restart-worker-stop-report'
 
 afterEach(disposeWorker)
 
@@ -479,6 +481,72 @@ it('owes no stall wake for a usage limit with no reset time: its one escalation 
   worker.restart()
   await worker.advanceTo(NOW + 2 * USAGE_LIMIT_UNKNOWN_RESET_STALL_MS)
   expect(await worker.readReports()).toHaveLength(1)
+})
+
+const recoverSavedReportsAcrossRestart = (worker: TestWorker) =>
+  reportWorkerStopsAcrossRestart({
+    db: worker.database,
+    reportDeps: worker.deps,
+    reportRestingPane: async () => {},
+    reportUnconfirmedStart: async () => {},
+    armUsageLimitStall: (id) => worker.deps.usageLimitStall.arm(id),
+    chats: null
+  })
+
+it('wakes the coordinator once on restart when a saved passive usage-limit report lost its continue', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  vi.spyOn(worker.database, 'insertMessage').mockImplementationOnce(() => {
+    throw new Error('disk full')
+  })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toEqual([])
+  expect(worker.wakes).toEqual([])
+  expect(readWorkerPresence(worker.database, worker.dispatch.id)).toMatchObject({
+    presence: 'resting',
+    reportedGeneration: null
+  })
+
+  const cancel = await worker.prepareCancelContinue()
+  await cancel()
+  await recoverSavedReportsAcrossRestart(worker)
+  await recoverSavedReportsAcrossRestart(worker)
+
+  expect(worker.wakes).toEqual(['escalation'])
+  expect(worker.unread()).toHaveLength(1)
+  const [report] = await worker.readReports()
+  expect(report).toMatchObject({
+    failureKind: 'usageLimitReached',
+    resetsAt: new Date(NOW + 60_000).toISOString()
+  })
+  expect(report).not.toHaveProperty('orcaContinues')
+  expect(report).not.toHaveProperty('continuesAt')
+  expect(worker.armedStalls()).toBe(0)
+})
+
+it('keeps a saved passive usage-limit report passive on restart when its continue is still scheduled', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  vi.spyOn(worker.database, 'insertMessage').mockImplementationOnce(() => {
+    throw new Error('disk full')
+  })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toEqual([])
+  expect(worker.wakes).toEqual([])
+
+  await recoverSavedReportsAcrossRestart(worker)
+
+  expect(worker.wakes).toEqual([])
+  expect(worker.unread()).toEqual([])
+  expect(await worker.readReports()).toMatchObject([
+    {
+      failureKind: 'usageLimitReached',
+      orcaContinues: true,
+      continuesAt: new Date(NOW + 60_000).toISOString()
+    }
+  ])
+  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.progress_note).toContain(
+    new Date(NOW + 60_000).toISOString()
+  )
+  expect(worker.armedStalls()).toBe(1)
 })
 
 it('fails the Dispatch and tells the coordinator once when a person closes a running chat worker', async () => {

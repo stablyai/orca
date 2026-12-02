@@ -11,6 +11,7 @@ import type {
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
+import { revalidateSavedUsageLimit } from './chat-worker-usage-limit-read'
 import {
   listUndecidedWorkerRests,
   readWorkerPresence
@@ -247,9 +248,11 @@ export async function reportWorkerStopsAcrossRestart(
     deps.armBackgroundWait?.(dispatchId)
     const session = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
-      visit(dispatchId, () => {
+      visit(dispatchId, async () => {
         // An escalation that goes out only now promises a continue too.
-        reconsiderWorkerRest(db, dispatchId, deps.reportDeps)
+        await revalidateSavedUsageLimit(db, dispatchId, (revalidated) =>
+          reconsiderWorkerRest(db, dispatchId, deps.reportDeps, revalidated)
+        )
         deps.armUsageLimitStall?.(dispatchId)
       })
     }
