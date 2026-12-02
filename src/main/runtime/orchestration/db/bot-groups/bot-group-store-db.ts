@@ -125,6 +125,7 @@ export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[]
   const rows = new Map<string, { sidebar_order: unknown; latest: unknown }>()
   for (const row of this.db
     .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this statement projects these three columns without conversion.
     .all() as { group_id: unknown; sidebar_order: unknown; latest: unknown }[]) {
     rows.set(String(row.group_id), row)
   }
