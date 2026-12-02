@@ -14,6 +14,7 @@ vi.mock('electron', () => ({
 // Side effects (menus, proxies, telemetry) are not part of the write's durability.
 vi.mock('./settings-update-side-effects', () => ({ applySettingsUpdateSideEffects: vi.fn() }))
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an IPC event fake: the handler reads only sender.id.
 const event = { sender: { id: 7 } } as unknown as IpcMainInvokeEvent
 const ORCA = {
   openLinksInApp: true,
