@@ -206,7 +206,11 @@ export function renderArtifactsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('artifacts')}
     >
       {view.isSectionMounted('artifacts') ? (
-        <ArtifactsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+        <ArtifactsSettingsPane
+          hostScope={model.settingsHostScope}
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+        />
       ) : null}
     </SettingsSection>
   )
