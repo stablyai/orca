@@ -1,5 +1,5 @@
 import type { LegacyBotGroup } from '../../shared/bots/bot-group-schema'
-import type Database from '../sqlite/sync-database'
+import Database from '../sqlite/sync-database'
 import { botGroupRoom } from '../../shared/bots/bot-group'
 import type {
   BotGroup,
@@ -118,7 +118,7 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
 }
 
 function rawDatabase(source: OrchestrationDb | Database): Database {
-  return 'db' in source ? source.db : source
+  return source instanceof Database ? source : source.db
 }
 
 export class BotGroupStore {
