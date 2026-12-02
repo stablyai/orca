@@ -257,6 +257,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'native/windows-agent-hook/',
   'native/windows-cli-launcher/',
   'native/windows-security/',
+  'resources/qwenwork/',
   ...NATIVE_RUNTIME_PREFIXES,
   'src/packages/process-host/',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery',
