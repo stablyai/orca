@@ -16,7 +16,8 @@ import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { requirePeerMailCarrier } from '../identity/agent-server-route'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
-import { printOrchestrationResult } from '../agent-view'
+import { orchestrationCliName, printOrchestrationResult } from '../agent-view'
+import { describeRemoteServerSelection } from '../../hosts/remote-server-selection'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
@@ -88,14 +89,14 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
         }),
         text: (fields) =>
           fields.messages.length === 0
-            ? emptyInboxText(terminal, fields.otherMailboxes)
+            ? emptyInboxText(terminal, flags, fields.otherMailboxes)
             : fields.messages.map((view) => formatMessageViewText(view)).join('\n\n')
       })
       return
     }
     printResult(result, json, (value) => {
       if (value.count === 0) {
-        return emptyInboxText(terminal, value.otherMailboxes)
+        return emptyInboxText(terminal, flags, value.otherMailboxes)
       }
       return value.messages
         .map((message) => {
@@ -117,10 +118,17 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-function emptyInboxText(terminal: string | undefined, otherMailboxes: string[] = []): string {
-  return otherMailboxes.length === 0
-    ? 'No messages.'
-    : `No messages. Mail for ${terminal} is in ${otherMailboxes.join(', ')}; read it with orca orchestration inbox --terminal ${otherMailboxes[0]}.`
+function emptyInboxText(
+  terminal: string | undefined,
+  flags: ReadonlyMap<string, string | boolean>,
+  otherMailboxes: string[] = []
+): string {
+  if (otherMailboxes.length === 0) {
+    return 'No messages.'
+  }
+  const remote = describeRemoteServerSelection(flags)?.flag
+  const command = `${orchestrationCliName()} orchestration inbox --terminal ${otherMailboxes[0]}${remote ? ` ${remote}` : ''}`
+  return `No messages. Mail for ${terminal} is in ${otherMailboxes.join(', ')}; read it with ${command}.`
 }
 
 const INBOX_BODY_PREVIEW_CHARS = 200

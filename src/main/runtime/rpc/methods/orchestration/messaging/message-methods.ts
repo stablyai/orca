@@ -13,6 +13,7 @@ import {
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
+import { mailboxesHoldingMail } from '../../../../orchestration/db/messages/mailboxes-holding-mail'
 import { TaskUpdateParams } from './task-update-params'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
@@ -39,13 +40,16 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
       const otherMailboxes =
         party && messages.length === 0 && !/^(run|dispatch):/.test(party.address)
-          ? roleMailboxesOf(db, {
-              ...party,
-              paneKey:
-                (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
-                party.paneKey
-            }).filter(
-              (mailbox) => db.getAllMessagesForHandle(mailbox, 1, undefined, params.run).length > 0
+          ? mailboxesHoldingMail(
+              db,
+              roleMailboxesOf(db, {
+                ...party,
+                paneKey:
+                  (party.terminalHandle
+                    ? runtime.getTerminalPaneKey(party.terminalHandle)
+                    : null) ?? party.paneKey
+              }),
+              params.run
             )
           : []
       return {
