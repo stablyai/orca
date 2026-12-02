@@ -21,6 +21,7 @@ import { piAcquireFailure } from './rpc-startup-outcome'
 import { openPiStart, watchPiStartExit, capturePiProcessIdentity } from './rpc-startup-open'
 import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { applyPiRpcSessionOption } from './options/rpc-options'
+import { copyPiConversation } from '../transcripts/pi-conversation-copy'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
 
 export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
@@ -47,6 +48,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     location,
     agent
   ) => agent === 'pi' && this.supportsLocation(location)
+  copyConversation = copyPiConversation
 
   async acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> {
     const id = input.identity.sessionId

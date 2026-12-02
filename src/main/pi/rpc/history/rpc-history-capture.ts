@@ -53,6 +53,10 @@ export class PiHistoryCapture {
     this.anchor = anchor
   }
 
+  get currentAnchor(): PiHistoryAnchor | undefined {
+    return this.anchor
+  }
+
   turnEnded(): void {
     const deps = this.parts()
     const anchor = this.anchor

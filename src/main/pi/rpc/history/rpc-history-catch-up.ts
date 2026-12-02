@@ -68,7 +68,7 @@ export async function catchUpPiSession(input: {
     assertCurrent: input.assertCurrent,
     timeoutMs: input.timeoutMs ?? PI_HISTORY_CATCH_UP_TIMEOUT_MS,
     logger: input.logger,
-    readView: (history) => readPiHistoryJournalView(history, input.lineage),
+    readView: (history) => readPiHistoryJournalView(history, input.lineage, input.sessionFile),
     prepare: async ({ view: readView, history, signal, deadline, check, warn }) => {
       const view = await readView()
       const read = async (since: string | null) => {

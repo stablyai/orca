@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { nativeCopyCoverage } from '../../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import {
   captureHistoryCatchUpView,
   type HistoryCatchUpJournalView
@@ -53,13 +54,15 @@ export type PiHistoryJournalView = {
 
 export async function readPiHistoryJournalView(
   journal: StructuredAgentSessionHistoryJournal,
-  lineage: ReadonlySet<string>
+  lineage: ReadonlySet<string>,
+  sessionFile?: string
 ): Promise<PiHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(journal, async () => {
-    const [cursor, hasRows, accepted] = await Promise.all([
+    const [cursor, hasRows, accepted, rawOrigin] = await Promise.all([
       journal.reads.cursor(),
       journal.reads.hasItems(),
-      journal.reads.input({ kind: 'accepted-submissions' })
+      journal.reads.input({ kind: 'accepted-submissions' }),
+      journal.reads.historyOrigin()
     ])
     const queued = new Set(
       accepted.submissions
@@ -67,6 +70,16 @@ export async function readPiHistoryJournalView(
         .map((send) => agentJournalSubmissionKey(send.clientMessageId))
     )
     const accounted = new Set<string>()
+    if (sessionFile) {
+      const covered = nativeCopyCoverage(rawOrigin, 'pi', 'pi-entry', {
+        kind: 'opaque',
+        agent: 'pi',
+        value: sessionFile
+      })
+      for (const id of covered ?? []) {
+        accounted.add(id)
+      }
+    }
     // A prompt accepted before its turn row landed still counts from its acceptance.
     let ownWorkSequence = accepted.latestReceiptSequence
     await journal.reads.visitItems(

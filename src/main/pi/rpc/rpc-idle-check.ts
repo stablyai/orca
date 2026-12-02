@@ -4,7 +4,7 @@ type IdleCheckDeps = {
   request: () => Promise<unknown>
   prepareObservation?: () => (state: PiRpcState) => void
   current: (revision: number) => boolean
-  settled: (state: PiRpcState) => void
+  settled: (state: PiRpcState, revision: number) => void
   failed: (error: Error) => void
 }
 
@@ -29,7 +29,7 @@ export class PiRpcIdleCheck {
           const state = piRpcStateSchema.parse(value)
           observe?.(state)
           if (piRpcIdle(state)) {
-            this.deps.settled(state)
+            this.deps.settled(state, revision)
           }
         })
         .catch((error: unknown) => {

@@ -32,6 +32,8 @@ export type PiRpcTurnDeps = {
   idle: () => void
   /** Called after the timeline accepts the turn end. */
   turnEnded?: () => void
+  /** Resolve Pi's authoritative leaf entry ID once idle; return null on failure without blocking settlement. */
+  resolveTurnLeaf?: (sessionFile: string) => Promise<string | null>
   failed: (error: Error) => void
   diagnostic?: (error: unknown) => void
   prepareStateObservation?: () => (state: PiRpcState) => void
@@ -47,6 +49,7 @@ export class PiRpcTurns {
   private turn = 0
   private active?: string
   private settling = false
+  private resolvingLeafRevision?: number
   readonly compaction = new PiRpcCompaction(this.context)
   private stopped = false
   private ended = false
@@ -58,11 +61,32 @@ export class PiRpcTurns {
     this.idleCheck = new PiRpcIdleCheck({
       request: () => deps.request('get_state'),
       prepareObservation: deps.prepareStateObservation,
-      current: (revision) =>
-        !this.ended && this.settling && !this.compaction.running && revision === this.revision,
-      settled: (state) => {
+      current: (revision) => this.isCurrentSettlement(revision),
+      settled: (state, revision) => {
         this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()))
-        this.finish()
+        if (!this.deps.resolveTurnLeaf) {
+          this.finish()
+          return
+        }
+        if (this.resolvingLeafRevision === revision) {
+          return
+        }
+        this.resolvingLeafRevision = revision
+        void this.deps
+          .resolveTurnLeaf(state.sessionFile)
+          .catch((error: unknown) => {
+            this.deps.diagnostic?.(error)
+            return null
+          })
+          .then((leafId) => {
+            if (this.resolvingLeafRevision === revision) {
+              this.resolvingLeafRevision = undefined
+            }
+            if (!this.isCurrentSettlement(revision)) {
+              return
+            }
+            this.finish(leafId ?? undefined)
+          })
       },
       failed: deps.failed
     })
@@ -256,9 +280,14 @@ export class PiRpcTurns {
   end(): void {
     this.ended = true
     this.revision++
+    this.resolvingLeafRevision = undefined
     this.idleCheck.dispose()
     this.delivery.end()
     this.compaction.release()
+  }
+
+  private isCurrentSettlement(revision: number): boolean {
+    return !this.ended && this.settling && !this.compaction.running && revision === this.revision
   }
 
   private awaitingRunTrigger = false
@@ -276,7 +305,7 @@ export class PiRpcTurns {
     this.idleCheck.schedule(this.revision)
   }
 
-  private finish(): void {
+  private finish(providerTurnId?: string): void {
     if (!this.active) {
       this.settling = false
       return
@@ -298,11 +327,13 @@ export class PiRpcTurns {
       type: 'turn.end',
       at: Date.now(),
       state: this.stopped ? 'interrupted' : 'completed',
-      outcome
+      outcome,
+      ...(providerTurnId ? { providerTurnId } : {})
     })
     this.deps.lane.apply(events)
     this.active = undefined
     this.settling = false
+    this.resolvingLeafRevision = undefined
     this.messages.reset()
     this.deps.idle()
     this.deps.turnEnded?.()
@@ -321,5 +352,6 @@ export class PiRpcTurns {
   private touch(): void {
     this.revision++
     this.settling = false
+    this.resolvingLeafRevision = undefined
   }
 }

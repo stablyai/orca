@@ -20,7 +20,11 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { PiRpcSessionStartup } from './rpc-session-startup'
 import { PiHistoryCapture } from './history/rpc-history-capture'
+import { readPiEntries } from './history/rpc-history-catch-up'
+import { readPiSessionLastEntryId } from './history/rpc-session-file-tail'
 import { closeFailedPiSession } from './rpc-failure-cleanup'
+
+const PI_TURN_LEAF_TIMEOUT_MS = 2_000
 
 export type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 
@@ -97,6 +101,7 @@ export class PiRpcSession {
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
       idle: () => this.dialogs.cancelAll(),
       turnEnded: () => this.history.turnEnded(),
+      resolveTurnLeaf: (sessionFile) => this.resolveTurnLeaf(sessionFile),
       failed: (error) => this.fail(error),
       diagnostic: (error) =>
         deps.logger.warn('Pi context usage could not be read', {
@@ -280,6 +285,26 @@ export class PiRpcSession {
       reason: cause.message,
       failure: piExitFailure(error, cause)
     })
+  }
+
+  private async resolveTurnLeaf(sessionFile: string): Promise<string | null> {
+    const since = this.history.currentAnchor?.entry ?? null
+    try {
+      const answer = await readPiEntries(this.connection, since, PI_TURN_LEAF_TIMEOUT_MS)
+      if (answer.leafId) {
+        return answer.leafId
+      }
+    } catch (error) {
+      this.deps.logger.warn(
+        'Pi turn leaf lookup via RPC failed; falling back to transcript tail',
+        {
+          scope: 'pi-turn-leaf',
+          sessionId: this.input.identity.sessionId,
+          error
+        }
+      )
+    }
+    return readPiSessionLastEntryId(sessionFile).catch(() => null)
   }
 
   private settle(clientMessageId: string, outcome: AgentSessionDispatchOutcome): void {
