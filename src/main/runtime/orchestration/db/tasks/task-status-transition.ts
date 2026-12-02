@@ -2,8 +2,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { TaskRow, TaskStatus } from '../orchestration-records'
 import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
 import type { OrchestrationDb } from '../orchestration-db'
-import { remoteHoldOnTask } from '../remote-owned/remote-placement-hold'
-import { retireNeverSentReservation } from '../remote-owned/remote-placement-hold'
+import { remoteHoldOnTask, retireNeverSentReservation } from '../remote-owned/remote-placement-hold'
 import {
   beginLifecycleWriteTransaction,
   commitLifecycleWriteTransaction,
