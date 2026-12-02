@@ -9,6 +9,8 @@ pub struct DaemonArgs {
     pub entry_path: Option<String>,
     pub app_version: Option<String>,
     pub spawner_exec_path: Option<String>,
+    pub login_session_watch: bool,
+    pub fresh_daemon_scope: bool,
 }
 
 impl DaemonArgs {
@@ -25,6 +27,8 @@ impl DaemonArgs {
         let mut entry_path = None;
         let mut app_version = None;
         let mut spawner_exec_path = None;
+        let mut login_session_watch = false;
+        let mut fresh_daemon_scope = false;
 
         let mut i = 0;
         while i < argv.len() {
@@ -55,7 +59,12 @@ impl DaemonArgs {
                     }
                     i += 2;
                 }
-                "--login-session-watch" | "--fresh-daemon-scope" => {
+                "--login-session-watch" => {
+                    login_session_watch = true;
+                    i += 1;
+                }
+                "--fresh-daemon-scope" => {
+                    fresh_daemon_scope = true;
                     i += 1;
                 }
                 _ => {
@@ -84,6 +93,8 @@ impl DaemonArgs {
             entry_path,
             app_version,
             spawner_exec_path,
+            login_session_watch,
+            fresh_daemon_scope,
         })
     }
 }

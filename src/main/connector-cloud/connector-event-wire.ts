@@ -9,7 +9,8 @@ import {
 import {
   CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE,
   CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE,
-  CONNECTOR_REPLIES_PAUSED_FEATURE
+  CONNECTOR_REPLIES_PAUSED_FEATURE,
+  CONNECTOR_REPLIES_STOP_COVERED_FEATURE
 } from '../../shared/connector-cloud-features'
 import { CONNECTOR_LONG_ANSWER_BYTES } from '../../shared/connectors/connector-turn-activity-contract'
 import { SLACK_MIRROR_FEATURE } from '../../shared/connectors/connector-slack-mirror-contract'
@@ -153,6 +154,14 @@ export function answerFor(
     return lastAssistantMessage === event.lastAssistantMessage
       ? event
       : { ...event, lastAssistantMessage }
+  }
+  // Written for a cloud that took it, sent to one rolled back past it: told by its own Stopped.
+  if (
+    event.kind === 'reply' &&
+    event.outcome === 'stop_covered' &&
+    !cloudFeatures.has(CONNECTOR_REPLIES_STOP_COVERED_FEATURE)
+  ) {
+    return { ...event, outcome: 'withdrawn' }
   }
   if (event.kind === 'reply' && event.prose !== undefined) {
     const said = isSlackConversation(event.conversation)

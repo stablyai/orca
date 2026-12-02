@@ -61,7 +61,8 @@ export function MobileSessionHeader({
     routeBot,
     botStatus,
     itemsOnPhone,
-    botPanel,
+    activePanel,
+    handlePanelTap,
     openBotPanel,
     terminalResume,
     connState,
@@ -163,7 +164,7 @@ export function MobileSessionHeader({
       {botItems ? (
         <NavBarButton
           icon={ListChecks}
-          active={botPanel !== null}
+          active={activePanel === 'items'}
           accessibilityLabel={
             botItems.needsYou > 0
               ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
@@ -172,7 +173,10 @@ export function MobileSessionHeader({
               : t('session.header.items', 'Items')
           }
           badge={{ count: botItems.needsYou, color: colors.agentQuestion }}
-          onPress={press(() => openBotPanel({ tab: 'items' }))}
+          // Docked and open, it closes again as the sidebar row does.
+          onPress={press(() =>
+            activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
+          )}
         />
       ) : (
         <NavBarButton

@@ -16,6 +16,18 @@ export function getMacOsManagedPreferencesPaths(username: string | undefined): s
   return paths
 }
 
+/** Checks whether `reg.exe query` stdout lists a direct subkey ending with `\\<subkeyName>`. */
+export function hasWindowsSubkey(stdout: string, subkeyName: string): boolean {
+  const suffix = `\\${subkeyName}`.toLowerCase()
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim().toLowerCase()
+    if (line.endsWith(suffix)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Parses `reg.exe query` stdout into a flat key-value map for managed policy validation. */
 export function parseWindowsRegQueryOutput(stdout: string): Record<string, unknown> {
   const result: Record<string, unknown> = {}
@@ -24,11 +36,11 @@ export function parseWindowsRegQueryOutput(stdout: string): Record<string, unkno
     if (!line || line.startsWith('HKEY_') || line.startsWith('HKLM\\')) {
       continue
     }
-    const match = /^(\S+)\s+(REG_[A-Z0-9_]+)\s+(.*)$/.exec(line)
+    const match = /^(\S+)\s+(REG_[A-Z0-9_]+)(?:\s+(.*))?$/.exec(line)
     if (!match) {
       continue
     }
-    const [, name, type, rawValue] = match
+    const [, name, type, rawValue = ''] = match
     const value = rawValue.trim()
     if (type === 'REG_DWORD') {
       const parsed =
