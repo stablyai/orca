@@ -14,6 +14,7 @@ it('searches for spaced text that parses as an unknown URL scheme, only where se
   expect(normalizeBrowserNavigationUrl('devbox:3000/foo bar', 'google')).toBe(null)
   expect(normalizeBrowserNavigationUrl('intranet:8080/docs page', 'google')).toBe(null)
   expect(normalizeBrowserNavigationUrl('intranet:8080', 'google')).toBe(null)
+  expect(normalizeBrowserNavigationUrl('intranet:8080/docs page\nmore text', 'google')).toBe(null)
   expect(normalizeBrowserNavigationUrl(pastedError)).toBe(null)
   expect(normalizeBrowserNavigationUrl('javascript: alert(1)')).toBe(null)
   expect(normalizeBrowserNavigationUrl('javascript:alert(1)', 'google')).toBe(null)

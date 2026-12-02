@@ -13,7 +13,7 @@ const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
 const SINGLE_LABEL_HOST_URL_PATTERN =
   /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]*)$/i
 // host:port with an optional path (devbox:3000/a b): an address, even though URL reads `devbox:` as a scheme.
-const HOST_PORT_PATTERN = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/
+const HOST_PORT_PATTERN = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/s
 const WINDOWS_ABSOLUTE_PATH_PATTERN = /^[A-Za-z]:[\\/].*$/
 const WINDOWS_UNC_PATH_PATTERN = /^\\\\[^\s\\/]+[\\/][^\\/]+(?:[\\/].*)?$/
 const UNIX_ABSOLUTE_PATH_PATTERN = /^\/.*$/
