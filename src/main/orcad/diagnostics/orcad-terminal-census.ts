@@ -1,6 +1,7 @@
 import {
   countInProcessTerminals,
-  getDaemonProvider
+  getDaemonProvider,
+  getProviderRelayHostClients
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { listEveryDaemonGeneration } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import { pruneDeadNewerProtocolHolds } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
@@ -10,6 +11,7 @@ import {
   countOutstandingRelays,
   outstandingRelaysByProtocol
 } from '../daemon/orcad-finished-relays'
+import { hasUnadoptedLazyRelaySocket } from '../daemon/orcad-relay-client-listings'
 
 /** One daemon generation's live terminals and the chat agents it keeps, from one atomic reply. */
 export type OrcadDaemonGenerationCensus = {
@@ -56,13 +58,44 @@ const UNVERIFIABLE: OrcadTerminalCensus = {
   inProcessSessions: null
 }
 
+async function resolveOutstandingByProtocolForCensus(
+  generations: readonly OrcadDaemonGenerationCensus[]
+): Promise<ReadonlyMap<number, number> | null> {
+  const hasLiveHeldNewer = await pruneDeadNewerProtocolHolds()
+  const mayHaveSeparateRelayDaemon = generations.some(
+    (generation) => generation.providerRelay === false
+  )
+  const allScalarKnown = generations.every(
+    (generation) => generation.liveRelays === 0 || generation.outstandingRelays !== undefined
+  )
+  if (
+    !hasLiveHeldNewer &&
+    !mayHaveSeparateRelayDaemon &&
+    allScalarKnown &&
+    !(await hasUnadoptedLazyRelaySocket(getProviderRelayHostClients()))
+  ) {
+    const byProtocol = new Map<number, number>()
+    for (const generation of generations) {
+      const count = generation.liveRelays === 0 ? 0 : (generation.outstandingRelays ?? 0)
+      if (count > 0) {
+        byProtocol.set(
+          generation.protocolVersion,
+          (byProtocol.get(generation.protocolVersion) ?? 0) + count
+        )
+      }
+    }
+    return byProtocol
+  }
+  return outstandingRelaysByProtocol(generations)
+}
+
 export async function collectOrcadTerminalCensus(
   activatedAt: number,
   listGenerations: () => Promise<OrcadDaemonGenerationCensus[] | null> = listDaemonGenerations,
   countInProcess: () => Promise<number> = countInProcessTerminals,
   outstandingByProtocol: (
     generations: readonly OrcadDaemonGenerationCensus[]
-  ) => Promise<ReadonlyMap<number, number> | null> = outstandingRelaysByProtocol
+  ) => Promise<ReadonlyMap<number, number> | null> = resolveOutstandingByProtocolForCensus
 ): Promise<OrcadTerminalCensus> {
   // Count in-process fallback terminals: daemon failure does not make restart safe.
   let inventory: [OrcadDaemonGenerationCensus[] | null, number]

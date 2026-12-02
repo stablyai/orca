@@ -36,7 +36,8 @@ function finishedRelay(index: number): ProviderRelayInfo {
     nextSeq: 2,
     ackedSeq: 1,
     pendingCount: 0,
-    outputEnded: true
+    outputEnded: true,
+    exitDelivered: true
   }
 }
 

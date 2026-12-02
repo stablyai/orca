@@ -43,6 +43,7 @@ function relay(overrides: Partial<ProviderRelayInfo> = {}): ProviderRelayInfo {
     ackedSeq: 4,
     pendingCount: 0,
     outputEnded: true,
+    exitDelivered: true,
     ...overrides
   }
 }
@@ -72,6 +73,7 @@ describe('orcad finished relays and retirement proof', () => {
     expect(isRelayOutstanding(relay({ nextSeq: 6, ackedSeq: 4 }))).toBe(true)
     expect(isRelayOutstanding(relay({ pendingCount: 1 }))).toBe(true)
     expect(isRelayOutstanding(relay({ outputEnded: undefined }))).toBe(true)
+    expect(isRelayOutstanding(relay({ exitDelivered: undefined }))).toBe(true)
     expect(isRelayOutstanding(relay({ treeCloseUnproven: true }))).toBe(true)
     expect(isRelayOutstanding(relay(), { reportsOutputEnded: false, sameStart: true })).toBe(true)
     expect(isRelayOutstanding(relay(), { reportsOutputEnded: true, sameStart: false })).toBe(true)
@@ -398,7 +400,8 @@ describe('orcad finished relays and retirement proof', () => {
       ).toMatchObject({ closed: 0, unproven: 0, skipped: true, outstandingCount: 1 })
       expect(host.liveCount).toBe(1)
 
-      // Once stdout ends, outputEnded becomes true and reclaim succeeds with `{ closed: true }`.
+      // Once stdout ends, outputEnded becomes true, but exit has not yet been delivered to any client:
+      // must still stay outstanding and NOT be reclaimed.
       stdout.end()
       let afterDrain: RelayStartListing[] | null = null
       await expect
@@ -407,12 +410,24 @@ describe('orcad finished relays and retirement proof', () => {
           return afterDrain?.[0].relays[0].outputEnded
         })
         .toBe(true)
+      expect(afterDrain?.[0].relays[0].exitDelivered).toBeUndefined()
+      expect(host.outstandingCount).toBe(1)
+      expect(
+        await closeFinishedRelays(
+          [{ protocolVersion: 67, daemonInstance: 'real-start-1', liveRelays: 1 }],
+          async () => afterDrain
+        )
+      ).toMatchObject({ closed: 0, unproven: 0, skipped: true, outstandingCount: 1 })
+
+      // Deliver exit to a client: once exitDelivered becomes true on a drained relay, host settles to idle.
+      const relayId = afterDrain![0].relays[0].relayId
+      const streamSocket = Object.assign(new EventEmitter(), {
+        write: () => true,
+        destroyed: false,
+        writableLength: 0
+      })
+      await host.attach('client-1', { socket: streamSocket, framing: 'ndjson' }, relayId, 0)
       expect(host.outstandingCount).toBe(0)
-      const reclaimed = await closeFinishedRelays(
-        [{ protocolVersion: 67, daemonInstance: 'real-start-1', liveRelays: 1 }],
-        async () => afterDrain
-      )
-      expect(reclaimed).toMatchObject({ closed: 1, unproven: 0, skipped: false })
       expect(host.liveCount).toBe(0)
       expect(host.idle()).toBe(true)
     } finally {

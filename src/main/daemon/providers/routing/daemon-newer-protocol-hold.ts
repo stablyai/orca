@@ -7,14 +7,10 @@ import {
   classifyDaemonGeneration,
   listDaemonPidFileProtocols
 } from '../../launch/daemon-generation-liveness'
-import {
-  endpointIsProvenDead,
-  probeSocketConnect,
-  type SocketProbeOutcome
-} from '../../endpoint/publication/daemon-endpoint-probe'
+import type { ProcessLivenessVerdict } from '../../endpoint/identity/daemon-incarnation-evidence-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { getDaemonHistoryDir, getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
@@ -29,9 +25,29 @@ let heldProtocols: readonly number[] = []
 /** Where the held generations live, and each one's daemon start as its pid record named it at launch. */
 let heldRuntimeDir: string | null = null
 let heldInstances: ReadonlyMap<number, string> = new Map()
+let heldPids: ReadonlyMap<number, number> = new Map()
+let tornPidFingerprints = new Map<number, string>()
 let holdEpoch = 0
 let reopenInFlight: Promise<NewerDaemonReopenResult> | null = null
 let pruneInFlight: Promise<boolean> | null = null
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'EPERM'
+  }
+}
+
+async function pidFileFingerprint(pidPath: string): Promise<string | null> {
+  try {
+    const info = await stat(pidPath)
+    return `${info.mtimeMs}:${info.size}`
+  } catch {
+    return null
+  }
+}
 
 /** Holds restores for every live or unverifiable newer daemon in this profile's runtime dir. */
 export async function discoverNewerProtocolHolds(runtimeDir: string): Promise<void> {
@@ -55,6 +71,26 @@ export async function discoverNewerProtocolHolds(runtimeDir: string): Promise<vo
       return instance ? [[version, instance] as const] : []
     })
   )
+  heldPids = new Map(
+    heldProtocols.flatMap((version, index) => {
+      const pid = records[index]?.pid
+      return typeof pid === 'number' && Number.isInteger(pid) && pid > 0
+        ? [[version, pid] as const]
+        : []
+    })
+  )
+  const torn = new Map<number, string>()
+  await Promise.all(
+    heldProtocols.map(async (version) => {
+      if (!heldPids.has(version)) {
+        const fp = await pidFileFingerprint(getDaemonPidPath(runtimeDir, version))
+        if (fp !== null) {
+          torn.set(version, fp)
+        }
+      }
+    })
+  )
+  tornPidFingerprints = torn
 }
 
 export function isHoldingForNewerProtocolDaemon(): boolean {
@@ -71,11 +107,15 @@ export function heldNewerDaemonGenerations(): {
 }
 
 /**
- * Drops held newer generations whose endpoint is proven dead (missing/refused) so an exited newer
- * daemon cannot block idle retirement forever; live or timed-out endpoints stay held.
+ * Drops held newer generations only once proven exited (PID dead + classifier `'exited'`).
+ * Live daemons with a known PID stay held via an in-kernel signal-0 check (zero socket connects,
+ * and socket disappearance alone never releases a live daemon's hold).
  */
 export async function pruneDeadNewerProtocolHolds(
-  probe: (socketPath: string) => Promise<SocketProbeOutcome> = probeSocketConnect
+  classify: (
+    runtimeDir: string,
+    protocolVersion: number
+  ) => Promise<ProcessLivenessVerdict['status']> = classifyDaemonGeneration
 ): Promise<boolean> {
   if (heldProtocols.length === 0) {
     return false
@@ -90,10 +130,29 @@ export async function pruneDeadNewerProtocolHolds(
     if (snapshot.length === 0) {
       return false
     }
-    const outcomes = await mapWithConcurrency(snapshot, 8, (version) =>
-      probe(getDaemonSocketPath(runtimeDir, version))
-    )
-    const dead = new Set(snapshot.filter((_, index) => endpointIsProvenDead(outcomes[index])))
+    const useFastLiveness = classify === classifyDaemonGeneration
+    const verdicts = await mapWithConcurrency(snapshot, 8, async (version) => {
+      if (useFastLiveness) {
+        const pid = heldPids.get(version)
+        if (pid !== undefined && isProcessAlive(pid)) {
+          return 'live' as const
+        }
+        if (pid === undefined) {
+          const prevFp = tornPidFingerprints.get(version)
+          const currFp = await pidFileFingerprint(getDaemonPidPath(runtimeDir, version))
+          if (prevFp !== undefined && currFp === prevFp) {
+            return 'unverifiable' as const
+          }
+          const verdict = await classify(runtimeDir, version)
+          if (verdict !== 'exited' && currFp !== null && holdEpoch === startEpoch) {
+            tornPidFingerprints.set(version, currFp)
+          }
+          return verdict
+        }
+      }
+      return classify(runtimeDir, version)
+    })
+    const dead = new Set(snapshot.filter((_, index) => verdicts[index] === 'exited'))
     if (dead.size > 0 && holdEpoch === startEpoch && heldRuntimeDir === runtimeDir) {
       heldProtocols = heldProtocols.filter((version) => !dead.has(version))
       if (heldInstances.size > 0) {
@@ -103,10 +162,20 @@ export async function pruneDeadNewerProtocolHolds(
         }
         heldInstances = nextInstances
       }
+      if (heldPids.size > 0) {
+        const nextPids = new Map(heldPids)
+        for (const version of dead) {
+          nextPids.delete(version)
+        }
+        heldPids = nextPids
+      }
+      for (const version of dead) {
+        tornPidFingerprints.delete(version)
+      }
     }
     return heldProtocols.length > 0
   }
-  if (probe !== probeSocketConnect) {
+  if (classify !== classifyDaemonGeneration) {
     return run()
   }
   if (pruneInFlight) {

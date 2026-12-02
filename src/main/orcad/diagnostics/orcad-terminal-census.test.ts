@@ -304,20 +304,29 @@ describe('orcad terminal and relay census', () => {
     ).toBe(1)
   })
 
-  it('prunes dead held-newer daemons so idle census unblocks while live or timed-out ones stay held', async () => {
+  it('prunes dead held-newer daemons while keeping live-PID or unverifiable holds without recurring socket probes', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-pr9-newer-hold-'))
     const newerVersion = PROTOCOL_VERSION + 2
     try {
-      // Torn pid file + unreadable/non-exited probe holds newerVersion via real discovery.
       const { createServer } = await import('node:net')
       const { getDaemonSocketPath } = await import('../../daemon/launch/daemon-spawner')
+      const pidIdentity = await import('../../daemon/endpoint/identity/daemon-pid-identity')
+      const identitySpy = vi
+        .spyOn(pidIdentity, 'inspectDaemonProcessIdentity')
+        .mockResolvedValue('match')
       const socketPath = getDaemonSocketPath(dir, newerVersion)
       const server = createServer()
       await new Promise<void>((resolve) => server.listen(socketPath, resolve))
       try {
-        await writeFile(getDaemonPidPath(dir, newerVersion), 'torn', 'utf8')
+        // Record a live PID (this test process) in the pid file so discovery holds newerVersion with a known PID.
+        await writeFile(
+          getDaemonPidPath(dir, newerVersion),
+          JSON.stringify({ pid: process.pid, launchNonce: 'newer-1', startedAtMs: 1 }),
+          'utf8'
+        )
         await discoverNewerProtocolHolds(dir)
         expect(heldNewerDaemonGenerations().protocols).toEqual([newerVersion])
+        identitySpy.mockRestore()
 
         const emptyGen: OrcadDaemonGenerationCensus[] = [
           {
@@ -331,7 +340,9 @@ describe('orcad terminal and relay census', () => {
         ]
         const countOutstanding = vi.fn(async () => 0)
 
-        // While the newer daemon socket is listening, idle census stays conservative (null).
+        // While the held PID is alive, even if the socket closes/disappears, idle census stays
+        // conservative (null) and keeps the hold without releasing it.
+        await new Promise<void>((resolve) => server.close(() => resolve()))
         expect(
           await countLiveOrcadDaemonWork(
             async () => emptyGen,
@@ -341,20 +352,22 @@ describe('orcad terminal and relay census', () => {
         ).toBeNull()
         expect(heldNewerDaemonGenerations().protocols).toEqual([newerVersion])
 
-        // A timed-out ('unknown') probe also fails closed and keeps the hold.
+        // An unverifiable classifier verdict also fails closed and keeps the hold.
         expect(
           await countLiveOrcadDaemonWork(
             async () => emptyGen,
             countOutstanding,
-            () => pruneDeadNewerProtocolHolds(async () => 'unknown')
+            () => pruneDeadNewerProtocolHolds(async () => 'unverifiable')
           )
         ).toBeNull()
         expect(heldNewerDaemonGenerations().protocols).toEqual([newerVersion])
       } finally {
-        await new Promise<void>((resolve) => server.close(() => resolve()))
+        if (server.listening) {
+          await new Promise<void>((resolve) => server.close(() => resolve()))
+        }
       }
 
-      // Once the newer daemon exits (socket refused/gone), idle census clears the stale hold and returns 0.
+      // Once the held newer daemon is proven exited, idle census clears the stale hold and returns 0.
       const countOutstanding = vi.fn(async () => 0)
       expect(
         await countLiveOrcadDaemonWork(
@@ -369,7 +382,7 @@ describe('orcad terminal and relay census', () => {
             }
           ],
           countOutstanding,
-          () => pruneDeadNewerProtocolHolds()
+          () => pruneDeadNewerProtocolHolds(async () => 'exited')
         )
       ).toBe(0)
       expect(heldNewerDaemonGenerations().protocols).toEqual([])
@@ -378,5 +391,41 @@ describe('orcad terminal and relay census', () => {
       await discoverNewerProtocolHolds(join(dir, 'empty-reset'))
       await rm(dir, { recursive: true, force: true })
     }
+  })
+
+  it('reconciles coexisting primary and adopted lazy relay daemons on the same protocol without false null', async () => {
+    const { reconcileOutstandingRelaysByProtocol } = await import('../daemon/orcad-finished-relays')
+    const result = reconcileOutstandingRelaysByProtocol(
+      [
+        {
+          protocolVersion: 67,
+          daemonInstance: 'primary-1',
+          providerRelay: true,
+          liveRelays: 1
+        }
+      ],
+      [
+        {
+          close: async () => ({ closed: true }),
+          relays: [],
+          protocolVersion: 67,
+          daemonInstance: 'primary-1',
+          sameStart: true,
+          reportsOutputEnded: true,
+          newer: false
+        },
+        {
+          close: async () => ({ closed: true }),
+          relays: [],
+          protocolVersion: 67,
+          daemonInstance: 'lazy-2',
+          sameStart: true,
+          reportsOutputEnded: true,
+          newer: false
+        }
+      ]
+    )
+    expect(result).not.toBeNull()
+    expect(result?.size).toBe(0)
   })
 })

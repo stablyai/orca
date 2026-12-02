@@ -69,6 +69,7 @@ export function reconcileOutstandingRelaysByProtocol(
       matched &&
       gen.daemonInstance &&
       gen.providerRelay !== false &&
+      !matched.some((s) => !s.newer && s.daemonInstance === gen.daemonInstance) &&
       matched.some(
         (s) => !s.newer && s.daemonInstance !== null && s.daemonInstance !== gen.daemonInstance
       )

@@ -314,6 +314,8 @@ export type ProviderRelayInfo = {
   pendingCount: number
   /** Its agent's output has all reached the spool; an older daemon never says so. */
   outputEnded?: true
+  /** A client was actually delivered this relay's exit event; absent until delivered. */
+  exitDelivered?: true
   /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
   treeCloseUnproven?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
@@ -355,24 +357,36 @@ export type ProviderRelayListResult = {
   reportsOutputEnded?: true
 }
 
-/** True while a relay is running, attached, draining, unread, pending, or has unproven tree exit. */
+/** True while a relay is running, attached, draining, unread, pending, undelivered-exit, or unproven-tree. */
 export function isProviderRelayInfoOutstanding(info: ProviderRelayInfo): boolean {
   return (
     info.exit === null ||
     info.attached ||
     info.treeCloseUnproven === true ||
     info.outputEnded !== true ||
+    info.exitDelivered !== true ||
     info.pendingCount > 0 ||
     info.nextSeq - 1 > info.ackedSeq
   )
 }
 
+/** Zero-allocation daemon-side count matching `isProviderRelayInfoOutstanding`. */
 export function countOutstandingProviderRelays(
-  relays: Iterable<{ info(): ProviderRelayInfo }>
+  relays: Iterable<{
+    readonly live: boolean
+    readonly attachedClientId: string | null
+    readonly finished: boolean
+    readonly pending: { readonly size: number }
+  }>
 ): number {
   let count = 0
   for (const relay of relays) {
-    if (isProviderRelayInfoOutstanding(relay.info())) {
+    if (
+      relay.live ||
+      relay.attachedClientId !== null ||
+      !relay.finished ||
+      relay.pending.size > 0
+    ) {
       count++
     }
   }

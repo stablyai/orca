@@ -9,6 +9,8 @@ import {
   endpointIsProvenDead,
   probeSocketConnect
 } from '../../daemon/endpoint/publication/daemon-endpoint-probe'
+import { getDaemonSocketPath } from '../../daemon/launch/daemon-spawner'
+import { pruneDeadNewerProtocolHolds } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import {
   getDaemonEndpointFacts,
@@ -24,7 +26,7 @@ import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 
 const RELAY_LIST_TIMEOUT_MS = 5_000
 const LIST_CONCURRENCY = 8
-const DAEMON_SOCKET_RE = /^daemon-v(\d+)\.sock$/
+const DAEMON_ARTIFACT_RE = /^daemon-v(\d+)\.(?:sock|pid)$/
 
 export type RelayStartListing = {
   close: (relayId: string) => Promise<unknown>
@@ -71,10 +73,22 @@ export function wrapDaemonRelayListClient(client: DaemonClient): RelayListClient
   return wrapped
 }
 
-/** True when `<runtimeDir>/relay` contains any live listening daemon socket whose protocol is uncovered. */
-async function hasUnadoptedLazyRelaySocket(clients: readonly DaemonClient[]): Promise<boolean> {
+type CoalescedWaiter = { signal?: AbortSignal }
+type InFlightDefaultClients = {
+  promise: Promise<RelayListClient[] | null>
+  waiters: Set<CoalescedWaiter>
+}
+
+const hasAnyLiveWaiter = (waiters: ReadonlySet<CoalescedWaiter>): boolean =>
+  [...waiters].some((active) => !active.signal?.aborted)
+
+/** True when `<runtimeDir>/relay` contains any live listening daemon socket whose endpoint is uncovered. */
+export async function hasUnadoptedLazyRelaySocket(
+  clients: readonly DaemonClient[],
+  hasLiveWaiter: () => boolean = () => true
+): Promise<boolean> {
   const runtimeDir =
-    process.platform === 'darwin' || process.platform === 'linux'
+    hasLiveWaiter() && (process.platform === 'darwin' || process.platform === 'linux')
       ? getDaemonEndpointFacts()?.runtimeDir
       : undefined
   if (!runtimeDir) {
@@ -82,35 +96,52 @@ async function hasUnadoptedLazyRelaySocket(clients: readonly DaemonClient[]): Pr
   }
   const relayDir = join(runtimeDir, 'relay')
   const entries = await readdir(relayDir).catch(() => null)
-  if (!entries || entries.length === 0) {
+  if (!entries?.length || !hasLiveWaiter()) {
     return false
   }
-  const coveredProtocols = new Set(
+  const coveredSockets = new Set(
     clients
       .filter((c) => c.isConnected() && c.getDaemonIdentity()?.providerRelay === true)
-      .map((c) => c.protocolVersion)
+      .map((c) => c.socketPath)
   )
-  const uncovered = entries.filter((name) => {
-    const match = DAEMON_SOCKET_RE.exec(name)
-    return match !== null && !coveredProtocols.has(Number(match[1]))
-  })
-  if (uncovered.length === 0) {
+  const candidateVersions = new Set<number>()
+  for (const name of entries) {
+    const match = DAEMON_ARTIFACT_RE.exec(name)
+    if (match) {
+      candidateVersions.add(Number(match[1]))
+    }
+  }
+  const uncoveredPaths = [...candidateVersions]
+    .map((version) => getDaemonSocketPath(relayDir, version))
+    .filter((socketPath) => !coveredSockets.has(socketPath))
+  if (uncoveredPaths.length === 0) {
     return false
   }
-  const probes = await mapWithConcurrency(uncovered, LIST_CONCURRENCY, async (name) => {
-    const outcome = await probeSocketConnect(join(relayDir, name))
-    return !endpointIsProvenDead(outcome)
-  })
+  const probes = await mapWithConcurrency(uncoveredPaths, LIST_CONCURRENCY, async (socketPath) =>
+    hasLiveWaiter() ? !endpointIsProvenDead(await probeSocketConnect(socketPath)) : false
+  )
   return probes.some(Boolean)
 }
 
-let inFlightDefaultClients: Promise<RelayListClient[] | null> | null = null
+let inFlightDefaultClients: InFlightDefaultClients | null = null
 
-async function discoverDefaultRelayClients(): Promise<RelayListClient[] | null> {
+async function discoverDefaultRelayClients(
+  hasLiveWaiter: () => boolean
+): Promise<RelayListClient[] | null> {
+  if (!hasLiveWaiter()) {
+    return null
+  }
+  await pruneDeadNewerProtocolHolds()
+  if (!hasLiveWaiter()) {
+    return null
+  }
   const route = providerRelayRoute()
   let combined: DaemonClient[]
   if (route) {
     const base = await route.all()
+    if (!hasLiveWaiter()) {
+      return null
+    }
     const newer = newerDaemonRelayClients()
     if (newer.length === 0) {
       combined = base
@@ -127,25 +158,38 @@ async function discoverDefaultRelayClients(): Promise<RelayListClient[] | null> 
         c.getDaemonIdentity()?.providerRelay === true
     )
   }
-  return (await hasUnadoptedLazyRelaySocket(combined))
+  if (!hasLiveWaiter()) {
+    return null
+  }
+  return (await hasUnadoptedLazyRelaySocket(combined, hasLiveWaiter))
     ? null
     : combined.map(wrapDaemonRelayListClient)
 }
 
-function defaultRelayClients(): Promise<RelayListClient[] | null> {
+function defaultRelayClients(signal?: AbortSignal): Promise<RelayListClient[] | null> {
+  const waiter: CoalescedWaiter = { signal }
   if (inFlightDefaultClients) {
-    return inFlightDefaultClients
+    const existing = inFlightDefaultClients
+    existing.waiters.add(waiter)
+    return existing.promise.finally(() => {
+      existing.waiters.delete(waiter)
+    })
   }
-  const pending = discoverDefaultRelayClients().finally(() => {
-    if (inFlightDefaultClients === pending) {
-      inFlightDefaultClients = null
-    }
+  const waiters = new Set<CoalescedWaiter>([waiter])
+  const entry: InFlightDefaultClients = {
+    waiters,
+    promise: discoverDefaultRelayClients(() => hasAnyLiveWaiter(waiters)).finally(() => {
+      if (inFlightDefaultClients === entry) {
+        inFlightDefaultClients = null
+      }
+    })
+  }
+  inFlightDefaultClients = entry
+  return entry.promise.finally(() => {
+    waiters.delete(waiter)
   })
-  inFlightDefaultClients = pending
-  return pending
 }
 
-type CoalescedWaiter = { signal?: AbortSignal }
 type InFlightClientList = {
   promise: Promise<RelayStartListing | null>
   waiters: Set<CoalescedWaiter>
@@ -223,7 +267,9 @@ export async function listRelaysByStart(
   if (ports.signal?.aborted) {
     return null
   }
-  const clients = await (ports.getClients ?? defaultRelayClients)().catch(() => null)
+  const clients = await (
+    ports.getClients ? ports.getClients() : defaultRelayClients(ports.signal)
+  ).catch(() => null)
   if (!clients || ports.signal?.aborted) {
     return null
   }
@@ -250,17 +296,9 @@ export async function listRelaysByStart(
       })
     }
     const waiters = new Set<CoalescedWaiter>([waiter])
-    const hasLiveWaiter = (): boolean => {
-      for (const active of waiters) {
-        if (!active.signal?.aborted) {
-          return true
-        }
-      }
-      return false
-    }
     const entry: InFlightClientList = {
       waiters,
-      promise: listSingleClient(client, hasLiveWaiter).finally(() => {
+      promise: listSingleClient(client, () => hasAnyLiveWaiter(waiters)).finally(() => {
         if (inFlightByClient.get(client) === entry) {
           inFlightByClient.delete(client)
         }
