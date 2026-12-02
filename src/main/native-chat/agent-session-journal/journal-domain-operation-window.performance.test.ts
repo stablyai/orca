@@ -19,6 +19,7 @@ import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/pro
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
 
 // #47529: opening one ended turn of a bot group room reads it through the operation window. Guards
 // the bounded read: the rows and sends it returns stay fixed however many turns the chat ran after
@@ -266,6 +267,51 @@ it('keeps every anchored turn when one send names its turn and another is placed
     item.body.kind === 'turn' ? [item.body.turnId] : []
   )
   expect(turnIds).toEqual(expect.arrayContaining(['turn-0', 'turn-5']))
+})
+
+it('attributes a send without testing the tool rows in its turn', () => {
+  const read = (tools: number) => {
+    const db = chat(5, () => true, undefined, 0, tools, 3)
+    try {
+      let tested = 0
+      db.function('count_shape_candidate', (kind) => {
+        tested += 1
+        return kind
+      })
+      const prepare = db.prepare.bind(db)
+      db.prepare = (sql: string) =>
+        prepare(
+          sql.replace(
+            "kind IN ('message','turn','status')",
+            "count_shape_candidate(kind) IN ('message','turn','status')"
+          )
+        )
+      const clientMessageId = 'm4'
+      const { snapshot } = readJournalDomainOperationWindow(
+        new JournalSqlScope(db, 'chat', 'epoch'),
+        {
+          operationIds: [clientMessageId],
+          throughAnchoredTurns: true,
+          withoutToolOutput: true,
+          turnShape: true,
+          sendTurnEvidence: true
+        }
+      )
+      const fingerprint = agentSessionSendBodyFingerprint('chat', {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'ask 4' }]
+      })
+      const verdict = structuredAgentSessionSendTurn(snapshot, { clientMessageId, fingerprint })
+      return { verdict: verdict.kind, tested }
+    } finally {
+      db.close()
+    }
+  }
+  expect([read(100), read(1000)]).toEqual([
+    { verdict: 'turn', tested: 4 },
+    { verdict: 'turn', tested: 4 }
+  ])
 })
 
 // Whom a bot's newest turn acts for is read from a window of its newest turns, on every bot request,

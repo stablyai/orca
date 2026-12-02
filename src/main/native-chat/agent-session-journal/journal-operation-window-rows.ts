@@ -20,6 +20,16 @@ const unstored = (json: string) =>
 
 const TURN_SHAPE = `AND (kind IN ('message','turn','status') OR turn_scope_kind='unknown')`
 
+// Attribution only inspects root turns and the positions and scopes of the held sends' own rows.
+const SEND_TURN_EVIDENCE_ROWS = `FROM (
+    SELECT rowid AS evidence_rowid FROM journal_items INDEXED BY journal_items_status_turn
+    WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL AND root=1 AND sequence>=? AND sequence<?
+    UNION
+    SELECT journal_items.rowid FROM json_each(?) opener
+    CROSS JOIN journal_items ON item_id=opener.value
+    WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? ${TURN_SHAPE}
+  ) CROSS JOIN journal_items ON journal_items.rowid=evidence_rowid`
+
 // Rows share one reply: past this total, the largest have their tool output or patch cut.
 const WINDOW_BYTES = JOURNAL_READER_REPLY_BYTE_LIMIT / 2
 const CUT_ROW_BYTES = 64 * 1024
@@ -38,12 +48,16 @@ export function readOperationWindowItems(
   start: number,
   anchors: Pick<JournalOperationWindowAnchors, 'withoutToolOutput' | 'turnShape' | 'indexedOnly'>,
   /** Rows before this sequence only; null runs to the head. */
-  end: number | null = null
+  end: number | null = null,
+  submissionItemIds?: readonly string[]
 ): AgentJournalRenderItem[] {
   const projected = anchors.withoutToolOutput ? WITHOUT_TOOL_OUTPUT : 'payload_json'
-  const rows = `FROM journal_items INDEXED BY journal_items_visible_position
-    WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? ${anchors.turnShape ? TURN_SHAPE : ''}`
-  const range = [start, end ?? Number.MAX_SAFE_INTEGER] as const
+  const range = [...scope.prefix, start, end ?? Number.MAX_SAFE_INTEGER] as const
+  const rows = submissionItemIds
+    ? SEND_TURN_EVIDENCE_ROWS
+    : `FROM journal_items INDEXED BY journal_items_visible_position
+      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? ${anchors.turnShape ? TURN_SHAPE : ''}`
+  const params = submissionItemIds ? [...range, JSON.stringify(submissionItemIds), ...range] : range
   // The turn shape is no index's column, so each visible row in range is read to drop it: an
   // indexed-only reader past this many takes no answer, counted on the index alone.
   if (
@@ -51,7 +65,7 @@ export function readOperationWindowItems(
     scope.db
       .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_visible_position
         WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? LIMIT 1 OFFSET ?`)
-      .get(...scope.prefix, ...range, INDEXED_ONLY_ROW_CAP)
+      .get(...range, INDEXED_ONLY_ROW_CAP)
   ) {
     throw new JournalWindowNotIndexed()
   }
@@ -64,7 +78,7 @@ export function readOperationWindowItems(
         AND (json_type(${projected},'$.body.output.stored') IS NOT NULL
           OR json_type(${projected},'$.body.patch.stored') IS NOT NULL)
         THEN ${JOURNAL_STORED_JSON_BYTES_SQL} END AS restored ${rows}`)
-    .all(...scope.prefix, ...range)
+    .all(...params)
     .map((row) => {
       const restored = row.restored === null ? 0 : Number(row.restored)
       return {
@@ -104,7 +118,7 @@ export function readOperationWindowItems(
         scope.db
           .prepare(`SELECT SUM(CASE WHEN item_id NOT IN (SELECT value FROM json_each(?))
           THEN octet_length(${projected}) END) AS bytes ${rows}`)
-          .get(JSON.stringify([...largeIds]), ...scope.prefix, ...range)?.bytes ?? 0
+          .get(JSON.stringify([...largeIds]), ...params)?.bytes ?? 0
       ) + sizes.reduce((sum, row) => sum + (largeIds.has(row.itemId) ? row.bytes : row.restored), 0)
   }
   // A cut row may keep a large input; the window total, not a per-row bound, admits it.
@@ -141,6 +155,6 @@ export function readOperationWindowItems(
     : projected
   return scope.db
     .prepare(`SELECT ${value} AS payload_json ${rows} ORDER BY sequence,sequence_index,ordinal`)
-    .all(...(cut.length ? [JSON.stringify(cut)] : []), ...scope.prefix, ...range)
+    .all(...(cut.length ? [JSON.stringify(cut)] : []), ...params)
     .map((row) => scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json))
 }
