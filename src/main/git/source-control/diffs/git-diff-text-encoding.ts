@@ -1,7 +1,9 @@
 import { isUtf8 } from 'node:buffer'
+import { setImmediate } from 'node:timers/promises'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 
 const ENCODING_SAMPLE_BYTES = 64 * 1024
+const DECODE_CHUNK_BYTES = 256 * 1024
 const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf])
 const UTF16_LE_BOM = Buffer.from([0xff, 0xfe])
 const UTF16_BE_BOM = Buffer.from([0xfe, 0xff])
@@ -17,36 +19,34 @@ function beginsWith(bytes: Buffer, prefix: Buffer): boolean {
   return bytes.subarray(0, prefix.length).equals(prefix)
 }
 
-export function gitDiffUtf16Encoding(
-  bytes: Buffer,
-  encoding: GitDiffEncodingOptions['fileEncoding']
-): 'utf-16le' | 'utf-16be' | undefined {
-  if (beginsWith(bytes, UTF8_BOM) || beginsWith(bytes, UTF32_LE_BOM)) {
-    return undefined
-  }
-  if (beginsWith(bytes, UTF16_LE_BOM)) {
-    return 'utf-16le'
+function utf16BomEncoding(bytes: Buffer): 'utf16le' | 'utf16be' | undefined {
+  if (beginsWith(bytes, UTF16_LE_BOM) && !beginsWith(bytes, UTF32_LE_BOM)) {
+    return 'utf16le'
   }
   if (beginsWith(bytes, UTF16_BE_BOM)) {
-    return 'utf-16be'
+    return 'utf16be'
   }
-  if (encoding === 'utf16le' || encoding === 'utf16be') {
-    const zeroByteIndex = encoding === 'utf16le' ? 1 : 0
-    const length = Math.min(bytes.length, 512)
-    let sawZero = false
-    for (let index = 0; index < length; index++) {
-      if (bytes[index] === 0) {
-        if (index % 2 !== zeroByteIndex) {
-          return undefined
-        }
-        sawZero = true
-      }
-    }
-    if (sawZero && bytes.length % 2 === 0) {
-      return encoding === 'utf16le' ? 'utf-16le' : 'utf-16be'
-    }
+}
+
+export async function decodeGitDiffUtf16Text(
+  bytes: Buffer,
+  fileEncoding: GitDiffEncodingOptions['fileEncoding'],
+  mayContainUtf16: boolean
+): Promise<string | undefined> {
+  const bom = utf16BomEncoding(bytes)
+  const explicit =
+    fileEncoding === 'utf16le' || fileEncoding === 'utf16be' ? fileEncoding : undefined
+  const encoding =
+    bom ??
+    (mayContainUtf16 && !beginsWith(bytes, UTF8_BOM) && !beginsWith(bytes, UTF32_LE_BOM)
+      ? explicit
+      : undefined)
+  if (!encoding || bytes.length % 2 !== 0) {
+    return undefined
   }
-  return undefined
+  const text = await decodeWithEncoding(bytes, encoding)
+  // oxlint-disable-next-line eslint/no-control-regex -- Keep forced decoding from turning binary controls into editable text.
+  return text !== undefined && (bom || !/[\x01-\x08\x0b\x0e-\x1f]/u.test(text)) ? text : undefined
 }
 
 export async function decodeLegacyGitDiffText(
@@ -81,6 +81,18 @@ async function decodeWithEncoding(bytes: Buffer, encoding: string): Promise<stri
   if (!iconv.encodingExists(encoding)) {
     return undefined
   }
-  const decoded = iconv.decode(bytes, encoding)
+  let decoded: string
+  if (bytes.length <= DECODE_CHUNK_BYTES) {
+    decoded = iconv.decode(bytes, encoding)
+  } else {
+    const decoder = iconv.getDecoder(encoding)
+    const chunks: string[] = []
+    for (let offset = 0; offset < bytes.length; offset += DECODE_CHUNK_BYTES) {
+      await setImmediate()
+      chunks.push(decoder.write(bytes.subarray(offset, offset + DECODE_CHUNK_BYTES)))
+    }
+    chunks.push(decoder.end() ?? '')
+    decoded = chunks.join('')
+  }
   return decoded.includes('\uFFFD') || decoded.includes('\0') ? undefined : decoded
 }

@@ -18,14 +18,13 @@ import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-lo
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
 import { useAppStore } from '@/store'
-import {
-  getGitDiffEncodingOptions,
-  gitDiffEncodingKey
-} from '../../../../../../shared/git/diff/git-diff-encoding'
+import { gitDiffEncodingKey } from '../../../../../../shared/git/diff/git-diff-encoding'
+import { gitDiffEncodingFromSettings } from '@/runtime/source-control/git/runtime-git-diff-client'
 
 export function useCombinedDiffSectionLoader({
   entrySet,
   file,
+  isVisible,
   generation,
   registry,
   sectionCount,
@@ -34,6 +33,7 @@ export function useCombinedDiffSectionLoader({
 }: {
   entrySet: CombinedDiffEntrySet
   file: OpenFile
+  isVisible: boolean
   generation: number
   registry: CombinedDiffSectionLoadRegistry
   sectionCount: number
@@ -65,9 +65,7 @@ export function useCombinedDiffSectionLoader({
     supersededLoadIndicesRef
   } = registry
   const encodingKey = useAppStore(({ settings }) =>
-    gitDiffEncodingKey(
-      getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
-    )
+    gitDiffEncodingKey(gitDiffEncodingFromSettings(settings))
   )
 
   const loadSectionNow = useCallback(
@@ -78,14 +76,13 @@ export function useCombinedDiffSectionLoader({
       deferredLoadRequestsRef.current.delete(index)
       const section = sectionsRef.current[index]
       const { settings } = useAppStore.getState()
-      const expectedEncoding = getGitDiffEncodingOptions(
-        settings?.diffFileEncoding,
-        settings?.diffGuessFileEncoding
-      )
+      const expectedEncoding = gitDiffEncodingFromSettings(settings)
       const readEncodingKey = gitDiffEncodingKey(expectedEncoding)
+      const encodingChanged = section?.encodingKey !== readEncodingKey
       if (
         section?.dirty ||
-        (loadedIndicesRef.current.has(index) && section?.encodingKey === readEncodingKey) ||
+        (section?.diffResult && encodingChanged && !isVisible) ||
+        (loadedIndicesRef.current.has(index) && !encodingChanged) ||
         loadingIndicesRef.current.has(index)
       ) {
         return
@@ -135,15 +132,7 @@ export function useCombinedDiffSectionLoader({
       }
       loadingIndicesRef.current.delete(index)
       const nextSettings = useAppStore.getState().settings
-      if (
-        readEncodingKey !==
-        gitDiffEncodingKey(
-          getGitDiffEncodingOptions(
-            nextSettings?.diffFileEncoding,
-            nextSettings?.diffGuessFileEncoding
-          )
-        )
-      ) {
+      if (readEncodingKey !== gitDiffEncodingKey(gitDiffEncodingFromSettings(nextSettings))) {
         queueMicrotask(() => requestSectionReloadRef.current(index))
         return
       }
@@ -256,7 +245,8 @@ export function useCombinedDiffSectionLoader({
       file.worktreeId,
       isAllMode,
       isBranchMode,
-      isCommitMode
+      isCommitMode,
+      isVisible
     ]
   )
   loadSectionRef.current = loadSectionNow
@@ -267,11 +257,14 @@ export function useCombinedDiffSectionLoader({
         return
       }
       if (sectionsRef.current[index]?.encodingKey !== encodingKey) {
+        if (!isVisible && sectionsRef.current[index]?.diffResult) {
+          return
+        }
         loadedIndicesRef.current.delete(index)
       }
       loadSchedulerRef.current.request(index, options)
     },
-    [encodingKey, loadedIndicesRef, loadSchedulerRef, sectionsRef]
+    [encodingKey, isVisible, loadedIndicesRef, loadSchedulerRef, sectionsRef]
   )
 
   const loadDeferredSection = useCallback(

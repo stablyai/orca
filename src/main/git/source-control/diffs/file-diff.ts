@@ -156,7 +156,7 @@ async function loadDiff(
   let modifiedDeleted = false
   let readFailed = false
   let tooLarge = false
-  let modifiedUtf8DiskSignature: string | undefined
+  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -229,7 +229,7 @@ async function loadDiff(
     return { result: { ...result, modifiedDeleted: true }, reusable }
   }
   if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = modifiedUtf8DiskSignature
+    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
   }
   return { result, reusable }
 }

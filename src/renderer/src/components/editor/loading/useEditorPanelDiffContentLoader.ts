@@ -8,7 +8,11 @@ import {
   getRuntimeGitDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
-import type { DiffContent, InFlightContentRead } from './editor-panel-content-types'
+import type {
+  DiffContent,
+  InFlightContentRead,
+  OutstandingDiffRead
+} from './editor-panel-content-types'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
@@ -30,7 +34,7 @@ export type EditorPanelDiffContentLoader = (
 type UseEditorPanelDiffContentLoaderParams = {
   diffReadGenerationCounterRef: MutableRefObject<number>
   diffReadGenerationRef: MutableRefObject<Record<string, number>>
-  outstandingDiffReadsRef: MutableRefObject<Record<string, number>>
+  outstandingDiffReadsRef: MutableRefObject<Record<string, OutstandingDiffRead>>
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
 
@@ -61,10 +65,16 @@ export function useEditorPanelDiffContentLoader({
       if (!file || (file.mode === 'edit' && !canUseChangesModeForFile(file))) {
         return
       }
+      const { settings } = useAppStore.getState()
+      const encoding = getGitDiffEncodingOptions(
+        settings?.diffFileEncoding,
+        settings?.diffGuessFileEncoding
+      )
+      const encodingKey = gitDiffEncodingKey(encoding)
       const generation = diffReadGenerationCounterRef.current + 1
       diffReadGenerationCounterRef.current = generation
       diffReadGenerationRef.current[file.id] = generation
-      outstandingDiffReadsRef.current[file.id] = generation
+      outstandingDiffReadsRef.current[file.id] = { generation, encodingKey }
       await runWithFinally(
         async () => {
           try {
@@ -89,13 +99,7 @@ export function useEditorPanelDiffContentLoader({
               file.mode === 'edit' ? 'unstaged' : file.diffSource
             const compareAgainstHead = file.mode === 'edit'
             const wake = options?.wakeWslDistro ? { wakeWslDistro: true } : undefined
-            const settings = useAppStore.getState().settings
-            const encoding = getGitDiffEncodingOptions(
-              settings?.diffFileEncoding,
-              settings?.diffGuessFileEncoding
-            )
             const readOptions = encoding ? { ...wake, encoding } : wake
-            const encodingKey = gitDiffEncodingKey(encoding)
             // A background reload must not join (and inherit the refusal of) a wake, or vice versa.
             const key = `${inFlightDiffKey(
               { ...file, diffSource: effectiveDiffSource },
@@ -228,7 +232,7 @@ export function useEditorPanelDiffContentLoader({
           }
         },
         () => {
-          if (outstandingDiffReadsRef.current[file.id] === generation) {
+          if (outstandingDiffReadsRef.current[file.id]?.generation === generation) {
             delete outstandingDiffReadsRef.current[file.id]
           }
         }

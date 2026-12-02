@@ -4,6 +4,7 @@ import { buildDiffResult } from '../diffs/diff-result'
 import {
   type BlobConversion,
   blobConversion,
+  type GitBlobReadResult,
   readGitBlobAtOidPath,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
@@ -62,7 +63,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   let originalIsBinary = false
   let modifiedIsBinary = false
   let tooLarge = false
-  let modifiedUtf8DiskSignature: string | undefined
+  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   try {
     const left = await readGitBlobAtOidPath(
       submoduleWorktreePath,
@@ -94,7 +95,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     tooLarge
   )
   if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = modifiedUtf8DiskSignature
+    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
   }
   return result
 }

@@ -1,6 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { getDiskBaselineSignature } from '../../../../shared/file-write/disk-baseline-signature'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 
@@ -14,7 +13,8 @@ import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { literalPathspec } from '../git-pathspec'
 import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
-import { decodeLegacyGitDiffText, gitDiffUtf16Encoding } from './git-diff-text-encoding'
+import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
+import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffEncodingOptions
 
@@ -22,7 +22,7 @@ export type GitBlobReadResult = {
   content: string
   isBinary: boolean
   exists: boolean
-  utf8DiskSignature?: string
+  utf8DiskSignature?: () => Promise<string>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
@@ -125,7 +125,7 @@ async function readGitBlob(
       ['cat-file', mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
       readOptions
     )
-    return bufferToBlob(stdout, filePath, options, retainUtf8DiskSignature)
+    return await bufferToBlob(stdout, filePath, options, retainUtf8DiskSignature)
   } catch (error) {
     if (isMaxBufferOverflowError(error)) {
       return TOO_LARGE_BLOB
@@ -206,24 +206,25 @@ async function bufferToBlob(
 ): Promise<GitBlobReadResult> {
   const inspectEncoding =
     options.guessFileEncoding || (options.fileEncoding && options.fileEncoding !== 'utf8')
-  const utf16Encoding = inspectEncoding
-    ? gitDiffUtf16Encoding(buffer, options.fileEncoding)
-    : undefined
-  if (utf16Encoding) {
-    const decoded = new TextDecoder(utf16Encoding).decode(buffer)
-    if (!decoded.includes('\uFFFD') && !decoded.includes('\0')) {
-      return decodedBlob(decoded, buffer, retainUtf8DiskSignature)
-    }
-  }
   const isBinary = isBinaryBuffer(buffer)
-  if (!isBinary && inspectEncoding) {
-    const decoded = await decodeLegacyGitDiffText(buffer, options)
-    if (decoded !== undefined) {
-      return decodedBlob(decoded, buffer, retainUtf8DiskSignature)
-    }
-  }
   // Encode previewable binaries for the renderer.
   const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
+  const decoded =
+    (await decodeGitDiffUtf16Text(
+      buffer,
+      options.fileEncoding,
+      isBinary && !isPreviewableBinary
+    )) ??
+    (!isBinary && inspectEncoding ? await decodeLegacyGitDiffText(buffer, options) : undefined)
+  if (decoded !== undefined) {
+    return {
+      content: decoded,
+      isBinary: false,
+      exists: true,
+      // Saves compare original disk bytes, and oversized diffs won't need a signature.
+      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
+    }
+  }
   return {
     content: isBinary
       ? isPreviewableBinary
@@ -232,21 +233,5 @@ async function bufferToBlob(
       : buffer.toString('utf-8'),
     isBinary,
     exists: true
-  }
-}
-
-function decodedBlob(
-  content: string,
-  bytes: Buffer,
-  retainUtf8DiskSignature: boolean
-): GitBlobReadResult {
-  return {
-    content,
-    isBinary: false,
-    exists: true,
-    // Saves still compare the original disk bytes as seen by the UTF-8 writer.
-    ...(retainUtf8DiskSignature
-      ? { utf8DiskSignature: getDiskBaselineSignature(bytes.toString('utf8')) }
-      : {})
   }
 }

@@ -9,7 +9,8 @@ import { useAppStore } from '@/store/index'
 import type {
   DiffContent,
   FileContent,
-  EditorPanelFileContentLoader
+  EditorPanelFileContentLoader,
+  OutstandingDiffRead
 } from './editor-panel-content-types'
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
@@ -36,7 +37,7 @@ type UseEditorPanelActiveTabContentLoadParams = {
   fileReadGenerationRef: MutableRefObject<Record<string, number>>
   outstandingFileReadsRef: MutableRefObject<Record<string, number>>
   diffReadGenerationRef: MutableRefObject<Record<string, number>>
-  outstandingDiffReadsRef: MutableRefObject<Record<string, number>>
+  outstandingDiffReadsRef: MutableRefObject<Record<string, OutstandingDiffRead>>
   loadFileContent: EditorPanelFileContentLoader
   loadDiffContent: EditorPanelDiffContentLoader
 }
@@ -103,10 +104,15 @@ export function useEditorPanelActiveTabContentLoad({
   }
   const needsDiffRead = (fileId: string, isDirty: boolean | undefined): boolean => {
     const cached = diffContents[fileId]
-    return (
-      (!!cached && !isDirty && !cached.loadError && cached.encodingKey !== encodingKey) ||
-      ((!cached || cached.isStale === true) &&
-        !hasLiveRead(diffReadGenerationRef.current, outstandingDiffReadsRef.current, fileId))
+    const needsEncodingReload =
+      cached && !isDirty && !cached.loadError && cached.encodingKey !== encodingKey
+    const pending = outstandingDiffReadsRef.current[fileId]
+    const pendingCurrentEncoding =
+      pending !== undefined &&
+      pending.generation === diffReadGenerationRef.current[fileId] &&
+      pending.encodingKey === encodingKey
+    return Boolean(
+      (!cached || cached.isStale === true || needsEncodingReload) && !pendingCurrentEncoding
     )
   }
 

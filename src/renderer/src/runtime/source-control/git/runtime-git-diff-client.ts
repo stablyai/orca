@@ -8,7 +8,17 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { GIT_DIFF_TOO_LARGE_CODE } from '../../../../../shared/git/diff/git-diff-transport-budget'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import type { GitDiffEncodingOptions } from '../../../../../shared/git/diff/git-diff-encoding'
+import {
+  getGitDiffEncodingOptions,
+  type GitDiffEncodingOptions
+} from '../../../../../shared/git/diff/git-diff-encoding'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+
+export function gitDiffEncodingFromSettings(
+  settings: Pick<GlobalSettings, 'diffFileEncoding' | 'diffGuessFileEncoding'> | null | undefined
+): GitDiffEncodingOptions | undefined {
+  return getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
+}
 
 type GitDiffReadOptions = {
   /** Showing a diff tab or its Retry may start a stopped WSL distro. Local only. */

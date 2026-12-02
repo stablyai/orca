@@ -8,6 +8,16 @@ import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
 
+function getDiffEncodingSearchKeywords(): string[] {
+  return [
+    ...translateSearchKeyword('settings.general.diffEncodingKeywordDiff', 'diff'),
+    ...translateSearchKeyword('settings.general.diffEncodingKeywordEncoding', 'encoding'),
+    ...translateSearchKeyword('settings.general.diffEncodingKeywordCharset', 'charset'),
+    ...translateSearchKeyword('settings.general.diffEncodingKeywordGbk', 'GBK'),
+    ...translateSearchKeyword('settings.general.diffEncodingKeywordGb18030', 'GB18030')
+  ]
+}
+
 export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.formatOnSave, getFormatOnSaveSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.finalNewline, getInsertFinalNewlineSearchEntry()),
@@ -80,7 +90,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       'settings.general.diffFileEncodingDescription',
       'Choose how Git diffs display files saved in a legacy encoding such as GBK.'
     ),
-    keywords: ['diff', 'encoding', 'charset', 'gbk', 'gb18030']
+    keywords: getDiffEncodingSearchKeywords()
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.diffGuessFileEncoding, {
     title: translate('settings.general.diffGuessFileEncoding', 'Guess file encoding'),
@@ -88,7 +98,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       'settings.general.diffGuessFileEncodingDescription',
       'Try to detect the encoding of non-UTF-8 files when opening Git diffs.'
     ),
-    keywords: ['diff', 'encoding', 'charset', 'gbk', 'gb18030']
+    keywords: getDiffEncodingSearchKeywords()
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.diffView, {
     title: translate('auto.components.settings.general.search.aa1c06eb2c', 'Default diff view'),

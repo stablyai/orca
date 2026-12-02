@@ -64,6 +64,8 @@ export type DiffContent = GitDiffResult & {
   isStale?: boolean
 }
 
+export type OutstandingDiffRead = { generation: number; encodingKey?: string }
+
 export type InFlightContentRead<T> = {
   externalEventGeneration?: number
   promise: Promise<T>

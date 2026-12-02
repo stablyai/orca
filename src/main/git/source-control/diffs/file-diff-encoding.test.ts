@@ -19,6 +19,8 @@ const gb18030 = Buffer.from(
   'hex'
 )
 const utf8Text = '// UTF-8 中文 \uFFFD\n'
+const utf16Text = '// Ā test\n'
+const utf16WithoutBom = Buffer.from(utf16Text, 'utf16le')
 
 beforeEach(async () => {
   repo = await mkdtemp(join(tmpdir(), 'orca-git-diff-encoding-'))
@@ -28,7 +30,11 @@ beforeEach(async () => {
   await writeFile(join(repo, 'short.c'), shortGbkOriginal)
   await writeFile(join(repo, 'guess.c'), gbk)
   await writeFile(join(repo, 'utf8.c'), utf8Text)
-  await git(['add', '--', 'short.c', 'guess.c', 'utf8.c'])
+  await writeFile(
+    join(repo, 'utf16.c'),
+    Buffer.concat([Buffer.from([0xff, 0xfe]), utf16WithoutBom])
+  )
+  await git(['add', '--', 'short.c', 'guess.c', 'utf8.c', 'utf16.c'])
   await git([
     '-c',
     'user.name=Diff Fixture',
@@ -44,7 +50,37 @@ beforeEach(async () => {
   ])
   await writeFile(join(repo, 'short.c'), shortGbkModified)
   await writeFile(join(repo, 'guess.c'), gb18030)
+  await writeFile(join(repo, 'utf16.c'), utf16WithoutBom)
   await git(['add', '--', 'guess.c'])
+})
+
+it('honors a UTF-16 BOM and protects the explicit BOM-less decoding from unconfirmed conversion', async () => {
+  const defaultDiff = await getDiff(repo, 'utf16.c', false)
+  expect(defaultDiff).toMatchObject({
+    originalContent: utf16Text,
+    originalIsBinary: false,
+    modifiedIsBinary: true
+  })
+  const selected = await getDiff(repo, 'utf16.c', false, false, { fileEncoding: 'utf16le' })
+  expect(selected).toMatchObject({
+    kind: 'text',
+    originalContent: utf16Text,
+    modifiedContent: utf16Text
+  })
+  if (selected.kind !== 'text' || selected.modifiedUtf8DiskSignature === undefined) {
+    throw new Error('Expected a working-tree baseline')
+  }
+  await expect(
+    checkLocalDiskWritePrecondition(
+      join(repo, 'utf16.c'),
+      {
+        expectedSignature: selected.modifiedUtf8DiskSignature,
+        allowMissing: false,
+        requireLosslessUtf8: true
+      },
+      '// edited\n'
+    )
+  ).resolves.toBe('not-utf8')
 })
 
 afterEach(async () => {
