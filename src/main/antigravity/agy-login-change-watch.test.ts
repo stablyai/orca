@@ -177,6 +177,17 @@ it('treats an external file-store account switch as a direct login change, but i
       timeout: 3_000
     })
     expect(agyDirectLoginRevision()).toBe(1)
+
+    // Logging back in (even to the same account with a fresh refresh_token) bumps once.
+    const countAfterLogout = revisions.length
+    await writePrivateToken(
+      tokenPath,
+      tokenPayload({ accessToken: 'tok-4', refreshToken: 'ref-b-new', subject: 'acct-b' })
+    )
+    await vi.waitFor(() => expect(revisions.length).toBeGreaterThan(countAfterLogout), {
+      timeout: 3_000
+    })
+    expect(agyDirectLoginRevision()).toBe(2)
   } finally {
     follow.release()
   }
@@ -198,6 +209,15 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
     return resolveEffectiveDirectLoginSnapshot(stores, snapshots)
   }
 
+  // While the keychain store has not been read yet (partial seen map), resolution returns
+  // undefined rather than falling through to an inactive fallback token file.
+  await writePrivateToken(
+    tokenPath,
+    tokenPayload({ accessToken: 'tok-fallback', refreshToken: 'ref-fallback', subject: 'other' })
+  )
+  const fileOnly = new Map([[fileStore.dir, await readAgyLoginStoreSnapshot(fileStore)]])
+  expect(resolveEffectiveDirectLoginSnapshot(stores, fileOnly)).toBeUndefined()
+
   // Initial login on Account A (cdat A).
   state.keychainRevision = {
     fingerprint: 'fp-a1',
@@ -205,6 +225,18 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
     stableFrom: Date.now() - 5_000,
     settled: true
   }
+  await publishAgyLoginStoreChange(await readBoth(), () => true)
+  expect(agyDirectLoginRevision()).toBe(0)
+
+  // A keychain item whose cdat failed to parse is treated as unreadable (not a logout),
+  // preserving baseline A so the next good read with cdat A does not falsely bump.
+  state.keychainRevision = {
+    fingerprint: 'fp-no-cdat',
+    stableFrom: Date.now() - 5_000,
+    settled: true
+  }
+  const missingCdat = await readAgyLoginStoreSnapshot(keychainStore)
+  expect(missingCdat.readable).toBe(false)
   await publishAgyLoginStoreChange(await readBoth(), () => true)
   expect(agyDirectLoginRevision()).toBe(0)
 
@@ -221,7 +253,11 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   // Writing a fallback token file while macOS keychain holds an item must not release holds.
   await writePrivateToken(
     tokenPath,
-    tokenPayload({ accessToken: 'tok-fallback', refreshToken: 'ref-fallback', subject: 'other' })
+    tokenPayload({
+      accessToken: 'tok-fallback-2',
+      refreshToken: 'ref-fallback-2',
+      subject: 'other'
+    })
   )
   await publishAgyLoginStoreChange(await readBoth(), () => true)
   expect(agyDirectLoginRevision()).toBe(0)
@@ -252,28 +288,104 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   expect(agyDirectLoginRevision()).toBe(1)
 })
 
-it('detects a switch that occurred after launch baseline before the watcher attached', async () => {
+it('detects a switch that occurred after launch baseline before the watcher attached, and restarts idle chats on launch reconcile', async () => {
   const tokenPath = join(tempHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
   await writePrivateToken(
     tokenPath,
     tokenPayload({ accessToken: 'tok-a', refreshToken: 'ref-a', subject: 'acct-a' })
   )
-  // Launch seeds baseline on Account A before any usage-limit watcher starts.
-  await reconcileAgyDirectLoginFromDisk({ skipIdleRestart: true })
-  expect(agyDirectLoginRevision()).toBe(0)
+  const events: { skipIdleRestart?: boolean }[] = []
+  const stop = onAgyDirectLoginChanged((opts) => events.push(opts))
+  try {
+    // First launch seeds baseline on Account A before any usage-limit watcher starts.
+    await reconcileAgyDirectLoginFromDisk()
+    expect(agyDirectLoginRevision()).toBe(0)
+    expect(events).toEqual([])
 
-  // User switches to Account B before the watcher attaches.
-  await writePrivateToken(
-    tokenPath,
-    tokenPayload({ accessToken: 'tok-b', refreshToken: 'ref-b', subject: 'acct-b' })
-  )
+    // User switches to Account B before a watcher attaches; another launch detects it and
+    // notifies without skipIdleRestart so other idle agy chats are evicted too.
+    await writePrivateToken(
+      tokenPath,
+      tokenPayload({ accessToken: 'tok-b', refreshToken: 'ref-b', subject: 'acct-b' })
+    )
+    const signInBefore = antigravityChatSignIn.get().revision
+    await reconcileAgyDirectLoginFromDisk()
+    expect(agyDirectLoginRevision()).toBe(1)
+    expect(events).toEqual([{}])
+    expect(antigravityChatSignIn.get().revision).toBeGreaterThan(signInBefore)
 
+    // User switches again to Account C before the watcher attaches; watcher attach detects it.
+    await writePrivateToken(
+      tokenPath,
+      tokenPayload({ accessToken: 'tok-c', refreshToken: 'ref-c', subject: 'acct-c' })
+    )
+    const follow = followAgyLoginChanges(() => {})
+    try {
+      await follow.ready
+      expect(agyDirectLoginRevision()).toBe(2)
+    } finally {
+      follow.release()
+    }
+  } finally {
+    stop()
+  }
+})
+
+it('does not flip signedOut to unknown on mere watcher attach when no login change occurred', async () => {
+  antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
   const follow = followAgyLoginChanges(() => {})
   try {
     await follow.ready
-    expect(agyDirectLoginRevision()).toBe(1)
+    expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
+    expect(agyDirectLoginRevision()).toBe(0)
   } finally {
     follow.release()
+  }
+})
+
+it('forces one bump on in-app macOS keychain sign-in even when cdat is unchanged, without double-bumping', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  state.forceFileStore = false
+  state.keychainRevision = {
+    fingerprint: 'fp-a1',
+    createdAt: '20261202100000Z',
+    stableFrom: Date.now() - 5_000,
+    settled: true
+  }
+  const events: { skipIdleRestart?: boolean }[] = []
+  const stop = onAgyDirectLoginChanged((opts) => events.push(opts))
+  const follow = followAgyLoginChanges(() => {})
+  try {
+    await follow.ready
+    expect(agyDirectLoginRevision()).toBe(0)
+
+    // In-app `agy acp --login` uses `add-generic-password -U`, updating mdat while keeping cdat.
+    state.keychainRevision = {
+      fingerprint: 'fp-b1',
+      createdAt: '20261202100000Z',
+      stableFrom: Date.now() - 5_000,
+      settled: true
+    }
+    await reconcileAgyLoginWatchAfterInAppSignIn()
+    expect(agyDirectLoginRevision()).toBe(1)
+    expect(events).toEqual([{ skipIdleRestart: true }])
+
+    // A later watcher read seeing the same cdat must not double-bump.
+    const stores = agyLoginStores(tempHome)
+    const snapshots = new Map(
+      await Promise.all(
+        stores.map(async (s) => [s.dir, await readAgyLoginStoreSnapshot(s)] as const)
+      )
+    )
+    await publishAgyLoginStoreChange(
+      resolveEffectiveDirectLoginSnapshot(stores, snapshots),
+      () => true
+    )
+    expect(agyDirectLoginRevision()).toBe(1)
+    expect(events).toHaveLength(1)
+  } finally {
+    follow.release()
+    stop()
   }
 })
 
@@ -288,10 +400,6 @@ it('deduplicates in-app sign-in reconciliation with the watcher and skips when a
   const follow = followAgyLoginChanges(() => {})
   try {
     await follow.ready
-    expect(agyDirectLoginRevision()).toBe(0)
-
-    // Re-signing in with the exact same grant does not bump.
-    await reconcileAgyLoginWatchAfterInAppSignIn()
     expect(agyDirectLoginRevision()).toBe(0)
 
     // In-app sign-in writes Account B and reconciles once with skipIdleRestart: true.

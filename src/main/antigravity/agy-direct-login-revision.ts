@@ -13,6 +13,13 @@ export type DirectLoginChangeOptions = {
   skipIdleRestart?: boolean
 }
 
+export type ObserveDirectLoginGrantOptions = DirectLoginChangeOptions & {
+  /** True for an explicit in-app sign-in completion: always record a transition once even when the
+   *  watched store attribute did not change (e.g. macOS Keychain `-U` in-place update preserving
+   *  `cdat`), while updating `verifiedGrantId` so any following watcher read is a no-op. */
+  force?: boolean
+}
+
 type DirectLoginListener = (options: DirectLoginChangeOptions) => void
 
 let bootId = randomBytes(4).toString('hex')
@@ -46,16 +53,26 @@ export function noteAgyDirectLoginChanged(options: DirectLoginChangeOptions = {}
 }
 
 /** Idempotently reconciles an effective-store grant ID against the last verified baseline.
- *  - First observation seeds the baseline without bumping.
- *  - Logout (`null`) records signed-out without releasing holds; a later login will bump.
- *  - Identical grant ID is a no-op (prevents double bumps between in-app sign-in and watcher).
+ *  - First observation seeds the baseline without bumping (so switches while Orca is closed are
+ *    not tracked across restarts, and restarts never spuriously release persisted holds).
+ *  - Logout (`null`) records signed-out without releasing holds; a later login bumps once
+ *    (including re-login to the same account, since `cdat` or `refresh_token` rotates).
+ *  - Identical grant ID is a no-op unless `force: true` (explicit in-app sign-in), preventing
+ *    double bumps between in-app sign-in and subsequent watcher callbacks.
  *  - A new non-null grant ID differing from a previously observed baseline bumps once.
  *  Returns true when a direct-login transition was recorded. */
 export function observeAgyDirectLoginGrant(
   grantId: string | null,
-  options: DirectLoginChangeOptions = {},
+  options: ObserveDirectLoginGrantOptions = {},
   beforeNotify?: () => void
 ): boolean {
+  const { force, skipIdleRestart } = options
+  if (force) {
+    verifiedGrantId = grantId
+    beforeNotify?.()
+    noteAgyDirectLoginChanged(skipIdleRestart ? { skipIdleRestart } : {})
+    return true
+  }
   if (verifiedGrantId === undefined) {
     verifiedGrantId = grantId
     return false
@@ -69,7 +86,7 @@ export function observeAgyDirectLoginGrant(
   }
   verifiedGrantId = grantId
   beforeNotify?.()
-  noteAgyDirectLoginChanged(options)
+  noteAgyDirectLoginChanged(skipIdleRestart ? { skipIdleRestart } : {})
   return true
 }
 

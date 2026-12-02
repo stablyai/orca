@@ -187,7 +187,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     atLaunch: async () => {
       const selected = await AGY_HOST_SELECTION.atLaunch()
       if (selected === '') {
-        await reconcileAgyDirectLoginFromDisk({ skipIdleRestart: true })
+        await reconcileAgyDirectLoginFromDisk()
       }
       return selected
     },

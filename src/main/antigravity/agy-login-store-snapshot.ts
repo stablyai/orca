@@ -94,9 +94,17 @@ export async function readAgyLoginStoreSnapshot(
     if (revision === null) {
       return { contents: 'none', grantId: null, readable: true, uncertain: false }
     }
+    if (!revision.createdAt) {
+      return {
+        contents: revision.fingerprint,
+        grantId: null,
+        readable: false,
+        uncertain: !revision.settled && revision.stableFrom - Date.now() <= UNSETTLED_MS
+      }
+    }
     return {
       contents: revision.fingerprint,
-      grantId: revision.createdAt ? `keychain:${revision.createdAt}` : null,
+      grantId: `keychain:${revision.createdAt}`,
       readable: true,
       // Only within agy's write second: an item whose time can't be read, or that is dated
       // ahead of this clock, would otherwise never settle.
@@ -135,7 +143,12 @@ export function resolveEffectiveDirectLoginSnapshot(
   const keychainStore = stores.find((store) => store.keychain)
   if (keychainStore) {
     const keychain = snapshots.get(keychainStore.dir)
-    if (keychain && keychain.contents !== 'none') {
+    // Wait until the expected keychain store has been read at least once rather than falling
+    // through to an inactive fallback token file during partial initial attachment.
+    if (!keychain) {
+      return undefined
+    }
+    if (keychain.contents !== 'none') {
       return keychain
     }
   }
@@ -192,7 +205,7 @@ export async function reconcileAgyDirectLoginFromDisk(
     const changed = observeAgyDirectLoginGrant(
       effective.grantId,
       options,
-      options.skipIdleRestart ? undefined : invalidateDirectLoginCaches
+      invalidateDirectLoginCaches
     )
     return { changed, readable: true, grantId: effective.grantId, snapshots }
   } catch {
@@ -218,7 +231,13 @@ export async function reconcileInAppAgyDirectLogin(
       syncSnapshots?.(snapshots)
     }
     if (effective?.readable && effective.grantId !== null) {
-      return observeAgyDirectLoginGrant(effective.grantId, { skipIdleRestart: true })
+      // Force one bump even if the store's prompt-free attribute stayed unchanged (e.g. macOS
+      // Keychain `add-generic-password -U` in-place update preserving `cdat`), while recording the
+      // baseline so a subsequent watcher read does not double-bump.
+      return observeAgyDirectLoginGrant(effective.grantId, {
+        skipIdleRestart: true,
+        force: true
+      })
     }
     // Windows Credential Manager / Linux desktop keyring have no readable watched store; the user
     // just completed an explicit in-app sign-in with no saved account selected.
@@ -245,7 +264,8 @@ function invalidateDirectLoginCaches(): void {
 /** Refreshes cached Antigravity sign-in, model catalog, and direct-login state after a store change. */
 export async function publishAgyLoginStoreChange(
   effective: AgyLoginStoreSnapshot | undefined,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  options?: { notifySignedOut?: boolean }
 ): Promise<boolean> {
   const wasSignedOut = lastAntigravityAgySignedOut()
   let directLoginChanged = false
@@ -263,7 +283,7 @@ export async function publishAgyLoginStoreChange(
       )
     }
   }
-  if (!directLoginChanged && wasSignedOut) {
+  if (!directLoginChanged && wasSignedOut && options?.notifySignedOut !== false) {
     noteAgyLoginChanged()
     forgetAntigravityHostAcpChecks()
     agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')

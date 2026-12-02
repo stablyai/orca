@@ -296,9 +296,12 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
       return
     }
     // Reconcile once initial snapshots settle so a switch that happened before the watcher
-    // attached (e.g. before a quota cut landed or while a chat was closed) is not lost.
+    // attached (e.g. before a quota cut landed or while a chat was closed) is not lost, without
+    // flipping an unchanged `signedOut` status to `unknown` on mere attach (e.g. opening Settings).
     const effective = resolveEffectiveDirectLoginSnapshot(activeStores, seen)
-    await publishAgyLoginStoreChange(effective, () => at === generation)
+    await publishAgyLoginStoreChange(effective, () => at === generation, {
+      notifySignedOut: false
+    })
   })
   let released = false
   const ready = watching

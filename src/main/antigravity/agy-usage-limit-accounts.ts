@@ -26,7 +26,6 @@ export const ANTIGRAVITY_AUTH_ACCOUNT_IDS = {
 
 const BUSINESS_PREFIX = `${ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthBusiness}:`
 const DIRECT_BOOT_MARKER = ':boot:'
-const LEGACY_DIRECT_LOGIN_MARKER = ':login:'
 
 type DirectBase =
   | typeof ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal
@@ -60,9 +59,6 @@ function parseDirectLoginAccountId(
       const rest = accountId.slice(bootPrefix.length)
       const sep = rest.indexOf(':')
       return { base, bootId: sep > 0 ? rest.slice(0, sep) : null }
-    }
-    if (accountId.startsWith(`${base}${LEGACY_DIRECT_LOGIN_MARKER}`)) {
-      return { base, bootId: null }
     }
   }
   return null
