@@ -181,6 +181,21 @@ export async function deleteChangelistWithFiles(
       deletable.push(absolute)
     }
   }
+  // Why before the shelf: p4 refuses to delete a changelist with linked jobs, so find them first.
+  const fixes = await runP4(['-ztag', 'fixes', '-c', id], { cwd })
+  if (fixes.code !== 0) {
+    return toResult(fixes)
+  }
+  const jobs = parseTaggedOutput(fixes.stdout)
+    .map((record) => record.Job ?? '')
+    .filter(Boolean)
+  if (jobs.length > 0) {
+    return {
+      success: false,
+      output: '',
+      error: `Changelist ${id} has linked jobs (${jobs.join(', ')}). Unlink them with p4 fix -d, then delete it.`
+    }
+  }
   // Why after the checks above: a refused delete must keep the shelf. It goes before the changelist,
   // which p4 refuses to delete while it has one; no shelf is not an error.
   const unshelved = await runP4(['shelve', '-d', '-c', id], { cwd })

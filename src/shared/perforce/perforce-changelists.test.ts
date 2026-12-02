@@ -34,14 +34,26 @@ describe('deleteChangelistWithFiles', () => {
   it('reverts nothing when the shelf cannot be deleted', async () => {
     runP4
       .mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' })
+      .mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' })
       .mockResolvedValueOnce({ code: 1, stdout: '', stderr: 'Access denied' })
     const result = await deleteChangelistWithFiles('/ws', 7)
     expect(result.success).toBe(false)
-    expect(runP4.mock.calls.map(([args]) => args[0])).toEqual(['-ztag', 'shelve'])
+    expect(runP4.mock.calls.map(([args]) => args[1])).toEqual(['fstat', 'fixes', '-d'])
+  })
+
+  it('changes nothing while the changelist has linked jobs', async () => {
+    runP4
+      .mockResolvedValueOnce({ code: 0, stdout: ADDED, stderr: '' })
+      .mockResolvedValueOnce({ code: 0, stdout: '... Job job000123\n... Change 7\n', stderr: '' })
+    resolveDeletableInWorkspace.mockResolvedValue('/ws/linked/new.cs')
+    const result = await deleteChangelistWithFiles('/ws', 7)
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining('job000123') })
+    expect(runP4.mock.calls.map(([args]) => args[1])).toEqual(['fstat', 'fixes'])
   })
 
   it('deletes a changelist that has no shelf', async () => {
     runP4
+      .mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' })
       .mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' })
       .mockResolvedValueOnce({
         code: 1,
@@ -52,6 +64,7 @@ describe('deleteChangelistWithFiles', () => {
     const result = await deleteChangelistWithFiles('/ws', 7)
     expect(result.success).toBe(true)
     expect(runP4.mock.calls.map(([args]) => args[0])).toEqual([
+      '-ztag',
       '-ztag',
       'shelve',
       'revert',
