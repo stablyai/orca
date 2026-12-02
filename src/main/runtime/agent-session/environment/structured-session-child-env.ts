@@ -19,6 +19,7 @@ import {
 } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
 import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
@@ -56,6 +57,28 @@ export function sealStructuredSessionChild(input: {
   // Why: pair before naming the child so this app's CLI dir stays ahead of a runtime dir holding another `orca`.
   const paired = input.cliRuntimeCommand
     ? withCliRuntimeOnPath(input.cliRuntimeCommand, input.env, { platform: process.platform })
+    : input.env
+  const identity = childIdentity(input.sessionId, paired)
+  const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
+  return {
+    env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
+    envToDelete: input.inheritedEnvToDelete.filter((key) => !named.has(key)),
+    commandEnv: identity.commandEnv
+  }
+}
+
+/** Async counterpart to sealStructuredSessionChild, keeping runtime PATH pairing off the main thread. */
+export async function sealStructuredSessionChildAsync(input: {
+  sessionId: string
+  spawnToken: string
+  env: Record<string, string>
+  inheritedEnvToDelete: readonly string[]
+  cliRuntimeCommand?: string
+}): Promise<SealedStructuredSessionChild> {
+  const paired = input.cliRuntimeCommand
+    ? await withCliRuntimeOnPathAsync(input.cliRuntimeCommand, input.env, {
+        platform: process.platform
+      })
     : input.env
   const identity = childIdentity(input.sessionId, paired)
   const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])

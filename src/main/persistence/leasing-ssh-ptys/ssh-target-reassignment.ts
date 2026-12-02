@@ -132,6 +132,9 @@ export function reassignSshTargetId(
     migrateAutomationsForSshReadoption({
       automations: operations.state.automations ?? [],
       automationRuns: operations.state.automationRuns ?? [],
+      replaceAutomationRuns: (runs) => {
+        operations.state.automationRuns = runs
+      },
       oldTargetId,
       newTargetId,
       workspacePinnedAutomationIds,

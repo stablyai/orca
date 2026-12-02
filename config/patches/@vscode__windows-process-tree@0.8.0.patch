@@ -170,10 +170,20 @@ index 5253960..da7acb8 100644
  }
  
 diff --git a/src/process.cc b/src/process.cc
-index ad63727..22a4742 100644
+index ad63727..95bd465 100644
 --- a/src/process.cc
 +++ b/src/process.cc
-@@ -21,7 +21,8 @@
+@@ -11,7 +11,8 @@
+ #include <limits>
+ 
+ uint32_t GetRawProcessList(std::vector<ProcessInfo>& process_info,
+-                           DWORD process_data_flags) {
++                           DWORD process_data_flags,
++                           bool& walk_complete) {
+   // Fetch the PID and PPIDs
+   PROCESSENTRY32 process_entry = { 0 };
+   DWORD parent_pid = 0;
+@@ -21,7 +22,8 @@
    if (Process32First(snapshot_handle, &process_entry)) {
      do {
        if (process_entry.th32ProcessID != 0) {
@@ -183,7 +193,7 @@ index ad63727..22a4742 100644
          pinfo.pid = process_entry.th32ProcessID;
          pinfo.ppid = process_entry.th32ParentProcessID;
  
-@@ -33,23 +34,51 @@
+@@ -33,23 +35,53 @@
            GetProcessCommandLine(pinfo);
          }
  
@@ -198,6 +208,8 @@ index ad63727..22a4742 100644
 -    } while (process_count < 1024 && Process32Next(snapshot_handle, &process_entry));
 +    } while (Process32Next(snapshot_handle, &process_entry));
    }
++  // Read before any other call: only end-of-list completes the walk, and a partial list proves no process absent.
++  walk_complete = GetLastError() == ERROR_NO_MORE_FILES;
  
    CloseHandle(snapshot_handle);
    return process_count;
@@ -237,7 +249,7 @@ index ad63727..22a4742 100644
  
    if (hProcess == NULL) {
      return;
-@@ -81,7 +110,8 @@
+@@ -81,7 +113,8 @@
    DWORD pid = cpu_info.pid;
    HANDLE hProcess;
  
@@ -248,7 +260,7 @@ index ad63727..22a4742 100644
    if (hProcess == NULL) {
      return;
 diff --git a/src/process.h b/src/process.h
-index 3c9b852..72e1648 100644
+index 3c9b852..96aac99 100644
 --- a/src/process.h
 +++ b/src/process.h
 @@ -22,18 +22,22 @@
@@ -266,7 +278,8 @@ index 3c9b852..72e1648 100644
 +  CREATIONTIME = 4
  };
  
- uint32_t GetRawProcessList(std::vector<ProcessInfo>& process_info, DWORD flags);
+-uint32_t GetRawProcessList(std::vector<ProcessInfo>& process_info, DWORD flags);
++uint32_t GetRawProcessList(std::vector<ProcessInfo>& process_info, DWORD flags, bool& walk_complete);
  
  void GetProcessMemoryUsage(ProcessInfo& process_info);
  
@@ -747,10 +760,24 @@ index 0000000..88872a1
 +
 +#endif  // SRC_PROCESS_LAUNCH_H_
 diff --git a/src/process_worker.cc b/src/process_worker.cc
-index f59559d..1d61c87 100644
+index f59559d..9ab65fe 100644
 --- a/src/process_worker.cc
 +++ b/src/process_worker.cc
-@@ -43,6 +43,11 @@
+@@ -14,7 +14,12 @@
+ GetProcessesWorker::~GetProcessesWorker() = default;
+ 
+ void GetProcessesWorker::Execute() {
+-  process_count_ = GetRawProcessList(process_info_, process_data_flags_);
++  bool walk_complete = false;
++  process_count_ = GetRawProcessList(process_info_, process_data_flags_, walk_complete);
++  // The callback then gets an Error instead of a partial list.
++  if (!walk_complete) {
++    SetError("windows process walk stopped before the end of the list");
++  }
+ }
+ 
+ void GetProcessesWorker::OnOK() {
+@@ -43,6 +48,11 @@
            Napi::String::New(env, pinfo.commandLine));
      }
  

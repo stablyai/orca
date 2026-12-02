@@ -5,6 +5,7 @@ import {
   readCursorChatMeta,
   wasCursorChatMetaRefused
 } from '../scanners/cursor/session-scanner-cursor-chat-meta'
+import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { devinSessionsIndexForSidecar } from '../scanners/devin/session-scanner-devin-db'
@@ -57,7 +58,8 @@ export function sidecarEnrichesWithoutReparse(candidate: SessionFileCandidate): 
   }
   return (
     (candidate.agent === 'cursor' && !isCursorAcpSessionStorePath(candidate.file.path)) ||
-    candidate.agent === 'devin' ||
+    (candidate.agent === 'devin' &&
+      splitOpenCodeSqliteCandidate(candidate.file.path, 'devin') === null) ||
     candidate.agent === 'droid'
   )
 }
@@ -72,6 +74,9 @@ export async function enrichSessionFromSidecar(
     return { session: foldSession, refused: false }
   }
   if (candidate.agent === 'devin') {
+    if (splitOpenCodeSqliteCandidate(candidate.file.path, 'devin') !== null) {
+      return { session: foldSession, refused: false }
+    }
     return enrichDevinSessionFromDb(candidate.file.sidecar, foldSession, platform)
   }
   if (candidate.agent === 'droid') {

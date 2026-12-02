@@ -88,8 +88,6 @@ export async function sessionMcpLaunchTools(
     relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
     hostFolder?: string
     relays?: boolean
-    /** The launch attempt the tools are for; its front pin is its own. */
-    spawnToken?: string
     /** Live check for whether the bot is still opted in to host MCP right before granting. */
     isHostMcpEnabled?: () => boolean
   } = {}
@@ -98,13 +96,7 @@ export async function sessionMcpLaunchTools(
   // Only an agent the terminal daemon runs may outlive the app, so only its tools reach a front.
   const keep =
     deps.relays && record.sessionId
-      ? {
-          keepFor: {
-            chatKey: record.sessionId,
-            cwd: launchDirectory,
-            ...(deps.spawnToken ? { spawnToken: deps.spawnToken } : {})
-          }
-        }
+      ? { keepFor: { chatKey: record.sessionId, cwd: launchDirectory } }
       : {}
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
