@@ -11,6 +11,13 @@ import { chatTabChangesMatchingIndex } from './structured-agent-session-tab-inde
 import { chatTabId, type ChatTabChange } from './agent-session-tab-layout'
 import { structuredSessionTabRetired } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 
+// Rows saved under every spelling of the worktree: a guard that misses an alias would fail open.
+function underWorktree<T>(byWorktree: Record<string, T[]> | undefined, worktreeId: string): T[] {
+  return Object.entries(byWorktree ?? {}).flatMap(([key, rows]) =>
+    key === worktreeId || worktreeIdsEqual(key, worktreeId) ? rows : []
+  )
+}
+
 type ChatTabOpen = Extract<ChatTabChange, { open: unknown }>['open']
 
 /** Chat-tab changes that make each worktree's saved tabs match the restored sessions. */
@@ -96,20 +103,26 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     worktreeId: string,
     ids: ReadonlySet<string>
   ): ChatCloseSkipReason | null {
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    const snapshots = [
+      ...new Set([
+        worktreeId,
+        ...this.mobileSessionTabsByWorktree.worktreeIdsForIdentity(worktreeId)
+      ])
+    ].flatMap((key) => this.mobileSessionTabsByWorktree.get(key) ?? [])
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
-    const raw =
-      snapshot?.tabs.filter((row) => row.type === 'agent-session' && row.sessionId === sessionId) ??
-      []
-    const saved =
-      session?.unifiedTabs?.[worktreeId]?.filter((tab) => savedSessionId(tab) === sessionId) ?? []
+    const raw = snapshots.flatMap((snapshot) =>
+      snapshot.tabs.filter((row) => row.type === 'agent-session' && row.sessionId === sessionId)
+    )
+    const saved = underWorktree(session?.unifiedTabs, worktreeId).filter(
+      (tab) => savedSessionId(tab) === sessionId
+    )
     for (const [otherWorktree, otherSnapshot] of this.mobileSessionTabsByWorktree) {
       if (
         otherSnapshot.tabs.some(
           (tab) =>
             tab.type === 'agent-session' &&
             (ids.has(tab.id) || tab.sessionId === sessionId) &&
-            (otherWorktree !== worktreeId || tab.sessionId !== sessionId)
+            (!worktreeIdsEqual(otherWorktree, worktreeId) || tab.sessionId !== sessionId)
         )
       ) {
         return 'ambiguous_pane'
@@ -124,7 +137,7 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     if ([...raw, ...saved].some((tab) => tab.isPinned)) {
       return 'pinned'
     }
-    // A phone keeps its drafts on the phone, where no host probe reaches them, so its history here is no coverage.
+    // A paired phone, browser or remote desktop keeps its drafts on its own device, where no host probe reaches them.
     if (
       this.unrecordedPhoneExposure() ||
       this.clientSessionTabSelections.hasClientSelection(worktreeId)
@@ -140,10 +153,13 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
       this.clientSessionTabSelections.hasSelectedTab(worktreeId, ids) ||
       ((!activeWorktree || worktreeIdsEqual(activeWorktree, worktreeId)) &&
         (raw.some((tab) => tab.isActive) ||
-          ids.has(snapshot?.activeTabId ?? '') ||
+          snapshots.some(
+            (snapshot) =>
+              ids.has(snapshot.activeTabId ?? '') ||
+              (snapshot.tabGroups ?? []).some((group) => ids.has(group.activeTabId ?? ''))
+          ) ||
           ids.has(session?.activeTabId ?? '') ||
-          (snapshot?.tabGroups ?? []).some((group) => ids.has(group.activeTabId ?? '')) ||
-          (session?.tabGroups?.[worktreeId] ?? []).some((group) =>
+          underWorktree(session?.tabGroups, worktreeId).some((group) =>
             ids.has(group.activeTabId ?? '')
           )))
     ) {
@@ -157,10 +173,10 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
    * any client selection, a recorded focus, or a pin. A close commits only against the value it looked at.
    */
   readChatCloseRevision(sessionId: string, worktreeId: string): string {
-    const saved =
-      this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId]?.filter(
-        (tab) => savedSessionId(tab) === sessionId
-      ) ?? []
+    const saved = underWorktree(
+      this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs,
+      worktreeId
+    ).filter((tab) => savedSessionId(tab) === sessionId)
     const focusedAt = Math.max(0, ...saved.map((tab) => tab.lastFocusedAt ?? 0))
     return `${this.clientSessionTabSelections.revision()}:${focusedAt}:${saved.some((tab) => tab.isPinned)}`
   }

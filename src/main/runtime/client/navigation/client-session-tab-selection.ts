@@ -179,28 +179,26 @@ export class ClientSessionTabSelectionStore {
 
   /** A paired client that was ever shown this workspace, even only its first projection, may hold an unsent draft only its own device can see. */
   hasClientSelection(worktreeId: string): boolean {
-    for (const worktrees of this.statesByClient.values()) {
-      if (worktrees.has(worktreeId)) {
-        return true
-      }
-    }
-    return false
+    return this.statesForWorktree(worktreeId).length > 0
   }
 
   hasSelectedTab(worktreeId: string, ids: ReadonlySet<string>): boolean {
-    for (const worktrees of this.statesByClient.values()) {
-      const state = worktrees.get(worktreeId)
-      const selection = state?.selection
-      if (
-        state?.shouldPersist &&
+    return this.statesForWorktree(worktreeId).some(
+      ({ shouldPersist, selection }) =>
+        shouldPersist &&
         selection &&
         (ids.has(selection.activeTabId ?? '') ||
           Object.values(selection.activeTabIdByGroupId).some((id) => ids.has(id)))
-      ) {
-        return true
-      }
-    }
-    return false
+    )
+  }
+
+  // Every spelling of the worktree: a guard that misses an alias would fail open.
+  private statesForWorktree(worktreeId: string) {
+    return [...this.statesByClient.values()].flatMap((worktrees) =>
+      [...worktrees].flatMap(([key, state]) =>
+        key === worktreeId || worktreeIdsEqual(key, worktreeId) ? [state] : []
+      )
+    )
   }
 
   activate(

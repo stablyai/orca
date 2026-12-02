@@ -12,7 +12,7 @@ const WORKTREE = 'wt-1'
 const SESSION_ID = 'chat-1'
 const CHAT_ID = `agent-session:${SESSION_ID}`
 
-function hostWithSelections() {
+function hostWithSelections(worktree = WORKTREE) {
   const selections = new ClientSessionTabSelectionStore()
   const runtime = {
     mobileSessionTabsByWorktree: new MobileSessionSnapshotsByWorktree(),
@@ -26,11 +26,11 @@ function hostWithSelections() {
   const publishChat = () =>
     projectStructuredSessionTab(
       runtime,
-      { workspaceId: WORKTREE, sessionId: SESSION_ID, agent: 'claude', activate: false },
+      { workspaceId: worktree, sessionId: SESSION_ID, agent: 'claude', activate: false },
       () => {}
     )
   const frame = (): RuntimeMobileSessionTabsResult => {
-    const stored = runtime.mobileSessionTabsByWorktree.get(WORKTREE)!
+    const stored = runtime.mobileSessionTabsByWorktree.get(worktree)!
     return { ...stored, tabs: stored.tabs.filter((tab) => tab.type === 'agent-session') }
   }
   const shown = (client: string) => selections.project(frame(), client).tabs.map((tab) => tab.id)
@@ -76,6 +76,17 @@ describe('closed chat tabs across clients', () => {
     expect(host.shown('phone')).toEqual([CHAT_ID])
     expect(host.selections.hasClientSelection(WORKTREE)).toBe(true)
     expect(host.selections.hasClientSelection('other-worktree')).toBe(false)
+  })
+
+  it('finds a client exposure and pick under another spelling of the same worktree', () => {
+    const nfc = 'repo-1::/v/\u30d7/task'
+    const nfd = 'repo-1::/v/\u30d5\u309a/task'
+    const host = hostWithSelections(nfd)
+    host.publishChat()
+    host.selections.activate(host.frame(), 'phone', CHAT_ID)
+
+    expect(host.selections.hasClientSelection(nfc)).toBe(true)
+    expect(host.selections.hasSelectedTab(nfc, new Set([CHAT_ID]))).toBe(true)
   })
 
   it('keeps a projection-only exposure across a host restart without pinning the phone to a tab', () => {

@@ -19,6 +19,8 @@ import { botChatTakingMailNow } from '../rpc/methods/bots-chats'
 import { botToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import type { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
 import { closeFinishedAgentChats, closeFinishedBotChat } from './agent-chat-close'
+import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
+import { projectStructuredSessionTab } from '../session-tabs/chat/structured-session-tab-publication'
 
 async function withSettledBotChat(
   run: (ctx: {
@@ -446,4 +448,81 @@ it('moves the revision when the chat is focused or pinned', () =>
     expect(revision()).toBe(rested)
     expect(revision({ lastFocusedAt: 1_700_000_000_000 })).not.toBe(rested)
     expect(revision({ isPinned: true })).not.toBe(rested)
+  }))
+
+it('reads a focus or pin saved under another spelling of the same worktree', () =>
+  withSettledBotChat(async ({ runtime, sessionId }) => {
+    vi.mocked(runtime.readChatCloseProtection).mockRestore()
+    vi.mocked(runtime.readChatCloseRevision).mockRestore()
+    const nfc = 'repo-1::/v/プ/task'
+    const nfd = 'repo-1::/v/プ/task'
+    const stub = vi.spyOn(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
+      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
+      'getWorkspaceSessionForWorktree'
+    )
+    const saveUnderNfd = (extra: SavedTabExtra = {}) =>
+      stub.mockReturnValue({
+        unifiedTabs: {
+          [nfd]: [
+            {
+              id: 'tab-1',
+              entityId: sessionId,
+              contentType: 'agent-session',
+              worktreeId: nfd,
+              ...extra
+            }
+          ]
+        }
+      })
+    saveUnderNfd()
+    const rested = runtime.readChatCloseRevision(sessionId, nfc)
+    saveUnderNfd({ lastFocusedAt: 1_700_000_000_000 })
+    expect(runtime.readChatCloseRevision(sessionId, nfc)).not.toBe(rested)
+    expect(runtime.readChatCloseProtection(sessionId, nfc, new Set(['tab-1']))).toBe('focused')
+    saveUnderNfd({ isPinned: true })
+    expect(runtime.readChatCloseRevision(sessionId, nfc)).not.toBe(rested)
+    expect(runtime.readChatCloseProtection(sessionId, nfc, new Set(['tab-1']))).toBe('pinned')
+  }))
+
+it('reads a live chat row published under another spelling of the same worktree as that chat', () =>
+  withSettledBotChat(async ({ runtime }) => {
+    // Not the rig's bot chat, which already lives in another workspace.
+    const sessionId = 'alias-chat'
+    vi.mocked(runtime.readChatCloseProtection).mockRestore()
+    const nfc = 'repo-1::/v/\u30d7/task'
+    const nfd = 'repo-1::/v/\u30d5\u309a/task'
+    const published = new MobileSessionSnapshotsByWorktree()
+    projectStructuredSessionTab(
+      {
+        mobileSessionTabsByWorktree: published,
+        storeMobileSessionSnapshot: (worktreeId, snapshot) => {
+          published.set(worktreeId, snapshot)
+          return snapshot
+        },
+        reopenClosedMobileSessionTab: () => {}
+      },
+      { workspaceId: nfd, sessionId, agent: 'claude', activate: false },
+      () => {}
+    )
+    runtime.mobileSessionTabsByWorktree.set(nfd, published.get(nfd)!)
+    const tabId = published.get(nfd)!.tabs.find((tab) => tab.type === 'agent-session')!.id
+    vi.spyOn(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
+      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
+      'getWorkspaceSessionForWorktree'
+    ).mockReturnValue({
+      unifiedTabs: {
+        [nfd]: [
+          {
+            id: tabId,
+            entityId: sessionId,
+            contentType: 'agent-session',
+            worktreeId: nfd,
+            isPinned: true
+          }
+        ]
+      }
+    })
+    expect(runtime.readChatCloseProtection(sessionId, nfc, new Set([tabId]))).toBe('pinned')
   }))
