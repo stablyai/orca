@@ -18,7 +18,7 @@ function holdGitOutput(port: number): string {
   `
   return `
     const child = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(holder)}], {
-      stdio: ['ignore', 1, 2, 'ipc'], windowsHide: true
+      stdio: ['ignore', 1, 2, 'ipc'], detached: true, windowsHide: true
     });
     child.once('message', () => {
       child.disconnect();
@@ -40,7 +40,10 @@ it.skipIf(process.platform !== 'win32')(
     const ready = vi.spyOn(workerProcesses, 'whenSpawnWorkerReady').mockResolvedValue(true)
     const abort = new AbortController()
     const connected = Promise.withResolvers<Socket>()
-    const server = createServer(connected.resolve)
+    const server = createServer((socket) => {
+      socket.on('error', () => {})
+      connected.resolve(socket)
+    })
     const requests: Promise<unknown>[] = []
     const reserved: Awaited<ReturnType<typeof acquireGitAdmission>>[] = []
     try {
