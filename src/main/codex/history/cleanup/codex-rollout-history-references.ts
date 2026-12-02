@@ -66,6 +66,7 @@ export function createCodexRolloutHistoryReferences(
   // Caches existing/failed root resolutions; absent roots are never cached so newly created
   // `archived_sessions/` dirs are still discovered after walking `sessions/`.
   const resolvedRoots = new Map<string, ResolvedRoot>()
+  const topLevelNonFilesByRoot = new Map<string, ReadonlySet<string>>()
   const forks = createCodexRolloutForkLinks()
 
   const walkRoot = async (rootPath: string, isArchivedRoot: boolean): Promise<WalkOutcome> => {
@@ -95,7 +96,7 @@ export function createCodexRolloutHistoryReferences(
       const zstFiles = new Set<string>()
       for (const entry of entries) {
         if (!entry.isFile()) {
-          if (isArchivedRoot && dir === rootPath) {
+          if (dir === rootPath) {
             nonFileTopLevelNames.add(entry.name)
           }
           continue
@@ -205,9 +206,15 @@ export function createCodexRolloutHistoryReferences(
     const reconciledArchivedRoots = new Set<string>()
     for (const rootPath of toWalk) {
       const outcome = await walkRoot(rootPath, isArchived)
+      if (outcome.nonFileTopLevelNames.size > 0) {
+        topLevelNonFilesByRoot.set(rootPath, outcome.nonFileTopLevelNames)
+      }
       let ok = outcome.complete
       if (isArchived) {
         reconciledArchivedRoots.add(rootPath)
+        if (!outcome.complete || outcome.topLevelReadFailed) {
+          archiveSnapshotIncomplete = true
+        }
         if (
           !outcome.topLevelReadFailed &&
           hasMissingPreScanArchivedRollout({
@@ -231,6 +238,7 @@ export function createCodexRolloutHistoryReferences(
       const unseenUnwalked = findUnseenUnwalkedArchiveRoots({
         archiveSnapshot,
         reconciledArchivedRoots,
+        topLevelNonFilesByRoot,
         seen
       })
       for (const prePath of unseenUnwalked) {

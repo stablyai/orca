@@ -140,6 +140,7 @@ export function hasMissingPreScanArchivedRollout(args: {
 export function findUnseenUnwalkedArchiveRoots(args: {
   archiveSnapshot: PreScanArchiveSnapshots
   reconciledArchivedRoots: ReadonlySet<string>
+  topLevelNonFilesByRoot?: ReadonlyMap<string, ReadonlySet<string>>
   seen: ReadonlySet<string>
 }): string[] {
   const unseenPaths: string[] = []
@@ -147,9 +148,10 @@ export function findUnseenUnwalkedArchiveRoots(args: {
     if (args.reconciledArchivedRoots.has(prePath)) {
       continue
     }
+    const nonFiles = args.topLevelNonFilesByRoot?.get(prePath)
     for (const name of before.rolloutNames) {
       const id = codexPhysicalRolloutId(name)
-      if (id && !args.seen.has(id)) {
+      if (id && !args.seen.has(id) && !nonFiles?.has(name)) {
         unseenPaths.push(prePath)
         break
       }
