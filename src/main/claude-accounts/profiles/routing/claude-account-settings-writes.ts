@@ -25,3 +25,13 @@ export function isClaudeProfileHome(dataRoot: string, dir: string): boolean {
     parts[0] !== '..'
   )
 }
+
+/** Resolves once Orca's writer turn is held; it is held until `until` settles. */
+export function holdClaudeAccountSettingsWrites(until: Promise<unknown>): Promise<void> {
+  return new Promise((held) => {
+    void serializeClaudeAccountSettingsWrites(async () => {
+      held()
+      await until.catch(() => {})
+    })
+  })
+}

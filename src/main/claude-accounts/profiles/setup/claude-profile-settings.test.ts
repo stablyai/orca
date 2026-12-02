@@ -217,3 +217,36 @@ it('does not share settings backups or a differently cased settings.json', async
   expect(readdirSync(profile.home).sort()).toEqual(['keybindings.json', 'settings.json'])
   expect(read(join(profile.home, 'settings.json'))).toEqual({ model: 'account' })
 })
+
+it('keeps an account edit saved while a pass merges, and still applies the System change', async () => {
+  const profile = preparedProfile()
+  const target = join(profile.home, 'settings.json')
+  writeFileSync(join(base, 'settings.json'), '{"model":"one"}')
+  sync(profile.home)
+  writeFileSync(join(base, 'settings.json'), '{"model":"two","effort":"high"}')
+  let digests: Record<string, string> | undefined
+  let edited = false
+  const source = {
+    input: readClaudeProfileObject(join(base, 'settings.json')),
+    // Read after the account copy: Claude saves an account-only key mid-merge.
+    get digests() {
+      if (!edited) {
+        edited = true
+        writeFileSync(target, '{"model":"one","verbose":true}')
+      }
+      return digests
+    },
+    set digests(value) {
+      digests = value
+    }
+  }
+  const report = await syncClaudeProfileAccountSettings(
+    { dataRoot: root, userHome, userConfigDir: undefined, hooks: false, claudeVersion: undefined },
+    profile,
+    source,
+    null,
+    { background: true }
+  )
+  expect(report.warnings).toEqual([])
+  expect(read(target)).toEqual({ model: 'two', effort: 'high', verbose: true })
+})

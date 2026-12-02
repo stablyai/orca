@@ -4,25 +4,22 @@ import type {
   ClaudeProfileSettingsSessionOutput
 } from '../setup/claude-profile-settings-session'
 import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
-import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-writes'
+import {
+  holdClaudeAccountSettingsWrites,
+  serializeClaudeAccountSettingsWrites
+} from './claude-account-settings-writes'
 import { ClaudeSettingsSourceWatch } from './claude-settings-source-watch'
+import {
+  armClaudeProfileSettingsSessionStall,
+  closeClaudeProfileSettingsSession,
+  type ClaudeProfileSettingsSessionState
+} from './claude-profile-settings-session-state'
 import {
   ClaudeProfileSettingsWaiters,
   type ClaudeProfileSettingsResult
 } from './claude-profile-settings-waiters'
 
-// A session that reports nothing for this long is stopped; its writer turn ends only at exit.
-const STALL_MS = 60_000
-
-type Session = {
-  handle: ClaudeProfileSettingsSessionHandle
-  closing: boolean
-  /** The last request sent to this session; 0 before the first. */
-  lastSent: number
-  /** Removals waiting for the worker to confirm it stopped touching an account. */
-  drops: Map<string, (() => void)[]>
-  stall?: ReturnType<typeof setTimeout>
-}
+type Session = ClaudeProfileSettingsSessionState
 
 export type ClaudeProfileSettingsPropagationDeps = {
   /** Resolves once the System default home is known. */
@@ -63,6 +60,7 @@ export class ClaudeProfileSettingsPropagation {
   private readonly removing = new Set<string>()
   private disposed = false
   private started = false
+  private pass: Promise<boolean> | null = null
   private readonly watch: ClaudeSettingsSourceWatch
 
   constructor(private readonly deps: ClaudeProfileSettingsPropagationDeps) {
@@ -82,17 +80,22 @@ export class ClaudeProfileSettingsPropagation {
       .then(async () => {
         await this.watch.bind()
         await this.watch.noteSynced()
-        await this.syncAll()
+        if (!(await this.syncAll())) {
+          this.watch.forgetSynced()
+        }
       })
       .catch((error: unknown) => {
         console.warn('[claude-profile] Account settings sync could not start:', error)
       })
   }
 
-  /** Every host account, selected or not, so idle accounts and System default stay current. */
-  async syncAll(): Promise<void> {
+  /**
+   * Every host account, selected or not, so idle accounts and System default stay current.
+   * Resolves false when an account was not synced.
+   */
+  syncAll(): Promise<boolean> {
     if (this.disposed) {
-      return
+      return Promise.resolve(false)
     }
     const profiles: ClaudeProfileDescriptor[] = []
     for (const id of this.deps.accountIds()) {
@@ -105,14 +108,19 @@ export class ClaudeProfileSettingsPropagation {
       }
     }
     // No accounts: no worker, no command lookup.
-    if (profiles.length > 0) {
-      await Promise.all(profiles.map((profile) => this.request(profile, false)))
-    }
+    const requests = profiles.map((profile) => this.request(profile, false))
+    // One join while a pass is pending: its shared waiters now wait for this newer request too.
+    this.pass ??= Promise.all(requests)
+      .then((results) => results.every((result) => result !== null && result.warnings.length === 0))
+      .finally(() => {
+        this.pass = null
+      })
+    return this.pass
   }
 
   /** Settings for one account, read after this call; `priority` puts it ahead of a full pass. */
   sync(profile: ClaudeProfileDescriptor, priority = true): Promise<ClaudeProfileSettingsResult> {
-    if (this.started) {
+    if (this.started && !this.disposed) {
       this.watch.ensure()
     }
     return this.request(profile, priority)
@@ -139,9 +147,35 @@ export class ClaudeProfileSettingsPropagation {
       const drops = session.drops.get(accountId) ?? []
       drops.push(resolve)
       session.drops.set(accountId, drops)
-      void session.handle.exited.then(resolve)
       session.handle.post({ type: 'drop', accountId })
     })
+  }
+
+  /**
+   * A setup worker's settings step: 'go' once it holds the writer turn (held until `finished`),
+   * or the account goes to the live session instead. A first setup always takes the turn: the
+   * session leaves a folder without its marker alone.
+   */
+  async setupTurn(
+    profile: ClaudeProfileDescriptor,
+    firstSetup: boolean,
+    finished: Promise<void>
+  ): Promise<{ kind: 'go' } | { kind: 'skip'; result: Promise<ClaudeProfileSettingsResult> }> {
+    const id = profile.accountId
+    if (this.disposed || this.removing.has(id)) {
+      return { kind: 'skip', result: Promise.resolve(null) }
+    }
+    // A session running or about to open takes the account ahead of its pass.
+    if (!firstSetup && this.running && !this.session?.closing) {
+      return { kind: 'skip', result: this.request(profile, true) }
+    }
+    const declined = Promise.withResolvers<void>()
+    await holdClaudeAccountSettingsWrites(Promise.race([finished, declined.promise]))
+    if (this.disposed || this.removing.has(id)) {
+      declined.resolve()
+      return { kind: 'skip', result: Promise.resolve(null) }
+    }
+    return { kind: 'go' }
   }
 
   endRemoval(accountId: string): void {
@@ -173,7 +207,7 @@ export class ClaudeProfileSettingsPropagation {
     this.watch.dispose()
     this.outgoing.clear()
     this.waiters.settleAll(Infinity, null)
-    this.close(this.session)
+    closeClaudeProfileSettingsSession(this.session)
   }
 
   private request(
@@ -186,7 +220,10 @@ export class ClaudeProfileSettingsPropagation {
     }
     const queued = this.outgoing.get(id)
     this.outgoing.set(id, { profile, priority: priority || queued?.priority === true })
-    const promise = this.waiters.add(id, this.nextSeq)
+    // One background waiter per account, moved to the newest request, so saves cannot pile up.
+    const promise = priority
+      ? this.waiters.add(id, this.nextSeq)
+      : this.waiters.addBackground(id, this.nextSeq)
     if (!this.flushScheduled) {
       this.flushScheduled = true
       // Requests made in the same turn share one message.
@@ -220,7 +257,7 @@ export class ClaudeProfileSettingsPropagation {
     }
     // Only progress extends the deadline; new requests do not.
     if (!session.stall) {
-      this.armStall(session)
+      armClaudeProfileSettingsSessionStall(session, this.deps.stallMs)
     }
   }
 
@@ -277,18 +314,22 @@ export class ClaudeProfileSettingsPropagation {
       this.session = session
       session.handle.onMessage((message) => this.receive(session, message))
       if (this.disposed) {
-        this.close(session)
+        closeClaudeProfileSettingsSession(session)
       }
       this.flush()
       // The turn ends only when the worker has exited, even after a stall.
       await session.handle.exited
       clearTimeout(session.stall)
+      // Removals still waiting for a drop acknowledgement: nothing can write now.
+      for (const resolve of [...session.drops.values()].flat()) {
+        resolve()
+      }
     })
   }
 
   private receive(session: Session, message: ClaudeProfileSettingsSessionOutput): void {
     if (message.type === 'account') {
-      this.armStall(session)
+      armClaudeProfileSettingsSessionStall(session, this.deps.stallMs)
       this.waiters.settle(message.accountId, message.seq, message.report)
       return
     }
@@ -307,25 +348,7 @@ export class ClaudeProfileSettingsPropagation {
     clearTimeout(session.stall)
     session.stall = undefined
     if (this.outgoing.size === 0) {
-      this.close(session)
+      closeClaudeProfileSettingsSession(session)
     }
-  }
-
-  private close(session: Session | null): void {
-    if (session && !session.closing) {
-      session.closing = true
-      session.handle.post({ type: 'close' })
-    }
-  }
-
-  private armStall(session: Session): void {
-    clearTimeout(session.stall)
-    session.stall = setTimeout(() => {
-      console.warn('[claude-profile] Account settings sync stalled; stopping its worker')
-      // New requests wait for the next session instead of going to this one.
-      session.closing = true
-      session.handle.terminate()
-    }, this.deps.stallMs ?? STALL_MS)
-    session.stall.unref?.()
   }
 }

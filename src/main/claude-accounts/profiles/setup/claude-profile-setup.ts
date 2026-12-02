@@ -27,8 +27,11 @@ export async function provisionClaudeAccountProfile(args: {
   userConfigDir?: string
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
-  /** False when settings.json and hooks are synced by a later settings pass. */
-  syncSettings?: boolean
+  /**
+   * Settings and hooks, first, in turn with Orca's other writers of the account's settings.json;
+   * replaces the inline copy and `installHooks`. `firstSetup` is before the folder's marker exists.
+   */
+  syncSettingsInTurn?: (firstSetup: boolean) => Promise<ClaudeProfileReport | null>
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
@@ -51,11 +54,22 @@ export async function provisionClaudeAccountProfile(args: {
   }
   const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
   const home = args.profile.home
+  // Before history: a launch waits for its settings, not for the slower refresh.
+  const inTurn = args.syncSettingsInTurn
+  const settings = inTurn
+    ? await inTurn(firstSetup).catch((error: unknown) => {
+        warnClaudeProfile(report, 'settings.json', error)
+        return null
+      })
+    : null
+  if (settings) {
+    Object.assign(report.surfaces, settings.surfaces)
+    report.warnings.push(...settings.warnings)
+  }
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
   for (const step of [
     () => shareClaudeProfileHistory({ ...shared, platform }),
-    () =>
-      provisionClaudeProfile({ ...shared, platform, firstSetup, syncSettings: args.syncSettings })
+    () => provisionClaudeProfile({ ...shared, platform, firstSetup, syncSettings: !inTurn })
   ]) {
     try {
       const part = await step()
@@ -66,7 +80,11 @@ export async function provisionClaudeAccountProfile(args: {
     }
   }
   const installHooks = args.installHooks
+  // In turn, the settings step installed them.
   await runClaudeProfileSurface(report, 'hooks', () => {
+    if (inTurn) {
+      return report.surfaces.hooks ?? 'absent'
+    }
     if (!installHooks) {
       return 'absent'
     }

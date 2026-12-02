@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import {
+  writeFileAtomically,
+  writeFileAtomicallyIfUnchanged
+} from '../../../filesystem/atomic-file-publication'
 import { CLAUDE_ORCA_THEME_SETTING } from '../../../claude/theme-sync/claude-code-theme-setting'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
@@ -20,6 +23,15 @@ export type ClaudeProfileSettingsSource = {
    * undefined when unknown. Only consulted while the System default holds Orca's theme.
    */
   themeBeforeOrca?: string | null
+  /** Per-key digests of `input`, computed once per read and shared by every account. */
+  digests?: Record<string, string>
+}
+
+/** The account copy changed after it was read; nothing was written over it. */
+export class ClaudeProfileSettingsChangedError extends ClaudeProfileSurfaceError {
+  constructor() {
+    super('locked', 'Profile Claude settings changed while syncing')
+  }
 }
 
 /** Where an account folder's settings.json syncs from, and the record of its last sync. */
@@ -116,7 +128,8 @@ export function syncClaudeProfileSettings(
   ) {
     return 'unchanged'
   }
-  const digests = digestSettings(defaults)
+  source.digests ??= digestSettings(defaults)
+  const digests = { ...source.digests }
   const theme = orcaThemeDigest(defaults, source, last)
   const holdTheme = theme.held && current.kind === 'present'
   if (holdTheme) {
@@ -155,9 +168,13 @@ export function syncClaudeProfileSettings(
   if (!unchanged) {
     // Never wider than either file: the account copy can hold its own keys, the System one its own.
     const sourceMode = source.mode === undefined ? 0o600 : source.mode & 0o777
-    writeFileAtomically(target, `${JSON.stringify(settings, null, 2)}\n`, {
-      mode: existing ? existing.mode & 0o777 & sourceMode : 0o600 & sourceMode
-    })
+    const mode = existing ? existing.mode & 0o777 & sourceMode : 0o600 & sourceMode
+    // Only over the bytes merged from: an edit saved after the read is never replaced.
+    const expected = current.kind === 'absent' ? null : (current.text ?? null)
+    const contents = `${JSON.stringify(settings, null, 2)}\n`
+    if (!writeFileAtomicallyIfUnchanged(target, expected, contents, { mode })) {
+      throw new ClaudeProfileSettingsChangedError()
+    }
     outcome = 'synced'
   }
   if (JSON.stringify(digests) !== JSON.stringify(last)) {

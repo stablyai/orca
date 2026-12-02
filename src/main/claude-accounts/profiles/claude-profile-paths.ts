@@ -22,24 +22,27 @@ export type ClaudeProfileDescriptor = {
   home: string
 }
 
+/** `text`: the bytes read, for a write that must not replace a newer save. */
 export type ClaudeProfileRead<T> =
-  | { kind: 'present'; value: T }
+  | { kind: 'present'; value: T; text?: string }
   | { kind: 'absent' }
-  | { kind: 'unavailable'; error: unknown }
+  | { kind: 'unavailable'; error: unknown; text?: string }
 
 function isProfileObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function readClaudeProfileObject(file: string): ClaudeProfileRead<Record<string, unknown>> {
+  let text: string | undefined
   try {
-    const value: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    text = readFileSync(file, 'utf8')
+    const value: unknown = JSON.parse(text)
     if (!isProfileObject(value)) {
       throw new Error('Expected a profile JSON object')
     }
-    return { kind: 'present', value }
+    return { kind: 'present', value, text }
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'unavailable', error }
+    return isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'unavailable', error, text }
   }
 }
 

@@ -12,13 +12,41 @@ type Waiter = {
 /** Callers waiting on an account's settings, each answerable only from a late enough request. */
 export class ClaudeProfileSettingsWaiters {
   private readonly byAccount = new Map<string, Waiter[]>()
+  private readonly background = new Map<
+    string,
+    { waiter: Waiter; done: Promise<ClaudeProfileSettingsResult> }
+  >()
+
+  /** Shares the account's unanswered background waiter, now needing a request from `seq` on. */
+  addBackground(accountId: string, seq: number): Promise<ClaudeProfileSettingsResult> {
+    const pending = this.background.get(accountId)
+    if (pending) {
+      pending.waiter.seq = seq
+      return pending.done
+    }
+    const { promise, resolve } = Promise.withResolvers<ClaudeProfileSettingsResult>()
+    const waiter: Waiter = {
+      seq,
+      resolve: (result) => {
+        this.background.delete(accountId)
+        resolve(result)
+      }
+    }
+    this.background.set(accountId, { waiter, done: promise })
+    this.push(accountId, waiter)
+    return promise
+  }
 
   add(accountId: string, seq: number): Promise<ClaudeProfileSettingsResult> {
     const { promise, resolve } = Promise.withResolvers<ClaudeProfileSettingsResult>()
-    const list = this.byAccount.get(accountId) ?? []
-    list.push({ seq, resolve })
-    this.byAccount.set(accountId, list)
+    this.push(accountId, { seq, resolve })
     return promise
+  }
+
+  private push(accountId: string, waiter: Waiter): void {
+    const list = this.byAccount.get(accountId) ?? []
+    list.push(waiter)
+    this.byAccount.set(accountId, list)
   }
 
   /** Answers the account's callers whose request came at or before `throughSeq`. */

@@ -15,7 +15,10 @@ import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/man
 import { claudeProfileMarkerPath, describeClaudeProfile } from '../claude-profile-paths'
 import type { ClaudeProfileSettingsSessionOutput } from '../setup/claude-profile-settings-session'
 import { ClaudeProfileSettingsSession } from '../setup/claude-profile-settings-session'
-import { inProcessSettingsSessions } from '../setup/claude-profile-settings-session.test-support'
+import {
+  inProcessSettingsSessions,
+  inProcessSetup
+} from '../setup/claude-profile-settings-session.test-support'
 import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile-setup-worker'
 import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-writes'
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
@@ -59,7 +62,9 @@ function setUp(
   options: {
     activeId?: string | null
     ids?: string[]
-    sessions?: ReturnType<typeof inProcessSettingsSessions>
+    sessions?: Pick<ReturnType<typeof inProcessSettingsSessions>, 'open' | 'opened' | 'synced'>
+    refreshWaitMs?: number
+    setup?: ReturnType<typeof inProcessSetup>
   } = {}
 ) {
   const ids = options.ids ?? ['a', 'b']
@@ -84,24 +89,22 @@ function setUp(
     return described.home
   })
   const sessions = options.sessions ?? inProcessSettingsSessions()
+  const setup = options.setup ?? inProcessSetup()
   const router = new ClaudeProfileRouter({
     getSettings: () => settings,
     dataRoot: root,
     userHome,
     env: {},
     // Account setup (history, shared files) is a stand-in; settings run the worker's real code.
-    runSetup: async ({ profile: setUpProfile }) => {
-      mkdirSync(setUpProfile.home, { recursive: true })
-      return { outcome: 'prepared', surfaces: {}, warnings: [] }
-    },
+    runSetup: setup,
     openSettingsSession: sessions.open,
-    refreshWaitMs: 5_000
+    refreshWaitMs: options.refreshWaitMs ?? 5_000
   })
   const editBase = (value: unknown) =>
     writeFileSync(join(userHome, '.claude', 'settings.json'), JSON.stringify(value))
   const accountSettings = (home: string): unknown =>
     JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8'))
-  return { router, homes, editBase, accountSettings, sessions, settings, profile }
+  return { router, homes, editBase, accountSettings, sessions, settings, profile, setup }
 }
 
 it('syncs every account folder while System default is selected', async () => {
@@ -165,7 +168,9 @@ it('launches with the restored settings after A, B, A while a pass holds its res
   const { router, homes, editBase, accountSettings } = setUp({
     ids: ['a'],
     activeId: 'a',
-    sessions
+    sessions,
+    // Or the launch's own setup step reads, once the pass has ended.
+    setup: inProcessSetup({ beforeRead: () => readGate.promise })
   })
   editBase({ theme: 'custom:orca', permissions: { deny: ['A'] } })
   await router.settings.syncAll()
@@ -341,6 +346,39 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
+it('launches within the refresh bound while its settings step or a pass is stuck', async () => {
+  for (const stuck of ['step', 'pass'] as const) {
+    const gate = deferred()
+    const hold = { beforeRead: () => gate.promise }
+    const { router, editBase, setup } = setUp({
+      ids: ['a'],
+      activeId: 'a',
+      refreshWaitMs: 50,
+      ...(stuck === 'step' ? { setup: inProcessSetup(hold) } : {}),
+      // The pass holds the writer turn while its read of Orca's theme record is stuck.
+      ...(stuck === 'pass' ? { sessions: inProcessSettingsSessions(hold) } : {})
+    })
+    editBase({ theme: 'custom:orca' })
+    const pass = stuck === 'pass' ? router.settings.syncAll() : null
+    await router.prepareLaunch()
+    expect(setup.starts).toBe(1)
+    gate.resolve()
+    await pass
+  }
+})
+
+it('runs one worker per launch and no settings session beside it', async () => {
+  for (const count of [1, 10]) {
+    const { router, editBase, setup, sessions } = setUp({ ids: ['a'], activeId: 'a' })
+    editBase({ model: 'x' })
+    for (let launch = 0; launch < count; launch++) {
+      await router.prepareLaunch()
+    }
+    expect(setup.starts).toBe(count)
+    expect(sessions.opened).toBe(0)
+  }
+})
+
 it('lets a waiting save through while launches keep coming', async () => {
   const profile = (id: string) =>
     describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
@@ -382,6 +420,62 @@ it('lets a waiting save through while launches keep coming', async () => {
   await session.run()
   expect(order.indexOf('saved')).toBeGreaterThanOrEqual(0)
   expect(order.indexOf('saved')).toBeLessThan(4)
+})
+
+it('syncs an identical save again after a pass that did not finish', async () => {
+  const real = inProcessSettingsSessions()
+  let failNext = false
+  const sessions = {
+    ...real,
+    open: async (data: Parameters<typeof real.open>[0]) => {
+      if (failNext) {
+        failNext = false
+        throw new Error('ERR_WORKER_INIT_FAILED')
+      }
+      return real.open(data)
+    }
+  }
+  const { router, homes, editBase, accountSettings } = setUp({ ids: ['a'], sessions })
+  editBase({ model: 'one' })
+  router.settings.start()
+  await expect.poll(() => existsSync(join(homes[0], 'settings.json'))).toBe(true)
+  failNext = true
+  editBase({ model: 'two' })
+  await expect.poll(() => failNext).toBe(false)
+  editBase({ model: 'two' })
+  await expect.poll(() => accountSettings(homes[0]), { timeout: 5_000 }).toEqual({ model: 'two' })
+  router.settings.dispose()
+})
+
+it('retries an identical save after an account could not be written', async () => {
+  const { router, homes, editBase, accountSettings, sessions } = setUp({ ids: ['a'] })
+  editBase({ model: 'one' })
+  router.settings.start()
+  await expect.poll(() => existsSync(join(homes[0], 'settings.json'))).toBe(true)
+  rmSync(join(homes[0], 'settings.json'))
+  mkdirSync(join(homes[0], 'settings.json'))
+  editBase({ model: 'two' })
+  await expect.poll(() => sessions.opened, { timeout: 5_000 }).toBe(2)
+  rmSync(join(homes[0], 'settings.json'), { recursive: true })
+  writeFileSync(join(homes[0], 'settings.json'), '{"model":"one"}')
+  editBase({ model: 'two' })
+  await expect.poll(() => accountSettings(homes[0]), { timeout: 5_000 }).toEqual({ model: 'two' })
+  router.settings.dispose()
+})
+
+it('keeps one pending join however many saves arrive', () => {
+  const { router, editBase } = setUp({ ids: ['a'] })
+  editBase({ model: 'x' })
+  const first = router.settings.syncAll()
+  expect(router.settings.syncAll()).toBe(first)
+})
+
+it('syncs settings when a terminal refreshes its account', async () => {
+  const { router, homes, editBase, accountSettings } = setUp({ ids: ['a'], activeId: 'a' })
+  editBase({ model: 'one' })
+  router.terminalEnv()
+  await expect.poll(() => existsSync(join(homes[0], 'settings.json'))).toBe(true)
+  expect(accountSettings(homes[0])).toEqual({ model: 'one' })
 })
 
 it('admits no work after quit', async () => {

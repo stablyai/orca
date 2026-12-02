@@ -7,6 +7,7 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../../worker-threads/worker-thread-entry-path'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
+import type { ClaudeProfileReport } from '../claude-profile-report'
 import type { ClaudeProfileSetupReport } from './claude-profile-setup'
 import type {
   ClaudeProfileSettingsSessionData,
@@ -14,13 +15,33 @@ import type {
   ClaudeProfileSettingsSessionOutput
 } from './claude-profile-settings-session'
 
-/** Account setup without settings.json and hooks; a settings session syncs those in turn. */
+/** Account setup; its settings and hooks step runs first, in the writer turn main grants. */
 export type ClaudeProfileSetupJob = {
   dataRoot: string
   profile: ClaudeProfileDescriptor
   userHome: string
   userConfigDir: string | undefined
+  hooks: boolean
+  claudeVersion: string | undefined
 }
+
+/** Main's side of a setup worker's settings step. */
+export type ClaudeProfileSetupTurn = {
+  /**
+   * 'go' once this worker holds the writer turn, which lasts until `finished`; 'skip' when the
+   * account's settings are synced elsewhere. `finished` settles when the step reports or the
+   * worker exits.
+   */
+  request: (firstSetup: boolean, finished: Promise<void>) => Promise<'go' | 'skip'>
+  /** The step's report; null when the worker ended without one. */
+  done: (report: ClaudeProfileReport | null) => void
+}
+
+export type ClaudeProfileSetupWorkerOutput =
+  | { type: 'settings-turn'; firstSetup: boolean }
+  | { type: 'settings-done'; report: ClaudeProfileReport }
+  | { type: 'result'; ok: true; report: ClaudeProfileSetupReport }
+  | { type: 'result'; ok: false; error: string }
 
 export type ClaudeProfileWorkerData =
   | ({ kind: 'setup' } & ClaudeProfileSetupJob)
@@ -68,12 +89,18 @@ function spawn(workerData: ClaudeProfileWorkerData, path: string): Worker {
 /** Keep large history merges and synchronous filesystem calls off main. */
 export async function runClaudeProfileSetupInWorker(
   job: ClaudeProfileSetupJob,
+  turn: ClaudeProfileSetupTurn,
   path?: string,
   timeoutMs = 60_000
 ): Promise<ClaudeProfileSetupReport> {
-  const resolved = await resolveWorkerPath(path)
+  const resolved = await resolveWorkerPath(path).catch((error: unknown) => {
+    turn.done(null)
+    throw error
+  })
   return new Promise((resolve, reject) => {
     const worker = spawn({ kind: 'setup', ...job }, resolved)
+    const step = Promise.withResolvers<void>()
+    let stepReport: ClaudeProfileReport | null = null
     let timedOut = false
     // Bound the wait for launches blocked on this setup; settle on exit so removal never deletes
     // a folder this worker is still writing.
@@ -81,18 +108,29 @@ export async function runClaudeProfileSetupInWorker(
       timedOut = true
       void worker.terminate()
     }, timeoutMs)
-    let result:
-      | { ok: true; report: ClaudeProfileSetupReport }
-      | { ok: false; error: string }
-      | null = null
-    worker.once('message', (message) => {
-      result = message
+    let result: Extract<ClaudeProfileSetupWorkerOutput, { type: 'result' }> | null = null
+    worker.on('message', (message: ClaudeProfileSetupWorkerOutput) => {
+      if (message.type === 'settings-turn') {
+        void turn.request(message.firstSetup, step.promise).then(
+          (answer) =>
+            worker.postMessage({ type: answer === 'go' ? 'settings-go' : 'settings-skip' }),
+          () => worker.postMessage({ type: 'settings-skip' })
+        )
+      } else if (message.type === 'settings-done') {
+        stepReport = message.report
+        step.resolve()
+      } else {
+        result = message
+      }
     })
     worker.once('error', (error) => {
-      result ??= { ok: false, error: String(error) }
+      result ??= { type: 'result', ok: false, error: String(error) }
     })
     worker.once('exit', (code) => {
       clearTimeout(timer)
+      // The writer turn ends only now if the step never reported.
+      step.resolve()
+      turn.done(stepReport)
       if (timedOut) {
         reject(new Error('Claude account setup timed out'))
       } else if (result?.ok) {

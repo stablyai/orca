@@ -1,29 +1,40 @@
 import { existsSync } from 'node:fs'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
-import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
+import { logSettingsResult } from './claude-profile-router-settings'
+import type { ClaudeProfileAccountSetups } from './claude-profile-account-setups'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
 
-/** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
+/**
+ * First construction requires setup, its settings step included. A prepared profile waits for its
+ * own account's settings and the refresh within one bound; past it, the launch goes ahead with the
+ * account's current copy while both finish in the background.
+ */
 export async function prepareClaudeProfileForLaunch(
   profile: ClaudeProfileDescriptor,
-  setUp: (profile: ClaudeProfileDescriptor) => Promise<ClaudeProfileSetupReport>,
-  /** Settings must be current at launch, so they are not left to the bounded refresh. */
-  syncSettings: (profile: ClaudeProfileDescriptor) => Promise<void>,
+  setups: Pick<ClaudeProfileAccountSetups, 'start'>,
   waitMs = 5_000
 ): Promise<void> {
   if (!isDirectory(profile.home) || !existsSync(claudeProfileMarkerPath(profile))) {
-    const report = await setUp(profile).catch(() => null)
+    const report = await setups.start(profile).done.catch(() => null)
     if (report?.outcome !== 'prepared') {
       throw claudeProfileSetupFailed()
     }
     return
   }
-  const refresh = setUp(profile).catch((error: unknown) => {
+  const { done, settings } = setups.start(profile)
+  const refresh = done.catch((error: unknown) => {
     console.warn('[claude-profile] Account refresh failed:', error)
   })
-  await Promise.all([
-    syncSettings(profile),
-    Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
+  const deadline = Promise.withResolvers<'late'>()
+  const timer = setTimeout(() => deadline.resolve('late'), waitMs)
+  timer.unref?.()
+  const outcome = await Promise.race([
+    Promise.all([settings.then(logSettingsResult), refresh]),
+    deadline.promise
   ])
+  clearTimeout(timer)
+  if (outcome === 'late') {
+    console.warn('[claude-profile] Launching before the account refresh finished')
+  }
 }

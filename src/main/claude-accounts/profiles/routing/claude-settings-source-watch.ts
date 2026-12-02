@@ -19,7 +19,8 @@ export class ClaudeSettingsSourceWatch {
 
   constructor(
     private readonly home: () => string,
-    private readonly changed: () => Promise<void>
+    /** Resolves false when a pass did not finish, so the same text is synced again next save. */
+    private readonly changed: () => Promise<boolean>
   ) {}
 
   /** Rebinds when no watch is live, after a failure or before the folder existed. */
@@ -32,6 +33,11 @@ export class ClaudeSettingsSourceWatch {
   /** Records the text the caller is about to sync, so an unchanged save is skipped later. */
   async noteSynced(): Promise<void> {
     this.lastText = await this.readText()
+  }
+
+  /** Forgets the recorded text after a pass that did not finish, so the same save retries. */
+  forgetSynced(): void {
+    this.lastText = undefined
   }
 
   private readText(): Promise<string | null> {
@@ -123,7 +129,9 @@ export class ClaudeSettingsSourceWatch {
             return
           }
           this.lastText = text
-          await this.changed()
+          if (!(await this.changed())) {
+            this.lastText = undefined
+          }
         })
         .catch((error: unknown) => {
           console.warn('[claude-profile] Account settings sync failed:', error)

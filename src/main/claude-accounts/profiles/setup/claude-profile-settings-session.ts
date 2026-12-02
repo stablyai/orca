@@ -15,6 +15,7 @@ import {
   type ClaudeProfileReport
 } from '../claude-profile-report'
 import {
+  ClaudeProfileSettingsChangedError,
   claudeProfileSettingsPaths,
   syncClaudeProfileSettings,
   type ClaudeProfileSettingsSource
@@ -58,19 +59,28 @@ type SessionDeps = {
   readThemeBeforeOrca: () => Promise<string | null | undefined>
 }
 
-/** Settings and hooks for one prepared account folder; never creates or writes a missing one. */
+// Each attempt rereads the account copy, so an edit that keeps landing is merged, never replaced.
+const CHANGED_ATTEMPTS = 3
+
+/**
+ * Settings and hooks for one prepared account folder; never creates or writes a missing one.
+ * `inSetup`: called by setup itself, after its ownership checks and before its marker.
+ */
 export async function syncClaudeProfileAccountSettings(
   data: ClaudeProfileSettingsSessionData,
   profile: ClaudeProfileDescriptor,
   source: ClaudeProfileSettingsSource,
   installHooks: ((configDir: string) => void) | null,
-  background = false
+  options: { background?: boolean; inSetup?: boolean } = {}
 ): Promise<ClaudeProfileReport> {
   const report = createClaudeProfileReport()
   const home = profile.home
   try {
     // A folder setup has not finished, or one being removed, is left to setup.
-    if (!existsSync(claudeProfileMarkerPath(profile)) || !lstatIfPresent(home)?.isDirectory()) {
+    if (
+      (!options.inSetup && !existsSync(claudeProfileMarkerPath(profile))) ||
+      !lstatIfPresent(home)?.isDirectory()
+    ) {
       report.surfaces['settings.json'] = 'absent'
       return report
     }
@@ -83,9 +93,17 @@ export async function syncClaudeProfileAccountSettings(
   }
   const defaultHome = resolveClaudeDefaultHome(data.userHome, data.userConfigDir)
   const [, target, record] = claudeProfileSettingsPaths(home, defaultHome)
-  await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(source, target, record, { background })
-  )
+  await runClaudeProfileSurface(report, 'settings.json', () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return syncClaudeProfileSettings(source, target, record, options)
+      } catch (error) {
+        if (!(error instanceof ClaudeProfileSettingsChangedError) || attempt >= CHANGED_ATTEMPTS) {
+          throw error
+        }
+      }
+    }
+  })
   const settings = report.surfaces['settings.json']
   // Hooks after the copy so entries it replaced are put back; never through a linked file.
   if (installHooks && settings !== 'failed' && settings !== 'user-owned') {
@@ -98,6 +116,40 @@ export async function syncClaudeProfileAccountSettings(
     })
   }
   return report
+}
+
+/** The System default's settings.json for one read: its object, mode and Orca theme record. */
+export async function readClaudeProfileSettingsSource(
+  data: ClaudeProfileSettingsSessionData,
+  readThemeBeforeOrca: () => Promise<string | null | undefined>
+): Promise<ClaudeProfileSettingsSource> {
+  const defaultHome = resolveClaudeDefaultHome(data.userHome, data.userConfigDir)
+  const path = claudeProfileSettingsPaths('', defaultHome)[0]
+  const info = statSync(path, { throwIfNoEntry: false })
+  const input = readClaudeProfileObject(path)
+  // The theme record matters only while Orca's theme is in the System default.
+  const orcaTheme = input.kind === 'present' && input.value.theme === CLAUDE_ORCA_THEME_SETTING
+  return {
+    input,
+    mode: info ? info.mode & 0o777 : undefined,
+    themeBeforeOrca: orcaTheme ? await readThemeBeforeOrca().catch(() => undefined) : undefined
+  }
+}
+
+/** Orca's hooks for an account folder, or null when they are off. */
+export function claudeProfileHookInstaller(
+  data: ClaudeProfileSettingsSessionData
+): ((configDir: string) => void) | null {
+  const service = data.hooks ? new ClaudeHookService() : null
+  return service
+    ? (configDir) => {
+        // Rewrites only what differs, so a deleted script or an older CLI's plan is repaired.
+        const status = service.install({ configDir, claudeVersion: data.claudeVersion })
+        if (status.state !== 'installed') {
+          throw new Error(status.detail ?? `Claude hooks ${status.state}`)
+        }
+      }
+    : null
 }
 
 /**
@@ -123,16 +175,7 @@ export class ClaudeProfileSettingsSession {
     private readonly data: ClaudeProfileSettingsSessionData,
     private readonly deps: SessionDeps
   ) {
-    const service = data.hooks ? new ClaudeHookService() : null
-    this.installHooks = service
-      ? (configDir) => {
-          // Rewrites only what differs, so a deleted script or an older CLI's plan is repaired.
-          const status = service.install({ configDir, claudeVersion: data.claudeVersion })
-          if (status.state !== 'installed') {
-            throw new Error(status.detail ?? `Claude hooks ${status.state}`)
-          }
-        }
-      : null
+    this.installHooks = claudeProfileHookInstaller(data)
   }
 
   receive(message: ClaudeProfileSettingsSessionInput): void {
@@ -214,21 +257,9 @@ export class ClaudeProfileSettingsSession {
 
   private async syncAccount(profile: ClaudeProfileDescriptor, background: boolean): Promise<void> {
     if (this.readSeq !== this.received || !this.source) {
-      const defaultHome = resolveClaudeDefaultHome(this.data.userHome, this.data.userConfigDir)
-      const path = claudeProfileSettingsPaths('', defaultHome)[0]
       // Labelled before the read: requests that arrive later get a later read.
       this.readSeq = this.received
-      const input = readClaudeProfileObject(path)
-      const mode = statSync(path, { throwIfNoEntry: false })?.mode
-      // The theme record matters only while Orca's theme is in the System default.
-      const orcaTheme = input.kind === 'present' && input.value.theme === CLAUDE_ORCA_THEME_SETTING
-      this.source = {
-        input,
-        mode: mode === undefined ? undefined : mode & 0o777,
-        themeBeforeOrca: orcaTheme
-          ? await this.deps.readThemeBeforeOrca().catch(() => undefined)
-          : undefined
-      }
+      this.source = await readClaudeProfileSettingsSource(this.data, this.deps.readThemeBeforeOrca)
     }
     let report: ClaudeProfileReport
     try {
@@ -237,7 +268,7 @@ export class ClaudeProfileSettingsSession {
         profile,
         this.source,
         this.installHooks,
-        background
+        { background }
       )
     } catch (error) {
       report = createClaudeProfileReport()

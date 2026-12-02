@@ -21,7 +21,6 @@ import {
   readUserClaudeConfigDirAsSet,
   resolveClaudeDefaultHome
 } from '../claude-profile-paths'
-import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import {
   runClaudeProfileSetupInWorker,
   type openClaudeProfileSettingsSessionInWorker
@@ -30,10 +29,10 @@ import type { ClaudeProfileSettingsPropagation } from './claude-profile-settings
 import {
   createClaudeProfileSettingsPropagation,
   logSettingsResult,
-  refreshClaudeProfileInBackground,
-  syncSettingsAfterSetUp,
-  runClaudeProfileAccountSetup
+  probeClaudeVersion
 } from './claude-profile-router-settings'
+import { ClaudeProfileAccountSetups } from './claude-profile-account-setups'
+import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
@@ -68,7 +67,7 @@ export type ClaudeProfileRouterSettings = Pick<
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
-  private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
+  private readonly setups: ClaudeProfileAccountSetups
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
   private envResolved: boolean
@@ -104,6 +103,20 @@ export class ClaudeProfileRouter {
     this.settings = createClaudeProfileSettingsPropagation(this, args, this.envReady, (id) =>
       this.describe(id)
     )
+    this.setups = new ClaudeProfileAccountSetups({
+      settings: this.settings,
+      dataRoot: args.dataRoot,
+      ready: this.envReady,
+      job: (profile) => ({
+        dataRoot: args.dataRoot,
+        profile,
+        userHome: this.userHome,
+        userConfigDir: this.userConfigDir(),
+        hooks: isAgentStatusHooksEnabledForAgent(args.getSettings(), 'claude')
+      }),
+      claudeVersion: probeClaudeVersion,
+      run: args.runSetup ?? runClaudeProfileSetupInWorker
+    })
   }
 
   get userHome(): string {
@@ -164,7 +177,7 @@ export class ClaudeProfileRouter {
     // Create missing or covered folders without a login so they can sign in separately.
     const profile = this.selectedProfile()
     if (profile) {
-      this.setUpInBackground(profile, true)
+      this.setUpInBackground(profile)
     }
   }
 
@@ -182,9 +195,12 @@ export class ClaudeProfileRouter {
     return true
   }
 
-  /** Settings too on a selection change; terminal launches sync them in launch preparation. */
-  private setUpInBackground(profile: ClaudeProfileDescriptor, settings = false): void {
-    refreshClaudeProfileInBackground(this.setUp(profile), settings && this.settings, profile)
+  private setUpInBackground(profile: ClaudeProfileDescriptor): void {
+    const { done, settings } = this.setups.start(profile)
+    void settings.then(logSettingsResult)
+    done.catch((error: unknown) => {
+      console.warn('[claude-profile] Account setup failed:', error)
+    })
   }
 
   /** Initial setup must succeed; later refreshes may time out without blocking launch. */
@@ -200,12 +216,7 @@ export class ClaudeProfileRouter {
     if (!profile) {
       return this.preparation()
     }
-    await prepareClaudeProfileForLaunch(
-      profile,
-      (value) => this.setUp(value),
-      async (value) => logSettingsResult(await this.settings.sync(value)),
-      this.args.refreshWaitMs
-    )
+    await prepareClaudeProfileForLaunch(profile, this.setups, this.args.refreshWaitMs)
     return this.preparation()
   }
 
@@ -215,18 +226,18 @@ export class ClaudeProfileRouter {
 
   async prepareAccount(accountId: string): Promise<string> {
     const profile = this.describe(accountId)
-    const report = await this.setUp(profile).catch(() => null)
+    const { done, settings } = this.setups.start(profile)
+    const report = await done.catch(() => null)
     if (report?.outcome !== 'prepared') {
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
     }
-    // Sign-in uses the folder right away.
-    await syncSettingsAfterSetUp(report, this.settings, profile)
+    logSettingsResult(await settings)
     return profile.home
   }
 
   /** Wait for setup and settings writes before deleting so neither can recreate the folder. */
   async removeAccount(accountId: string): Promise<void> {
-    await this.settings.whileRemoving(accountId, this.setups.get(accountId), () =>
+    await this.settings.whileRemoving(accountId, this.setups.inFlight(accountId), () =>
       removeClaudeAccountFolder(this.args.dataRoot, accountId)
     )
   }
@@ -245,24 +256,6 @@ export class ClaudeProfileRouter {
       executionHostId: 'local',
       runtime: 'host'
     })
-  }
-
-  /** Reuse in-flight setup per account. */
-  private setUp(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
-    const running = this.setups.get(profile.accountId)
-    if (running) {
-      return running
-    }
-    const run = this.runSetup(profile).finally(() => this.setups.delete(profile.accountId))
-    this.setups.set(profile.accountId, run)
-    return run
-  }
-
-  private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
-    await this.envReady
-    const { dataRoot, runSetup = runClaudeProfileSetupInWorker } = this.args
-    const job = { dataRoot, profile, userHome: this.userHome, userConfigDir: this.userConfigDir() }
-    return runClaudeProfileAccountSetup(this.settings, profile, dataRoot, () => runSetup(job))
   }
 
   launchEnv(): ClaudeEnvPatch {
