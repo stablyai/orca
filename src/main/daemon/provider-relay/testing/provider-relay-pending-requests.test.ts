@@ -23,7 +23,7 @@ function fakeManaged(): {
       onExit = listener
     },
     stderrTail: () => '',
-    close: async () => ({ root: 'exited', tree: null })
+    close: async () => ({ root: 'exited', tree: 'exited' })
   } as unknown as ManagedProviderProcess
   return {
     managed,
