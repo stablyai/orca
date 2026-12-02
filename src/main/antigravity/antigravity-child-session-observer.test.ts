@@ -1,9 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, appendFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
+import { AcpStructuredLane } from '../acp/journal/acp-structured-lane'
+import { AcpSessionLaneSlot } from '../acp/session/acp-session-lane-slot'
 import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
+import { emptyFileTail, readAppendedLines } from './antigravity-brain-paths'
 import {
   createAntigravityChildSessionObserver,
   isSafeAntigravityConversationId,
@@ -379,5 +382,272 @@ describe('createAntigravityChildSessionObserver', () => {
     ).toBe(true)
 
     observer!.dispose()
+  })
+
+  it('settles send_message subagents, uses subagent metadata labels, reclaims capacity, and avoids replay on wakeup', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = '5e403dc2-d32a-4043-9f08-0c422b1aaf4c'
+    const child1 = '11111111-1111-4111-8111-111111111111'
+    const child2 = '22222222-2222-4222-8222-222222222222'
+    const parentLogDir = join(brainDir, rootId, '.system_generated', 'logs')
+    const subMetaDir = join(brainDir, rootId, '.system_generated', 'subagents')
+    mkdirSync(parentLogDir, { recursive: true })
+    mkdirSync(subMetaDir, { recursive: true })
+    mkdirSync(join(brainDir, child1, '.system_generated', 'logs'), { recursive: true })
+    mkdirSync(join(brainDir, child2, '.system_generated', 'logs'), { recursive: true })
+
+    writeFileSync(
+      join(subMetaDir, `${child1}.json`),
+      JSON.stringify({
+        conversationId: child1,
+        subagentDescriptor: { typeName: 'self', role: 'Exact Metadata Role' },
+        state: 'SUBAGENT_STATE_ALIVE'
+      })
+    )
+
+    const parentTranscript = join(parentLogDir, 'transcript.jsonl')
+    writeFileSync(parentTranscript, '')
+
+    const translator = new AcpTimelineTranslator({
+      sessionId: rootId,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    translator.openPrompt('turn-1', 1_000)
+
+    const emitted: { method: string; params: unknown }[] = []
+    const evidence: ReturnType<AcpTimelineTranslator['subagents']['drainEvidence']> = []
+    const observer = createAntigravityChildSessionObserver(
+      {
+        launch: { args: ['acp'], env: {} },
+        providerSessionId: rootId,
+        emit: (method, params) => {
+          emitted.push({ method, params })
+          translator.notification(method, params, 2_000)
+          evidence.push(...translator.subagents.drainEvidence())
+        },
+        now: () => 2_000
+      },
+      { brainDir, maxTrackedChildren: 1 }
+    )
+
+    await observer!.flushForTest!()
+
+    // Child 1 spawns, sends a message to parent, and ends its turn without "has gone idle".
+    appendFileSync(
+      parentTranscript,
+      `${JSON.stringify({
+        step_index: 1,
+        type: 'GENERIC',
+        content: `Created the following subagent:\n{\n  "conversationId": "${child1}"\n}`
+      })}\n`
+    )
+    const child1Log = join(brainDir, child1, '.system_generated', 'logs', 'transcript.jsonl')
+    writeFileSync(
+      child1Log,
+      `${[
+        JSON.stringify({
+          step_index: 1,
+          type: 'PLANNER_RESPONSE',
+          status: 'DONE',
+          tool_calls: [{ name: 'send_message', args: { Recipient: `"${rootId}"` } }]
+        }),
+        JSON.stringify({
+          step_index: 2,
+          type: 'PLANNER_RESPONSE',
+          status: 'DONE',
+          content: 'Reported via send_message.'
+        })
+      ].join('\n')}\n`
+    )
+    appendFileSync(
+      parentTranscript,
+      `${JSON.stringify({
+        step_index: 2,
+        type: 'SYSTEM_MESSAGE',
+        content: `<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-02T12:00:00Z sender=${child1} priority=MESSAGE_PRIORITY_HIGH content=Done\n</SYSTEM_MESSAGE>`
+      })}\n`
+    )
+
+    await observer!.flushForTest!()
+    expect(
+      evidence.some(
+        (ev) =>
+          ev.type === 'live' &&
+          ev.child.handle.id === child1 &&
+          ev.child.description === 'Exact Metadata Role'
+      )
+    ).toBe(true)
+    expect(
+      evidence.some(
+        (ev) =>
+          ev.type === 'ended' &&
+          ev.handle.id === child1 &&
+          ev.outcome === 'succeeded' &&
+          ev.lastMessage === 'Reported via send_message.'
+      )
+    ).toBe(true)
+
+    // With maxTrackedChildren=1, spawning child2 reclaims completed child1's slot.
+    appendFileSync(
+      parentTranscript,
+      `${JSON.stringify({
+        step_index: 3,
+        type: 'GENERIC',
+        content: `Created the following subagent:\n{\n  "conversationId": "${child2}"\n}`
+      })}\n`
+    )
+    await observer!.flushForTest!()
+    expect(translator.subagents.has(child2)).toBe(true)
+
+    // Stop child2, then wake evicted child1 via send_message: old transcript must not replay.
+    appendFileSync(
+      parentTranscript,
+      `${[
+        JSON.stringify({
+          step_index: 4,
+          type: 'PLANNER_RESPONSE',
+          tool_calls: [{ name: 'manage_subagents', args: { Action: '"kill_all"' } }]
+        }),
+        JSON.stringify({
+          step_index: 5,
+          type: 'PLANNER_RESPONSE',
+          tool_calls: [{ name: 'send_message', args: { Recipient: `"${child1}"` } }]
+        })
+      ].join('\n')}\n`
+    )
+    const beforeWake = emitted.length
+    await observer!.flushForTest!()
+    const afterWake = emitted.slice(beforeWake)
+    expect(
+      afterWake.some(
+        (item) =>
+          typeof item.params === 'object' &&
+          item.params !== null &&
+          'type' in item.params &&
+          item.params.type === 'status' &&
+          'childSessionId' in item.params &&
+          item.params.childSessionId === child1 &&
+          'state' in item.params &&
+          item.params.state === 'working' &&
+          'started' in item.params &&
+          item.params.started === true
+      )
+    ).toBe(true)
+    expect(
+      afterWake.some(
+        (item) =>
+          typeof item.params === 'object' &&
+          item.params !== null &&
+          'type' in item.params &&
+          item.params.type === 'update' &&
+          'childSessionId' in item.params &&
+          item.params.childSessionId === child1
+      )
+    ).toBe(false)
+
+    observer!.dispose()
+  })
+
+  it('drains multi-tick unread bytes and preserves multibyte UTF-8 across chunk boundaries', async () => {
+    const dir = makeTempBrain()
+    const file = join(dir, 'utf8.jsonl')
+    const expected = [
+      JSON.stringify({ step_index: 0, content: 'Hello 🌍🚀✨ 世界 — テスト 1' }),
+      JSON.stringify({ step_index: 1, content: 'Second line 日本語🎉中文한국어 2' }),
+      JSON.stringify({ step_index: 2, content: 'Final line ✅🔥 3' })
+    ]
+    writeFileSync(file, `${expected.join('\n')}\n`, 'utf8')
+
+    const tail = emptyFileTail()
+    const drained: string[] = []
+    // Small tick & chunk limits force both chunk splits and multi-tick reads without file mtime changing.
+    for (let tick = 0; tick < 10 && drained.length < expected.length; tick += 1) {
+      drained.push(...(await readAppendedLines(file, tail, 40, 13)))
+    }
+    expect(drained).toEqual(expected)
+    expect(drained.join('\n')).not.toContain('\uFFFD')
+  })
+
+  it('delivers resumed Swarm roster and transcript updates after AcpSessionLaneSlot finishes load', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const workerId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
+    mkdirSync(join(brainDir, rootId, '.system_generated', 'swarm'), { recursive: true })
+    mkdirSync(join(brainDir, workerId, '.system_generated', 'logs'), { recursive: true })
+    writeFileSync(
+      join(brainDir, rootId, '.system_generated', 'swarm', 'members.json'),
+      JSON.stringify({
+        members: {
+          worker: {
+            conversation_id: workerId,
+            role: 'worker',
+            phase: 'RUNNING',
+            wake_mode: 'working',
+            killed: false
+          }
+        }
+      })
+    )
+    writeFileSync(
+      join(brainDir, workerId, '.system_generated', 'logs', 'transcript.jsonl'),
+      `${JSON.stringify({ step_index: 0, type: 'PLANNER_RESPONSE', content: 'Resumed output' })}\n`
+    )
+
+    const evidence: ReturnType<AcpTimelineTranslator['subagents']['drainEvidence']> = []
+    const lane = new AcpStructuredLane({
+      sink: {
+        tryAppendTransition: (transition) => {
+          transition.onPublished?.()
+          return { accepted: true as const }
+        }
+      },
+      sessionId: 'orca-session-1',
+      agent: 'antigravity',
+      agentName: 'Antigravity',
+      generation: 'gen-1',
+      providerSessionId: rootId,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      logger: { warn: () => {}, error: () => {} },
+      onInputAccepted: () => {},
+      onFailed: () => {},
+      onChildWorkEvidence: (items) => evidence.push(...items)
+    })
+
+    const slot = new AcpSessionLaneSlot()
+    const launch = {
+      args: ['acp'],
+      env: {},
+      spec: {
+        observeChildSessions: (
+          input: Parameters<typeof createAntigravityChildSessionObserver>[0]
+        ) => createAntigravityChildSessionObserver(input, { brainDir, activePollMs: 50 })
+      }
+    }
+
+    slot.open({
+      launch,
+      lane,
+      providerSessionId: rootId,
+      attaching: true,
+      onReplayOverflow: () => {},
+      now: () => 2_000
+    })
+
+    // While attaching, nothing is dropped or emitted prematurely.
+    expect(lane.translator.subagents.has(workerId)).toBe(false)
+
+    slot.finishLoad()
+    await vi.waitFor(() => {
+      expect(lane.translator.subagents.has(workerId)).toBe(true)
+      expect(
+        evidence.some(
+          (ev) =>
+            ev.type === 'live' && ev.child.handle.id === workerId && ev.child.state === 'working'
+        )
+      ).toBe(true)
+    })
+
+    slot.dispose()
   })
 })

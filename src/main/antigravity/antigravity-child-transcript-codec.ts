@@ -36,6 +36,7 @@ export const transcriptLineSchema = lazyZodSchema(() =>
   z.looseObject({
     step_index: z.number().int().nonnegative().optional(),
     type: z.string().optional(),
+    status: z.string().optional(),
     created_at: z.string().optional(),
     model: z.string().optional(),
     input_tokens: z.number().int().nonnegative().optional(),
@@ -52,6 +53,8 @@ export type TranscriptLine = z.infer<typeof transcriptLineSchema>
 export type ParentTranscriptDirective =
   | { kind: 'pending-label'; label: string }
   | { kind: 'spawned'; id: string }
+  | { kind: 'child-message'; id: string }
+  | { kind: 'wake'; id: string }
   | { kind: 'idle'; id: string }
   | { kind: 'stop-all' }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
@@ -170,6 +173,11 @@ export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscr
           unquoteTranscriptArg(call.args.TypeName) ||
           'Subagent'
         directives.push({ kind: 'pending-label', label })
+      } else if (call.name === 'send_message' && call.args) {
+        const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
+        if (recipient) {
+          directives.push({ kind: 'wake', id: recipient })
+        }
       } else if (call.name === 'manage_subagents' && call.args) {
         const action = unquoteTranscriptArg(call.args.Action)
         if (action === 'kill_all') {
@@ -201,6 +209,11 @@ export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscr
       content.includes('stopped due to server restart')
     ) {
       directives.push({ kind: 'stop-all' })
+    } else {
+      const senderId = /\[Message\][^\n]*\bsender=([A-Za-z0-9-]+)(?=\s|$)/.exec(content)?.[1]
+      if (senderId && senderId.toLowerCase() !== 'system') {
+        directives.push({ kind: 'child-message', id: senderId })
+      }
     }
   }
   return directives
@@ -251,20 +264,28 @@ export async function drainChildTranscript(
   childId: string,
   tail: FileTail,
   stepCursor: number
-): Promise<{ addedTokens: number; nextStepCursor: number; updates: Record<string, unknown>[] }> {
+): Promise<{
+  addedTokens: number
+  nextStepCursor: number
+  updates: Record<string, unknown>[]
+  turnEnded?: boolean
+}> {
   const entries = parseTranscriptLines(await readAppendedLines(transcriptPath, tail))
   let addedTokens = 0
   let nextStepCursor = stepCursor
+  let turnEnded: boolean | undefined
   const updates: Record<string, unknown>[] = []
   for (const entry of entries) {
     addedTokens +=
       (entry.input_tokens ?? 0) + (entry.cache_read_tokens ?? 0) + (entry.output_tokens ?? 0)
     if (entry.type !== 'PLANNER_RESPONSE') {
+      turnEnded = false
       continue
     }
     const stepIndex = entry.step_index ?? nextStepCursor
     nextStepCursor = Math.max(nextStepCursor, stepIndex + 1)
+    turnEnded = entry.status !== 'RUNNING' && (!entry.tool_calls || entry.tool_calls.length === 0)
     updates.push(...buildChildStepUpdates(childId, stepIndex, entry))
   }
-  return { addedTokens, nextStepCursor, updates }
+  return { addedTokens, nextStepCursor, updates, turnEnded }
 }

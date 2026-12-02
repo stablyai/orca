@@ -1,19 +1,34 @@
 // Brain directory resolution, safe conversation ID checks, and bounded incremental JSONL tailing.
 
-import { open, stat } from 'node:fs/promises'
+import { open, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
+import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 const AGY_DEFAULT_APP_DATA_DIR = 'antigravity-cli'
 const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
 const MAX_TAIL_CHUNK_BYTES = 512 * 1024
 const MAX_TAIL_BYTES_PER_TICK = 2 * 1024 * 1024
+const MAX_REMAINDER_BYTES = 2 * 1024 * 1024
+const MAX_SUBAGENT_META_BYTES = 16 * 1024
+
+const subagentMetadataSchema = lazyZodSchema(() =>
+  z.looseObject({
+    subagentDescriptor: z
+      .looseObject({
+        role: z.string().optional(),
+        typeName: z.string().optional()
+      })
+      .optional()
+  })
+)
 
 export type FileTail = {
   offset: number
   mtimeMs: number
   size: number
-  remainder: string
+  remainder: Buffer
 }
 
 function readGoFlag(args: readonly string[], names: readonly string[]): string | undefined {
@@ -49,11 +64,11 @@ export function resolveAntigravityBrainDir(
       '-app-data-dir',
       '-app_data_dir'
     ]) ?? AGY_DEFAULT_APP_DATA_DIR
-  return join(geminiDir, appDataDir, 'brain')
+  return isAbsolute(appDataDir) ? join(appDataDir, 'brain') : join(geminiDir, appDataDir, 'brain')
 }
 
 export function emptyFileTail(): FileTail {
-  return { offset: 0, mtimeMs: 0, size: 0, remainder: '' }
+  return { offset: 0, mtimeMs: 0, size: 0, remainder: Buffer.alloc(0) }
 }
 
 export async function seedFileTailAtEnd(filePath: string, tail: FileTail): Promise<void> {
@@ -63,6 +78,7 @@ export async function seedFileTailAtEnd(filePath: string, tail: FileTail): Promi
       tail.offset = st.size
       tail.mtimeMs = st.mtimeMs
       tail.size = st.size
+      tail.remainder = Buffer.alloc(0)
     }
   } catch {
     // New sessions have no transcript file yet.
@@ -77,53 +93,113 @@ export function antigravitySwarmMembersPath(brainDir: string, conversationId: st
   return join(brainDir, conversationId, '.system_generated', 'swarm', 'members.json')
 }
 
+export function antigravitySubagentMetadataPath(
+  brainDir: string,
+  rootSessionId: string,
+  childSessionId: string
+): string {
+  return join(brainDir, rootSessionId, '.system_generated', 'subagents', `${childSessionId}.json`)
+}
+
+export async function readAntigravitySubagentLabel(
+  brainDir: string,
+  rootSessionId: string,
+  childSessionId: string
+): Promise<string | null> {
+  if (
+    !isSafeAntigravityConversationId(rootSessionId) ||
+    !isSafeAntigravityConversationId(childSessionId)
+  ) {
+    return null
+  }
+  const metaPath = antigravitySubagentMetadataPath(brainDir, rootSessionId, childSessionId)
+  try {
+    const st = await stat(metaPath)
+    if (!st.isFile() || st.size > MAX_SUBAGENT_META_BYTES) {
+      return null
+    }
+    const raw: unknown = JSON.parse(await readFile(metaPath, 'utf8'))
+    const descriptor = subagentMetadataSchema.safeParse(raw).data?.subagentDescriptor
+    const role = descriptor?.role?.trim()
+    if (role) {
+      return role
+    }
+    const typeName = descriptor?.typeName?.trim()
+    return typeName || null
+  } catch {
+    return null
+  }
+}
+
 export function isSafeAntigravityConversationId(id: string): boolean {
   return CONVERSATION_ID.test(id)
 }
 
-export async function readAppendedLines(filePath: string, tail: FileTail): Promise<string[]> {
+export async function readAppendedLines(
+  filePath: string,
+  tail: FileTail,
+  maxBytesPerTick = MAX_TAIL_BYTES_PER_TICK,
+  chunkBytes = MAX_TAIL_CHUNK_BYTES
+): Promise<string[]> {
   let st
   try {
     st = await stat(filePath)
   } catch {
     return []
   }
-  if (!st.isFile() || (st.mtimeMs === tail.mtimeMs && st.size === tail.size)) {
+  if (
+    !st.isFile() ||
+    (st.mtimeMs === tail.mtimeMs && st.size === tail.size && tail.offset >= st.size)
+  ) {
     return []
   }
-  if (st.size < tail.offset) {
-    tail.offset = 0
-    tail.remainder = ''
-  }
-  let remainingToRead = Math.min(st.size - tail.offset, MAX_TAIL_BYTES_PER_TICK)
+  const truncated = st.size < tail.offset
+  let cursor = truncated ? 0 : tail.offset
+  let remainingToRead = Math.min(st.size - cursor, maxBytesPerTick)
   if (remainingToRead <= 0) {
+    tail.offset = cursor
     tail.mtimeMs = st.mtimeMs
     tail.size = st.size
+    if (truncated) {
+      tail.remainder = Buffer.alloc(0)
+    }
     return []
   }
-  let chunkText = ''
+  const chunks: Buffer[] = []
   const handle = await open(filePath, 'r')
   try {
     while (remainingToRead > 0) {
-      const size = Math.min(remainingToRead, MAX_TAIL_CHUNK_BYTES)
+      const size = Math.min(remainingToRead, chunkBytes)
       const buffer = Buffer.allocUnsafe(size)
-      const { bytesRead } = await handle.read(buffer, 0, size, tail.offset)
+      const { bytesRead } = await handle.read(buffer, 0, size, cursor)
       if (bytesRead <= 0) {
         break
       }
-      tail.offset += bytesRead
+      cursor += bytesRead
       remainingToRead -= bytesRead
-      chunkText += buffer.subarray(0, bytesRead).toString('utf8')
+      chunks.push(bytesRead === size ? buffer : buffer.subarray(0, bytesRead))
     }
   } finally {
     await handle.close()
   }
+  const baseRemainder = truncated ? Buffer.alloc(0) : tail.remainder
+  tail.offset = cursor
   tail.mtimeMs = st.mtimeMs
   tail.size = st.size
-  if (!chunkText) {
+  if (chunks.length === 0) {
+    tail.remainder = baseRemainder
     return []
   }
-  const parts = (tail.remainder + chunkText).split('\n')
-  tail.remainder = parts.pop() ?? ''
-  return parts.filter((line) => line.trim().length > 0)
+  const combined =
+    baseRemainder.length > 0 ? Buffer.concat([baseRemainder, ...chunks]) : Buffer.concat(chunks)
+  // Split on raw newline bytes (0x0a) before UTF-8 decoding so multibyte sequences stay intact.
+  const lastNewline = combined.lastIndexOf(0x0a)
+  if (lastNewline === -1) {
+    tail.remainder = combined.length > MAX_REMAINDER_BYTES ? Buffer.alloc(0) : combined
+    return []
+  }
+  const completeText = combined.subarray(0, lastNewline).toString('utf8')
+  const trailing = combined.subarray(lastNewline + 1)
+  tail.remainder = trailing.length > MAX_REMAINDER_BYTES ? Buffer.alloc(0) : Buffer.from(trailing)
+  return completeText.split('\n').filter((line) => line.trim().length > 0)
 }
