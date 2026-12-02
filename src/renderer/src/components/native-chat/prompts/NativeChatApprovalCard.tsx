@@ -56,6 +56,7 @@ export type NativeChatApprovalCardProps = {
   /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
   titleContent?: React.ReactNode
   wrapOptions?: boolean
+  iconClassName?: string
 }
 
 /** PTY options are literal replies; structured options are journal ids. The first option is primary unless the options are neutral. */
@@ -74,7 +75,8 @@ export function NativeChatApprovalCard({
   placement = 'composer',
   parsedFromTerminal = false,
   titleContent,
-  wrapOptions = false
+  wrapOptions = false,
+  iconClassName
 }: NativeChatApprovalCardProps): React.JSX.Element {
   const t = useTranslate()
   const cardRef = useRef<HTMLDivElement>(null)
@@ -176,7 +178,8 @@ export function NativeChatApprovalCard({
                     'shrink-0',
                     quiet
                       ? 'mt-[5px] size-3.5 text-chat-foreground-faint'
-                      : 'mt-0.5 size-4 text-muted-foreground'
+                      : 'mt-0.5 size-4 text-muted-foreground',
+                    iconClassName
                   )}
                 />
                 <div className="min-w-0 flex-1">
