@@ -22964,7 +22964,7 @@
         "copyIdentity": "Copy {{value0}}",
         "detachedCommit": "Commit {{head}} (not a branch)",
         "mainCheckout": "Main checkout",
-        "turnWorking": "This chat's agent is working. Switch branches after its turn finishes.",
+        "turnWorking": "Wait for this chat's turn to finish.",
         "worktree": "Worktree"
       },
       "creationChatNotOpened": "Your worktree is ready, but the chat could not open. Retry to open it with your message.",
@@ -25557,7 +25557,7 @@
       "conflict": "Finish or abort the {{operation}} before switching branches.",
       "dirty_one": "Commit or discard {{count}} changed file before switching branches.",
       "dirty_other": "Commit or discard {{count}} changed files before switching branches.",
-      "agentWorking": "An agent is working in this workspace. Switch branches after it finishes, or close its tab if it has stopped.",
+      "agentWorking": "Wait for the agent to finish.",
       "listFailed": "Orca couldn't list local branches. Try reopening the picker.",
       "discoveryFailed": "Orca couldn't find remote branches. You can still switch local branches or create a branch.",
       "switchFailed": "Orca couldn't switch branches. Try again.",
