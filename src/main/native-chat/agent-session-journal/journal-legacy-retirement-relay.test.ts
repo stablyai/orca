@@ -10,9 +10,11 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { CLIENT_EVENT_METHODS } from '../../runtime/rpc/methods/client-events/client-events'
+import { consumeBurstToken } from '../../telemetry/burst-cap'
 import {
   initTelemetry,
   persistBannerAcknowledgeWithoutEmitting,
+  setOptIn,
   shutdownTelemetry
 } from '../../telemetry/client'
 import { LegacyJournalRetirementReporter } from './journal-legacy-retirement-outcome'
@@ -42,7 +44,7 @@ vi.mock('posthog-node', () => ({
   }
 }))
 
-it('relays a headless outcome through paired client events only with consent, once across desktops and restarts', async () => {
+function initTestTelemetry(optedIn: boolean) {
   for (const variable of ['CI', 'GITHUB_ACTIONS', 'ORCA_TELEMETRY_DISABLED', 'DO_NOT_TRACK']) {
     vi.stubEnv(variable, '')
   }
@@ -59,7 +61,7 @@ it('relays a headless outcome through paired client events only with consent, on
     telemetry: {
       installId: 'f7e1e00c-de2a-40b7-9c0f-0116fbf142ee',
       existedBeforeTelemetryRelease: true,
-      optedIn: false
+      optedIn
     }
   }
   const store = {
@@ -68,7 +70,11 @@ it('relays a headless outcome through paired client events only with consent, on
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this flow only reads and updates the desktop telemetry settings.
   initTelemetry(store as unknown as Store, (start) => start())
+  return settings
+}
 
+it('relays a headless outcome through paired client events only with consent, once across desktops and restarts', async () => {
+  const settings = initTestTelemetry(false)
   const subscriptions = new Map<string, () => void>()
   const runtime = {
     getRuntimeId: () => 'host',
@@ -312,5 +318,72 @@ it('publishes one availability notice when a timed admission refusal expires', a
     disconnect()
     stop()
     clock.mockRestore()
+  }
+})
+
+it.each([
+  { name: 'captures after two lost timed refusals', closeBeforeRecovery: false },
+  { name: 'releases the retry timer on close', closeBeforeRecovery: true }
+])('$name', async ({ closeBeforeRecovery }) => {
+  initTestTelemetry(true)
+  await setOptIn('settings', true)
+  capture.mockClear()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+  const stop = installLegacyJournalRetirementRelay()
+  const relay = getLegacyJournalRetirementRelay()!
+  const writer = { maintain: vi.fn(async () => true) }
+  const reporter = new LegacyJournalRetirementReporter(writer, '1.2.3', () => false)
+  let failedRefusals = 0
+  const observer = observeRemoteLegacyJournalRetirement(
+    async (_runtimeId, params) => {
+      const owner = `desktop:${params.consumer}`
+      if (params.result) {
+        await relay.settle(owner, params.result)
+        return null
+      }
+      if (typeof params.notAccepting === 'number') {
+        failedRefusals++
+        throw new Error('Timed refusal failed before reaching the host')
+      }
+      return relay.claim('desktop', owner)
+    },
+    () => true
+  )
+  const disconnect = relay.subscribe('desktop', () => observer.available('host'))
+  try {
+    for (let i = 0; i < 30; i++) {
+      expect(consumeBurstToken('legacy_journal_retirement')).toBe(true)
+    }
+    await reporter.report({ outcome: 'absent' })
+    expect(failedRefusals).toBe(1)
+    expect(vi.getTimerCount()).toBe(1)
+
+    clock.mockReturnValue(2_000)
+    expect(consumeBurstToken('legacy_journal_retirement')).toBe(true)
+    await vi.advanceTimersToNextTimerAsync()
+    expect(failedRefusals).toBe(2)
+    expect(vi.getTimerCount()).toBe(1)
+    expect(capture).not.toHaveBeenCalled()
+
+    if (closeBeforeRecovery) {
+      observer.close()
+      expect(vi.getTimerCount()).toBe(0)
+    }
+    clock.mockReturnValue(4_000)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(capture).toHaveBeenCalledTimes(closeBeforeRecovery ? 0 : 1)
+    expect(writer.maintain).toHaveBeenCalledTimes(closeBeforeRecovery ? 0 : 1)
+    expect(failedRefusals).toBe(2)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    observer.close()
+    disconnect()
+    stop()
+    clock.mockRestore()
+    vi.useRealTimers()
+    await shutdownTelemetry()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
   }
 })

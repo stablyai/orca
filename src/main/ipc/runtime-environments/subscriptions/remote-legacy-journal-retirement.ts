@@ -60,7 +60,7 @@ export function observeRemoteLegacyJournalRetirement(
     stopWaiting?.()
     stopWaiting = undefined
   }
-  const tryClaim = async (allowRefusalRetry = true): Promise<void> => {
+  const tryClaim = async (): Promise<void> => {
     if (claiming || !current() || !pendingRuntimeId) {
       return
     }
@@ -105,12 +105,12 @@ export function observeRemoteLegacyJournalRetirement(
     } catch {
       // A lost timed refusal may leave the host unaware it needs to wake us.
       retry = true
-      if (typeof admission === 'number' && allowRefusalRetry && current()) {
+      if (typeof admission === 'number' && current()) {
         refusalRetry = setTimeout(
           () => {
             refusalRetry = undefined
             paused = undefined
-            void tryClaim(false)
+            void tryClaim()
           },
           Math.max(1, Math.ceil(until - performance.now()))
         )
