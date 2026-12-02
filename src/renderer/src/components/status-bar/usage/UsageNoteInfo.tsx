@@ -71,6 +71,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
       </TooltipTrigger>
       <TooltipContent
         side="top"
+        align="end"
         wrap="normal"
         onEscapeKeyDown={(event) => {
           // Why: Esc closes the note first and leaves the menu open.
