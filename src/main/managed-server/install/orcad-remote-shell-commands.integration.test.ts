@@ -78,11 +78,17 @@ it.each(process.platform === 'win32' ? ['Windows'] : ['POSIX', 'Windows'])(
     }
     const run = (op: string): string =>
       execFileSync(process.execPath, [script, op, dataDir, snapshotDir], { encoding: 'utf8' })
+    const awkWithoutIntervals = `awk() {
+      case "$id_pattern" in *'{'*|*'}'*) return 2;; esac
+      command awk "$@"
+    };`
     const compare = (): boolean =>
       orcadSnapshotIsUnchanged(
         windows
           ? run('snapshot-compare')
-          : sh(compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
+          : sh(
+              `${awkWithoutIntervals} ${compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir())}`
+            )
       )
 
     const profileDir = join(dataDir, 'profiles', 'p1')

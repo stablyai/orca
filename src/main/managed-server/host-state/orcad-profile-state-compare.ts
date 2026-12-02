@@ -4,6 +4,12 @@ import { PROFILE_STATE_BACKUP_ID_PATTERN } from '../../persistence/profile-state
 
 export const ORCAD_PROFILE_BACKUP_PREFIX = `${PROFILE_STATE_DATABASE_FILE_NAME}.backup.`
 
+// Older awk implementations do not recognize interval expressions.
+const awkBackupIdPattern = PROFILE_STATE_BACKUP_ID_PATTERN.source.replace(
+  /(\[[^\]]+\])\{(\d+)\}/g,
+  (_, characterClass: string, count: string) => characterClass.repeat(Number(count))
+)
+
 export const ORCAD_POSIX_PROFILE_STATE_COMPARE = `
 compare_profile_state() (
   status=0
@@ -12,7 +18,7 @@ compare_profile_state() (
   [ "$status" -eq 1 ] && [ -n "$changes" ] || exit 1
   backups=$(printf '%s\\n' "$changes" |
     live_profiles="$1" backup_prefix=${quotePosixShell(ORCAD_PROFILE_BACKUP_PREFIX)} \\
-    id_pattern=${quotePosixShell(PROFILE_STATE_BACKUP_ID_PATTERN.source)} LC_ALL=C awk '
+    id_pattern=${quotePosixShell(awkBackupIdPattern)} LC_ALL=C awk '
       BEGIN {
         origin = "Only in " ENVIRON["live_profiles"] "/"
         prefix = ENVIRON["backup_prefix"]
