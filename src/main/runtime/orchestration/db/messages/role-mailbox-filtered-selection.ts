@@ -20,7 +20,7 @@ export function filterUnreadMailboxMessageIds(
   const bindings = mailboxHandle === undefined ? ids : [...ids, mailboxHandle]
   const rows = db.db
     .prepare(
-      `SELECT id FROM messages WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0${handleClause}`
+      `SELECT id FROM messages INDEXED BY idx_messages_id WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0${handleClause}`
     )
     .all(...bindings)
   return new Set(rows.flatMap((row) => (typeof row?.id === 'string' ? [row.id] : [])))

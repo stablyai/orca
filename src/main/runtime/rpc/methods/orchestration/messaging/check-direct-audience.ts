@@ -160,7 +160,7 @@ export function readAudienceFilteredDirectMessages(args: {
     }
     const eligibleRows = args.db.db
       .prepare(
-        `SELECT id FROM messages WHERE id IN (${liveIds.map(() => '?').join(',')})
+        `SELECT id FROM messages INDEXED BY idx_messages_id WHERE id IN (${liveIds.map(() => '?').join(',')})
            AND NOT ${runOwnsDirectMessageSql('messages')}`
       )
       .all(...liveIds)
