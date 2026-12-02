@@ -19,6 +19,8 @@ export type TidyUpWindow = {
   until: number
   /** The chats a replay reads by session; absent on a fresh window. */
   pending?: BotTidyUpState['pendingChats']
+  /** The pilot mode the window was selected under; absent only before a window is selected. */
+  pilot?: boolean
 }
 
 /** A run at the addition limit leaves its chats pending: replay them from the first run's window
@@ -32,7 +34,12 @@ export function tidyUpWindow(
 ): TidyUpWindow {
   const resumeDraft = pilot ? undefined : at.pausedDraft
   const pending = resumeDraft ?? at.pendingChats
-  return { from: resumeDraft?.from ?? scanStart, until: pending?.until ?? startedAt, pending }
+  return {
+    from: resumeDraft?.from ?? scanStart,
+    until: pending?.until ?? startedAt,
+    pending,
+    pilot
+  }
 }
 
 /** A Tidy now that waited reads to now; a replay keeps its pending window's own end. */

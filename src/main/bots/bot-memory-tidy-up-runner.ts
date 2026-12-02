@@ -234,7 +234,7 @@ export class BotTidyUpRunner {
       // the run, and only its end frees the slot, so no cut-off run can start late beside others.
       reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)
       // Memory is read with the slot held, so a long wait never works from an old copy.
-      const home = await readTidyUpHome(reads, this.deps, folder)
+      const home = await readTidyUpHome(reads, this.deps, folder, window.pilot)
       const { memory, files, names } = home
       pilot = home.pilot
       // A Tidy now that waited reads again, so chats spoken while it waited are in it.
