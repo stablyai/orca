@@ -31,18 +31,19 @@ export async function captureSimulatorScreenshot(udid: string): Promise<Buffer> 
   })
 }
 
-function waitForExit(child: ChildProcess, timeoutMs: number): Promise<void> {
+/** Resolves false when the process had to be killed, which leaves the movie unfinalized. */
+function waitForExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
   if (child.exitCode !== null || child.signalCode !== null) {
-    return Promise.resolve()
+    return Promise.resolve(true)
   }
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       child.kill('SIGKILL')
-      resolve()
+      resolve(false)
     }, timeoutMs)
     child.once('exit', () => {
       clearTimeout(timer)
-      resolve()
+      resolve(true)
     })
   })
 }
@@ -92,22 +93,31 @@ export async function startSimulatorScreenRecording(
     throw error
   }
 
-  const finish = async (): Promise<void> => {
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGINT')
-    }
-    await waitForExit(child, RECORDING_FINALIZE_TIMEOUT_MS)
+  // Memoized: a retried stop must not re-signal the recorder or forget that it was killed.
+  let finishing: Promise<boolean> | null = null
+  const finish = (): Promise<boolean> => {
+    finishing ??= (async () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGINT')
+      }
+      return waitForExit(child, RECORDING_FINALIZE_TIMEOUT_MS)
+    })()
+    return finishing
   }
   return {
     startedAt: Date.now(),
     ended,
     stop: async () => {
-      try {
-        await finish()
-        return await readCaptureFile(path, 'simctl recordVideo')
-      } finally {
-        await rm(dir, { recursive: true, force: true })
+      if (!(await finish())) {
+        throw new EmulatorError(
+          'emulator_error',
+          'simctl recordVideo did not finish saving the recording in time.'
+        )
       }
+      // Keep the movie on a failed read so a retried stop can still collect it.
+      const bytes = await readCaptureFile(path, 'simctl recordVideo')
+      await rm(dir, { recursive: true, force: true })
+      return bytes
     },
     discard: async () => {
       await finish()

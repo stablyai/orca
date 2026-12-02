@@ -17,8 +17,12 @@ export type EmulatorCaptureDevice =
 /** A recording in progress on the host; `stop` finalizes it and returns the movie bytes. */
 export type EmulatorScreenRecording = {
   readonly startedAt: number
-  /** Resolves when the recorder ends on its own (device shut down, Android's time limit). */
+  /** Resolves when the recorder process exits, on its own or because it was stopped. */
   readonly ended: Promise<void>
+  /**
+   * Finalizes the recorder and returns the movie. The source file is deleted only after it is
+   * read, so a failed stop can be retried; callers must not run two stops at once.
+   */
   stop(): Promise<Buffer>
   /** Ends the recorder and drops its output; used when the session goes away. */
   discard(): Promise<void>

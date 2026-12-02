@@ -23,6 +23,8 @@ type EmulatorPaneToolbarProps = {
   onRotate: () => void
   captureActivity: EmulatorCaptureActivity
   recordingStartedAt: number | null
+  /** Set when the recorder ended on its own; the movie still waits to be saved. */
+  recordingEndedAt: number | null
   onScreenshot: () => void
   onToggleRecording: () => void
 }
@@ -32,14 +34,19 @@ function formatRecordingElapsed(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function RecordingElapsed({ startedAt }: { startedAt: number }) {
+function RecordingElapsed({ startedAt, endedAt }: { startedAt: number; endedAt: number | null }) {
   const [now, setNow] = useState(() => Date.now())
-  // The elapsed clock is the feature; it pauses while the window is hidden.
+  // The elapsed clock is the feature; it pauses while the window is hidden and stops once ended.
   useEffect(
-    () => installWindowVisibilityInterval({ run: () => setNow(Date.now()), intervalMs: 1000 }),
-    []
+    () =>
+      endedAt === null
+        ? installWindowVisibilityInterval({ run: () => setNow(Date.now()), intervalMs: 1000 })
+        : undefined,
+    [endedAt]
   )
-  return <span className="tabular-nums">{formatRecordingElapsed(now - startedAt)}</span>
+  return (
+    <span className="tabular-nums">{formatRecordingElapsed((endedAt ?? now) - startedAt)}</span>
+  )
 }
 
 export function EmulatorPaneToolbar({
@@ -56,6 +63,7 @@ export function EmulatorPaneToolbar({
   onRotate,
   captureActivity,
   recordingStartedAt,
+  recordingEndedAt,
   onScreenshot,
   onToggleRecording
 }: EmulatorPaneToolbarProps) {
@@ -71,9 +79,14 @@ export function EmulatorPaneToolbar({
     'auto.components.emulator.pane.emulator.pane.toolbar.screenshot',
     'Screenshot'
   )
-  const recordLabel = isRecording
-    ? t('auto.components.emulator.pane.emulator.pane.toolbar.stopRecording', 'Stop recording')
-    : t('auto.components.emulator.pane.emulator.pane.toolbar.record', 'Record screen')
+  const recordLabel = !isRecording
+    ? t('auto.components.emulator.pane.emulator.pane.toolbar.record', 'Record screen')
+    : recordingEndedAt !== null
+      ? t(
+          'auto.components.emulator.pane.emulator.pane.toolbar.saveRecording',
+          'Recording ended. Save recording'
+        )
+      : t('auto.components.emulator.pane.emulator.pane.toolbar.stopRecording', 'Stop recording')
   const subtleStatus = isLive || loading
   const statusClassName = subtleStatus
     ? 'text-muted-foreground'
@@ -148,8 +161,10 @@ export function EmulatorPaneToolbar({
             variant={isRecording ? 'destructive' : 'secondary'}
             size={isRecording ? 'toolbar' : 'icon-toolbar'}
             onClick={onToggleRecording}
+            // A recording outlives its session, so it can still be stopped and saved once it ends.
             disabled={
-              !isLive || loading || (captureActivity !== null && captureActivity !== 'screenshot')
+              (!isRecording && (!isLive || loading)) ||
+              (captureActivity !== null && captureActivity !== 'screenshot')
             }
             aria-label={recordLabel}
             aria-pressed={isRecording}
@@ -159,7 +174,9 @@ export function EmulatorPaneToolbar({
             ) : (
               <Circle className="size-3 fill-destructive text-destructive" />
             )}
-            {isRecording ? <RecordingElapsed startedAt={recordingStartedAt} /> : null}
+            {isRecording ? (
+              <RecordingElapsed startedAt={recordingStartedAt} endedAt={recordingEndedAt} />
+            ) : null}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>

@@ -54,7 +54,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
-  const { activity, recordingStartedAt, onScreenshot, onToggleRecording } = useEmulatorPaneCapture({
+  const { activity, recording, onScreenshot, onToggleRecording } = useEmulatorPaneCapture({
     worktreeId,
     deviceName: displayName,
     isLive,
@@ -94,7 +94,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onHome={() => void sendButton('home')}
         onRotate={() => void sendRotate()}
         captureActivity={activity}
-        recordingStartedAt={recordingStartedAt}
+        recordingStartedAt={recording?.startedAt ?? null}
+        recordingEndedAt={recording?.endedAt ?? null}
         onScreenshot={onScreenshot}
         onToggleRecording={onToggleRecording}
       />

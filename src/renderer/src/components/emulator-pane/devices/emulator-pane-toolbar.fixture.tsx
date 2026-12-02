@@ -33,6 +33,7 @@ function toolbarFixture(width: number, isLive: boolean, recordingStartedAt: numb
           onRotate={() => {}}
           captureActivity={null}
           recordingStartedAt={recordingStartedAt}
+          recordingEndedAt={null}
           onScreenshot={() => {}}
           onToggleRecording={() => {}}
         />

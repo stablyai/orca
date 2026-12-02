@@ -18130,6 +18130,7 @@
                 "statusNotConnected": "Not connected",
                 "screenshot": "Screenshot",
                 "stopRecording": "Stop recording",
+                "saveRecording": "Recording ended. Save recording",
                 "record": "Record screen"
               }
             },

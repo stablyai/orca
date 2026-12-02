@@ -32,6 +32,10 @@ export class RuntimeEmulatorCaptureStore {
     if (!held) {
       throw new Error('emulator_capture_expired')
     }
+    // A stale read must not report eof and release a capture another read is still paging.
+    if (offset > held.bytes.length) {
+      throw new Error('emulator_capture_offset_out_of_range')
+    }
     const end = Math.min(offset + length, held.bytes.length)
     const chunk = held.bytes.subarray(offset, end)
     const eof = end >= held.bytes.length
