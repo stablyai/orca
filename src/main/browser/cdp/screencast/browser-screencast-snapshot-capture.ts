@@ -26,6 +26,8 @@ type BrowserScreencastSnapshotCaptureDeps = {
   isStopping: () => boolean
   // Stop must not wait out a capturePage a non-drawing guest leaves pending; its result is stale anyway.
   stopSignal: AbortSignal
+  /** Aborts hung capturePage calls when a viewer resize supersedes them so metrics apply promptly. */
+  getResizeAbortSignal?: () => AbortSignal
   getSeq: () => number
   queueFrame: (frame: PendingScreencastFrame) => void
   applyDeviceMetricsOverride: () => Promise<void>
@@ -54,6 +56,7 @@ export function createBrowserScreencastSnapshotCapture(
   const { holdPaint } = options
 
   let snapshotGeneration = 0
+  let deferredCleanMark: number | undefined
   let navigationCaptureTimer: ReturnType<typeof setTimeout> | null = null
   let navigationCaptureGeneration: number | null = null
 
@@ -88,9 +91,14 @@ export function createBrowserScreencastSnapshotCapture(
     }, 250)
   }
 
-  const isSnapshotStale = (initialOnly: boolean, generation?: number): boolean =>
+  const isSnapshotStale = (
+    initialOnly: boolean,
+    generation?: number,
+    resizeSignal?: AbortSignal
+  ): boolean =>
     isClosed() ||
     isStopping() ||
+    resizeSignal?.aborted === true ||
     (initialOnly && getSeq() > 0) ||
     (generation !== undefined && generation !== snapshotGeneration)
 
@@ -98,15 +106,28 @@ export function createBrowserScreencastSnapshotCapture(
     initialOnly: boolean,
     generation?: number,
     cleanMark?: number
-  ): Promise<void> =>
-    deps.runExclusive(() => captureSnapshotFrame(initialOnly, generation, cleanMark))
+  ): Promise<void> => {
+    // Capture the resize epoch at enqueue time so a resize arriving while queued supersedes this capture too.
+    const resizeSignal = deps.getResizeAbortSignal?.()
+    return deps.runExclusive(() =>
+      captureSnapshotFrame(initialOnly, generation, cleanMark, resizeSignal)
+    )
+  }
 
   const captureSnapshotFrame = async (
     initialOnly: boolean,
     generation?: number,
-    cleanMark?: number
+    cleanMark?: number,
+    resizeSignal?: AbortSignal
   ): Promise<void> => {
-    if (isSnapshotStale(initialOnly, generation)) {
+    const deferCleanMarkIfResized = (): void => {
+      if (cleanMark !== undefined && resizeSignal?.aborted && !isClosed() && !isStopping()) {
+        deferredCleanMark =
+          deferredCleanMark === undefined ? cleanMark : Math.max(deferredCleanMark, cleanMark)
+      }
+    }
+    if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
+      deferCleanMarkIfResized()
       return
     }
     try {
@@ -114,11 +135,15 @@ export function createBrowserScreencastSnapshotCapture(
       const viewportHeight = positiveInteger(options.viewportHeight)
       let image: Uint8Array | null = null
       await applyDeviceMetricsOverride()
-      if (isSnapshotStale(initialOnly, generation)) {
+      if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
+        deferCleanMarkIfResized()
         return
       }
       if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
         try {
+          const captureSignal = resizeSignal
+            ? AbortSignal.any([stopSignal, resizeSignal])
+            : stopSignal
           // Prefer capturePage to avoid CDP tiling; stopped compositing can leave it pending.
           const nativeImage = await withTimeout(
             waitForPromiseWithSignal(
@@ -132,12 +157,13 @@ export function createBrowserScreencastSnapshotCapture(
                   })
                 )
               ),
-              stopSignal
+              captureSignal
             ),
             SNAPSHOT_CAPTURE_TIMEOUT_MS,
             null
           )
-          if (isSnapshotStale(initialOnly, generation)) {
+          if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
+            deferCleanMarkIfResized()
             return
           }
           if (nativeImage) {
@@ -152,6 +178,11 @@ export function createBrowserScreencastSnapshotCapture(
           }
         } catch {
           image = null
+        }
+        // Recheck after catch so a stop or superseding resize does not fall through into Page.captureScreenshot.
+        if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
+          deferCleanMarkIfResized()
+          return
         }
       }
       if (!image) {
@@ -180,7 +211,8 @@ export function createBrowserScreencastSnapshotCapture(
             )
           )
         )
-        if (isSnapshotStale(initialOnly, generation)) {
+        if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
+          deferCleanMarkIfResized()
           return
         }
         const payload =
@@ -192,9 +224,16 @@ export function createBrowserScreencastSnapshotCapture(
         const decoded = Buffer.from(data, 'base64')
         image = decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
       }
-      if (isSnapshotStale(initialOnly, generation)) {
+      if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
+        deferCleanMarkIfResized()
         return
       }
+      const effectiveCleanMark =
+        cleanMark === undefined
+          ? deferredCleanMark
+          : deferredCleanMark === undefined
+            ? cleanMark
+            : Math.max(cleanMark, deferredCleanMark)
       const imageSize = readBrowserScreencastImageSize(image, options.format)
       const baseMetadata =
         viewportWidth && viewportHeight
@@ -207,10 +246,17 @@ export function createBrowserScreencastSnapshotCapture(
         metadata: {
           ...baseMetadata,
           ...(imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {}),
-          ...(cleanMark === undefined ? {} : { cleanMark })
+          ...(effectiveCleanMark === undefined ? {} : { cleanMark: effectiveCleanMark })
         },
         image
       })
+      if (
+        deferredCleanMark !== undefined &&
+        effectiveCleanMark !== undefined &&
+        effectiveCleanMark >= deferredCleanMark
+      ) {
+        deferredCleanMark = undefined
+      }
     } catch {
       // Live frames can still arrive after a fallback capture fails.
     }

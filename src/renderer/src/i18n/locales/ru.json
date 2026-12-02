@@ -3302,7 +3302,10 @@
             "totalTooLarge": "С файлом {{fileName}} общий размер вложений превысит {{maxSize}}.",
             "dimensionsTooLarge": "Размеры изображения {{fileName}} слишком велики для безопасного предпросмотра.",
             "invalidImage": "Файл {{fileName}} не является корректным изображением поддерживаемого формата.",
-            "additionalErrors": "Дополнительных изображений, которые не удалось прикрепить: {{count}}.",
+            "additionalErrors_one": "Не удалось прикрепить ещё {{count}} изображение.",
+            "additionalErrors_few": "Не удалось прикрепить ещё {{count}} изображения.",
+            "additionalErrors_many": "Не удалось прикрепить ещё {{count}} изображений.",
+            "additionalErrors_other": "Не удалось прикрепить ещё {{count}} изображения.",
             "compressed": "Файл {{fileName}} сжат с {{originalSize}} до {{size}}, чтобы уложиться в ограничение вложений."
           }
         }

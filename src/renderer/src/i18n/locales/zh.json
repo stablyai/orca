@@ -2425,7 +2425,7 @@
             "tooMany": "最多可附加 {{maxCount}} 张图片",
             "dimensionsTooLarge": "{{fileName}} 的尺寸过大，无法安全预览",
             "invalidImage": "{{fileName}} 不是有效的受支持图片",
-            "additionalErrors": "还有 {{count}} 张图片无法附加",
+            "additionalErrors_other": "还有 {{count}} 张图片无法附加",
             "totalTooLarge": "{{fileName}} 将使附件总大小超过 {{maxSize}}",
             "compressed": "已将 {{fileName}} 从 {{originalSize}} 压缩到 {{size}}，以符合附件大小限制"
           }
