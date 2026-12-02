@@ -2,6 +2,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerGone } from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
+import { readUsageLimitStall } from '../turn-stops/chat-worker-usage-limit-stall-read'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
 
@@ -53,7 +54,6 @@ export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processE
   /** The process or provider that ended. */
   fence: string
   from: string
-  keepUsageLimitDeadline?: boolean
 }
 
 /** A worker that ended without its coordinator asking: its Dispatch fails, and the coordinator
@@ -64,28 +64,31 @@ export function observeWorkerEnd(
   dispatch: DispatchContextRow,
   end: WorkerEnd,
   deps: WorkerTurnStopReportDeps
-): boolean {
+): void {
   // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
   const state = db.getWorkerDispatch?.(dispatch.id)
   if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
     if (end.processExited) {
       db.settleWorkerStop(dispatch.id)
     }
-    return true
+    deps.usageLimitStall?.release(dispatch.id)
+    return
   }
   // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
   if (isWorkerStopRequested(state?.state)) {
     db.failDispatch(dispatch.id, end.error, end.options)
-    return true
+    deps.usageLimitStall?.release(dispatch.id)
+    return
   }
-  return observeWorker(
+  const stored = observeWorker(
     db,
     { kind: 'local', dispatch },
     {
       presence: 'gone',
       fence: end.fence,
       legacyStopKey: 'gone',
-      keepUsageLimitDeadline: end.keepUsageLimitDeadline,
+      keepUsageLimitDeadline:
+        !!deps.usageLimitStall && readUsageLimitStall(db, dispatch.id) !== null,
       gone: { from: end.from, ...end.gone },
       settle: () => {
         const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
@@ -94,6 +97,9 @@ export function observeWorkerEnd(
     },
     deps
   )
+  if (stored) {
+    deps.usageLimitStall?.release(dispatch.id)
+  }
 }
 
 /** A paired server's worker has no local Dispatch; any exit it did not report reaches the Run home through the stop relay. */

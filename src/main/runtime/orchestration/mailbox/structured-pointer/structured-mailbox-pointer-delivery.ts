@@ -54,6 +54,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     parking: this.parking,
     failed: (mailbox) => this.forgetSettled(mailbox)
   })
+  readonly afterPass = this.passes.afterPass
 
   constructor(private readonly deps: StructuredPointerDeliveryDependencies<TWaiter>) {
     this.authority = new mailCustody.StructuredMailAuthority({

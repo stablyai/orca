@@ -295,7 +295,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       hasTerminalHandle: (handle) => this.hasMailboxTerminalHandle(handle),
       deliverForHandle: (...mail) => this.deliverPendingMessagesForHandle(...mail),
-      notifyMessageArrived: (handle, messageType) => this.notifyMessageArrived(handle, messageType),
+      notifyMessageArrived: (...mail) => this.notifyMessageArrived(...mail),
       resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters),
       repointScheduler: this.mailPointerRepointScheduler
     })

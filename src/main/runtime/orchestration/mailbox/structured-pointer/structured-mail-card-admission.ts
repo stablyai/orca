@@ -67,21 +67,23 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   if (members.length === 0) {
     return 'next'
   }
-  const parkRefusal = () => {
-    if (!again && !restoredMailNeedsRunningAgent(mailboxHandle)) {
-      for (const { id, type } of members) {
-        if (type === 'escalation') {
-          ctx.deps.escalationAdmission?.(id, false)
-        }
-      }
-    }
-    return 'park' as const
-  }
+  const retryRefusal = () =>
+    !again && !restoredMailNeedsRunningAgent(mailboxHandle)
+      ? ctx.deps.escalationAdmission
+      : undefined
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
   const reportItems = await readReportItems(ctx, db, members)
   const fence = ctx.deps.host.currentFence(sessionId)
   if (fence === null) {
-    return parkRefusal()
+    const retry = retryRefusal()
+    if (retry) {
+      for (const { id, type } of members) {
+        if (type === 'escalation') {
+          retry(id, mailboxHandle, false)
+        }
+      }
+    }
+    return 'park'
   }
   const cache: StructuredMailAdmissionCache = admissionCache ?? { provenance: new Map() }
   const precomputedFrom =
@@ -165,7 +167,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   // instead of sending twice. Only the pass whose reservation lands sends. Until the chat has the card,
   // each later message holds its own id: a build that resends each message alone sends each once.
   let attempts: StructuredMailSendRow[] = []
-  let escalationIds: string[] | undefined
+  let escalationIds: Set<string> | undefined
   for (const [index, message] of members.entries()) {
     const attempt: StructuredMailSendRow = {
       mailbox_handle: mailboxHandle,
@@ -179,8 +181,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     if (db.reserveStructuredMailSend(attempt, previous, whole, !isEscalation)) {
       attempts.push(attempt)
       if (isEscalation) {
-        escalationIds ??= []
-        escalationIds.push(message.id)
+        escalationIds ??= new Set()
+        escalationIds.add(message.id)
       }
     }
   }
@@ -200,8 +202,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     admitted = true
     attempts = db.moveStructuredMailSends(attempts, operationId)
     if (escalationIds) {
-      db.markAsDelivered(escalationIds, mailboxHandle)
-      escalationIds.forEach((id) => ctx.deps.escalationAdmission?.(id, true))
+      db.markAsDelivered([...escalationIds], mailboxHandle)
+      escalationIds.forEach((id) => ctx.deps.escalationAdmission?.(id, mailboxHandle, true))
     }
   }
   const outcome = await ctx.deps.host.send({
@@ -234,9 +236,28 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   })
   switch (outcome.kind) {
     case 'unattached':
-    case 'refused':
-      attempts.forEach((attempt) => db.releaseStructuredMailSend(attempt))
-      return parkRefusal()
+    case 'refused': {
+      const retry = retryRefusal()
+      for (const attempt of attempts) {
+        if (!retry || !escalationIds?.has(attempt.message_id)) {
+          continue
+        }
+        const release = () => db.releaseStructuredMailSend(attempt)
+        let cleanup: (() => void) | undefined
+        try {
+          release()
+        } catch {
+          cleanup = release
+        }
+        retry(attempt.message_id, mailboxHandle, false, cleanup ? { release: cleanup } : undefined)
+      }
+      for (const attempt of attempts) {
+        if (!retry || !escalationIds?.has(attempt.message_id)) {
+          db.releaseStructuredMailSend(attempt)
+        }
+      }
+      return 'park'
+    }
     case 'obsolete':
       attempts.forEach((attempt) => db.releaseStructuredMailSend(attempt))
       // A waiter or check took part of a folded card: the rest goes again on a fresh pass.

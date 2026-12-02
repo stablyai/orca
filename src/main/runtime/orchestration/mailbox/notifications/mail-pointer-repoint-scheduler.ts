@@ -2,8 +2,13 @@ import { federationRelayRetryDelayMs } from '../../federation/relay/federation-r
 
 const MAIL_POINTER_REPOINT_DELAY_MS = 2_000
 
+export type EscalationRetryConditions = {
+  release?: () => void
+}
+
 export class MailPointerRepointScheduler {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly refusals = new Map<string, EscalationRetryConditions>()
 
   constructor(private readonly repoint: (handle: string) => void) {}
 
@@ -17,14 +22,21 @@ export class MailPointerRepointScheduler {
     })
   }
 
-  retryEscalation(id: string, retry: () => Promise<boolean>): void {
+  retryEscalation(
+    id: string,
+    retry: (conditions?: EscalationRetryConditions) => Promise<boolean>,
+    conditions?: EscalationRetryConditions
+  ): void {
     const key = `escalation:${id}`
+    if (conditions) {
+      this.refusals.set(id, conditions)
+    }
     if (this.timers.has(key)) {
       return
     }
     const schedule = (failures: number) => {
       this.setTimer(key, federationRelayRetryDelayMs(failures), (timer) => {
-        void retry().then(
+        void retry(this.refusals.get(id)).then(
           (again) => {
             if (this.timers.get(key) !== timer) {
               return
@@ -33,6 +45,7 @@ export class MailPointerRepointScheduler {
               schedule(failures + 1)
             } else {
               this.timers.delete(key)
+              this.refusals.delete(id)
             }
           },
           (error: unknown) => {
@@ -50,6 +63,7 @@ export class MailPointerRepointScheduler {
   }
 
   cancelEscalation(id: string): void {
+    this.refusals.delete(id)
     const key = `escalation:${id}`
     const timer = this.timers.get(key)
     if (timer) {
@@ -82,5 +96,6 @@ export class MailPointerRepointScheduler {
       clearTimeout(timer)
     }
     this.timers.clear()
+    this.refusals.clear()
   }
 }

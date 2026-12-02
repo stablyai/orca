@@ -117,14 +117,17 @@ async function expectOneWake(): Promise<void> {
   expect(rig.dispatch.mock.calls).toHaveLength(1)
 }
 
-it('wakes the coordinator after notify throws following commit', async () => {
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementationOnce(() => {
-    throw new Error('transient notification error')
-  })
-  runtime.report(db, dispatch)
-  expect(db.getAllMessages(mailbox)).toHaveLength(1)
-  await expectOneWake()
-})
+it.each(['notifyMessageArrived', 'deliverPendingMessagesForHandle'] as const)(
+  'wakes the coordinator after %s throws following commit',
+  async (method) => {
+    vi.spyOn(runtime, method).mockImplementationOnce(() => {
+      throw new Error('transient notification error')
+    })
+    runtime.report(db, dispatch)
+    expect(db.getAllMessages(mailbox)).toHaveLength(1)
+    await expectOneWake()
+  }
+)
 
 it.each([
   ['refused', refuseUnclassified('agent_session_operation_capacity', 'Try again shortly')],
@@ -144,10 +147,11 @@ it('ends a refused escalation retry after the Run loses its coordinator', async 
     ok: false,
     refusal: AGENT_SESSION_NOT_ATTACHED
   })
-  runtime.report(db, dispatch)
+  mailbox = `run:${dispatch.run_id}`
+  runtime.report(db, { ...dispatch, creator_dispatch_id: null })
   await vi.waitFor(() => {
     expect(send).toHaveBeenCalledTimes(1)
-    expect(runtime.pendingRetries()).toBe(1)
+    expect(runtime.pendingRetries()).toBe(2)
   })
   const coordinator = testOrcaSessionId(HOST_TEST_SESSION)
   db.unbindOtherRunsForCoordinator(
@@ -157,4 +161,30 @@ it('ends a refused escalation retry after the Run loses its coordinator', async 
   await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
   expect(send).toHaveBeenCalledTimes(1)
   expect(db.getAllMessages(mailbox)[0]?.delivered_at).toBeNull()
+})
+
+it('retries a refused escalation after clearing its reservation fails once', async () => {
+  vi.spyOn(db, 'releaseStructuredMailSend').mockImplementationOnce(() => {
+    throw new Error('transient reservation delete error')
+  })
+  vi.spyOn(rig.host, 'send').mockResolvedValueOnce({
+    ok: false,
+    refusal: AGENT_SESSION_NOT_ATTACHED
+  })
+  runtime.report(db, dispatch)
+  await expectOneWake()
+})
+
+it('keeps retrying a refused escalation addressed to an active creator when the Run unbinds', async () => {
+  vi.spyOn(rig.host, 'send').mockResolvedValueOnce({
+    ok: false,
+    refusal: AGENT_SESSION_NOT_ATTACHED
+  })
+  runtime.report(db, dispatch)
+  await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(1))
+  db.unbindOtherRunsForCoordinator(
+    { orcaSessionId: testOrcaSessionId(HOST_TEST_SESSION), terminalHandle: null, paneKey: null },
+    ''
+  )
+  await expectOneWake()
 })

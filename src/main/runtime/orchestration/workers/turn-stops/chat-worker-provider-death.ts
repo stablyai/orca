@@ -64,7 +64,7 @@ export function reportChatWorkerClosedByUser(
       return
     }
     for (const { dispatch, from } of chatWorkerDispatches(closed.sessionId, db)) {
-      const stored = observeWorkerEnd(
+      observeWorkerEnd(
         db,
         runtimeId,
         dispatch,
@@ -75,14 +75,10 @@ export function reportChatWorkerClosedByUser(
           options: { workerProcessExited: true, terminationReason: 'operator_close' },
           // A worker-stop in flight settles its own stop once its close returns.
           processExited: false,
-          keepUsageLimitDeadline: readUsageLimitStall(db, dispatch.id) !== null,
           gone: { reason: 'lost', cause: 'it was closed in Orca', lastOutput: undefined }
         },
         deps
       )
-      if (stored) {
-        deps.usageLimitStall?.release(dispatch.id)
-      }
     }
   } catch (error) {
     console.warn('[orchestration] chat worker close report failed', closed.sessionId, error)

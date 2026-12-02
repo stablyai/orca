@@ -49,7 +49,6 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
       mailbox,
       undefined,
       async () => {
-        parking.park(mailbox, target.sessionId)
         const step = await admitStructuredMailCard(
           admission,
           db,
@@ -59,6 +58,9 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
           deps.senderSnapshotReader?.() ?? deps.senderSnapshot
         )
         retry = step === 'park'
+        if (!retry && db.getStructuredMailSend(mailbox, message.id)) {
+          parking.park(mailbox, target.sessionId)
+        }
       },
       () => failed(mailbox)
     )
