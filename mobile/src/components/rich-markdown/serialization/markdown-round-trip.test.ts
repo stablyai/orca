@@ -219,6 +219,26 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(reopened.scope)).toBe(saved)
   })
 
+  it('reads a heading or quote indented by up to three spaces as that block', () => {
+    const { scope, html } = surface(['  ## Title', '', '   > Quoted'].join('\n'))
+
+    expect(html).toBe('<h2>Title</h2>\n<blockquote><p>Quoted</p></blockquote>')
+    expect(currentMarkdown(scope)).toBe(['## Title', '', '> Quoted'].join('\n'))
+  })
+
+  it('keeps an indented fence a code block, so its lines never read as a heading', () => {
+    const { scope, html } = surface(
+      [' ```sh', ' # install', ' npm i', ' ```', '', 'After text', '', '## Next'].join('\n')
+    )
+
+    expect(html).toBe(
+      '<pre data-language="sh"><code># install\nnpm i</code></pre>\n<p>After text</p>\n<h2>Next</h2>'
+    )
+    const saved = currentMarkdown(scope)
+    expect(saved).toBe(['```sh\n# install\nnpm i\n```', 'After text', '## Next'].join('\n\n'))
+    expect(currentMarkdown(surface(saved).scope)).toBe(saved)
+  })
+
   it('preserves explicit ordered-list numbering through the round trip', () => {
     const markdown = ['3. Third step', '4. Fourth step'].join('\n')
     const { scope, html } = surface(markdown)
