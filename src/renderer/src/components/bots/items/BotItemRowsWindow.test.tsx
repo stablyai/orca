@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Profiler, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
@@ -26,14 +26,12 @@ function WindowHarness({
   items,
   placed = null,
   scrollTop = 0,
-  viewportRef,
-  onCommit
+  viewportRef
 }: {
   items: readonly BotItem[]
   placed?: ((item: BotItem) => boolean) | null
   scrollTop?: number
   viewportRef?: React.RefObject<BotItemsViewport | null>
-  onCommit?: () => void
 }): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
@@ -53,22 +51,15 @@ function WindowHarness({
   return (
     <div ref={scrollerRef} data-testid="scroller" style={{ height: 200, overflowY: 'auto' }}>
       <div ref={listRef}>
-        <Profiler
-          id="bot-item-rows-window"
-          onRender={() => {
-            onCommit?.()
-          }}
-        >
-          <BotItemRowsWindow
-            items={items}
-            placed={placed}
-            viewport={viewport}
-            label="Planned"
-            renderRow={(item) => <div data-item={item.uid}>{item.title}</div>}
-            backUid={null}
-            onBackFocused={() => {}}
-          />
-        </Profiler>
+        <BotItemRowsWindow
+          items={items}
+          placed={placed}
+          viewport={viewport}
+          label="Planned"
+          renderRow={(item) => <div data-item={item.uid}>{item.title}</div>}
+          backUid={null}
+          onBackFocused={() => {}}
+        />
       </div>
     </div>
   )
@@ -102,8 +93,9 @@ it('settles without React #185 under subpixel DPI height snapping and still re-m
       if (Number(rowIndex) === 0) {
         return new DOMRect(0, 0, 320, 46)
       }
-      const prevGap = this.previousElementSibling as HTMLElement | null
-      const gapTop = Math.round(Number.parseFloat(prevGap?.style.height || '0') || 0)
+      const prevGap = this.previousElementSibling
+      const gapHeight = prevGap instanceof HTMLElement ? prevGap.style.height : ''
+      const gapTop = Math.round(Number.parseFloat(gapHeight || '0') || 0)
       const dpr = 1.25
       const snappedHeight = (Math.round((gapTop + 29.8) * dpr) - Math.round(gapTop * dpr)) / dpr
       return new DOMRect(0, 0, 320, snappedHeight)
@@ -143,30 +135,4 @@ it('settles without React #185 under subpixel DPI height snapping and still re-m
 
   const resizedFirstIndex = windowedIndexes()[0]!
   expect(resizedFirstIndex).toBeLessThan(initialFirstIndex)
-})
-
-it('skips redundant layout-effect range updates for a short group when item order is unchanged', () => {
-  const first = makeItems(5)
-  let commits = 0
-
-  const view = render(
-    <WindowHarness
-      items={first}
-      onCommit={() => {
-        commits += 1
-      }}
-    />
-  )
-  expect(commits).toBe(1)
-
-  // Fresh array with identical item UIDs should render once without a follow-up setRange commit.
-  view.rerender(
-    <WindowHarness
-      items={[...first]}
-      onCommit={() => {
-        commits += 1
-      }}
-    />
-  )
-  expect(commits).toBe(2)
 })

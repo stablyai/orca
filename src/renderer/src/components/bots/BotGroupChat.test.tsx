@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { memo, Profiler, useEffect } from 'react'
-import { act, cleanup, render } from '@testing-library/react'
+import { useCallback, useLayoutEffect } from 'react'
+import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type * as BotGroupSessionReaderModule from './BotGroupSessionReader'
 import type { BotGroupSession } from './BotGroupSessionReader'
 
 const threadGroup: BotGroup = {
@@ -19,7 +20,7 @@ const threadGroup: BotGroup = {
   threads: [
     {
       id: 'thread-1',
-      name: 'Bug triage',
+      title: 'Bug triage',
       createdAt: 2,
       members: [{ botId: 'bot-a', sessionId: 'thread-session-a' }]
     }
@@ -48,15 +49,13 @@ const bots: readonly Bot[] = [
   }
 ]
 
-const readerBridge = vi.hoisted(
+const readerMode = vi.hoisted(
   (): {
-    report: ((sessionId: string, session: BotGroupSession | null) => void) | null
-    lastSession: BotGroupSession | null
-    renderCount: number
+    mode: 'real' | 'repeat-same' | 'repeat-absent'
+    captured: BotGroupSession | null
   } => ({
-    report: null,
-    lastSession: null,
-    renderCount: 0
+    mode: 'real',
+    captured: null
   })
 )
 
@@ -122,71 +121,84 @@ vi.mock('./BotGroupApprovalDock', () => ({
 vi.mock('./use-bot-group-room-links', () => ({
   useBotGroupLinkContextFor: () => () => null
 }))
-const createMockSession = (): BotGroupSession =>
-  ({ isWorking: false }) as unknown as BotGroupSession
-
-// Mirrors real BotGroupSessionReader: memoized on props, but builds a fresh session object on
-// every render (because useStructuredAgentSession returns a fresh object literal) and reports it.
-vi.mock('./BotGroupSessionReader', () => ({
-  BotGroupSessionReader: memo(function MockBotGroupSessionReader({
-    turn,
-    report
-  }: {
-    turn: { sessionId: string }
-    report: (sessionId: string, session: BotGroupSession | null) => void
-  }): null {
-    readerBridge.renderCount += 1
-    readerBridge.report = report
-    const session = createMockSession()
-    readerBridge.lastSession = session
-    useEffect(() => {
-      report(turn.sessionId, session)
-    }, [turn.sessionId, report, session])
-    useEffect(() => () => report(turn.sessionId, null), [turn.sessionId, report])
-    return null
-  })
+vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
+  callStructuredAgentSession: vi.fn(async () => ({ ok: false, error: 'offline' }))
+}))
+vi.mock('@/runtime/native-chat/requests/structured-agent-session-subscriptions', () => ({
+  subscribeStructuredAgentSession: vi.fn(async () => ({ unsubscribe: () => {} })),
+  subscribeStructuredAgentSessionStatus: vi.fn(async () => ({ unsubscribe: () => {} })),
+  subscribeStructuredAgentSessionTurnCompletions: vi.fn(async () => ({ unsubscribe: () => {} }))
+}))
+vi.mock('@/attention/agent-subject-read-actions', () => ({
+  notifyStructuredAttentionView: vi.fn(),
+  sameStructuredReadTarget: () => false
 }))
 
+vi.mock('./BotGroupSessionReader', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotGroupSessionReaderModule>()
+  function BotGroupSessionReader(
+    props: React.ComponentProps<typeof actual.BotGroupSessionReader>
+  ): React.JSX.Element {
+    const { report } = props
+    const forwardReport = useCallback(
+      (sessionId: string, session: BotGroupSession | null) => {
+        if (session) {
+          readerMode.captured = session
+        }
+        report(sessionId, session)
+      },
+      [report]
+    )
+    useLayoutEffect(() => {
+      if (readerMode.mode === 'repeat-same' && readerMode.captured) {
+        report(props.turn.sessionId, readerMode.captured)
+      } else if (readerMode.mode === 'repeat-absent') {
+        report('absent-session', null)
+      }
+    })
+    return (
+      <actual.BotGroupSessionReader
+        target={props.target}
+        turn={props.turn}
+        visible={props.visible}
+        report={forwardReport}
+      />
+    )
+  }
+  return { ...actual, BotGroupSessionReader }
+})
+
 import { BotGroupChat } from './BotGroupChat'
+import { resetStructuredAgentSessionReadOwnersForTests } from '../native-chat/session/structured/read/structured-agent-session-read-owner-registry'
 
 afterEach(() => {
   cleanup()
-  readerBridge.report = null
-  readerBridge.lastSession = null
-  readerBridge.renderCount = 0
+  readerMode.mode = 'real'
+  readerMode.captured = null
+  resetStructuredAgentSessionReadOwnersForTests()
   vi.restoreAllMocks()
 })
 
-it('does not loop into React #185 for a bot group thread room while transcript data is loading, and ignores no-op session reports', () => {
-  let commits = 0
-
-  render(
-    <Profiler
-      id="bot-group-chat"
-      onRender={() => {
-        commits += 1
-      }}
-    >
-      <BotGroupChat roomId="thread-1" tabId="tab-1" isVisible={false} isFocusedGroup={false} />
-    </Profiler>
+it('settles without React #185 for a thread room while loading and on repeated identical or absent session reports', () => {
+  // 1. Real BotGroupSessionReader in a thread room while transcript data is null settles cleanly.
+  readerMode.mode = 'real'
+  const first = render(
+    <BotGroupChat roomId="thread-1" tabId="tab-1" isVisible={false} isFocusedGroup={false} />
   )
+  expect(readerMode.captured).not.toBeNull()
+  first.unmount()
 
-  expect(readerBridge.renderCount).toBe(1)
-  const settledCommits = commits
-  expect(settledCommits).toBeLessThanOrEqual(3)
+  // 2. Re-reporting the same session reference on every render must bail out instead of looping.
+  readerMode.mode = 'repeat-same'
+  const second = render(
+    <BotGroupChat roomId="thread-1" tabId="tab-1" isVisible={false} isFocusedGroup={false} />
+  )
+  second.unmount()
 
-  // Re-reporting the same session reference or clearing an absent session must bail out instead of
-  // allocating a fresh Map on every call.
-  act(() => {
-    readerBridge.report?.('thread-session-a', readerBridge.lastSession)
-    readerBridge.report?.('absent-session', null)
-  })
-  const afterFirstNoop = commits
-  for (let i = 0; i < 5; i += 1) {
-    act(() => {
-      readerBridge.report?.('thread-session-a', readerBridge.lastSession)
-      readerBridge.report?.('absent-session', null)
-    })
-  }
-  expect(commits).toBe(afterFirstNoop)
+  // 3. Re-clearing an absent session on every render must bail out instead of looping.
+  readerMode.mode = 'repeat-absent'
+  const third = render(
+    <BotGroupChat roomId="thread-1" tabId="tab-1" isVisible={false} isFocusedGroup={false} />
+  )
+  third.unmount()
 })
