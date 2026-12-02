@@ -26719,13 +26719,15 @@
     "killFailed": "Das Terminal konnte nicht beendet werden. Die zuletzt beobachteten Sitzungen bleiben erhalten.",
     "owner": {
       "orca": "Orca",
+      "browser": "Browser",
       "agents": "Agenten",
       "otherTerminals": "Andere Terminals",
-      "privateBytes": "Von Orca, Agenten und Terminals belegt"
+      "privateBytes": "Von Orca, dem Browser, Agenten und Terminals belegt"
     },
     "chatRow": {
       "tooltip": "{{agent}}-Chat einschließlich der darunter laufenden Prozesse"
     },
+    "browserProcesses": "Browser-Tabs",
     "sharedAgentProcesses": "Gemeinsame Agentenprozesse"
   },
   "browserExtensions": {
