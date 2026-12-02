@@ -229,14 +229,18 @@ export const ISSUE_BY_UUID_QUERY = `
   }
 `
 
+export const ISSUE_WRITE_TARGET_QUERY = `
+  query OrcaLinearIssueWriteTarget($id: String!) {
+    issue(id: $id) { id identifier title url team { id key name } state { id name } }
+  }
+`
+
+export const COMMENT_WRITE_FIELDS = `id url body parent { id } issue { id identifier url }`
+
 export const COMMENT_BY_UUID_QUERY = `
   query OrcaLinearCommentByUuid($id: String!) {
     comment(id: $id) {
-      id
-      url
-      body
-      parent { id }
-      issue { id identifier url }
+      ${COMMENT_WRITE_FIELDS}
     }
   }
 `

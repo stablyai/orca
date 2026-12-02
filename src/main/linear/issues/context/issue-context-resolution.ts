@@ -12,24 +12,31 @@ import {
 } from '../../accounts/linear-account-client'
 import { ISSUE_QUERY, SEARCH_QUERY, mapIssue, pickSearchIssue } from './issue-context-graphql'
 import type { RawIssueResponse } from './issue-context-graphql'
+import {
+  ISSUE_BY_UUID_QUERY,
+  ISSUE_WRITE_TARGET_QUERY,
+  type LinearIssueByUuidResponse
+} from '../linear-issue-query-documents'
+import { mapRawIssueWriteRecord, type LinearIssueWriteRecord } from '../linear-issue-write-support'
 import { LinearAgentAccessError, linearError, toLinearAccessError } from './linear-access-errors'
 import { linearNotConnectedError } from './linear-not-connected-error'
 import {
+  getExplicitClientEntries,
   getFanoutClientEntries,
+  throwIfExplicitWorkspaceHasConnectedAlternatives,
   workspaceFailure,
   type WorkspaceReadFailure
 } from './workspace-read-fanout'
 import { sumSearchTotals, type WorkspaceSearchResult } from './linear-search-totals'
-import {
-  ambiguousWorkspace,
-  resolveWorkspaceSelector,
-  unknownWorkspace
-} from './workspace-selector-resolution'
+import { ambiguousWorkspace, resolveWorkspaceSelector } from './workspace-selector-resolution'
 
 export type ResolvedIssue = {
   issue: ReturnType<typeof mapIssue>
   workspace: LinearWorkspace
+  record?: LinearIssueWriteRecord
 }
+
+type SearchWorkspacePage = WorkspaceSearchResult & { hasMore: boolean }
 
 export async function searchLinearIssuesForAgents(args: {
   query: string
@@ -57,7 +64,7 @@ export async function searchLinearIssuesForAgents(args: {
   const perWorkspace = await readSearchWorkspaces(
     entries,
     args.query,
-    limit + 1,
+    limit,
     workspaceId,
     entryFailures
   )
@@ -65,7 +72,8 @@ export async function searchLinearIssuesForAgents(args: {
     .flatMap((result) => result.issues)
     .sort((left, right) => Date.parse(right.updatedAt ?? '') - Date.parse(left.updatedAt ?? ''))
   const limited = merged.slice(0, limit)
-  const limitReached = merged.length > limit
+  const limitReached =
+    merged.length > limit || perWorkspace.results.some((result) => result.hasMore)
   return {
     issues: limited,
     truncated: limitReached,
@@ -91,7 +99,7 @@ export async function resolveIssue(
   selectors: {
     workspaceId?: string | null
     organizationUrlKey?: string | null
-    freshIssue?: boolean
+    write?: 'reference' | 'record'
   },
   signal?: AbortSignal
 ): Promise<ResolvedIssue> {
@@ -111,7 +119,7 @@ export async function resolveIssue(
 
   const results = await readIssueWorkspaces(
     entries,
-    (entry) => readIssueWorkspace(entry, identifier, signal, selectors.freshIssue),
+    (entry) => readIssueWorkspace(entry, identifier, signal, selectors.write),
     selection,
     entryFailures
   )
@@ -142,40 +150,6 @@ export async function getRequiredEntry(
   return entry
 }
 
-async function getExplicitClientEntries(
-  workspaceId?: string,
-  signal?: AbortSignal
-): Promise<{
-  entries: LinearClientForWorkspace[]
-  failures: WorkspaceReadFailure[]
-}> {
-  try {
-    return { entries: await getClients(workspaceId, signal), failures: [] }
-  } catch (error) {
-    if (error instanceof LinearAgentAccessError) {
-      throw error
-    }
-    throw toLinearAccessError(error)
-  }
-}
-
-async function throwIfExplicitWorkspaceHasConnectedAlternatives(
-  workspaceId?: (string & {}) | 'all'
-): Promise<void> {
-  if (!workspaceId || workspaceId === 'all') {
-    return
-  }
-  try {
-    if ((await getClients('all')).length > 0) {
-      throw unknownWorkspace(workspaceId)
-    }
-  } catch (error) {
-    if (error instanceof LinearAgentAccessError && error.code === 'linear_invalid_workspace') {
-      throw error
-    }
-  }
-}
-
 export async function withLinearRead<T>(
   entry: LinearClientForWorkspace,
   read: () => Promise<T>,
@@ -202,21 +176,30 @@ async function readIssueWorkspace(
   entry: LinearClientForWorkspace,
   identifier: string,
   signal?: AbortSignal,
-  freshIssue?: boolean
+  write?: 'reference' | 'record'
 ): Promise<ResolvedIssue | null> {
-  const response = await withLinearRead(
+  return withLinearRead(
     entry,
     async () => {
-      const client = getPublicFileUrlClient(entry, signal, freshIssue)
-      const raw = await client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
-        ISSUE_QUERY,
-        { id: identifier }
-      )
-      return raw.data?.issue ?? null
+      const client = write ? entry.client : getPublicFileUrlClient(entry, signal)
+      const query =
+        write === 'record' ? ISSUE_BY_UUID_QUERY : write ? ISSUE_WRITE_TARGET_QUERY : ISSUE_QUERY
+      const { data } = await client.client.rawRequest<
+        RawIssueResponse & LinearIssueByUuidResponse,
+        { id: string }
+      >(query, { id: identifier })
+      const issue = data?.issue
+      if (!issue) {
+        return null
+      }
+      return {
+        issue: mapIssue(issue),
+        workspace: entry.workspace,
+        ...(write === 'record' ? { record: mapRawIssueWriteRecord(issue) } : {})
+      }
     },
     signal
   )
-  return response ? { issue: mapIssue(response), workspace: entry.workspace } : null
 }
 
 async function readIssueWorkspaces(
@@ -257,7 +240,7 @@ async function readSearchWorkspace(
   entry: LinearClientForWorkspace,
   query: string,
   limit: number
-): Promise<WorkspaceSearchResult> {
+): Promise<SearchWorkspacePage> {
   const response = await withLinearRead(entry, async () => {
     const raw = await entry.client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
       SEARCH_QUERY,
@@ -273,7 +256,10 @@ async function readSearchWorkspace(
         name: entry.workspace.organizationName
       }
     })),
-    totalCount: typeof response?.totalCount === 'number' ? response.totalCount : undefined
+    totalCount: typeof response?.totalCount === 'number' ? response.totalCount : undefined,
+    hasMore:
+      response?.pageInfo?.hasNextPage === true ||
+      (response?.totalCount ?? 0) > (response?.nodes?.length ?? 0)
   }
 }
 
@@ -284,7 +270,7 @@ async function readSearchWorkspaces(
   workspaceId?: (string & {}) | 'all',
   initialFailures: WorkspaceReadFailure[] = []
 ): Promise<{
-  results: WorkspaceSearchResult[]
+  results: SearchWorkspacePage[]
   failures: WorkspaceReadFailure[]
   total?: number
 }> {
@@ -297,7 +283,7 @@ async function readSearchWorkspaces(
     entries.map((entry) => readSearchWorkspace(entry, query, limit))
   )
   const attemptedWorkspaceCount = entries.length + initialFailures.length
-  const results: WorkspaceSearchResult[] = []
+  const results: SearchWorkspacePage[] = []
   const failures: WorkspaceReadFailure[] = [...initialFailures]
   for (let index = 0; index < settled.length; index += 1) {
     const result = settled[index]

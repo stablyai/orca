@@ -40,8 +40,7 @@ export class RuntimeLinearCommentCommands extends RuntimeLinearCreateCommands {
       result
     } = await this.runLinearAgentAction(
       async (signal) => {
-        const target =
-          checkedTarget ?? (await this.resolveLinearAgentWriteTarget(params, signal, 'cached'))
+        const target = checkedTarget ?? (await this.resolveLinearAgentWriteTarget(params, signal))
         const parentId = params.replyTo
           ? await this.resolveLinearCommentParentId(
               target.issue.id,

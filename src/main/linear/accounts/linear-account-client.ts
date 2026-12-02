@@ -99,13 +99,11 @@ export async function getClients(
 
 export function getPublicFileUrlClient(
   entry: LinearClientForWorkspace,
-  signal?: AbortSignal,
-  freshIssue?: boolean
+  signal?: AbortSignal
 ): LinearClient {
   return createLinearClient({
     ...entry.credential,
     ...(signal ? { signal } : {}),
-    freshIssue,
     headers: {
       'public-file-urls-expire-in': String(LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS)
     }

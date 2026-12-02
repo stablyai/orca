@@ -1,5 +1,5 @@
 import type { LinearClient } from '@linear/sdk'
-import { createLinearClient } from '../requests/linear-sdk'
+import { createLinearClient, loadLinearSdk } from '../requests/linear-sdk'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { findLinearRateLimitError } from '../requests/linear-rate-limit'
 import { clearToken } from '../accounts/linear-token-store'
@@ -182,6 +182,37 @@ export async function confirmLinearWrite<T>(
     return await readback()
   } catch (error) {
     throw new LinearWriteFailure('unconfirmed', message, error)
+  }
+}
+
+export async function readLinearMutationPayload<Fields>(
+  client: LinearClient,
+  query: string,
+  variables: Record<string, unknown>,
+  mutation: string
+): Promise<({ success: boolean } & Partial<Fields>) | undefined> {
+  try {
+    const result = await client.client.rawRequest<
+      Record<string, ({ success: boolean } & Partial<Fields>) | undefined>,
+      Record<string, unknown>
+    >(query, variables)
+    return result.data?.[mutation]
+  } catch (error) {
+    if (error instanceof loadLinearSdk().LinearError) {
+      const data = error.data
+      const payload = data && typeof data === 'object' ? Reflect.get(data, mutation) : undefined
+      if (payload?.success === true) {
+        return { success: true }
+      }
+      if (error.errors?.some(({ path }) => path?.[0] === mutation && path.length > 1)) {
+        throw new LinearWriteFailure(
+          'unconfirmed',
+          'Linear omitted part of the write result.',
+          error
+        )
+      }
+    }
+    throw error
   }
 }
 

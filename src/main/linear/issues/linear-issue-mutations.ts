@@ -6,6 +6,7 @@ import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import {
   ISSUE_BY_UUID_QUERY,
+  AGENT_ISSUE_WRITE_FIELDS,
   type LinearIssueByUuidResponse,
   type LinearRawVariables
 } from './linear-issue-query-documents'
@@ -13,9 +14,22 @@ import {
   LinearWriteFailure,
   confirmLinearWrite,
   mapRawIssueWriteRecord,
+  readLinearMutationPayload,
   runLinearWrite,
   type LinearIssueWriteRecord
 } from './linear-issue-write-support'
+
+const ISSUE_CREATE_WITH_RECORD = `
+  mutation OrcaLinearCreateIssue($input: IssueCreateInput!) {
+    issueCreate(input: $input) { success issue { ${AGENT_ISSUE_WRITE_FIELDS} } }
+  }
+`
+
+const ISSUE_UPDATE_WITH_RECORD = `
+  mutation OrcaLinearUpdateIssue($id: String!, $input: IssueUpdateInput!) {
+    issueUpdate(id: $id, input: $input) { success issue { ${AGENT_ISSUE_WRITE_FIELDS} } }
+  }
+`
 
 export async function createIssue(
   teamId: string,
@@ -115,7 +129,7 @@ export async function createIssueForAgent(
     entry,
     options.signal,
     async (client) => {
-      const result = await client.createIssue({
+      const input = {
         id: options.id,
         teamId,
         title,
@@ -128,20 +142,21 @@ export async function createIssueForAgent(
         ...(options.estimate !== undefined ? { estimate: options.estimate } : {}),
         ...(options.dueDate !== undefined ? { dueDate: options.dueDate } : {}),
         ...(options.labelIds !== undefined ? { labelIds: options.labelIds } : {})
-      })
-      if (!result.success) {
+      }
+      const result = await readLinearMutationPayload<LinearIssueByUuidResponse>(
+        client,
+        ISSUE_CREATE_WITH_RECORD,
+        { input },
+        'issueCreate'
+      )
+      if (!result?.success) {
         throw new LinearWriteFailure('failed', 'Linear create failed')
       }
-      options.signal?.throwIfAborted()
-      const issue = await confirmLinearWrite(
-        'Issue was created but could not be retrieved',
-        async () => result.issue
-      )
-      if (!issue?.id) {
-        throw new LinearWriteFailure('unconfirmed', 'Issue was created but could not be retrieved')
+      if (result.issue?.id) {
+        return mapRawIssueWriteRecord(result.issue)
       }
       return confirmLinearWrite('Issue was created but could not be retrieved', () =>
-        getCreatedIssueRecord(issue.id, client, options.signal)
+        getCreatedIssueRecord(options.id, client, options.signal)
       )
     },
     options.beforeInvoke
@@ -275,9 +290,17 @@ export async function updateIssueForAgent(
       if (updates.parentId !== undefined) {
         payload.parentId = updates.parentId
       }
-      const result = await client.updateIssue(id, payload)
-      if (!result.success) {
+      const result = await readLinearMutationPayload<LinearIssueByUuidResponse>(
+        client,
+        ISSUE_UPDATE_WITH_RECORD,
+        { id, input: payload },
+        'issueUpdate'
+      )
+      if (!result?.success) {
         throw new LinearWriteFailure('failed', 'Linear update failed')
+      }
+      if (result.issue?.id === id) {
+        return mapRawIssueWriteRecord(result.issue)
       }
       return confirmLinearWrite('Issue was updated but could not be retrieved', () =>
         getCreatedIssueRecord(id, client, options.signal)

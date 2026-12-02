@@ -47,17 +47,46 @@ const TEAM_STATES_QUERY = `
   }
 `
 
+const TEAM_LABELS_QUERY = `
+  query OrcaLinearTeamLabels($id: String!, $first: Int!, $after: String) {
+    team(id: $id) {
+      labels(first: $first, after: $after) {
+        nodes { id name color isGroup }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+`
+
+const TEAMS_QUERY = `
+  query OrcaLinearTeams($first: Int!, $after: String) {
+    teams(first: $first, after: $after) {
+      nodes { id name key }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`
+
 export async function fetchAllTeamsForWorkspace(
   entry: LinearClientForWorkspace,
   signal?: AbortSignal
 ): Promise<LinearTeam[]> {
-  signal?.throwIfAborted()
-  let page = await entry.client.teams({ first: TEAM_PAGE_SIZE })
-  while (page.pageInfo.hasNextPage) {
-    signal?.throwIfAborted()
-    await page.fetchNext()
+  const { nodes, hasMore } = await readConnectionPages(
+    Infinity,
+    async (page) => {
+      signal?.throwIfAborted()
+      const result = await entry.client.client.rawRequest<
+        { teams?: LinearConnection<Pick<LinearTeam, 'id' | 'name' | 'key'>> },
+        Record<string, unknown>
+      >(TEAMS_QUERY, page)
+      return result.data?.teams
+    },
+    { pageSize: TEAM_PAGE_SIZE }
+  )
+  if (hasMore) {
+    throw new Error('Linear did not return a complete list of teams.')
   }
-  return page.nodes.map((t) => ({
+  return nodes.map((t) => ({
     id: t.id,
     workspaceId: entry.workspace.id,
     workspaceName: entry.workspace.organizationName,
@@ -76,41 +105,57 @@ export async function fetchAllTeamStates(
   teamId: string,
   signal?: AbortSignal
 ): Promise<LinearWorkflowState[]> {
+  const states = await readTeamConnection<LinearWorkflowState>(
+    client,
+    teamId,
+    TEAM_STATES_QUERY,
+    'states',
+    signal
+  )
+  return states.sort((a, b) => a.position - b.position)
+}
+
+async function readTeamConnection<T>(
+  client: LinearClient,
+  teamId: string,
+  query: string,
+  field: 'states' | 'labels',
+  signal?: AbortSignal
+): Promise<T[]> {
   const { nodes, hasMore } = await readConnectionPages(
     Infinity,
     async (page) => {
       signal?.throwIfAborted()
       const result = await client.client.rawRequest<
-        { team?: { states?: LinearConnection<LinearWorkflowState> } | null },
+        { team?: Partial<Record<'states' | 'labels', LinearConnection<T>>> | null },
         Record<string, unknown>
-      >(TEAM_STATES_QUERY, { id: teamId, ...page })
+      >(query, { id: teamId, ...page })
       if (!result.data?.team) {
         throw new Error('Linear team was not found.')
       }
-      return result.data.team.states
+      return result.data.team[field]
     },
     { pageSize: TEAM_PAGE_SIZE }
   )
   if (hasMore) {
-    throw new Error('Linear did not return a complete list of workflow states.')
+    throw new Error(`Linear did not return a complete list of team ${field}.`)
   }
-  return nodes.sort((a, b) => a.position - b.position)
+  return nodes
 }
 
 export async function fetchAllTeamLabels(
-  team: {
-    labels: (variables?: { first?: number }) => Promise<LinearConnectionPage<TeamLabelNode>>
-  },
+  client: LinearClient,
+  teamId: string,
   signal?: AbortSignal
 ): Promise<LinearLabel[]> {
-  const labels = await team.labels({ first: TEAM_PAGE_SIZE })
-  while (labels.pageInfo.hasNextPage) {
-    signal?.throwIfAborted()
-    await labels.fetchNext()
-  }
-  return labels.nodes
-    .filter((l) => !l.isGroup)
-    .map((l) => ({ id: l.id, name: l.name, color: l.color }))
+  const labels = await readTeamConnection<TeamLabelNode>(
+    client,
+    teamId,
+    TEAM_LABELS_QUERY,
+    'labels',
+    signal
+  )
+  return labels.filter((l) => !l.isGroup).map((l) => ({ id: l.id, name: l.name, color: l.color }))
 }
 
 export async function fetchAllTeamMembers(

@@ -7,6 +7,7 @@ import { getClients, getPublicFileUrlClient, isAuthError } from '../accounts/lin
 import {
   ATTACHMENT_BY_UUID_QUERY,
   COMMENT_BY_UUID_QUERY,
+  COMMENT_WRITE_FIELDS,
   ISSUE_COMMENTS_QUERY,
   type LinearAttachmentByUuidResponse,
   type LinearCommentByUuidResponse,
@@ -18,10 +19,17 @@ import {
   confirmLinearWrite,
   mapRawAttachmentWriteRecord,
   mapRawCommentWriteRecord,
+  readLinearMutationPayload,
   runLinearWrite,
   type LinearAttachmentWriteRecord,
   type LinearCommentWriteRecord
 } from './linear-issue-write-support'
+
+const COMMENT_CREATE_WITH_RECORD = `
+  mutation OrcaLinearCreateComment($input: CommentCreateInput!) {
+    commentCreate(input: $input) { success comment { ${COMMENT_WRITE_FIELDS} } }
+  }
+`
 
 export async function addIssueComment(
   issueId: string,
@@ -82,26 +90,29 @@ export async function addIssueCommentForAgent(
     entry,
     options.signal,
     async (client) => {
-      const result = await client.createComment({
+      const input = {
         id: options.id,
         issueId,
         body,
         ...(options.parentId ? { parentId: options.parentId } : {})
-      })
-      if (!result.success) {
+      }
+      const result = await readLinearMutationPayload<LinearCommentByUuidResponse>(
+        client,
+        COMMENT_CREATE_WITH_RECORD,
+        { input },
+        'commentCreate'
+      )
+      if (!result?.success) {
         throw new LinearWriteFailure('failed', 'Failed to create comment')
       }
-      options.signal?.throwIfAborted()
-      const commentId = result.commentId
-      if (!commentId) {
-        throw new LinearWriteFailure(
-          'unconfirmed',
-          'Comment was created but could not be retrieved'
-        )
+      const inline =
+        result.comment?.id === options.id ? mapRawCommentWriteRecord(result.comment) : null
+      if (inline) {
+        return inline
       }
       const record = await confirmLinearWrite(
         'Comment was created but could not be retrieved',
-        () => readCommentWriteRecord(client, commentId, options.signal)
+        () => readCommentWriteRecord(client, options.id, options.signal)
       )
       if (!record) {
         throw new LinearWriteFailure(

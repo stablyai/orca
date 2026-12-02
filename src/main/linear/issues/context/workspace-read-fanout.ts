@@ -6,7 +6,9 @@ import {
   getStatus,
   type LinearClientForWorkspace
 } from '../../accounts/linear-account-client'
-import { toLinearAccessError, type LinearAgentAccessError } from './linear-access-errors'
+import { LinearAgentAccessError, toLinearAccessError } from './linear-access-errors'
+
+import { unknownWorkspace } from './workspace-selector-resolution'
 
 export type WorkspaceReadFailure = {
   workspace: LinearWorkspaceCandidate
@@ -53,5 +55,39 @@ export function workspaceFailure(
     code: error.code,
     message: error.message,
     error
+  }
+}
+
+export async function getExplicitClientEntries(
+  workspaceId?: string,
+  signal?: AbortSignal
+): Promise<{
+  entries: LinearClientForWorkspace[]
+  failures: WorkspaceReadFailure[]
+}> {
+  try {
+    return { entries: await getClients(workspaceId, signal), failures: [] }
+  } catch (error) {
+    if (error instanceof LinearAgentAccessError) {
+      throw error
+    }
+    throw toLinearAccessError(error)
+  }
+}
+
+export async function throwIfExplicitWorkspaceHasConnectedAlternatives(
+  workspaceId?: (string & {}) | 'all'
+): Promise<void> {
+  if (!workspaceId || workspaceId === 'all') {
+    return
+  }
+  try {
+    if ((await getClients('all')).length > 0) {
+      throw unknownWorkspace(workspaceId)
+    }
+  } catch (error) {
+    if (error instanceof LinearAgentAccessError && error.code === 'linear_invalid_workspace') {
+      throw error
+    }
   }
 }

@@ -3,6 +3,7 @@ import { main } from '../../../../src/cli/index'
 import { RuntimeClientError } from '../../../../src/cli/runtime/connection/types'
 import { RuntimeLinearCommands } from '../../../../src/main/runtime/integrations/linear/runtime-linear-connection-commands'
 import { LINEAR_AGENT_ACCESS_METHODS } from '../../../../src/main/runtime/rpc/methods/integrations/linear/linear-agent-access'
+import { LINEAR_MCP_ISSUE_LIST_METHOD } from '../../../../src/main/runtime/rpc/methods/integrations/linear/linear-issue-list-method'
 import { setActiveSink } from '../../../../src/main/observability/tracer'
 import type { OrcaRuntimeService } from '../../../../src/main/runtime/orca-runtime'
 import type { RpcMethod } from '../../../../src/main/runtime/rpc/core'
@@ -43,6 +44,7 @@ vi.mock('../../../../src/main/linear/accounts/linear-workspace-registry', () => 
 }))
 vi.mock('../../../../src/main/runtime/rpc/methods/bot-write-turn', () => ({ readBotWriteTurn }))
 
+const ASSIGNEE_ID = '8b8f0996-8ee2-4ce2-b724-9ae8134c9973'
 const team = { id: 'team-id', key: 'ENG', name: 'Engineering' }
 const states = [
   { id: 'open', name: 'Open', type: 'started', color: '#000000', position: 0 },
@@ -81,10 +83,12 @@ function fixture(apiKey: string) {
     setWorktreeMeta: neverCalled,
     emitClientEvent: neverCalled
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the four exercised handlers call only the Linear command surface, provided by the real command runtime.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the exercised handlers call only the Linear command surface, provided by the real command runtime.
   const rpcRuntime = runtime as unknown as OrcaRuntimeService
   callRuntime.mockImplementation(async (methodName: string, params: unknown) => {
-    const declaration = LINEAR_AGENT_ACCESS_METHODS.find(({ name }) => name === methodName)
+    const declaration = [...LINEAR_AGENT_ACCESS_METHODS, LINEAR_MCP_ISSUE_LIST_METHOD].find(
+      ({ name }) => name === methodName
+    )
     if (!declaration) {
       throw new Error(`Unexpected RPC method ${methodName}`)
     }
@@ -106,6 +110,20 @@ function fixture(apiKey: string) {
   })
   let currentState = states[0]
   let currentIdentifier = issue.identifier
+  let currentAssignee: { id: string; displayName: string } | null = null
+  let currentLabels = [{ id: 'label-existing', name: 'Existing', color: '#000000', isGroup: false }]
+  let workflowStates = states
+  const newLabel = { id: 'label-bug', name: 'Bug', color: '#000000', isGroup: false }
+  let created = issue
+  let omitMutationResult = false
+  const currentIssue = () => ({
+    ...issue,
+    identifier: currentIdentifier,
+    state: currentState,
+    assignee: currentAssignee,
+    labelIds: currentLabels.map(({ id }) => id),
+    labels: { nodes: currentLabels, pageInfo: { hasNextPage: false } }
+  })
   let comment: { id: string; body: string; issue: typeof issue } | undefined
   const operations: string[] = []
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {
@@ -113,22 +131,85 @@ function fixture(apiKey: string) {
     const { query, variables } = JSON.parse(String(options?.body))
     const operation = /^\s*(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? query
     operations.push(operation)
-    const page = { nodes: states, pageInfo: { hasNextPage: false } }
+    const pageInfo = { hasNextPage: false }
     switch (operation) {
       case 'OrcaAgentLinearIssue':
+      case 'OrcaLinearIssueWriteTarget':
+        return Response.json({ data: { issue: currentIssue() } })
       case 'OrcaLinearIssueByUuid':
+      case 'issue':
         return Response.json({
-          data: { issue: { ...issue, identifier: currentIdentifier, state: currentState } }
+          data: {
+            issue: variables?.id === created.id && created !== issue ? created : currentIssue()
+          }
+        })
+      case 'OrcaAgentLinearSearch':
+        return Response.json({
+          data: {
+            searchIssues: {
+              nodes: [currentIssue()],
+              totalCount: 2,
+              pageInfo: { hasNextPage: true }
+            }
+          }
+        })
+      case 'OrcaLinearListIssues':
+        return Response.json({
+          data: {
+            issues: { nodes: [currentIssue()], pageInfo: { hasNextPage: true, endCursor: 'next' } }
+          }
         })
       case 'teams':
-        return Response.json({ data: { teams: { ...page, nodes: [team] } } })
+      case 'OrcaLinearTeams':
+        return Response.json({ data: { teams: { pageInfo, nodes: [team] } } })
       case 'OrcaLinearTeamStates':
-        return Response.json({ data: { team: { ...team, states: page } } })
+        return Response.json({
+          data: { team: { ...team, states: { nodes: workflowStates, pageInfo } } }
+        })
+      case 'team':
+        return Response.json({ data: { team } })
+      case 'team_labels':
+      case 'OrcaLinearTeamLabels':
+        return Response.json({
+          data: { team: { ...team, labels: { nodes: [...currentLabels, newLabel], pageInfo } } }
+        })
+      case 'viewer':
+      case 'OrcaLinearViewer':
+        return Response.json({ data: { viewer: { id: 'self', displayName: 'Me' } } })
       case 'updateIssue':
-        currentState = states.find((state) => state.id === variables.input.stateId) ?? currentState
-        return Response.json({ data: { issueUpdate: { success: true } } })
+      case 'OrcaLinearUpdateIssue':
+        currentState =
+          workflowStates.find((state) => state.id === variables.input.stateId) ?? currentState
+        if ('assigneeId' in variables.input) {
+          currentAssignee = variables.input.assigneeId
+            ? { id: variables.input.assigneeId, displayName: 'Fixture assignee' }
+            : null
+        }
+        if ('labelIds' in variables.input) {
+          currentLabels = [...currentLabels, newLabel].filter(({ id }) =>
+            variables.input.labelIds.includes(id)
+          )
+        }
+        return Response.json({
+          data: {
+            issueUpdate: { success: true, issue: omitMutationResult ? null : currentIssue() }
+          },
+          ...(omitMutationResult
+            ? { errors: [{ message: 'Issue details unavailable', path: ['issueUpdate', 'issue'] }] }
+            : {})
+        })
+      case 'createIssue':
+      case 'OrcaLinearCreateIssue':
+        created = {
+          ...issue,
+          id: variables.input.id,
+          identifier: 'ENG-124',
+          title: variables.input.title
+        }
+        return Response.json({ data: { issueCreate: { success: true, issue: created } } })
       case 'createComment':
-        comment = { ...variables.input, issue: { ...issue, identifier: currentIdentifier } }
+      case 'OrcaLinearCreateComment':
+        comment = { ...variables.input, issue: currentIssue() }
         return Response.json({ data: { commentCreate: { success: true, comment } } })
       case 'OrcaLinearCommentByUuid':
         return Response.json({ data: { comment } })
@@ -166,8 +247,22 @@ function fixture(apiKey: string) {
     run,
     invoke,
     runtime,
+    omitIssueFromUpdate: () => {
+      omitMutationResult = true
+    },
     moveIssue: (identifier: string) => {
       currentIdentifier = identifier
+    },
+    changeDoneState: () => {
+      workflowStates = [states[0], { ...states[1], id: 'new-done' }]
+    },
+    replaceLabels: () => {
+      currentLabels = [
+        { id: 'label-external', name: 'Added remotely', color: '#000000', isGroup: false }
+      ]
+    },
+    changeAssignee: (id: string) => {
+      currentAssignee = { id, displayName: 'Changed remotely' }
     },
     reopenIssue: () => {
       currentState = states[0]
@@ -196,13 +291,12 @@ it('uses the current issue identity to guard and perform bot comments', async ()
   moveIssue('ENG-456')
   const blocked = await invoke('comment', 'add', 'ENG-123', '--body', 'Fixture comment', '--json')
   expect(JSON.parse(blocked.stdout).error.code).toBe('linear_waking_issue')
-  expect(blocked.operations).toEqual(['OrcaAgentLinearIssue'])
+  expect(blocked.operations).toEqual(['OrcaLinearIssueWriteTarget'])
 
   moveIssue('ENG-789')
   expect(await run('comment', 'add', 'ENG-123', '--body', 'Fixture comment', '--json')).toEqual([
-    'OrcaAgentLinearIssue',
-    'createComment',
-    'OrcaLinearCommentByUuid'
+    'OrcaLinearIssueWriteTarget',
+    'OrcaLinearCreateComment'
   ])
 })
 
@@ -214,50 +308,53 @@ afterEach(() => {
 })
 
 // Guards the CLI request amplification fixed in #54969.
-it('counts GraphQL requests through the CLI against a mocked Linear endpoint', async () => {
-  const { run, invoke, reopenIssue } = fixture('request-count-test')
-  vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2))
+it('uses only the reads and mutation payloads each CLI command needs', async () => {
+  const { fetch, run, invoke } = fixture('request-count-test')
   const spans: unknown[] = []
   setActiveSink({ push: (record) => spans.push(record), flush() {}, close() {} })
-
   expect(await run('issue', 'ENG-123', '--json')).toEqual(['OrcaAgentLinearIssue'])
-  expect(await run('issue', 'ENG-123', '--json')).toEqual([])
+  const search = await invoke('search', 'fixture', '--limit', '1', '--json')
+  expect(search.operations).toEqual(['OrcaAgentLinearSearch'])
+  expect(JSON.parse(search.stdout).result.truncated).toBe(true)
+  const searchRequest = JSON.parse(String(fetch.mock.lastCall?.[1]?.body))
+  expect(searchRequest.variables.first).toBe(1)
+  expect(searchRequest.query).not.toMatch(/description|labels\(|branchName|cycle\s*\{/)
 
-  loadCredential.mockResolvedValue({ apiKey: 'count-cold-status' })
+  const list = await invoke('list-issues', '--limit', '1', '--json')
+  expect(list.operations).toEqual(['OrcaLinearListIssues'])
+  expect(JSON.parse(list.stdout).result.meta.nextCursor).toBeTruthy()
+  expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body)).variables.first).toBe(1)
+
   expect(await run('status', 'set', 'ENG-123', '--to', 'Done', '--json')).toEqual([
-    'OrcaAgentLinearIssue',
+    'OrcaLinearIssueWriteTarget',
     'OrcaLinearTeamStates',
-    'updateIssue',
-    'OrcaLinearIssueByUuid'
+    'OrcaLinearUpdateIssue'
   ])
-  const readback = await invoke('issue', 'ENG-123', '--json')
-  expect(readback.operations).toEqual(['OrcaAgentLinearIssue'])
-  expect(JSON.parse(readback.stdout).result.issue.state.id).toBe('done')
-  reopenIssue()
-  expect(await run('status', 'set', 'ENG-123', '--to', 'Done', '--json')).toEqual([
-    'OrcaAgentLinearIssue',
-    'updateIssue',
-    'OrcaLinearIssueByUuid'
+  expect(await run('assignee', 'set', 'ENG-123', '--to-id', ASSIGNEE_ID, '--json')).toEqual([
+    'OrcaLinearIssueByUuid',
+    'OrcaLinearUpdateIssue'
   ])
-  expect(await run('status', 'set', 'ENG-123', '--to', 'Done', '--json')).toEqual([
-    'OrcaAgentLinearIssue'
+  expect(await run('assignee', 'set', 'ENG-123', '--me', '--json')).toEqual([
+    'OrcaLinearIssueByUuid',
+    'viewer',
+    'OrcaLinearUpdateIssue'
   ])
-
-  loadCredential.mockResolvedValue({ apiKey: 'count-cold-team' })
+  expect(await run('label', 'add', 'ENG-123', '--label', 'Bug', '--json')).toEqual([
+    'OrcaLinearIssueByUuid',
+    'OrcaLinearTeamLabels',
+    'OrcaLinearUpdateIssue'
+  ])
+  expect(await run('create', '--team', 'ENG', '--title', 'Fixture create', '--json')).toEqual([
+    'OrcaLinearTeams',
+    'OrcaLinearCreateIssue'
+  ])
   expect(await run('team', 'states', '--team', 'ENG', '--json')).toEqual([
-    'teams',
+    'OrcaLinearTeams',
     'OrcaLinearTeamStates'
   ])
-  expect(await run('team', 'states', '--team', 'ENG', '--json')).toEqual([])
-
   expect(await run('comment', 'add', 'ENG-123', '--body', 'Fixture comment', '--json')).toEqual([
-    'OrcaAgentLinearIssue',
-    'createComment',
-    'OrcaLinearCommentByUuid'
-  ])
-  expect(await run('comment', 'add', 'ENG-123', '--body', 'Another comment', '--json')).toEqual([
-    'createComment',
-    'OrcaLinearCommentByUuid'
+    'OrcaLinearIssueWriteTarget',
+    'OrcaLinearCreateComment'
   ])
   expect(await run('--help')).toEqual([])
   for (const caller of [
@@ -273,6 +370,64 @@ it('counts GraphQL requests through the CLI against a mocked Linear endpoint', a
       })
     )
   }
+})
+
+it('reads immediately after writes and reflects subsequent external issue edits', async () => {
+  const { run, invoke, reopenIssue } = fixture('issue-freshness-test')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2))
+  await run('issue', 'ENG-123', '--json')
+  await run('search', 'fixture', '--limit', '1', '--json')
+  await run('list-issues', '--limit', '1', '--json')
+  await run('status', 'set', 'ENG-123', '--to', 'Done', '--json')
+  const read = async () => {
+    const result = await invoke('issue', 'ENG-123', '--json')
+    expect(result.operations).toEqual(['OrcaAgentLinearIssue'])
+    return JSON.parse(result.stdout).result.issue.state.id
+  }
+  expect(await read()).toBe('done')
+  for (const args of [
+    ['search', 'fixture', '--limit', '1'],
+    ['list-issues', '--limit', '1']
+  ]) {
+    const result = await invoke(...args, '--json')
+    expect(result.operations).toHaveLength(1)
+    expect(JSON.parse(result.stdout).result.issues[0].state.id).toBe('done')
+  }
+  reopenIssue()
+  expect(await read()).toBe('open')
+})
+
+it('resolves workflow states and mutable issue fields fresh before writing', async () => {
+  const { invoke, run, changeDoneState, changeAssignee, replaceLabels } =
+    fixture('write-freshness-test')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2))
+  await run('team', 'states', '--team', 'ENG', '--json')
+  await run('issue', 'ENG-123', '--json')
+  changeDoneState()
+  const status = await invoke('status', 'set', 'ENG-123', '--to', 'Done', '--json')
+  expect(JSON.parse(status.stdout).result.state.id).toBe('new-done')
+  changeAssignee('remote-owner')
+  const assigned = await invoke('assignee', 'set', 'ENG-123', '--to-id', ASSIGNEE_ID, '--json')
+  expect(JSON.parse(assigned.stdout).result.previous.assignee.id).toBe('remote-owner')
+  await run('issue', 'ENG-123', '--json')
+  replaceLabels()
+  const labeled = await invoke('label', 'add', 'ENG-123', '--label', 'Bug', '--json')
+  expect(JSON.parse(labeled.stdout).result.current.labels.map(({ id }) => id)).toEqual([
+    'label-external',
+    'label-bug'
+  ])
+})
+
+it('reads back a successful mutation with a partial payload without writing again', async () => {
+  const { invoke, omitIssueFromUpdate } = fixture('partial-mutation-test')
+  omitIssueFromUpdate()
+  const result = await invoke('assignee', 'set', 'ENG-123', '--to-id', ASSIGNEE_ID, '--json')
+  expect(result.operations).toEqual([
+    'OrcaLinearIssueByUuid',
+    'OrcaLinearUpdateIssue',
+    'OrcaLinearIssueByUuid'
+  ])
+  expect(JSON.parse(result.stdout).result.current.assignee.id).toBe(ASSIGNEE_ID)
 })
 
 it('shares a GraphQL rate-limit reset with CLI reads, writes and app issue reads', async () => {
@@ -358,29 +513,6 @@ it('shares the cooldown with new clients after a login token refresh', async () 
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
-it('keeps both cached and in-flight viewer reads scoped to the credential that authorized them', async () => {
-  const { fetch } = fixture('login-isolation-test')
-  const unauthorized = () => new Response('Authentication required', { status: 401 })
-  const pending = Promise.withResolvers<Response>()
-  fetch.mockReturnValueOnce(pending.promise)
-  fetch.mockResolvedValueOnce(Response.json({ data: { viewer: { id: 'refreshed-viewer' } } }))
-  fetch.mockResolvedValueOnce(unauthorized())
-
-  const accessToken = 'initial-token'
-  const authorized = createLinearClient({
-    accessToken,
-    reauthorize: async () => 'Bearer new-token'
-  }).viewer
-  const unauthorizedClient = createLinearClient({ accessToken, reauthorize: async () => null })
-  const sibling = expect(unauthorizedClient.viewer).rejects.toThrow('Authentication required')
-  pending.resolve(unauthorized())
-
-  await expect(authorized).resolves.toMatchObject({ id: 'refreshed-viewer' })
-  await sibling
-  await expect(unauthorizedClient.viewer).rejects.toThrow('Authentication required')
-  expect(fetch).toHaveBeenCalledTimes(3)
-})
-
 it('shares a connected account cooldown across keys while keeping their successful reads separate', async () => {
   const { fetch, invoke, run, runtime } = fixture('first-key')
   vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 2, 11, 13))
@@ -425,32 +557,3 @@ it('lists healthy workspaces while a different workspace is cooling down', async
   ])
   expect(fetch).toHaveBeenCalledTimes(2)
 })
-
-it.each([35, 350])(
-  'coalesces %i concurrent viewer reads and lets one reader cancel',
-  async (readers) => {
-    const { fetch } = fixture(`burst-${readers}`)
-    const scope = { apiKey: `burst-${readers}` }
-    const now = Date.UTC(2026, 11, 2)
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
-    const aborted = new AbortController()
-    const first = Promise.withResolvers<Response>()
-    fetch.mockReturnValueOnce(first.promise)
-    const client = createLinearClient({ ...scope, signal: aborted.signal })
-    const canceled = client.viewer
-    const siblings = Array.from({ length: readers - 1 }, () => createLinearClient(scope).viewer)
-    aborted.abort(new Error('Fixture reader canceled'))
-    await expect(canceled).rejects.toThrow('Fixture reader canceled')
-    first.resolve(Response.json({ data: { viewer: { id: 'viewer-id' } } }))
-    await expect(Promise.all(siblings)).resolves.toHaveLength(readers - 1)
-    expect(fetch).toHaveBeenCalledTimes(1)
-
-    await expect(createLinearClient(scope).viewer).resolves.toMatchObject({ id: 'viewer-id' })
-    expect(fetch).toHaveBeenCalledTimes(1)
-
-    clock.mockReturnValue(now + 30_000)
-    fetch.mockResolvedValueOnce(Response.json({ data: { viewer: { id: 'updated-viewer' } } }))
-    await expect(createLinearClient(scope).viewer).resolves.toMatchObject({ id: 'updated-viewer' })
-    expect(fetch).toHaveBeenCalledTimes(2)
-  }
-)

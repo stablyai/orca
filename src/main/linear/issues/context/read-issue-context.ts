@@ -16,9 +16,22 @@ import { readOptionalIncludes } from './issue-context-sections'
 export async function readLinearIssueContext(
   request: LinearIssueRequest,
   resolveCurrent: (context?: LinearCurrentIssueContextHints) => Promise<CurrentIssueLink>,
-  signal?: AbortSignal,
-  freshIssue?: boolean
+  signal?: AbortSignal
 ): Promise<LinearIssueContextResult> {
+  const { resolved, currentLink } = await resolveLinearIssueContextTarget(
+    request,
+    resolveCurrent,
+    signal
+  )
+  return buildIssueContextResult(resolved, request, currentLink)
+}
+
+export async function resolveLinearIssueContextTarget(
+  request: Pick<LinearIssueRequest, 'input' | 'current' | 'workspaceId' | 'context'>,
+  resolveCurrent: (context?: LinearCurrentIssueContextHints) => Promise<CurrentIssueLink>,
+  signal?: AbortSignal,
+  write?: 'reference' | 'record'
+): Promise<{ resolved: ResolvedIssue; currentLink: CurrentIssueLink | null }> {
   signal?.throwIfAborted()
   if (request.workspaceId === 'all') {
     throw linearError('linear_invalid_workspace', '--workspace all is not valid for issue reads.', {
@@ -48,11 +61,11 @@ export async function readLinearIssueContext(
     {
       workspaceId: request.workspaceId ?? currentLink?.workspaceId ?? undefined,
       organizationUrlKey: parsed?.organizationUrlKey ?? currentLink?.organizationUrlKey,
-      freshIssue
+      write
     },
     signal
   )
-  return buildIssueContextResult(resolved, request, currentLink)
+  return { resolved, currentLink }
 }
 
 async function missingIssueInput(): Promise<CurrentIssueLink> {

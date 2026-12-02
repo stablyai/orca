@@ -169,7 +169,6 @@ function withTeam<T>(fetchAll: (team: Team, signal?: AbortSignal) => Promise<T[]
   }
 }
 
-const fetchTeamLabels = withTeam(fetchAllTeamLabels)
 const fetchTeamMembers = withTeam(fetchAllTeamMembers)
 
 export async function getTeamStates(
@@ -191,7 +190,7 @@ export async function getTeamLabels(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearLabel[]> {
-  return readTeamResource(teamId, workspaceId, fetchTeamLabels, 'getTeamLabels')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, 'getTeamLabels')
 }
 
 export async function getTeamLabelsOrThrow(
@@ -199,7 +198,7 @@ export async function getTeamLabelsOrThrow(
   workspaceId?: string | null,
   signal?: AbortSignal
 ): Promise<LinearLabel[]> {
-  return readTeamResource(teamId, workspaceId, fetchTeamLabels, undefined, signal)
+  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, undefined, signal)
 }
 
 export async function getTeamMembers(

@@ -204,7 +204,7 @@ async function readIssueListWorkspace(
     }
     hasMore = linearConnectionHasNextPage(connection)
     nextCursor = connection?.pageInfo?.endCursor ?? undefined
-    if (!hasMore || !nextCursor) {
+    if (!hasMore || !nextCursor || nextCursor === after || !connection?.nodes?.length) {
       break
     }
     if (limit !== null && issues.length >= limit) {
