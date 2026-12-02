@@ -107,4 +107,66 @@ describe('TrayAgentPanelRemoteRows', () => {
     expect(remote.rows()).toEqual([])
     remote.stop()
   })
+
+  it.each(['resolves', 'rejects'] as const)(
+    'stays empty when following %s after its server became unavailable',
+    async (outcome) => {
+      const listing = {
+        servers: [
+          {
+            hostId: 'runtime:env-1',
+            environmentId: 'env-1',
+            identity: { pairingRevision: 1, runtimeId: 'r1' },
+            label: 'dev-box',
+            health: 'available'
+          }
+        ]
+      }
+      const watch = { close: vi.fn(), current: () => true }
+      let opened: (value: unknown) => void = () => {}
+      let failed: (error: Error) => void = () => {}
+      let onStatus: () => void = () => {}
+      const call = vi.fn(() =>
+        Promise.resolve({ ok: true, result: { worktrees: [worktree([agent()])] } })
+      )
+      const hosts = {
+        list: () => listing,
+        onStatusChanged: (listener: () => void) => {
+          onStatus = listener
+          return () => {}
+        },
+        watchChanges: () =>
+          new Promise((resolve, reject) => {
+            opened = resolve
+            failed = reject
+          }),
+        call
+      }
+      const remote = new TrayAgentPanelRemoteRows(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every hosts member the rows call.
+        () => hosts as unknown as MobileDesktopRelayHosts
+      )
+      const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      remote.start(() => {})
+      await settle()
+      listing.servers = []
+      onStatus()
+      await settle()
+      if (outcome === 'resolves') {
+        opened(watch)
+      } else {
+        failed(new Error('relay went away'))
+      }
+      await settle()
+
+      expect(call).not.toHaveBeenCalled()
+      expect(remote.rows()).toEqual([])
+      if (outcome === 'resolves') {
+        expect(watch.close).toHaveBeenCalled()
+      }
+      remote.stop()
+    }
+  )
 })

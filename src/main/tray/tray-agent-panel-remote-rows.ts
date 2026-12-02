@@ -111,6 +111,8 @@ export class TrayAgentPanelRemoteRows {
   // The newest worktree.ps request per server; older or pre-removal replies are dropped.
   private readonly latestRequest = new Map<string, number>()
   private requestCount = 0
+  // Servers the newest listing called available; a follow or fetch for any other server stops.
+  private live = new Set<string>()
   private stopListening: (() => void) | null = null
   private onChange: (() => void) | null = null
 
@@ -158,6 +160,7 @@ export class TrayAgentPanelRemoteRows {
     const servers = describeRelayHostListing(await hosts.list())
     const reachable = servers.filter((server) => server.health === 'available')
     const live = new Set(reachable.map((server) => server.environmentId))
+    this.live = live
     for (const server of servers) {
       this.labels.set(server.hostId, server.label)
     }
@@ -191,7 +194,8 @@ export class TrayAgentPanelRemoteRows {
             }
           }
         })
-        if (!this.onChange) {
+        // The panel closed, or the server dropped out, while the watch was opening.
+        if (!this.onChange || !this.live.has(server.environmentId)) {
           watch.close()
           return
         }
@@ -209,7 +213,7 @@ export class TrayAgentPanelRemoteRows {
   }
 
   private async fetch(hosts: MobileDesktopRelayHosts, server: DescribedRelayHost): Promise<void> {
-    if (!this.onChange) {
+    if (!this.onChange || !this.live.has(server.environmentId)) {
       return
     }
     const request = ++this.requestCount
