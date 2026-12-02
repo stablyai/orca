@@ -107,6 +107,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
   const store = runtime.lookAround
   const runner = new BotTidyUpRunner({
     bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
+    unsettled: runtime.unsettledBotSessions,
     store,
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)

@@ -9,6 +9,7 @@ import { shouldOpenStatusBarContextMenu } from './composition/status-bar-context
 import { CaffeinateStatusSegment } from './CaffeinateStatusSegment'
 import { PluginStatusBarItems } from './plugins/PluginStatusBarItems'
 import { StatusBarAttentionPill } from './attention/StatusBarAttentionPill'
+import { WorkspaceCleanupStatusChip } from '../workspace-cleanup/removal/run/WorkspaceCleanupStatusChip'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/trigger/FloatingTerminalIconContextMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
@@ -16,7 +17,6 @@ import { useStatusBarController } from './composition/use-status-bar-controller'
 import { StatusBarUsageArea } from './StatusBarUsageArea'
 import { scrollStripSidewaysOnWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
 import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
-import { AntigravityUsageDisclaimerDialog } from './usage/AntigravityUsageDisclaimerDialog'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
 
@@ -157,15 +157,11 @@ export function StatusBarSurface({
         </div>
       </div>
 
-      {/* Why outside the scrolling strip: resume and updates must stay in view at any width. */}
+      {/* Why outside the scrolling strip: cleanup progress, resume and updates must stay in view at any width. */}
+      <WorkspaceCleanupStatusChip />
       <StatusBarAttentionPill />
 
       <StatusBarVisibilityMenu controller={controller} />
-      <AntigravityUsageDisclaimerDialog
-        open={controller.antigravityDisclaimerOpen}
-        onOpenChange={controller.setAntigravityDisclaimerOpen}
-        onConfirm={controller.handleConfirmEnableAntigravityUsage}
-      />
     </div>
   )
 }

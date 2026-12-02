@@ -51,7 +51,35 @@ function observeNotesTrayPlacement(
           }
     )
   }
-  const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+  let pendingFrame: number | null = null
+  let disposed = false
+  const cancelScheduledMeasure = (): void => {
+    if (pendingFrame !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(pendingFrame)
+    }
+    pendingFrame = null
+  }
+  // Coalesce observer-driven reads to one animation frame so inline style writes during drag
+  // never trigger synchronous forced layout per pointermove.
+  const scheduleMeasure = (): void => {
+    if (disposed) {
+      return
+    }
+    if (typeof requestAnimationFrame === 'undefined') {
+      measure()
+      return
+    }
+    if (pendingFrame !== null) {
+      return
+    }
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = null
+      if (!disposed) {
+        measure()
+      }
+    })
+  }
+  const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleMeasure)
   resize?.observe(container)
   resize?.observe(chip)
   let observedHint: HTMLElement | null = null
@@ -72,18 +100,18 @@ function observeNotesTrayPlacement(
   measure()
   // The palette moves by its inline left/top (drag, find bar), and a hint pill can mount/resize above it.
   const palette = chip.closest('[data-browser-annotate-palette]')
-  const moves = palette ? new MutationObserver(measure) : null
+  const moves = palette ? new MutationObserver(scheduleMeasure) : null
   if (palette) {
     moves?.observe(palette, { attributes: true, attributeFilter: ['style'] })
   }
   const hintObserver = new MutationObserver(() => {
     syncHint()
-    measure()
+    scheduleMeasure()
   })
   hintObserver.observe(container, { childList: true })
   const onTransitionEnd = (event: TransitionEvent): void => {
     if (event.propertyName === 'left' || event.propertyName === 'top') {
-      measure()
+      scheduleMeasure()
     }
   }
   if (palette instanceof HTMLElement) {
@@ -91,6 +119,8 @@ function observeNotesTrayPlacement(
     palette.addEventListener('transitioncancel', onTransitionEnd)
   }
   return () => {
+    disposed = true
+    cancelScheduledMeasure()
     if (palette instanceof HTMLElement) {
       palette.removeEventListener('transitionend', onTransitionEnd)
       palette.removeEventListener('transitioncancel', onTransitionEnd)

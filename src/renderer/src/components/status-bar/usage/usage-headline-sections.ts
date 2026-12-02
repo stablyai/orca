@@ -9,7 +9,11 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import {
+  isGroupedUsagePool,
+  type PoolGroupLabelIndex
+} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './provider-usage-panel'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
@@ -33,11 +37,19 @@ export function primarySections(p: ProviderRateLimits, t?: Translate): UsageSect
 }
 
 /** Highest primary consumption for sorting; -1 when only scoped windows were read. */
-export function providerPrimaryMaxUsed(p: ProviderRateLimits, t?: Translate): number {
-  const sections = primarySections(p, t)
-  return sections.length > 0
-    ? Math.max(...sections.map((s) => clampUsedPercent(s.window.usedPercent)))
-    : -1
+export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): number {
+  let max = -1
+  for (const section of getUsageWindowSections(p)) {
+    if (section.window && !isScopedUsageWindow(p, section.window)) {
+      max = Math.max(max, clampUsedPercent(section.window.usedPercent))
+    }
+  }
+  return max
+}
+
+export type ShortUsageLabelContext = {
+  poolLabels?: PoolGroupLabelIndex
+  bucketNames?: ReadonlySet<string>
 }
 
 // Buckets (Antigravity and Cursor pools) keep their name; windows use their duration.
@@ -45,12 +57,17 @@ export function shortUsageLabel(
   p: ProviderRateLimits,
   section: UsageSection,
   useRemainingDuration = false,
-  t?: Translate
+  t?: Translate,
+  poolContext?: ShortUsageLabelContext
 ): string {
   if (isGroupedUsagePool(section.window)) {
-    return formatPoolRosterLabel(section.window, p.buckets ?? [], t)
+    return formatPoolRosterLabel(section.window, poolContext?.poolLabels ?? p.buckets ?? [], t)
   }
-  if (p.buckets?.some((b) => b.name === section.label)) {
+  if (
+    poolContext?.bucketNames
+      ? poolContext.bucketNames.has(section.label)
+      : p.buckets?.some((b) => b.name === section.label)
+  ) {
     return section.label
   }
   // Distinguish Fable from the other weekly window instead of rendering two wk labels.

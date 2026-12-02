@@ -312,7 +312,9 @@ export function prepareJournalDomainItemRow(
   const { metadata, values } = journalDomainItemColumns(item, payload, displayed)
   const placement = journalDomainItemPlacement(item)
   const bytes = [payload, placement, ...values].reduce<number>(
-    (total, value) => total + (typeof value === 'string' ? Buffer.byteLength(value) : 8),
+    (total, v) =>
+      total +
+      (v instanceof Uint8Array ? v.byteLength : typeof v === 'string' ? Buffer.byteLength(v) : 8),
     0
   )
   return { payload, metadata, values, placement, bytes }

@@ -47,6 +47,7 @@ import {
   runtimeRpcStartFailedSchema,
   settingsChangedSchema
 } from './schemas/telemetry-daemon-event-schemas'
+import { rustNativeDaemonLaunchSchema } from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
@@ -174,6 +175,7 @@ export const eventSchemas = {
   agent_hook_transport_blocked: agentHookTransportBlockedSchema,
 
   daemon_start_failed: daemonStartFailedSchema,
+  rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,

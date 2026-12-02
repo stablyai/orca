@@ -9,6 +9,9 @@ import { fetchOpenCodeGoUsage } from './opencode-go-usage-source-selection'
 import type * as UsageFetcher from './opencode-go-usage-fetcher'
 
 const readerWorker = vi.hoisted(() => ({ crash: false }))
+const cookieFetchSpy = vi.hoisted(() =>
+  vi.fn(async () => ({ provider: 'opencode-go', status: 'ok', error: null }))
+)
 
 // The real reader client and handler behind an in-process worker instead of the built worker bundle.
 vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', async () => {
@@ -25,7 +28,7 @@ vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', async () 
 
 vi.mock('./opencode-go-usage-fetcher', async (importOriginal) => ({
   ...(await importOriginal<typeof UsageFetcher>()),
-  fetchOpenCodeGoRateLimits: async () => ({ provider: 'opencode-go', status: 'ok', error: null })
+  fetchOpenCodeGoRateLimits: cookieFetchSpy
 }))
 
 // OpenCode 2's credential table (packages/core/src/database/migration/20260611192811_lush_chimera.ts).
@@ -206,5 +209,52 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
       vi.useRealTimers()
     }
     expect(requests).toHaveLength(3)
+  })
+
+  it('skips cookie fallback when the keyed request is aborted while preserving entitlement fallback', async () => {
+    cookieFetchSpy.mockClear()
+    const controller = new AbortController()
+    setMainHttpClient({
+      fetch: async (_url, init) => {
+        controller.abort()
+        throw init?.signal?.reason ?? new DOMException('Aborted', 'AbortError')
+      },
+      proxySession: () => null
+    })
+    const aborted = await fetchOpenCodeGoUsage({
+      settingsApiKey: 'sk-aborted',
+      cookie: 'auth=tok; __Host-console_session=sess',
+      signal: controller.signal
+    })
+    expect(aborted.status).toBe('unavailable')
+    expect(cookieFetchSpy).not.toHaveBeenCalled()
+
+    // Ordinary entitlement failure without abort still falls back to the cookie path.
+    setMainHttpClient({
+      fetch: async () => new Response(ENTITLEMENT_BODY, { status: 403 }),
+      proxySession: () => null
+    })
+    const fallback = await fetchOpenCodeGoUsage({
+      settingsApiKey: 'sk-black-only',
+      cookie: 'auth=tok; __Host-console_session=sess'
+    })
+    expect(fallback.status).toBe('ok')
+    expect(cookieFetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns cancellation when the caller aborts an entitlement fallback', async () => {
+    nextResponse = { status: 403, body: ENTITLEMENT_BODY }
+    const controller = new AbortController()
+    cookieFetchSpy.mockImplementationOnce(async () => {
+      controller.abort()
+      return { provider: 'opencode-go', status: 'unavailable', error: null }
+    })
+    expect(
+      await fetchOpenCodeGoUsage({
+        settingsApiKey: 'placeholder-go-key',
+        cookie: 'auth=tok; __Host-console_session=sess',
+        signal: controller.signal
+      })
+    ).toMatchObject({ status: 'unavailable', error: 'OpenCode Go usage request cancelled' })
   })
 })

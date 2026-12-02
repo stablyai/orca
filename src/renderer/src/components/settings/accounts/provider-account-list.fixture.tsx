@@ -5,6 +5,8 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
+import { indexAccountUsageObservations } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
 import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
@@ -91,18 +93,27 @@ function ProviderAccountsFixture({
   const settings = getDefaultSettings('/fixture')
   const claudeList = provider === 'claude' ? makeClaudeAccounts(count) : []
   const codexList = provider === 'codex' ? makeCodexAccounts(count) : []
-  const claudePlans = new Map(
-    SAMPLE_ENTRIES.slice(0, count).map((entry) => [
-      entry.id,
-      { label: entry.plan, runtime: 'host' as const, wslDistro: null }
-    ])
-  )
-  const codexPlans = new Map(
-    SAMPLE_ENTRIES.slice(0, count).map((entry) => [
-      entry.id,
-      { label: entry.plan, runtime: 'host' as const, wslDistro: null }
-    ])
-  )
+  const makeObservedUsage = (usageProvider: 'claude' | 'codex') =>
+    indexAccountUsageObservations<ProviderRateLimits>(
+      null,
+      SAMPLE_ENTRIES.slice(0, count).map((entry) => ({
+        accountId: entry.id,
+        rateLimits: {
+          provider: usageProvider,
+          session: null,
+          weekly: null,
+          planType: entry.plan,
+          updatedAt: BASE_TIMESTAMP,
+          error: null,
+          status: 'ok',
+          usageMetadata: {
+            readingAccount: { accountId: entry.id, runtime: 'host', wslDistro: null }
+          }
+        }
+      }))
+    )
+  const claudeAccountUsage = makeObservedUsage('claude')
+  const codexAccountUsage = makeObservedUsage('codex')
   const claudeAccounts: ClaudeRateLimitAccountsState = {
     accounts: claudeList,
     activeAccountId: provider === 'claude' ? activeId : null,
@@ -168,8 +179,8 @@ function ProviderAccountsFixture({
     codexConfigSyncWarning: null,
     codexRateLimits: null,
     codexRateLimitTarget: { runtime: 'host', wslDistro: null },
-    claudeAccountPlans: claudePlans,
-    codexAccountPlans: codexPlans,
+    claudeAccountUsage,
+    codexAccountUsage,
     setRemoveCodexTarget: () => {},
     runCodexAccountAction: async (action) => {
       if (action === 'select:system') {
@@ -289,8 +300,8 @@ function ScopeSwitchFixture(): React.JSX.Element {
     codexConfigSyncWarning: null,
     codexRateLimits: null,
     codexRateLimitTarget: { runtime: 'host', wslDistro: null },
-    claudeAccountPlans: new Map(),
-    codexAccountPlans: new Map(),
+    claudeAccountUsage: new Map(),
+    codexAccountUsage: new Map(),
     setRemoveCodexTarget: () => {},
     runCodexAccountAction: async () => {},
     recordOpenCodeSettingEdit: () => {}
