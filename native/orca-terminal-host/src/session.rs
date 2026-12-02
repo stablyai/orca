@@ -338,13 +338,16 @@ impl PtySession {
         };
         let mut child = match pair.slave.spawn_command(build_command(&shell)) {
             Ok(child) => child,
-            Err(err) => match windows_pwsh::powershell_spawn_fallback(&shell)
-                .filter(|_| cfg!(windows))
+            Err(err) => match windows_pwsh::powershell_spawn_fallback(
+                &shell,
+                std::env::var("SystemRoot").ok().as_deref(),
+            )
+            .filter(|_| cfg!(windows))
             {
                 // Node's chain also retries inbox PowerShell, so a missing pwsh never leaves a dead tab.
                 Some(fallback) => {
                     pair.slave
-                        .spawn_command(build_command(fallback))
+                        .spawn_command(build_command(&fallback))
                         .map_err(|retry| {
                             format!("spawn PTY command failed: {err}; {fallback} fallback: {retry}")
                         })?

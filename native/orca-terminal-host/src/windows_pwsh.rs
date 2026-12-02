@@ -15,17 +15,18 @@ pub fn is_powershell_family(shell: &str) -> bool {
     POWERSHELL_FAMILY.contains(&shell_base_name(shell).as_str())
 }
 
-/// Bare name or `System32\WindowsPowerShell\v1.0\powershell.exe`, under any Windows root.
-fn is_inbox_powershell(shell: &str) -> bool {
-    let normalized = shell.to_ascii_lowercase().replace('/', "\\");
-    matches!(normalized.as_str(), "powershell.exe" | "powershell")
-        || normalized.ends_with("\\system32\\windowspowershell\\v1.0\\powershell.exe")
-}
+const INBOX_POWERSHELL: &str = "System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 
-/// Inbox Windows PowerShell to retry with when a PowerShell-family spawn fails, so a missing or
-/// blocked pwsh (or a custom powershell.exe path) still opens a tab.
-pub fn powershell_spawn_fallback(shell: &str) -> Option<&'static str> {
-    (is_powershell_family(shell) && !is_inbox_powershell(shell)).then_some("powershell.exe")
+/// Inbox Windows PowerShell by absolute path, retried when a PowerShell-family spawn fails, so a
+/// missing or blocked pwsh (or a custom powershell.exe) still opens a tab. A bare name could pick
+/// the same custom powershell.exe from PATH again.
+pub fn powershell_spawn_fallback(shell: &str, system_root: Option<&str>) -> Option<String> {
+    let inbox = join(system_root.unwrap_or("C:\\Windows"), INBOX_POWERSHELL);
+    let normalized = shell.replace('/', "\\");
+    let already_inbox = normalized
+        .to_ascii_lowercase()
+        .ends_with(&format!("\\{}", INBOX_POWERSHELL.to_ascii_lowercase()));
+    (is_powershell_family(shell) && !already_inbox).then_some(inbox)
 }
 
 /// Filesystem and environment reads, injectable so the search order is testable off Windows.
@@ -37,6 +38,16 @@ pub struct PwshProbe<'a> {
 
 fn join(dir: &str, name: &str) -> String {
     format!("{}\\{}", dir.trim_end_matches(['\\', '/']), name)
+}
+
+/// `<N>-preview` install folder holding the candidate exe; other path parts (e.g. a user name) don't count.
+fn is_preview_install(candidate: &str) -> bool {
+    candidate
+        .rsplit(['\\', '/'])
+        .nth(1)
+        .map(str::to_ascii_lowercase)
+        .and_then(|dir| dir.strip_suffix("-preview").map(|d| d.parse::<u32>().is_ok()))
+        .unwrap_or(false)
 }
 
 /// `<root>\<major>[-preview]\pwsh.exe` across roots: stable before preview, then highest major;
@@ -104,7 +115,7 @@ pub fn find_pwsh_with(terminal_path: Option<&str>, probe: &PwshProbe) -> Option<
         .into_iter()
         .chain(versioned_candidates(&per_user, probe))
         .chain(path_candidates(&paths))
-        .partition(|candidate| candidate.to_ascii_lowercase().contains("-preview\\"));
+        .partition(|candidate| is_preview_install(candidate));
     stable
         .into_iter()
         .chain(preview)
@@ -206,6 +217,14 @@ mod tests {
         ];
         assert_eq!(find(&env, &dirs, &[preview, per_user], None).as_deref(), Some(per_user));
         assert_eq!(find(&env, &dirs, &[preview], None).as_deref(), Some(preview));
+
+        // Only the install folder marks a preview, not a "-preview" elsewhere in the path.
+        let user_dir = r"C:\Users\u-preview\tools";
+        let stable_on_path = r"C:\Users\u-preview\tools\pwsh.exe";
+        assert_eq!(
+            find(&env, &dirs, &[preview, stable_on_path], Some(user_dir)).as_deref(),
+            Some(stable_on_path)
+        );
     }
 
     #[test]
@@ -227,28 +246,20 @@ mod tests {
     }
 
     #[test]
-    fn spawn_fallback_only_retries_powershell_family_with_inbox_powershell() {
+    fn spawn_fallback_retries_absolute_inbox_powershell_for_any_other_powershell() {
+        let inbox = r"D:\Win\System32\WindowsPowerShell\v1.0\powershell.exe";
+        let fallback = |shell: &str| powershell_spawn_fallback(shell, Some(r"D:\Win"));
+        assert_eq!(fallback(r"C:\Program Files\PowerShell\7\pwsh.exe").as_deref(), Some(inbox));
+        assert_eq!(fallback("pwsh.exe").as_deref(), Some(inbox));
+        // A bare name or custom path may be a non-inbox powershell.exe found on PATH.
+        assert_eq!(fallback("powershell.exe").as_deref(), Some(inbox));
+        assert_eq!(fallback(r"C:\custom\powershell.exe").as_deref(), Some(inbox));
+        assert_eq!(fallback(inbox), None);
+        assert_eq!(fallback("cmd.exe"), None);
+        assert_eq!(fallback(r"C:\Program Files\Git\bin\bash.exe"), None);
         assert_eq!(
-            powershell_spawn_fallback(r"C:\Program Files\PowerShell\7\pwsh.exe"),
-            Some("powershell.exe")
-        );
-        assert_eq!(
-            powershell_spawn_fallback("pwsh.exe"),
-            Some("powershell.exe")
-        );
-        assert_eq!(powershell_spawn_fallback("powershell.exe"), None);
-        assert_eq!(
-            powershell_spawn_fallback(r"C:\custom\powershell.exe"),
-            Some("powershell.exe")
-        );
-        assert_eq!(
-            powershell_spawn_fallback(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
-            None
-        );
-        assert_eq!(powershell_spawn_fallback("cmd.exe"), None);
-        assert_eq!(
-            powershell_spawn_fallback(r"C:\Program Files\Git\bin\bash.exe"),
-            None
+            powershell_spawn_fallback("pwsh.exe", None).as_deref(),
+            Some(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")
         );
     }
 }
