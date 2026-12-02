@@ -218,13 +218,13 @@ export const BotCreateOfferSchema = lazyZodSchema(() =>
   })
 )
 
-export type BotCreateOffer = z.infer<typeof BotCreateOfferSchema>
-export type LocalBotCreateOffer = Omit<BotCreateOffer, 'proposal'> & {
+export type BotCreateOfferRecord = z.infer<typeof BotCreateOfferSchema>
+export type BotCreateOffer = Omit<BotCreateOfferRecord, 'proposal'> & {
   proposal: Omit<BotProposal, 'destination'>
 }
 
 /** The line a client that can't draw the card shows instead. */
-export function botCreateOfferText(offer: BotCreateOffer, botName: string): string {
+export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string): string {
   const { name, purpose, worktrees, agent, destination } = offer.proposal
   const takes = worktrees?.length
     ? ` It would take over ${worktrees.map((entry) => entry.name).join(', ')}.`
@@ -238,10 +238,10 @@ export function botCreateOfferText(offer: BotCreateOffer, botName: string): stri
 
 /** A card that names its agent goes under its own key: older clients show the line instead. */
 export function botCreateOfferBody(
-  offer: LocalBotCreateOffer,
+  offer: BotCreateOffer,
   botName: string
 ): AgentJournalPlainStatusItem &
-  ({ botCreateOffer: LocalBotCreateOffer } | { botCreateOfferWithAgent: LocalBotCreateOffer }) {
+  ({ botCreateOffer: BotCreateOffer } | { botCreateOfferWithAgent: BotCreateOffer }) {
   return {
     kind: 'status',
     text: botCreateOfferText(offer, botName),
@@ -251,7 +251,7 @@ export function botCreateOfferBody(
 }
 
 /** The offer on a journal item, or null when it carries none or one this build can't read. */
-export function botCreateOfferOf(body: AgentJournalItemBody): LocalBotCreateOffer | null {
+export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | null {
   const offer =
     'botCreateOffer' in body
       ? BotCreateOfferSchema.safeParse(body.botCreateOffer)

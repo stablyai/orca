@@ -114,6 +114,10 @@ export const BotCreateOfferRequest = lazyZodSchema(() =>
     })
 )
 
+export const BotAgentChoices = lazyZodSchema(() =>
+  z.object({ proposedName: BotNameSchema.optional() })
+)
+
 /** Sent to each paired server when a bot is deleted, so its links there go too. */
 export const WorktreeReleaseBotHome = lazyZodSchema(() =>
   z.object({

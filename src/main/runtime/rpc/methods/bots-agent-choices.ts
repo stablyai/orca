@@ -14,6 +14,7 @@ import {
   readyBotDefaultAgent
 } from '../../../../shared/bots/bot-agent-choices'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   detectAgentsOnHost,
@@ -107,6 +108,19 @@ export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
 export const BOT_AGENT_CHOICES_METHOD = defineMethod({
   name: 'bots.agentChoices',
   permission: 'workspace',
-  params: null,
-  handler: async (_params, { runtime }) => hostBotAgentChoices(runtime)
+  params: BotAgentChoices,
+  handler: async ({ proposedName }, { runtime }) => {
+    if (proposedName === undefined) {
+      return hostBotAgentChoices(runtime)
+    }
+    const wanted = proposedName.toLowerCase()
+    const offer = {
+      botsEnabled: runtime.bots.enabled(),
+      nameTaken: runtime.bots.list().some((bot) => bot.name.toLowerCase() === wanted)
+    }
+    if (!offer.botsEnabled || offer.nameTaken) {
+      return { agents: [], offer }
+    }
+    return { ...(await hostBotAgentChoices(runtime)), offer }
+  }
 })

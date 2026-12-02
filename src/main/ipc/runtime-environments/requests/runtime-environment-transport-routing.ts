@@ -28,6 +28,10 @@ import {
 import { shouldUseSharedControlEnvelope } from '../connections/runtime-environment-shared-control-envelope'
 import { sendEnvelopedOneShotCall } from './runtime-environment-runtime-pinned-send'
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
+import {
+  isRuntimeEnvironmentManuallyDisconnected,
+  runtimeEnvironmentManualDisconnectReason
+} from '../connectivity/runtime-environment-manual-disconnect'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 
@@ -55,7 +59,7 @@ export async function callRuntimeEnvironment(
     wake?: boolean
   }
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
-  if (method === 'status.get') {
+  if (method === 'status.get' && !options?.observeOnly) {
     let statusOptions = options
     // Why: the status probe dials on its own, so a no-start caller's WSL host is checked first.
     if (options?.preparation) {
@@ -92,6 +96,39 @@ export async function callRuntimeEnvironment(
       method,
       () =>
         resumeAfterIdleStop(async () => {
+          if (options?.observeOnly) {
+            const current = await resolveEnvironment(userDataPath, environment.id)
+            const replacement = runtimeEnvironmentRevisionFailure(
+              current,
+              expectedEnvironmentPairingRevision,
+              method,
+              options.expectedEnvironmentRuntimeId
+            )
+            if (replacement) {
+              return replacement
+            }
+            if (isRuntimeEnvironmentManuallyDisconnected(current.id)) {
+              return {
+                id: method,
+                ok: false,
+                error: {
+                  code: 'runtime_manually_disconnected',
+                  message: runtimeEnvironmentManualDisconnectReason(current.id)
+                }
+              }
+            }
+            const connection = getPreferredPairedRuntimeConnection(current)
+            endpoint = connection.endpoint
+            return sendRemoteRuntimeRequestAbortable(
+              connection,
+              method,
+              params,
+              timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
+              envelope,
+              options.signal,
+              ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+            )
+          }
           const prepared = await prepareFencedRuntimeRequest(
             userDataPath,
             environment.id,
@@ -122,15 +159,13 @@ export async function callRuntimeEnvironment(
             prepareRequest: options?.prepareRequest,
             idlePassive: options?.background
           }
-          if (options?.observeOnly || (envelope && !sharedControlEnvelope)) {
+          if (envelope && !sharedControlEnvelope) {
             const response = await sendEnvelopedOneShotCall(
               { environment: currentEnvironment, connection: pairedConnection },
               { ...call, envelope },
               expected.runtimeId
             )
-            if (!options?.observeOnly) {
-              markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
-            }
+            markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
             return response
           }
           if (

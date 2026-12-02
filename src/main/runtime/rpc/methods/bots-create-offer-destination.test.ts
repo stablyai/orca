@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { BotCreateOfferSchema, botCreateOfferOf } from '../../../../shared/bots/bot-proposal'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { structuredAgentSessionStatusBlock } from '../../../../shared/agent-session/view/structured-agent-session-status-block'
 import {
@@ -26,6 +27,7 @@ import {
 } from '../../orchestration/federation/environment-transport'
 import { defineMethod } from '../core'
 import { RpcDispatcher } from '../dispatcher'
+import { BOT_AGENT_CHOICES_METHOD } from './bots-agent-choices'
 import { BOT_CREATE_OFFER_METHOD } from './bots-create-offer'
 
 const { appendAgentStart } = vi.hoisted(() => ({
@@ -67,6 +69,7 @@ const makePairing = (id: string, now: number) =>
 function pairedFixture(
   options: {
     old?: boolean
+    legacyNameCheck?: boolean
     unavailable?: boolean
     ambiguous?: boolean
     replace?: boolean
@@ -81,8 +84,13 @@ function pairedFixture(
   const replacement = makePairing('replacement-id', 2)
   const store = { environments: options.ambiguous ? [initial, replacement] : [initial] }
   const methods: string[] = []
+  const destinationRuntime = new OrcaRuntimeService(null)
+  vi.spyOn(destinationRuntime.bots, 'enabled').mockReturnValue(!options.off)
+  vi.spyOn(destinationRuntime.bots, 'list').mockReturnValue(
+    options.taken ? [makeTestBot({ name: name.toUpperCase() })] : []
+  )
   const remote = new RpcDispatcher({
-    runtime: new OrcaRuntimeService(null),
+    runtime: destinationRuntime,
     methods: [
       defineMethod({
         name: 'status.get',
@@ -96,24 +104,25 @@ function pairedFixture(
           }
         })
       }),
-      defineMethod({
-        name: 'bots.list',
-        permission: 'workspace',
-        params: null,
-        handler: () => ({
-          botsEnabled: !options.off,
-          bots: options.taken ? [{ name: name.toUpperCase() }] : []
-        })
-      }),
-      defineMethod({
-        name: 'bots.agentChoices',
-        permission: 'workspace',
-        params: null,
-        handler: () => ({
-          agents: [proposer.agent],
-          unavailable: options.unavailableAgent ? { [proposer.agent]: 'not-installed' } : {}
-        })
-      }),
+      options.taken || options.off
+        ? BOT_AGENT_CHOICES_METHOD
+        : defineMethod({
+            name: 'bots.agentChoices',
+            permission: 'workspace',
+            params: options.legacyNameCheck ? null : BotAgentChoices,
+            handler: (params) => ({
+              agents: [proposer.agent],
+              ...(params?.proposedName !== undefined
+                ? {
+                    offer: {
+                      botsEnabled: true,
+                      nameTaken: false
+                    }
+                  }
+                : {}),
+              unavailable: options.unavailableAgent ? { [proposer.agent]: 'not-installed' } : {}
+            })
+          }),
       defineMethod({
         name: 'orcaAccount.status',
         permission: 'workspace',
@@ -155,7 +164,7 @@ function pairedFixture(
       if (options.replace && method === 'status.get') {
         store.environments = [{ ...initial, name: 'Renamed server' }, replacement]
       }
-      if (options.disconnect && method === 'bots.list') {
+      if (options.disconnect && method === 'bots.agentChoices') {
         markRuntimeEnvironmentManuallyDisconnected(saved.id)
         advanceRuntimeEnvironmentTransportGeneration(saved.id)
         clearRuntimeEnvironmentManualDisconnect(saved.id)
@@ -223,12 +232,7 @@ describe('a bot offering to create on a paired server', () => {
       text: expect.stringContaining(alias)
     })
     expect(structuredAgentSessionStatusBlock(body)).not.toHaveProperty('botCreateOffer')
-    expect(methods.toSorted()).toEqual([
-      'bots.agentChoices',
-      'bots.list',
-      'orcaAccount.status',
-      'status.get'
-    ])
+    expect(methods.toSorted()).toEqual(['bots.agentChoices', 'orcaAccount.status', 'status.get'])
   })
 
   it.each<[string, Parameters<typeof pairedFixture>[0], string, RegExp]>([
@@ -236,6 +240,7 @@ describe('a bot offering to create on a paired server', () => {
     ['ambiguous', { ambiguous: true }, alias, /ambiguous/i],
     ['unavailable', { unavailable: true }, alias, /unavailable/i],
     ['older', { old: true }, alias, /support.*bot creation/i],
+    ['missing the name check', { legacyNameCheck: true }, alias, /update Orca/i],
     ['replaced', { replace: true }, alias, /pairing.*changed/i],
     ['disabled', { off: true }, alias, /bots.*turned off/i],
     ['without the agent', { unavailableAgent: true }, alias, /cannot run/i],
