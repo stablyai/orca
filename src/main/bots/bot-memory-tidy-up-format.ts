@@ -21,7 +21,7 @@ export function tidyUpFormat(input: {
   prompt: string
   apply: (
     deps: ApplyDeps,
-    run: { botId: string; folder: string; reply: string }
+    run: { botId: string; folder: string; reply: string; signal?: AbortSignal }
   ) => ReturnType<typeof applyTidyUpDraft>
 } {
   const { memory, files, chats, today } = input

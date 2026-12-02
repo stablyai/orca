@@ -7,12 +7,13 @@ import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { colors } from '../../theme/mobile-theme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useHostBotsListing } from '../host-bot-store'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../host-bot-row-facts'
@@ -24,6 +25,7 @@ import { stopPhoneBotShare } from './bot-share-operations'
 import { MobileBotShareFlow } from './MobileBotShareFlow'
 import { MobileSharedLinks } from './MobileSharedLinks'
 import { usePhoneBotShareLink, type PhoneShareLinkRead } from './use-phone-bot-share-link'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type SettingsContext = {
   client: RpcClient | null
@@ -92,11 +94,10 @@ export function useMobileBotSharingSettings(
     return { rows: [{ key: 'sharing', group: 'sharing', node: row }], page: null }
   }
   const backTo = (label: string) => ({ label, onPress: back })
-  switch (step.kind) {
-    case 'sharing':
-      return {
-        rows: [],
-        page: (
+  const stepPage = (): ReactNode => {
+    switch (step.kind) {
+      case 'sharing':
+        return (
           <SharingPage
             botName={bot.name}
             read={read}
@@ -110,11 +111,8 @@ export function useMobileBotSharingSettings(
             onManageLinks={() => push({ kind: 'links' })}
           />
         )
-      }
-    case 'share':
-      return {
-        rows: [],
-        page: (
+      case 'share':
+        return (
           <MobileBotShareFlow
             client={settings.client}
             bot={bot}
@@ -127,11 +125,8 @@ export function useMobileBotSharingSettings(
             onBack={backTo(t('bots.share.backToSharing', 'Back to Sharing'))}
           />
         )
-      }
-    case 'stop':
-      return {
-        rows: [],
-        page: (
+      case 'stop':
+        return (
           <StopConfirm
             client={settings.client}
             botId={bot.id}
@@ -146,11 +141,8 @@ export function useMobileBotSharingSettings(
             }}
           />
         )
-      }
-    case 'links':
-      return {
-        rows: [],
-        page: (
+      case 'links':
+        return (
           <SiblingSharedLinks
             botId={bot.id}
             client={settings.client}
@@ -169,11 +161,8 @@ export function useMobileBotSharingSettings(
             onOpen={(open) => push({ kind: 'link', ...open })}
           />
         )
-      }
-    case 'link':
-      return {
-        rows: [],
-        page: (
+      case 'link':
+        return (
           <MobileLinkShareFlow
             {...settings}
             bot={step.bot}
@@ -182,7 +171,22 @@ export function useMobileBotSharingSettings(
             onBack={backTo(t('bots.share.backToLinks', 'Back to Shared links'))}
           />
         )
-      }
+    }
+  }
+  // Each step slides in over the one it opened from; Stop sharing is a confirm and swaps in place.
+  const levels = steps.filter((entry) => entry.kind !== 'stop')
+  return {
+    rows: [],
+    page: (
+      <PushLevels
+        level={levels
+          .map((entry) => (entry.kind === 'link' ? `link:${entry.share.id}` : entry.kind))
+          .join('/')}
+        depth={levels.length}
+      >
+        {stepPage()}
+      </PushLevels>
+    )
   }
 }
 
@@ -225,7 +229,9 @@ function SharingPage(props: {
   onStop: () => void
   onManageLinks: () => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const clipboard = useClipboardWriter()
   const { read } = props
   const link = read.kind === 'read' ? read.link : null
@@ -314,7 +320,7 @@ function SharingPage(props: {
           leading={<Link2 size={18} color={colors.textSecondary} />}
           title={botShareUrlText(link.url)}
           subtitle={t('bots.share.updatedAt', 'Updated {{date}}', {
-            date: botShareDate(link.updatedAt, true)
+            date: botShareDate(link.updatedAt, intlLocale, true)
           })}
           accessory={
             <MobileBotTextButton

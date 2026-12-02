@@ -3,14 +3,19 @@ import { callerScopeOf, devicePrincipalOf } from './pairing/device-principal'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
 import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
-import type { RpcRequest } from '../core'
+import type { RpcContext, RpcRequest } from '../core'
+import type { DeviceEntry } from './pairing/device-entry'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
-import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
+import {
+  effectiveStagedReplyCapabilities,
+  RuntimeRpcStagedReplies
+} from './runtime-rpc-staged-replies'
+import { readTerminalStreamFrameId } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
@@ -105,7 +110,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           clientCapabilities: () => socket.clientCapabilities,
           reply,
           sendBinary: (bytes) => {
-            sendBinary(bytes)
+            sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null })
           }
         },
         target.environmentId,
@@ -216,17 +221,15 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
 
     const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
 
+    const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
+    const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
+
     // Older pairings lack scope metadata; stamp authenticated scope on status.get.
     const boundedReply = limitRuntimeRpcReplySize(
       request.id,
       reply,
       (id, code, message) => this.buildError(id, code, message),
-      this.stagedReplies.stagerFor(
-        authenticatedSocket?.clientCapabilities,
-        request.id,
-        device.deviceId,
-        abortRegistration?.signal
-      )
+      this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
     )
     const replyForRequest =
       request.method === 'status.get'
@@ -245,12 +248,13 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         // Diet only mobile payloads; retain full web/desktop replies.
         clientKind: device.scope,
         callerScope,
-        clientCapabilities: authenticatedSocket?.clientCapabilities,
+        clientCapabilities: caps,
         capabilitySource: authenticatedSocket?.capabilitySource,
         updateClientCapabilities:
           authenticatedSocket && device.scope === 'mobile'
-            ? (clientCapabilities) => {
-                authenticatedSocket.clientCapabilities = clientCapabilities
+            ? (next) => {
+                authenticatedSocket.clientCapabilities =
+                  effectiveStagedReplyCapabilities(next, relayed) ?? next
               }
             : undefined,
         pairing: socketPairingRpcContext(this.mobileRelayPairingProvider, authenticatedSocket),
@@ -289,10 +293,14 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         delegatedMobileDevices:
           device.scope === 'runtime'
             ? {
-                sync: (phones) =>
-                  this.syncDelegatedMobileDevices(device.deviceId, phones, connectionId)
+                sync: (phones, clientInstanceId) =>
+                  this.syncDelegatedMobileDevices(device.deviceId, phones, {
+                    connectionId,
+                    clientInstanceId
+                  })
               }
             : undefined,
+        delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device),
         signal: abortRegistration?.signal,
         sendBinary,
         registerBinaryStreamHandler: (streamId, handler) =>
@@ -304,5 +312,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       abortRegistration?.dispose()
       this.releaseLongPoll(longPoll, device.deviceId)
     }
+  }
+
+  // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
+  protected delegatedPhoneServerOffers(
+    _device: DeviceEntry
+  ): RpcContext['delegatedPhoneServerOffers'] {
+    return undefined
   }
 }

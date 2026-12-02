@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../rpc-contract/orchestration/orchestration-params'
 
 // What a paired server and the Orca that coordinates a Run on it exchange about that Run's workers
 // (contract-b1-b3). The server owns the workers; these carry its facts home, in its order.
@@ -16,17 +17,17 @@ export type RemoteOwnedPeerRun = z.infer<typeof RemoteOwnedPeerRun>
 
 export const REMOTE_OWNED_WIRE_VERSION = 1
 
-const Header = {
+const createHeader = () => ({
   v: z.literal(REMOTE_OWNED_WIRE_VERSION),
   id: z.string().min(1),
   homeRunId: z.string().min(1),
   peerRunId: z.string().min(1)
-}
+})
 
 /** A final message filed in the peer Run's mailbox, with the Dispatch and Task its sender worked for. */
 export const RemoteOwnedWorkerMail = lazyZodSchema(() =>
   z.object({
-    ...Header,
+    ...createHeader(),
     message: z.object({
       from: z.string().min(1),
       type: z.enum([
@@ -56,7 +57,7 @@ export type RemoteOwnedWorkerMail = z.infer<typeof RemoteOwnedWorkerMail>
 /** A peer-Run Dispatch, its worker or its Task changed state on the server, or the server's reset removed it. */
 export const RemoteOwnedWorkerState = lazyZodSchema(() =>
   z.object({
-    ...Header,
+    ...createHeader(),
     dispatch: z.object({
       id: z.string().min(1),
       taskId: z.string().min(1),
@@ -76,7 +77,14 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
     }),
     /** The server's report owner settled this change through its unobserved-prompt correction. */
     correctedUnobservedPrompt: z.boolean(),
-    removed: z.object({ reason: z.string().min(1) }).nullable()
+    removed: z.object({ reason: z.string().min(1) }).nullable(),
+    // Older homes read the state snapshot and ignore this field.
+    progress: z
+      .object({
+        note: z.string().max(ORCHESTRATION_PROGRESS_NOTE_MAX),
+        updatedAt: z.string().min(1).max(64)
+      })
+      .optional()
   })
 )
 export type RemoteOwnedWorkerState = z.infer<typeof RemoteOwnedWorkerState>

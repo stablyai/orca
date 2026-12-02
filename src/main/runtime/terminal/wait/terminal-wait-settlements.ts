@@ -7,7 +7,7 @@ import {
 } from './terminal-wait-results'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
-import { buildTerminalWaitText } from './terminal-wait-tail-state'
+import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { evaluateTuiIdle } from './tui-idle-evidence'
 import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-delivery-refusal'
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
@@ -54,10 +54,14 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
     // Re-rank titles: weak readiness cannot see tail-truncated dialogs and must wait for a rendered-screen poll.
     const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
-      buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
+      readTerminalWaitText(pty)
     )
-    const verdict = evaluateTuiIdle(evidence)
+    let standardVerdict: ReturnType<typeof evaluateTuiIdle> | undefined
+    let launchVerdict: ReturnType<typeof evaluateTuiIdle> | undefined
     for (const waiter of waiters) {
+      const verdict = waiter.launchReadiness
+        ? (launchVerdict ??= evaluateTuiIdle({ ...evidence, launchReadiness: true }))
+        : (standardVerdict ??= evaluateTuiIdle(evidence))
       if (verdict.kind === 'blocked') {
         this.terminalWaiters.resolve(
           waiter,
@@ -203,7 +207,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
 
   private deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
     const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
-      buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
+      readTerminalWaitText(pty)
     )
     // Why no blocked reader: a refusal here re-arms a recheck that a lingering tail prompt
     // would spin, so delivery keeps its own, blocked-blind, reading of the same ranking.
@@ -220,7 +224,13 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const facts = this.terminalRunFacts
     const state = this.readWholeScreenModel(ptyId)
     const draft = !!state && this.hasComposerDraft(ptyId, state.emulator.getCursorLineContext())
-    const drivingInputAt = facts.readLastDrivingInputAt(ptyId)
+    const typedAt = facts.readLastDrivingInputAt(ptyId)
+    const heldNoticeAt = facts.readHeldMailNoticeAt(ptyId)
+    // A held mailbox notice is a draft Orca typed: no later notice is typed over it.
+    const drivingInputAt =
+      typedAt === null || heldNoticeAt === null
+        ? (typedAt ?? heldNoticeAt)
+        : Math.max(typedAt, heldNoticeAt)
     const unattributed = drivingInputAt === null && facts.readProcessStartedAt(ptyId) === null
     // Why: main saw every input to a process it started, so with no typing there the draft is Orca's
     // launch text; a process it attached to, as after a restart, may hold one typed before, which a

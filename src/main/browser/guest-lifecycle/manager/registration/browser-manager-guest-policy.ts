@@ -21,8 +21,13 @@ import {
 import { readBrowserMemoryPageDiscardProtection } from '../../browser-page-memory'
 import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
 import { installBrowserNavigationStallWatchdog } from '../navigation/browser-navigation-stall-watchdog'
+import { attachGuestFileProtocolRequestGate } from '../../../sessions/requests/browser-session-request-gate'
 
 export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestCleanup {
+  getFloatingWorkspaceShortcutsActive(): boolean {
+    return this.settingsResolver?.().floatingWorkspaceShortcutsActive === true
+  }
+
   attachGuestPolicies(
     guest: Electron.WebContents,
     inheritedOwnerContext: PopupOwnerContext | null = null,
@@ -43,6 +48,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     const disposeDetachTracking = this.trackDebuggerDetachForCdpOverrides(guest)
     const disposePopupPolicy = this.installGuestPopupPolicy(guest)
     const disposeNavigationPolicy = this.installGuestNavigationPolicy(guest)
+    const disposeFileProtocolGate = attachGuestFileProtocolRequestGate(guest)
     const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, () =>
       this.invalidateGuestMemoryProtection(guest)
     )
@@ -131,6 +137,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
         disposeDetachTracking,
         disposePopupPolicy,
         disposeNavigationPolicy,
+        disposeFileProtocolGate,
         disposeDiscardProtection,
         disposeStallWatchdog,
         disposeMetadata,
@@ -262,6 +269,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       guest,
       resolveRenderer: resolveHost,
       getKeybindings: () => this.settingsResolver?.().keybindings,
+      getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive(),
       browserPage: false
     })
     // Why: a press in the preview never reaches the host DOM, so its split stays inactive and

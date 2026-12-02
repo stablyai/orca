@@ -14,6 +14,7 @@ import {
 } from './federation-attachment-observation'
 import { releaseRemoteAttachment } from './federated-worker-release-host'
 import { readRemoteAttachmentArchive } from './remote-attachment-archive-read'
+import { readWorkerModelWaitStall } from '../workers/turn-stops/worker-model-wait-stalls'
 import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
@@ -40,6 +41,10 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         const observation = await observeRemoteAttachmentLiveness(runtime, dispatchId)
         const db = runtime.getOrchestrationDb()
         const autoReleaseAt = db.getLiveWorkerTerminalAutoReleaseAt(dispatchId)
+        const modelWait =
+          params.includeModelWait && observation.status === 'live' && observation.exact
+            ? readWorkerModelWaitStall(dispatchId)
+            : undefined
         return {
           dispatchId,
           observation: {
@@ -52,7 +57,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
             ...(db.getRemoteDispatchAttachment(dispatchId)?.stage === 'released'
               ? { released: true }
               : {}),
-            ...(autoReleaseAt ? { autoReleaseAt } : {})
+            ...(autoReleaseAt ? { autoReleaseAt } : {}),
+            ...(modelWait ? { modelWait } : {})
           }
         }
       })
@@ -99,6 +105,10 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         authenticatedCallerFingerprint
       )
       const observation = await observeRemoteAttachmentLiveness(runtime, params.dispatchId)
+      const modelWait =
+        observation.status === 'live' && observation.exact
+          ? readWorkerModelWaitStall(params.dispatchId)
+          : undefined
       return {
         dispatchId: params.dispatchId,
         runtimeEpoch: runtime.getRuntimeId(),
@@ -112,7 +122,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           status: observation.status,
           exactWorker: observation.exact,
           ...(observation.reason ? { reason: observation.reason } : {}),
-          ...(observation.agentWait !== undefined ? { agentWait: observation.agentWait } : {})
+          ...(observation.agentWait !== undefined ? { agentWait: observation.agentWait } : {}),
+          ...(modelWait ? { modelWait } : {})
         }
       }
     }

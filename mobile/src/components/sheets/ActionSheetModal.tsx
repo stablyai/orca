@@ -1,10 +1,11 @@
 import { useRef, type ReactNode } from 'react'
-import { ActivityIndicator, View, Text } from 'react-native'
+import { ActivityIndicator, Pressable, View, Text } from 'react-native'
 import { Edit3, Trash2, type LucideIcon } from 'lucide-react-native'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { SheetHeader } from '../nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup, ListRow } from '../list/ListGroup'
 
 export type ActionSheetAction = {
@@ -19,6 +20,10 @@ export type ActionSheetAction = {
   status?: string
   /** Marks the choice that is current, as a trailing check. */
   checked?: boolean
+  /** Pushes another page (or a page inside this sheet): a trailing chevron. */
+  navigates?: boolean
+  /** Actions sharing a group sit in one rounded group, the groups in order of first use. */
+  group?: string
   loading?: boolean
   skipAutoClose?: boolean
   closeBeforePress?: boolean
@@ -34,9 +39,16 @@ type Props = {
   message?: string
   /** Names the subject with its icon: drawn in a tile, with the title large and the message under it. */
   headerIcon?: ReactNode
+  /** The sheet header every sheet draws: the title centred under the grabber, no close button. */
+  centeredTitle?: boolean
+  /** One short line under a centred title, e.g. what kind of tab it is. */
+  subtitle?: string
+  subtitleAccessibilityLabel?: string
   /** Puts destructive actions in their own group below the rest. */
   groupDestructive?: boolean
   actions: ActionSheetAction[]
+  /** A centred Cancel row in its own group, for a question that must offer a way out. */
+  cancelLabel?: string
   onClose: () => void
   /** Runs once the sheet has slid away, after any closeBeforePress action. */
   onAfterClose?: () => void
@@ -57,10 +69,14 @@ type ContentProps = {
   titleAccessibilityLabel?: string
   message?: string
   headerIcon?: ReactNode
+  centeredTitle?: boolean
+  subtitle?: string
+  subtitleAccessibilityLabel?: string
   groupDestructive?: boolean
   /** Drawn between the header and the actions. */
   children?: ReactNode
   actions: ActionSheetAction[]
+  cancelLabel?: string
   onClose?: () => void
 }
 
@@ -69,23 +85,41 @@ export function ActionSheetContent({
   titleAccessibilityLabel,
   message,
   headerIcon,
+  centeredTitle = false,
+  subtitle,
+  subtitleAccessibilityLabel,
   groupDestructive = false,
   children,
   actions,
+  cancelLabel,
   onClose
 }: ContentProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const groups = (
-    groupDestructive
-      ? [
-          { key: 'actions', actions: actions.filter((action) => !action.destructive) },
-          { key: 'destructive', actions: actions.filter((action) => action.destructive) }
-        ]
-      : [{ key: 'actions', actions }]
+    actions.some((action) => action.group !== undefined)
+      ? groupActions(actions)
+      : groupDestructive
+        ? [
+            { key: 'actions', actions: actions.filter((action) => !action.destructive) },
+            { key: 'destructive', actions: actions.filter((action) => action.destructive) }
+          ]
+        : [{ key: 'actions', actions }]
   ).filter((group) => group.actions.length > 0)
+  const centered = centeredTitle && title !== undefined && title !== null && title !== ''
   return (
     <>
-      {headerIcon ? (
+      {centered ? (
+        <>
+          <SheetHeader
+            title={title}
+            titleAccessibilityLabel={titleAccessibilityLabel}
+            subtitle={subtitle}
+            subtitleAccessibilityLabel={subtitleAccessibilityLabel}
+          />
+          {message ? <Text style={styles.centeredMessage}>{message}</Text> : null}
+        </>
+      ) : headerIcon ? (
         <View style={[styles.header, styles.subjectHeader]}>
           <View style={styles.subjectTile}>{headerIcon}</View>
           <View style={styles.subjectText}>
@@ -129,7 +163,7 @@ export function ActionSheetContent({
         <ListGroup
           key={group.key}
           separatorInset={LIST_LEADING_INSET}
-          style={index > 0 ? styles.laterGroup : undefined}
+          style={centered ? styles.titledGroup : index > 0 ? styles.laterGroup : undefined}
         >
           {group.actions.map((action) => {
             const Icon = iconForAction(action.label, action.destructive, action.icon)
@@ -153,6 +187,7 @@ export function ActionSheetContent({
                   ) : undefined
                 }
                 selected={action.checked ? true : undefined}
+                navigates={action.navigates}
                 destructive={action.destructive}
                 disabled={action.disabled}
                 busy={action.loading}
@@ -167,8 +202,32 @@ export function ActionSheetContent({
           })}
         </ListGroup>
       ))}
+      {cancelLabel && onClose ? (
+        <ListGroup
+          style={centered ? styles.titledGroup : groups.length > 0 ? styles.laterGroup : undefined}
+        >
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClose}
+            style={({ pressed }) => [styles.cancelRow, pressed && styles.cancelPressed]}
+          >
+            <Text style={styles.cancelLabel}>{cancelLabel}</Text>
+          </Pressable>
+        </ListGroup>
+      ) : null}
     </>
   )
+}
+
+function groupActions(
+  actions: readonly ActionSheetAction[]
+): { key: string; actions: ActionSheetAction[] }[] {
+  const groups = new Map<string, ActionSheetAction[]>()
+  for (const action of actions) {
+    const key = action.group ?? ''
+    groups.set(key, [...(groups.get(key) ?? []), action])
+  }
+  return [...groups].map(([key, grouped]) => ({ key: key || 'actions', actions: grouped }))
 }
 
 export function ActionSheetModal({
@@ -177,8 +236,11 @@ export function ActionSheetModal({
   titleAccessibilityLabel,
   message,
   headerIcon,
+  centeredTitle,
+  subtitle,
   groupDestructive,
   actions,
+  cancelLabel,
   onClose,
   onAfterClose
 }: Props) {
@@ -212,28 +274,34 @@ export function ActionSheetModal({
         titleAccessibilityLabel={titleAccessibilityLabel}
         message={message}
         headerIcon={headerIcon}
+        centeredTitle={centeredTitle}
+        subtitle={subtitle}
         groupDestructive={groupDestructive}
         actions={sequencedActions}
+        cancelLabel={cancelLabel}
         onClose={onClose}
       />
     </BottomDrawer>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   header: {
     paddingHorizontal: LIST_ROW_PADDING,
     paddingBottom: spacing.sm
   },
+  // Centred like an iOS action sheet's title.
   title: {
     fontSize: 13,
     fontWeight: '500',
-    color: colors.textSecondary
+    color: colors.textSecondary,
+    textAlign: 'center'
   },
   message: {
     fontSize: typography.metaSize,
     color: colors.textMuted,
-    marginTop: 2
+    marginTop: 2,
+    textAlign: 'center'
   },
   subjectHeader: {
     flexDirection: 'row',
@@ -252,5 +320,17 @@ const styles = themedStyleSheet(() => ({
   subjectText: { flex: 1, minWidth: 0, gap: 2 },
   subjectTitle: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
   subjectMessage: { fontSize: 13, color: colors.textSecondary },
-  laterGroup: { marginTop: spacing.md }
+  // Under a centred title, spaced as the composer's + sheet; a message wraps between them.
+  centeredMessage: {
+    ...type.footnote,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg
+  },
+  titledGroup: { marginTop: spacing.lg },
+  laterGroup: { marginTop: spacing.md },
+  // A ListRow's 48 pt and 15 pt title, centred: the row answers the sheet rather than naming a thing.
+  cancelRow: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  cancelPressed: { backgroundColor: colors.translucentFill },
+  cancelLabel: { fontSize: 15, color: colors.textPrimary }
 }))

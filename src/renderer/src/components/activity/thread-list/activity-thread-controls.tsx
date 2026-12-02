@@ -4,7 +4,7 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 import {
   formatAbsoluteDate,
   activityThreadStatusId,
@@ -110,12 +110,6 @@ export function ActivityStatusGroupHeader({
         className
       )}
     >
-      <ChevronDown
-        className={cn(
-          'size-3 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:text-foreground',
-          collapsed && '-rotate-90'
-        )}
-      />
       {group.state ? (
         <span className="inline-flex size-4 shrink-0 items-center justify-center">
           <AgentStateDot state={group.state} size="sm" />
@@ -127,6 +121,12 @@ export function ActivityStatusGroupHeader({
       <span className="rounded-full border border-border/80 bg-muted/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none text-foreground/80 shadow-xs">
         {group.threads.length}
       </span>
+      <ChevronDown
+        className={cn(
+          'size-3 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:text-foreground',
+          collapsed && '-rotate-90'
+        )}
+      />
     </div>
   )
 }

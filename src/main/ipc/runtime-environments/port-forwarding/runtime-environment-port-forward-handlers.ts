@@ -2,6 +2,7 @@ import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveManagedRuntimeEnvironment } from '../managed-orcad/runtime-environment-managed-tunnel'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
@@ -23,6 +24,11 @@ import {
   updatePairedPortForward
 } from '../../../ports/paired-forwards/paired-port-forwards'
 import {
+  endPairedForwardSession,
+  endPairedForwardSessionOnAbort
+} from '../../../ports/paired-forwards/paired-port-forward-session-end'
+import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
+import {
   restoredPairedPortForwardMovesPending,
   takeRestoredPairedPortForwardMoves
 } from '../../../ports/paired-forwards/paired-port-forward-saved'
@@ -37,6 +43,7 @@ import { onRuntimeEnvironmentTransportGenerationRetired } from '../connections/r
 const Port = lazyZodSchema(() => z.number().int().min(1).max(65_535))
 const EnvironmentId = lazyZodSchema(() => z.string().trim().min(1).max(256))
 const Label = lazyZodSchema(() => z.string().max(256).optional())
+const Session = lazyZodSchema(() => z.string().min(1).max(128))
 const ForwardSpec = lazyZodSchema(() =>
   z.object({
     environmentId: EnvironmentId,
@@ -71,11 +78,19 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   store: Pick<Store, 'getPairedPortForwards' | 'setPairedPortForwards'>
 }): void {
   configurePairedPortForwards({
-    resolveConnection: async (environmentId) => {
+    resolveConnection: async (environmentId, resolveOptions) => {
       if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
         throw new Error(runtimeEnvironmentManualDisconnectReason(environmentId))
       }
-      const environment = await resolveEnvironment(options.getUserDataPath(), environmentId)
+      // Prepare managed SSH tunnels / WSL bridges only when dialing, not during lazy restore.
+      const environment = resolveOptions?.prepare
+        ? await resolveManagedRuntimeEnvironment(
+            options.getUserDataPath(),
+            environmentId,
+            undefined,
+            'network.portForward'
+          )
+        : await resolveEnvironment(options.getUserDataPath(), environmentId)
       return getPreferredPairedRuntimeConnection(environment)
     },
     onChanged: publishPortForwardsChanged,
@@ -94,10 +109,25 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   ipcMain.handle('runtimeEnvironments:removePortForward', (_event, input: unknown) =>
     removePairedPortForward(z.object({ id: z.string().min(1).max(64) }).parse(input).id)
   )
-  ipcMain.handle('runtimeEnvironments:ensurePortForward', (_event, input: unknown) =>
-    ensurePairedPortForward(
-      z.object({ environmentId: EnvironmentId, remotePort: Port, label: Label }).parse(input)
-    )
+  ipcMain.handle('runtimeEnvironments:ensurePortForward', (event, input: unknown) => {
+    const args = z
+      .object({
+        environmentId: EnvironmentId,
+        remotePort: Port,
+        label: Label,
+        session: Session.optional(),
+        verify: z.boolean().optional()
+      })
+      .parse(input)
+    if (args.session) {
+      // A window that reloads, crashes or closes ends its sessions, so their forwards close too.
+      const lifetime = abortWhenRendererGone(event.sender)
+      endPairedForwardSessionOnAbort(args.session, lifetime.signal, lifetime.dispose)
+    }
+    return ensurePairedPortForward(args)
+  })
+  ipcMain.handle('runtimeEnvironments:endPortForwardSession', (_event, input: unknown) =>
+    endPairedForwardSession(z.object({ session: Session }).parse(input).session)
   )
   ipcMain.handle('runtimeEnvironments:takeRestoredPortForwardMoves', () =>
     takeRestoredPairedPortForwardMoves()
