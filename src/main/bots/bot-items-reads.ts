@@ -19,6 +19,11 @@ import {
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
+import {
+  readActiveBotItemCleanupHolds,
+  type BotItemsCleanupHoldsQuery,
+  type BotItemsCleanupHoldsResult
+} from './bot-items-cleanup-holds-read'
 
 export type BotItemListQuery = {
   botId: string
@@ -48,6 +53,11 @@ export class BotItemsReads extends BotItemsTables {
       )
       .all(kind, JSON.stringify(refs))
       .flatMap((row) => linkRecordOf(row) ?? [])
+  }
+
+  /** Active (open or owed-mail) item links matching the requested cleanup refs, plus active file links. */
+  activeCleanupHolds(query: BotItemsCleanupHoldsQuery): BotItemsCleanupHoldsResult {
+    return readActiveBotItemCleanupHolds(this.db, query)
   }
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */

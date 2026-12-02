@@ -10,6 +10,8 @@ export type JournalStatusItemSelection =
       root?: true
       floor?: number
       before?: number
+      beforePosition?: JournalStatusPosition
+      maxRows?: number
       first?: true
       direction?: 'asc' | 'desc'
     }
@@ -21,6 +23,7 @@ export type JournalStatusItemSelection =
       fromPerson?: true
       after?: JournalStatusPosition
       before?: JournalStatusPosition
+      maxRows?: number
     }
   | { kind: 'assistant-prose'; floor?: number; turnItemId?: string }
   | { kind: 'async-question-candidates'; floor?: number }

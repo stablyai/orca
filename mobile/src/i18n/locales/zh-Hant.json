@@ -6669,7 +6669,8 @@
         "showMore": "顯示更多",
         "placeOf": "第 {{index}} 個，共 {{total}} 個",
         "previous": "上一個項目",
-        "next": "下一個項目"
+        "next": "下一個項目",
+        "numberLabel": "項目 {{number}}"
       },
       "readFailedShort": "無法載入項目。",
       "lastRead": "目前顯示上次讀取的項目。",
@@ -8294,6 +8295,7 @@
     "headerValue": "值",
     "removeHeader": "移除標頭",
     "headers": "標頭",
+    "reenterHeader": "重新輸入標頭",
     "headerEmpty": "空白",
     "addHeader": "新增標頭",
     "addButton": "新增",
@@ -8312,6 +8314,7 @@
     "fromPlugins": "來自外掛",
     "inYourAgents": "在你的代理程式中",
     "needsSignIn": "需要登入",
+    "unreadableHttp": "無法讀取已儲存的登入資料或金鑰。請重新登入，或在下方重新輸入標頭。",
     "signIn": "登入",
     "projectsOnly": "僅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",

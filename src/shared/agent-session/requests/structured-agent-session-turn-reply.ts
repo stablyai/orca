@@ -2,6 +2,7 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
+import { extendTaskTeardown, type TaskTeardownSuffix } from './turn-reply-task-teardown'
 import { addressedBotWords, isQuietBotResult } from '../../bot-quiet-result'
 
 /** A message that is only the quiet marker, however dressed: it says nothing to anyone. */
@@ -10,9 +11,10 @@ function quietOnly(said: string): boolean {
 }
 
 /** What a turn's end tells the request it answered, in one pass back over its rows. prose: its newest
- *  root prose. botProse: a bot's answer, all its root prose after the root agent's last tool call
- *  (text before a call was commentary; a child's calls run beside the answer) less quiet-only
- *  messages; the newest of those when nothing else was said, so the turn stays quiet.
+ *  root prose. botProse: a bot's answer, all its root prose after the root agent's last non-teardown
+ *  tool call (text before a call was commentary; a child's calls run beside the answer; completed
+ *  trailing background-task teardown calls are transparent) less quiet-only messages; the newest of
+ *  those when nothing else was said, so the turn stays quiet.
  *  toolsRan: work inside the turn, a child's included, may have changed something
  *  (journalItemHasSideEffects); readers use it only for a turn with no answer, so once both answers
  *  are found it may stay false. */
@@ -26,6 +28,7 @@ export function structuredAgentSessionTurnReply(
   let answered = false
   let seen = false
   let toolsRan = false
+  let teardown: TaskTeardownSuffix | undefined
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (item?.turnScope?.kind !== 'turn') {
@@ -41,8 +44,17 @@ export function structuredAgentSessionTurnReply(
     seen = true
     toolsRan ||= journalItemHasSideEffects(item.body)
     // A file edit recorded as a diff ends the commentary before it, like any tool call.
-    if (item.body.kind === 'tool-call' || item.body.kind === 'diff') {
+    if (item.body.kind === 'diff') {
       answered ||= isRootAgentJournalItem(item)
+    } else if (item.body.kind === 'tool-call') {
+      if (!answered && isRootAgentJournalItem(item)) {
+        const next = answer.length === 0 ? extendTaskTeardown(teardown, item.body) : undefined
+        if (next) {
+          teardown = next
+        } else {
+          answered = true
+        }
+      }
     } else if (!prose || !answered) {
       const said = rootAssistantProse(item)
       if (said.trim()) {
@@ -50,8 +62,12 @@ export function structuredAgentSessionTurnReply(
         if (!answered && quietOnly(said)) {
           quiet ||= said
         } else if (!answered) {
-          // An earlier part's marker goes here; the last part's is the reader's, by its quiet rule.
-          answer.push((answer.length === 0 ? said : (addressedBotWords(said) ?? said)).trim())
+          if (teardown?.kind === 'lookup') {
+            answered = true
+          } else {
+            // An earlier part's marker goes here; the last part's is the reader's, by its quiet rule.
+            answer.push((answer.length === 0 ? said : (addressedBotWords(said) ?? said)).trim())
+          }
         }
       }
     }
