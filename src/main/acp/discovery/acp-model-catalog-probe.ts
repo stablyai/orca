@@ -109,7 +109,6 @@ export function createAcpModelCatalogProbe(
         selectedModels?: readonly string[],
         publish?: AgentModelCatalogProgress
       ) => {
-        const options = { signal, operation: runOperation, selectedModels }
         const operation = runOperation
         assertStructuredAgentResolutionCurrent(operation)
         const release = await checkAcpLaunchVersion(
@@ -126,7 +125,7 @@ export function createAcpModelCatalogProbe(
         if (listing === null) {
           throw new Error(`${spec.agent} at ${command} lists its models only through its chats`)
         }
-        const gate = await enterAcpListingGate(spec.launchGate, options.signal, accountHome)
+        const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
         let models: AgentSessionModelOption[]
         let attemptedModels: string[] | undefined
         try {
@@ -148,7 +147,7 @@ export function createAcpModelCatalogProbe(
           // OMP records every model switch as account usage; starting on the picked model records none.
           const launchedModel =
             spec.launchesWithModel && usesModelSpecificAcpEfforts(spec.agent)
-              ? options?.selectedModels?.[0]
+              ? selectedModels?.[0]
               : undefined
           if (listing.kind === 'command') {
             const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
@@ -164,24 +163,26 @@ export function createAcpModelCatalogProbe(
             models = listing.parse(stdout)
           } else if (listing.kind === 'session') {
             // Remove disposable session storage after the process closes.
-            const folderArgs = listing.sessionFolderArgs
+            const folderArgs = listing.argsInSessionFolder
             // Without a chat's folder, the account's models list in an empty private one.
             const inPrivateFolder = listing.inPrivateFolder || !workspace
             const listInSession = async (model: string | undefined) => {
               const folder =
                 folderArgs || inPrivateFolder
-                  ? await acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent))
+                  ? await (listing.createSessionFolder?.(deps.dataDirectory) ??
+                      acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent)))
                   : null
               const sessionCwd = inPrivateFolder && folder ? folder.path : workspace
               const started: string[] = []
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
                 assertStructuredAgentResolutionCurrent(operation)
+                const base = spec.args({ fullAccess: false, pluginDirs: [], model })
                 const args = [
                   ...prefixArgs,
-                  ...spec.args({ fullAccess: false, pluginDirs: [], model }),
-                  ...(folderArgs && folder ? folderArgs(folder.path) : [])
+                  ...(folderArgs && folder ? await folderArgs(folder.path, base, env) : base)
                 ]
+                assertStructuredAgentResolutionCurrent(operation)
                 return await runAgentModelCatalogSession<
                   AcpModelCatalogSessionConnection,
                   Awaited<ReturnType<typeof readSessionModels>>
@@ -200,7 +201,7 @@ export function createAcpModelCatalogProbe(
                       connection,
                       sessionCwd,
                       operation,
-                      options?.selectedModels,
+                      selectedModels,
                       model,
                       spec.dialect.effortChangesModel ? ready : undefined,
                       (result) =>
@@ -238,7 +239,11 @@ export function createAcpModelCatalogProbe(
                   { ...launch, prefixArgs },
                   deps.runListing
                 )?.(started, listingProcess)
-                await folder?.remove()
+                if (folder && listingProcess && listingProcess.lastCloseResult?.root !== 'exited') {
+                  listingProcess.onExit(() => void folder.remove())
+                } else {
+                  await folder?.remove()
+                }
               }
             }
             let result: Awaited<ReturnType<typeof listInSession>>
@@ -277,13 +282,12 @@ export function createAcpModelCatalogProbe(
           throw new Error(`${spec.agent} listed no models`)
         }
         spec.onAuthObserved?.(true, { antigravityChatAuth, env, envToDelete })
-        const fastModeSupport = models.some((model) => model.supportsFastMode === true)
-          ? { supported: true as const }
-          : undefined
         return {
           models,
           origin: 'probe' as const,
-          ...(fastModeSupport ? { fastModeSupport } : {}),
+          ...(models.some((model) => model.supportsFastMode === true)
+            ? { fastModeSupport: { supported: true as const } }
+            : {}),
           ...(attemptedModels ? { attemptedModels } : {})
         }
       }

@@ -31,13 +31,13 @@ vi.mock('./agy-credential-presence', () => ({
 vi.mock('./antigravity-acp-runtime-probe', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   initializeAntigravityAcp: async (
-    launch: (folder: string) => AcpHostBackendInput,
+    launch: Pick<AcpHostBackendInput, 'env' | 'envToDelete'>,
     _timeoutMs: number,
-    _signal: AbortSignal | undefined,
+    _home: unknown,
     check: (connection: unknown, initialized: unknown, folder: string) => Promise<void>
   ) => {
     const folder = tmpdir()
-    const env = resolveProviderChildEnv(launch(folder), {})
+    const env = resolveProviderChildEnv(launch, {})
     const initialized = {
       protocolVersion: 1,
       agentInfo: { name: 'Antigravity ACP Server', version: '1.5.17' },
