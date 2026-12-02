@@ -18,6 +18,9 @@ on:
 
 jobs:
   bump-cask:
+    concurrency:
+      group: homebrew-cask-${{ inputs.tag }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # Why: only desktop tags have the macOS DMGs this workflow downloads.
     # A mobile tag such as `mobile-v0.0.1` must never rewrite either cask.
@@ -105,6 +108,10 @@ jobs:
           import os, re, pathlib
           p = pathlib.Path(os.environ["CASK_PATH"])
           src = p.read_text()
+          for directive in ("version", "sha256"):
+              declarations = re.findall(rf"(?m)^[ \t]*{directive}\b", src)
+              if len(declarations) != 1:
+                  raise SystemExit(f"Expected one {directive} declaration in {p}")
           src, versions = re.subn(
               r'(?m)^  version "[^"]+"$', f'  version "{os.environ["VERSION"]}"', src
           )
