@@ -111,7 +111,8 @@ describe('copyPiConversation', () => {
       makeInput(sourcePath, {
         title: 'Forked Chat\nLine 2',
         checkpoint: {
-          selectedItemId: 'pi:orca-chat-1:msg1',
+          selectedItemId:
+            'legacy:pi:orca-chat-1:item%3Ap%3Aorca-chat-1%3Amessage%253Agen-1%253A1%253A0%253Aassistant',
           settled: true,
           latest: false,
           turnId: 'a1'
@@ -301,7 +302,8 @@ describe('copyPiConversation', () => {
     const copied = await copyPiConversation(
       makeInput(sourcePath, {
         checkpoint: {
-          selectedItemId: 'pi:orca-chat-1:m2',
+          selectedItemId:
+            'legacy:pi:orca-chat-1:item%3Ap%3Aorca-chat-1%3Amessage%253Agen-1%253A2%253A0%253Aassistant',
           settled: true,
           latest: true,
           turnId: 'a2'
@@ -324,6 +326,19 @@ describe('copyPiConversation', () => {
       label: 'bookmark-1',
       timestamp: '2026-12-01T10:00:03.000Z'
     })
+
+    // An imported checkpoint pointing at an abandoned branch must fail closed even when latest is true.
+    await expect(
+      copyPiConversation(
+        makeInput(sourcePath, {
+          checkpoint: {
+            selectedItemId: `legacy:pi:${sourcePath}:abandoned`,
+            settled: true,
+            latest: true
+          }
+        })
+      )
+    ).rejects.toThrow('active session branch')
   })
 
   it('migrates legacy v1 linear files, v2 hookMessage roles, and supports v1 #fileIndex checkpoints', async () => {
@@ -429,7 +444,8 @@ describe('copyPiConversation', () => {
     const latestCopy = await copyPiConversation(
       makeInput(sourcePath, {
         checkpoint: {
-          selectedItemId: 'pi:orca-chat-1:msg2',
+          selectedItemId:
+            'legacy:pi:orca-chat-1:item%3Ap%3Aorca-chat-1%3Amessage%253Aold-gen%253A2%253A0%253Aassistant',
           settled: true,
           latest: true,
           turnId: 'run:old-gen:2'
@@ -445,7 +461,8 @@ describe('copyPiConversation', () => {
       copyPiConversation(
         makeInput(sourcePath, {
           checkpoint: {
-            selectedItemId: 'pi:orca-chat-1:msg1',
+            selectedItemId:
+              'legacy:pi:orca-chat-1:item%3Ap%3Aorca-chat-1%3Amessage%253Aold-gen%253A1%253A0%253Aassistant',
             settled: true,
             latest: false,
             turnId: 'run:old-gen:1'
@@ -482,7 +499,8 @@ describe('copyPiConversation', () => {
       copyPiConversation(
         makeInput(sourcePath, {
           checkpoint: {
-            selectedItemId: 'pi:orca-chat-1:msg1',
+            selectedItemId:
+              'legacy:pi:orca-chat-1:item%3Ap%3Aorca-chat-1%3Amessage%253Agen-1%253A1%253A0%253Aassistant',
             settled: false,
             latest: true,
             turnId: 'a1'
@@ -604,7 +622,8 @@ describe('copyPiConversation', () => {
         makeInput(sourcePath, {
           title: 'Pi Checkpoint Verified',
           checkpoint: {
-            selectedItemId: 'pi:orca-chat-1:a1',
+            selectedItemId:
+              'legacy:pi:orca-chat-1:item%3Ap%3Aorca-chat-1%3Amessage%253Agen-1%253A1%253A0%253Aassistant',
             settled: true,
             latest: false,
             turnId: 'a1'

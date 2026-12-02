@@ -53,7 +53,8 @@ function requireSettledLeaf(
 
 export function resolvePiCheckpointLeaf(
   parsed: ParsedPiSessionTranscript,
-  checkpoint: StructuredAgentSessionConversationCopyInput['checkpoint']
+  checkpoint: StructuredAgentSessionConversationCopyInput['checkpoint'],
+  sourcePath?: string
 ): string {
   const activeLeafId = parsed.activeLeafId
   if (!activeLeafId) {
@@ -63,30 +64,36 @@ export function resolvePiCheckpointLeaf(
   if (!checkpoint) {
     return activeLeafId
   }
-  const parsedKey = parseAgentJournalItemKey(checkpoint.selectedItemId)
-  if (parsedKey?.provider === 'legacy' && parsedKey.agent === 'pi') {
-    const resolvedId = parsed.v1FileIndexToId?.get(parsedKey.recordId) ?? parsedKey.recordId
-    const startIndex = activeBranch.findIndex((entry) => entry.id === resolvedId)
-    if (startIndex === -1) {
-      throw new AgentConversationCopyError(
-        'Pi could not locate this imported response on the active session branch.'
-      )
-    }
-    let endIndex = startIndex
-    for (let index = startIndex + 1; index < activeBranch.length; index += 1) {
-      if (isTopLevelUserMessage(activeBranch[index]!)) {
-        break
-      }
-      endIndex = index
-    }
-    const target = activeBranch[endIndex]!
-    requireSettledLeaf(target, checkpoint, activeLeafId)
-    return target.id
-  }
+  // Live Pi RPC messages also use `legacy:pi:<orcaSessionId>:item:p:...` keys; prefer turnId first.
   if (checkpoint.turnId && parsed.entriesById.has(checkpoint.turnId)) {
     const target = parsed.entriesById.get(checkpoint.turnId)!
     requireSettledLeaf(target, checkpoint, activeLeafId)
     return target.id
+  }
+  const parsedKey = parseAgentJournalItemKey(checkpoint.selectedItemId)
+  if (parsedKey?.provider === 'legacy' && parsedKey.agent === 'pi') {
+    const resolvedId = parsed.v1FileIndexToId?.get(parsedKey.recordId) ?? parsedKey.recordId
+    const startIndex = activeBranch.findIndex((entry) => entry.id === resolvedId)
+    if (startIndex !== -1) {
+      let endIndex = startIndex
+      for (let index = startIndex + 1; index < activeBranch.length; index += 1) {
+        if (isTopLevelUserMessage(activeBranch[index]!)) {
+          break
+        }
+        endIndex = index
+      }
+      const target = activeBranch[endIndex]!
+      requireSettledLeaf(target, checkpoint, activeLeafId)
+      return target.id
+    }
+    if (
+      sourcePath !== undefined &&
+      (parsedKey.sessionId === sourcePath || parsedKey.sessionId === parsed.header.parentSession)
+    ) {
+      throw new AgentConversationCopyError(
+        'Pi could not locate this imported response on the active session branch.'
+      )
+    }
   }
   if (checkpoint.latest) {
     const tail = activeBranch.at(-1)!

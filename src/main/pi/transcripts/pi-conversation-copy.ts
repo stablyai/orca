@@ -30,7 +30,7 @@ export const copyPiConversation: NonNullable<
   }
   input.signal?.throwIfAborted()
   const parsed = parsePiSessionTranscript(raw)
-  const targetLeafId = resolvePiCheckpointLeaf(parsed, input.checkpoint)
+  const targetLeafId = resolvePiCheckpointLeaf(parsed, input.checkpoint, sourcePath)
   const materialized = materializePiBranchedSession(parsed, targetLeafId, {
     parentSession: sourcePath,
     ...(input.title !== undefined ? { title: input.title } : {})
