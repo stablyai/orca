@@ -34,6 +34,11 @@ import type {
   WslCanonicalPathSettlement
 } from './codex-wsl-hook-install-plan'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { realpathSync } from 'node:fs'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { wslRuntimeHomePathsEqual } from '../../configuration/homes/managed-wsl-codex-home-registry'
+import { sweepRealHomeCodexHook } from '../reconciliation/codex-real-home-hook-sweep'
+import { isRegularCodexHookFileOrAbsent } from './codex-saved-account-hook-removal'
 
 /** True when touching the distro's `\\wsl.localhost` files now would start it (E9); a user act passes. */
 export async function isWslHookDistroBlocked(distro: string): Promise<boolean> {
@@ -53,21 +58,23 @@ export function skippedWslHookInstallStatus(runtimeHomePath: string): AgentHookI
 
 /**
  * Serialize clear/grant/fallback per file so concurrent pane launches cannot interleave trust writes.
- * Null: skipped, because the distro is stopped and its UNC files would start it.
+ * Null: skipped because hooks are disabled or the distro is stopped.
  */
 export function installManagedHooksIntoWslRuntime(
-  plan: CodexWslRuntimeHookInstallPlan
+  plan: CodexWslRuntimeHookInstallPlan,
+  isHooksEnabled: () => boolean
 ): Promise<AgentHookInstallStatus | null> {
   return runExclusivelyForCodexTrustConfig(plan.tomlPath, () =>
-    installManagedHooksIntoWslRuntimeExclusively(plan)
+    installManagedHooksIntoWslRuntimeExclusively(plan, isHooksEnabled)
   )
 }
 
 async function installManagedHooksIntoWslRuntimeExclusively(
-  plan: CodexWslRuntimeHookInstallPlan
+  plan: CodexWslRuntimeHookInstallPlan,
+  isHooksEnabled: () => boolean
 ): Promise<AgentHookInstallStatus | null> {
   // Checked inside the queue, right before the first UNC read: a stop while queued must skip.
-  if (await isWslHookDistroBlocked(plan.wslDistro)) {
+  if (!isHooksEnabled() || (await isWslHookDistroBlocked(plan.wslDistro)) || !isHooksEnabled()) {
     return null
   }
   const config = readHooksJson(plan.configPath)
@@ -153,6 +160,9 @@ async function installManagedHooksIntoWslRuntimeExclusively(
       }
     }
     if (grant.lane === 'fallback') {
+      if (!isHooksEnabled()) {
+        return null
+      }
       // Upsert only Orca's entries to preserve user approvals not rebuilt here.
       upsertHookTrustEntries(plan.tomlPath, trustEntries)
     }
@@ -217,6 +227,43 @@ export function refreshWslRuntimeUserHooks(
     managedHooksPresent: false,
     detail: null
   }
+}
+
+export async function removeWslRuntimeCodexHooks(
+  plan: CodexWslRuntimeHookInstallPlan,
+  requireRunning: () => Promise<void>
+): Promise<void> {
+  await runExclusivelyForCodexTrustConfig(plan.tomlPath, async () => {
+    await requireRunning()
+    const homePath = pathWin32.dirname(plan.tomlPath)
+    let resolved: string
+    try {
+      resolved = realpathSync(homePath)
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return
+      }
+      throw error
+    }
+    if (
+      !wslRuntimeHomePathsEqual(resolved, homePath) ||
+      !isRegularCodexHookFileOrAbsent(plan.configPath) ||
+      !isRegularCodexHookFileOrAbsent(plan.tomlPath)
+    ) {
+      throw new Error('The Codex home or its hook configuration is redirected.')
+    }
+    const result = sweepRealHomeCodexHook({
+      homePath,
+      hooksJsonPath: plan.configPath,
+      tomlPath: plan.tomlPath,
+      keySourcePaths: [plan.trustConfigPath]
+    })
+    if (result === 'unavailable') {
+      throw new Error('Could not read Codex hooks.json.')
+    }
+    removeWslRuntimeManagedHookTrustEntries(plan)
+    removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
+  })
 }
 
 // Transport failures preserve trust; confirmed absence revokes only without a successful install.

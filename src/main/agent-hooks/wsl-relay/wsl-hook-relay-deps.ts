@@ -83,7 +83,11 @@ export type WslHookRelayManagerDeps = {
     isCurrent: () => boolean
   ) => () => void
   installHooks: typeof installRemoteManagedAgentHooks
-  installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
+  installCodex: (
+    runtimeHomePath: string,
+    distro: string,
+    isHooksEnabled: () => boolean
+  ) => Promise<AgentHookInstallStatus | null>
   managedHookSettings: () => ManagedHookDetectionSettings
   /** Update guest plugins without redeploying the relay bundle. */
   pluginSources: () => PluginSources
@@ -157,12 +161,13 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     import('../installation/remote-managed-hook-installers').then(
       ({ installRemoteManagedAgentHooks }) => installRemoteManagedAgentHooks(...args)
     ),
-  installCodex: async (runtimeHomePath, distro) => {
+  installCodex: async (runtimeHomePath, distro, isHooksEnabled) => {
     const { codexHookService } = await import('../../codex/hooks/installation/hook-service')
-    return codexHookService.installForRuntimeHomeSerialized(runtimeHomePath, {
-      runtime: 'wsl',
-      wslDistro: distro
-    })
+    return codexHookService.installForRuntimeHomeSerialized(
+      runtimeHomePath,
+      { runtime: 'wsl', wslDistro: distro },
+      isHooksEnabled
+    )
   },
   managedHookSettings: () => null,
   pluginSources: () => ({

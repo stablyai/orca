@@ -28,7 +28,7 @@ import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-age
 
 export type ConsentServiceStore = {
   getSettings: () => Partial<
-    Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookConsent' | 'disabledTuiAgents'>
+    Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookConsent' | 'disabledTuiAgents' | 'codexManagedAccounts'>
   >
   updateSettings: (
     updates: Partial<GlobalSettings>,
@@ -92,7 +92,35 @@ export function createAgentHookConsentService(
     writeConsent(withAgentHookConsent(store.getSettings().agentHookConsent, agents, decision))
     if (decision === 'declined') {
       // Always attempt removal so a retry after a failed removal still cleans up.
-      return await removeManagedAgentHooks({ agents: [...agents] })
+      const accounts = store.getSettings().codexManagedAccounts ?? []
+      const statuses = await removeManagedAgentHooks({ agents: [...agents] })
+      const failedAccounts = agents.includes('codex') && accounts.length
+        ? await import('../../codex/hooks/installation/codex-saved-account-hook-removal').then(
+            ({ removeSavedHostCodexAccountHooks }) => removeSavedHostCodexAccountHooks(accounts)
+          )
+        : []
+      const failedGuests = process.platform === 'win32'
+        ? await import('../wsl-relay/wsl-guest-hook-removal').then(
+            ({ removeRunningWslGuestHooks }) => removeRunningWslGuestHooks(agents, accounts)
+          )
+        : new Set<AgentHookTarget>()
+      return statuses.map((status) => {
+        if (status.state === 'error') {
+          return status
+        }
+        if (status.agent === 'codex' && failedAccounts.length) {
+          return {
+            ...status,
+            configPath: shortHomePath(failedAccounts[0]),
+            state: 'error',
+            detail: 'Could not remove hooks from every saved Codex account.'
+          }
+        }
+        if (failedGuests.has(status.agent)) {
+          return { ...status, state: 'error', detail: 'Could not remove hooks from every running WSL distro.' }
+        }
+        return status
+      })
     }
     const statuses = await installManagedAgentHooks(store.getSettings(), {
       agents,

@@ -12,8 +12,9 @@ import {
   WSL_HOOK_FS_METHODS,
   type WslFsResult
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isAgentHookConsentGranted } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
@@ -25,7 +26,7 @@ export async function installWslGuestHooks(options: {
   settings: () => ManagedHookDetectionSettings
   warn: (message: string) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
-  installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
+  installCodex: WslHookRelayManagerDeps['installCodex']
 }): Promise<void> {
   const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
     options
@@ -54,7 +55,9 @@ export async function installWslGuestHooks(options: {
   }
   if (agents.includes('codex') && codexHomePath) {
     try {
-      const status = await installCodex(codexHomePath, distro)
+      const status = await installCodex(codexHomePath, distro, () =>
+        !mux.isDisposed() && isAgentStatusHooksEnabledForAgent(settings(), 'codex')
+      )
       if (status?.state === 'error') {
         warn(
           `[agent-hooks] WSL Codex hook install for '${distro}' failed: ${status.detail ?? 'unknown error'}`
@@ -68,13 +71,11 @@ export async function installWslGuestHooks(options: {
   }
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
   // Re-read: a decline can land while the Codex install above runs.
-  const latest = settings()
-  const remoteAgents = agents.filter(
-    (agent) => agent !== 'codex' && isAgentHookConsentGranted(latest, agent)
-  )
+  const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
-    shouldContinue: (agent) => isAgentHookConsentGranted(settings(), agent),
+    shouldContinue: (agent) =>
+      !mux.isDisposed() && isAgentStatusHooksEnabledForAgent(settings(), agent),
     ...(claudeVersion ? { claudeVersion } : {})
   })
   const failed = results.filter((r) => r.state === 'error').length
