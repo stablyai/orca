@@ -85,7 +85,14 @@ export function botAddressReach(
     const paired = fromPairedComputer ? undefined : runtime.pairedBotRosters.lastRead()
     return bot
       ? { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
-      : refuse(botNotFound(name, bots, paired, peerRunHomeLabel(db, sender)))
+      : refuse(
+          botNotFound(
+            name,
+            bots,
+            paired,
+            fromPairedComputer ? undefined : peerRunHomeLabel(db, sender)
+          )
+        )
   }
   if (bots.length === 0) {
     return { kind: 'none' }

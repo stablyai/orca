@@ -430,6 +430,57 @@ describe('a worker waiting on its own background task', () => {
       expect(quietMail()).toHaveLength(1)
     })
 
+    it('reports a restored quiet wait after its matching hook row arrives late', () => {
+      row = heldRow(TURN_END)
+      startOrca().observe({
+        kind: 'observed',
+        paneKey: PANE,
+        workspace: null,
+        phase: 'working',
+        at: 0
+      })
+      for (const timer of timers) {
+        timer.cancelled = true
+      }
+      row = null
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, dispatchId)
+      advanceAwake(TURN_END + 16 * MINUTE)
+      expect(quietMail()).toEqual([])
+
+      row = heldRow(TURN_END)
+      restarted.observe({
+        kind: 'observed',
+        paneKey: PANE,
+        workspace: null,
+        phase: 'working',
+        at: 1
+      })
+      advanceAwake(TURN_END + 32 * MINUTE)
+      expect(quietMail()).toHaveLength(1)
+    })
+
+    it('retries an undelivered quiet escalation while the same wait remains current', () => {
+      row = heldRow(TURN_END)
+      startOrca().observe({
+        kind: 'observed',
+        paneKey: PANE,
+        workspace: null,
+        phase: 'working',
+        at: 0
+      })
+      const insert = vi.spyOn(db, 'insertMessage').mockImplementationOnce(() => {
+        throw new Error('temporary write failure')
+      })
+      advanceAwake(TURN_END + 16 * MINUTE)
+      expect(quietMail()).toEqual([])
+      expect(insert).toHaveBeenCalledTimes(1)
+
+      advanceAwake(TURN_END + 60 * MINUTE)
+      expect(quietMail()).toHaveLength(1)
+      expect(insert).toHaveBeenCalledTimes(2)
+    })
+
     it('stays silent while the worker is gone or asking a person', () => {
       row = heldRow(TURN_END)
       startOrca().observe({

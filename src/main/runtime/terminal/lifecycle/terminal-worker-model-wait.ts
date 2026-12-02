@@ -48,16 +48,15 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     if (!first || !middle || !after) {
       return true
     }
-    if (grew(first, middle) && grew(middle, after)) {
-      this.clearObservedTerminalStall(handle, paneKey, wait)
-      return true
-    }
     // A hook during the look (a tool call that just arrived) restarted the stopwatch, and a turn
     // Claude shows as done waits on nothing.
     if (!wait.stillWaiting()) {
       return true
     }
-    if (claudeTurnDoneOnScreen(after, { logical: true })) {
+    if (
+      (grew(first, middle) && grew(middle, after)) ||
+      claudeTurnDoneOnScreen(after, { logical: true })
+    ) {
       this.clearObservedTerminalStall(handle, paneKey, wait)
       return true
     }
@@ -71,13 +70,14 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     }
     const currentDispatchId = workerTurnStopDispatchId(currentTarget)
     const baseline = this.stallScreenBaselines?.get(currentDispatchId)
-    if (
-      baseline !== undefined &&
-      readWorkerModelWaitStall(currentDispatchId) !== undefined &&
-      changedFromBaseline(baseline, first, middle, after)
-    ) {
-      this.clearObservedTerminalStall(handle, paneKey, wait)
-      return true
+    if (baseline !== undefined && readWorkerModelWaitStall(currentDispatchId) !== undefined) {
+      if (changedFromBaseline(baseline, first, middle, after)) {
+        this.clearObservedTerminalStall(handle, paneKey, wait)
+        return true
+      }
+      if (toolQuiet && wait.quietReported) {
+        return true
+      }
     }
     const toolReturnedAt = await toolReturnWithoutRequest(wait, after)
     // A hook during the read restarted the stopwatch: this stretch is over.
@@ -88,7 +88,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       }
       const dispatchId = workerTurnStopDispatchId(target)
       const recordStall = readWorkerModelWaitStall(dispatchId) === undefined
-      this.reportTerminalModelWait(
+      const reported = this.reportTerminalModelWait(
         handle,
         target,
         wait,
@@ -97,6 +97,9 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         recordStall,
         normalizedReplyContent(after)
       )
+      if (reported && toolQuiet) {
+        wait.onQuietReported?.()
+      }
     }
     return true
   }
@@ -123,15 +126,15 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     toolQuiet: boolean,
     recordStall: boolean,
     screenBaseline: string
-  ): void {
+  ): boolean {
     // Re-read: the Dispatch may have settled while the screen and transcript were read.
     const db = this._orchestrationDb
     if (!db) {
-      return
+      return false
     }
     const dispatchId = workerTurnStopDispatchId(target)
     // No screen text goes into the mail: any line picked from it can be the worker's own output.
-    reportWorkerModelWait(
+    return reportWorkerModelWait(
       db,
       target,
       {

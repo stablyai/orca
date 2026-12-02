@@ -7,15 +7,21 @@ export type HostSleepMark = { dueAt: number; power: number; sleeps: number }
 let holds = 0
 let sleeps = 0
 let tick: ReturnType<typeof setTimeout> | null = null
+let heartbeatDueAt: number | undefined
+
+function sampleSleepGap(now: number): void {
+  if (heartbeatDueAt !== undefined && now - heartbeatDueAt > AWAKE_CLOCK_SLEEP_GAP_MS) {
+    heartbeatDueAt = undefined
+    sleeps += 1
+  }
+}
 
 // Timers never fire during sleep, so a tick far past its due time saw one, whatever the OS clock
 // counts; this covers sleeps a power event never announced (orcad) and on-time deadline timers.
 function schedule(): void {
-  const dueAt = Date.now() + AWAKE_CLOCK_HEARTBEAT_MS
+  heartbeatDueAt = Date.now() + AWAKE_CLOCK_HEARTBEAT_MS
   tick = setTimeout(() => {
-    if (Date.now() - dueAt > AWAKE_CLOCK_SLEEP_GAP_MS) {
-      sleeps += 1
-    }
+    sampleSleepGap(Date.now())
     schedule()
   }, AWAKE_CLOCK_HEARTBEAT_MS)
   tick.unref?.()
@@ -37,17 +43,21 @@ export function holdHostSleepWatch(): () => void {
     if (holds === 0 && tick) {
       clearTimeout(tick)
       tick = null
+      heartbeatDueAt = undefined
     }
   }
 }
 
 export function markHostSleep(delayMs: number, now: number = Date.now()): HostSleepMark {
+  sampleSleepGap(now)
   return { dueAt: now + Math.max(0, delayMs), power: systemPowerGeneration(), sleeps }
 }
 
 /** Why: sleep is not silence. A timer firing a sleep gap late, a held tick that did, or a suspend
  *  or resume event since the mark means the process did not run for part of the stretch. */
 export function hostSleptSince(mark: HostSleepMark, now: number = Date.now()): boolean {
+  // The deadline can run before the overdue heartbeat on wake.
+  sampleSleepGap(now)
   return (
     now - mark.dueAt > AWAKE_CLOCK_SLEEP_GAP_MS ||
     systemPowerGeneration() !== mark.power ||

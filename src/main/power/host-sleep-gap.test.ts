@@ -21,3 +21,15 @@ it('sees a sleep with no power event while held, and stops ticking on release', 
   release()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('counts an overdue heartbeat once when the quiet clock restarts before it runs', async () => {
+  const release = holdHostSleepWatch()
+  const before = markHostSleep(Number.POSITIVE_INFINITY)
+  vi.setSystemTime(Date.now() + 8 * 60 * 60_000)
+  expect(hostSleptSince(before)).toBe(true)
+
+  const after = markHostSleep(Number.POSITIVE_INFINITY)
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(hostSleptSince(after)).toBe(false)
+  release()
+})

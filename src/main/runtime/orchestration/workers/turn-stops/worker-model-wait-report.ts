@@ -29,6 +29,7 @@ export type WorkerModelWaitNotice = {
   toolReturnedAt?: number
   /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
   onStallRecorded?: (clear: () => void) => void
+  onDeliveryFailure?: () => void
 }
 
 export const WORKER_MODEL_WAIT_MS = 10 * 60_000
@@ -115,13 +116,15 @@ export function reportWorkerModelWait(
         from: notice.from,
         mailbox: () => dispatchReportMailbox(db, dispatch),
         describe: (task) => ({ subject, body: describeModelWait(notice, task) }),
-        payload: { taskId: dispatch.task_id, ...payload }
+        payload: { taskId: dispatch.task_id, ...payload },
+        onDeliveryFailure: notice.onDeliveryFailure
       },
       notify
     )
     // Already in mail from an earlier try is sent too.
     return sent !== null || db.getMessageById(id) !== undefined
   } catch (error) {
+    notice.onDeliveryFailure?.()
     console.warn(
       '[orchestration] failed to report a worker waiting on its model',
       dispatchId,

@@ -5,7 +5,12 @@
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
-import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
+import {
+  hostJournal,
+  readChatModelWaitItem,
+  type ChatModelWaitItemReads,
+  type ChatModelWaitJournal
+} from './chat-model-wait-journal'
 import {
   holdHostSleepWatch,
   hostSleptSince,
@@ -34,12 +39,10 @@ type Watch = {
   paused: Set<string>
   /** Items whose revisions never matter here (messages, reasoning, the turn row): no read needed. */
   plain: Set<string>
-  /** Items being read; true when a change landed meanwhile and the read must run again. */
-  reading: Map<string, boolean>
+  /** Identity of each pending read and whether the item changed during it. */
+  reading: ChatModelWaitItemReads
   lastRetry?: string
   retried: boolean
-  /** Bumped by a journal reset: a read begun before it describes the replaced journal. */
-  generation: number
   /** Disposers for recorded stall entries owned by this watch. */
   clearStalls: Set<() => void>
   /** Taken when the timer was armed: a host sleep since then is no tool silence. */
@@ -93,14 +96,13 @@ export class ChatWorkerModelWait {
       plain: new Set(),
       reading: new Map(),
       retried: false,
-      generation: 0,
       clearStalls: new Set(),
       cancelTimer: () => {},
       unsubscribe: () => {}
     }
     this.watches.set(sessionId, watch)
-    watch.unsubscribe = this.journal.observe(sessionId, (ids) =>
-      this.changed(sessionId, watch, ids)
+    watch.unsubscribe = this.journal.observe(sessionId, (ids, removed) =>
+      this.changed(sessionId, watch, ids, removed)
     )
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
@@ -116,6 +118,7 @@ export class ChatWorkerModelWait {
     const watch = this.watches.get(sessionId)
     if (watch) {
       this.watches.delete(sessionId)
+      watch.reading.clear()
       this.clearWatchStalls(watch)
       watch.cancelTimer()
       watch.releaseSleepWatch?.()
@@ -133,9 +136,13 @@ export class ChatWorkerModelWait {
     watch.clearStalls.clear()
   }
 
-  private changed(sessionId: string, watch: Watch, itemIds: readonly string[] | null): void {
+  private changed(
+    sessionId: string,
+    watch: Watch,
+    itemIds: readonly string[] | null,
+    removed?: ReadonlySet<string>
+  ): void {
     if (!itemIds) {
-      watch.generation += 1
       watch.tools.clear()
       holdSleepWatchForTools(watch)
       watch.paused.clear()
@@ -145,44 +152,38 @@ export class ChatWorkerModelWait {
       this.clearWatchStalls(watch)
       return
     }
+    if (removed?.size) {
+      for (const itemId of removed) {
+        watch.tools.delete(itemId)
+        watch.paused.delete(itemId)
+        watch.plain.delete(itemId)
+        watch.reading.delete(itemId)
+      }
+      holdSleepWatchForTools(watch)
+      watch.activityAt = this.now()
+      watch.lastRetry = undefined
+      this.clearWatchStalls(watch)
+    }
     for (const itemId of itemIds) {
+      if (removed?.has(itemId)) {
+        continue
+      }
       if (watch.plain.has(itemId)) {
         watch.activityAt = this.now()
         watch.lastRetry = undefined
         this.clearWatchStalls(watch)
-      } else if (watch.reading.has(itemId)) {
+        continue
+      }
+      const pending = watch.reading.get(itemId)
+      if (pending) {
         // A tool streaming its output commits often: one read in flight, then one for the latest.
-        watch.reading.set(itemId, true)
+        pending.changed = true
       } else {
-        this.read(sessionId, watch, itemId)
+        readChatModelWaitItem(this.journal, sessionId, watch.reading, itemId, (item) =>
+          this.classify(sessionId, watch, item)
+        )
       }
     }
-  }
-
-  private read(sessionId: string, watch: Watch, itemId: string): void {
-    const { generation } = watch
-    const current = () => this.watches.get(sessionId) === watch && watch.generation === generation
-    watch.reading.set(itemId, false)
-    void this.journal
-      .item(sessionId, itemId)
-      .then((item) => {
-        if (item && current()) {
-          this.classify(sessionId, watch, item)
-        }
-      })
-      .catch((error: unknown) => {
-        console.warn('[orchestration] reading a chat model-wait item failed', sessionId, error)
-      })
-      .finally(() => {
-        if (!current()) {
-          return
-        }
-        const again = watch.reading.get(itemId)
-        watch.reading.delete(itemId)
-        if (again) {
-          this.read(sessionId, watch, itemId)
-        }
-      })
   }
 
   private classify(sessionId: string, watch: Watch, item: AgentJournalRenderItem): void {

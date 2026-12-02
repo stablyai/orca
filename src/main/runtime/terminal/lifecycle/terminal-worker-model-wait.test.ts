@@ -6,6 +6,7 @@ import '../../orchestration/db/dispatch-row-writer'
 import '../../orchestration/db/attempt-outcome-projection'
 import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
 import { stopReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
+import { WORKER_QUIET_TOOL_WAIT_MS } from '../../orchestration/workers/turn-stops/worker-model-wait-report'
 import { parseRelayedMessage } from '../../orchestration/legacy-remote-home/federation-sync-message'
 import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
 import {
@@ -24,6 +25,7 @@ const HANDLE = 'term_worker'
 const PANE = 'tab_worker:22222222-2222-4222-8222-222222222222'
 const MINUTE = 60_000
 const FOOTER = '  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt'
+const QUIET_TOOL_SCREEN = ['⏺ Bash(pnpm build)', '  ⎿  Running…', '❯', FOOTER]
 
 // Synthetic frames only. Each puts one sentinel where one way of picking a screen line would land,
 // with no other row that could be picked instead.
@@ -118,6 +120,84 @@ async function observeStalledStretch(
   await vi.advanceTimersByTimeAsync(LOOKS_MS)
   expect(await observed).toBe(true)
 }
+
+function quietToolStretch(): TerminalModelWait {
+  let since = Date.now() - WORKER_QUIET_TOOL_WAIT_MS
+  let reportedSince: number | undefined
+  let clear: (() => void) | undefined
+  return {
+    get since() {
+      return since
+    },
+    turnKey: 'turn-quiet',
+    toolMaybeOpen: true,
+    get quietReported() {
+      return reportedSince === since
+    },
+    onQuietReported: () => {
+      reportedSince = since
+    },
+    stillWaiting: () => true,
+    toolSeenRunning: () => {
+      clear?.()
+      since = Date.now()
+    },
+    firstTranscriptLook: () => true,
+    onCleared: (dispose) => {
+      clear = dispose
+    }
+  }
+}
+
+it('skips report reads after sending a notice for an unchanged quiet tool', async () => {
+  db = new OrchestrationDb(':memory:')
+  const { runId, dispatchId } = localRoute(db)
+  const watcher = observer(db, QUIET_TOOL_SCREEN)
+  const wait = quietToolStretch()
+  const reportReads = vi.spyOn(db, 'isWorkerStopRequested')
+
+  await observeStalledStretch(watcher, wait)
+  expect(reportReads).toHaveBeenCalledTimes(1)
+  const stall = readWorkerModelWaitStall(dispatchId)
+  expect(stall).toMatchObject({ toolName: 'tool' })
+
+  await observeStalledStretch(watcher, wait)
+  await observeStalledStretch(watcher, wait)
+  expect(reportReads).toHaveBeenCalledTimes(1)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual(stall)
+  expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+})
+
+it('clears a reported quiet tool after new output and escalates its next quiet stretch', async () => {
+  db = new OrchestrationDb(':memory:')
+  const { runId, dispatchId } = localRoute(db)
+  const screen = [...QUIET_TOOL_SCREEN]
+  const watcher = observer(db, screen)
+  const wait = quietToolStretch()
+  const mail = () => db?.getUnreadRunMailbox(runId, 100, ['escalation'])
+
+  await observeStalledStretch(watcher, wait)
+  expect(mail()).toHaveLength(1)
+  expect(readWorkerModelWaitStall(dispatchId)).toMatchObject({ toolName: 'tool' })
+
+  screen.splice(1, 0, '  ⎿  Compiled 100 files')
+  await observeStalledStretch(watcher, wait)
+  const resumedAt = Date.now()
+  expect(wait.since).toBe(resumedAt)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+
+  await vi.advanceTimersByTimeAsync(WORKER_QUIET_TOOL_WAIT_MS - 2 * LOOKS_MS)
+  await observeStalledStretch(watcher, wait)
+  expect(mail()).toHaveLength(1)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+
+  await observeStalledStretch(watcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since: resumedAt, toolName: 'tool' })
+  expect(mail()?.map(({ id }) => id)).toContain(
+    stopReportId(dispatchId, `model-tool-quiet:${wait.turnKey}:${resumedAt}`)
+  )
+  expect(mail()).toHaveLength(2)
+})
 
 function expectNoScreenText(text: string, sentinel: string): void {
   expect(text).not.toContain(sentinel)

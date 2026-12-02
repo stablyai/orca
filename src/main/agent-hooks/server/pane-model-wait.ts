@@ -6,6 +6,7 @@ export type PaneModelWait = {
   tools: Set<string>
   since: number
   quietFrom: number
+  quietReportedFrom?: number
   /** Taken when `quietFrom` was last set; its due time is never, so only sleep evidence counts. */
   quietMark: HostSleepMark
   /** Held only while a lead tool is open, the one state whose silence is timed across sleep. */

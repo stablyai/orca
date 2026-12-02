@@ -2,10 +2,45 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export type ChatModelWaitJournal = {
-  /** Calls `onItems` with the ids each commit changed, or null when the journal was replaced
-   *  (nothing seen before still holds); returns the unsubscribe. */
-  observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
+  /** Reports changed and removed ids, or null on journal replacement. */
+  observe: (
+    sessionId: string,
+    onItems: (itemIds: readonly string[] | null, removedIds?: ReadonlySet<string>) => void
+  ) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
+}
+
+export type ChatModelWaitItemReads = Map<string, { changed: boolean }>
+
+export function readChatModelWaitItem(
+  journal: ChatModelWaitJournal,
+  sessionId: string,
+  reading: ChatModelWaitItemReads,
+  itemId: string,
+  onItem: (item: AgentJournalRenderItem) => void
+): void {
+  const pending = { changed: false }
+  const current = () => reading.get(itemId) === pending
+  reading.set(itemId, pending)
+  void journal
+    .item(sessionId, itemId)
+    .then((item) => {
+      if (item && current()) {
+        onItem(item)
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn('[orchestration] reading a chat model-wait item failed', sessionId, error)
+    })
+    .finally(() => {
+      if (!current()) {
+        return
+      }
+      reading.delete(itemId)
+      if (pending.changed) {
+        readChatModelWaitItem(journal, sessionId, reading, itemId, onItem)
+      }
+    })
 }
 
 export const hostJournal: ChatModelWaitJournal = {
@@ -20,9 +55,23 @@ export const hostJournal: ChatModelWaitJournal = {
           onItems(null)
           return
         }
-        const ids = publication.commit?.items.flatMap((item) => (item.deleted ? [] : [item.itemId]))
-        if (ids?.length) {
-          onItems(ids)
+        const commit = publication.commit
+        if (!commit) {
+          return
+        }
+        const removedIds = commit.publication?.removedItemIds
+        let removed = removedIds?.length ? new Set(removedIds) : undefined
+        const changed: string[] = []
+        for (const item of commit.items) {
+          if (item.deleted) {
+            removed ??= new Set()
+            removed.add(item.itemId)
+          } else {
+            changed.push(item.itemId)
+          }
+        }
+        if (changed.length || removed?.size) {
+          onItems(changed, removed)
         }
       },
       error: (error) =>

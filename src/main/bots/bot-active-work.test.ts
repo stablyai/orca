@@ -11,7 +11,9 @@ import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 
-const worker = (state: 'working' | 'unknown' | 'completed'): BotItemLinkView => ({
+const worker = (
+  state: 'working' | 'unknown' | 'completed'
+): Extract<BotItemLinkView, { kind: 'dispatch' }> => ({
   kind: 'dispatch',
   ref: `ctx_${state}`,
   latest: null,
@@ -212,5 +214,12 @@ describe('a quiet worker in live work', () => {
     const stall = { since, toolName: 'Bash' }
     expect(keyAt(since + 16 * 60_000, stall)).toBe(keyAt(since + 75 * 60_000, stall))
     expect(keyAt(since + 16 * 60_000, stall)).not.toBe(keyAt(since + 16 * 60_000))
+
+    const item = makeTestBotItem(1, {
+      links: [{ ...worker('working'), latest: 'ctx_1' }]
+    })
+    const linked = botActiveWorkSection([item], [quiet(stall)], { now: since + 16 * 60_000 })
+    expect(linked.text).toContain('#1 in progress (quiet since 14:05 UTC on Bash)')
+    expect(linked.text).not.toContain('dispatch:ctx_1')
   })
 })

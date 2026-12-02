@@ -144,7 +144,7 @@ it('deletes batching pane keys when panes close without SessionEnd across create
   expect(observedPanes.every((entry) => entry.toolMaybeOpen)).toBe(true)
 })
 
-function quietPaneServer(keep: boolean) {
+function quietPaneServer(keep: boolean | Promise<boolean>) {
   const host = createHookListenerState()
   const server = new AgentHookServer()
   const checks: TerminalModelWait[] = []
@@ -197,15 +197,39 @@ it('starts an open tool’s quiet stopwatch over after a host sleep', async () =
   await vi.advanceTimersByTimeAsync(WORKER_QUIET_TOOL_WAIT_MS)
   expect(checks).toHaveLength(1)
   expect(checks[0].quietFrom).toBeGreaterThanOrEqual(woke)
+  relay({ hook_event_name: 'Stop' })
 })
 
 it('drops a screen check that a host sleep interrupted', async () => {
-  const { checks, relay } = quietPaneServer(true)
+  const pending = Promise.withResolvers<boolean>()
+  const { checks, relay } = quietPaneServer(pending.promise)
   relay({ hook_event_name: 'UserPromptSubmit', prompt: 'run' })
   await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
   expect(checks).toHaveLength(1)
   expect(checks[0].stillWaiting()).toBe(true)
-  publishSystemSuspend()
-  publishSystemResume()
+  vi.setSystemTime(Date.now() + 8 * 60 * 60_000)
   expect(checks[0].stillWaiting()).toBe(false)
+  pending.resolve(false)
+  await vi.advanceTimersByTimeAsync(0)
+})
+
+it('checks an open tool again one quiet interval after sleep interrupted its screen check', async () => {
+  const pending = Promise.withResolvers<boolean>()
+  const { checks, relay } = quietPaneServer(pending.promise)
+  relay({ hook_event_name: 'UserPromptSubmit', prompt: 'run' })
+  relay({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'tool-1' })
+  await vi.advanceTimersByTimeAsync(WORKER_QUIET_TOOL_WAIT_MS)
+  expect(checks).toHaveLength(1)
+
+  publishSystemSuspend()
+  vi.setSystemTime(Date.now() + 8 * 60 * 60_000)
+  publishSystemResume()
+  const wokeAt = Date.now()
+  pending.resolve(true)
+  await vi.advanceTimersByTimeAsync(WORKER_QUIET_TOOL_WAIT_MS - 1)
+  expect(checks).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(checks).toHaveLength(2)
+  expect(checks[1].quietFrom).toBe(wokeAt)
+  relay({ hook_event_name: 'Stop' })
 })

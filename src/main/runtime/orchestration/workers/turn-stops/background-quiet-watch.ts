@@ -3,7 +3,11 @@ import { agentBackgroundWait } from '../../../../../shared/agent-status/lifecycl
 import { holdHostSleepWatch, hostSleptSince, markHostSleep } from '../../../../power/host-sleep-gap'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { reportWorkerModelWait, WORKER_QUIET_TOOL_WAIT_MS } from './worker-model-wait-report'
-import type { WorkerTurnStopDispatch, WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import {
+  workerTurnStopDispatchId,
+  type WorkerTurnStopDispatch,
+  type WorkerTurnStopReportDeps
+} from './worker-turn-stop-report'
 
 type QuietWorker = { db: OrchestrationDb; target: WorkerTurnStopDispatch; from: string }
 
@@ -18,7 +22,7 @@ export class BackgroundQuietWatch {
     string,
     { since: number; cancel: () => void; release: () => void }
   >()
-  private readonly stalls = new Map<string, Set<() => void>>()
+  private readonly stalls = new Map<string, Map<string, () => void>>()
 
   constructor(
     private readonly deps: QuietWatchDeps,
@@ -36,6 +40,7 @@ export class BackgroundQuietWatch {
     this.clear(paneKey)
     const now = this.deps.now ?? Date.now
     let quietFrom = now()
+    const reported = new Set<string>()
     const arm = (delayMs: number): void => {
       const mark = markHostSleep(delayMs, now())
       const timer = this.deps.setTimer(() => {
@@ -58,8 +63,14 @@ export class BackgroundQuietWatch {
         if (!row || agentBackgroundWait(row)?.since !== since) {
           return this.clear(paneKey)
         }
+        let retry = false
         for (const worker of this.workersOf(paneKey, row)) {
-          reportWorkerModelWait(
+          const dispatchId = workerTurnStopDispatchId(worker.target)
+          if (reported.has(dispatchId)) {
+            continue
+          }
+          let failed = false
+          const sent = reportWorkerModelWait(
             worker.db,
             worker.target,
             {
@@ -68,10 +79,20 @@ export class BackgroundQuietWatch {
               stretchKey: `background:${since}`,
               waitedMs: waited,
               ...(commands[0] ? { toolName: commands[0] } : {}),
-              onStallRecorded: (clear) => this.record(paneKey, clear)
+              onStallRecorded: (clear) => this.record(paneKey, dispatchId, clear),
+              onDeliveryFailure: () => {
+                failed = true
+              }
             },
             this.deps
           )
+          if (sent) {
+            reported.add(dispatchId)
+          }
+          retry ||= failed && !sent
+        }
+        if (retry) {
+          return arm(WORKER_QUIET_TOOL_WAIT_MS)
         }
         // Told once per wait: nothing is timed for it any more.
         entry.release()
@@ -88,15 +109,15 @@ export class BackgroundQuietWatch {
     entry?.cancel()
     entry?.release()
     this.timers.delete(paneKey)
-    for (const clear of this.stalls.get(paneKey) ?? []) {
+    for (const clear of this.stalls.get(paneKey)?.values() ?? []) {
       clear()
     }
     this.stalls.delete(paneKey)
   }
 
-  private record(paneKey: string, clear: () => void): void {
-    const stalls = this.stalls.get(paneKey) ?? new Set<() => void>()
-    stalls.add(clear)
+  private record(paneKey: string, dispatchId: string, clear: () => void): void {
+    const stalls = this.stalls.get(paneKey) ?? new Map<string, () => void>()
+    stalls.set(dispatchId, clear)
     this.stalls.set(paneKey, stalls)
   }
 }

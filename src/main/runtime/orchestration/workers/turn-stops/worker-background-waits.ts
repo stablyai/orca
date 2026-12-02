@@ -178,6 +178,7 @@ export class WorkerBackgroundWaits {
     const wait = row ? agentBackgroundWait(row) : null
     if (wait) {
       if (this.waitingSince.get(paneKey) === wait.since) {
+        this.quiet.arm(paneKey, wait.since, wait.commands)
         return
       }
       const workers = this.workersOf(paneKey, row)

@@ -193,10 +193,9 @@ export function projectOrchestrationFleetWorker(
   const fresh = liveness.verdict === 'live' && Boolean(evidence)
   const activity = evidence?.activity
   const stageActivity = fresh && activity ? activity.state : 'unknown'
-  // Only a working turn can be waiting on its model; keep checking even if terminal hook freshness
-  // decayed to stale while the live watch still confirms the silence.
+  // A live watch can confirm silence from the lead turn or its background work after hook freshness decays.
   const modelWait =
-    liveness.verdict !== 'exited' && activity?.state === 'working'
+    liveness.verdict !== 'exited' && (activity?.state === 'working' || activity?.backgroundWait)
       ? modelWaitFor?.(worker.dispatchId)
       : undefined
   const workspaceId =
@@ -233,7 +232,6 @@ export function projectOrchestrationFleetWorker(
       ...(activity?.backgroundWait && liveness.verdict !== 'exited'
         ? { backgroundWait: activity.backgroundWait }
         : {}),
-      // Only a working turn can be waiting on its model; any other state is newer than the stall.
       ...(modelWait ? { modelWait } : {})
     },
     outcome,

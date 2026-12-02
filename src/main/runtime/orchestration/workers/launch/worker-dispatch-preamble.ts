@@ -111,7 +111,8 @@ ${dispatchIdentityLines(params)}
 
 The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
-the task asks. Status is passive; your progress goes in task-update --note, which never wakes.
+the task asks. Unthreaded status is passive. A status reply in a thread wakes the coordinator.
+For progress, use task-update --note, which never wakes.
 Standalone local workers asking another bot should use --type question, not --type handoff. ${AGENT_MAIL_ANSWER_RULE}
 ${windowsSandboxLine(cli, params.runsOnNativeWindows)}Do only this task, yourself: no subagents or helper workers unless the task asks.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.

@@ -14,6 +14,7 @@ export type WorkerFailureEscalation = {
   id?: string
   /** News that needs no action (a prompt that closed): normal status mail, not a high escalation. */
   notice?: true
+  onDeliveryFailure?: () => void
 }
 
 /** Escalate terminal/chat failures through one coordinator-mail path; mail failure must never break worker failure handling. */
@@ -65,6 +66,7 @@ export function escalateWorkerFailure(
     notify(message.to_handle, message.type)
     return message
   } catch (error) {
+    escalation.onDeliveryFailure?.()
     console.warn('[orchestration] failed to escalate worker failure', {
       dispatchId: dispatch.id,
       runId: dispatch.run_id,

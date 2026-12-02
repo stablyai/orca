@@ -34,7 +34,7 @@ function chatWorker() {
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
   const rows = new Map<string, AgentJournalRenderItem>()
-  const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+  const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
   const journal: ChatModelWaitJournal = {
     observe: (_sessionId, listener) => {
       feed.onItems = listener
@@ -60,7 +60,13 @@ function chatWorker() {
       { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
       journal
     )
-  return { db, run, write, watch }
+  const remove = (...ids: string[]) => {
+    for (const id of ids) {
+      rows.delete(id)
+    }
+    feed.onItems?.([], new Set(ids))
+  }
+  return { db, run, write, watch, remove }
 }
 
 function openDispatch(db: OrchestrationDb, runId: string): string {
@@ -158,6 +164,27 @@ const approval = (state: 'pending' | 'resolved'): AgentJournalItemBody =>
     resolution: { state, selectedOptionId: null, resolvedBy: null, resolvedAt: null }
   }) as AgentJournalItemBody
 
+it('returns to model waiting after the journal removes the pending approval and running tool', async () => {
+  const worker = chatWorker()
+  const dispatchId = openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('running'))
+  await worker.write('approval-1', approval('pending'))
+  await vi.advanceTimersByTimeAsync(16 * MINUTE)
+  const mail = () => worker.db.getUnreadRunMailbox(worker.run.id, 100, ['escalation'])
+  expect(mail()).toEqual([])
+
+  worker.remove('approval-1', 'tool-1')
+  const removedAt = Date.now()
+  await vi.advanceTimersByTimeAsync(20 * MINUTE)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since: removedAt })
+  expect(mail()).toHaveLength(1)
+  expect(JSON.parse(mail()[0]?.payload ?? '{}')).toMatchObject({ modelWait: 'waiting' })
+  watch.dispose()
+  worker.db.close()
+})
+
 it('does not count a sleep spent waiting on an approval as a running tool’s quiet time', async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
@@ -188,11 +215,7 @@ it('shows a reported quiet tool again after unrelated activity cleared it, witho
   await worker.write('tool-1', toolCall('running'))
   await vi.advanceTimersByTimeAsync(16 * MINUTE)
   expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
-  await worker.write('message-1', {
-    kind: 'message',
-    role: 'assistant',
-    blocks: [{ type: 'text', text: 'still building' }]
-  } as AgentJournalItemBody)
+  await worker.write('message-1', { kind: 'message', role: 'assistant', blocks: [] })
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
   await vi.advanceTimersByTimeAsync(16 * MINUTE)
   expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()

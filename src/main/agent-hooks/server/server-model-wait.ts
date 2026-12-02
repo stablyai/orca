@@ -5,7 +5,7 @@ import { AgentHookServerIngestNormalization } from './server-ingest-normalizatio
 import type { IncomingAgentHookEvent, NormalizedLocalHook } from './server-types'
 import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity'
 import { WORKER_QUIET_TOOL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
-import { hostSleptSince, markHostSleep } from '../../power/host-sleep-gap'
+import { holdHostSleepWatch, hostSleptSince, markHostSleep } from '../../power/host-sleep-gap'
 import {
   clearWaitStall,
   endPaneModelWait,
@@ -31,6 +31,8 @@ export type TerminalModelWait = {
   /** A lead tool looks open, but this Claude never sent PostToolBatch, which closes tools whose
    *  PostToolUse never came (older Claude, or one long run): only the screen can say it still runs. */
   toolMaybeOpen: boolean
+  quietReported?: boolean
+  onQuietReported?: () => void
   /** False once a hook moved the stopwatch, or the turn ended, after this look began. */
   stillWaiting: () => boolean
   /** The screen shows a tool running: model time can only start after it. */
@@ -265,16 +267,23 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     if (status?.state !== 'working' || status.workingMode === 'monitoring') {
       return this.endModelWait(paneKey)
     }
-    const { since } = wait
+    const { since, quietFrom } = wait
     // A sleep during the screen looks makes them, and the quiet time, prove nothing.
     const lookMark = markHostSleep(Number.POSITIVE_INFINITY)
     const check = this.terminalPaneLifecycle?.modelWaitElapsed
+    const releaseLookWatch = check && holdHostSleepWatch()
     const keep = check
       ? await check(paneKey, {
           since,
-          quietFrom: wait.quietFrom,
+          quietFrom,
           turnKey: wait.turnKey,
           toolMaybeOpen: wait.tools.size > 0,
+          quietReported: wait.quietReportedFrom === quietFrom,
+          onQuietReported: () => {
+            if (this.modelWaits.get(paneKey) === wait && wait.quietFrom === quietFrom) {
+              wait.quietReportedFrom = quietFrom
+            }
+          },
           stillWaiting: () =>
             this.modelWaits.get(wait.paneKey) === wait &&
             wait.since === since &&
@@ -297,9 +306,17 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
             wait.clearStall?.()
             wait.clearStall = clear
           }
-        }).catch(() => false)
+        })
+          .catch(() => false)
+          .finally(releaseLookWatch)
       : false
     if (this.modelWaits.get(paneKey) !== wait) {
+      return
+    }
+    if (wait.tools.size > 0 && wait.quietFrom === quietFrom && hostSleptSince(lookMark)) {
+      clearWaitStall(wait)
+      restartQuiet(wait, Date.now())
+      rearm(WORKER_QUIET_TOOL_WAIT_MS)
       return
     }
     // No worker on the pane: nothing to tell anyone until its next hook.
