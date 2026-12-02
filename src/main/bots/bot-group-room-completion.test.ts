@@ -14,11 +14,13 @@ import {
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
 import { botGroupQuietItemWake } from '../../shared/bots/bot-group-turn-presentation'
+import { backgroundTaskJournalBody } from '../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import SyncDatabase from '../sqlite/sync-database'
 import { completedGroupReplies } from './bot-group-completed-replies'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { BotGroupStore } from './bot-group-store'
+import { subagentJournalBody } from '../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 
 const boundary = vi.hoisted(() => ({
   journalWindow: vi.fn(),
@@ -208,7 +210,21 @@ it('keeps a quiet item wake in storage while hiding its timeline post after succ
   }
   expect(botGroupQuietItemWake(saved, read(snapshot))).toBe(true)
   const reopened = new BotGroupStore(db!).message(wake.id)!
+  expect(reopened.turns[0]?.workerDispatchIds ?? []).toEqual([])
   expect(botGroupQuietItemWake(reopened, read(snapshot))).toBe(true)
+  expect(
+    botGroupQuietItemWake(
+      reopened,
+      read(
+        journal(
+          scout.operationId,
+          turn,
+          { kind: 'status', text: 'Item status checked' },
+          say('NO_REPLY')
+        )
+      )
+    )
+  ).toBe(true)
   expect(botGroupQuietItemWake(reopened, new Map())).toBe(false)
   expect(
     botGroupQuietItemWake(
@@ -241,7 +257,22 @@ it('keeps a quiet item wake in storage while hiding its timeline post after succ
     resolvedBy: null,
     resolvedAt: 3
   }
+  const child = { id: 'native-child', label: 'Check docs', state: 'done' } as const
   const kept: AgentJournalItemBody[] = [
+    backgroundTaskJournalBody({
+      type: 'background-task',
+      taskId: 'native-task',
+      kind: 'command',
+      label: 'Check links',
+      state: 'blocked',
+      error: 'The link checker could not start.'
+    }),
+    subagentJournalBody({ ...child, type: 'subagent', groupId: 'native-group' }),
+    {
+      kind: 'message',
+      role: 'system',
+      blocks: [{ type: 'subagent-group', groupId: 'native-group', agents: [child] }]
+    },
     {
       kind: 'bot-item-note',
       noteId: 'note',

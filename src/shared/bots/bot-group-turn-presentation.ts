@@ -3,7 +3,14 @@ import { isOnlyQuietBotMarker, quietBotResultText } from '../bot-quiet-result'
 import { nativeChatBotCardOf } from '../native-chat/bot-cards/native-chat-bot-card-kind'
 import { isNativeChatAskCall } from '../native-chat/input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../native-chat/input/questions/native-chat-resolution-receipt'
-import type { NativeChatBlock, NativeChatMessage } from '../native-chat/native-chat-types'
+import {
+  isBackgroundTaskBlock,
+  isImageRefBlock,
+  isSubagentBlock,
+  isSubagentGroupBlock,
+  type NativeChatBlock,
+  type NativeChatMessage
+} from '../native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../native-chat/native-chat-orca-card'
 import { nativeChatFullCommand } from '../native-chat/tools/native-chat-tool-input-text'
 import { isImageOperation } from '../native-chat/transcript/images/native-chat-generated-image'
@@ -51,7 +58,12 @@ function showsRoomOutput(block: NativeChatBlock): boolean {
         withoutNativeChatVisualDirectiveLines(block.text) !== block.text
       )
     default:
-      return block.type === 'image-ref'
+      return (
+        isImageRefBlock(block) ||
+        isSubagentBlock(block) ||
+        isSubagentGroupBlock(block) ||
+        isBackgroundTaskBlock(block)
+      )
   }
 }
 

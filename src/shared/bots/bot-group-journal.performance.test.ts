@@ -4,6 +4,8 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../agent-session/journal/agent-session-journal-types'
+import { createStructuredQuestionProjection } from '../native-chat/transcript/messages/structured-agent-question-projection'
+import { projectStructuredOrcaCardItem } from '../structured-automation-saved-projection'
 import { createBotGroupJournalIndexer } from './bot-group-journal'
 import type { BotGroupMessage } from './bot-group-schema'
 import { botGroupVisibleMessages } from './bot-group-turn-presentation'
@@ -157,4 +159,81 @@ it.each([100, 1_000])('leaves %i unchanged item wake journals unread', (size) =>
     messages[0],
     messages[size - 1]
   ])
+
+  expectWorkerProjectionReuse(items, submissions, anchors, size)
 })
+
+function expectWorkerProjectionReuse(
+  items: readonly AgentJournalRenderItem[],
+  submissions: AgentJournalSubmission[],
+  anchors: ReadonlyMap<string, string>,
+  size: number
+): void {
+  const worker = (n: number): AgentJournalRenderItem => ({
+    itemId: `start-${n}`,
+    sequence: items.length + n,
+    observedAt: 1,
+    revision: 1,
+    turnScope: { kind: 'thread' },
+    body: {
+      kind: 'agent-start',
+      dispatchId: `worker-${n}`,
+      task: 'Check the docs',
+      worker: {
+        name: 'Reviewer',
+        party: { address: `dispatch:worker-${n}`, terminalHandle: null, orcaSessionId: null }
+      }
+    }
+  })
+  const workers = Array.from({ length: size }, (_, n) => worker(n))
+  const streamingRow: AgentJournalRenderItem = {
+    itemId: 'streaming',
+    sequence: items.length + size + 1,
+    observedAt: 2,
+    revision: 1,
+    turnScope: { kind: 'turn', turnItemId: 'current-turn' },
+    body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Checking…' }] }
+  }
+  const index = createBotGroupJournalIndexer()
+  const before = index({ items: [...items, ...workers], submissions }, anchors)
+  const projection = createStructuredQuestionProjection(projectStructuredOrcaCardItem)
+  const cached = workers.map((_, n) => {
+    const rows = before(`op-${n}`, [`worker-${n}`])
+    expect(rows).toHaveLength(rowsPerWake + 1)
+    return { rows, transcript: projection.transcript(rows) }
+  })
+  const after = index({ items: [...items, ...workers, streamingRow], submissions }, anchors)
+  // A warm transcript hit skips both passes over the 26 rows for each retained operation.
+  const projectionMisses = cached.filter(({ transcript }, n) => {
+    const rows = after(`op-${n}`, [`worker-${n}`])
+    return projection.transcript(rows) !== transcript
+  })
+  expect(projectionMisses).toHaveLength(0)
+
+  const revised = { ...worker(0), revision: 2 }
+  const changed = [revised, ...workers.slice(1)]
+  const revisedRead = index({ items: [...items, ...changed, streamingRow], submissions }, anchors)
+  expect(revisedRead('op-0', ['worker-0'])).not.toBe(cached[0]!.rows)
+  expect(revisedRead('op-0', ['worker-0']).at(-1)).toBe(revised)
+  expect(revisedRead('op-1', ['worker-1'])).toBe(cached[1]!.rows)
+
+  const late = worker(size)
+  const dispatches = ['worker-0', `worker-${size}`]
+  expect(revisedRead('op-0', dispatches).at(-1)).toBe(revised)
+  const addedRead = index(
+    { items: [...items, ...changed, late, streamingRow], submissions },
+    anchors
+  )
+  expect(addedRead('op-0', dispatches).slice(-2)).toEqual([revised, late])
+  expect(addedRead('op-0', dispatches.toReversed()).slice(-2)).toEqual([late, revised])
+  expect(addedRead('op-0', [`worker-${size}`])).toHaveLength(rowsPerWake + 1)
+  expect(addedRead('op-0')).toHaveLength(rowsPerWake)
+
+  const removedRead = index(
+    { items: [...items, ...changed.slice(1), late, streamingRow], submissions },
+    anchors
+  )
+  expect(removedRead('op-0', dispatches)).toHaveLength(rowsPerWake + 1)
+  expect(removedRead('op-0', dispatches).at(-1)).toBe(late)
+  expect(removedRead('op-1', ['worker-1'])).toBe(cached[1]!.rows)
+}

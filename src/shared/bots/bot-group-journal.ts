@@ -10,6 +10,14 @@ type GroupJournal = Pick<AgentJournalSnapshot, 'submissions'> & {
   items: readonly AgentJournalRenderItem[]
 }
 
+type WorkerRead = {
+  ids: readonly string[]
+  attached: readonly AgentJournalRenderItem[]
+  rows: AgentJournalRenderItem[]
+}
+
+type WorkerReadsByTurn = WeakMap<AgentJournalRenderItem[], Map<string, WorkerRead>>
+
 const submissionsByOperation = new WeakMap<
   GroupJournal['submissions'],
   ReadonlyMap<string, AgentJournalSubmission>
@@ -41,7 +49,8 @@ function sameRows<T>(previous: readonly T[], next: readonly T[]): boolean {
 function buildBotGroupJournal(
   snapshot: GroupJournal,
   turnAnchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions),
-  previousTurns?: ReadonlyMap<string, AgentJournalRenderItem[]>
+  previousTurns?: ReadonlyMap<string, AgentJournalRenderItem[]>,
+  retainedWorkerReads?: WorkerReadsByTurn
 ) {
   const openedBy = new Map([...turnAnchors].map(([turn, anchor]) => [anchor, turn]))
   const items = new Map<string, AgentJournalRenderItem>()
@@ -93,7 +102,7 @@ function buildBotGroupJournal(
     return id
   }
 
-  const workerReads = new Map<string, { ids: readonly string[]; rows: AgentJournalRenderItem[] }>()
+  const workerReads = new Map<string, WorkerRead>()
   return {
     byTurn,
     read(operationId: string, workerDispatchIds: readonly string[] = noWorkers) {
@@ -109,9 +118,20 @@ function buildBotGroupJournal(
       if (previous && sameRows(previous.ids, workerDispatchIds)) {
         return previous.rows
       }
-      const combined = [...rows, ...workerDispatchIds.flatMap((key) => workers.get(key) ?? [])]
-      workerReads.set(operationId, { ids: workerDispatchIds, rows: combined })
-      return combined
+      const attached = workerDispatchIds.flatMap((key) => workers.get(key) ?? [])
+      const retained = retainedWorkerReads?.get(rows)
+      const prior = retained?.get(operationId)
+      const entry =
+        prior && sameRows(prior.ids, workerDispatchIds) && sameRows(prior.attached, attached)
+          ? prior
+          : { ids: workerDispatchIds, attached, rows: [...rows, ...attached] }
+      workerReads.set(operationId, entry)
+      if (retained) {
+        retained.set(operationId, entry)
+      } else if (rows !== noItems) {
+        retainedWorkerReads?.set(rows, new Map([[operationId, entry]]))
+      }
+      return entry.rows
     }
   }
 }
@@ -144,6 +164,8 @@ export function botGroupOperationAdmitted(snapshot: GroupJournal, operationId: s
 }
 
 export function createBotGroupJournalIndexer() {
+  // Unloaded root rows release their combined projections with the journal snapshots that held them.
+  const retainedWorkerReads: WorkerReadsByTurn = new WeakMap()
   let previous:
     | {
         snapshot: GroupJournal
@@ -159,7 +181,12 @@ export function createBotGroupJournalIndexer() {
     ) {
       return previous.index.read
     }
-    const index = buildBotGroupJournal(snapshot, turnAnchors, previous?.index.byTurn)
+    const index = buildBotGroupJournal(
+      snapshot,
+      turnAnchors,
+      previous?.index.byTurn,
+      retainedWorkerReads
+    )
     previous = { snapshot, anchors: turnAnchors, index }
     return index.read
   }
