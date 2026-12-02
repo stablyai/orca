@@ -270,4 +270,44 @@ describe('Claude Bot provider runtime error classification (M-A10)', () => {
     expect(serialized).toContain('sk-ant-api03-ORDINARYDOC123456')
     expect(serialized).not.toContain('[REDACTED]')
   })
+
+  it('redacts secrets embedded in request_id before writing runtime provider errors to the journal', () => {
+    const { sink, appended } = createMemorySink()
+    const fakeKey = 'gw_live_journal_reqid_secret_445566'
+    const translator = createClaudeJournalTranslator({
+      sink,
+      botProviderId: () => 'prov-reqid-journal',
+      botProviderSecrets: () => [fakeKey]
+    })
+
+    translator.handle({
+      type: 'message',
+      sessionId: 'sess-reqid-journal',
+      observedAt: 1000,
+      startsTurn: true,
+      message: {
+        type: 'assistant',
+        session_id: 'claude-reqid-1',
+        uuid: 'u-reqid-1',
+        user_message_uuid: 'turn-reqid-1',
+        error: 'authentication_failed',
+        api_error_status: 401,
+        request_id: `req_upstream_${fakeKey}`,
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'text',
+              text: 'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"unauthorized"}}'
+            }
+          ]
+        }
+      }
+    })
+
+    expect(appended.length).toBeGreaterThan(0)
+    const serialized = JSON.stringify(appended)
+    expect(serialized).not.toContain(fakeKey)
+    expect(serialized).toContain('[REDACTED]')
+  })
 })

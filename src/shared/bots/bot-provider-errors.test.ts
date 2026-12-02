@@ -141,4 +141,40 @@ describe('bot-provider-errors (A09, A10)', () => {
     expect(scrubbed).not.toContain(fakeKey)
     expect(scrubbed).not.toContain('sk-live-secret123456789')
   })
+
+  it('redacts secrets and API key patterns embedded in requestId for classifyProviderHttpFailure and BotProviderError', () => {
+    const fakeKey = 'gw_live_reqid_secret_99887766'
+    const classified = classifyProviderHttpFailure({
+      status: 401,
+      body: JSON.stringify({
+        type: 'error',
+        error: { type: 'authentication_error', message: 'invalid key' }
+      }),
+      headers: {
+        'request-id': `req_err_${fakeKey}_sk-ant-api03-LEAKEDREQID12345`
+      },
+      providerId: 'prov-reqid',
+      secrets: [fakeKey]
+    })
+    expect(classified.requestId).not.toBeNull()
+    expect(classified.requestId).not.toContain(fakeKey)
+    expect(classified.requestId).toContain('[REDACTED]')
+
+    const patternOnly = classifyProviderHttpFailure({
+      status: 500,
+      body: 'Internal error',
+      headers: {
+        'x-request-id': 'req_500 sk-ant-api03-LEAKEDREQID99999'
+      }
+    })
+    expect(patternOnly.requestId).not.toContain('sk-ant-api03-LEAKEDREQID99999')
+    expect(patternOnly.requestId).toContain('[REDACTED]')
+
+    const err = new BotProviderError('auth_failed', 'auth failed', {
+      requestId: `req_err_${fakeKey}`,
+      secrets: [fakeKey]
+    })
+    expect(err.requestId).not.toContain(fakeKey)
+    expect(err.requestId).toContain('[REDACTED]')
+  })
 })

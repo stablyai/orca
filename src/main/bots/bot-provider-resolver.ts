@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import { BotProviderError } from '../../shared/bots/bot-provider-errors'
@@ -32,7 +33,6 @@ export type ResolveBotExecutionInput = {
   providerStore: BotProviderStore
   credentialStore: BotProviderCredentialStore
   isolatedConfigRoot?: string
-  inheritedFromBotId?: string
 }
 
 export type ResolvedBotExecution = {
@@ -42,6 +42,10 @@ export type ResolvedBotExecution = {
 
 function sanitizeSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]/g, '_')
+}
+
+function endpointDirectorySegment(normalizedBaseUrl: string): string {
+  return `ep_${createHash('sha256').update(normalizedBaseUrl).digest('hex').slice(0, 16)}`
 }
 
 export function defaultBotProviderIsolatedConfigRoot(
@@ -69,8 +73,7 @@ export async function resolveBotExecutionContext(
       baseUrl: null,
       effectiveModel: input.bot.launch?.model ?? null,
       configVersion: null,
-      credentialRef: null,
-      ...(input.inheritedFromBotId ? { inheritedFromBotId: input.inheritedFromBotId } : {})
+      credentialRef: null
     })
     return { context, launchPlan: null }
   }
@@ -179,7 +182,8 @@ export async function resolveBotExecutionContext(
   const isolatedConfigDir = join(
     isolatedConfigRoot,
     sanitizeSegment(input.bot.id),
-    sanitizeSegment(provider.id)
+    sanitizeSegment(provider.id),
+    endpointDirectorySegment(urlCheck.normalizedUrl)
   )
 
   const context: BotExecutionContext = Object.freeze({
@@ -193,8 +197,7 @@ export async function resolveBotExecutionContext(
     baseUrl: urlCheck.normalizedUrl,
     effectiveModel,
     configVersion: provider.configVersion,
-    credentialRef: provider.credentialRef,
-    ...(input.inheritedFromBotId ? { inheritedFromBotId: input.inheritedFromBotId } : {})
+    credentialRef: provider.credentialRef
   })
 
   const envToInject: Record<string, string> = {

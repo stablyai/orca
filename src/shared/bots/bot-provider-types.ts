@@ -231,7 +231,6 @@ export type BotExecutionContext = Readonly<{
   effectiveModel: string | null
   configVersion: number | null
   credentialRef: string | null
-  inheritedFromBotId?: string
 }>
 
 export function normalizeBotExecutionConfig(

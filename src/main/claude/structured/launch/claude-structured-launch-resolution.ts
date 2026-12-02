@@ -36,7 +36,8 @@ import { withClaudeArtifactDefault } from './claude-artifact-env'
 import {
   CLAUDE_DEFAULT_SETTING_SOURCES,
   CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES,
-  claudeDiscoveryOptions
+  claudeDiscoveryOptions,
+  filterProviderIsolatedClaudeArgs
 } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
 import { claudeOwnServerNames } from '../../../bots/bot-tools-claude'
@@ -164,7 +165,9 @@ export function claudeStructuredLaunchPart(
     const probeEnv = await claudeProbeEnvAsync(sources)
     const probeLaunch = {
       command: sources.command,
-      prefixArgs: sources.prefixArgs,
+      prefixArgs: providerPlan
+        ? filterProviderIsolatedClaudeArgs(sources.prefixArgs)
+        : sources.prefixArgs,
       cwd,
       env: await resolveClaudeProbeEnvWithProvider(providerPlan, router, probeEnv, accountHome.path)
     }
@@ -219,7 +222,7 @@ export function claudeStructuredLaunchPart(
     const tools = await basis.toolServers(true)
     const {
       command,
-      prefixArgs,
+      prefixArgs: rawPrefixArgs,
       env: baseEnv
     } = await resolveClaudeStructuredInvocation(
       envDeps,
@@ -235,6 +238,9 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
+    const prefixArgs = providerPlan
+      ? filterProviderIsolatedClaudeArgs(rawPrefixArgs)
+      : rawPrefixArgs
     const preparedAccount = await prepareClaudeAccountWithProvider(
       providerPlan,
       router,

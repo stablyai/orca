@@ -24,7 +24,10 @@ import {
   CLAUDE_PROVIDER_CONFLICTING_ENV_PREFIXES,
   applyBotProviderLaunchEnv
 } from '../../bots/bot-provider-launch-env'
-import { CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
+import {
+  CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS,
+  CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES
+} from '../structured/launch/claude-discovery-options'
 import type { ClaudeStructuredLaunch } from '../structured/launch/claude-structured-launch-resolution'
 import { resolve } from 'node:path'
 
@@ -83,7 +86,7 @@ export function claudeNamingInvocation(
         Object.assign(providerEnv, claudeConfigDirEnvPatch(home, { env: providerEnv }))
         const extraArgs = Object.fromEntries(
           Object.entries(configuredArgs.extraArgs).filter(
-            ([flag]) => flag !== 'settings' && flag !== 'mcp-config'
+            ([flag]) => !CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS.has(flag)
           )
         )
         extraArgs['setting-sources'] = CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES.join(',')
@@ -143,8 +146,9 @@ export function claudeNamingLaunchInputs(
     : builtEnv
   const extraArgs: Record<string, string | null> = { ...launch.options.extraArgs }
   if (isProviderMode) {
-    delete extraArgs.settings
-    delete extraArgs['mcp-config']
+    for (const flag of CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS) {
+      delete extraArgs[flag]
+    }
     extraArgs['setting-sources'] = CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES.join(',')
     extraArgs['strict-mcp-config'] = null
   }

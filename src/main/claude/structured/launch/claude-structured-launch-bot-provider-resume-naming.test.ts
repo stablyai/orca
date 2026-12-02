@@ -18,6 +18,9 @@ import {
   claudeNamingInvocation,
   claudeNamingLaunchInputs
 } from '../../conversation-naming/claude-naming-invocation'
+import { BotProviderError } from '../../../../shared/bots/bot-provider-errors'
+import { structuredAgentCommandPlan } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { resolveClaudeStreamJsonChildEnv } from './claude-bot-provider-launch'
 import { createClaudeStructuredLaunchResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 import type { StructuredAgentLaunchSources } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 
@@ -290,5 +293,200 @@ describe('claudeStructuredLaunchPart Bot provider resume & naming isolation (N2,
     const normalNamingSnapshot = await snapshotNaming(normalRecord)
     expect(Object.hasOwn(normalNamingSnapshot.extraArgs, 'strict-mcp-config')).toBe(false)
     expect(normalNamingSnapshot.extraArgs['mcp-config']).toBe('/tmp/host.mcp.json')
+  })
+
+  it('starts a fresh session without --resume when the same provider updates its baseUrl', async () => {
+    const prov = await providers.create({
+      displayName: 'Mutable Endpoint Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://gateway-a.example.com'
+    })
+    await providers.markVerified(prov.id, 'https://gateway-a.example.com')
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: 'sk-ant-fake-baseurl-change-key'
+    })
+
+    const workspaceCwd = join(tempRoot, 'bot-baseurl-cwd')
+    mkdirSync(workspaceCwd, { recursive: true })
+    const isolatedRoot = join(tempRoot, 'isolated-baseurl')
+    const oldProviderSessionId = '22222222-3333-4444-8555-666666666666'
+    const oldLeafUuid = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
+    const existingHandle = claudeProviderHandle(oldProviderSessionId, oldLeafUuid)
+    const bot = makeBot('bot-baseurl', 'fw-baseurl', { authMode: 'provider', providerId: prov.id })
+    const record = makeRecord('sess-bot-baseurl', folderWorkspaceKey('fw-baseurl'), {
+      providerHandleChain: [
+        {
+          linkId: 'link-baseurl-1',
+          handle: existingHandle,
+          origin: 'created',
+          mintedAtFence: 1,
+          observedAt: 1700000001000
+        }
+      ]
+    })
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [bot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: isolatedRoot
+    })
+    const resolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: () => record,
+        pinLaunchDirectory: async () => record
+      },
+      resolveWorkspacePath: async () => workspaceCwd,
+      resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
+      resolveLaunchArgs: () => [],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin', HOME: '/Users/example' }),
+      resolveBotProviderLaunch
+    })
+    const identity = {
+      sessionId: 'sess-bot-baseurl',
+      workspaceId: folderWorkspaceKey('fw-baseurl'),
+      hostId: 'local' as const,
+      agent: 'claude' as const,
+      providerHandle: existingHandle
+    }
+
+    // 1. First launch on gateway-a -> write transcript -> second launch on same gateway-a resumes
+    const launchA1 = await resolver({ identity, spawnToken: null })
+    const bucketA = join(launchA1.claudeConfigDir, 'projects', 'bot-baseurl-bucket')
+    mkdirSync(bucketA, { recursive: true })
+    writeFileSync(
+      join(bucketA, `${oldProviderSessionId}.jsonl`),
+      '{"type":"assistant","uuid":"bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"}\n',
+      'utf8'
+    )
+    const launchA2 = await resolver({ identity, spawnToken: null })
+    expect(launchA2.resumesTranscript).toBe(true)
+    expect(launchA2.options.resume).toBe(oldProviderSessionId)
+
+    // 2. Update the SAME provider's baseUrl to gateway-b and verify it -> must NOT --resume old gateway-a transcript
+    await providers.update(prov.id, { baseUrl: 'https://gateway-b.example.com' })
+    await providers.markVerified(prov.id, 'https://gateway-b.example.com')
+
+    const launchB = await resolver({ identity, spawnToken: null })
+    expect(launchB.claudeConfigDir).not.toBe(launchA1.claudeConfigDir)
+    expect(launchB.resumesTranscript).toBe(false)
+    expect(launchB.options.resume).toBeUndefined()
+    expect(launchB.options.sessionId).toBe(oldProviderSessionId)
+  })
+
+  it('filters prefixArgs from global Claude Command (e.g. claude --settings /path/host.json) in provider mode while keeping host_default untouched (S2)', async () => {
+    const prov = await providers.create({
+      displayName: 'S2 PrefixArgs Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      defaultModel: 'claude-haiku-4-5'
+    })
+    const fakeKey = 'sk-ant-fake-s2-prefix-args-key'
+    await credentials.save({
+      providerId: prov.id,
+      credentialRef: prov.credentialRef,
+      apiKey: fakeKey
+    })
+    const providerBot = makeBot('bot-s2', 'fw-s2', { authMode: 'provider', providerId: prov.id })
+    const hostBot = makeBot('bot-s2-host', 'fw-s2-host', { authMode: 'host_default' })
+    const records = new Map<string, AgentSessionRecord>([
+      ['sess-bot-s2', makeRecord('sess-bot-s2', folderWorkspaceKey('fw-s2'))],
+      ['sess-host-s2', makeRecord('sess-host-s2', folderWorkspaceKey('fw-s2-host'))]
+    ])
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [providerBot, hostBot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'isolated-s2')
+    })
+
+    const cmdPlan = structuredAgentCommandPlan(
+      'claude --settings /path/host.json --settings=/path/host2.json --mcp-config /path/host.mcp.json --setting-sources user,project,local --model claude-opus-4-1 -m claude-sonnet-4-5 --verbose',
+      'darwin'
+    )
+    expect(cmdPlan).not.toBeNull()
+
+    const resolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: (id) => records.get(id) ?? null,
+        pinLaunchDirectory: async (id) => records.get(id)!
+      },
+      resolveWorkspacePath: async () => tempRoot,
+      resolveCommand: () => ({
+        command: '/usr/local/bin/claude',
+        prefixArgs: cmdPlan!.prefixArgs
+      }),
+      resolveLaunchArgs: () => [],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin', HOME: '/Users/example' }),
+      resolveBotProviderLaunch
+    })
+
+    const providerLaunch = await resolver({
+      identity: makeIdentity('sess-bot-s2', folderWorkspaceKey('fw-s2')),
+      spawnToken: null
+    })
+    expect(providerLaunch.prefixArgs).toEqual(['--verbose'])
+
+    const hostLaunch = await resolver({
+      identity: makeIdentity('sess-host-s2', folderWorkspaceKey('fw-s2-host')),
+      spawnToken: null
+    })
+    expect(hostLaunch.prefixArgs).toContain('--settings')
+    expect(hostLaunch.prefixArgs).toContain('/path/host.json')
+    expect(hostLaunch.prefixArgs).toContain('--mcp-config')
+    expect(hostLaunch.prefixArgs).toContain('--setting-sources')
+    expect(hostLaunch.prefixArgs).toContain('--model')
+  })
+
+  it('refuses to launch in provider mode when withoutRejectedClaudeApiKey strips ANTHROPIC_API_KEY instead of falling back to host login (S3)', async () => {
+    const fakeKey = 'sk-ant-fake-s3-rejected-key-0123456789abcdef'
+    const isolatedDir = join(tempRoot, 's3-isolated-home')
+    mkdirSync(isolatedDir, { recursive: true })
+    writeFileSync(
+      join(isolatedDir, '.claude.json'),
+      JSON.stringify({
+        customApiKeyResponses: {
+          approved: [],
+          rejected: [fakeKey.slice(-20)]
+        }
+      }),
+      'utf8'
+    )
+
+    // Provider mode MUST fail closed with BotProviderError instead of launching without ANTHROPIC_API_KEY
+    await expect(
+      resolveClaudeStreamJsonChildEnv({
+        env: {
+          PATH: '/usr/bin:/bin',
+          HOME: isolatedDir,
+          CLAUDE_CONFIG_DIR: isolatedDir,
+          ANTHROPIC_API_KEY: fakeKey,
+          ANTHROPIC_BASE_URL: 'https://api.anthropic.com'
+        },
+        botProviderBinding: {
+          authMode: 'provider',
+          providerId: 'prov-s3',
+          configVersion: 1
+        },
+        omitClaudeEntrypoint: true
+      })
+    ).rejects.toThrowError(BotProviderError)
+
+    // host_default / ordinary mode keeps existing withoutRejectedClaudeApiKey stripping behavior without throwing
+    const hostEnv = await resolveClaudeStreamJsonChildEnv({
+      env: {
+        PATH: '/usr/bin:/bin',
+        HOME: isolatedDir,
+        CLAUDE_CONFIG_DIR: isolatedDir,
+        ANTHROPIC_API_KEY: fakeKey
+      }
+    })
+    expect(hostEnv.ANTHROPIC_API_KEY).toBeUndefined()
   })
 })

@@ -38,6 +38,20 @@ export type BotProviderErrorDetails = {
   cause?: unknown
 }
 
+export function redactProviderRequestId(
+  requestId: string | null | undefined,
+  secrets?: readonly string[]
+): string | null {
+  if (requestId === undefined || requestId === null) {
+    return null
+  }
+  const trimmed = requestId.trim()
+  if (!trimmed) {
+    return null
+  }
+  return redactProviderSecrets(trimmed, secrets, { redactPatternsWithoutSecrets: true })
+}
+
 export class BotProviderError extends Error {
   readonly code: BotProviderErrorCode
   readonly statusCode?: number
@@ -54,7 +68,7 @@ export class BotProviderError extends Error {
     this.name = 'BotProviderError'
     this.code = code
     this.statusCode = details.statusCode
-    this.requestId = details.requestId ?? null
+    this.requestId = redactProviderRequestId(details.requestId, details.secrets)
     this.retryable = details.retryable ?? false
     this.providerId = details.providerId
     this.executionHostId = details.executionHostId
@@ -162,11 +176,14 @@ export function classifyProviderHttpFailure(input: {
   providerId?: string
   secrets?: readonly string[]
 }): ClassifiedProviderFailure {
-  const requestId = readHeaderCaseInsensitive(input.headers, [
-    'request-id',
-    'x-request-id',
-    'anthropic-request-id'
-  ])
+  const requestId = redactProviderRequestId(
+    readHeaderCaseInsensitive(input.headers, [
+      'request-id',
+      'x-request-id',
+      'anthropic-request-id'
+    ]),
+    input.secrets
+  )
   const upstream = extractUpstreamError(input.body)
   const rawSummary = upstream.message ?? `HTTP ${input.status}`
   const summary = redactProviderSecrets(rawSummary, input.secrets, {

@@ -15,10 +15,7 @@ import {
 import { localBotHomeFilesystem } from './bot-home'
 import { BotProviderCredentialStore } from './bot-provider-credentials'
 import { BotProviderStore } from './bot-provider-store'
-import {
-  createBotProviderSessionResolver,
-  type WorkerBotLineageLookup
-} from './bot-provider-session-binding'
+import { createBotProviderSessionResolver } from './bot-provider-session-binding'
 import { botPackageFor } from './sharing/bot-package-export'
 import { createBotFromShare } from './sharing/bot-share-create'
 import type { BotRecipientContent } from './sharing/bot-share-recipient'
@@ -111,7 +108,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     ).toBeNull()
   })
 
-  it('inherits Bot provider binding across Bot Home, automation/retry/resume, and nested/follow-up Workers (A05)', async () => {
+  it('resolves Bot provider binding across Bot Home, automation, retry, and resume sessions (A05)', async () => {
     const prov = await providers.create({
       displayName: 'Team Claude API',
       adapter: 'claude',
@@ -119,7 +116,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
       baseUrl: 'https://api.anthropic.com',
       defaultModel: 'claude-sonnet-4-5'
     })
-    const secret = 'sk-ant-mock-worker-inherit-key'
+    const secret = 'sk-ant-mock-home-session-key'
     await credentials.save({
       providerId: prov.id,
       credentialRef: prov.credentialRef,
@@ -132,26 +129,14 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
       execution: { authMode: 'provider', providerId: prov.id, modelOverride: 'claude-opus-4-1' }
     })
 
-    const workerLookup: WorkerBotLineageLookup = {
-      resolveWorkerLineage: (sessionId) => {
-        if (sessionId === 'worker-sess-1' || sessionId === 'worker-followup-sess-2') {
-          return { status: 'resolved', creatorSessionId: 'bot-home-sess-1' }
-        }
-        return { status: 'not_worker' }
-      },
-      getSessionWorkspaceId: (sessionId) =>
-        sessionId === 'bot-home-sess-1' ? folderWorkspaceKey('fw-alpha') : null
-    }
-
     const resolver = createBotProviderSessionResolver({
       getBots: () => [bot],
       providerStore: providers,
       credentialStore: credentials,
-      isolatedConfigRoot: join(tempRoot, 'profiles'),
-      workerLineage: workerLookup
+      isolatedConfigRoot: join(tempRoot, 'profiles')
     })
 
-    // 1. Direct Bot Home / Automation / Retry / Resume session
+    // Direct Bot Home / Automation / Retry / Resume session in Bot home folder
     const directPlan = await resolver({
       sessionId: 'bot-automation-sess-1',
       provider: 'claude',
@@ -162,28 +147,6 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     expect(directPlan!.context.resolvedProviderId).toBe(prov.id)
     expect(directPlan!.effectiveModel).toBe('claude-opus-4-1')
     expect(directPlan!.envToInject.ANTHROPIC_API_KEY).toBe(secret)
-
-    // 2. Worker session in a separate git worktree inherits initiating Bot's provider
-    const workerPlan = await resolver({
-      sessionId: 'worker-sess-1',
-      provider: 'claude',
-      location: { executionHostId: 'local', workspaceId: 'repo::/tmp/worker-wt-1' }
-    })
-    expect(workerPlan).not.toBeNull()
-    expect(workerPlan!.context.botId).toBe('bot-alpha')
-    expect(workerPlan!.context.inheritedFromBotId).toBe('bot-alpha')
-    expect(workerPlan!.context.resolvedProviderId).toBe(prov.id)
-    expect(workerPlan!.envToInject.ANTHROPIC_API_KEY).toBe(secret)
-
-    // 3. Follow-up / retried worker session continues to inherit the same Bot provider
-    const followUpPlan = await resolver({
-      sessionId: 'worker-followup-sess-2',
-      provider: 'claude',
-      location: { executionHostId: 'local', workspaceId: 'repo::/tmp/worker-wt-2' }
-    })
-    expect(followUpPlan).not.toBeNull()
-    expect(followUpPlan!.context.inheritedFromBotId).toBe('bot-alpha')
-    expect(followUpPlan!.context.resolvedProviderId).toBe(prov.id)
   })
 
   it('applies Bot modelOverride and Provider defaultModel precedence in botStartOptions', () => {
@@ -343,7 +306,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     ).rejects.toThrowError(BotProviderError)
   })
 
-  it('rejects non-Claude adapters (e.g. Codex) via composeStructuredLaunch when bot or parent bot is bound to a Claude provider (R2)', async () => {
+  it('rejects non-Claude adapters (e.g. Codex) via composeStructuredLaunch when bot is bound to a Claude provider (R2)', async () => {
     const prov = await providers.create({
       displayName: 'Claude Only Provider',
       adapter: 'claude',
@@ -361,28 +324,12 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
       agent: 'codex',
       execution: { authMode: 'provider', providerId: prov.id }
     })
-    const claudeBot = makeBot({
-      id: 'bot-r2-claude',
-      folderWorkspaceId: 'fw-r2-claude',
-      agent: 'claude',
-      execution: { authMode: 'provider', providerId: prov.id }
-    })
-
-    const workerLookup: WorkerBotLineageLookup = {
-      resolveWorkerLineage: (sessionId) =>
-        sessionId === 'sess-codex-worker'
-          ? { status: 'resolved', creatorSessionId: 'sess-claude-bot-home' }
-          : { status: 'not_worker' },
-      getSessionWorkspaceId: (sessionId) =>
-        sessionId === 'sess-claude-bot-home' ? folderWorkspaceKey('fw-r2-claude') : null
-    }
 
     const resolveBotProviderLaunch = createBotProviderSessionResolver({
-      getBots: () => [switchedBot, claudeBot],
+      getBots: () => [switchedBot],
       providerStore: providers,
       credentialStore: credentials,
-      isolatedConfigRoot: join(tempRoot, 'profiles'),
-      workerLineage: workerLookup
+      isolatedConfigRoot: join(tempRoot, 'profiles')
     })
 
     const records = new Map<string, AgentSessionRecord>()
@@ -406,7 +353,6 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
       'sess-codex-switched',
       makeCodexRecord('sess-codex-switched', folderWorkspaceKey('fw-r2-switched'))
     )
-    records.set('sess-codex-worker', makeCodexRecord('sess-codex-worker', 'repo::/tmp/wt-codex'))
     records.set('sess-codex-normal', makeCodexRecord('sess-codex-normal', 'repo::/tmp/wt-normal'))
 
     const context = {
@@ -455,22 +401,7 @@ describe('Bot provider session binding, Worker inheritance & export safety (A01,
     ).rejects.toMatchObject({ code: 'incompatible_provider_adapter' })
     expect(part).not.toHaveBeenCalled()
 
-    // 2. Non-Claude (Codex) Worker spawned by a Claude provider-bound Bot must also fail closed
-    await expect(
-      resolveLaunch({
-        identity: {
-          sessionId: 'sess-codex-worker',
-          hostId: 'local',
-          agent: 'codex',
-          workspaceId: 'repo::/tmp/wt-codex',
-          providerHandle: null
-        },
-        spawnToken: 'tok-2'
-      })
-    ).rejects.toMatchObject({ code: 'incompatible_provider_adapter' })
-    expect(part).not.toHaveBeenCalled()
-
-    // 3. Ordinary Codex session unaffected
+    // 2. Ordinary Codex session unaffected
     await expect(
       resolveLaunch({
         identity: {

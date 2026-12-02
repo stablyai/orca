@@ -37,16 +37,13 @@ import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigr
 import type { Bot } from '../../../../shared/bot-types'
 import {
   createBotProviderSessionResolver,
-  createOrchestrationWorkerLineageLookup,
   type BotProviderSessionResolver
 } from '../../../bots/bot-provider-session-binding'
-import { structuredWorkerIdentities } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import {
   createHostBotProviderServices,
   type BotProviderStore
 } from '../../../bots/bot-provider-store'
 import type { BotProviderCredentialStore } from '../../../bots/bot-provider-credentials'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 
 type StructuredHostDeps = Exclude<
@@ -135,8 +132,6 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
 
 export function createRuntimeBotProviderSessionResolver(deps: {
   getBots: () => readonly Bot[]
-  getExistingOrchestrationDb: () => OrchestrationDb | null
-  getSessionWorkspaceId?: (sessionId: string) => string | null
   providerStore?: BotProviderStore
   credentialStore?: BotProviderCredentialStore
   isolatedConfigRoot?: string
@@ -149,17 +144,7 @@ export function createRuntimeBotProviderSessionResolver(deps: {
     getBots: deps.getBots,
     providerStore: services.providers,
     credentialStore: services.credentials,
-    ...(deps.isolatedConfigRoot ? { isolatedConfigRoot: deps.isolatedConfigRoot } : {}),
-    workerLineage: createOrchestrationWorkerLineageLookup({
-      getOrchestrationDb: () => deps.getExistingOrchestrationDb(),
-      getSessionWorkspaceId:
-        deps.getSessionWorkspaceId ??
-        ((sessionId) =>
-          getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location
-            .workspaceId ?? null),
-      isKnownWorkerSession: (sessionId) =>
-        structuredWorkerIdentities.getBySessionId(sessionId) !== null
-    })
+    ...(deps.isolatedConfigRoot ? { isolatedConfigRoot: deps.isolatedConfigRoot } : {})
   })
 }
 
@@ -202,8 +187,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...context.structuredAgentCatalogDependencies(),
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
       resolveBotProviderLaunch: createRuntimeBotProviderSessionResolver({
-        getBots: () => context.requireStore().getBots?.() ?? [],
-        getExistingOrchestrationDb: () => context.getExistingOrchestrationDb()
+        getBots: () => context.requireStore().getBots?.() ?? []
       }),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),

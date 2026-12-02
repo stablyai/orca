@@ -116,19 +116,42 @@ export function claudeLaunchProviderEnvPrefixes(
   return binding?.authMode === 'provider' ? CLAUDE_PROVIDER_CONFLICTING_ENV_PREFIXES : undefined
 }
 
+function hasAnthropicApiKey(env: Record<string, string>, platform: NodeJS.Platform): boolean {
+  return Object.entries(env).some(([key, value]) => {
+    const matches =
+      platform === 'win32' ? key.toUpperCase() === 'ANTHROPIC_API_KEY' : key === 'ANTHROPIC_API_KEY'
+    return matches && value.trim().length > 0
+  })
+}
+
 export async function resolveClaudeStreamJsonChildEnv(
   launch: Pick<
     ClaudeStreamJsonLaunch,
     'env' | 'envToDelete' | 'botProviderBinding' | 'omitClaudeEntrypoint'
   >
 ): Promise<Record<string, string>> {
-  const env = await withoutRejectedClaudeApiKey(
-    buildClaudeChildProcessEnv(launch.env, {
-      inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
-      envToDelete: launch.envToDelete,
-      envPrefixesToDelete: claudeLaunchProviderEnvPrefixes(launch.botProviderBinding)
-    })
-  )
+  const builtEnv = buildClaudeChildProcessEnv(launch.env, {
+    inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
+    envToDelete: launch.envToDelete,
+    envPrefixesToDelete: claudeLaunchProviderEnvPrefixes(launch.botProviderBinding)
+  })
+  const providerBinding =
+    launch.botProviderBinding?.authMode === 'provider' ? launch.botProviderBinding : null
+  if (providerBinding && !hasAnthropicApiKey(builtEnv, process.platform)) {
+    throw new BotProviderError(
+      'missing_credential',
+      'Provider launch environment is missing ANTHROPIC_API_KEY; refusing to launch or fall back to host login.',
+      { providerId: providerBinding.providerId }
+    )
+  }
+  const env = await withoutRejectedClaudeApiKey(builtEnv)
+  if (providerBinding && !hasAnthropicApiKey(env, process.platform)) {
+    throw new BotProviderError(
+      'auth_failed',
+      'Provider API key was rejected in Claude configuration (customApiKeyResponses.rejected); refusing to launch without ANTHROPIC_API_KEY or fall back to host login.',
+      { providerId: providerBinding.providerId }
+    )
+  }
   return claudeChatEntrypointEnv(env, process.platform, launch.omitClaudeEntrypoint)
 }
 

@@ -309,4 +309,68 @@ describe('testBotProviderConnection with mock provider server (A04, A06, A09, A1
       }
     }
   })
+
+  it('redacts secrets echoed in request-id headers before returning connection test results to the UI', async () => {
+    const secret = 'gw_live_ui_reqid_secret_776655'
+    const okServer = await startMockServer((_req, res) => {
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'request-id': `req_ok_${secret}`
+      })
+      res.end(
+        JSON.stringify({ id: 'msg_ok', type: 'message', content: [{ type: 'text', text: 'ok' }] })
+      )
+    })
+    const redirectServer = await startMockServer((_req, res) => {
+      res.writeHead(302, {
+        location: 'https://other.example.com/v1/messages',
+        'request-id': `req_redir_${secret}`
+      })
+      res.end()
+    })
+
+    try {
+      const provOk = await providers.create({
+        displayName: 'ReqId Ok Server',
+        adapter: 'claude',
+        protocol: 'anthropic-messages',
+        baseUrl: okServer.url
+      })
+      await credentials.save({
+        providerId: provOk.id,
+        credentialRef: provOk.credentialRef,
+        apiKey: secret
+      })
+      const okResult = await testBotProviderConnection({
+        providerId: provOk.id,
+        providers,
+        credentials
+      })
+      expect(okResult.ok).toBe(true)
+      expect(JSON.stringify(okResult)).not.toContain(secret)
+      expect(okResult.requestId).toContain('[REDACTED]')
+
+      const provRedir = await providers.create({
+        displayName: 'ReqId Redirect Server',
+        adapter: 'claude',
+        protocol: 'anthropic-messages',
+        baseUrl: redirectServer.url
+      })
+      await credentials.save({
+        providerId: provRedir.id,
+        credentialRef: provRedir.credentialRef,
+        apiKey: secret
+      })
+      const redirResult = await testBotProviderConnection({
+        providerId: provRedir.id,
+        providers,
+        credentials
+      })
+      expect(redirResult.ok).toBe(false)
+      expect(JSON.stringify(redirResult)).not.toContain(secret)
+      expect(redirResult.requestId).toContain('[REDACTED]')
+    } finally {
+      await Promise.all([okServer.close(), redirectServer.close()])
+    }
+  })
 })

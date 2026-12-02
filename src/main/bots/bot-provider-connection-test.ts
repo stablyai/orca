@@ -1,5 +1,6 @@
 import {
   classifyProviderHttpFailure,
+  redactProviderRequestId,
   redactProviderSecrets,
   type BotProviderErrorCode
 } from '../../shared/bots/bot-provider-errors'
@@ -146,7 +147,12 @@ export async function testBotProviderConnection(
         providerId: provider.id,
         code: 'redirect_blocked',
         statusCode: response.status,
-        requestId: response.headers.get('request-id') ?? response.headers.get('x-request-id'),
+        requestId: redactProviderRequestId(
+          response.headers.get('request-id') ??
+            response.headers.get('x-request-id') ??
+            response.headers.get('anthropic-request-id'),
+          [apiKey]
+        ),
         retryable: false,
         message:
           targetOrigin && targetOrigin !== origin
@@ -156,10 +162,12 @@ export async function testBotProviderConnection(
     }
 
     const bodyText = await response.text()
-    const requestId =
+    const requestId = redactProviderRequestId(
       response.headers.get('request-id') ??
-      response.headers.get('x-request-id') ??
-      response.headers.get('anthropic-request-id')
+        response.headers.get('x-request-id') ??
+        response.headers.get('anthropic-request-id'),
+      [apiKey]
+    )
 
     if (!response.ok) {
       const classified = classifyProviderHttpFailure({

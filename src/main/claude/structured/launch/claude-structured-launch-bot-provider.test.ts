@@ -243,23 +243,14 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
     })
 
     const records = new Map<string, AgentSessionRecord>([
-      ['sess-bot-iso', makeRecord('sess-bot-iso', folderWorkspaceKey('fw-iso'))],
-      ['sess-worker-iso', makeRecord('sess-worker-iso', 'repo::/tmp/worker-wt')]
+      ['sess-bot-iso', makeRecord('sess-bot-iso', folderWorkspaceKey('fw-iso'))]
     ])
 
     const resolveBotProviderLaunch = createBotProviderSessionResolver({
       getBots: () => [bot],
       providerStore: providers,
       credentialStore: credentials,
-      isolatedConfigRoot: join(tempRoot, 'isolated-homes'),
-      workerLineage: {
-        resolveWorkerLineage: (sessionId) =>
-          sessionId === 'sess-worker-iso'
-            ? { status: 'resolved', creatorSessionId: 'sess-bot-iso' }
-            : { status: 'not_worker' },
-        getSessionWorkspaceId: (sessionId) =>
-          sessionId === 'sess-bot-iso' ? folderWorkspaceKey('fw-iso') : null
-      }
+      isolatedConfigRoot: join(tempRoot, 'isolated-homes')
     })
 
     const contaminatedHostProcessEnv: NodeJS.ProcessEnv = {
@@ -300,8 +291,7 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
     })
 
     for (const [sessionId, workspaceId] of [
-      ['sess-bot-iso', folderWorkspaceKey('fw-iso')],
-      ['sess-worker-iso', 'repo::/tmp/worker-wt']
+      ['sess-bot-iso', folderWorkspaceKey('fw-iso')]
     ] as const) {
       const launch = await resolver({
         identity: makeIdentity(sessionId, workspaceId),
@@ -366,7 +356,6 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
 
     const records = new Map<string, AgentSessionRecord>([
       ['sess-prov-ep', makeRecord('sess-prov-ep', folderWorkspaceKey('fw-prov-ep'))],
-      ['sess-worker-ep', makeRecord('sess-worker-ep', 'repo::/tmp/worker-ep')],
       ['sess-host-ep', makeRecord('sess-host-ep', folderWorkspaceKey('fw-host-ep'))],
       ['sess-normal-ep', makeRecord('sess-normal-ep', 'repo::/tmp/normal-ep')]
     ])
@@ -375,15 +364,7 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
       getBots: () => [providerBot, hostDefaultBot],
       providerStore: providers,
       credentialStore: credentials,
-      isolatedConfigRoot: join(tempRoot, 'isolated-homes'),
-      workerLineage: {
-        resolveWorkerLineage: (sessionId) =>
-          sessionId === 'sess-worker-ep'
-            ? { status: 'resolved', creatorSessionId: 'sess-prov-ep' }
-            : { status: 'not_worker' },
-        getSessionWorkspaceId: (sessionId) =>
-          sessionId === 'sess-prov-ep' ? folderWorkspaceKey('fw-prov-ep') : null
-      }
+      isolatedConfigRoot: join(tempRoot, 'isolated-homes')
     })
 
     const resolver = createClaudeStructuredLaunchResolver({
@@ -444,10 +425,9 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
       return capturedEnv
     }
 
-    // Provider mode (direct Bot + Bot-spawned Worker): final child env must omit CLAUDE_CODE_ENTRYPOINT
+    // Provider mode (direct Bot): final child env must omit CLAUDE_CODE_ENTRYPOINT
     for (const [sessionId, workspaceId] of [
-      ['sess-prov-ep', folderWorkspaceKey('fw-prov-ep')],
-      ['sess-worker-ep', 'repo::/tmp/worker-ep']
+      ['sess-prov-ep', folderWorkspaceKey('fw-prov-ep')]
     ] as const) {
       const spawnedEnv = await captureSpawnedEnv(sessionId, workspaceId)
       expect('CLAUDE_CODE_ENTRYPOINT' in spawnedEnv).toBe(false)
@@ -580,7 +560,7 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
     expect(winChildEnv.ANTHROPIC_API_KEY).toBe('sk-ant-fake-h6-h7-key')
   })
 
-  it('prevents Worker host model seed and bot.launch.model from overriding Bot modelOverride or Provider defaultModel (M1)', async () => {
+  it('prevents saved host model seed and bot.launch.model from overriding Bot modelOverride or Provider defaultModel (M1)', async () => {
     const prov = await providers.create({
       displayName: 'M1 Provider',
       adapter: 'claude',
@@ -607,29 +587,21 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
     }
 
     const records = new Map<string, AgentSessionRecord>([
-      ['sess-worker-m1-default', makeRecord('sess-worker-m1-default', 'repo::/tmp/wt-m1-1')],
-      ['sess-worker-m1-override', makeRecord('sess-worker-m1-override', 'repo::/tmp/wt-m1-2')]
+      [
+        'sess-bot-m1-default',
+        makeRecord('sess-bot-m1-default', folderWorkspaceKey('fw-m1-default'))
+      ],
+      [
+        'sess-bot-m1-override',
+        makeRecord('sess-bot-m1-override', folderWorkspaceKey('fw-m1-override'))
+      ]
     ])
 
     const resolveBotProviderLaunch = createBotProviderSessionResolver({
       getBots: () => [botDefaultModel, botOverrideModel],
       providerStore: providers,
       credentialStore: credentials,
-      isolatedConfigRoot: join(tempRoot, 'isolated-homes'),
-      workerLineage: {
-        resolveWorkerLineage: (sessionId) =>
-          sessionId === 'sess-worker-m1-default'
-            ? { status: 'resolved', creatorSessionId: 'creator-m1-default' }
-            : sessionId === 'sess-worker-m1-override'
-              ? { status: 'resolved', creatorSessionId: 'creator-m1-override' }
-              : { status: 'not_worker' },
-        getSessionWorkspaceId: (sessionId) =>
-          sessionId === 'creator-m1-default'
-            ? folderWorkspaceKey('fw-m1-default')
-            : sessionId === 'creator-m1-override'
-              ? folderWorkspaceKey('fw-m1-override')
-              : null
-      }
+      isolatedConfigRoot: join(tempRoot, 'isolated-homes')
     })
 
     const resolver = createClaudeStructuredLaunchResolver({
@@ -646,24 +618,24 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
     })
 
     const defaultLaunch = await resolver({
-      identity: makeIdentity('sess-worker-m1-default', 'repo::/tmp/wt-m1-1'),
+      identity: makeIdentity('sess-bot-m1-default', folderWorkspaceKey('fw-m1-default')),
       spawnToken: null
     })
     const defaultSpawn = claudeStructuredSpawnOptions({
       launch: defaultLaunch,
-      saved: { model: 'host-worker-seed-model' },
+      saved: { model: 'host-seed-model' },
       effortFlag: 'unknown',
       flagSettingsControl: 'unknown'
     })
     expect(defaultSpawn.sdkOptions.model).toBe('claude-haiku-4-5')
 
     const overrideLaunch = await resolver({
-      identity: makeIdentity('sess-worker-m1-override', 'repo::/tmp/wt-m1-2'),
+      identity: makeIdentity('sess-bot-m1-override', folderWorkspaceKey('fw-m1-override')),
       spawnToken: null
     })
     const overrideSpawn = claudeStructuredSpawnOptions({
       launch: overrideLaunch,
-      saved: { model: 'host-worker-seed-model' },
+      saved: { model: 'host-seed-model' },
       effortFlag: 'unknown',
       flagSettingsControl: 'unknown'
     })

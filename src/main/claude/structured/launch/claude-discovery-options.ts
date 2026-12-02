@@ -6,6 +6,45 @@ import { claudeStructuredLaunchArgs } from './claude-structured-launch-args'
 export const CLAUDE_DEFAULT_SETTING_SOURCES = ['user', 'project', 'local'] as const
 export const CLAUDE_PROVIDER_ISOLATED_SETTING_SOURCES = ['user'] as const
 
+export const CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS: ReadonlySet<string> = new Set([
+  'settings',
+  'mcp-config',
+  'setting-sources',
+  'model',
+  'fallback-model'
+])
+
+const CLAUDE_PROVIDER_BLOCKED_SHORT_FLAGS: Readonly<Record<string, string>> = {
+  '-m': 'model'
+}
+
+/** Filters provider-isolation-violating flags (and their values) from raw CLI prefixArgs. */
+export function filterProviderIsolatedClaudeArgs(args: readonly string[]): string[] {
+  const filtered: string[] = []
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!
+    if (arg === '--') {
+      filtered.push(...args.slice(index))
+      break
+    }
+    const separator = arg.indexOf('=')
+    const rawFlag = separator === -1 ? arg : arg.slice(0, separator)
+    const flag = rawFlag.startsWith('--')
+      ? rawFlag.slice(2)
+      : CLAUDE_PROVIDER_BLOCKED_SHORT_FLAGS[rawFlag]
+    if (flag && CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS.has(flag)) {
+      if (separator === -1) {
+        while (args[index + 1] !== undefined && !args[index + 1]!.startsWith('-')) {
+          index++
+        }
+      }
+      continue
+    }
+    filtered.push(arg)
+  }
+  return filtered
+}
+
 /** Shaped as the SDK takes them; a launch's own `extraArgs` go on top of the configured ones. */
 export type ClaudeDiscoveryOptions = {
   additionalDirectories: string[]
@@ -32,12 +71,13 @@ export function claudeDiscoveryOptions(input: {
 }): ClaudeDiscoveryOptions {
   const configured = claudeStructuredLaunchArgs(input.configuredArgs)
   const blockedFlags = new Set<string>()
-  if (input.stripSettingsArg || input.isolateProviderArgs) {
+  if (input.stripSettingsArg) {
     blockedFlags.add('settings')
   }
   if (input.isolateProviderArgs) {
-    blockedFlags.add('mcp-config')
-    blockedFlags.add('model')
+    for (const flag of CLAUDE_PROVIDER_ISOLATED_BLOCKED_FLAGS) {
+      blockedFlags.add(flag)
+    }
   }
   const extraArgs =
     blockedFlags.size > 0

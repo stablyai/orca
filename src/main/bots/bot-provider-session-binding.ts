@@ -8,6 +8,7 @@ import {
   botRequiresProviderBinding,
   normalizeBotExecutionConfig
 } from '../../shared/bots/bot-provider-types'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../runtime/orchestration/db/orchestration-records'
 import type { BotProviderCredentialStore } from './bot-provider-credentials'
@@ -17,7 +18,7 @@ import type { BotProviderStore } from './bot-provider-store'
 
 export type WorkerLineageResolution =
   | { status: 'not_worker' }
-  | { status: 'resolved'; creatorSessionId: string; externalAssignee?: boolean }
+  | { status: 'resolved'; creatorSessionId: string }
   | { status: 'unresolved'; reason: string; cause?: unknown }
 
 export type WorkerBotLineageLookup = {
@@ -25,8 +26,6 @@ export type WorkerBotLineageLookup = {
   resolveWorkerLineage: (sessionId: string) => WorkerLineageResolution
   /** Reads the workspaceId for a given session ID from the session record store. */
   getSessionWorkspaceId: (sessionId: string) => string | null
-  /** Optional signal identifying sessions registered as orchestration workers when OrchestrationDb is unavailable. */
-  isKnownWorkerSession?: (sessionId: string) => boolean
 }
 
 export type SessionRecordForProvider = {
@@ -86,6 +85,48 @@ export function isBotProviderIsolatedRecord(record: SessionRecordForProvider): b
   )
 }
 
+function hasPriorHostAuthEvidence(record: SessionRecordForProvider): boolean {
+  return (
+    Boolean(record.launchedAccount) ||
+    Boolean(record.acquiredAccount) ||
+    (Array.isArray(record.providerHandleChain) && record.providerHandleChain.length > 0)
+  )
+}
+
+/** Provider Bots may only reuse fresh at-rest or already-isolated chats inside their own home workspace. */
+export function isReusableBotChatForProvider(
+  bot: Pick<Bot, 'agent' | 'folderWorkspaceId' | 'execution'>,
+  record: SessionRecordForProvider | null | undefined
+): boolean {
+  if (!record || record.provider !== bot.agent) {
+    return false
+  }
+  if (!botRequiresProviderBinding(normalizeBotExecutionConfig(bot.execution))) {
+    return true
+  }
+  if (record.location.workspaceId !== folderWorkspaceKey(bot.folderWorkspaceId)) {
+    return false
+  }
+  return isBotProviderIsolatedRecord(record) || !hasPriorHostAuthEvidence(record)
+}
+
+export function assertReusableBotChatForProvider(
+  bot: Pick<Bot, 'name' | 'agent' | 'folderWorkspaceId' | 'execution'>,
+  sessionId: string,
+  record: SessionRecordForProvider | null | undefined
+): string {
+  if (
+    botRequiresProviderBinding(normalizeBotExecutionConfig(bot.execution)) &&
+    !isReusableBotChatForProvider(bot, record)
+  ) {
+    throw new BotProviderError(
+      'incompatible_provider_adapter',
+      `Provider Bot "${bot.name}" 首版不得接管或复用已存在的非隔离 chat（${sessionId}）。`
+    )
+  }
+  return sessionId
+}
+
 function readStringField(row: unknown, key: string): string | null {
   if (typeof row !== 'object' || row === null || !(key in row)) {
     return null
@@ -100,8 +141,6 @@ export function createOrchestrationWorkerLineageLookup(deps: {
   getSessionWorkspaceId: (sessionId: string) => string | null
   /** Optional signal that no orchestration DB file exists on disk yet (so no worker dispatches exist). */
   hasOrchestrationDbFile?: () => boolean
-  /** Optional signal identifying sessions known to be orchestration workers when DB is unavailable. */
-  isKnownWorkerSession?: (sessionId: string) => boolean
 }): WorkerBotLineageLookup {
   return {
     resolveWorkerLineage: (sessionId) => {
@@ -129,13 +168,7 @@ export function createOrchestrationWorkerLineageLookup(deps: {
         if (!initialDispatch) {
           return { status: 'not_worker' }
         }
-        const walked = walkDispatchToRootCreatorSession(db, initialDispatch, sessionId)
-        if (walked.status !== 'resolved') {
-          return walked
-        }
-        const resource = db.getWorkerTerminalResourceByOwner(initialDispatch.id)
-        const externalAssignee = resource?.ownership_state === 'external'
-        return externalAssignee ? { ...walked, externalAssignee: true } : walked
+        return walkDispatchToRootCreatorSession(db, initialDispatch, sessionId)
       } catch (cause) {
         return {
           status: 'unresolved',
@@ -144,8 +177,7 @@ export function createOrchestrationWorkerLineageLookup(deps: {
         }
       }
     },
-    getSessionWorkspaceId: deps.getSessionWorkspaceId,
-    ...(deps.isKnownWorkerSession ? { isKnownWorkerSession: deps.isKnownWorkerSession } : {})
+    getSessionWorkspaceId: deps.getSessionWorkspaceId
   }
 }
 
@@ -216,64 +248,24 @@ function walkDispatchToRootCreatorSession(
   return { status: 'resolved', creatorSessionId: lastCreatorSession }
 }
 
-/** Resolves a BotProviderLaunchPlan for direct Bot sessions (Home/Automation/Retry/Resume) and Bot-spawned Workers. */
+/** Resolves a BotProviderLaunchPlan for direct Bot home sessions (Home/Automation/Retry/Resume). Phase 1 provider Bots do not dispatch Workers. */
 export function createBotProviderSessionResolver(deps: {
   getBots: () => readonly Bot[]
   providerStore: BotProviderStore
   credentialStore: BotProviderCredentialStore
   isolatedConfigRoot?: string
-  workerLineage?: WorkerBotLineageLookup
 }): BotProviderSessionResolver {
   const lookup = createBotLookupIndex(() => deps.getBots())
 
   return async (record) => {
-    const bots = deps.getBots()
-    const hasProviderBot = bots.some((entry) => botRequiresProviderBinding(entry.execution))
     const previouslyIsolated = isBotProviderIsolatedRecord(record)
-
-    let bot = lookup.byHome(record.location.workspaceId)
-    let inheritedFromBotId: string | undefined
-    let externalWorkerAssignee = false
-
-    if (!bot && deps.workerLineage && (hasProviderBot || previouslyIsolated)) {
-      const lineage = deps.workerLineage.resolveWorkerLineage(record.sessionId)
-      if (lineage.status === 'unresolved') {
-        const knownWorkerCheck = deps.workerLineage.isKnownWorkerSession
-        // When OrchestrationDb is unavailable, fail closed for provider-isolated or known worker sessions while letting unrelated ordinary chats start.
-        if (knownWorkerCheck && !previouslyIsolated && !knownWorkerCheck(record.sessionId)) {
-          return null
-        }
-        throw new BotProviderError('missing_provider_config', lineage.reason, {
-          executionHostId: record.location.executionHostId,
-          cause: lineage.cause
-        })
-      }
-      if (lineage.status === 'resolved') {
-        externalWorkerAssignee = lineage.externalAssignee === true
-        const creatorWorkspaceId = deps.workerLineage.getSessionWorkspaceId(
-          lineage.creatorSessionId
-        )
-        const parentBot = creatorWorkspaceId
-          ? lookup.byHome(creatorWorkspaceId)
-          : (bots.find((entry) => entry.chatSessionId === lineage.creatorSessionId) ?? null)
-        if (parentBot) {
-          bot = parentBot
-          inheritedFromBotId = parentBot.id
-        } else if (!creatorWorkspaceId) {
-          throw new BotProviderError(
-            'missing_provider_config',
-            `Initiating session "${lineage.creatorSessionId}" for worker "${record.sessionId}" was deleted or cannot be resolved; refusing to fall back to host default authentication.`,
-            { executionHostId: record.location.executionHostId }
-          )
-        }
-      }
-    }
+    const bot = lookup.byHome(record.location.workspaceId)
 
     if (!bot) {
       if (previouslyIsolated) {
         throw new BotProviderError(
           'missing_provider_config',
-          `Session "${record.sessionId}" was previously bound to an isolated Bot provider profile, but its Bot or worker lineage could not be resolved; refusing to fall back to host default authentication.`,
+          `Session "${record.sessionId}" was previously bound to an isolated Bot provider profile, but its Bot could not be resolved; refusing to fall back to host default authentication.`,
           { executionHostId: record.location.executionHostId }
         )
       }
@@ -283,21 +275,6 @@ export function createBotProviderSessionResolver(deps: {
     const execution = normalizeBotExecutionConfig(bot.execution)
     if (execution.authMode === 'host_default') {
       return null
-    }
-
-    // Never silently switch a pre-existing host-authenticated ordinary session onto a Bot's independent API key.
-    if (inheritedFromBotId && !previouslyIsolated) {
-      const hasPriorHostAuth =
-        Boolean(record.launchedAccount) ||
-        Boolean(record.acquiredAccount) ||
-        (Array.isArray(record.providerHandleChain) && record.providerHandleChain.length > 0)
-      if (hasPriorHostAuth || externalWorkerAssignee) {
-        throw new BotProviderError(
-          'incompatible_provider_adapter',
-          `Refusing to switch pre-existing host-authenticated session "${record.sessionId}" onto Bot "${bot.id}"'s independent API provider. Dispatch a dedicated worker session instead.`,
-          { executionHostId: record.location.executionHostId }
-        )
-      }
     }
 
     const parsedAgent = BotAgentReadSchema.safeParse(record.provider)
@@ -315,8 +292,7 @@ export function createBotProviderSessionResolver(deps: {
       executionHostId: record.location.executionHostId,
       providerStore: deps.providerStore,
       credentialStore: deps.credentialStore,
-      isolatedConfigRoot: deps.isolatedConfigRoot,
-      inheritedFromBotId
+      isolatedConfigRoot: deps.isolatedConfigRoot
     })
 
     return resolved.launchPlan
