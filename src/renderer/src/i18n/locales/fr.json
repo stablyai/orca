@@ -7207,6 +7207,7 @@
           "046751dbfb": "Ajoutez ce dossier comme projet Orca distinct."
         },
         "AddRepoCreateStep": {
+          "createdFolderNotOpened": "Le projet a été créé, mais n’a pas pu être ouvert. Réessayez pour l’ouvrir sans créer un autre projet.",
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Nom",
           "11fd2a7db8": "Dépôt Git",

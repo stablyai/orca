@@ -6835,6 +6835,7 @@
           "046751dbfb": "Agrega esta carpeta como un proyecto de Orca separado."
         },
         "AddRepoCreateStep": {
+          "createdFolderNotOpened": "El proyecto se creó, pero no se pudo abrir. Reintenta abrirlo sin crear otro proyecto.",
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Nombre",
           "11fd2a7db8": "Repositorio Git",

@@ -6675,6 +6675,7 @@
           "046751dbfb": "이 폴더를 별도의 Orca 프로젝트로 추가합니다."
         },
         "AddRepoCreateStep": {
+          "createdFolderNotOpened": "프로젝트가 생성되었지만 열 수 없습니다. 다시 시도하면 새 프로젝트를 만들지 않고 기존 프로젝트를 엽니다.",
           "0ae45b8238": "my-project",
           "a8149a3a5a": "이름",
           "11fd2a7db8": "Git 저장소",

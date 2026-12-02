@@ -60,9 +60,13 @@ export function useCreateRepo(
 
   // Invalidate callbacks when Back or close supersedes the create flow.
   const createGenRef = useRef(0)
+  const activeCreateRef = useRef<number | null>(null)
+  const createdFoldersRef = useRef(new Map<string, Repo>())
 
   const resetCreateState = useCallback(() => {
     createGenRef.current++
+    activeCreateRef.current = null
+    createdFoldersRef.current.clear()
     setCreateName('')
     setCreateParent('')
     setCreateKind('git')
@@ -95,11 +99,19 @@ export function useCreateRepo(
     const name = createName.trim()
     const parentPath = createParent.trim()
     // Block unresolved hosts so creation cannot silently fall back to this computer.
-    if (!name || !parentPath || options.hostId === null) {
+    if (!name || !parentPath || options.hostId === null || activeCreateRef.current !== null) {
       return
     }
     const requestHostToken = hostTokenRef.current
     const gen = ++createGenRef.current
+    activeCreateRef.current = gen
+    const creationKey = JSON.stringify([
+      requestHostToken,
+      options.runtimeEnvironmentId,
+      parentPath,
+      name,
+      createKind
+    ])
     const isCurrent = (): boolean =>
       gen === createGenRef.current &&
       requestHostToken === hostTokenRef.current &&
@@ -107,66 +119,73 @@ export function useCreateRepo(
     setIsCreating(true)
     setCreateError(null)
     try {
-      const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
-      const result =
-        target.kind === 'environment'
-          ? await callRuntimeRpc<
-              { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: unknown })
-            >(
-              target,
-              'repo.create',
-              {
+      let repo = createdFoldersRef.current.get(creationKey)
+      if (!repo) {
+        const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
+        const result =
+          target.kind === 'environment'
+            ? await callRuntimeRpc<
+                { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: unknown })
+              >(
+                target,
+                'repo.create',
+                {
+                  parentPath,
+                  name,
+                  kind: createKind
+                },
+                // Creating a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
+                { timeoutMs: 60_000, wake: true }
+              )
+            : await window.api.repos.create({
                 parentPath,
                 name,
                 kind: createKind
-              },
-              // Creating a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
-              { timeoutMs: 60_000, wake: true }
-            )
-          : await window.api.repos.create({
-              parentPath,
-              name,
-              kind: createKind
-            })
-      if (!isCurrent()) {
-        return
-      }
-      if ('error' in result) {
-        const refusal =
-          'windowsDriveRefusal' in result
-            ? readWslHostWindowsDriveRefusal(result.windowsDriveRefusal)
-            : null
-        if (refusal && onWindowsDriveRefusal) {
-          onWindowsDriveRefusal(refusal)
+              })
+        if (!isCurrent()) {
+          return
+        }
+        if ('error' in result) {
+          const refusal =
+            'windowsDriveRefusal' in result
+              ? readWslHostWindowsDriveRefusal(result.windowsDriveRefusal)
+              : null
+          if (refusal && onWindowsDriveRefusal) {
+            onWindowsDriveRefusal(refusal)
+          } else {
+            setCreateError(repoCreateErrorText(result))
+          }
+          return
+        }
+        const { alreadyPresent: wasDeduped, repo: addedRepo } = upsertAddedRepoWithProjectHostSetup(
+          result.repo,
+          {
+            runtimeEnvironmentId: options.runtimeEnvironmentId
+          }
+        )
+        repo = addedRepo
+        if (!isGitRepoKind(repo)) {
+          createdFoldersRef.current.set(creationKey, repo)
+        }
+        // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
+        if (wasDeduped) {
+          toast.info(
+            translate(
+              'auto.components.sidebar.AddRepoCreateStep.2c12db1511',
+              'Project already added'
+            ),
+            {
+              description: repo.displayName
+            }
+          )
         } else {
-          setCreateError(repoCreateErrorText(result))
+          toast.success(
+            translate('auto.components.sidebar.AddRepoCreateStep.5e97f0c4b9', 'Project created'),
+            {
+              description: repo.displayName
+            }
+          )
         }
-        return
-      }
-      const { alreadyPresent: wasDeduped, repo } = upsertAddedRepoWithProjectHostSetup(
-        result.repo,
-        {
-          runtimeEnvironmentId: options.runtimeEnvironmentId
-        }
-      )
-      // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
-      if (wasDeduped) {
-        toast.info(
-          translate(
-            'auto.components.sidebar.AddRepoCreateStep.2c12db1511',
-            'Project already added'
-          ),
-          {
-            description: repo.displayName
-          }
-        )
-      } else {
-        toast.success(
-          translate('auto.components.sidebar.AddRepoCreateStep.5e97f0c4b9', 'Project created'),
-          {
-            description: repo.displayName
-          }
-        )
       }
       const ownerOptions = worktreeRefreshOptions(options.runtimeEnvironmentId)
       if (isGitRepoKind(repo)) {
@@ -178,7 +197,7 @@ export function useCreateRepo(
         await onGitRepoReady?.(repo.id, ownerOptions.executionHostId)
       } else {
         // Folder projects activate their synthetic root before close, matching the add-folder path.
-        await (ownerOptions.executionHostId
+        const refreshed = await (ownerOptions.executionHostId
           ? fetchWorktrees(repo.id, {
               executionHostId: ownerOptions.executionHostId
             })
@@ -191,13 +210,23 @@ export function useCreateRepo(
             ownerOptions.executionHostId === undefined ||
             worktree.hostId === ownerOptions.executionHostId
         )
-        if (folderWorktree) {
+        const activated =
+          refreshed &&
+          folderWorktree &&
           activateAndRevealWorktree(folderWorktree.id, {
             sidebarRevealBehavior: 'auto',
             ...(ownerOptions.executionHostId
               ? { executionHostId: ownerOptions.executionHostId }
               : {})
           })
+        if (!activated) {
+          setCreateError(
+            translate(
+              'auto.components.sidebar.AddRepoCreateStep.createdFolderNotOpened',
+              'Project created, but could not be opened. Retry to open it without creating another project.'
+            )
+          )
+          return
         }
         await markOnboardingProjectAdded('addedFolder')
         closeModal()
@@ -206,8 +235,18 @@ export function useCreateRepo(
       if (!isCurrent()) {
         return
       }
-      setCreateError(extractIpcErrorMessage(err, String(err)))
+      setCreateError(
+        createdFoldersRef.current.has(creationKey)
+          ? translate(
+              'auto.components.sidebar.AddRepoCreateStep.createdFolderNotOpened',
+              'Project created, but could not be opened. Retry to open it without creating another project.'
+            )
+          : extractIpcErrorMessage(err, String(err))
+      )
     } finally {
+      if (activeCreateRef.current === gen) {
+        activeCreateRef.current = null
+      }
       // Only the current invocation may clear loading; stale results must not hide a newer create flow.
       if (isCurrent()) {
         setIsCreating(false)
