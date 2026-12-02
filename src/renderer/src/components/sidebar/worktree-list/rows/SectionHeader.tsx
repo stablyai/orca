@@ -44,6 +44,7 @@ import {
   RepoHeaderProjectActionsMenu
 } from './repo-header-project-actions'
 import {
+  canToggleSectionHeader,
   handleRepoHeaderCollapseAffordancePointerDown,
   shouldIgnoreRepoHeaderToggle,
   toggleSectionHeaderCollapse
@@ -163,17 +164,13 @@ export function renderWorktreeSectionHeaderRow(
     : null
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
+  const headerSection = { collapseKey, count: row.count, isCollapsed: isHeaderCollapsed }
+  const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
+    toggleSectionHeaderCollapse(event, headerSection, ctx)
   // Why: repo/project/status/pinned share compact section chrome; flat "All" stays a simple label.
-  const hasCollapseChrome =
-    isRepoHeader || isProjectGroupHeader || headerWorkspaceStatus !== null || isPinnedHeader
-  const showHeaderCollapseAffordance = row.count > 0 && hasCollapseChrome
-  // Why: an empty section would only store a collapse nobody can see; a stored one can still be undone.
-  const canToggleHeader = !hasCollapseChrome || row.count > 0 || isHeaderCollapsed
-  const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void => {
-    if (canToggleHeader || event.altKey) {
-      toggleSectionHeaderCollapse(event, collapseKey, ctx)
-    }
-  }
+  const showHeaderCollapseAffordance =
+    row.count > 0 &&
+    (isRepoHeader || isProjectGroupHeader || headerWorkspaceStatus !== null || isPinnedHeader)
   return (
     <div
       key={vItem.key}
@@ -239,7 +236,7 @@ export function renderWorktreeSectionHeaderRow(
           data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
           className={cn(
             'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
-            canToggleHeader &&
+            canToggleSectionHeader(headerSection) &&
               !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
               'cursor-pointer',
             ctx.highlightedRevealRowKey === row.key &&

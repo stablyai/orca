@@ -31,15 +31,26 @@ export function shouldIgnoreRepoHeaderToggle(event: React.SyntheticEvent<HTMLEle
   return isRepoHeaderActionTarget(event.target, event.currentTarget)
 }
 
+// An empty section draws no chevron, so a click may undo a stored collapse but never store a hidden one.
+export function canToggleSectionHeader(section: { count: number; isCollapsed: boolean }): boolean {
+  return section.count > 0 || section.isCollapsed
+}
+
 // Alt/Option-click toggles all projects and Pinned together.
 export function toggleSectionHeaderCollapse(
-  event: React.MouseEvent | React.KeyboardEvent,
-  collapseKey: string,
+  event: { altKey: boolean },
+  section: { collapseKey: string; count: number; isCollapsed: boolean },
   ctx: { toggleGroupWithScrollAnchor: (key: string) => void; toggleAllProjects?: () => void }
 ): void {
-  if (event.altKey && ctx.toggleAllProjects && isProjectOrPinnedSectionGroupKey(collapseKey)) {
+  if (
+    event.altKey &&
+    ctx.toggleAllProjects &&
+    isProjectOrPinnedSectionGroupKey(section.collapseKey)
+  ) {
     ctx.toggleAllProjects()
     return
   }
-  ctx.toggleGroupWithScrollAnchor(collapseKey)
+  if (canToggleSectionHeader(section)) {
+    ctx.toggleGroupWithScrollAnchor(section.collapseKey)
+  }
 }
