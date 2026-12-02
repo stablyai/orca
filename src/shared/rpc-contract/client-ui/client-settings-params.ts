@@ -167,7 +167,6 @@ export const SettingsUpdate = lazyZodSchema(() =>
       nativeChatCiResultLines: z.boolean().optional(),
       nativeChatAutoName: z.boolean().optional(),
       antigravityChatNaming: z.boolean().optional(),
-      antigravityUsageEnabled: z.boolean().optional(),
       /** This host's own notification switches; see HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY. */
       hostNotifications: HostNotificationSettingsUpdate.optional(),
       workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),

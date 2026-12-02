@@ -191,7 +191,7 @@ export async function setupAcpSession(
  * another session than the one asked for.
  */
 export function keptAcpSessionStart(
-  kept: { method: string; result: unknown },
+  kept: { method: string; result: unknown; sessionId?: string },
   sessionId: string | undefined
 ): AcpSessionStarted | null {
   if (kept.method === 'session/new') {
@@ -203,7 +203,9 @@ export function keptAcpSessionStart(
       ? { kind: 'new', sessionId: parsed.data.sessionId, response: parsed.data }
       : { kind: 'resume', sessionId, response: parsed.data }
   }
-  if (sessionId === undefined) {
+  // A reopen of another session than the chat's (its session changed while the agent ran) can't
+  // carry the chat on.
+  if (sessionId === undefined || (kept.sessionId !== undefined && kept.sessionId !== sessionId)) {
     return null
   }
   const parsed = (
