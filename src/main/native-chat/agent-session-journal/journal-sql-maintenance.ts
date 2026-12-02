@@ -33,7 +33,6 @@ import {
 } from './journal-domain-maintenance'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
 import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'
-import { ensureNextDeferredJournalLookupIndex } from './database/journal-submission-window-indexes'
 import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
 import {
   discardJournalDomainImportPage,
@@ -254,7 +253,5 @@ export function applyJournalSqlMaintenance(
       return compactJournalStoredOutputPage(db)
     case 'derived-json-cleanup':
       return cleanupJournalDerivedJsonPage(db)
-    case 'deferred-index':
-      return ensureNextDeferredJournalLookupIndex(db)
   }
 }

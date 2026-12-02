@@ -44,10 +44,6 @@ export class JournalSqlActivity {
     })
   }
 
-  get isIdle(): boolean {
-    return !this.active
-  }
-
   private get active(): boolean {
     return this.foreground > 0 || this.sessions.size > 0
   }

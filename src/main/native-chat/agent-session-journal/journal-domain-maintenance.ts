@@ -3,7 +3,6 @@ import { settleJournalRetirePending } from './database/journal-retire-pending'
 import type Database from '../../sqlite/sync-database'
 import type { JournalStoredOutputCompaction } from './journal-stored-output-compaction'
 import type { JournalDerivedJsonCleanup } from './journal-derived-json-cleanup'
-import type { JournalDeferredIndexResult } from './database/journal-submission-window-indexes'
 
 export type JournalDomainMaintenance =
   | { kind: 'domain-retired-prune'; sessionId: string; epoch: string | null; generation: number }
@@ -12,7 +11,6 @@ export type JournalDomainMaintenance =
   | { kind: 'compaction-complete'; now: number }
   | { kind: 'stored-output-compaction' }
   | { kind: 'derived-json-cleanup' }
-  | { kind: 'deferred-index' }
 
 export type JournalDomainMaintenanceResult =
   | { kind: 'domain-retired'; deleted: number; more: boolean }
@@ -20,7 +18,6 @@ export type JournalDomainMaintenanceResult =
   | { kind: 'compaction-state'; completedAt: number | null }
   | JournalStoredOutputCompaction
   | JournalDerivedJsonCleanup
-  | JournalDeferredIndexResult
 
 const RETIRED_PAGE_BYTES = 1024 * 1024
 // Only a ready head naming another epoch proves retirement; import shells have no epoch.

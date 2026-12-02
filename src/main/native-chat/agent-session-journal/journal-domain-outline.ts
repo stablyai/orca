@@ -6,10 +6,8 @@ import type { AgentJournalSubmission } from '../../../shared/agent-session/journ
 import type Database from '../../sqlite/sync-database'
 import { boundJournalConversationOutline } from './journal-outline-budget'
 import type { JournalOutlineSource } from './journal-domain-outline-source'
-import {
-  hasJournalLookupIndex,
-  OUTLINE_SOURCE_ROW_SQL
-} from './database/journal-submission-window-indexes'
+import { OUTLINE_SOURCE_ROW_SQL } from './database/journal-submission-window-indexes'
+import { hasJournalLookupIndex } from './journal-sql-index-presence'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
 

@@ -3,7 +3,7 @@ import {
   JOURNAL_ASYNC_QUESTION_ROWS,
   JOURNAL_PERSON_PROMPT_ROWS
 } from './database/journal-async-question-index'
-import { hasJournalLookupIndex } from './database/journal-submission-window-indexes'
+import { hasJournalLookupIndex } from './journal-sql-index-presence'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
   readJournalDomainStopStates,

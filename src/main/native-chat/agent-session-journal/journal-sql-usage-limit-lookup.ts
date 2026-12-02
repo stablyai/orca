@@ -2,10 +2,8 @@
 import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
-import {
-  hasJournalLookupIndex,
-  JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL
-} from './database/journal-submission-window-indexes'
+import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from './database/journal-submission-window-indexes'
+import { hasJournalLookupIndex } from './journal-sql-index-presence'
 
 export type JournalCutRowBudget = { remaining: number }
 

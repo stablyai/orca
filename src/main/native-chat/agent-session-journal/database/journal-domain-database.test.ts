@@ -38,11 +38,8 @@ import {
   readJournalSqlTurnUsageLimit,
   readJournalSqlTurnUsageLimitBetween
 } from '../journal-sql-usage-limit-lookup'
-import {
-  ensureNextDeferredJournalLookupIndex,
-  hasJournalLookupIndex,
-  JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL
-} from './journal-submission-window-indexes'
+import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from './journal-submission-window-indexes'
+import { hasJournalLookupIndex } from '../journal-sql-index-presence'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -522,19 +519,8 @@ it('skips full-table journal_items index builds on populated upgrades and serves
   expect(usagePlan).toContain('journal_items_kind')
   expect(usagePlan).not.toContain('journal_items_visible_position')
 
-  // Background idle maintenance builds deferred indexes one at a time, and separate readers auto-refresh.
-  const reader = new Database(upgradedFile, { readonly: true, fileMustExist: true })
-  cleanup.push(() => reader.close())
-  expect(hasJournalLookupIndex(reader, 'journal_items_usage_limit_status')).toBe(false)
-  for (let step = 0; step < deferredIndexes.length; step++) {
-    const res = ensureNextDeferredJournalLookupIndex(upgraded)
-    expect(res).toEqual({ kind: 'deferred-index', more: step < deferredIndexes.length - 1 })
-  }
-  expect(ensureNextDeferredJournalLookupIndex(upgraded)).toEqual({
-    kind: 'deferred-index',
-    more: false
-  })
   for (const name of deferredIndexes) {
-    expect(hasJournalLookupIndex(reader, name)).toBe(true)
+    expect(hasJournalLookupIndex(upgraded, name)).toBe(false)
+    expect(hasJournalLookupIndex(fresh, name)).toBe(true)
   }
 })

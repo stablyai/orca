@@ -6,12 +6,12 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { sendHeads, type Send } from './journal-operation-window-sends'
 import {
-  hasJournalLookupIndex,
   OPENER_TURN_ROW_SQL,
   QUEUE_CARD_CONSUMED_AS_SQL,
   SEND_QUEUED_CARD_SQL,
   SETTLED_SEND_STATE_SQL
 } from './database/journal-submission-window-indexes'
+import { hasJournalLookupIndex } from './journal-sql-index-presence'
 import { readJournalDomainSourceItems } from './journal-domain-source-items'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { JOURNAL_ENDED_TURN_COUNTS } from './database/journal-ended-turn-counts'
