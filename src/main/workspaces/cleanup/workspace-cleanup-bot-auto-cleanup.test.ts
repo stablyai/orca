@@ -425,9 +425,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
   ])('rechecks bot work before removal with $change', async ({ change, outcome }) => {
     const { repo, worktreeId, worktreePath } = createRealGitRepoAndWorktree()
     const db = new OrchestrationDb(':memory:')
+    openDbs.push({ close: () => db.close() })
     const items = BotItemsStore.open(':memory:')
-    openDbs.push({ close: () => db.close() }, { close: () => items.dispose() })
+    openDbs.push({ close: () => items.dispose() })
     const generalCandidate = change === 'worker attaches to a general candidate while queued'
+    const itemOnNewDispatch = change === 'item on a newly bound dispatch'
     const lateItem = change === 'item attaches after the final item snapshot'
     const sameIdRemoteTwin =
       change === 'an automation item on a local worktree with a same-ID remote twin'
@@ -482,18 +484,18 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
                   VALUES ('active', 'ready', ?)`)
         .run(worktreeId)
     }
-    const addItem = (ref: string, kind: 'dispatch' | 'automation' = 'dispatch') =>
-      remote.add(
-        {
-          ownerBotId: 'bot-1',
-          chatId: 'chat-1',
-          source: { kind: 'home', title: 'Home' },
-          title: 'New work',
-          status: 'working',
-          links: [{ kind, ref }]
-        },
-        { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
-      )
+    const itemActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } as const
+    const itemInput = (
+      kind: 'dispatch' | 'automation',
+      ref: string
+    ): Parameters<BotItemsStore['add']>[0] => ({
+      ownerBotId: itemActor.botId,
+      chatId: itemActor.chatId,
+      source: { kind: 'home', title: 'Home' },
+      title: 'New work',
+      status: 'working',
+      links: [{ kind, ref }]
+    })
     const makeRemote: BotItemsHostDeps['db']['items'] = (_path, around = (_op, run) => run()) => {
       const methods: Pick<BotItemsRemote, 'add' | 'activeCleanupHolds'> = {
         add: (...args) => {
@@ -505,7 +507,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         activeCleanupHolds: async (query) => {
           const snapshot = items.activeCleanupHolds(query)
           if (lateItem && queue.hints()[queueKey]?.kind === 'delete') {
-            await addItem('finished')
+            await remote.add(itemInput('dispatch', 'finished'), itemActor)
           }
           return snapshot
         }
@@ -546,15 +548,13 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       action: 'delete',
       reason
     })
-    if (sameIdRemoteTwin) {
-      await addItem('local-automation', 'automation')
-    }
-
     const releaseSleep = Promise.withResolvers<void>()
     const stopWhileQueued = change === 'cleanup stops while deletion waits for sleep'
+    let itemWrite: ReturnType<BotItemsStore['add']> | undefined
     const sleep =
       stopWhileQueued ||
       generalCandidate ||
+      sameIdRemoteTwin ||
       change === 'pending question while deletion waits for sleep'
         ? queue.submit(queueKey, { kind: 'sleep', run: () => releaseSleep.promise })
         : undefined
@@ -562,14 +562,19 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       ? queue.revision.onChange(() => {
           if (queue.hints()[queueKey]?.kind === 'delete') {
             unsubscribe?.()
-            if (stopWhileQueued) {
-              stop.abort()
-            } else if (generalCandidate) {
-              addWorker()
-            } else {
-              addQuestion()
+            try {
+              if (stopWhileQueued) {
+                stop.abort()
+              } else if (generalCandidate) {
+                addWorker()
+              } else if (sameIdRemoteTwin) {
+                itemWrite = items.add(itemInput('automation', 'local-automation'), itemActor)
+              } else {
+                addQuestion()
+              }
+            } finally {
+              releaseSleep.resolve()
             }
-            releaseSleep.resolve()
           }
         })
       : undefined
@@ -577,9 +582,9 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     duringGitScan = () => {
       if (change === 'active dispatch') {
         addWorker()
-      } else if (change === 'item on a newly bound dispatch') {
+      } else if (itemOnNewDispatch) {
         seedSettledBotWorker(db, 'linked', worktreeId)
-        void addItem('linked')
+        itemWrite = items.add(itemInput('dispatch', 'linked'), itemActor)
       } else if (
         change === 'pending question' ||
         switchRules ||
@@ -598,6 +603,9 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         removals: [{ workspace, ref: workspace.ref, reason }],
         signal: stop.signal
       })
+      if (itemOnNewDispatch || sameIdRemoteTwin) {
+        expect(itemWrite?.created).toBe(true)
+      }
       expect(result.outcome).toEqual(
         outcome === 'kept'
           ? {
