@@ -23,6 +23,7 @@ import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
+import { terminalWorkerInterruptDispatch } from './worker-turn-interrupt'
 import { sendGroupMessage } from './send-group'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -209,9 +210,32 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
-          const plan = planWorkerFollowUp(db, addressedDispatchId, params)
+          let plan = planWorkerFollowUp(db, addressedDispatchId, params)
+          const terminalDispatch =
+            params.interrupt && plan?.kind !== 'start'
+              ? terminalWorkerInterruptDispatch(db, plan?.dispatchId ?? addressedDispatchId)
+              : undefined
+          if (terminalDispatch) {
+            assertFollowUpForItem(forItem, false)
+            assertDispatchMailboxDeliverable(runtime, db, terminalDispatch.id)
+            const confirmed = await runtime.interruptTerminalWorkerTurn(terminalDispatch, {
+              signal: context.signal,
+              revalidateSender: revalidateLegacyCoordinator
+            })
+            const recipient = `dispatch:${terminalDispatch.id}`
+            if (!confirmed) {
+              sendWarnings.push({
+                code: 'interrupt_not_confirmed',
+                recipient,
+                message: 'Interrupt not confirmed; sent as normal mail.'
+              })
+            }
+            // Resolve normal mail again in case the worker settled or started a nested Run.
+            params = { ...params, interrupt: undefined }
+            plan = planWorkerFollowUp(db, addressedDispatchId, params)
+          }
           assertFollowUpForItem(forItem, plan?.kind === 'start')
-          // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
+          // A plain send to a working worker stays synchronous until the mail is inserted.
           const followUp =
             plan?.kind === 'start'
               ? await startWorkerFollowUp({
@@ -229,7 +253,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             if (typeof followUp.receipt.dispatchId === 'string') {
               passHeldWorkerMail(runtime, db, followUp.receipt.dispatchId)
             }
-            return followUp.receipt
+            return withSendWarnings(followUp.receipt)
           }
           if (followUp) {
             addressedDispatchId = followUp.dispatchId

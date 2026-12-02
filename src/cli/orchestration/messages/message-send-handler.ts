@@ -29,7 +29,11 @@ import {
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
-import { buildSendCallOptions, resolveSendInterruptFlag } from './send-interrupt-options'
+import {
+  buildSendCallOptions,
+  interruptSendRecoveryError,
+  resolveSendInterruptFlag
+} from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
 
@@ -185,7 +189,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       // timeout (110 s, refreshed by keepalives) plus connection setup, so the whole send can run past
       // 120 s. After a timeout, a possibly delivered report gets exactly one replay, never a fresh send.
       type === 'worker_done' ? WORKER_DONE_RETRY_MS : 0
-    )
+    ).catch((error: unknown) => {
+      throw interrupt ? interruptSendRecoveryError(error) : error
+    })
     await requireWorkerDoneSettlement(client, type, sendParams.payload, result.result)
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
       throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)

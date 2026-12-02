@@ -1,9 +1,36 @@
 import { ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeClient } from '../../runtime/client'
-import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
+import {
+  RuntimeClientError,
+  RuntimeRpcFailureError,
+  type RuntimeCallOptions
+} from '../../runtime/connection/types'
 
 const UNSUPPORTED_INTERRUPT_MESSAGE =
   "This Orca doesn't support orchestration send --interrupt yet."
+
+export function interruptSendRecoveryError(error: unknown): unknown {
+  if (
+    !(error instanceof RuntimeClientError) ||
+    ![
+      'runtime_unavailable',
+      'remote_runtime_unavailable',
+      'runtime_timeout',
+      'operation_unknown'
+    ].includes(error.code)
+  ) {
+    return error
+  }
+  const message =
+    `${error.message}\n` +
+    'If Orca stopped before saving the message, the interrupt may have reached the worker without the mail. Check the inbox and resend if the message is absent.'
+  return error instanceof RuntimeRpcFailureError
+    ? new RuntimeRpcFailureError({
+        ...error.response,
+        error: { ...error.response.error, message }
+      })
+    : new RuntimeClientError(error.code, message, error.data)
+}
 
 function assertInterruptCapability(capabilities: readonly unknown[]): void {
   if (!capabilities.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {

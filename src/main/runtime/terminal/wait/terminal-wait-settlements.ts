@@ -205,7 +205,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     })
   }
 
-  private deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
+  protected deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
     const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
       readTerminalWaitText(pty)
     )

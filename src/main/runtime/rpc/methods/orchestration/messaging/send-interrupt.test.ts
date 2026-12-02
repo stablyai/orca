@@ -326,7 +326,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(notifySpy).toHaveBeenCalledWith(`dispatch:${dispatch.id}`, 'status')
   })
 
-  it('refuses a terminal worker before any effect and saves no message', async () => {
+  it('refuses an unverifiable terminal worker before any effect and saves no message', async () => {
     const { db, runtime, ctx } = harness.setup()
     const notifySpy = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
     const task = db.createTask({ spec: 'terminal worker task' })
@@ -345,8 +345,8 @@ describe('orchestration.send --interrupt (chat workers)', () => {
         ctx
       )
     ).rejects.toMatchObject({
-      code: 'unsupported_capability',
-      message: "interrupt isn't supported for terminal workers yet; the message was not sent"
+      code: 'terminal_interrupt_refused',
+      message: 'Orca could not verify the worker terminal. Worker not interrupted; the message was not sent.'
     })
 
     expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)

@@ -89,10 +89,11 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 - To talk to a worker, use
   `ORCA orchestration send --to dispatch:<dispatch_id> --subject "<topic>" --body "<message>"`
   in any state: a working worker gets it when its current turn ends; add
-  `--interrupt` to stop a busy supported chat worker's (Claude/Codex) current
-  turn so the message arrives as its next turn after any prompts already queued
-  (an idle worker or a provider-refused interrupt gets normal mail; unsupported
-  agents and terminal workers refuse `--interrupt`); a finished or closed one
+  `--interrupt` to stop a busy Claude or Codex worker's current turn. An idle
+  worker gets normal mail. For a terminal worker, Orca verifies the foreground
+  agent before writing the interrupt and waits up to 10 seconds to confirm the
+  stop. If confirmation times out, the receipt says Orca sent normal mail.
+  A finished or closed worker
   gets it as a follow-up Task and reports with `worker_done` (do not pass `--on`
   for a Dispatch follow-up). The receipt says which.
   If a legacy paired-server attachment refuses `send --to dispatch:<id>` with

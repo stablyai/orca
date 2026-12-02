@@ -35,7 +35,12 @@ import {
 
 type LoadedPartition = LoadedWorkspaceLayoutRead
 
-export type MainPaneFacts = { binding: string; sleeping: boolean; incarnationId?: string }
+export type MainPaneFacts = {
+  binding: string
+  sleeping: boolean
+  incarnationId?: string
+  worktreeId?: string
+}
 
 /** The terminal a pane's binding names: same workspace, and the stamped incarnation if any. */
 export type BoundTerminal = { worktreeId: string; incarnationId: string | null }
@@ -174,6 +179,7 @@ export class TerminalSurfaceIndex {
             paneFacts.set(`${tab.entityId}::${leafId}`, {
               binding: bindingOf(leaf),
               sleeping: leaf.sleeping !== undefined,
+              worktreeId: workspace.worktreeId,
               ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
             })
           }

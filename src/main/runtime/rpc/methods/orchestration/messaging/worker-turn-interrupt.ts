@@ -2,6 +2,7 @@ import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { chatStatusInTurn } from '../../../../orchestration/terminal-authority/release/worker-auto-release-activity'
@@ -49,22 +50,29 @@ function supportsTurnInterruptForSession(sessionId: string): boolean {
   return provider !== undefined && SUPPORTED_TURN_INTERRUPT_PROVIDERS.has(provider)
 }
 
-/** Refuse terminal workers and unsupported chat agents before saving or waking anything. */
+function isChatDispatch(dispatch: DispatchContextRow): boolean {
+  return (
+    chatAssigneeSessionId(dispatch.assignee_handle) !== null ||
+    isStructuredWorkerHandle(dispatch.assignee_handle)
+  )
+}
+
+export function terminalWorkerInterruptDispatch(
+  db: OrchestrationDb,
+  dispatchId: string
+): DispatchContextRow | undefined {
+  const dispatch = db.getDispatchContextById(dispatchId)
+  return dispatch && !isChatDispatch(dispatch) ? dispatch : undefined
+}
+
+/** Refuse unsupported chat agents before saving or waking anything. */
 export function assertInterruptDispatchSupported(db: OrchestrationDb, dispatchId: string): void {
   const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch) {
+  if (!dispatch || !isChatDispatch(dispatch)) {
     return
   }
   const assignee = dispatch.assignee_handle
   const chatSessionId = chatAssigneeSessionId(assignee)
-  const isChatWorker = chatSessionId !== null || isStructuredWorkerHandle(assignee)
-  if (!isChatWorker) {
-    throw new OrchestrationError(
-      'unsupported_capability',
-      "interrupt isn't supported for terminal workers yet; the message was not sent",
-      { effectsApplied: false }
-    )
-  }
   const custody = structuredMailboxCustody(`dispatch:${dispatchId}`, db)
   const sessionId =
     (typeof custody === 'object' ? custody.sessionId : null) ??
