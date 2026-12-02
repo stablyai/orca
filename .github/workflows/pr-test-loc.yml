@@ -30,19 +30,39 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           TRUSTED_REF: ${{ github.event.repository.default_branch }}
+          PR_TEST_LOC_WARN_ON_RATE_LIMIT: '1'
         run: |
           set -euo pipefail
+          header() {
+            awk -v name="$2" 'NR > 1 && /^\r?$/ { exit }
+              NR > 1 { split($0, kv, ":"); if (tolower(kv[1]) == name) { sub(/^[^:]*:[ \t]*/, ""); print; exit } }' "$1" |
+              tr -cd 'A-Za-z0-9:._/-' | cut -c1-80
+          }
+          body() { awk 'seen { print; next } /^\r?$/ { seen = 1 }' "$1"; }
           for script in pr-test-loc-table.mjs pr-test-loc-summary.mjs; do
-            if ! content=$(gh api "repos/${GITHUB_REPOSITORY}/contents/.github/scripts/${script}?ref=${TRUSTED_REF}" \
-              --jq .content 2>"$RUNNER_TEMP/gh-api.err"); then
-              cat "$RUNNER_TEMP/gh-api.err" >&2
-              # Same soft-skip as the script: the shared GITHUB_TOKEN budget is exhausted, so a red X and rerun only add load.
-              if grep -qi 'rate limit' "$RUNNER_TEMP/gh-api.err"; then
-                echo "::warning title=PR test LoC skipped::GitHub API rate limit while loading ${script}."
-                exit 0
-              fi
-              exit 1
+            http="$RUNNER_TEMP/${script}.http"
+            gh_exit=0
+            gh api -i -H 'Accept: application/vnd.github.raw+json' \
+              "repos/${GITHUB_REPOSITORY}/contents/.github/scripts/${script}?ref=${TRUSTED_REF}" \
+              >"$http" 2>"$RUNNER_TEMP/gh-api.err" || gh_exit=$?
+            status=$(head -n 1 "$http" | awk '{ print $2 }' | tr -cd '0-9')
+            if [ "$gh_exit" -eq 0 ] && [ "$status" = 200 ]; then
+              body "$http" >"$RUNNER_TEMP/${script}"
+              continue
             fi
-            printf '%s' "$content" | base64 --decode > "$RUNNER_TEMP/${script}"
+            remaining=$(header "$http" x-ratelimit-remaining)
+            retry_after=$(header "$http" retry-after)
+            detail="loading ${script} from ${TRUSTED_REF}: HTTP ${status:-none} remaining=${remaining:-n/a} retry-after=${retry_after:-n/a} request-id=$(header "$http" x-github-request-id)"
+            head -c 500 "$RUNNER_TEMP/gh-api.err" | tr -d '\r' | sed 's/::/: :/g' >&2
+            # GitHub REST throttle evidence: 429, or 403 with remaining=0, a numeric retry-after, or a rate-limit message. Anything else stays red.
+            if [ "$status" = 429 ] || { [ "$status" = 403 ] && { [ "$remaining" = 0 ] ||
+              [[ "$retry_after" =~ ^[0-9]{1,10}$ ]] || grep -qi 'rate limit' <(body "$http"); }; }; then
+              note="Counting was skipped because GitHub rate-limited the API; the PR body LoC table may be stale or absent until a later push."
+              echo "::warning title=PR test LoC skipped::${note} ${detail}"
+              printf '### PR test LoC skipped\n\n%s\n\n%s\n' "$note" "$detail" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+              exit 0
+            fi
+            echo "::error title=PR test LoC bootstrap failed::${detail}"
+            exit 1
           done
           node "$RUNNER_TEMP/pr-test-loc-summary.mjs" --update-pr "$PR_NUMBER"
