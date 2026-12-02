@@ -229,4 +229,15 @@ describe('the editor document, from markdown and back', () => {
       'See [https://example.com/**docs**](https://example.com/docs) for more.'
     )
   })
+
+  it('keeps a javascript: link or image as the text it was written as', () => {
+    const markdown =
+      'Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside [docs](https://example.com)'
+    const { scope, html } = surface(markdown)
+
+    expect(html).toBe(
+      '<p>Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside <a href="https://example.com">docs</a></p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
 })
