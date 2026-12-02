@@ -16,7 +16,8 @@ async function checkAuth(
     await (wslTarget
       ? execCommandInWslOrThrow(wslTarget, `${quotePosixShell(command)} auth status`)
       : execLocalPreflightCommandOrThrow(binary ?? command, ['auth', 'status'], {
-          configuredProxy: true
+          configuredProxy: true,
+          terminationBarrier: true
         }))
     return true
   } catch (error) {

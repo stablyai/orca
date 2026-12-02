@@ -115,7 +115,7 @@ type CommandRuntime = {
 }
 
 async function detectCommandRuntime(
-  command: string,
+  command: 'git' | 'gh' | 'glab',
   context?: PreflightRuntimeContext
 ): Promise<CommandRuntime> {
   const wslTarget = getPreflightWslTarget(context)
@@ -125,7 +125,7 @@ async function detectCommandRuntime(
       : { installed: false }
   }
   // Pin auth to the copy that passed --version, so PATH cannot select the dead shim again.
-  const probe = await findRunnableLocalCommand(command)
+  const probe = await findRunnableLocalCommand(command, { terminationBarrier: command !== 'git' })
   return probe.status === 'available'
     ? { installed: true, binary: probe.binary }
     : { installed: false, absent: probe.status === 'absent' }

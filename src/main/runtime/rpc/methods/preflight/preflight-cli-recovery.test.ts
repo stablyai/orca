@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { _resetPreflightCache } from '../../../../preflight/agent-detection'
+import { _resetPreflightCache, runPreflightCheck } from '../../../../preflight/agent-detection'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { PREFLIGHT_METHODS } from './preflight'
@@ -77,3 +77,52 @@ it('recovers a missing gh and signed-out glab on a later check on the same serve
     }
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'terminates timed-out native CLI probes before publishing unavailability',
+  async () => {
+    const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-timeout-'))
+    const commands = ['gh', 'glab'] as const
+    onTestFinished(async () => {
+      for (const command of commands) {
+        const pid = await readFile(join(binPath, `${command}.pid`), 'utf8').then(Number, () => 0)
+        if (pid > 0) {
+          try {
+            process.kill(pid, 'SIGKILL')
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+              throw error
+            }
+          }
+        }
+      }
+      await rm(binPath, { recursive: true, force: true })
+    })
+    vi.stubEnv('PATH', binPath)
+    await writeCli(binPath, 'git', true)
+    await Promise.all(
+      commands.map((command) =>
+        writeFile(
+          join(binPath, command),
+          [
+            '#!/bin/sh',
+            `if [ "$1" != "${command === 'gh' ? 'auth' : '--version'}" ]; then exit 0; fi`,
+            "trap '' TERM",
+            'printf "%s\\n" "$$" > "$0.pid"',
+            'exec /bin/sleep 60'
+          ].join('\n'),
+          { mode: 0o700 }
+        )
+      )
+    )
+
+    await expect(runPreflightCheck()).resolves.toMatchObject({
+      gh: { installed: true, authenticated: false },
+      glab: { installed: false, authenticated: false }
+    })
+    for (const command of commands) {
+      const pid = Number(await readFile(join(binPath, `${command}.pid`), 'utf8'))
+      expect(() => process.kill(pid, 0)).toThrow('ESRCH')
+    }
+  }
+)
