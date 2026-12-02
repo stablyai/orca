@@ -16,10 +16,9 @@ import {
   getCodexAppServerHostKey,
   type CodexAppServerHostKey
 } from '../../app-server/codex-app-server-capability-cache'
-import {
-  writeCodexTrustGrantLedgerHome,
-  type CodexTrustGrantBinaryStamp,
-  type CodexTrustGrantLedgerEntry
+import type {
+  CodexTrustGrantBinaryStamp,
+  CodexTrustGrantLedgerEntry
 } from './codex-trust-grant-ledger'
 import type { CodexTrustEntry } from '../toml/config-toml-trust'
 import {
@@ -28,11 +27,10 @@ import {
 } from './codex-trust-grant-host'
 import {
   buildExpectedEntries,
-  findLedgerGrant,
   type CodexManagedTrustGrantPlan,
   type ExpectedManagedEntry
 } from './codex-managed-trust-grant-plan'
-import { readCodexStateDbBackfillPendingState } from '../../history/index/codex-state-db'
+import { runCodexHookFileTaskOffMain } from '../project-trust/codex-project-trust-worker-client'
 import {
   clearCodexTrustGrantCooldown,
   countCodexTrustGrantCooldowns,
@@ -105,10 +103,10 @@ type GrantAttempt = {
   startedAtMs: number
 }
 
-function completeGrant(
+async function completeGrant(
   attempt: GrantAttempt,
   result: CodexHookTrustGrantSessionResult
-): CodexManagedTrustGrantOutcome {
+): Promise<CodexManagedTrustGrantOutcome> {
   const { plan, expected, hostKey } = attempt
   const rejectGrant = (
     detail: unknown,
@@ -145,9 +143,10 @@ function completeGrant(
   }
   clearCodexTrustGrantCooldown(hostKey)
   try {
-    writeCodexTrustGrantLedgerHome(plan.runtimeHomePath, {
-      binary: attempt.currentStamp,
-      entries: ledgerRecord
+    await runCodexHookFileTaskOffMain({
+      kind: 'writeGrantLedger',
+      homePath: plan.runtimeHomePath,
+      ledger: { binary: attempt.currentStamp, entries: ledgerRecord }
     })
   } catch (error) {
     // Ledger persistence failure only costs another session next launch.
@@ -171,7 +170,7 @@ async function runGrantAttempt(
   expected: ExpectedManagedEntry[],
   resolvedHost: ResolvedCodexTrustGrantHost,
   hostKey: CodexAppServerHostKey,
-  beforeSession: (() => void) | undefined
+  beforeSession: (() => Promise<void>) | undefined
 ): Promise<CodexManagedTrustGrantOutcome> {
   // Callers settle Orca's own hash-bound keys; restoring config would undo concurrent user saves.
   const attempt: GrantAttempt = {
@@ -186,7 +185,7 @@ async function runGrantAttempt(
     return await codexAppServerCapabilityCache.runWithFallback(
       hostKey,
       async () => {
-        beforeSession?.()
+        await beforeSession?.()
         return completeGrant(
           attempt,
           await runSession(
@@ -226,7 +225,7 @@ async function runGrantAttempt(
  */
 export async function grantManagedCodexHookTrust(
   plan: CodexManagedTrustGrantPlan,
-  beforeSession?: () => void
+  beforeSession?: () => Promise<void>
 ): Promise<CodexManagedTrustGrantOutcome> {
   try {
     if (process.env[DISABLE_ENV_FLAG] === '1') {
@@ -237,12 +236,17 @@ export async function grantManagedCodexHookTrust(
     }
     const expected = buildExpectedEntries(plan)
     const resolvedHost = await resolveCodexTrustGrantHost(plan.host)
-    const ledgerEntries = findLedgerGrant(plan, expected, resolvedHost.binaryStamp)
+    const { entries: ledgerEntries, backfillPending } = await runCodexHookFileTaskOffMain({
+      kind: 'readWslGrant',
+      plan,
+      expected,
+      stamp: resolvedHost.binaryStamp
+    })
     if (ledgerEntries !== null) {
       diagnostics.ledgerHits += 1
       return { lane: 'rpc', entries: ledgerEntries }
     }
-    if (readCodexStateDbBackfillPendingState(plan.runtimeHomePath) !== 'not-pending') {
+    if (backfillPending) {
       // Avoid refreshing abandoned backfill leases; unreadable indexes may also be mid-backfill.
       return fallback(plan, 'retry-cached')
     }

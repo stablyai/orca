@@ -1,3 +1,5 @@
+import { runCodexHookFileTask } from '../../hooks/reconciliation/codex-hook-file-task'
+import { withCapturedFileObservation } from '../../../filesystem/file-content-observation'
 import { parentPort, workerData } from 'node:worker_threads'
 import {
   runCodexHookPassRequest,
@@ -25,6 +27,20 @@ export function handleCodexProjectTrustRequest(
           (hookPass) => ({ id: request.id, ok: true, hookPass }),
           (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
         )
+      case 'hookFileTask': {
+        const run = () => runCodexHookFileTask(request.task)
+        if (!request.observation) {
+          return { id: request.id, ok: true, hookFileTask: { result: run() } }
+        }
+        return withCapturedFileObservation(request.observation, run).then(
+          ({ value, matches, files }) => ({
+            id: request.id,
+            ok: true,
+            hookFileTask: { result: value, observation: { matches, files } }
+          }),
+          (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
+        )
+      }
       case 'grant':
         grantCodexProjectTrust(request.configFiles, request.workspacePath, request.ledgerPath)
         return { id: request.id, ok: true }

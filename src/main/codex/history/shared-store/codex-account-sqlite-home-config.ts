@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { applyCodexSharedSqliteHome } from '../../configuration/toml/config-toml-shared-sqlite-home'
 
 async function readConfig(configPath: string): Promise<string> {
@@ -30,7 +31,13 @@ export async function writeSharedSqliteHome(
   sqliteHome: string | null
 ): Promise<void> {
   const configPath = join(accountHome, 'config.toml')
-  // A mirror writing meanwhile wins the race; the line is then applied to its content.
+  return runExclusivelyForCodexTrustConfig(configPath, () =>
+    editSharedSqliteHome(configPath, sqliteHome)
+  )
+}
+
+async function editSharedSqliteHome(configPath: string, sqliteHome: string | null): Promise<void> {
+  // Rebase on an external save made after the read.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const current = await readConfig(configPath)
     const next = applyCodexSharedSqliteHome(current, sqliteHome)

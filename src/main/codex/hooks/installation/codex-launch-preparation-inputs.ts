@@ -14,8 +14,10 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import { getCodexSettingsBaselinePath } from '../../configuration/settings/config-settings-baseline'
 import { getProvenancePath } from '../../trust/hooks/hook-trust-promotion'
 import { normalizeCodexTrustSourcePath } from '../../trust/identity/codex-trust-identity'
-import { getManagedScriptPath } from '../definitions/codex-hook-definition'
-import { getLegacyCodexProfileTomlPath } from '../reconciliation/codex-hook-legacy-cleanup'
+import {
+  getLegacyCodexProfileTomlPath,
+  getManagedScriptPath
+} from '../definitions/codex-hook-definition'
 
 export type CodexLaunchPreparationInputs = {
   digest: string

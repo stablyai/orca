@@ -12,7 +12,7 @@ import {
   type CodexTrustGrantBinaryStamp,
   type CodexTrustGrantLedgerHome
 } from './codex-trust-grant-ledger'
-import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
+import { resolveWslInteropSpawnCwdAsync } from '../../../wsl/execution/wsl-interop-spawn-directory'
 
 // Allow cold-distro and login-shell startup while bounding launch preparation.
 const WSL_GRANT_TIMEOUT_MS = 30_000
@@ -60,7 +60,7 @@ async function buildWslCodexBinaryStamp(
     const result = await runProcess({
       program: windowsSystem32Binary('wsl.exe'),
       args: probe.args,
-      cwd: resolveWslInteropSpawnCwd(),
+      cwd: await resolveWslInteropSpawnCwdAsync(),
       timeoutMs: WSL_CODEX_AVAILABILITY_TIMEOUT_MS
     })
     if (result.code !== 0 || result.timedOut) {

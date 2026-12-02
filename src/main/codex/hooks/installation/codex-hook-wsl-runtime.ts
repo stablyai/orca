@@ -1,33 +1,7 @@
 import { win32 as pathWin32 } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import {
-  createManagedCommandMatcher,
-  removeManagedCommands
-} from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
-import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
-import { upsertHookTrustEntries, type CodexTrustEntry } from '../../trust/toml/config-toml-trust'
-import '../../trust/identity/codex-trust-identity'
-import {
-  CODEX_EVENTS,
-  CODEX_EVENT_LABEL,
-  buildCodexManagedHook,
-  wrapReadablePosixHookCommand,
-  writeCodexHooksJson
-} from '../definitions/codex-hook-definition'
 import { grantManagedCodexHookTrust } from '../../trust/grants/codex-hook-trust-grant'
-
-import {
-  type CodexManagedTrustGrantPlan,
-  removeSelfComputedTrustBeforeGrant
-} from '../../trust/grants/codex-managed-trust-grant-plan'
-import { getManagedScript } from '../definitions/codex-hook-script'
-import {
-  removeStaleWslRuntimeManagedHookTrustEntries,
-  removeWslRuntimeManagedHookTrustEntries
-} from '../../trust/hooks/codex-hook-trust-cleanup'
-import { readCodexTrustGrantLedgerHomeForReconciliation } from '../../trust/grants/codex-managed-trust-reconciliation'
+import { runCodexHookFileTaskOffMain } from '../../trust/project-trust/codex-project-trust-worker-client'
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import type {
   CodexWslRuntimeHookInstallPlan,
@@ -70,75 +44,20 @@ async function installManagedHooksIntoWslRuntimeExclusively(
   if (await isWslHookDistroBlocked(plan.wslDistro)) {
     return null
   }
-  const config = readHooksJson(plan.configPath)
-  if (!config) {
-    return {
-      agent: 'codex',
-      state: 'error',
-      configPath: plan.configPath,
-      managedHooksPresent: false,
-      detail: 'Could not parse Codex hooks.json'
-    }
+  const grantPlan = await runCodexHookFileTaskOffMain({ kind: 'prepareWsl', plan })
+  if ('state' in grantPlan) {
+    return grantPlan
   }
-
-  const isManagedCommand = createManagedCommandMatcher('codex-hook.sh')
-  const command = wrapReadablePosixHookCommand(plan.commandScriptPath)
-  const nextHooks = { ...config.hooks }
-  const managedEvents = new Set<string>(CODEX_EVENTS)
-  for (const [eventName, definitions] of Object.entries(nextHooks)) {
-    if (managedEvents.has(eventName) || !Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
-    }
-  }
-
-  const trustEntries: CodexTrustEntry[] = []
-  for (const eventName of CODEX_EVENTS) {
-    const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
-    const cleaned = removeManagedCommands(current, isManagedCommand)
-    const hook = buildCodexManagedHook(command, eventName)
-    const definition: HookDefinition = { hooks: [hook] }
-    nextHooks[eventName] = [definition, ...cleaned]
-    trustEntries.push({
-      sourcePath: plan.trustConfigPath,
-      eventLabel: CODEX_EVENT_LABEL[eventName],
-      groupIndex: 0,
-      handlerIndex: 0,
-      command,
-      timeoutSec: hook.timeout,
-      statusMessage: hook.statusMessage
-    })
-  }
-
-  config.hooks = nextHooks
-  writeManagedScript(plan.scriptPath, getManagedScript('posix'))
-  writeCodexHooksJson(plan.configPath, nextHooks)
   try {
-    const runtimeHomePath = pathWin32.dirname(plan.tomlPath)
-    // Save the old ledger before re-grant replaces proof of stale canonical-path key ownership.
-    const previousLedgerHome = readCodexTrustGrantLedgerHomeForReconciliation(runtimeHomePath)
     // Clean before RPC: host writes after verification can invalidate Codex's grant.
-    removeStaleWslRuntimeManagedHookTrustEntries(
-      plan.tomlPath,
-      trustEntries,
-      previousLedgerHome ? [previousLedgerHome] : []
-    )
-    const grantPlan: CodexManagedTrustGrantPlan = {
-      runtimeHomePath,
+    await runCodexHookFileTaskOffMain({
+      kind: 'pruneWslTrust',
       tomlPath: plan.tomlPath,
-      managedCommand: command,
-      managedEntries: trustEntries,
-      // Use the distro's Codex as hash authority, matching the pane's runtime.
-      host: { kind: 'wsl', distro: plan.wslDistro, linuxRuntimeHome: plan.linuxRuntimeHome }
-    }
+      keep: grantPlan.managedEntries
+    })
     // Fallback restores computed trust if the session fails.
     const grant = await grantManagedCodexHookTrust(grantPlan, () =>
-      removeSelfComputedTrustBeforeGrant(grantPlan)
+      runCodexHookFileTaskOffMain({ kind: 'clearBeforeGrant', plan: grantPlan })
     )
     // The distro may have stopped during the hash wait; the fallback write would start it again.
     // hooks.json is already written, so report the missing trust rather than a clean skip.
@@ -154,7 +73,7 @@ async function installManagedHooksIntoWslRuntimeExclusively(
     }
     if (grant.lane === 'fallback') {
       // Upsert only Orca's entries to preserve user approvals not rebuilt here.
-      upsertHookTrustEntries(plan.tomlPath, trustEntries)
+      await runCodexHookFileTaskOffMain({ kind: 'fallbackWslTrust', plan: grantPlan })
     }
   } catch (error) {
     return {
@@ -177,46 +96,10 @@ async function installManagedHooksIntoWslRuntimeExclusively(
 
 export function refreshWslRuntimeUserHooks(
   plan: CodexWslRuntimeHookInstallPlan
-): AgentHookInstallStatus {
-  const config = readHooksJson(plan.configPath)
-  if (!config) {
-    return {
-      agent: 'codex',
-      state: 'error',
-      configPath: plan.configPath,
-      managedHooksPresent: false,
-      detail: 'Could not parse Codex hooks.json'
-    }
-  }
-
-  const isManagedCommand = createManagedCommandMatcher('codex-hook.sh')
-  const nextHooks = { ...config.hooks }
-  for (const [eventName, definitions] of Object.entries(nextHooks)) {
-    if (!Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
-    }
-  }
-  writeCodexHooksJson(plan.configPath, nextHooks)
-  removeWslRuntimeManagedHookTrustEntries(plan)
-  try {
-    // Mount roots may have changed; cleanup must include earlier source paths.
-    removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
-  } catch (error) {
-    console.warn('[codex-hook-service] failed to clean stale WSL trust entries', error)
-  }
-  return {
-    agent: 'codex',
-    state: 'not_installed',
-    configPath: plan.configPath,
-    managedHooksPresent: false,
-    detail: null
-  }
+): Promise<AgentHookInstallStatus> {
+  return runExclusivelyForCodexTrustConfig(plan.tomlPath, () =>
+    runCodexHookFileTaskOffMain({ kind: 'refreshWsl', plan })
+  )
 }
 
 // Transport failures preserve trust; confirmed absence revokes only without a successful install.

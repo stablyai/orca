@@ -6,7 +6,7 @@ import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparati
 export async function installCodexHooksExclusively(
   runtimeHomePath: string,
   hashes: CodexHookHashes,
-  getStatus: (runtimeHomePath: string) => AgentHookInstallStatus,
+  getStatus: (runtimeHomePath: string) => Promise<AgentHookInstallStatus>,
   onComplete?: () => void,
   configPreparation?: CodexLaunchConfigPreparation
 ): Promise<AgentHookInstallStatus> {

@@ -3,8 +3,8 @@ import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
 import { refreshManagedScriptIfPresent } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
-import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { runCodexHookFileTaskOffMain } from '../../trust/project-trust/codex-project-trust-worker-client'
+import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import {
   refreshCodexRuntimeUserHooksExclusively,
@@ -12,11 +12,16 @@ import {
 } from './codex-hook-local-maintenance'
 import { installCodexHooksRemote } from './codex-hook-remote-install'
 import { getManagedScript } from '../definitions/codex-hook-script'
-import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
+import {
+  cleanupLegacyManagedHookRepresentations,
+  readCurrentCodexHookStatus
+} from '../reconciliation/codex-hook-reconciliation-files'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
-import { reconcileCodexHooks } from '../reconciliation/codex-hook-reconcile'
-import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
-import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
+import {
+  reconcileCodexHooks,
+  resolveCodexHookStatusHome
+} from '../reconciliation/codex-hook-reconcile'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import {
   getWslHookReconciliationAction,
@@ -101,10 +106,15 @@ export class CodexHookService {
       }
       if (action === 'remove') {
         try {
-          removeStaleWslRuntimeManagedHookTrustEntries(
-            pathWin32.join(runtimeHomePath, 'config.toml'),
-            []
-          )
+          const tomlPath = pathWin32.join(runtimeHomePath, 'config.toml')
+          await runExclusivelyForCodexTrustConfig(tomlPath, async () => {
+            if (
+              this.wslReconciliationGeneration.get(key) === generation &&
+              !(await isWslHookDistroBlocked(distro))
+            ) {
+              await runCodexHookFileTaskOffMain({ kind: 'pruneWslTrust', tomlPath, keep: [] })
+            }
+          })
         } catch (error) {
           console.warn('[codex-hook-service] failed to revoke stale WSL hook trust', error)
         }
@@ -187,7 +197,7 @@ export class CodexHookService {
       )
     }
     return (
-      this.refreshRuntimeUserHooksForRuntimeHome(runtimeHomePath, target) ??
+      (await this.refreshRuntimeUserHooksForRuntimeHome(runtimeHomePath, target)) ??
       (await this.refreshRuntimeUserHooksForLaunchPrep(
         runtimeHomePath ?? undefined,
         configPreparation
@@ -195,24 +205,24 @@ export class CodexHookService {
     )
   }
 
-  refreshRuntimeUserHooksForRuntimeHome(
+  async refreshRuntimeUserHooksForRuntimeHome(
     runtimeHomePath: string | null | undefined,
     target?: CodexWslRuntimeHookTarget
-  ): AgentHookInstallStatus | null {
+  ): Promise<AgentHookInstallStatus | null> {
     this.supersedeWslReconciliation(runtimeHomePath)
     const wslPlan = createCodexWslRuntimeHookInstallPlan(runtimeHomePath, target)
     return wslPlan ? refreshWslRuntimeUserHooks(wslPlan) : null
   }
 
-  getStatus(runtimeHomePath?: string): AgentHookInstallStatus {
-    return readCurrentCodexHookStatus(runtimeHomePath)
+  getStatus(runtimeHomePath?: string): Promise<AgentHookInstallStatus> {
+    return readCurrentCodexHookStatus(runtimeHomePath, resolveCodexHookStatusHome)
   }
 
   /** App start and explicit enablement may convert older builds' real-home entries. */
   async reconcileHooks(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
     try {
-      writeManagedScript(getManagedScriptPath(), getManagedScript())
+      await runCodexHookFileTaskOffMain({ kind: 'writeScript' })
     } catch (error) {
       console.warn('[codex-hook-service] could not write the Codex hook script:', error)
     }
@@ -223,7 +233,7 @@ export class CodexHookService {
 
   // Managed accounts pass their own CODEX_HOME; plain terminal launches skip waiting for Codex's answer.
   async install(
-    runtimeHomePath: string = getOrcaManagedCodexHomePath(),
+    runtimeHomePath: string = resolveOrcaManagedCodexHomePath(),
     launchesCodex = true,
     isHooksEnabled: () => boolean = () => true
   ): Promise<AgentHookInstallStatus> {
@@ -239,7 +249,7 @@ export class CodexHookService {
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
     return this.localLaunchPreparation.installForLaunchPrep(
-      runtimeHomePath ?? getOrcaManagedCodexHomePath(),
+      runtimeHomePath ?? resolveOrcaManagedCodexHomePath(),
       launchesCodex,
       isHooksEnabled,
       configPreparation
@@ -253,7 +263,7 @@ export class CodexHookService {
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
     return this.localLaunchPreparation.refreshRuntimeUserHooksForLaunchPrep(
-      runtimeHomePath ?? getOrcaManagedCodexHomePath(),
+      runtimeHomePath ?? resolveOrcaManagedCodexHomePath(),
       (home) => this.getStatus(home),
       configPreparation
     )
@@ -268,7 +278,7 @@ export class CodexHookService {
   }
 
   refreshRuntimeUserHooks(
-    runtimeHomePath: string = getOrcaManagedCodexHomePath()
+    runtimeHomePath: string = resolveOrcaManagedCodexHomePath()
   ): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
     return runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, () =>
@@ -286,13 +296,15 @@ export class CodexHookService {
 
   remove(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
-    return runExclusivelyForRuntimeAndSystemTrustConfig(getOrcaManagedCodexHomePath(), () =>
+    return runExclusivelyForRuntimeAndSystemTrustConfig(resolveOrcaManagedCodexHomePath(), () =>
       this.removeExclusively()
     )
   }
 
-  private removeExclusively(): Promise<AgentHookInstallStatus> {
+  private async removeExclusively(): Promise<AgentHookInstallStatus> {
     // Include older Codex versions' hashes still held by the mirror.
-    return removeCodexHooksExclusively(readEveryKnownCodexHookHashes(), () => this.getStatus())
+    return removeCodexHooksExclusively(await readEveryKnownCodexHookHashes(), () =>
+      this.getStatus()
+    )
   }
 }

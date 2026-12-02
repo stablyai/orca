@@ -13,7 +13,9 @@ import {
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
-import { ensureCodexDaemonSocketGuard } from '../../configuration/settings/codex-config-mirror'
+import { runCodexHookFileTaskOffMain } from '../../trust/project-trust/codex-project-trust-worker-client'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
+import { getCodexConfigTomlPath } from '../../hooks/definitions/codex-hook-definition'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   getOrcaManagedCodexHomePath,
@@ -52,7 +54,9 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     if (!isSystemHome) {
       await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
       // Hook repair may skip or fail before its config mirror applies the guard.
-      ensureCodexDaemonSocketGuard(home)
+      await runExclusivelyForCodexTrustConfig(getCodexConfigTomlPath(home), () =>
+        runCodexHookFileTaskOffMain({ kind: 'daemonGuard', homePath: home })
+      )
     }
   }
 

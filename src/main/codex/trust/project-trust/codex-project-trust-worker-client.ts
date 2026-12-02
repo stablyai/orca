@@ -9,7 +9,15 @@ import type {
   CodexHookPassWorkerResult
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
-import type { ObservedFileContent } from '../../../filesystem/file-content-observation'
+import {
+  adoptFileObservation,
+  captureFileObservation,
+  type ObservedFileContent
+} from '../../../filesystem/file-content-observation'
+import type {
+  CodexHookFileTask,
+  CodexHookFileTaskResult
+} from '../../hooks/reconciliation/codex-hook-file-task'
 import type {
   CodexProjectTrustWorkerFailure,
   CodexProjectTrustWorkerRequest,
@@ -98,6 +106,30 @@ export async function runCodexHookPassOnTrustWorker(
           config: 'error' in result.config ? { error: toError(result.config.error) } : result.config
         }
       : {})
+  }
+}
+
+/** Mutating tasks run with the same config lock as the managed pass and project trust. */
+export async function runCodexHookFileTaskOffMain<Kind extends CodexHookFileTask['kind']>(
+  task: CodexHookFileTask & { kind: Kind }
+): Promise<CodexHookFileTaskResult<Kind>['value']> {
+  const observation = captureFileObservation()
+  try {
+    const response = await request((id) => ({ id, kind: 'hookFileTask', task, observation }))
+    const result = response.hookFileTask?.result
+    if (!result || result.kind !== task.kind) {
+      throw new Error(`Unexpected result from Codex hook task: ${task.kind}`)
+    }
+    if (observation) {
+      adoptFileObservation(response.hookFileTask?.observation ?? { matches: false, files: [] })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply was checked against this task's discriminator.
+    return result.value as CodexHookFileTaskResult<Kind>['value']
+  } catch (error) {
+    if (observation) {
+      adoptFileObservation({ matches: false, files: [] })
+    }
+    throw error
   }
 }
 

@@ -1,26 +1,33 @@
 import {
-  getOrcaManagedCodexHomePath,
+  resolveOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../../codex/configuration/homes/codex-home-paths'
-import { syncSystemConfigIntoLegacySharedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
+import { runCodexHookFileTaskOffMain } from '../../../codex/trust/project-trust/codex-project-trust-worker-client'
+import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../../codex/trust/hooks/codex-hook-trust-queue'
+import { getCodexConfigTomlPath } from '../../../codex/hooks/definitions/codex-hook-definition'
 
 type LegacySharedCodexConfigPaths = {
   sharedRuntimeHome: string
   systemCodexHome: string
 }
 
-export function syncLegacySharedCodexConfigForRetainedPanes(
+export async function syncLegacySharedCodexConfigForRetainedPanes(
   paths?: LegacySharedCodexConfigPaths
-): void {
+): Promise<void> {
   try {
     const resolvedPaths = paths ?? {
-      sharedRuntimeHome: getOrcaManagedCodexHomePath(),
+      sharedRuntimeHome: resolveOrcaManagedCodexHomePath(),
       systemCodexHome: getSystemCodexHomePath()
     }
-    syncSystemConfigIntoLegacySharedCodexHome({
+    const homes = {
       runtimeHomePath: resolvedPaths.sharedRuntimeHome,
       systemHomePath: resolvedPaths.systemCodexHome
-    })
+    }
+    await runExclusivelyForRuntimeAndSystemTrustConfig(
+      homes.runtimeHomePath,
+      () => runCodexHookFileTaskOffMain({ kind: 'legacyConfig', homes }),
+      getCodexConfigTomlPath(homes.systemHomePath)
+    )
   } catch (error) {
     // Retained-pane compatibility failures must not block real-home launches.
     console.warn('[codex-runtime-home] Failed to refresh legacy shared config:', error)
