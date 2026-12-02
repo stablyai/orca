@@ -19,19 +19,23 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     while [ "\${#__orca_p}" -gt 1 ] && [ "\${__orca_p%/}" != "$__orca_p" ]; do __orca_p="\${__orca_p%/}"; done
     if [ -n "$__orca_win" ]; then
       case "$__orca_p" in [A-Za-z]:/*|[A-Za-z]:) __orca_p="/\${__orca_p%%:*}\${__orca_p#??}" ;; esac
-      __orca_p="$(printf '%s' "$__orca_p" | tr 'A-Z' 'a-z')"
+      if [ "\${BASH_VERSINFO[0]:-0}" -ge 4 ]; then eval '__orca_p="\${__orca_p,,}"'
+      elif [ -n "\${ZSH_VERSION:-}" ]; then eval '__orca_p="\${__orca_p:l}"'
+      fi
     fi
     __orca_norm="$__orca_p"
   }
   # Why: strip only Orca's plugin dirs when the resolved account refuses sideloaded plugins; otherwise ensure Orca's dirs are present.
   function __orca_claude_plugins_for {
-    local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_view="\${ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR:-}" __orca_refused="\${${CLAUDE_REFUSED_CONFIG_DIRS_ENV}:-}" __orca_sep=':' __orca_win= __orca_norm= __orca_is_refused=0
+    local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_view="\${ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR:-}" __orca_refused="\${${CLAUDE_REFUSED_CONFIG_DIRS_ENV}:-}" __orca_sep=':' __orca_win= __orca_norm= __orca_is_refused=0 __orca_rest= __orca_item= __orca_vn= __orca_pn=
     __orca_claude_plugins=; __orca_claude_plugins_mode=
-    case "$__orca_plugin$__orca_view" in *[A-Za-z]:*) __orca_sep=';'; __orca_win=1 ;; esac
-    case "$__orca_refused" in *[A-Za-z]:*) __orca_win=1 ;; esac
+    case "$__orca_plugin" in [A-Za-z]:*) __orca_sep=';'; __orca_win=1 ;; esac
+    case "$__orca_view" in [A-Za-z]:*) __orca_sep=';'; __orca_win=1 ;; esac
+    case "$__orca_refused" in [A-Za-z]:*|*';'*) __orca_win=1 ;; esac
     case "\${OSTYPE:-}" in msys*|cygwin*) __orca_win=1 ;; esac
     if [ -n "$__orca_refused" ]; then
-      local __orca_acct="\${1:-\${ORCA_CLAUDE_CONFIG_DIR:-\${HOME:-}/.claude}}" __orca_rsep=':' __orca_rest="$__orca_refused" __orca_item __orca_acct_norm
+      local __orca_acct="\${1:-\${HOME:-}/.claude}" __orca_rsep=':' __orca_acct_norm=
+      __orca_rest="$__orca_refused"
       case "$__orca_refused" in *';'*|[A-Za-z]:*) __orca_rsep=';' ;; esac
       __orca_claude_norm "$__orca_acct"; __orca_acct_norm="$__orca_norm"
       while [ -n "$__orca_rest" ]; do
@@ -42,7 +46,8 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
       done
     fi
     if [ "$__orca_is_refused" = 1 ]; then
-      local __orca_vn= __orca_pn= __orca_rest="\${CLAUDE_CODE_PLUGIN_DIRS:-}" __orca_item __orca_kept= __orca_changed=0
+      local __orca_kept= __orca_changed=0
+      __orca_rest="\${CLAUDE_CODE_PLUGIN_DIRS:-}"
       if [ -n "$__orca_view" ]; then __orca_claude_norm "$__orca_view"; __orca_vn="$__orca_norm"; fi
       if [ -n "$__orca_plugin" ]; then __orca_claude_norm "$__orca_plugin"; __orca_pn="$__orca_norm"; fi
       while [ -n "$__orca_rest" ]; do
@@ -61,15 +66,18 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
       return 0
     fi
     local __orca_cur="\${CLAUDE_CODE_PLUGIN_DIRS:-}" __orca_changed=0
-    if [ -n "$__orca_view" ]; then
-      local __orca_vn __orca_has_v=0 __orca_rest="$__orca_cur" __orca_item
-      __orca_claude_norm "$__orca_view"; __orca_vn="$__orca_norm"
-      while [ -n "$__orca_rest" ]; do
-        case "$__orca_rest" in *"$__orca_sep"*) __orca_item="\${__orca_rest%%"$__orca_sep"*}"; __orca_rest="\${__orca_rest#*"$__orca_sep"}" ;; *) __orca_item="$__orca_rest"; __orca_rest= ;; esac
-        [ -n "$__orca_item" ] || continue
-        __orca_claude_norm "$__orca_item"
-        if [ "$__orca_norm" = "$__orca_vn" ]; then __orca_has_v=1; break; fi
-      done
+    if [ -n "$__orca_refused" ] && [ -n "$__orca_view" ]; then
+      local __orca_has_v=0
+      case "$__orca_sep$__orca_cur$__orca_sep" in *"$__orca_sep$__orca_view$__orca_sep"*) __orca_has_v=1 ;; esac
+      if [ "$__orca_has_v" = 0 ]; then
+        __orca_claude_norm "$__orca_view"; __orca_vn="$__orca_norm"; __orca_rest="$__orca_cur"
+        while [ -n "$__orca_rest" ]; do
+          case "$__orca_rest" in *"$__orca_sep"*) __orca_item="\${__orca_rest%%"$__orca_sep"*}"; __orca_rest="\${__orca_rest#*"$__orca_sep"}" ;; *) __orca_item="$__orca_rest"; __orca_rest= ;; esac
+          [ -n "$__orca_item" ] || continue
+          __orca_claude_norm "$__orca_item"
+          if [ "$__orca_norm" = "$__orca_vn" ]; then __orca_has_v=1; break; fi
+        done
+      fi
       if [ "$__orca_has_v" = 0 ]; then __orca_cur="\${__orca_cur:+$__orca_cur$__orca_sep}$__orca_view"; __orca_changed=1; fi
     fi
     if [ "$2" = 1 ] && [ -n "$1" ] && [ "$1" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] && [ -n "$__orca_plugin" ]; then
@@ -136,10 +144,10 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
   # Why: strip only Orca's plugin dirs when the resolved account refuses sideloaded plugins; otherwise ensure Orca's dirs are present.
   function __orca_claude_plugins_for
     set -l plugin "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"; set -l view "$ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR"; set -l refused "$${CLAUDE_REFUSED_CONFIG_DIRS_ENV}"
-    set -l sep ':'; string match -qr '[A-Za-z]:' -- "$plugin$view"; and set sep ';'
+    set -l sep ':'; if string match -qr '^[A-Za-z]:' -- "$plugin"; or string match -qr '^[A-Za-z]:' -- "$view"; set sep ';'; end
     set -l is_refused 0
     if test -n "$refused"
-      set -l acct "$argv[1]"; test -z "$acct"; and set acct "$ORCA_CLAUDE_CONFIG_DIR"; test -z "$acct"; and set acct "$HOME/.claude"
+      set -l acct "$argv[1]"; test -z "$acct"; and set acct "$HOME/.claude"
       set -l acct_norm (__orca_claude_norm "$acct")
       set -l rsep ':'; string match -qr '(;|^[A-Za-z]:)' -- "$refused"; and set rsep ';'
       for item in (string split -- $rsep "$refused")
@@ -163,7 +171,7 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       return 0
     end
     set -l cur "$CLAUDE_CODE_PLUGIN_DIRS"; set -l changed 0
-    if test -n "$view"
+    if test -n "$refused"; and test -n "$view"; and not contains -- "$view" (string split -- $sep "$cur")
       set -l vn (__orca_claude_norm "$view"); set -l has_v 0
       for item in (string split -- $sep "$cur")
         test -n "$item"; and test (__orca_claude_norm "$item") = "$vn"; and begin; set has_v 1; break; end
@@ -259,12 +267,12 @@ function Global:claude {
         }
         $p = $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV}; $v = $env:ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR; $r = $env:${CLAUDE_REFUSED_CONFIG_DIRS_ENV}
         $c = $env:CLAUDE_CONFIG_DIR; $s = [IO.Path]::PathSeparator; $d = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($s)|?{$_})
-        $n = { "$args".Replace('\\','/').TrimEnd('/') }; $a = @($c,$env:ORCA_CLAUDE_CONFIG_DIR,"$HOME/.claude"|?{$_})[0]
+        $n = { "$args".Replace('\\','/').TrimEnd('/') }; $a = if ($c) { $c } else { "$HOME/.claude" }
         if ($r -and ($r.Split($s)|%{& $n $_}) -contains (& $n $a)) {
             $o = @($p,$v|?{$_}|%{& $n $_}); $k = @($d|?{$o -notcontains (& $n $_)})
             if ($k) { $env:CLAUDE_CODE_PLUGIN_DIRS = $k -join $s } else { ri Env:CLAUDE_CODE_PLUGIN_DIRS -ea 0 }
         } else {
-            if ($v -and ($d|%{& $n $_}) -notcontains (& $n $v)) { $d += $v; $env:CLAUDE_CODE_PLUGIN_DIRS = $d -join $s }
+            if ($r -and $v -and $d -notcontains $v -and ($d|%{& $n $_}) -notcontains (& $n $v)) { $d += $v; $env:CLAUDE_CODE_PLUGIN_DIRS = $d -join $s }
             if ($p -and $c -and $c -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $d -notcontains $p -and
                 (Test-Path -LiteralPath "$p/hooks/hooks.json" -PathType Leaf) -and
                 -not (Select-String -Quiet -Pattern '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath "$c/settings.json" -ea 0)) {

@@ -1,5 +1,6 @@
 import { delimiter } from 'node:path'
 import { CLAUDE_REFUSED_CONFIG_DIRS_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
+import { getAgentLaunchExecutableName } from '../../../../shared/agent-launch/startup/agent-command-line-intent'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import {
@@ -93,10 +94,17 @@ export function applyClaudeAgentViewEnv(
 export function applyWslClaudeAgentViewEnv(
   env: Record<string, string>,
   claude: { pluginDir: string; configDir: string },
-  opts: Pick<BuildPtyHostEnvOptions, 'wslDistro'>
+  opts: Pick<BuildPtyHostEnvOptions, 'wslDistro' | 'launchAgent' | 'launchCommand'>,
+  launchCommandHint = opts.launchCommand
 ): void {
   env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = claude.pluginDir
   env.ORCA_CLAUDE_CONFIG_DIR = claude.configDir
+  const launchesClaude =
+    opts.launchAgent === 'claude' ||
+    (opts.launchAgent === undefined && getAgentLaunchExecutableName(launchCommandHint) === 'claude')
+  if (!launchesClaude) {
+    return
+  }
   const hostKey = resolveClaudeRefusalHostKey({ isWsl: true, wslDistro: opts.wslDistro })
   if (isAccountPluginRefused(hostKey, env.CLAUDE_CONFIG_DIR?.trim() || claude.configDir)) {
     return

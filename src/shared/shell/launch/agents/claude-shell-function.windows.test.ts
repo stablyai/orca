@@ -90,6 +90,42 @@ describe.skipIf(!isWindows)('PowerShell claude wrapper passive refusal handling'
         { plugins: `${userDir};${viewDir.replace(/\\/g, '/')}///;${hookDir}\\` },
         { plugins: `${userDir};${hookDir};${viewDir}` }
       ])
+
+      // Switching pointer to System default checks $HOME/.claude, not stale ORCA_CLAUDE_CONFIG_DIR.
+      await writeFile(pointer, '')
+      const defaultScript = [
+        "$ErrorActionPreference = 'Stop'",
+        `$env:PATH = ${quotePowerShellLiteral(`${binDir};`)} + $env:PATH`,
+        getPowerShellEscapeNativeArgsFunction(),
+        getPowerShellClaudeShellFunction(),
+        `claude ${quotePowerShellLiteral(printEnv)}`
+      ].join('\n')
+      const resDefault = await runProcess({
+        program: 'powershell.exe',
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Restricted',
+          '-Command',
+          defaultScript
+        ],
+        cwd: root,
+        env: {
+          ...Object.fromEntries(
+            Object.entries(process.env).filter(([k]) => !k.startsWith('ORCA_'))
+          ),
+          HOME: root,
+          USERPROFILE: root,
+          ORCA_CLAUDE_PROFILE_POINTER: pointer,
+          ORCA_CLAUDE_CONFIG_DIR: allowed,
+          ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: viewDir,
+          [CLAUDE_REFUSED_CONFIG_DIRS_ENV]: join(root, '.claude'),
+          CLAUDE_CODE_PLUGIN_DIRS: `${userDir};${viewDir}`
+        }
+      })
+      expect(resDefault.code, JSON.stringify(resDefault)).toBe(0)
+      expect(JSON.parse(resDefault.stdout.trim())).toEqual({ plugins: userDir })
     } finally {
       await rm(root, { recursive: true, force: true })
     }

@@ -90,6 +90,16 @@ describe('claude account plugin refusals', () => {
     const refusedAcct = '/home/dev/.claude-work'
     cleanup.push([hostKey, refusedAcct])
 
+    const bareShellEnv: Record<string, string> = {
+      CLAUDE_CONFIG_DIR: '/home/dev/.claude-personal'
+    }
+    applyWslClaudeAgentViewEnv(
+      bareShellEnv,
+      { pluginDir: '/home/dev/.orca/agent-view', configDir: '/home/dev/.claude' },
+      { wslDistro: distro }
+    )
+    expect(bareShellEnv.CLAUDE_CODE_PLUGIN_DIRS).toBeUndefined()
+
     const allowedEnv: Record<string, string> = {
       CLAUDE_CONFIG_DIR: '/home/dev/.claude-personal',
       CLAUDE_CODE_PLUGIN_DIRS: '/home/dev/user-plugin'
@@ -97,7 +107,7 @@ describe('claude account plugin refusals', () => {
     applyWslClaudeAgentViewEnv(
       allowedEnv,
       { pluginDir: '/home/dev/.orca/agent-view', configDir: '/home/dev/.claude' },
-      { wslDistro: distro }
+      { wslDistro: distro, launchAgent: 'claude' }
     )
     expect(allowedEnv.CLAUDE_CODE_PLUGIN_DIRS).toBe(
       '/home/dev/user-plugin:/home/dev/.orca/agent-view'
@@ -113,7 +123,7 @@ describe('claude account plugin refusals', () => {
     applyWslClaudeAgentViewEnv(
       refusedEnv,
       { pluginDir: '/home/dev/.orca/agent-view', configDir: '/home/dev/.claude' },
-      { wslDistro: distro }
+      { wslDistro: distro, launchAgent: 'claude' }
     )
     expect(refusedEnv.CLAUDE_CODE_PLUGIN_DIRS).toBe('/home/dev/user-plugin')
     expect(refusedEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/home/dev/.orca/agent-view')

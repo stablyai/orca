@@ -152,7 +152,7 @@ export function buildPtyHostEnv(
           ? wslHookRelay.getClaudeAgentView(distro)
           : null
       if (claude) {
-        applyWslClaudeAgentViewEnv(baseEnv, claude, opts)
+        applyWslClaudeAgentViewEnv(baseEnv, claude, opts, launchCommandHint)
       }
       // OpenCode must load status hooks from its guest-resident overlay.
       const opencodeOverlayDir = openCodeAgent
