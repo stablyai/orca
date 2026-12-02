@@ -13,6 +13,9 @@ import {
 import { BotProviderCredentialStore } from '../../../bots/bot-provider-credentials'
 import { BotProviderStore } from '../../../bots/bot-provider-store'
 import { createBotProviderSessionResolver } from '../../../bots/bot-provider-session-binding'
+import { buildClaudeChildProcessEnv } from '../../child-process/claude-child-process-environment'
+import { claudeNamingLaunchInputs } from '../../conversation-naming/claude-naming-invocation'
+import { claudeConfigDirEnvPatch, withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
 import { createClaudeStructuredLaunchResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 
 function createMockSecretStore(): SecretStore {
@@ -204,5 +207,118 @@ describe('claudeStructuredLaunchPart with Bot independent provider (A01, A04, A0
         spawnToken: null
       })
     ).rejects.toThrow(/missing a stored API key/i)
+  })
+
+  it('preserves injected provider env while stripping conflicting host env through buildClaudeChildProcessEnv and naming inputs', async () => {
+    const prov = providers.create({
+      displayName: 'Isolated Provider',
+      adapter: 'claude',
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://api.anthropic.com',
+      defaultModel: 'claude-haiku-5-5'
+    })
+    const fakeKey = 'sk-ant-fake-provider-only-key-999'
+    credentials.save({ providerId: prov.id, credentialRef: prov.credentialRef, apiKey: fakeKey })
+
+    const bot = makeBot('bot-iso', 'fw-iso', {
+      authMode: 'provider',
+      providerId: prov.id
+    })
+
+    const records = new Map<string, AgentSessionRecord>([
+      ['sess-bot-iso', makeRecord('sess-bot-iso', folderWorkspaceKey('fw-iso'))],
+      ['sess-worker-iso', makeRecord('sess-worker-iso', 'repo::/tmp/worker-wt')]
+    ])
+
+    const resolveBotProviderLaunch = createBotProviderSessionResolver({
+      getBots: () => [bot],
+      providerStore: providers,
+      credentialStore: credentials,
+      isolatedConfigRoot: join(tempRoot, 'isolated-homes'),
+      workerLineage: {
+        findInitiatingBotSessionId: (sessionId) =>
+          sessionId === 'sess-worker-iso' ? 'sess-bot-iso' : null,
+        getSessionWorkspaceId: (sessionId) =>
+          sessionId === 'sess-bot-iso' ? folderWorkspaceKey('fw-iso') : null
+      }
+    })
+
+    const contaminatedHostProcessEnv: NodeJS.ProcessEnv = {
+      PATH: '/usr/bin:/bin',
+      HOME: '/Users/example',
+      ANTHROPIC_API_KEY: 'sk-ant-fake-host-ambient-key',
+      ANTHROPIC_AUTH_TOKEN: 'fake-host-auth-token',
+      CLAUDE_CODE_OAUTH_TOKEN: 'fake-host-oauth-token',
+      AWS_BEARER_TOKEN_BEDROCK: 'fake-host-bedrock-token',
+      ANTHROPIC_BASE_URL: 'https://host-proxy.invalid',
+      ANTHROPIC_CUSTOM_HEADERS: 'x-api-key: fake-host-header-key',
+      CLAUDE_CONFIG_DIR: '/Users/example/.claude-host-override',
+      ORCA_CLAUDE_PROFILE_POINTER: '/Users/example/.orca/profile-pointer',
+      CLAUDE_CODE_USE_BEDROCK: '1',
+      CLAUDE_CODE_USE_VERTEX: '1',
+      CLAUDE_CODE_USE_FOUNDRY: '1'
+    }
+
+    const resolver = createClaudeStructuredLaunchResolver({
+      store: {
+        getRecord: (id) => records.get(id) ?? null,
+        pinLaunchDirectory: async (id) => records.get(id)!
+      },
+      resolveWorkspacePath: async () => tempRoot,
+      resolveCommand: () => ({ command: '/usr/local/bin/claude', prefixArgs: [] }),
+      resolveLaunchArgs: () => [],
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveInheritedEnv: async () => ({
+        PATH: '/usr/bin:/bin',
+        HOME: '/Users/example',
+        ANTHROPIC_API_KEY: 'sk-ant-fake-host-ambient-key',
+        ANTHROPIC_AUTH_TOKEN: 'fake-host-auth-token',
+        CLAUDE_CODE_OAUTH_TOKEN: 'fake-host-oauth-token',
+        ANTHROPIC_BASE_URL: 'https://host-proxy.invalid',
+        CLAUDE_CODE_USE_BEDROCK: '1'
+      }),
+      resolveBotProviderLaunch
+    })
+
+    for (const [sessionId, workspaceId] of [
+      ['sess-bot-iso', folderWorkspaceKey('fw-iso')],
+      ['sess-worker-iso', 'repo::/tmp/worker-wt']
+    ] as const) {
+      const launch = await resolver({
+        identity: makeIdentity(sessionId, workspaceId),
+        spawnToken: null
+      })
+
+      // Mirror openClaudeStreamJsonConnection's real child env construction.
+      const finalChildEnv = buildClaudeChildProcessEnv(
+        {
+          ...launch.env,
+          ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
+        },
+        {
+          inheritedEnv: withoutInheritedClaudeConfigDir(contaminatedHostProcessEnv),
+          envToDelete: launch.envToDelete
+        }
+      )
+
+      expect(finalChildEnv.ANTHROPIC_API_KEY).toBe(fakeKey)
+      expect(finalChildEnv.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+      expect(finalChildEnv.CLAUDE_CONFIG_DIR).toBe(launch.claudeConfigDir)
+      expect(finalChildEnv.CLAUDE_CONFIG_DIR).toContain('bot-iso')
+      expect(finalChildEnv.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
+      expect(finalChildEnv.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
+      expect(finalChildEnv.AWS_BEARER_TOKEN_BEDROCK).toBeUndefined()
+      expect(finalChildEnv.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined()
+      expect(finalChildEnv.ORCA_CLAUDE_PROFILE_POINTER).toBeUndefined()
+      expect(finalChildEnv.CLAUDE_CODE_USE_BEDROCK).toBeUndefined()
+      expect(finalChildEnv.CLAUDE_CODE_USE_VERTEX).toBeUndefined()
+      expect(finalChildEnv.CLAUDE_CODE_USE_FOUNDRY).toBeUndefined()
+
+      // Mirror claudeNamingLaunchInputs (secondary consumer of launch.envToDelete).
+      const namingInputs = claudeNamingLaunchInputs(launch)
+      expect(namingInputs.env.ANTHROPIC_API_KEY).toBe(fakeKey)
+      expect(namingInputs.env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+      expect(namingInputs.env.CLAUDE_CONFIG_DIR).toBe(launch.claudeConfigDir)
+    }
   })
 })

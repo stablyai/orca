@@ -52,8 +52,15 @@ export async function prepareClaudeAccountWithProvider(
     ...effectiveBaseEnv,
     ...claudeConfigDirEnvPatch(launchHome, { env: effectiveBaseEnv })
   }
+  // Downstream child env builders apply envToDelete after overlaying launch.env; never delete injected keys.
+  const injectedKeys = providerPlan ? new Set(Object.keys(providerPlan.envToInject)) : null
   const inheritedEnvToDelete = providerPlan
-    ? [...new Set([...refusedEnvToDelete, ...providerPlan.envToDelete])]
+    ? [
+        ...new Set([
+          ...refusedEnvToDelete,
+          ...providerPlan.envToDelete.filter((key) => !injectedKeys?.has(key))
+        ])
+      ]
     : refusedEnvToDelete
   return {
     accountRecipe,
