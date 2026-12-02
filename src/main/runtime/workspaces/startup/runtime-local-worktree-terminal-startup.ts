@@ -4,6 +4,7 @@ import {
   type CreateWarning
 } from '../../../../shared/worktree/creation/create-warning-details'
 import { appendTerminalStartFailure } from './terminal-start-failure-warning'
+import { runStartupTerminalCallbacks } from './startup-terminal-callbacks'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
@@ -161,17 +162,15 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
       startupTerminalTabId = terminal.tabId ?? null
       startupTerminalPaneKey = terminal.paneKey ?? null
       startupTerminalPtyId = terminal.ptyId ?? null
-      try {
-        request.onStartupTerminalCreated?.(terminal)
-        if (args.draftPaste) {
-          ports.pasteDraft(terminal.handle, args.draftPaste)
-        }
-        if (args.startupFollowup) {
-          ports.sendFollowup(terminal.handle, args.startupFollowup, terminal)
-        }
-      } catch (error) {
-        console.warn('[worktree-create] startup follow-up failed:', error)
-      }
+      runStartupTerminalCallbacks(
+        terminal,
+        {
+          onStartupTerminalCreated: request.onStartupTerminalCreated,
+          draftPaste: args.draftPaste,
+          startupFollowup: args.startupFollowup
+        },
+        ports
+      )
     }
   }
 

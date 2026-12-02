@@ -38,6 +38,21 @@ export function launchWarningFields(...sources: { warning?: string; warningDetai
   )
 }
 
+/** A workspace create's pair with its lineage notes joined after it, as the launch reports them. */
+export function workspaceCreateLaunchWarningFields(result: {
+  warning?: string
+  warningDetails?: unknown
+  warnings?: readonly { message?: string }[]
+}): { warning?: string; warningDetails?: CreateWarningDetails } {
+  return createWarningFields(
+    (result.warnings ?? []).reduce<CreateWarning>(
+      (acc, lineage) =>
+        lineage.message ? appendCreateWarningNote(acc, lineage.message, joinLaunchWarnings) : acc,
+      createWarningOf(result)
+    )
+  )
+}
+
 export function ignoredStructuredLaunchInputsWarning(
   intent: AgentLaunchIntent
 ): { warning: string; warningDetails?: CreateWarningDetails } | undefined {

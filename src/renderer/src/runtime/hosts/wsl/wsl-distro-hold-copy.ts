@@ -12,16 +12,17 @@ export function localizedWslDistroHoldMessage(
   },
   t: Translate = translate
 ): string {
+  // Why `nest: false`: a distro name is data, never a catalog reference.
   return hold.state === 'stopped'
     ? t(
         'wslDistroHold.terminalStopped',
         "The WSL distro {{distro}} is stopped, so Orca didn't start this terminal. Start the distro, then try again.",
-        { distro: hold.distro }
+        { distro: hold.distro, nest: false }
       )
     : t(
         'wslDistroHold.terminalUnverifiable',
         "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again.",
-        { distro: hold.distro }
+        { distro: hold.distro, nest: false }
       )
 }
 

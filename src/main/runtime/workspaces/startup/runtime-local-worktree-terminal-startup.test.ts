@@ -114,4 +114,79 @@ describe('startRuntimeLocalWorktreeTerminals', () => {
       undefined
     )
   })
+
+  it('runs every post-start step even when an earlier one throws', async () => {
+    const started: RuntimeTerminalCreate = {
+      handle: 'term_1',
+      worktreeId: worktree.id,
+      title: null
+    }
+    const created = vi.fn(() => {
+      throw new Error('listener failed')
+    })
+    const terminals = ports(async () => started)
+    terminals.pasteDraft.mockImplementation(() => {
+      throw new Error('paste failed')
+    })
+    const result = await startRuntimeLocalWorktreeTerminals({
+      request: { onStartupTerminalCreated: created },
+      repo: { id: 'g1' },
+      worktree,
+      startup: { command: 'claude' },
+      draftPaste: { agent: 'claude', content: 'draft' },
+      startupFollowup: { agent: 'claude', prompt: 'next' },
+      ports: terminals
+    })
+
+    expect(created).toHaveBeenCalledWith(started)
+    expect(terminals.pasteDraft).toHaveBeenCalledWith('term_1', {
+      agent: 'claude',
+      content: 'draft'
+    })
+    expect(terminals.sendFollowup).toHaveBeenCalledWith(
+      'term_1',
+      { agent: 'claude', prompt: 'next' },
+      started
+    )
+    // Not activated and no agent: the started terminal is provisioned once, never reported.
+    expect(result).toMatchObject({ didSpawnStartup: true, startupTerminalHandle: 'term_1' })
+    expect(result.createWarning).toEqual({ items: [], complete: true })
+    expect(terminals.createTerminal).toHaveBeenCalledTimes(1)
+    expect(terminals.activate).not.toHaveBeenCalled()
+    expect(terminals.provision).toHaveBeenCalledWith(
+      expect.objectContaining({ primaryTerminalHandle: 'term_1', surfaceOwner: false })
+    )
+  })
+
+  it('runs the draft paste and follow-up when the created callback is absent and a follow-up throws', async () => {
+    const started: RuntimeTerminalCreate = {
+      handle: 'term_2',
+      worktreeId: worktree.id,
+      title: null
+    }
+    const terminals = ports(async () => started)
+    terminals.sendFollowup.mockImplementation(() => {
+      throw new Error('follow-up failed')
+    })
+    const result = await startRuntimeLocalWorktreeTerminals({
+      request: { activate: true },
+      repo: { id: 'g1' },
+      worktree,
+      startup: { command: 'claude' },
+      draftPaste: { agent: 'claude', content: 'draft' },
+      startupFollowup: { agent: 'claude', prompt: 'next' },
+      ports: terminals
+    })
+
+    expect(terminals.pasteDraft).toHaveBeenCalledTimes(1)
+    expect(terminals.sendFollowup).toHaveBeenCalledTimes(1)
+    expect(result.createWarning).toEqual({ items: [], complete: true })
+    expect(terminals.activate).toHaveBeenCalledWith(
+      'g1',
+      worktree.id,
+      undefined,
+      undefined,
+      undefined
+    )
+  })
 })

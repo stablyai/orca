@@ -29,6 +29,7 @@ import type {
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local-worktree-terminal-startup'
 import { appendTerminalStartFailure } from '../startup/terminal-start-failure-warning'
+import { runStartupTerminalCallbacks } from '../startup/startup-terminal-callbacks'
 import {
   folderSetupCreateWarning,
   isPreparedFolderSetup,
@@ -253,17 +254,15 @@ export async function createRuntimeFolderWorktree(args: {
         ...(terminal.ptyId ? { ptyId: terminal.ptyId } : {}),
         surface: 'background'
       }
-      try {
-        request.onStartupTerminalCreated?.(terminal)
-        if (args.draftPaste) {
-          deps.terminals.pasteDraft(terminal.handle, args.draftPaste)
-        }
-        if (args.startupFollowup) {
-          deps.terminals.sendFollowup(terminal.handle, args.startupFollowup, terminal)
-        }
-      } catch (error) {
-        console.warn('[worktree-create] startup follow-up failed:', error)
-      }
+      runStartupTerminalCallbacks(
+        terminal,
+        {
+          onStartupTerminalCreated: request.onStartupTerminalCreated,
+          draftPaste: args.draftPaste,
+          startupFollowup: args.startupFollowup
+        },
+        deps.terminals
+      )
     }
   }
   if (

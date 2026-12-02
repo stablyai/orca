@@ -55,22 +55,9 @@ function utf8Bytes(text: string): number {
   return bytes
 }
 
-function itemStrings(item: CreateWarningItem): string[] {
-  if (item.kind === 'note') {
-    return [item.text]
-  }
-  return [
-    item.detail,
-    ...(item.agent ? [item.agent] : []),
-    ...(item.cause.kind === 'wsl_distro_hold' ? [item.cause.distro] : [])
-  ]
-}
-
-export function createWarningUtf8Bytes(details: CreateWarningDetails): number {
-  return details.items.reduce(
-    (total, item) => itemStrings(item).reduce((sum, text) => sum + utf8Bytes(text), total),
-    utf8Bytes(details.boundWarning)
-  )
+/** The addon's size on the wire: its JSON, escapes and keys included, in UTF-8 bytes. */
+export function createWarningDetailsBytes(details: CreateWarningDetails): number {
+  return utf8Bytes(JSON.stringify(details))
 }
 
 /** Text cut to the per-text budget at a grapheme, ending in "…". */
@@ -108,18 +95,25 @@ export function appendCreateWarning(
   return { warning: join(acc.warning, text), items: [...acc.items, item], complete: acc.complete }
 }
 
-/** A previously untyped sentence becomes a `note` item. */
+/**
+ * A previously untyped sentence becomes a `note` item; `note` is a safe summary to show in its place.
+ * A note over the text budget would be cut, so the pair goes incomplete and clients keep the whole text.
+ */
 export function appendCreateWarningNote(
   acc: CreateWarning,
   text: string,
-  join: WarningJoin
+  join: WarningJoin,
+  note: string = text
 ): CreateWarning {
-  return appendCreateWarning(acc, text, { kind: 'note', text: boundCreateWarningText(text) }, join)
+  const next = appendCreateWarning(acc, text, { kind: 'note', text: note }, join)
+  return codePointLength(note) > CREATE_WARNING_MAX_TEXT_CODE_POINTS
+    ? { ...next, complete: false }
+    : next
 }
 
 /** A warning of one untyped sentence. */
-export function createWarningNote(text: string): CreateWarning {
-  return appendCreateWarningNote(NO_CREATE_WARNING, text, (_, next) => next)
+export function createWarningNote(text: string, note: string = text): CreateWarning {
+  return appendCreateWarningNote(NO_CREATE_WARNING, text, (_, next) => next, note)
 }
 
 export function combineCreateWarnings(
@@ -153,7 +147,7 @@ export function createWarningFields(acc: CreateWarning): {
   }
   const details: CreateWarningDetails = { boundWarning: acc.warning, items: [...acc.items] }
   // Over budget, the whole addon goes: clients read the legacy `warning` rather than a partial list.
-  return createWarningUtf8Bytes(details) > CREATE_WARNING_MAX_UTF8_BYTES
+  return createWarningDetailsBytes(details) > CREATE_WARNING_MAX_UTF8_BYTES
     ? { warning: acc.warning }
     : { warning: acc.warning, warningDetails: details }
 }
