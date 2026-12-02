@@ -40,6 +40,7 @@ type Candidate = {
   expected: NonNullable<AgentSessionTabVisibilityOptions['expected']>
   activityAt: number
   background: boolean
+  protection: () => ChatCloseSkipReason | null
 }
 type Inspection = Candidate | { paneId: string | null; reason: ChatCloseSkipReason }
 
@@ -144,7 +145,7 @@ function chatCloser({ runtime, pairedDeviceId }: RpcContext, caller: Caller, req
     if (!background && isReopenedChatTabId(paneId)) {
       return skip('user_opened')
     }
-    const protection = runtime.readChatCloseProtection(id, workspaceId, ids, !background)
+    const protection = runtime.readChatCloseProtection(id, workspaceId, ids)
     if (protection) {
       return skip(protection)
     }
@@ -175,6 +176,7 @@ function chatCloser({ runtime, pairedDeviceId }: RpcContext, caller: Caller, req
     }
     return {
       surface,
+      protection: () => runtime.readChatCloseProtection(id, workspaceId, ids),
       expected: {
         tabId: paneId,
         workspaceId,
@@ -200,6 +202,7 @@ function chatCloser({ runtime, pairedDeviceId }: RpcContext, caller: Caller, req
       candidate.background,
       {
         expected,
+        reprotect: () => candidate.protection() !== null,
         admit: () => {
           const now = inspect(id, {
             expectPane: expected.tabId,

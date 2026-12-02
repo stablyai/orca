@@ -85,7 +85,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     destructive: true,
     notes: [
       "Run from the bot's chat on its own host. Use the paneId from --probe and updatedAt from agent show to guard a later close.",
-      'Chat history stays available for resume.'
+      'Chat history stays available for resume.',
+      'Refused through a paired runtime: the bot token only works on its own host.'
     ]
   },
   {

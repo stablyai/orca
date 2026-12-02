@@ -12,7 +12,8 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Checks only structured bot and worker chats. Home, pinned, kept-open, and selected tabs are protected.',
       '--probe counts candidates and skip reasons without closing tabs. --exclude-home is accepted explicitly and is always in effect.',
-      'Chat history stays available for resume.'
+      'Chat history stays available for resume.',
+      'Through a paired runtime it acts as the owner of that host and sends no caller chat or bot token. Chats that were ever focused stay open.'
     ],
     examples: ['orca agent close --state done --older-than 60m --probe --json']
   },

@@ -5,7 +5,7 @@ import { isBotBackgroundRun } from '../../bots/bot-background-run-records'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import { isUserKeptWorkerTerminal } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
+import { workerKeepOpenReason } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { structuredWorkerProcessIncarnation } from '../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
 export function chatCloseOwnership(
@@ -32,7 +32,11 @@ export function chatCloseOwnership(
     }
     return botId && botId !== bot.id ? 'foreign_bot' : 'bot_chat'
   }
-  if (isUserKeptWorkerTerminal(resource) || resource.ownership_state === 'user_owned') {
+  if (workerKeepOpenReason(resource) || resource.ownership_state === 'user_owned') {
+    return 'kept_open'
+  }
+  // An owned worker still receives direct mail through its tab, so only a released one is retired.
+  if (resource.release_state !== 'released') {
     return 'kept_open'
   }
   const owner = db.getDispatchContextById(resource.owner_dispatch_id)

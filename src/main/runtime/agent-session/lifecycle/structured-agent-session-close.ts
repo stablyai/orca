@@ -207,7 +207,11 @@ export async function retireCapturedStructuredSessionSurface(
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
   background = false,
-  guard?: Required<Pick<AgentSessionTabVisibilityOptions, 'expected'>> & { admit: () => boolean }
+  guard?: Required<Pick<AgentSessionTabVisibilityOptions, 'expected'>> & {
+    admit: () => boolean
+    /** A selection can land while the journal write is pending; it then wins and the tab returns. */
+    reprotect: () => boolean
+  }
 ): Promise<{ committed: boolean; error?: unknown }> {
   const current = (hidden = false) =>
     structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, hidden)
@@ -229,6 +233,10 @@ export async function retireCapturedStructuredSessionSurface(
       }
     })
     committed = true
+    if (guard?.reprotect()) {
+      await host.setSessionTabVisibility(sessionId, true)
+      return { committed: false }
+    }
   } catch (error) {
     if (
       error === obsolete ||

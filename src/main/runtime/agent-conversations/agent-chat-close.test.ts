@@ -11,7 +11,15 @@ import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-
 import { botChatTakingMailNow } from '../rpc/methods/bots-chats'
 import { closeFinishedAgentChats } from './agent-chat-close'
 
-it('retires an old non-Worker bot tab while its conversation still accepts mail', async () => {
+async function withSettledBotChat(
+  run: (ctx: {
+    rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>>
+    runtime: ReturnType<ReturnType<typeof createOrchestrationRpcHarness>['setup']>['runtime']
+    ctx: ReturnType<ReturnType<typeof createOrchestrationRpcHarness>['setup']>['ctx']
+    bot: ReturnType<typeof makeTestBot>
+    sessionId: ReturnType<typeof testOrcaSessionId>
+  }) => Promise<void>
+) {
   const sessionId = testOrcaSessionId('6970f8ab-6dc4-4715-99d1-39300c993f0f')
   const bot = makeTestBot()
   const location = {
@@ -46,7 +54,20 @@ it('retires an old non-Worker bot tab while its conversation still accepts mail'
       subject
     )
 
-    const options = { olderThanMs: 60 * 60_000 }
+    await run({ rig, runtime, ctx, bot, sessionId })
+  } finally {
+    agentHookServer.dropStructuredStatus(subject)
+    setStructuredAgentSessionHost(null)
+    vi.restoreAllMocks()
+    h.cleanup()
+    await rig.dispose()
+  }
+}
+
+const options = { olderThanMs: 60 * 60_000 }
+
+it('retires an old non-Worker bot tab while its conversation still accepts mail', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, bot, sessionId }) => {
     expect(await closeFinishedAgentChats(ctx, { ...options, probe: true })).toEqual({
       candidates: 1,
       closed: 0,
@@ -58,11 +79,15 @@ it('retires an old non-Worker bot tab while its conversation still accepts mail'
     expect(rig.host.isSessionTabVisible(sessionId)).toBe(false)
     expect(rig.store.getConversation(sessionId)?.lastTurn?.reply).toBe('Saved reply')
     expect(botChatTakingMailNow(runtime, bot, sessionId)?.sessionId).toBe(sessionId)
-  } finally {
-    agentHookServer.dropStructuredStatus(subject)
-    setStructuredAgentSessionHost(null)
-    vi.restoreAllMocks()
-    h.cleanup()
-    await rig.dispose()
-  }
-})
+  }))
+
+it('keeps the tab when a selection lands while the journal write is pending', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
+    let reads = 0
+    // Reads 1 and 2 are the inspection and the admission inside the write; read 3 follows the write.
+    vi.spyOn(runtime, 'readChatCloseProtection').mockImplementation(() =>
+      ++reads >= 3 ? 'focused' : null
+    )
+    expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
+    expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+  }))

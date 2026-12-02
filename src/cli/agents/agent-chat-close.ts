@@ -17,7 +17,11 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalDurationFlag } from '../workspaces/worktree-ps-recent'
 
-function closeCaller() {
+/** The caller's chat and bot token belong to this host; a paired host never receives them. */
+function closeCaller(remote: boolean) {
+  if (remote) {
+    return {}
+  }
   const botToken = readInjectedBotToken()
   return { ...callerChat(), ...(botToken ? { botToken } : {}) }
 }
@@ -32,7 +36,7 @@ export const closeAgentChats: CommandHandler = async ({ client, flags, json }) =
     )
   }
   const { result } = await client.call<AgentCloseResult>('agent.close', {
-    ...closeCaller(),
+    ...closeCaller(client.isRemote),
     state,
     olderThanMs,
     probe: flags.has('probe')
@@ -48,6 +52,12 @@ export const closeAgentChats: CommandHandler = async ({ client, flags, json }) =
 }
 
 export const closeBotChat: CommandHandler = async ({ client, flags, json }) => {
+  if (client.isRemote) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Run this command from the bot chat on its own host, not through a paired runtime.'
+    )
+  }
   const id = getRequiredStringFlag(flags, 'id')
   const sessionId = parseOrcaSessionAddress(id) ?? id
   if (!isOrcaSessionId(sessionId)) {
@@ -56,7 +66,7 @@ export const closeBotChat: CommandHandler = async ({ client, flags, json }) => {
   const expectPane = getOptionalStringFlag(flags, 'expect-pane')
   const expectUpdatedAt = getOptionalNonNegativeIntegerFlag(flags, 'expect-updated-at')
   const { result } = await client.call<BotChatCloseResult>('bots.chats.close', {
-    ...closeCaller(),
+    ...closeCaller(false),
     sessionId,
     ...(expectPane === undefined ? {} : { expectPane }),
     ...(expectUpdatedAt === undefined ? {} : { expectUpdatedAt }),

@@ -27,8 +27,8 @@ import { waitForAgentSend } from '../../../agent-conversations/agent-conversatio
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
 
-/** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
- *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
+/** `orca agent list/show/read/send/wait/close`: agents by their Orca session ID. `send` writes one
+ *  message into a chat, kept under its request ID; `close` only hides finished chat tabs; the rest never send to, start or wake an agent. */
 export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
     name: 'agent.close',

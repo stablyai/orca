@@ -85,8 +85,7 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
   readChatCloseProtection(
     sessionId: string,
     worktreeId: string,
-    ids: ReadonlySet<string>,
-    protectPreviouslyFocused: boolean
+    ids: ReadonlySet<string>
   ): ChatCloseSkipReason | null {
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
@@ -116,8 +115,8 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     if ([...raw, ...saved].some((tab) => tab.isPinned)) {
       return 'pinned'
     }
-    // A recorded focus is a user claim even when the window has since moved to another workspace.
-    if (protectPreviouslyFocused && saved.some((tab) => tab.lastFocusedAt !== undefined)) {
+    // A recorded focus is a user claim, and the only main-side trace of a composer draft the renderer has not saved.
+    if (saved.some((tab) => tab.lastFocusedAt !== undefined)) {
       return 'focused'
     }
     const activeWorktree = session?.activeWorkspaceKey ?? session?.activeWorktreeId
