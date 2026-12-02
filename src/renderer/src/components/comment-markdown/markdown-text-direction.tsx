@@ -1,7 +1,6 @@
 import React, { createContext, useContext } from 'react'
 import type { Element } from 'hast'
 import type { Components } from 'react-markdown'
-import { cn } from '@/lib/class-names'
 
 export type MarkdownTextDirection = 'rtl' | 'ltr'
 
@@ -164,7 +163,8 @@ export function markdownNodeDirection(
 
 const MarkdownListDirectionContext = createContext<MarkdownTextDirection | undefined>(undefined)
 
-const LEADING_BLOCK_TAGS = new Set([
+// Children that lay out as blocks (images and display math included) keep their own direction.
+const BLOCK_RENDERED_TAGS = new Set([
   'p',
   'pre',
   'ul',
@@ -178,17 +178,77 @@ const LEADING_BLOCK_TAGS = new Set([
   'h3',
   'h4',
   'h5',
-  'h6'
+  'h6',
+  'details',
+  'summary',
+  'dl',
+  'section',
+  'figure',
+  'img'
 ])
 
-// Why: a block child sets its own direction (a loose item's <p> gets dir), and a mark before it would add an empty line.
-function startsWithInlineContent(node?: Element): boolean {
-  const first = node?.children.find(
-    (child) => child.type === 'element' || (child.type === 'text' && child.value.trim() !== '')
-  )
+/** Stays outside an isolated run: blocks, images and the task checkbox, plus <br> so each line isolates. */
+function endsInlineRun(child: Element): boolean {
+  const className = child.properties.className
   return (
-    first?.type === 'text' || (first?.type === 'element' && !LEADING_BLOCK_TAGS.has(first.tagName))
+    BLOCK_RENDERED_TAGS.has(child.tagName) ||
+    child.tagName === 'input' ||
+    child.tagName === 'br' ||
+    (Array.isArray(className) && className.includes('block')) ||
+    (child.tagName === 'a' &&
+      child.children.some(
+        (grandchild) => grandchild.type === 'element' && grandchild.tagName === 'img'
+      ))
   )
+}
+
+/** Whitespace, including the word groups streaming wraps it in. */
+function isBlank(child: Element['children'][number]): boolean {
+  if (child.type === 'text') {
+    return child.value.trim() === ''
+  }
+  return child.type === 'element' && child.tagName === 'span' && child.children.every(isBlank)
+}
+
+/** Wraps each run of inline children in an isolate with the item's direction; blocks set their own. */
+function isolateInlineRuns(
+  node: Element,
+  children: React.ReactNode,
+  dir: MarkdownTextDirection
+): React.ReactNode {
+  const rendered = Array.isArray(children) ? children : children === undefined ? [] : [children]
+  // Why: the renderer drops only comments and doctypes, so the rest line up with rendered children one to one.
+  const sources = node.children.filter((child) => child.type === 'element' || child.type === 'text')
+  if (sources.length !== rendered.length) {
+    return children
+  }
+  const out: React.ReactNode[] = []
+  let run: React.ReactNode[] = []
+  let runHasContent = false
+  const flush = (): void => {
+    if (runHasContent) {
+      out.push(
+        <span key={`dir-run-${out.length}`} dir={dir}>
+          {run}
+        </span>
+      )
+    } else {
+      out.push(...run)
+    }
+    run = []
+    runHasContent = false
+  }
+  sources.forEach((source, index) => {
+    if (source.type === 'element' && endsInlineRun(source)) {
+      flush()
+      out.push(rendered[index])
+      return
+    }
+    run.push(rendered[index])
+    runHasContent ||= !isBlank(source)
+  })
+  flush()
+  return out
 }
 
 export function MarkdownList({
@@ -234,22 +294,12 @@ export function MarkdownListItem({
 }): React.JSX.Element {
   const listDir = useContext(MarkdownListDirectionContext)
   const itemDir = markdownNodeDirection(node, { skipNestedLists: true })
-  // Keep markers on the list's edge while letting opposite-direction items order their own runs.
-  const mixedInList = itemDir !== undefined && listDir !== undefined && itemDir !== listDir
-  // Why: plaintext picks "React" in "React هو…" as first strong; a generated, uncopyable mark applies itemDir.
-  const leadingMark = mixedInList && startsWithInlineContent(node)
+  // Why: the <li> keeps the list's direction so its marker, number and checkbox stay on the list's edge.
+  const mixedInList =
+    node !== undefined && itemDir !== undefined && listDir !== undefined && itemDir !== listDir
   return (
-    <li
-      value={value}
-      data-bidi-mark={leadingMark ? (itemDir === 'rtl' ? '\u200F' : '\u200E') : undefined}
-      className={cn(
-        className,
-        mixedInList && '[unicode-bidi:plaintext]',
-        leadingMark && 'before:content-[attr(data-bidi-mark)]',
-        mixedInList && (listDir === 'rtl' ? 'text-right' : 'text-left')
-      )}
-    >
-      {children}
+    <li value={value} className={className}>
+      {mixedInList ? isolateInlineRuns(node, children, itemDir) : children}
     </li>
   )
 }
