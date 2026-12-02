@@ -61,12 +61,14 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
     const run = getPresentStringFlag(flags, 'run')
+    const terminal = getPresentStringFlag(flags, 'terminal')
     const result = await client.call<{
       messages: MessageSummary[]
       count: number
+      otherMailboxes?: string[]
     }>('orchestration.inbox', {
       limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
-      terminal: getPresentStringFlag(flags, 'terminal'),
+      terminal,
       run
     })
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
@@ -78,21 +80,22 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     }
     if (!full) {
       printOrchestrationResult(result, json, {
-        fields: (value): { messages: MessageView[] } => ({
+        fields: (value): { messages: MessageView[]; otherMailboxes?: string[] } => ({
           messages: value.messages.map((message) =>
             inboxRowView(toMessageView(message, { recipient: true }))
-          )
+          ),
+          ...(value.otherMailboxes ? { otherMailboxes: value.otherMailboxes } : {})
         }),
         text: (fields) =>
           fields.messages.length === 0
-            ? 'No messages.'
+            ? emptyInboxText(terminal, fields.otherMailboxes)
             : fields.messages.map((view) => formatMessageViewText(view)).join('\n\n')
       })
       return
     }
     printResult(result, json, (value) => {
       if (value.count === 0) {
-        return 'No messages.'
+        return emptyInboxText(terminal, value.otherMailboxes)
       }
       return value.messages
         .map((message) => {
@@ -112,6 +115,12 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
         .join(full ? '\n\n' : '\n')
     })
   }
+}
+
+function emptyInboxText(terminal: string | undefined, otherMailboxes: string[] = []): string {
+  return otherMailboxes.length === 0
+    ? 'No messages.'
+    : `No messages. Mail for ${terminal} is in ${otherMailboxes.join(', ')}; read it with orca orchestration inbox --terminal ${otherMailboxes[0]}.`
 }
 
 const INBOX_BODY_PREVIEW_CHARS = 200

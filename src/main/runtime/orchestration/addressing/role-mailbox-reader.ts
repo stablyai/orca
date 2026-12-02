@@ -19,3 +19,12 @@ export function partyReadsRoleMailbox(
   }
   return false
 }
+
+/** The `run:<id>` and `dispatch:<id>` mailboxes `party` reads now (the reverse of `partyReadsRoleMailbox`). */
+export function roleMailboxesOf(db: OrchestrationDb, party: OrchestrationPartyIdentity): string[] {
+  const dispatch = db.getActiveDispatchForIdentity(party.address, party.paneKey ?? undefined)
+  return [
+    ...db.runsBoundToCoordinator(party).map((run) => `run:${run.id}`),
+    ...(dispatch ? [`dispatch:${dispatch.id}`] : [])
+  ]
+}
