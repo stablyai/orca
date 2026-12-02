@@ -16,6 +16,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, open: vi.fn(actual.open) }
 })
 
+const { open: realOpen } = await vi.importActual<typeof files>('node:fs/promises')
+const { createReadStream: realCreateReadStream } = await vi.importActual<typeof fs>('node:fs')
+
 let fixtureDirectory: string | undefined
 afterEach(async () => {
   vi.resetAllMocks()
@@ -57,7 +60,6 @@ it.each(['source', 'destination', 'before opening'])(
       opened.push(path)
       openedAfterAbort ||= controller.signal.aborted
     }
-    const { open: realOpen } = await vi.importActual<typeof files>('node:fs/promises')
     vi.spyOn(files, 'open').mockImplementation(async (path, flags, mode) => {
       recordOpen(String(path))
       const handle = await realOpen(path, flags, mode)
@@ -76,7 +78,6 @@ it.each(['source', 'destination', 'before opening'])(
       })
       return handle
     })
-    const { createReadStream: realCreateReadStream } = await vi.importActual<typeof fs>('node:fs')
     vi.spyOn(fs, 'createReadStream').mockImplementation((path, options) => {
       recordOpen(String(path))
       const stream = realCreateReadStream(path, options)
