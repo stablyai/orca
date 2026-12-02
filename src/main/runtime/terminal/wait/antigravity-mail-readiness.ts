@@ -156,14 +156,14 @@ export function prepareUnverifiedAntigravityMail(
     if (token === null) {
       return
     }
-    const settle = (changed: boolean): void => {
+    const settle = (): void => {
       const currentAgent = deps.getPaneTerminalAgent(ptyId)
       const outcome = deps.discoveryRetries.finish(ptyId, token, currentAgent !== null)
       if (outcome.stale) {
         return
       }
       const { shouldRetry, reservedByMailbox } = outcome
-      if (changed && currentAgent === 'antigravity') {
+      if (currentAgent === 'antigravity') {
         options.onIdentified(reservedByMailbox)
       } else if (
         shouldRetry &&
@@ -176,7 +176,7 @@ export function prepareUnverifiedAntigravityMail(
     }
     void deps
       .refreshForegroundAgent(ptyId)
-      .then(settle, () => settle(false))
+      .then(settle, settle)
       .catch(() => undefined)
     return
   }
