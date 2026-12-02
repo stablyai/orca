@@ -7,7 +7,11 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { addLocalRepoFromPath } from '../../ipc/repos/local-repo-registration'
 import { listDetectedWorktreesForCapturedRepo } from '../../ipc/worktrees/listing/detected-provider-listing'
 import { Store } from '../../persistence/loading-store/store'
-import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import {
+  closeTestStores,
+  createSqliteTestStore,
+  readPersistedState
+} from '../../persistence/persistence-test-harness'
 import { dropWorkspacesTheListingInvalidates } from '../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { OrcaRuntimeService } from '../orca-runtime'
 import type { RpcRequest } from '../rpc/core'
@@ -40,7 +44,8 @@ it.each(['desktop', 'runtime'])(
     await gitExecFileAsync(['init'], { cwd: project })
     await writeFile(join(project, 'project-notes.txt'), 'Outer folder notes')
 
-    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const dataFile = join(sandbox, 'profile', 'data.json')
+    const store = createSqliteTestStore(Store, { dataFile })
     const runtime = new OrcaRuntimeService(store)
     const dispatcher = new RpcDispatcher({
       runtime,
@@ -141,5 +146,9 @@ it.each(['desktop', 'runtime'])(
       result: { terminal: { worktreeId } }
     })
     expect(spawnedAt).toEqual([repo.path])
+    await store.flushPendingOrThrowAsync()
+    expect(readPersistedState(dataFile).repos).toMatchObject([
+      { id: repo.id, kind: 'folder', hadGitWorktreeCatalog: true }
+    ])
   }
 )

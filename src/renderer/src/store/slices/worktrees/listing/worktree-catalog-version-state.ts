@@ -24,11 +24,13 @@ export function isStaleWorktreeCatalogPublication(
   repoId: string,
   hostId: ExecutionHostId,
   version: WorktreeCatalogVersion | undefined,
-  repoKind?: RepoKind
+  repoKind?: RepoKind,
+  ownerMayBeMissing = false
 ): boolean {
   if (repoKind !== undefined && state.repos) {
     const current = findIndexedRepoOwnerForHost(state.repos, repoId, hostId)
-    if (!current || getRepoKind(current) !== repoKind) {
+    // A folder reply needs its owner row to scope cleanup to the folder's path.
+    if (current ? getRepoKind(current) !== repoKind : !ownerMayBeMissing || repoKind === 'folder') {
       return true
     }
   }

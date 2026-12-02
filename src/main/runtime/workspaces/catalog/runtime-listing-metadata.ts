@@ -5,14 +5,8 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WitnessedRuntimeWorktreeScan } from './runtime-witnessed-worktree-scan'
 import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
-import {
-  readAllWorktreeMetaForRepo,
-  readWorktreeMetaForHost
-} from '../../../persistence/host-qualified-worktree-meta'
+import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId, repoCatalogCoversWorktree } from '../../../../shared/worktree/id'
-import { collectPersistedWorktreeIdsForSessionHydration } from '../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 
 export function readRuntimeWorktreeMetadata(
   store: RuntimeStore,
@@ -58,24 +52,4 @@ export function readRuntimeListingMetadata(
     workspaceMetadata,
     ownedMeta: (worktreeId) => getRepoOwnedWorktreeMeta(repo, worktreeId, metaById, repoOwnerCount)
   }
-}
-
-export function hasPersistedWorkspaceOutsideFolderCatalog(
-  store: RuntimeStore,
-  repo: Repo
-): boolean {
-  const outsideCatalog = (id: string) =>
-    getRepoIdFromWorktreeId(id) === repo.id && !repoCatalogCoversWorktree(repo, id)
-  if (Object.keys(readAllWorktreeMetaForRepo(store, repo)).some(outsideCatalog)) {
-    return true
-  }
-  const session = store.getWorkspaceSession?.(getRepoExecutionHostId(repo))
-  if (session) {
-    for (const key of collectPersistedWorktreeIdsForSessionHydration(session)) {
-      if (outsideCatalog(normalizeWorkspaceSessionKeyToWorkspaceId(key))) {
-        return true
-      }
-    }
-  }
-  return false
 }

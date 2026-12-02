@@ -56,7 +56,8 @@ export function worktreeListingRefusal(
       repoId,
       hostId,
       refresh.result.catalogVersion,
-      refresh.repoKind
+      refresh.repoKind,
+      ownerMayBeMissing
     )
   ) {
     return 'superseded'

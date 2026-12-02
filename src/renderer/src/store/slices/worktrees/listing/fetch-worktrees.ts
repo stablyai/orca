@@ -101,7 +101,8 @@ export function createFetchWorktrees(
             repoId,
             hostId,
             result.catalogVersion,
-            result.repoKind ?? repoKind
+            result.repoKind ?? repoKind,
+            ownerWasMissingAtStart
           ),
         ...(options?.forceFresh ? { forceFresh: true } : {})
       })

@@ -61,7 +61,8 @@ export function createFetchDetectedWorktrees(
             repoId,
             hostId,
             result.catalogVersion,
-            result.repoKind ?? repoKind
+            result.repoKind ?? repoKind,
+            ownerWasMissingAtStart
           )
       })
       if (refresh.status !== 'admitted') {

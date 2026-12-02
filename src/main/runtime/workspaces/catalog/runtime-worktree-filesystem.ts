@@ -28,10 +28,7 @@ import {
   type WorktreeVisibilitySourceMatcher
 } from '../../../../shared/worktree/visibility/visibility-sources'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
-import {
-  hasPersistedWorkspaceOutsideFolderCatalog,
-  readRuntimeListingMetadata
-} from './runtime-listing-metadata'
+import { readRuntimeListingMetadata } from './runtime-listing-metadata'
 
 /** Callers hold a local removal route; an `ssh:` or `runtime:` host is refused before this. */
 export async function isLocalRuntimeWorktreePathMissing(
@@ -119,7 +116,7 @@ export function listDetectedRuntimeFolderWorkspaces(
     repoId: repo.id,
     repoKind: 'folder',
     // Older clients treat every omitted checkout as deleted.
-    authoritative: acceptRepoCatalogKind || !hasPersistedWorkspaceOutsideFolderCatalog(store, repo),
+    authoritative: acceptRepoCatalogKind || repo.hadGitWorktreeCatalog !== true,
     source: 'git',
     catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
     workspaceMetadata: listed.workspaceMetadata,
