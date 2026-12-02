@@ -1,4 +1,5 @@
 import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../../../src/shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import { ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import {
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
@@ -32,6 +33,7 @@ import { TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY } from '../../../../src/sh
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
+  ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY,
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,

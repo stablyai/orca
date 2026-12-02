@@ -26,6 +26,8 @@ import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-a
 import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
+import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import { AccountUsagePublication } from './account-usage-publication'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -160,6 +162,7 @@ export abstract class RateLimitServiceState {
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
   protected stateListeners = new Set<(state: RateLimitState) => void>()
+  protected readonly usagePublication = new AccountUsagePublication()
 
   private publicationPending = false
   private publicationInFlight: Promise<void> | null = null
@@ -172,6 +175,12 @@ export abstract class RateLimitServiceState {
     return () => {
       this.stateListeners.delete(listener)
     }
+  }
+
+  onUsageChange(
+    listener: (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[]) => void
+  ): () => void {
+    return this.usagePublication.subscribe(listener)
   }
 
   protected abstract getState(): Promise<RateLimitState>
@@ -233,6 +242,24 @@ export abstract class RateLimitServiceState {
       return
     }
     this.publicationPending = true
+    this.schedulePublication()
+  }
+
+  protected publishAccountUsage(update: AccountUsageUpdate, includeLegacyStream = false): void {
+    if (this.publicationStopped || (!this.mainWindow && !this.usagePublication.hasListeners)) {
+      return
+    }
+    this.usagePublication.queue(update, includeLegacyStream)
+    this.schedulePublication()
+  }
+
+  protected flushDesktopUsage(): void {
+    if (!this.publicationPending) {
+      this.usagePublication.flushDesktop(this.mainWindow)
+    }
+  }
+
+  private schedulePublication(): void {
     if (!this.publicationInFlight) {
       this.publicationInFlight = Promise.resolve().then(() => this.publishLatestState())
       void this.publicationInFlight.catch((error: unknown) =>
@@ -243,8 +270,16 @@ export abstract class RateLimitServiceState {
 
   private async publishLatestState(): Promise<void> {
     try {
-      while (this.publicationPending && !this.publicationStopped) {
+      while (
+        !this.publicationStopped &&
+        (this.publicationPending || this.usagePublication.pending)
+      ) {
+        if (!this.publicationPending) {
+          this.usagePublication.publish(this.mainWindow)
+          continue
+        }
         this.publicationPending = false
+        this.usagePublication.clear()
         if (!this.stateListeners.size && (!this.mainWindow || this.mainWindow.isDestroyed())) {
           continue
         }

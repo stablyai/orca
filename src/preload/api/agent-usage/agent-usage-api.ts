@@ -1,3 +1,4 @@
+import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type {
   BackendConnectionListener,
   BackendConnectionPurpose
@@ -86,4 +87,5 @@ export type RateLimitsApi = {
     explicit?: boolean
   ) => Promise<RuntimeTargetUsageRead | null>
   onUpdate: (callback: (state: RateLimitState) => void) => () => void
+  onUsageUpdate?: (callback: (updates: AccountUsageUpdate[]) => void) => () => void
 }

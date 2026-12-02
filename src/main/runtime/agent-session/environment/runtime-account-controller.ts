@@ -40,6 +40,7 @@ import {
 import type { HostClaudeProfileRefresh } from './host-claude-profile-refresh'
 import { HostAccountLaunchEnvState } from './host-account-launch-env-state'
 import { subscribeRuntimeAccountChanges } from './runtime-account-change-subscription'
+import type { AccountUsageUpdate } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { readRuntimeAccountsSnapshot } from './runtime-account-snapshot'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
 
@@ -319,14 +320,18 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.addAccountFromHome(sourceHome, target)
   }
 
-  onChanged(listener: (snapshot: AccountsSnapshot) => void): () => void {
+  onChanged(
+    listener: (snapshot: AccountsSnapshot) => void,
+    onUsage?: (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[]) => void
+  ): () => void {
     return subscribeRuntimeAccountChanges(
       this.requireServices(),
       {
         stream: () => this.getStreamSnapshot(),
         dataAccounts: () => this.streamDataAccountsSnapshot()
       },
-      listener
+      listener,
+      onUsage
     )
   }
 

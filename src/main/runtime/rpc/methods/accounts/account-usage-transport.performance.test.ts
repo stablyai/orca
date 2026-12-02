@@ -1,0 +1,196 @@
+import { EventEmitter } from 'node:events'
+import { resolve } from 'node:path'
+import type { BrowserWindow } from 'electron'
+import { expect, it, vi } from 'vitest'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasMiniMaxSessionCookie } from '../../../../minimax/minimax-cookie-store'
+import { RuntimeAccountController } from '../../../agent-session/environment/runtime-account-controller'
+import { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
+import type { RpcContext } from '../../core'
+import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
+
+vi.mock('../../../../minimax/minimax-cookie-store', () => ({
+  hasMiniMaxSessionCookie: vi.fn(async () => false)
+}))
+vi.mock('../../../../minimax/minimax-api-key-store', () => ({
+  hasMiniMaxApiKey: async () => false
+}))
+vi.mock('../../../../zcode/zcode-plan-api-key-store', () => ({
+  hasZcodePlanApiKey: async () => false
+}))
+vi.mock('../../../../rate-limits/providers/claude/claude-active-usage-fetch', () => ({
+  fetchActiveClaudeRateLimits: async () => reading('claude')
+}))
+vi.mock('../../../../rate-limits/providers/claude/claude-managed-account-usage', () => ({
+  fetchInactiveClaudeAccountUsage: async () => reading('claude')
+}))
+vi.mock('../../../../rate-limits/providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: async () => reading('codex')
+}))
+
+const now = Date.parse('2026-06-02T12:00:00Z')
+const resetsAt = now + 3_600_000
+const configDir = resolve('fixture-selected')
+
+function reading(provider: 'claude' | 'codex'): ProviderRateLimits {
+  return {
+    provider,
+    session: { usedPercent: 10, windowMinutes: 300, resetsAt, resetDescription: null },
+    weekly: null,
+    updatedAt: now,
+    error: null,
+    status: 'ok'
+  }
+}
+
+// Guard the 2,000 usage rows and 2,000 roster rows sent per live receipt in #55174.
+it('sends one usage row for one change with 1,000 cached accounts per provider', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(now)
+  const service = new RateLimitService()
+  const abort = new AbortController()
+  const streams: Promise<void>[] = []
+  try {
+    const accounts = Array.from({ length: 1_000 }, (_, index) => ({
+      id: String(index),
+      email: `account${index}@example.invalid`,
+      authMethod: 'subscription-oauth' as const,
+      createdAt: now,
+      updatedAt: now,
+      lastAuthenticatedAt: now
+    }))
+    const claudeRoster = vi.fn(() => accounts)
+    const codexRoster = vi.fn(() =>
+      accounts.map(({ id }) => ({
+        id,
+        resolveHome: () => ({
+          kind: 'ready' as const,
+          managedHomePath: resolve(id),
+          backendUsageOnly: true
+        })
+      }))
+    )
+    service.setProviderUsagePolicyResolver(() => 'enabled')
+    service.setInactiveClaudeAccountsResolver(claudeRoster)
+    service.setInactiveCodexAccountsResolver(codexRoster)
+    service.setClaudeAuthPreparationResolver(async () => ({
+      configDir,
+      envPatch: { CLAUDE_CONFIG_DIR: configDir },
+      provenance: 'selected'
+    }))
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null })
+    await service.fetchInactiveClaudeAccountsOnOpen()
+    await service.fetchInactiveCodexAccountsOnOpen()
+    await vi.advanceTimersByTimeAsync(0)
+
+    const desktop = vi.fn<(channel: string, payload: unknown) => void>()
+    const window = Object.assign(new EventEmitter(), {
+      isVisible: () => true,
+      isMinimized: () => false,
+      isDestroyed: () => false,
+      webContents: { send: desktop }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the queried window methods.
+    service.attach(window as unknown as BrowserWindow)
+
+    const controller = new RuntimeAccountController()
+    const listClaude = vi.fn(() => ({ accounts, activeAccountId: null }))
+    const listCodex = vi.fn(async () => ({ accounts, activeAccountId: null }))
+    controller.setServices({
+      rateLimits: service,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshots use only listAccounts and onAccountRenamed.
+      claudeAccounts: {
+        listAccounts: listClaude,
+        onAccountRenamed: () => () => {}
+      } as Parameters<typeof controller.setServices>[0]['claudeAccounts'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshots use only listAccounts and onAccountRenamed.
+      codexAccounts: {
+        listAccounts: listCodex,
+        onAccountRenamed: () => () => {}
+      } as Parameters<typeof controller.setServices>[0]['codexAccounts']
+    })
+    const cleanups = new Map<string, () => void>()
+    const runtime = {
+      onAccountsChanged: controller.onChanged.bind(controller),
+      getUsageRateLimits: () => service,
+      getAccountsStreamSnapshot: controller.getStreamSnapshot.bind(controller),
+      refreshAccountsForMobileSubscriber: async () => {},
+      registerSubscriptionCleanup: (id: string, cleanup: () => void) => cleanups.set(id, cleanup),
+      cleanupSubscription: (id: string) => {
+        const cleanup = cleanups.get(id)
+        cleanups.delete(id)
+        cleanup?.()
+      }
+    }
+    const subscribe = (capabilities?: string[]) => {
+      const frames = vi.fn<(message: unknown) => void>()
+      streams.push(
+        ACCOUNT_SUBSCRIPTION_METHOD.handler(
+          undefined,
+          {
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the subscription's runtime surface.
+            runtime: runtime as unknown as RpcContext['runtime'],
+            connectionId: 'fixture',
+            caller: { kind: 'paired-device', deviceId: 'fixture' },
+            signal: abort.signal,
+            clientCapabilities: capabilities
+          },
+          frames
+        )
+      )
+      return frames
+    }
+
+    const paired = subscribe(['accounts.usage-updates.v1'])
+    await vi.advanceTimersByTimeAsync(0)
+    const ready = paired.mock.calls[0]?.[0]
+    expect(ready).toMatchObject({
+      type: 'ready',
+      snapshot: {
+        claude: { accounts: { length: 1_000 } },
+        codex: { accounts: { length: 1_000 } },
+        rateLimits: {
+          inactiveClaudeAccounts: { length: 1_000 },
+          inactiveCodexAccounts: { length: 1_000 }
+        }
+      }
+    })
+    paired.mockClear()
+    desktop.mockClear()
+    claudeRoster.mockClear()
+    codexRoster.mockClear()
+    listClaude.mockClear()
+    listCodex.mockClear()
+    vi.mocked(hasMiniMaxSessionCookie).mockClear()
+    const timers = vi.getTimerCount()
+
+    service.ingestLiveClaudeRateLimits({
+      configDir,
+      fiveHour: { used_percentage: 71, resets_at: resetsAt / 1_000 },
+      sevenDay: null
+    })
+    await vi.advanceTimersByTimeAsync(0)
+
+    const update = expect.objectContaining({
+      provider: 'claude',
+      accountId: null,
+      rateLimits: expect.objectContaining({ session: expect.objectContaining({ usedPercent: 71 }) })
+    })
+    expect(desktop.mock.calls).toEqual([['rateLimits:usageUpdate', [update]]])
+    expect(paired.mock.calls).toEqual([
+      [{ type: 'usageDelta', rosterRevision: 1, updates: [update] }]
+    ])
+    expect(ready).toMatchObject({ rosterRevision: 1 })
+    expect(claudeRoster).not.toHaveBeenCalled()
+    expect(codexRoster).not.toHaveBeenCalled()
+    expect(listClaude).not.toHaveBeenCalled()
+    expect(listCodex).not.toHaveBeenCalled()
+    expect(hasMiniMaxSessionCookie).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(timers)
+  } finally {
+    abort.abort()
+    await Promise.all(streams)
+    service.stop()
+    vi.useRealTimers()
+  }
+})

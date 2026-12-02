@@ -190,6 +190,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.detachWindowListeners?.()
     this.mainWindow = mainWindow
     const refreshOnResume = (): void => {
+      this.flushDesktopUsage()
       void this.refreshIfWatched()
     }
     // Replacing windows must also detach the old closed listener.
@@ -206,6 +207,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       }
       if (this.mainWindow === mainWindow) {
         this.mainWindow = null
+        this.usagePublication.clearDesktop()
       }
     }
     mainWindow.on('focus', refreshOnResume)
@@ -261,6 +263,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
+    this.usagePublication.clear()
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()
