@@ -257,7 +257,7 @@ it('keeps a quiet item wake in storage while hiding its timeline post after succ
     resolvedBy: null,
     resolvedAt: 3
   }
-  const child = { id: 'native-child', label: 'Check docs', state: 'done' } as const
+  const child = { id: 'native-child', label: 'Check docs', state: 'completed' } as const
   const kept: AgentJournalItemBody[] = [
     backgroundTaskJournalBody({
       type: 'background-task',
