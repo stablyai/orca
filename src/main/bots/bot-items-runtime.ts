@@ -7,14 +7,13 @@ import {
   type BotChangeScope,
   type BotNeedsYouCounts
 } from '../../shared/bots/bot-change-scope'
-import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
 import { botItemViewsFromRows, type BotItemViewDeps } from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
-import { botItemsStoreFile } from './bot-items-input'
+import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
   type BotItemAutomations,
@@ -144,14 +143,12 @@ export class BotItemsHost {
   }
 
   /** This profile's store, opened only when its items file exists. */
-  private async existingStore(): Promise<BotItemsRemote | null> {
+  async existingStore(startUsageLimitWaits = true): Promise<BotItemsRemote | null> {
     const path = botItemsStoreFile(getProfileUserDataPath())
-    const onDisk = () =>
-      access(path).then(
-        () => true,
-        () => false
-      )
-    return this.stores.has(path) || (await onDisk()) ? this.store() : null
+    if (!this.stores.has(path) && !(await botItemsFileExists(path))) {
+      return null
+    }
+    return this.store(startUsageLimitWaits)
   }
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */

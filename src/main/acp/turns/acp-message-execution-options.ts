@@ -57,6 +57,9 @@ export async function applyAcpMessageOptions(
       confirmsListedEffortAtSend(session.spec.agent) &&
       session.options.refusesEffort(value)
     ) {
+      if (session.options.replacedBackend) {
+        continue
+      }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
         new AgentSessionOptionRejectedError(detail),
@@ -134,23 +137,28 @@ function withListedModel(
   const { model, ...rest } = options
   const { chatModelIds, unlistedChatModel } = session.spec.dialect
   // A model this session already applied is listed.
-  if (!unlistedChatModel || !model || session.options.appliedInput.get('model') === model) {
+  if (
+    (!unlistedChatModel && !session.options.replacedBackend) ||
+    !model ||
+    session.options.appliedInput.get('model') === model
+  ) {
     return options
   }
   const listed = session.options.read().models.map((entry) => entry.id)
   if (listed.includes(chatModelIds?.get(model) ?? model)) {
     return options
   }
-  const named = unlistedChatModel(model, listed)
-  return named
-    ? {
-        ...rest,
-        model: named.model,
-        thinking: named.thinking,
-        effort: rest.effort ?? named.effort,
-        fastMode: rest.fastMode ?? named.fastMode
-      }
-    : options
+  const named = unlistedChatModel?.(model, listed)
+  if (named) {
+    return {
+      ...rest,
+      model: named.model,
+      thinking: named.thinking,
+      effort: rest.effort ?? named.effort,
+      fastMode: rest.fastMode ?? named.fastMode
+    }
+  }
+  return session.options.replacedBackend && listed.length > 0 ? rest : options
 }
 
 /** The running model's own spelling of an effort it lists under another name. */

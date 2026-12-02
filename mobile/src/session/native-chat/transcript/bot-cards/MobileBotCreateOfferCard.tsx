@@ -5,6 +5,7 @@ import { recomputeOn } from '../../../../hooks/recompute-on'
 import { Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
+import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
 import {
   type BotOfferAgentCheck,
   botCreateOfferAgent,
@@ -219,7 +220,7 @@ export function MobileBotCreateOfferCard({
       avatar={
         proposal.mascot && isBotMascotId(proposal.mascot)
           ? { kind: 'mascot', id: proposal.mascot }
-          : { kind: 'text', text: proposal.name.slice(0, 1).toUpperCase() }
+          : { kind: 'text', text: botInitial(proposal.name) }
       }
       size={BOT_CARD_AVATAR_SIZE}
     />

@@ -1,3 +1,4 @@
+import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
@@ -34,6 +35,8 @@ export type EndedChatTurn = {
   /** The turn row's journal key, the connector deliveries it answered, and the root prose written
    *  inside it (design item 125), and whether a tool call inside it may have acted. */
   turnItemId?: string
+  /** The turn's row says Orca cancelled it only to take a newer message. */
+  steered?: true
   stamps?: ConnectorReplyStamp[]
   turnProse?: string
   /** A bot's answer in it: its prose after its last tool call (structuredAgentSessionTurnReply). */
@@ -128,6 +131,7 @@ function outboxTurn(
 ): Pick<
   EndedChatTurn,
   | 'turnItemId'
+  | 'steered'
   | 'stamps'
   | 'turnProse'
   | 'turnBotProse'
@@ -135,7 +139,8 @@ function outboxTurn(
   | 'turnAnsweredOthers'
   | 'typedByAnother'
 > {
-  const turnItemId = endedChatTurnRow(items, turnId)?.itemId
+  const row = endedChatTurnRow(items, turnId)
+  const turnItemId = row?.itemId
   if (!turnItemId) {
     return {}
   }
@@ -143,6 +148,7 @@ function outboxTurn(
   const answered = journalTurnAnsweredMessages({ items, submissions }, opener, turnItemId)
   return {
     turnItemId,
+    ...(readAgentJournalTurn(row.body)?.steered ? { steered: true as const } : {}),
     stamps: connectorReplyStampsOf(opener, answered),
     turnProse: prose,
     turnBotProse: botProse,

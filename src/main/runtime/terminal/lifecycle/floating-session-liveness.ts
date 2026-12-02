@@ -249,7 +249,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
 
   // Keep the notification hook on the runtime as well as on the installed
   // command surface: exit escalation can wake an in-flight --wait directly.
-  notifyMessageArrived(handle: string, messageType?: string): void {
+  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
     // Heartbeats are stored handled and only record liveness; they never wake a mailbox.
     if (messageType === 'heartbeat') {
       return
@@ -268,6 +268,10 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       // A helper that settled may have been all that held back its creator's report.
       reconsiderCreatorRest(handle, this.workerTurnStopReportDeps)
     }
-    this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType)
+    this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType, escalationId)
+  }
+
+  notifyCommittedEscalation(handle: string, id: string): void {
+    this.orchestrationMailboxNotifications.notifyWorkerReport(handle, 'escalation', id)
   }
 }

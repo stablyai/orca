@@ -196,11 +196,57 @@ describe('floating workspace default cohort', () => {
     expect(await loadedCohort()).toEqual([true, true])
   })
 
-  it('seeds a provably empty SQLite authority', async () => {
+  it('seeds a provably empty SQLite authority', () => {
     // A fresh startup leaves an empty revision-zero database before its first write.
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
     updateAgentHookSettingsInProfileState(offlineLocation(), true)
-    expect(await loadedCohort()).toEqual([false, false])
+    const store = createStore()
+    expect(store.getSettings().floatingWorkspaceInSettings).toBe(false)
+    expect(store.getSettings().floatingTerminalEnabled).toBe(false)
+    expect(store.getSettings().experimentalNewWorktreeCardStyle).toBe(true)
+    expect(store.getUI().worktreeCardsIntroNoticeSeen).toBe(true)
+    expect(store.getUI().worktreeCardsUpdateNoticeSeen).toBe(true)
+    expect(store.getUI().statusBarCompactChangeNoticeDismissed).toBe(true)
+    expect(store.getUI().usagePercentageDisplayChangeNoticeDismissed).toBe(true)
+    expect(store.getUI().projectOrderManualDefaultNoticeDismissed).toBe(true)
+  })
+
+  it('seeds new worktree cards and suppresses card notices when creating a new profile', () => {
+    initializeNewOrcaProfileState('created', undefined, testState.dir)
+    const created = readPersistedState(getOrcaProfileDataFile('created', testState.dir), 'created')
+    expect(created.settings.experimentalNewWorktreeCardStyle).toBe(true)
+    expect(created.ui.worktreeCardsIntroNoticeSeen).toBe(true)
+    expect(created.ui.worktreeCardsUpdateNoticeSeen).toBe(true)
+
+    initializeNewOrcaProfileState(
+      'created-with-telemetry',
+      TELEMETRY_ONLY.settings.telemetry,
+      testState.dir
+    )
+    const withTelemetry = readPersistedState(
+      getOrcaProfileDataFile('created-with-telemetry', testState.dir),
+      'created-with-telemetry'
+    )
+    expect(withTelemetry.settings.experimentalNewWorktreeCardStyle).toBe(true)
+    expect(withTelemetry.ui.worktreeCardsIntroNoticeSeen).toBe(true)
+    expect(withTelemetry.ui.worktreeCardsUpdateNoticeSeen).toBe(true)
+  })
+
+  it('preserves existing ui state when updating agent hooks on a non-empty SQLite authority', () => {
+    writePersistedStateJson(
+      dataFile(),
+      JSON.stringify(
+        legacyProfile(
+          { theme: 'dark', experimentalNewWorktreeCardStyle: false },
+          { ui: { sidebarWidth: 320, worktreeCardsIntroNoticeSeen: false } }
+        )
+      )
+    )
+    updateAgentHookSettingsInProfileState(offlineLocation(), true)
+    const store = createStore()
+    expect(store.getSettings().experimentalNewWorktreeCardStyle).toBe(false)
+    expect(store.getUI().sidebarWidth).toBe(320)
+    expect(store.getUI().worktreeCardsIntroNoticeSeen).toBe(false)
   })
 
   it('rejects an offline write that raced the first save, and its retry keeps the new cohort', async () => {

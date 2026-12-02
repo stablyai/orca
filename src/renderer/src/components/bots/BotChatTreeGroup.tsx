@@ -13,6 +13,7 @@ import { usageLimitStopText } from '../../../../shared/bots/bot-usage-limit-stop
 import type { Bot } from '../../../../shared/bot-types'
 import {
   CHAT_TREE_CAPS,
+  botChatTreeWorkerIsWorking,
   chatFoldCounts,
   chatFoldSummary,
   chatRunningCount,
@@ -156,7 +157,7 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
   const running =
     chatRunningCount(chat) -
     stoppedWorkers.filter(
-      (worker) => chat.running.includes(worker) && worker.state !== 'unreachable'
+      (worker) => botChatTreeWorkerIsWorking(worker) && chat.running.includes(worker)
     ).length
   if (waiting + running + stopped.length > 0) {
     const waitingLabel = t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting })
