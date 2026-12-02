@@ -32,7 +32,6 @@ export type StructuredPointerTarget = {
 export class OrchestrationStructuredMailboxPointerDelivery<
   TWaiter extends OrchestrationMessageWaiter
 > {
-  private readonly runningAgentOnly = new Set<string>()
   private readonly passes = new StructuredMailPasses()
   private readonly parking = new StructuredMailboxParking({
     watchJournal: (sessionId, onActivity) => this.deps.host.watchJournal(sessionId, onActivity),
@@ -43,9 +42,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   private readonly settledState = new StructuredMailSettledState()
   private readonly overdue = new StructuredMailOverdue((mailboxHandle) => {
     this.settledState.invalidate(mailboxHandle)
-    this.deliverForHandle(mailboxHandle, undefined, undefined, {
-      runningAgentOnly: this.runningAgentOnly.has(mailboxHandle)
-    })
+    this.deliverForHandle(mailboxHandle)
   })
   private readonly admission: StructuredMailCardAdmission<TWaiter>
   private readonly burst = new StructuredMailBurstWait({
@@ -81,11 +78,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     onSettled?: () => void,
     options?: { runningAgentOnly?: boolean }
   ): boolean {
-    if (options?.runningAgentOnly === true) {
-      this.runningAgentOnly.add(mailboxHandle)
-    } else {
-      this.runningAgentOnly.delete(mailboxHandle)
-    }
     const target = this.deps.resolveStructuredTarget(mailboxHandle)
     // Earlier sends are settled even when no chat owns the mailbox now; only an owner is sent to.
     if (!target && !mailCustody.hasStructuredMailSends(this.deps.getDb(), mailboxHandle)) {
@@ -193,7 +185,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   /** No send of the mailbox is left in any chat: nothing about them is kept. */
   private forgetSettled(mailboxHandle: string): void {
-    this.runningAgentOnly.delete(mailboxHandle)
     this.settledState.forget(mailboxHandle)
     this.overdue.forget(mailboxHandle)
   }
