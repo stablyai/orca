@@ -22,6 +22,7 @@ import type { PeerMailConversationRow } from '../../db/federation/peer-mail-stor
 import { generateId } from '../../db/generated-id'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationWorkerServer } from '../environment-transport'
+import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export type PeerMailRuntime = Pick<
   OrcaRuntimeService,
@@ -172,8 +173,9 @@ export async function deliverPeerMail(
     attachments?: readonly string[]
     sender: PeerMailSender
     askers?: readonly BotRequestAsker[]
-  }
-): Promise<{ warnings: z.infer<typeof PeerMailDeliveryHeld>[]; botRequest: boolean }> {
+  },
+  prepareGuard?: RuntimeRequestGuard
+): Promise<{ warnings: z.infer<typeof PeerMailDeliveryHeld>[]; botRequest?: boolean }> {
   const result = await runtime.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.peerMailDeliver',
@@ -197,14 +199,17 @@ export async function deliverPeerMail(
     },
     DELIVER_TIMEOUT_MS,
     undefined,
-    { expectedEnvironmentPairingRevision: server.pairingRevision }
+    {
+      expectedEnvironmentPairingRevision: server.pairingRevision,
+      ...(prepareGuard ? { prepareGuard } : {})
+    }
   )
   const delivered = PeerMailDeliverResult.safeParse(result).data
   return {
     warnings: (delivered?.warnings ?? []).flatMap(
       (warning) => PeerMailDeliveryHeld.safeParse(warning).data ?? []
     ),
-    botRequest: delivered?.botRequest === true
+    botRequest: delivered?.botRequest
   }
 }
 

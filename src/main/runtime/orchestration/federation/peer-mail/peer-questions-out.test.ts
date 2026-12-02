@@ -10,7 +10,8 @@ import { storePeerReply } from './peer-reply-store'
 import {
   botRequestOfMail,
   hasOpenBotRequestDelegation,
-  linkBotRequestDelegation
+  linkBotRequestDelegation,
+  recoverLocalBotRequestDelegations
 } from '../../db/bot-requests/bot-request-delegations'
 import { deliverTrackedPeerBotRequest, retryPeerBotDeliveries } from './peer-bot-request-delivery'
 import { OrchestrationError } from '../../orchestration-error'
@@ -170,7 +171,7 @@ describe('questions asked of an agent on a paired computer', () => {
     expect(botRequestOfMail(db, 'msg_late')).toBe(parent)
   })
 
-  it('keeps the parent held when delivery loses its acknowledgment and retries the same child', async () => {
+  function pendingHandoff() {
     const route = db.getPeerMailConversation(conversationId())!
     const parent = parentRequest()
     const message = {
@@ -191,25 +192,108 @@ describe('questions asked of an agent on a paired computer', () => {
         retryAt: 0
       }
     )
-    const call = vi
-      .fn()
-      .mockRejectedValueOnce(new OrchestrationError('runtime_timeout', 'Acknowledgment lost'))
-      .mockResolvedValueOnce({ botRequest: true })
-    const sender = { callOrchestrationWorkerServer: call }
-    const server = { environmentId: 'env_box', peerFingerprint: 'fp-1', name: 'Build Box' }
+    return { parent, route, message }
+  }
 
-    await expect(deliverTrackedPeerBotRequest(sender, db, server, route, message)).rejects.toThrow(
-      'Acknowledgment lost'
-    )
-    expect(hasOpenBotRequestDelegation(db, parent)).toBe(true)
+  const server = { environmentId: 'env_box', peerFingerprint: 'fp-1', name: 'Build Box' }
+
+  it.each([
+    ['bot admission', { message: { id: 'msg_child', to: 'bot:Helper' }, botRequest: true }, true],
+    ['an older acknowledgment', { message: { id: 'msg_child', to: 'bot:Helper' } }, true],
+    [
+      'ordinary mail admission',
+      { message: { id: 'msg_child', to: 'term_peer' }, botRequest: false },
+      false
+    ]
+  ] as const)(
+    'retries the same child after a lost acknowledgment and handles %s',
+    async (_label, acknowledgment, held) => {
+      const { parent, route, message } = pendingHandoff()
+      const call = vi
+        .fn()
+        .mockRejectedValueOnce(new OrchestrationError('runtime_timeout', 'Acknowledgment lost'))
+        .mockResolvedValueOnce(acknowledgment)
+      const sender = { callOrchestrationWorkerServer: call }
+
+      await expect(
+        deliverTrackedPeerBotRequest(sender, db, server, route, message)
+      ).rejects.toThrow('Acknowledgment lost')
+      expect(hasOpenBotRequestDelegation(db, parent)).toBe(true)
+      await retryPeerBotDeliveries(sender, db, server)
+      expect(call.mock.calls[1]?.slice(0, 5)).toEqual(call.mock.calls[0]?.slice(0, 5))
+      expect(
+        db.db
+          .prepare('SELECT delivery FROM bot_request_delegations WHERE child_id = ?')
+          .get(message.id)
+      ).toEqual({ delivery: null })
+      expect(hasOpenBotRequestDelegation(db, parent)).toBe(held)
+    }
+  )
+
+  it.each(['resetAll', 'resetMessages'] as const)(
+    'fences a claimed retry when %s removes its parent before transport sends',
+    async (reset) => {
+      const { parent } = pendingHandoff()
+      let sent = 0
+      const call = vi.fn<
+        Parameters<typeof deliverTrackedPeerBotRequest>[0]['callOrchestrationWorkerServer']
+      >(async (_server, _method, _params, _timeout, _envelope, options) => {
+        const connection = null as never
+        const sendGuard = await options?.prepareGuard?.(connection)
+        db[reset]()
+        sendGuard?.()
+        sent += 1
+        return { botRequest: true }
+      })
+      await retryPeerBotDeliveries({ callOrchestrationWorkerServer: call }, db, server)
+      await retryPeerBotDeliveries({ callOrchestrationWorkerServer: call }, db, server)
+      expect(sent).toBe(0)
+      expect(call).toHaveBeenCalledTimes(1)
+      expect(hasOpenBotRequestDelegation(db, parent)).toBe(false)
+    }
+  )
+
+  it('recovers exact return attribution when an older build stored the outcome and reply', () => {
+    const parent = parentRequest()
+    const child = parentRequest()
+    linkBotRequestDelegation(db, child, { id: parent, taker: 'terminal:term_asker' })
+    db.db
+      .prepare("INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, 'answered')")
+      .run(child)
+    const mail = {
+      from: 'term_helper',
+      to: 'term_asker',
+      subject: 'Re: Handoff',
+      threadId: 'shared_thread',
+      replyTo: child
+    }
+    const unrelated = db.insertMessage(mail)
+    const reply = db.insertMessage({
+      ...mail,
+      payload: JSON.stringify({ requestId: child, botAnswer: { next: 'Pass it on' } })
+    })
+    db.markAsRead([reply.id], { kind: 'orca' })
+
+    recoverLocalBotRequestDelegations(db)
+
+    expect(hasOpenBotRequestDelegation(db, parent)).toBe(false)
+    expect(botRequestOfMail(db, reply.id)).toBe(parent)
+    expect(botRequestOfMail(db, unrelated.id)).toBeNull()
+  })
+
+  it('releases the parent after a confirmed remote item refusal', async () => {
+    const { parent, route, message } = pendingHandoff()
+    const refusal = new OrchestrationError('not_found', 'No item 9 on this computer.', {
+      effectsApplied: false
+    })
+    const call = vi.fn().mockRejectedValue(refusal)
+    const sender = { callOrchestrationWorkerServer: call }
+    await expect(
+      deliverTrackedPeerBotRequest(sender, db, server, route, { ...message, item: '9' })
+    ).rejects.toBe(refusal)
     await retryPeerBotDeliveries(sender, db, server)
-    expect(call.mock.calls[1]).toEqual(call.mock.calls[0])
-    expect(
-      db.db
-        .prepare('SELECT delivery FROM bot_request_delegations WHERE child_id = ?')
-        .get(message.id)
-    ).toEqual({ delivery: null })
-    expect(hasOpenBotRequestDelegation(db, parent)).toBe(true)
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(hasOpenBotRequestDelegation(db, parent)).toBe(false)
   })
 
   it("settles the oldest open question of its thread for an older Orca's reply, once per reply", () => {

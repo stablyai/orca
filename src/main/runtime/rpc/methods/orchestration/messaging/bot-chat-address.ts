@@ -12,7 +12,7 @@ import { botNotFound, isBotRequestPurpose } from '../../../../../bots/bot-reques
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { resolveItem } from '../../bots-items-write-support'
+import { resolveItemForMail } from '../../bots-items-write-support'
 import { botChatTakingMail } from '../../bots-chats'
 import { mayReachBot, refuse } from './bot-recipient'
 import { sendToBot } from './bot-request-send'
@@ -97,7 +97,7 @@ async function chatForItem(
     )
   }
   const bot = addressedBot(runtime, to, '--item')
-  const record = await resolveItem(runtime.botItems.store(), item)
+  const record = await resolveItemForMail(runtime.botItems.store(), item)
   if (record.ownerBotId === statusSender?.id) {
     return undefined
   }

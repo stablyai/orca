@@ -144,7 +144,9 @@ export async function sendPeerMail(args: {
   }
   try {
     const delivered = parent
-      ? await deliverTrackedPeerBotRequest(runtime, db, server, conversation, message)
+      ? await deliverTrackedPeerBotRequest(runtime, db, server, conversation, message, {
+          parentId: parent.id
+        })
       : await deliverPeerMail(runtime, server, conversation, message)
     warnings.push(...delivered.warnings)
   } catch (error) {

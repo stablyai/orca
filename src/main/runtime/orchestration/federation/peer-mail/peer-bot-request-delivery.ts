@@ -9,9 +9,11 @@ import { OrchestrationError } from '../../orchestration-error'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
 import { deliverPeerMail, peerMailPairing } from './peer-mail-delivery'
 import { forgetPeerQuestionOut } from './peer-questions-out'
+import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 type Delivery = Parameters<typeof deliverPeerMail>[3]
 type DeliveryRuntime = Parameters<typeof deliverPeerMail>[0]
+type DeliveryFence = { parentId: string } | { retryAt: number }
 const RETRY_DELAY_MS = 20_000
 const REFUSALS = new Set([
   'bot_not_found',
@@ -48,15 +50,18 @@ export async function deliverTrackedPeerBotRequest(
   db: OrchestrationDb,
   server: OrchestrationWorkerServer,
   conversation: PeerMailConversationRow,
-  message: Delivery
+  message: Delivery,
+  fence?: DeliveryFence
 ): ReturnType<typeof deliverPeerMail> {
   const conversationId = conversation.conversation_id
+  const prepareGuard = fence ? botDeliveryGuard(db, message.id, conversationId, fence) : undefined
   try {
-    const delivered = await deliverPeerMail(runtime, server, conversation, message)
-    if (delivered.botRequest) {
-      confirmPeerBotRequestDelegation(db, message.id)
-    } else {
+    const delivered = await deliverPeerMail(runtime, server, conversation, message, prepareGuard)
+    if (delivered.botRequest === false) {
       completePeerBotRequestDelegation(db, message.id, conversationId)
+    } else {
+      // Older peers acknowledge receipt without identifying what admitted it.
+      confirmPeerBotRequestDelegation(db, message.id)
     }
     return delivered
   } catch (error) {
@@ -70,6 +75,35 @@ export async function deliverTrackedPeerBotRequest(
   }
 }
 
+function botDeliveryGuard(
+  db: OrchestrationDb,
+  childId: string,
+  conversationId: string,
+  fence: DeliveryFence
+): RuntimeRequestGuard {
+  return async () => () => {
+    // Check at dispatch after waiting for the connection and contract verification.
+    const stillOwed =
+      'parentId' in fence
+        ? db.db.prepare('SELECT 1 FROM messages WHERE id = ?').get(fence.parentId)
+        : db.db
+            .prepare(
+              `SELECT 1 FROM bot_request_delegations d JOIN messages m ON m.id = d.parent_id
+         WHERE d.child_id = ? AND d.conversation_id = ? AND d.retry_at = ? AND d.delivery IS NOT NULL`
+            )
+            .get(childId, conversationId, fence.retryAt)
+    if (!stillOwed) {
+      throw new OrchestrationError(
+        'request_cancelled',
+        'This delegated request is no longer pending.',
+        {
+          effectsApplied: false
+        }
+      )
+    }
+  }
+}
+
 /** The existing peer pull loop retries only due sends under the current pairing. */
 export async function retryPeerBotDeliveries(
   runtime: DeliveryRuntime,
@@ -77,10 +111,12 @@ export async function retryPeerBotDeliveries(
   server: OrchestrationWorkerServer
 ): Promise<void> {
   const now = Date.now()
+  const retryAt = nextPeerBotDeliveryAttempt(now)
   const rows = db.db
     .prepare(
-      `SELECT child_id, conversation_id, delivery FROM bot_request_delegations
+      `SELECT child_id, conversation_id, delivery FROM bot_request_delegations d
      WHERE peer_environment_id = ? AND peer_fingerprint = ? AND delivery IS NOT NULL AND retry_at <= ?
+       AND EXISTS (SELECT 1 FROM messages m WHERE m.id = d.parent_id)
      ORDER BY retry_at LIMIT 4`
     )
     .all(server.environmentId, peerMailPairing(server), now)
@@ -102,13 +138,13 @@ export async function retryPeerBotDeliveries(
           `UPDATE bot_request_delegations SET retry_at = ?
        WHERE child_id = ? AND delivery IS NOT NULL AND retry_at <= ?`
         )
-        .run(nextPeerBotDeliveryAttempt(now), row.child_id, now).changes
+        .run(retryAt, row.child_id, now).changes
       if (changed) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendPeerMail alone stores a serialized Delivery.
         const message = JSON.parse(row.delivery) as Delivery
-        await deliverTrackedPeerBotRequest(runtime, db, server, conversation, message).catch(
-          () => undefined
-        )
+        await deliverTrackedPeerBotRequest(runtime, db, server, conversation, message, {
+          retryAt
+        }).catch(() => undefined)
       }
     })
   )

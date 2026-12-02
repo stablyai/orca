@@ -158,6 +158,8 @@ export function reconcileQuestions(
     return []
   }
   const told: QuestionNotice[] = []
+  const sessionId = taker.startsWith('session:') ? taker.slice('session:'.length) : null
+  let activeWorkers: boolean | undefined
   for (const { messageId, kind, handoff } of candidates) {
     const table = QUESTION_TABLE[kind]
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
@@ -165,9 +167,7 @@ export function reconcileQuestions(
       // ask told just before can have woken the worker started for this one.
       if (
         (kind === 'bot' && hasOpenBotRequestDelegation(db, messageId)) ||
-        (handoff &&
-          taker.startsWith('session:') &&
-          botRequestHasActiveWorkers(db, taker.slice('session:'.length))) ||
+        (handoff && sessionId && (activeWorkers ??= botRequestHasActiveWorkers(db, sessionId))) ||
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId)
       ) {
@@ -180,6 +180,8 @@ export function reconcileQuestions(
         return null
       }
       const decided: QuestionNotice = { messageId, taker, kind }
+      // A notice writer can change worker state synchronously before the next candidate.
+      activeWorkers = undefined
       if (write(decided) !== 'told') {
         return null
       }

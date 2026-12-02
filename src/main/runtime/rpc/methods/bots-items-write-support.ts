@@ -65,6 +65,16 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
   return item
 }
 
+/** Resolves an item before its incoming request applies any effects. */
+export function resolveItemForMail(store: BotItemsRemote, ref: string): Promise<BotItemRecord> {
+  return resolveItem(store, ref).catch((error: unknown) => {
+    if (error instanceof BotItemError && error.code === 'not_found') {
+      throw new BotItemError(error.code, error.message, { effectsApplied: false })
+    }
+    throw error
+  })
+}
+
 /** What a write answers with: the item as it is now, and what the write did. The writer's chat shows
  *  the write as an item note; a write that asks the owner tells them. */
 export async function writeResult(

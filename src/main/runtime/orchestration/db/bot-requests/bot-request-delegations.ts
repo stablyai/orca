@@ -14,7 +14,8 @@ export function linkBotRequestDelegation(
          (child_id, parent_id, parent_taker, conversation_id, delivery, retry_at, peer_environment_id, peer_fingerprint)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, c.environment_id, c.peer_fingerprint
        FROM (SELECT 1) LEFT JOIN peer_mail_conversations c ON c.conversation_id = ?4
-       WHERE NOT EXISTS (SELECT 1 FROM bot_request_outcomes WHERE message_id = ?2)`
+       WHERE EXISTS (SELECT 1 FROM messages WHERE id = ?2)
+         AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes WHERE message_id = ?2)`
     )
     .run(
       childId,
@@ -164,7 +165,15 @@ export function botRequestOfMail(db: OrchestrationDb, messageId: string): string
     .prepare(
       `SELECT COALESCE(
          (SELECT message_id FROM bot_requests WHERE message_id = ?1),
-         (SELECT parent_id FROM bot_request_delegation_wakes WHERE message_id = ?1)
+         (SELECT parent_id FROM bot_request_delegation_wakes WHERE message_id = ?1),
+         (SELECT CASE WHEN json_valid(m.payload) THEN
+            CASE WHEN json_extract(m.payload, '$.requestId') = d.child_id
+              AND json_type(m.payload, '$.botAnswer') = 'object' THEN d.parent_id END
+          END
+          FROM messages m JOIN bot_request_delegations d ON d.child_id = m.reply_to
+          JOIN bot_request_outcomes o ON o.message_id = d.child_id
+          WHERE m.id = ?1 AND d.conversation_id IS NULL AND o.outcome = 'answered'
+            AND NOT EXISTS (SELECT 1 FROM peer_mail_messages WHERE message_id = m.id))
        ) AS request_id`
     )
     .get(messageId)
@@ -183,12 +192,16 @@ export function closeBotRequestDelegations(db: OrchestrationDb, parentId: string
 
 // A withdrawn handoff has no notice of its own. Its waiting parent still needs a decision.
 export function dropDelegatedHandoffs(db: OrchestrationDb, ids: readonly string[]): void {
+  const handoff = db.db.prepare(
+    `SELECT
+       EXISTS (SELECT 1 FROM peer_mail_messages p JOIN peer_mail_conversations c
+         ON c.conversation_id = p.conversation_id WHERE p.message_id = ?1 AND c.role = 'peer') AS paired,
+       EXISTS (SELECT 1 FROM bot_request_delegations WHERE child_id = ?1 AND completed = 0) AS delegated
+     FROM bot_requests WHERE message_id = ?1 AND purpose = 'handoff'`
+  )
   for (const id of ids) {
-    if (db.getBotRequest(id)?.purpose !== 'handoff') {
-      continue
-    }
-    const peer = db.getPeerMailMessage(id)
-    if (peer && db.getPeerMailConversation(peer.conversation_id)?.role === 'peer') {
+    const request = handoff.get(id)
+    if (request?.paired === 1) {
       const taker = 'dropped:withdrawn'
       db.db
         .prepare(
@@ -197,7 +210,7 @@ export function dropDelegatedHandoffs(db: OrchestrationDb, ids: readonly string[
         )
         .run(taker, id, id)
       noteQuestionEdge({ kind: 'take', taker })
-    } else if (isBotRequestDelegatedChild(db, id)) {
+    } else if (request?.delegated === 1) {
       db.recordBotRequestOutcome(id, 'dropped')
     }
   }

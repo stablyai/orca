@@ -132,12 +132,12 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             NOTHING_DELIVERED
           )
         }
-        const receipt = { message: { id: params.messageId, to: params.to } }
+        const botRequest = db.getBotRequest(params.messageId) !== undefined
+        const receipt = { message: { id: params.messageId, to: params.to }, botRequest }
         const stored = db.getMessageById(params.messageId)
         // A retry reads the hold again; bot mail reports none, as its first answer did, and read mail is held no longer.
-        const botRequest = db.getBotRequest(params.messageId) !== undefined
         return !stored || botRequest
-          ? { ...receipt, ...(botRequest ? { botRequest } : {}) }
+          ? receipt
           : withDeliveryHoldWarning(receipt, runtime, db, stored.to_handle, stored.read !== 0)
       }
       // A replay needs no routing, so it never waits on the recipient's preparation.
@@ -158,7 +158,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         // An older sending Orca ignores the warnings; the sender learns the mail waits unread.
         (stored, takenByWaiter) =>
           withDeliveryHoldWarning(
-            { message: { id: params.messageId, to: params.to } },
+            { message: { id: params.messageId, to: params.to }, botRequest: false },
             runtime,
             db,
             stored,
@@ -168,7 +168,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       if (landed) {
         return landed
       }
-      return { message: { id: params.messageId, to: params.to } }
+      return { message: { id: params.messageId, to: params.to }, botRequest: false }
     }
   }),
   defineOrchestrationMethod({

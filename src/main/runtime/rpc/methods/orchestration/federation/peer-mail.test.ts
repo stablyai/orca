@@ -290,6 +290,31 @@ describe('agent mail between paired Orca servers', () => {
     }
   }
 
+  it('marks a missing remote item as refused before admitting the mail', async () => {
+    receivingBotHome()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the missing item path only reads byNumber.
+    vi.spyOn(b.runtime.botItems, 'store').mockReturnValue({ byNumber: async () => null } as never)
+    const { conversation_id } = a.db.openHomePeerMailConversation({
+      environmentId: 'env_b',
+      peerFingerprint: 'fingerprint_b',
+      localParty: CHAT_ON_A,
+      localPaneKey: null
+    })
+    const response = await transport.call('devB', 'orchestration.peerMailDeliver', {
+      conversationId: conversation_id,
+      messageId: 'msg_bbbbbbbbbbbb',
+      to: 'bot:Docs',
+      senderLabel: 'Asker',
+      subject: 'Review the sidebar',
+      type: 'handoff',
+      item: '9'
+    })
+    expect(response).toMatchObject({
+      ok: false,
+      error: { code: 'not_found', data: { effectsApplied: false } }
+    })
+  })
+
   it('keeps a paired bot name in a Home request and routes its answer back', async () => {
     const notes = receivingBotHome()
     const { message, record, requestSender, header } = await requestFromPeer(
