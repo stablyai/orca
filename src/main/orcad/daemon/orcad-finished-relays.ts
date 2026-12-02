@@ -78,7 +78,12 @@ export function reconcileOutstandingRelaysByProtocol(
     ) {
       return null
     }
-    if (!matched || matched.length === 0) {
+    if (
+      !matched ||
+      matched.length === 0 ||
+      (gen.liveRelays > 0 &&
+        matched.every((s) => !s.newer && !s.reportsOutputEnded && s.relays.length === 0))
+    ) {
       addCount(gen.protocolVersion, gen.liveRelays)
     }
   }
@@ -146,8 +151,11 @@ export async function closeFinishedRelays(
     return { closed: 0, unproven: 0, skipped: true, outstandingCount: null }
   }
   const starts = await listStarts(signal).catch(() => null)
+  if (signal?.aborted || !starts) {
+    return { closed: 0, unproven: 0, skipped: true, outstandingCount: null }
+  }
   const outstanding = reconcileOutstandingRelaysByProtocol(generations, starts)
-  if (signal?.aborted || !starts || !outstanding) {
+  if (signal?.aborted || !outstanding) {
     return { closed: 0, unproven: 0, skipped: true, outstandingCount: null }
   }
   const outstandingCount = totalRelays(outstanding)

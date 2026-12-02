@@ -77,22 +77,37 @@ describe('orcad finished relays and retirement proof', () => {
     expect(isRelayOutstanding(relay(), { reportsOutputEnded: true, sameStart: false })).toBe(true)
   })
 
-  it('fails closed on unsupported hello or replaced start, while treating a reachable newer non-relay daemon as empty', async () => {
-    const unsupportedHello: RelayListClient = {
+  it('fails closed on failed hello or replaced start, while treating reachable non-relay daemons as empty', async () => {
+    const failedHello: RelayListClient = {
       protocolVersion: 67,
       isConnected: () => true,
-      getDaemonIdentity: () => ({
-        pid: 1,
-        protocolVersion: 67,
-        launchNonce: 'n-1',
-        startedAtMs: 1_000
-      }),
+      getDaemonIdentity: () => null,
       ensureConnectedWithin: async () => {},
       list: async () => ({ relays: [], daemonInstance: 'n-1', reportsOutputEnded: true }),
       close: async () => ({ closed: true }),
       newer: false
     }
-    expect(await listRelaysByStart({ getClients: async () => [unsupportedHello] })).toBeNull()
+    expect(await listRelaysByStart({ getClients: async () => [failedHello] })).toBeNull()
+
+    // Reachable PTY-only daemon (e.g. reconnected Rust daemon without providerRelay) returns empty
+    // relays instead of poisoning the census.
+    const ptyOnlyReconnect: RelayListClient = {
+      protocolVersion: 67,
+      isConnected: () => true,
+      getDaemonIdentity: () => ({
+        pid: 1,
+        protocolVersion: 67,
+        launchNonce: 'n-rust',
+        startedAtMs: 1_000
+      }),
+      ensureConnectedWithin: async () => {},
+      list: async () => ({ relays: [], daemonInstance: 'n-rust', reportsOutputEnded: true }),
+      close: async () => ({ closed: true }),
+      newer: false
+    }
+    const ptyStarts = await listRelaysByStart({ getClients: async () => [ptyOnlyReconnect] })
+    expect(ptyStarts).toHaveLength(1)
+    expect(ptyStarts?.[0].relays).toEqual([])
 
     // Reachable newer daemon that explicitly reports no relay support (e.g. newer Rust/Windows daemon)
     // must not poison the census as permanently unverifiable.
