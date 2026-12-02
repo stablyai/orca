@@ -10,6 +10,7 @@ import {
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
+import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
 import { staleDetectedWorktreeProviderResult } from './detected-worktree-refresh-admission'
@@ -86,14 +87,23 @@ export function createFetchWorktrees(
         }
         return false
       }
+      const repoKind = repoOwner ? getRepoKind(repoOwner) : undefined
       const refresh = await listDetectedWorktreesForRepoCoalesced(repoId, {
         executionHostId: hostId,
+        repoKind,
         requireAuthoritative: options?.requireAuthoritative,
         directSshAuthority,
         connectionId: repoOwner?.connectionId,
         knownWorktreeIds: getKnownWorktreeIdsForPurge(ownerState, repoId, hostId),
         isStaleCatalogPublication: (result) =>
-          isStaleWorktreeCatalogPublication(get(), repoId, hostId, result.catalogVersion),
+          isStaleWorktreeCatalogPublication(
+            get(),
+            repoId,
+            hostId,
+            result.catalogVersion,
+            result.repoKind ?? repoKind,
+            ownerWasMissingAtStart
+          ),
         ...(options?.forceFresh ? { forceFresh: true } : {})
       })
       if (refresh.status !== 'admitted') {

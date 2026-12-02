@@ -3,7 +3,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { splitWorktreeId, worktreeIdsEqual } from '../../../../../../shared/worktree/id'
+import {
+  repoCatalogCoversWorktree,
+  splitWorktreeId,
+  worktreeIdsEqual
+} from '../../../../../../shared/worktree/id'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
 import {
@@ -94,6 +99,10 @@ export function worktreeCatalogConfirmsAbsence(
     authority.pairingRevision !==
       runtimePairingRevision(state, authority.runtimeAuthority.environmentId)
   ) {
+    return false
+  }
+  const repo = findIndexedRepoOwnerForHost(state.repos, repoId, hostId)
+  if (!repo || !repoCatalogCoversWorktree(repo, worktreeId)) {
     return false
   }
   const options = worktreeHostMatchOptions(state, repoId, hostId)
