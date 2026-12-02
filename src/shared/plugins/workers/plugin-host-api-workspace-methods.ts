@@ -322,7 +322,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'agent.launch': spec({
     summary:
-      "Starts an agent in the background using the user's Chat or CLI preference unless `surface` is specified. Returns `sessionId` for chat or `terminalId` for CLI. On Host API 1.11 or newer, pass `surface: 'terminal'` to use terminal methods on the result. A `prompt` is sent once the agent is ready. A chat launch without a prompt creates an idle session without opening a tab.",
+      "Starts an agent in the background using the user's Chat or CLI preference unless `surface` is specified. Returns `sessionId` for chat or `terminalId` for CLI. On Host API 1.11 or newer, pass `surface: 'terminal'` to use terminal methods on the result. A `prompt` can still be waiting for the agent when the launch returns. Delivery failures are logged without changing the launch result. A chat launch without a prompt creates an idle session without opening a tab.",
     since: 3,
     paramsSince: { surface: 11 },
     scope: 'any-workspace',
