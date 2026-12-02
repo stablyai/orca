@@ -17,8 +17,6 @@ export function acpErrorDataWords(data: unknown): string | undefined {
   return typeof words === 'string' && words.trim() ? words : undefined
 }
 
-export const ACP_RESOURCE_NOT_FOUND = -32002
-
 export class AcpRpcError extends Error {
   constructor(
     readonly code: number,
