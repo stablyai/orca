@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { isAbsolute, relative, sep } from 'node:path'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -38,8 +39,16 @@ export type ConsentServiceStore = {
 const NO_OFFER: AgentHookConsentOffer = { ask: false, agents: [], configPath: '' }
 
 function shortHomePath(path: string): string {
-  const home = homedir()
-  return path.startsWith(home) ? `~${path.slice(home.length)}` : path
+  if (!isAbsolute(path)) {
+    return path
+  }
+  const homeRelative = relative(homedir(), path)
+  return homeRelative &&
+    homeRelative !== '..' &&
+    !homeRelative.startsWith(`..${sep}`) &&
+    !isAbsolute(homeRelative)
+    ? `~${sep}${homeRelative}`
+    : path
 }
 
 export function createAgentHookConsentService(
@@ -102,7 +111,19 @@ export function createAgentHookConsentService(
     if (failed.length > 0) {
       writeConsent(withoutAgentHookConsent(consent, failed))
     }
-    return statuses
+    const missingPaths = statuses
+      .filter((status) => isAgentHookInstallFailure(status) && !status.configPath)
+      .map((status) => status.agent)
+    const probed =
+      missingPaths.length > 0 ? await readManagedAgentHookStatusesOffMain(missingPaths) : []
+    const fallbackPaths = new Map(probed.map(({ agent, configPath }) => [agent, configPath]))
+    return statuses.map((status) => {
+      if (!isAgentHookInstallFailure(status)) {
+        return status
+      }
+      const configPath = status.configPath || fallbackPaths.get(status.agent) || ''
+      return { ...status, configPath: shortHomePath(configPath) }
+    })
   }
 
   // Why serialize: a decline must never be overtaken by an install still in flight.

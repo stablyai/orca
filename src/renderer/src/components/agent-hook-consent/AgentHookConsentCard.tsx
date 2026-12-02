@@ -14,12 +14,20 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
-import type { AgentHookTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type {
+  AgentHookInstallStatus,
+  AgentHookTarget
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { formatAgentProductName } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { AgentHookAllAgentsToggle } from './AgentHookAllAgentsToggle'
 import { AgentHookHelpPopover } from './AgentHookHelpPopover'
-import { AgentHookConsentResult, type AgentHookConsentResultView } from './AgentHookConsentResult'
+import {
+  agentNames,
+  AgentHookConsentResult,
+  describeInstalledAgents,
+  type AgentHookConsentResultView
+} from './AgentHookConsentResult'
 import {
   closeAgentHookConsentOffer,
   setAnsweringOnCard,
@@ -78,13 +86,13 @@ export function AgentHookConsentOfferCard({
   const name = formatAgentProductName(offer.agent)
   const [all, setAll] = useState(true)
   const [view, setView] = useState<View>({ kind: 'ask' })
+  const [retrying, setRetrying] = useState(false)
   const [showSpinner, setShowSpinner] = useState(false)
   const [declining, setDeclining] = useState(false)
-  const busy = view.kind === 'installing' || declining
+  const busy = view.kind === 'installing' || retrying || declining
 
   useEffect(() => {
     if (view.kind !== 'installing') {
-      setShowSpinner(false)
       return
     }
     const timer = setTimeout(() => setShowSpinner(true), SPINNER_DELAY_MS)
@@ -100,45 +108,73 @@ export function AgentHookConsentOfferCard({
   }, [view.kind])
 
   const coversAll = all && offer.agents.length > 1
-  const install = async (): Promise<void> => {
-    const agents = coversAll ? offer.agents : [offer.agent]
-    setView({ kind: 'installing' })
+  const install = async (retryAgents?: readonly AgentHookTarget[]): Promise<void> => {
+    const agents = retryAgents ? [...retryAgents] : coversAll ? offer.agents : [offer.agent]
+    if (retryAgents) {
+      setRetrying(true)
+    } else {
+      setView({ kind: 'installing' })
+    }
     setAnsweringOnCard(true)
     try {
       const statuses = await trackAgentHookDecision(agents, () =>
         window.api.agentHookConsent.decide({ agents, decision: 'granted' })
       )
-      const failed = statuses.find(isAgentHookInstallFailure)
+      const failedStatuses = statuses.filter(isAgentHookInstallFailure)
       // Skipped means approved but nothing written yet (CLI not found on this side, e.g. only in WSL).
       const waiting = statuses.some(
-        (status) => status.agent === offer.agent && status.state === 'skipped'
+        (status) => status.agent === agents[0] && status.state === 'skipped'
       )
-      if (failed) {
+      if (failedStatuses.length > 0) {
+        for (const failed of failedStatuses) {
+          console.error(
+            `[agent-hooks] Install failed for ${failed.agent}:`,
+            failed.detail ?? failed.configPath
+          )
+        }
+        const installedAgents = statuses
+          .filter((status) => status.state === 'installed')
+          .map((status) => status.agent)
+        if (installedAgents.length > 0) {
+          const installed = describeInstalledAgents(installedAgents, t)
+          toast(installed.title, { description: installed.detail })
+        }
         // A failure leaves the dialog open; answers from Settings must reach it again.
         setAnsweringOnCard(false)
+        setView({
+          kind: 'failed',
+          failures: failedStatuses.map(({ agent, configPath, failureKind }) => ({
+            agent,
+            configPath: configPath || (agent === offer.agent ? offer.configPath : ''),
+            failureKind
+          }))
+        })
+      } else {
+        setView({ kind: 'done', agents, waiting })
       }
-      setView(
-        failed
-          ? { kind: 'failed', agent: failed.agent, detail: failed.detail ?? failed.configPath }
-          : { kind: 'done', agents, waiting }
-      )
     } catch (error) {
+      console.error('[agent-hooks] Install request failed:', error)
       setAnsweringOnCard(false)
       setView({
         kind: 'failed',
-        agent: offer.agent,
-        detail: error instanceof Error ? error.message : String(error)
+        failures: agents.map((agent) => ({
+          agent,
+          configPath: agent === offer.agent ? offer.configPath : ''
+        }))
       })
     }
+    setRetrying(false)
   }
 
   const neverAsk = async (): Promise<void> => {
     // Commit the decline before the next offer is built, and keep the dialog if it fails.
+    const agents = view.kind === 'failed' ? view.failures.map(({ agent }) => agent) : [offer.agent]
     setDeclining(true)
     setAnsweringOnCard(true)
+    let removals: AgentHookInstallStatus[]
     try {
-      await trackAgentHookDecision([offer.agent], () =>
-        window.api.agentHookConsent.decide({ agents: [offer.agent], decision: 'declined' })
+      removals = await trackAgentHookDecision(agents, () =>
+        window.api.agentHookConsent.decide({ agents, decision: 'declined' })
       )
     } catch (error) {
       setAnsweringOnCard(false)
@@ -149,8 +185,25 @@ export function AgentHookConsentOfferCard({
       return
     }
     closeAgentHookConsentOffer({ later: false })
+    const failed = removals.filter(
+      (status) => status.state === 'error' || status.managedHooksPresent
+    )
+    if (failed.length > 0) {
+      for (const status of failed) {
+        console.error(`[agent-hooks] Removal failed for ${status.agent}:`, status.detail)
+      }
+      toast.error(
+        t('agentHookConsent.removeFailed', 'Couldn’t remove hooks for {{agent}}', {
+          agent: agentNames(failed.map(({ agent }) => agent))
+        }),
+        { action: openAgentSettingsAction(undefined, t) }
+      )
+      return
+    }
     toast(
-      t('agentHookConsent.declined.title', 'Didn’t install hooks for {{agent}}', { agent: name }),
+      t('agentHookConsent.declined.title', 'Didn’t install hooks for {{agent}}', {
+        agent: agentNames(agents)
+      }),
       {
         description: t(
           'agentHookConsent.declined.description',
@@ -191,9 +244,14 @@ export function AgentHookConsentOfferCard({
         {view.kind === 'done' || view.kind === 'failed' ? (
           <AgentHookConsentResult
             result={view}
-            name={name}
             closeButton={closeButton}
-            onRetry={() => void install()}
+            busy={busy}
+            onNeverAsk={() => void neverAsk()}
+            onRetry={() => {
+              if (view.kind === 'failed') {
+                void install(view.failures.map(({ agent }) => agent))
+              }
+            }}
             t={t}
           />
         ) : (

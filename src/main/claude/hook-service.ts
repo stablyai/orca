@@ -6,7 +6,10 @@ import type { AgentHookSource } from '../../shared/agent-hook-listener/transport
 import type { SFTPWrapper } from 'ssh2'
 // oxfmt-ignore
 import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readHooksJson,
+  readHooksJsonWithRaw
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 // oxfmt-ignore
@@ -183,9 +186,9 @@ export class ClaudeHookService {
     }
     const configPath = getConfigPath(this.options.settings, options.configDir)
     const scriptPath = getManagedScriptPath(this.options.settings)
-    const config = readHooksJson(configPath)
+    const { config, failureKind } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return this.unparsableSettings(configPath)
+      return { ...this.unparsableSettings(configPath), failureKind }
     }
 
     const plan = this.managedHookPlan(options)
