@@ -6053,7 +6053,9 @@
           "kimiCredentialsMissingToken": "In der Kimi-Zugangsdatendatei fehlt ein Zugriffstoken",
           "kimiQuotaWindowsMissing": "Die Kimi-Nutzungsantwort enthielt keine Kontingent-Zeitfenster",
           "wslKimiHomeUnavailable": "WSL-Kimi-Home-Verzeichnis für {{distro}} nicht verfügbar",
-          "kimiSessionExpired": "Kimi-Sitzung abgelaufen — kimi {{where}} ausführen und dann die Nutzung erneut abrufen.",
+          "kimiSessionExpiredLocal": "Kimi-Sitzung abgelaufen — führe kimi auf dem Computer aus, auf dem Orca läuft, und rufe dann die Nutzungsdaten erneut ab.",
+          "kimiSessionExpiredWsl": "Kimi-Sitzung abgelaufen — führe kimi in WSL ({{distro}}) aus und rufe dann die Nutzungsdaten erneut ab.",
+          "kimiSessionExpiredWslDefault": "Kimi-Sitzung abgelaufen — führe kimi in der Standard-WSL-Distribution aus und rufe dann die Nutzungsdaten erneut ab.",
           "kimiUsageUnauthorizedHttp": "Kimi-Nutzungsanfrage nicht autorisiert (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi-Nutzungsanfrage fehlgeschlagen (HTTP {{status}})",
           "grokNotSignedIn": "Nicht bei Grok angemeldet — grok login ausführen",
@@ -6771,7 +6773,11 @@
       "connectorFix": "Anmelden oder Problem beheben",
       "questions": "{{count}} Fragen",
       "signInApps": "Bei {{count}} Apps anmelden",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "„{{answer}}“ gesendet",
+      "answer": "Antworten…",
+      "changed": "Es hat sich geändert, bevor deine Antwort ankam. Sieh es dir noch einmal an.",
+      "alreadySent": "Es wurde bereits gesendet."
     },
     "access": {
       "titleOne": "{{person}} Zugriff auf {{name}} geben?",

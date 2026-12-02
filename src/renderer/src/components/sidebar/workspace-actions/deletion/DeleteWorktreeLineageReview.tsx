@@ -1,49 +1,26 @@
-import { useId, useMemo, useState } from 'react'
-import { AlertTriangle, Folder, Workflow } from 'lucide-react'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Toggle } from '@/components/ui/toggle'
+import { useId, useState } from 'react'
+import { ChevronRight, Folder } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  buildProjectGroupingIndex,
-  getProjectGroupingForRepo
-} from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import {
-  DeleteWorktreeChangesFileList,
-  deleteWorktreeLossLine
-} from './DeleteWorktreeChangesSummary'
-import {
-  DeleteWorktreeLocalFilesHint,
-  getIgnoredFilesLossLabel
-} from './DeleteWorktreeLocalFilesHint'
-import type {
-  DeleteWorktreeChangeCheckState,
-  DeleteWorktreeDirtyChangePreview
-} from './delete-worktree-dirty-change-counts'
 import type { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
-
-type WorktreeReviewRow = {
-  worktree: Worktree
-  identity: string
-  isParent: boolean
-  kept: boolean
-  projectLabel: string | undefined
-  changeCount: number | undefined
-  checkState: DeleteWorktreeChangeCheckState | undefined
-  preview: DeleteWorktreeDirtyChangePreview | undefined
-  ignored: DeleteWorktreeLocalFilesState | undefined
-  unsaved: readonly OpenFile[]
-}
+import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
+import {
+  DeleteWorktreeLineageRow,
+  StatusSegmentList,
+  formatUncommittedShort,
+  type WorktreeReviewRow,
+  type WorktreeStatusSegment
+} from './DeleteWorktreeLineageRow'
 
 export function DeleteWorktreeLineageReview({
   parent,
   descendants,
+  directChildIdentities,
   repoMap,
   dirtyChanges,
   atRiskLocalFilesByIdentity,
@@ -52,34 +29,30 @@ export function DeleteWorktreeLineageReview({
 }: {
   parent: Worktree
   descendants: readonly Worktree[]
-  repoMap: Map<string, Repo>
+  directChildIdentities: ReadonlySet<string>
+  repoMap: ReadonlyMap<string, Repo>
   dirtyChanges: ReturnType<typeof useDeleteWorktreeDirtyChanges>
   atRiskLocalFilesByIdentity: ReadonlyMap<string, DeleteWorktreeLocalFilesState>
   unsavedFiles: readonly OpenFile[]
   keepChildren: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const detailId = useId()
-  const [selectedIdentity, setSelectedIdentity] = useState<string | null>(null)
-  const projects = useAppStore((s) => s.projects)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const projectIndex = useMemo(
-    () => buildProjectGroupingIndex({ projects, projectHostSetups }),
-    [projects, projectHostSetups]
-  )
-  const parentGroup = getProjectGroupingForRepo(parent.repoId, repoMap, projectIndex)
+  const listId = useId()
   const unsavedByWorkspace = Map.groupBy(unsavedFiles, (file) => file.worktreeId)
+
   const rows = [parent, ...descendants].map((worktree): WorktreeReviewRow => {
     const identity = getWorktreeHostIdentity(worktree)
     const changeKey = worktree.hostId ? identity : worktree.id
     const isParent = worktree === parent
-    const group = getProjectGroupingForRepo(worktree.repoId, repoMap, projectIndex)
+    const kept = !isParent && (keepChildren || worktree.isMainWorktree)
+    const isFolder = isFolderWorkspaceDelete(repoMap, worktree)
     return {
       worktree,
       identity,
       isParent,
-      kept: !isParent && (keepChildren || worktree.isMainWorktree),
-      projectLabel: group.key === parentGroup.key ? undefined : group.label,
+      isDirectChild: directChildIdentities.has(identity),
+      isFolder,
+      kept,
       changeCount: dirtyChanges.counts.get(changeKey),
       checkState: dirtyChanges.checkStates.get(changeKey),
       preview: dirtyChanges.previews.get(changeKey),
@@ -87,201 +60,170 @@ export function DeleteWorktreeLineageReview({
       unsaved: unsavedByWorkspace.get(worktree.id) ?? []
     }
   })
-  const selected = rows.find((row) => row.identity === selectedIdentity) ?? rows[1] ?? rows[0]
 
-  return (
-    <div className="grid min-h-24 min-w-0 flex-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] border-t border-border sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] sm:grid-rows-1">
-      <ul
-        aria-label={t('worktree.delete.workspacesToReview', 'Workspaces to review')}
-        className="scrollbar-sleek min-w-0 space-y-1 overflow-y-auto pt-2 pr-2 pb-2 [scrollbar-gutter:stable]"
-      >
-        {rows.map((row) => {
-          const Icon = row.isParent ? Folder : Workflow
-          const ignoredFiles = row.ignored?.status === 'complete' ? row.ignored.files : undefined
-          const hasIgnoredFiles = ignoredFiles !== undefined && ignoredFiles.count > 0
-          const loss = row.kept
-            ? null
-            : hasIgnoredFiles && row.changeCount === undefined && row.unsaved.length === 0
-              ? getIgnoredFilesLossLabel(ignoredFiles, t)
-              : deleteWorktreeLossLine(row.changeCount, row.unsaved.length, t, hasIgnoredFiles)
-          const checking = row.checkState === 'checking' || row.ignored?.status === 'checking'
-          const status = row.kept
-            ? t('worktree.delete.workspaceKept', 'Will be kept')
-            : (loss ??
-              (checking
-                ? t('components.workspace.delete.changes.checking', 'Checking for changes…')
-                : row.isParent
-                  ? t('worktree.delete.parentWorkspace', 'Parent workspace')
-                  : ''))
-          return (
-            <li key={row.identity} className="min-w-0">
-              <Toggle
-                variant="segmented"
-                pressed={row === selected}
-                aria-controls={detailId}
-                onPressedChange={(pressed) => {
-                  if (pressed) {
-                    setSelectedIdentity(row.identity)
-                  }
-                }}
-                className="h-auto w-full min-w-0 cursor-pointer justify-start text-left"
-              >
-                <span className="flex min-w-0 flex-1 items-start gap-2 py-1.5">
-                  <Icon aria-hidden="true" className="mt-0.5 text-muted-foreground" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-baseline gap-1.5 text-[13px] leading-5">
-                      <span
-                        className="truncate font-semibold text-foreground"
-                        title={row.worktree.displayName}
-                      >
-                        {row.worktree.displayName}
-                      </span>
-                      {row.projectLabel ? (
-                        <span
-                          className="max-w-1/2 truncate text-xs font-normal text-muted-foreground"
-                          title={row.projectLabel}
-                        >
-                          {row.projectLabel}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span
-                      className={cn(
-                        'flex h-4 min-w-0 items-center gap-1 text-xs leading-4',
-                        loss ? 'text-destructive' : 'font-normal text-muted-foreground'
-                      )}
-                      title={status || undefined}
-                    >
-                      {loss ? (
-                        <AlertTriangle aria-hidden="true" className="size-3 shrink-0" />
-                      ) : null}
-                      <span className="truncate">{status}</span>
-                    </span>
-                  </span>
-                </span>
-              </Toggle>
-            </li>
-          )
-        })}
-      </ul>
-      <div
-        key={selected.identity}
-        id={detailId}
-        role="region"
-        aria-label={t('worktree.delete.workspaceDetails', 'Selected workspace details')}
-        tabIndex={0}
-        className="scrollbar-sleek min-w-0 space-y-2.5 overflow-y-auto border-t border-border pt-3 pr-2 pb-2 text-xs [scrollbar-gutter:stable] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none sm:border-t-0 sm:border-l sm:pl-4"
-      >
-        <div className="min-w-0">
-          <div className="text-[13px] font-semibold wrap-anywhere">
-            {selected.worktree.displayName}
-          </div>
-          <div className="font-mono wrap-anywhere text-muted-foreground">
-            {selected.worktree.path}
-          </div>
-        </div>
-        <div className="min-w-0 space-y-2.5" aria-live="polite">
-          {selected.kept ? (
-            <p className="text-muted-foreground">
-              {keepChildren
-                ? t(
-                    'worktree.delete.childrenPreservedDescription',
-                    'Direct children will become top-level workspaces. Their files, terminals, and nested children will be kept.'
-                  )
-                : t(
-                    'auto.components.sidebar.DeleteWorktreeDialog.gitBlocksMainWorktree',
-                    'Git does not allow removing the main worktree.'
-                  )}
-            </p>
-          ) : (
-            <>
-              <DeleteWorktreeReviewChanges row={selected} />
-              <DeleteWorktreeLocalFilesHint state={selected.ignored} inline />
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+  const activeRows = rows.filter((row) => !row.kept)
+  let totalUncommitted = 0
+  let hasUncountedDirty = false
+  let gitCoverageIncomplete = false
+  let totalUnsaved = 0
+  let totalLocalOnly = 0
+  let localOnlyIncomplete = false
+  let notCheckedCount = 0
+  let isChecking = false
+
+  for (const row of activeRows) {
+    totalUnsaved += row.unsaved.length
+    if (row.isFolder) {
+      continue
+    }
+    if (row.changeCount !== undefined) {
+      if (row.changeCount > 0) {
+        totalUncommitted += row.changeCount
+      } else {
+        hasUncountedDirty = true
+      }
+    }
+    const gitUnavailable = row.checkState === 'unavailable'
+    const gitPending = row.checkState === 'checking'
+    if (gitUnavailable || gitPending) {
+      gitCoverageIncomplete = true
+    }
+    const localFiles = row.ignored?.status === 'complete' ? row.ignored.files : undefined
+    if (localFiles) {
+      totalLocalOnly += localFiles.count
+    }
+    const localOnlyUnavailable =
+      row.ignored?.status === 'unsupported' || (localFiles !== undefined && !localFiles.complete)
+    const localOnlyPending = row.ignored?.status === 'checking'
+    if (localOnlyUnavailable || localOnlyPending) {
+      localOnlyIncomplete = true
+    }
+    if (gitUnavailable || localOnlyUnavailable) {
+      notCheckedCount += 1
+    }
+    if (gitPending || localOnlyPending) {
+      isChecking = true
+    }
+  }
+
+  const uncommittedText = formatUncommittedShort(
+    totalUncommitted,
+    hasUncountedDirty || (totalUncommitted > 0 && gitCoverageIncomplete),
+    t
   )
-}
+  const hasEstablishedUncommitted = uncommittedText !== null
 
-function DeleteWorktreeReviewChanges({ row }: { row: WorktreeReviewRow }): React.JSX.Element {
-  const t = useTranslate()
-  const loss = deleteWorktreeLossLine(row.changeCount, row.unsaved.length, t)
-  const status =
-    row.checkState === 'checking'
-      ? t('components.workspace.delete.changes.checking', 'Checking for changes…')
-      : row.checkState === 'unavailable'
-        ? t('components.workspace.delete.changes.unavailable', 'Changes could not be checked')
-        : row.checkState === 'complete' && !loss
-          ? t('components.workspace.delete.changes.none', 'No uncommitted changes')
-          : null
+  // Latch auto-open on established uncommitted risk so async status updates never collapse focus.
+  const [autoOpened, setAutoOpened] = useState(hasEstablishedUncommitted)
+  if (hasEstablishedUncommitted && !autoOpened) {
+    setAutoOpened(true)
+  }
+  const [userOpenChoice, setUserOpenChoice] = useState<boolean | null>(null)
+  const listOpen = userOpenChoice ?? autoOpened
+  const [expandedByIdentity, setExpandedByIdentity] = useState<Record<string, boolean>>({})
+
+  const workspaceCountLabel = t('worktree.delete.workspaceCount', '{{count}} workspaces', {
+    count: activeRows.length,
+    defaultValue_one: '{{count}} workspace'
+  })
+
+  // Lead with neutral scope, then per-segment risk colors (red uncommitted, amber unsaved/not checked, muted rest).
+  const summarySegments: WorktreeStatusSegment[] = [{ text: workspaceCountLabel, tone: 'muted' }]
+  if (uncommittedText) {
+    summarySegments.push({ text: uncommittedText, tone: 'danger' })
+  }
+  if (totalUnsaved > 0) {
+    summarySegments.push({
+      text: t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: totalUnsaved }),
+      tone: 'warning'
+    })
+  }
+  if (notCheckedCount > 0) {
+    summarySegments.push({
+      text: t('worktree.delete.notCheckedCount', '{{count}} not checked', {
+        count: notCheckedCount
+      }),
+      tone: 'warning'
+    })
+  }
+  if (totalLocalOnly > 0) {
+    summarySegments.push({
+      text: localOnlyIncomplete
+        ? t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
+            count: totalLocalOnly
+          })
+        : t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', {
+            count: totalLocalOnly
+          }),
+      tone: 'muted'
+    })
+  }
+  if (isChecking) {
+    summarySegments.push({
+      text: t('components.workspace.delete.changes.checkingShort', 'Checking…'),
+      tone: 'muted'
+    })
+  }
+  const hasAnyGitWorkspace = activeRows.some((row) => !row.isFolder)
+  if (summarySegments.length === 1 && hasAnyGitWorkspace) {
+    summarySegments.push({
+      text: t('components.workspace.delete.changes.noneLower', 'no uncommitted changes'),
+      tone: 'muted'
+    })
+  }
+
+  const summaryAnnouncement = summarySegments.map((s) => s.text).join(' · ')
+
   return (
-    <div className="space-y-1.5 empty:hidden">
-      {loss ? (
-        <p className="flex items-start gap-1.5 font-medium text-destructive">
-          <AlertTriangle aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-          <span>{loss}</span>
-        </p>
-      ) : null}
-      {status ? <p className="text-muted-foreground">{status}</p> : null}
-      {row.preview?.files.length || row.unsaved.length ? (
-        <DeleteWorktreeChangesFileList preview={row.preview} unsavedFiles={row.unsaved} />
-      ) : null}
-      {row.preview?.files.length ? (
-        <p className="text-2xs text-muted-foreground">
-          {t(
-            'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.loadedPathsNotice',
-            'Loaded paths may be incomplete or out of date.'
+    <div className="min-w-0 border-y border-border">
+      <span className="sr-only" aria-live="polite">
+        {summaryAnnouncement}
+      </span>
+      <button
+        type="button"
+        aria-expanded={listOpen}
+        aria-controls={listId}
+        onClick={() => {
+          setUserOpenChoice(!listOpen)
+        }}
+        className="group flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2 py-2 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
+          <Folder className="size-4 text-muted-foreground" />
+        </span>
+        <StatusSegmentList segments={summarySegments} wrap className="flex-1 text-left" />
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            'size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:text-foreground motion-reduce:transition-none',
+            listOpen && 'rotate-90 text-foreground'
           )}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-export function DeleteWorktreeKeepChildren({
-  checked,
-  canKeep,
-  childrenChanged,
-  disabled,
-  onCheckedChange
-}: {
-  checked: boolean
-  canKeep: boolean
-  childrenChanged: boolean
-  disabled: boolean
-  onCheckedChange: (checked: boolean) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const blockerId = useId()
-  const blocker = canKeep
-    ? null
-    : childrenChanged
-      ? t(
-          'worktree.delete.childrenChangedClearPreserve',
-          'Child workspaces changed. Clear this option to review deletion.'
-        )
-      : t(
-          'worktree.delete.nestedChildrenCannotBeKept',
-          'Child workspace folders inside this workspace must be moved outside it before they can be kept.'
-        )
-  return (
-    <div className="space-y-1">
-      <label className="flex items-center gap-2 text-xs">
-        <Checkbox
-          checked={checked}
-          disabled={disabled || (!canKeep && !checked)}
-          aria-describedby={blocker ? blockerId : undefined}
-          onCheckedChange={(value) => onCheckedChange(value === true)}
         />
-        {t('worktree.delete.detachChildren', 'Detach and keep child workspaces')}
-      </label>
-      {blocker ? (
-        <p id={blockerId} className="text-xs text-muted-foreground">
-          {blocker}
-        </p>
-      ) : null}
+      </button>
+
+      <div id={listId} hidden={!listOpen}>
+        {listOpen ? (
+          <ul
+            aria-label={t('worktree.delete.workspacesToReview', 'Workspaces to review')}
+            className="scrollbar-sleek max-h-56 divide-y divide-border/60 overflow-y-auto border-t border-border/60"
+          >
+            {rows.map((row) => (
+              <DeleteWorktreeLineageRow
+                key={row.identity}
+                row={row}
+                isExpanded={!!expandedByIdentity[row.identity]}
+                keepChildren={keepChildren}
+                onToggle={() =>
+                  setExpandedByIdentity((prev) => ({
+                    ...prev,
+                    [row.identity]: !prev[row.identity]
+                  }))
+                }
+              />
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </div>
   )
 }

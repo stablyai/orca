@@ -174,7 +174,7 @@ export function RailBotItemsSheet({
       <MobileStateView icon={Inbox} title={t('bots.items.empty.title', 'No items yet')} />
     )
   } else {
-    const row = (item: BotItem, id: BotItemGroupId) => {
+    const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => {
       const ownerId = ownerIdOf(item)
       const owner = ownerId ? ownerOf.get(ownerId) : undefined
       return (
@@ -192,6 +192,7 @@ export function RailBotItemsSheet({
               ? { name: owner.bot.name, avatar: mobileBotAvatarSource(owner.bot) }
               : undefined
           }
+          answers={answers}
           onPress={() => {
             const section = botItemWalkOf(groups, groups.closed.length, item.uid)
             // Next can land on a neighbor a refresh has already dropped from the loaded page.
@@ -206,6 +207,8 @@ export function RailBotItemsSheet({
         />
       )
     }
+    const askFailed = (key: string) => ((t) => (t ? targetFailed(t) : failed))(askTargets.get(key))
+    const itemOwner = (item: BotItem) => ownerOf.get(ownerIdOf(item) ?? '')
     const allClear =
       !filterOn &&
       asks.length === 0 &&
@@ -232,10 +235,7 @@ export function RailBotItemsSheet({
                 </TargetHostGatesProvider>
               )}
               ownerOf={(ask) => {
-                if (!showOwners) {
-                  return undefined
-                }
-                const target = askTargets.get(ask.key)
+                const target = showOwners ? askTargets.get(ask.key) : undefined
                 return target
                   ? { name: target.bot.name, avatar: mobileBotAvatarSource(target.bot) }
                   : undefined
@@ -243,11 +243,8 @@ export function RailBotItemsSheet({
               items={groups.needs_you}
               now={now}
               disabled={shownTargets.every(targetFailed)}
-              askDisabled={(ask) => {
-                const target = askTargets.get(ask.key)
-                return target ? targetFailed(target) : failed
-              }}
-              renderItem={(item) => row(item, id)}
+              askDisabled={(ask) => askFailed(ask.key)}
+              renderItem={(item, answers) => row(item, id, answers)}
               onOpenAsk={(ask) => {
                 const target = askTargets.get(ask.key)
                 openPhoneAsk(ask, {
@@ -263,7 +260,10 @@ export function RailBotItemsSheet({
               }}
               client={shownTargets[0]?.client ?? null}
               clientOf={(ask) => askTargets.get(ask.key)?.client ?? null}
-              onSkipFailed={showToast}
+              clientOfItem={(item) => itemOwner(item)?.client ?? null}
+              hostName={shownTargets.length === 1 ? shownTargets[0]!.hostName : bots.hostName}
+              hostNameOfItem={(item) => itemOwner(item)?.hostName ?? bots.hostName}
+              showToast={showToast}
             />
           ) : (
             <ItemGroup
