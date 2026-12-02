@@ -300,7 +300,12 @@ export function stampRepoWorktreeRows(
       getRepoOwnedWorktreeMeta(repo, id, metaById, repoOwnerCount)
     const ownershipUpdates = projectHostSetupOwnershipUpdates(readySetup, repo, owned)
     const stampIdentity = !owned?.instanceId && (owned || (!metaById[id] && repoOwnerCount === 1))
-    if (stampIdentity || (owned && Object.keys(ownershipUpdates).length > 0)) {
+    // Single-owner lookup can return another host's row; writing here would mint a new identity.
+    const ownedByOtherHost = Boolean(owned?.hostId && owned.hostId !== hostId)
+    if (
+      !ownedByOtherHost &&
+      (stampIdentity || (owned && Object.keys(ownershipUpdates).length > 0))
+    ) {
       stamped.set(
         id,
         deps.store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), ownershipUpdates)

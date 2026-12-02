@@ -231,6 +231,33 @@ describe('stampRepoWorktreeRows project host setup ownership', () => {
     expect(row?.projectHostSetupId).toBeUndefined()
     expect(deps.store.getWorktreeMeta(mainId)?.instanceId).toBe('keep-me')
   })
+
+  it('does not rewrite a row owned by another host when this repo has one owner', async () => {
+    const { deps } = createHarness({
+      ...listedMain(),
+      setups: [readySetup('setup-1', 'project-1')],
+      initialMeta: {
+        [mainId]: {
+          hostId: 'ssh:other',
+          instanceId: 'keep-me',
+          displayName: 'Remote checkout',
+          displayNameIsPinned: true
+        }
+      }
+    })
+
+    const row = await resolveScopedWorktreeIdRow(deps, mainId)
+    const saved = deps.store.getWorktreeMeta(mainId)
+
+    expect(row?.id).toBe(mainId)
+    expect(saved?.hostId).toBe('ssh:other')
+    expect(saved?.instanceId).toBe('keep-me')
+    expect(saved?.displayName).toBe('Remote checkout')
+    expect(saved?.projectId).toBeUndefined()
+    expect(saved?.projectHostSetupId).toBeUndefined()
+    expect(row?.instanceId).toBe('keep-me')
+    expect(row?.projectId).toBeUndefined()
+  })
 })
 
 describe('runtimeResultForObservation', () => {
