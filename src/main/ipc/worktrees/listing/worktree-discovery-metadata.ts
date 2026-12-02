@@ -1,4 +1,6 @@
 import type { Store } from '../../../persistence/loading-store/store'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
@@ -9,8 +11,12 @@ import {
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import { randomUUID } from 'node:crypto'
 
+type ProjectHostSetupReader = {
+  getProjectHostSetups(): readonly ProjectHostSetup[]
+}
+
 export function getProjectHostSetupMetaUpdates(
-  store: Store,
+  store: ProjectHostSetupReader,
   repo: Repo,
   existing?: WorktreeMeta
 ): Partial<Pick<WorktreeMeta, 'projectId' | 'hostId' | 'projectHostSetupId'>> {
@@ -28,6 +34,22 @@ export function getProjectHostSetupMetaUpdates(
       ? { projectHostSetupId: ownership.projectHostSetupId }
       : {})
   }
+}
+
+export function unambiguousProjectHostSetupUpdates(
+  setups: readonly ProjectHostSetup[] | undefined,
+  repo: Repo,
+  existing?: WorktreeMeta
+): Partial<Pick<WorktreeMeta, 'projectId' | 'hostId' | 'projectHostSetupId'>> {
+  const hostId = getRepoExecutionHostId(repo)
+  const matched = (setups ?? []).filter(
+    (setup) => setup.repoId === repo.id && setup.hostId === hostId && setup.setupState === 'ready'
+  )
+  // Only one ready saved setup is an owner; a projection or a second setup is not.
+  if (matched.length !== 1) {
+    return {}
+  }
+  return getProjectHostSetupMetaUpdates({ getProjectHostSetups: () => matched }, repo, existing)
 }
 
 // First-discovered worktrees need activity timestamps to avoid sinking to the bottom of Recent.

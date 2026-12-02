@@ -17,6 +17,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { unambiguousProjectHostSetupUpdates } from '../../../ipc/worktrees/listing/worktree-discovery-metadata'
 import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -48,6 +49,7 @@ type RepoWorktreeRowStore = Pick<
   | 'getAllWorkspaceLineage'
   | 'removeWorktreeLineage'
   | 'adoptWorktreeIdentity'
+  | 'getProjectHostSetups'
 >
 
 /** Bound each repo independently for mobile startup; fingerprint probes derive their smaller budget from this shared constant. */
@@ -287,13 +289,19 @@ export function stampRepoWorktreeRows(
     adoptUnicodeVariantWorktreeMeta(deps.store, repo, scan.worktrees)
   }
   const hostId = getRepoExecutionHostId(repo)
+  const hostSetups = deps.store.getProjectHostSetups?.()
   for (const git of scan?.worktrees ?? []) {
     const id = composeWorktreeId(repo.id, git.path)
     const owned =
       readWorktreeMetaForHost(deps.store, id, hostId) ??
       getRepoOwnedWorktreeMeta(repo, id, metaById, repoOwnerCount)
-    if (!owned?.instanceId && (owned || (!metaById[id] && repoOwnerCount === 1))) {
-      stamped.set(id, deps.store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), {}))
+    const ownershipUpdates = unambiguousProjectHostSetupUpdates(hostSetups, repo, owned)
+    const stampIdentity = !owned?.instanceId && (owned || (!metaById[id] && repoOwnerCount === 1))
+    if (stampIdentity || (owned && Object.keys(ownershipUpdates).length > 0)) {
+      stamped.set(
+        id,
+        deps.store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), ownershipUpdates)
+      )
     } else {
       ownedMeta?.set(id, owned)
     }
