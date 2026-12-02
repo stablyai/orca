@@ -34,7 +34,15 @@ import { readJournalDomainEarliestAcceptedOperationSequence } from '../journal-d
 import { sqlJournalStatusItems } from '../journal-sql-status-items'
 import { JournalSqlScope } from '../journal-sql-scope'
 import { JournalSqlStatusContext } from '../journal-sql-status-context'
-import { readJournalSqlTurnUsageLimit } from '../journal-sql-usage-limit-lookup'
+import {
+  readJournalSqlTurnUsageLimit,
+  readJournalSqlTurnUsageLimitBetween
+} from '../journal-sql-usage-limit-lookup'
+import {
+  ensureNextDeferredJournalLookupIndex,
+  hasJournalLookupIndex,
+  JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL
+} from './journal-submission-window-indexes'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -491,4 +499,42 @@ it('skips full-table journal_items index builds on populated upgrades and serves
   ]
   expect(rootTurns.map((entry) => entry.item.itemId)).toEqual(['turn-1'])
   expect(readJournalSqlTurnUsageLimit(statusContext, 'turn-1')).toBeNull()
+  expect(
+    readJournalSqlTurnUsageLimitBetween(
+      statusContext,
+      'turn-1',
+      { sequence: 0, sequenceIndex: 0, ordinal: 0 },
+      { sequence: 3, sequenceIndex: 0, ordinal: 3 }
+    )
+  ).toBeNull()
+
+  // Usage-limit fallback must use journal_items_kind, never journal_items_visible_position.
+  const usagePlan = upgraded
+    .prepare(
+      `EXPLAIN QUERY PLAN SELECT item_id FROM journal_items INDEXED BY journal_items_kind
+       WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+       AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
+       ORDER BY sequence ASC,sequence_index ASC,ordinal ASC LIMIT 1`
+    )
+    .all('s1', 'ep1', 'turn-1')
+    .map((row) => String(row.detail))
+    .join(' | ')
+  expect(usagePlan).toContain('journal_items_kind')
+  expect(usagePlan).not.toContain('journal_items_visible_position')
+
+  // Background idle maintenance builds deferred indexes one at a time, and separate readers auto-refresh.
+  const reader = new Database(upgradedFile, { readonly: true, fileMustExist: true })
+  cleanup.push(() => reader.close())
+  expect(hasJournalLookupIndex(reader, 'journal_items_usage_limit_status')).toBe(false)
+  for (let step = 0; step < deferredIndexes.length; step++) {
+    const res = ensureNextDeferredJournalLookupIndex(upgraded)
+    expect(res).toEqual({ kind: 'deferred-index', more: step < deferredIndexes.length - 1 })
+  }
+  expect(ensureNextDeferredJournalLookupIndex(upgraded)).toEqual({
+    kind: 'deferred-index',
+    more: false
+  })
+  for (const name of deferredIndexes) {
+    expect(hasJournalLookupIndex(reader, name)).toBe(true)
+  }
 })

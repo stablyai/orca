@@ -8,6 +8,7 @@ import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 import { DeletedChatsDiscardPass } from '../../telemetry/deleted-chats-telemetry'
 import { JournalStoredOutputPass } from './journal-stored-output-pass'
 import { JournalDerivedJsonCleanupPass } from './journal-derived-json-cleanup-pass'
+import { JournalDeferredIndexPass } from './journal-deferred-index-pass'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
@@ -23,6 +24,7 @@ export class JournalSqlBackgroundMaintenance {
   /** Resumed when compressed writes turn back on. */
   readonly storedOutput = new JournalStoredOutputPass()
   private readonly derivedJsonCleanup = new JournalDerivedJsonCleanupPass()
+  private readonly deferredIndexes = new JournalDeferredIndexPass()
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -168,6 +170,9 @@ export class JournalSqlBackgroundMaintenance {
         await this.pages({ kind: 'page-reclaim' }, this.reclaim)
         await this.storedOutput.tick((page, limit) => this.pages(page, limit))
         await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
+        await this.deferredIndexes.tick(this.activity.isIdle, this.stopped.signal.aborted, (op) =>
+          this.writer.maintain(op)
+        )
       } catch (error) {
         this.report(error)
       }

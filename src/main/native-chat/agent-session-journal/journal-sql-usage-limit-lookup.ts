@@ -2,7 +2,10 @@
 import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
-import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from './database/journal-submission-window-indexes'
+import {
+  hasJournalLookupIndex,
+  JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL
+} from './database/journal-submission-window-indexes'
 
 export type JournalCutRowBudget = { remaining: number }
 
@@ -86,8 +89,11 @@ export function readJournalSqlTurnUsageLimit(
   floor = 0
 ): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
   const { scope } = state
+  const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
+    ? 'journal_items_usage_limit_status'
+    : 'journal_items_kind'
   const row = scope.db
-    .prepare(`SELECT item_id FROM journal_items
+    .prepare(`SELECT item_id FROM journal_items INDEXED BY ${index}
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
       AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
       ${floor ? 'AND sequence>?' : ''}
@@ -109,8 +115,11 @@ export function readJournalSqlTurnUsageLimitBetween(
   before: JournalStatusItem['position']
 ): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
   const { scope } = state
+  const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
+    ? 'journal_items_usage_limit_status'
+    : 'journal_items_kind'
   const row = scope.db
-    .prepare(`SELECT item_id FROM journal_items
+    .prepare(`SELECT item_id FROM journal_items INDEXED BY ${index}
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
       AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
       AND (sequence,sequence_index,ordinal)>(?,?,?)

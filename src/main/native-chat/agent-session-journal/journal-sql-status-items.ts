@@ -44,9 +44,9 @@ export function* sqlJournalStatusItems(
       if (selection.root) {
         predicates.push('root=1')
         // Without stats SQLite ties on journal_items_status_turn and scans subagent turns.
-        if (hasJournalLookupIndex(scope.db, 'journal_items_root_turn_position')) {
-          indexedBy = 'INDEXED BY journal_items_root_turn_position'
-        }
+        indexedBy = hasJournalLookupIndex(scope.db, 'journal_items_root_turn_position')
+          ? 'INDEXED BY journal_items_root_turn_position'
+          : 'INDEXED BY journal_items_status_turn'
       }
       ascending = selection.direction === 'asc'
       single = selection.first === true
