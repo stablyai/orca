@@ -14,7 +14,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       '--probe counts candidates and skip reasons without closing tabs. --exclude-home is accepted explicitly and is always in effect.',
       'Chat history stays available for resume.',
       'Through a paired runtime it acts as the owner of that host and sends no caller chat or bot token. Chats that were ever focused stay open.',
-      'A chat with an unsent desktop draft stays open: the window is asked right before the write and again after it, and no answer keeps the tab. A host with no desktop (orca serve) has no composer to ask. A workspace where a paired phone ever picked a tab stays open (paired_client), since phone drafts are invisible to the host.'
+      'A chat with an unsent desktop draft stays open: the window is asked right before the write and again after it, and no answer keeps the tab. A host with no desktop (orca serve) has no composer to ask. Drafts on paired phones, browsers and remote desktops are invisible to the host, so a workspace any paired client was ever shown stays open (paired_client); while a client paired before this release stays paired, every workspace does.'
     ],
     examples: ['orca agent close --state done --older-than 60m --probe --json']
   },
