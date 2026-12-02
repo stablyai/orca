@@ -208,7 +208,23 @@ export type AcpLaunchSpec = {
   hostBackend?: AcpHostBackend
   /** Whether Orca may bring an installed `managedRuntime` up to its pin by itself; absent means it may. */
   managedRuntimeUpdatesAllowed?(settings: ManagedCopySettings): boolean
+  /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
+   *  emits extension notifications into the session lane; absent for protocol-only agents. */
+  observeChildSessions?: AcpChildSessionObserverFactory
 }
+
+export type AcpChildSessionObserver = {
+  /** Signals a live root session update that may have created or changed child sessions. */
+  observeUpdate(update: unknown): void
+  dispose(): void
+}
+
+export type AcpChildSessionObserverFactory = (input: {
+  launch: Pick<AcpStructuredLaunch, 'args' | 'env'>
+  providerSessionId: string
+  emit: (method: string, params: unknown) => void
+  now: () => number
+}) => AcpChildSessionObserver | null
 
 /** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
 export type AcpOwnMcpServersLoader = (input: {

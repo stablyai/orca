@@ -27,6 +27,7 @@ type SpawnSlot = {
   lane: AcpStructuredLane | null
   reattaching: boolean
   history: AcpLoadHistory | null
+  disposeChildObserver?: () => void
 }
 
 /** Acquires the account's startup window, spawns (or reattaches) the ACP connection, and hands
@@ -124,6 +125,7 @@ export async function spawnAcpStructuredConnection(input: {
           },
           // Read final diagnostics at process exit, which may follow stdout EOF.
           onExit: () => {
+            slot.disposeChildObserver?.()
             releaseWindow()
             sharedTools?.end()
             const session = input.getSession()
