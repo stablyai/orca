@@ -43,7 +43,10 @@ import {
 import { assertSocksClientOwnerLookup } from '../../browser/network/tunnels/remote-browser-socks-client-owner'
 
 type PairedPortForwardsDeps = {
-  resolveConnection: (environmentId: string) => Promise<PairedRuntimeConnection>
+  resolveConnection: (
+    environmentId: string,
+    options?: { prepare?: boolean }
+  ) => Promise<PairedRuntimeConnection>
   onChanged: (environmentId: string) => void
   /** Saved forwards by environment; absent where nothing persists them. */
   saved?: PairedPortForwardStore
@@ -63,9 +66,7 @@ export function configurePairedPortForwards(next: PairedPortForwardsDeps): void 
 
 type ForwardSpec = ForwardMapping & { environmentId: string; label?: string }
 
-export function listPairedPortForwards(environmentId?: string): PortForwardEntry[] {
-  return manager.listForwards(environmentId)
-}
+export const listPairedPortForwards = (id?: string): PortForwardEntry[] => manager.listForwards(id)
 
 /** Servers with forwards here or saved, including one whose first forward is still starting. */
 export function pairedPortForwardEnvironmentIds(): string[] {
@@ -318,7 +319,9 @@ async function requireForwardableServer(environmentId: string): Promise<string> 
 }
 
 const tunnelFor = (environmentId: string, hostKey: string): PairedPortForwardTunnel =>
-  openPairedForwardTunnel(environmentId, hostKey, requireConnectionResolver())
+  openPairedForwardTunnel(environmentId, hostKey, (id) =>
+    requireConnectionResolver()(id, { prepare: true })
+  )
 
 function requireConnectionResolver(): PairedPortForwardsDeps['resolveConnection'] {
   if (!deps) {
@@ -327,12 +330,8 @@ function requireConnectionResolver(): PairedPortForwardsDeps['resolveConnection'
   return deps.resolveConnection
 }
 
-const save = (
-  environmentId: string,
-  hostKey: string | undefined,
-  dropped?: readonly ForwardMapping[]
-): void =>
-  savePairedPortForwards(environmentId, hostKey, manager.listForwards(environmentId), dropped)
+const save = (id: string, hostKey: string | undefined, dropped?: readonly ForwardMapping[]): void =>
+  savePairedPortForwards(id, hostKey, manager.listForwards(id), dropped)
 
 function retireIdleTunnel(environmentId: string): void {
   if (manager.listForwards(environmentId).length === 0) {

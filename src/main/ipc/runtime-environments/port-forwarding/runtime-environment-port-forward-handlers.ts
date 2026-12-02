@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { resolveManagedRuntimeEnvironment } from '../managed-orcad/runtime-environment-managed-tunnel'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
@@ -77,17 +78,19 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
   store: Pick<Store, 'getPairedPortForwards' | 'setPairedPortForwards'>
 }): void {
   configurePairedPortForwards({
-    resolveConnection: async (environmentId) => {
+    resolveConnection: async (environmentId, resolveOptions) => {
       if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
         throw new Error(runtimeEnvironmentManualDisconnectReason(environmentId))
       }
-      // Ensure sshAccess/managed tunnels and WSL bridges are live before dialing the forward.
-      const environment = await resolveManagedRuntimeEnvironment(
-        options.getUserDataPath(),
-        environmentId,
-        undefined,
-        'network.portForward'
-      )
+      // Prepare managed SSH tunnels / WSL bridges only when dialing, not during lazy restore.
+      const environment = resolveOptions?.prepare
+        ? await resolveManagedRuntimeEnvironment(
+            options.getUserDataPath(),
+            environmentId,
+            undefined,
+            'network.portForward'
+          )
+        : await resolveEnvironment(options.getUserDataPath(), environmentId)
       return getPreferredPairedRuntimeConnection(environment)
     },
     onChanged: publishPortForwardsChanged,

@@ -153,4 +153,45 @@ describe('paired port forward restore', () => {
       forwards: []
     })
   })
+
+  it('restores lazily without preparing the environment, while verified ensure prepares before dialing', async () => {
+    const localPort = await freePort()
+    const hostKey = Buffer.alloc(32, 2).toString('base64')
+    const prepareCalls: boolean[] = []
+    const record = {
+      hostKeyFingerprint: runtimeHostKeyFingerprint(hostKey),
+      forwards: [{ localPort, remoteHost: 'localhost', remotePort: 5173 }]
+    }
+    const saved = new Map<string, unknown>([['env-1', record]])
+    configurePairedPortForwards({
+      resolveConnection: async (_environmentId, options) => {
+        const prepare = Boolean(options?.prepare)
+        prepareCalls.push(prepare)
+        if (prepare) {
+          throw new Error('managed tunnel start failed')
+        }
+        return connectionWithHostKey(hostKey)
+      },
+      onChanged: () => {},
+      saved: {
+        all: () => Object.fromEntries(saved),
+        set: (environmentId, next) => {
+          if (next) {
+            saved.set(environmentId, next)
+          } else {
+            saved.delete(environmentId)
+          }
+        }
+      }
+    })
+
+    await restorePairedPortForwards('env-1')
+    expect(listPairedPortForwards('env-1').map((entry) => entry.localPort)).toEqual([localPort])
+    expect(prepareCalls).toEqual([false])
+
+    await expect(
+      ensurePairedPortForward({ environmentId: 'env-1', remotePort: 5173, verify: true })
+    ).rejects.toThrow('managed tunnel start failed')
+    expect(prepareCalls).toEqual([false, false, true])
+  })
 })
