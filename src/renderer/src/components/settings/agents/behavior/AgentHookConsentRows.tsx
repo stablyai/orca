@@ -1,19 +1,32 @@
 import { useState } from 'react'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentHookTarget } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { formatAgentProductName } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { SettingsGroup, SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import {
   getHostSettingUpdateFailedMessage,
   useSettingsHostLabel
 } from '../../host-scope/use-host-setting'
-import { useLocalAgentHookRows, type AgentHookRowsSource } from './agent-hook-rows-sources'
+import {
+  useLocalAgentHookRows,
+  type AgentHookDecision,
+  type AgentHookRowsSource
+} from './agent-hook-rows-sources'
 import { useHostAgentHookRows } from './host-agent-hook-rows-source'
+
+function hookAgentDisplayName(agent: AgentHookTarget): string {
+  return agent === 'claude'
+    ? formatAgentProductName(agent)
+    : (tuiAgentDisplayName(agent) ?? formatAgentProductName(agent))
+}
 
 /** This computer's rows: its own CLIs and configs. */
 export function AgentHookConsentRows(): React.JSX.Element | null {
@@ -49,6 +62,10 @@ function PairedHostAgentHookRows({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const hostLabel = useSettingsHostLabel({ kind: 'environment', environmentId })
+  const hostUnavailable = useRuntimeHostStatusSelector(environmentId, (entry) => {
+    const connection = runtimeHostConnectionStateForEntry(entry)
+    return connection === 'disconnected' || connection === 'reconnecting'
+  })
   const source = useHostAgentHookRows(
     environmentId,
     pairingRevision,
@@ -57,14 +74,19 @@ function PairedHostAgentHookRows({
   return (
     <AgentHookRowList
       source={source}
+      hostUnavailable={hostUnavailable}
       title={t('agentHookConsent.settings.hostTitle', 'Agent status hooks on {{host}}', {
         host: hostLabel
       })}
-      description={t(
-        'agentHookConsent.settings.hostDescription',
-        'Install and Remove change the agent settings on {{host}}, not on this computer.',
-        { host: hostLabel }
-      )}
+      description={
+        hostUnavailable
+          ? t('agentHookConsent.settings.hostUnavailable', 'Host unavailable')
+          : t(
+              'agentHookConsent.settings.hostDescription',
+              'Install and Remove change the agent settings on {{host}}, not on this computer.',
+              { host: hostLabel }
+            )
+      }
     />
   )
 }
@@ -73,29 +95,30 @@ function PairedHostAgentHookRows({
 function AgentHookRowList({
   source,
   title,
-  description
+  description,
+  hostUnavailable = false
 }: {
   source: AgentHookRowsSource
+  hostUnavailable?: boolean
   /** Set for a paired host, whose rows stand in their own group. */
   title?: string
   description?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { agents, onDisk, consent, statuses, refresh } = source
-  const [busy, setBusy] = useState<AgentHookTarget | null>(null)
+  const [busy, setBusy] = useState<{ agent: AgentHookTarget; decision: AgentHookDecision } | null>(
+    null
+  )
   if (!agents || agents.length === 0) {
     return null
   }
 
-  const change = async (
-    agent: AgentHookTarget,
-    decision: 'granted' | 'declined'
-  ): Promise<void> => {
-    setBusy(agent)
+  const change = async (agent: AgentHookTarget, decision: AgentHookDecision): Promise<void> => {
+    setBusy({ agent, decision })
     const failure = await source.decide(agent, decision)
     setBusy(null)
     if (failure !== null) {
-      const label = formatAgentProductName(agent)
+      const label = hookAgentDisplayName(agent)
       toast.error(
         decision === 'granted'
           ? t('agentHookConsent.failed', 'Couldn’t install hooks for {{agent}}', { agent: label })
@@ -122,40 +145,52 @@ function AgentHookRowList({
         const installed = present || approved
         // An unreadable config is unknown, not absent: offer a re-read instead of Install.
         const unreadable = !present && status?.state === 'error'
+        const progress =
+          busy?.agent === agent
+            ? busy.decision === 'granted'
+              ? t('agentHookConsent.settings.installing', 'Installing…')
+              : t('agentHookConsent.settings.removing', 'Removing…')
+            : null
         return (
           <div key={agent} className="flex min-h-9 items-center gap-2.5 py-1.5 text-[13px]">
             <AgentTypeIcon agentType={agent} size={14} />
-            <span className="w-32 shrink-0 truncate">{formatAgentProductName(agent)}</span>
+            <span className="w-32 shrink-0 truncate">{hookAgentDisplayName(agent)}</span>
             <span
               className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
               title={(unreadable ? status?.detail : inWsl ? '' : status?.configPath) || undefined}
             >
-              {!status
-                ? t('agentHookConsent.settings.checking', 'Checking…')
-                : unreadable
-                  ? t('agentHookConsent.settings.unreadable', 'Couldn’t read its settings')
-                  : present
-                    ? t('agentHookConsent.settings.installed', 'Installed')
-                    : approved && inWsl
-                      ? t('agentHookConsent.settings.inWsl', 'Approved, added inside WSL')
-                      : pending
-                        ? t('agentHookConsent.settings.pending', 'Added when it next starts')
-                        : approved
-                          ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
-                          : t('agentHookConsent.settings.notInstalled', 'Not installed')}
+              {progress
+                ? progress
+                : !status
+                  ? t('agentHookConsent.settings.checking', 'Checking…')
+                  : unreadable
+                    ? t('agentHookConsent.settings.unreadable', 'Couldn’t read its settings')
+                    : present
+                      ? t('agentHookConsent.settings.installed', 'Installed')
+                      : approved && inWsl
+                        ? t('agentHookConsent.settings.inWsl', 'Approved, added inside WSL')
+                        : pending
+                          ? t('agentHookConsent.settings.pending', 'Added when it next starts')
+                          : approved
+                            ? t('agentHookConsent.settings.approved', 'Approved, not added yet')
+                            : t('agentHookConsent.settings.notInstalled', 'Not installed')}
             </span>
             <Button
               type="button"
               variant="outline"
               size="xs"
               className="w-16"
-              disabled={busy !== null || !status}
+              disabled={hostUnavailable || busy !== null || !status}
               onClick={
                 unreadable ? refresh : () => void change(agent, installed ? 'declined' : 'granted')
               }
             >
-              {busy === agent ? (
-                <Loader2 className="animate-spin motion-reduce:animate-none" />
+              {progress ? (
+                <Loader2
+                  role="img"
+                  aria-label={progress}
+                  className="animate-spin motion-reduce:animate-none"
+                />
               ) : unreadable ? (
                 t('agentHookConsent.settings.retry', 'Retry')
               ) : installed ? (

@@ -32055,6 +32055,8 @@
     "settings": {
       "checking": "Checking…",
       "unreadable": "Couldn’t read its settings",
+      "installing": "Installing…",
+      "removing": "Removing…",
       "installed": "Installed",
       "inWsl": "Approved, added inside WSL",
       "pending": "Added when it next starts",
@@ -32063,6 +32065,7 @@
       "retry": "Retry",
       "remove": "Remove",
       "hostTitle": "Agent status hooks on {{host}}",
+      "hostUnavailable": "Host unavailable",
       "hostDescription": "Install and Remove change the agent settings on {{host}}, not on this computer."
     }
   },
