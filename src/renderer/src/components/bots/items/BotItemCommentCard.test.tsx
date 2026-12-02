@@ -13,10 +13,11 @@ import {
 import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { BotItemActivityList } from './BotItemActivityList'
+import { BotItemClampedText } from './BotItemClampedText'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
-// A body's height follows its text, as a cut would measure it: long text would overflow 8 lines, a reply would not.
+// A body's height follows its text, as a cut would measure it: long text overflows 3 lines (57px), short text fits.
 const sizes = ['scrollHeight', 'clientHeight'] as const
 const saved = sizes.map((key) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, key))
 function tall(node: HTMLElement): number {
@@ -32,7 +33,7 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
     configurable: true,
     get(this: HTMLElement) {
-      return Math.min(tall(this), 152)
+      return this.className.includes('max-h-[57px]') ? Math.min(tall(this), 57) : tall(this)
     }
   })
 })
@@ -80,7 +81,7 @@ const shownWhole = (id: string): boolean => {
   return card.textContent!.split('Context line.').length - 1 === 20
 }
 
-it('shows a long question and a long comment whole, with no Show more or Show less', () => {
+it('clamps a long plain comment behind Underlined Show more while keeping an open prose question whole', () => {
   const first = ask('q1', 1)
   const long: BotItemEvent = {
     id: 'c1',
@@ -89,24 +90,64 @@ it('shows a long question and a long comment whole, with no Show more or Show le
     data: { text: `A long note.\n${'Context line.\n'.repeat(20)}` },
     at: 0
   }
-  const { rerender, unmount } = render(<Activity item={asking('q1')} events={[long, first]} />)
-  expect(toggles()).toHaveLength(0)
-  expect(shownWhole('c1')).toBe(true)
-  expect(shownWhole('q1')).toBe(true)
-
-  // Answered while shown, and opened again later: still whole, still nothing to fold.
-  const answered = [long, first, reply('r1', 'q1', 2)]
-  rerender(<Activity item={asking(null)} events={answered} />)
-  expect(toggles()).toHaveLength(0)
-  unmount()
-  render(<Activity item={asking(null)} events={answered} />)
-  expect(toggles()).toHaveLength(0)
-  expect(shownWhole('c1')).toBe(true)
-  // No cut is left on either body.
-  for (const id of ['c1', 'q1']) {
-    const card = document.querySelector(`[data-bot-item-comment-id="${id}"]`)!
-    expect(card.querySelector('[class*="max-h-[152px]"]')).toBeNull()
+  const short: BotItemEvent = {
+    id: 'c2',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Short note that fits.' },
+    at: 0
   }
+  render(<Activity item={asking('q1')} events={[long, short, first]} />)
+
+  const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
+  const shortCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
+  const askCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="q1"]')!
+
+  // Only the long plain comment is clamped and shows the Underlined Show more control.
+  expect(toggles()).toHaveLength(1)
+  const btn = longCard.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  expect(btn).toBeTruthy()
+  expect(btn.textContent).toBe('Show more')
+  expect(btn.getAttribute('aria-expanded')).toBe('false')
+  expect(btn.className).toContain('underline')
+  expect(btn.className).toContain('font-semibold')
+  expect(btn.querySelector('svg')).toBeTruthy()
+  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+
+  // Toggling updates aria-expanded, label, and removes the clamp.
+  fireEvent.click(btn)
+  expect(btn.textContent).toBe('Show less')
+  expect(btn.getAttribute('aria-expanded')).toBe('true')
+  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+
+  fireEvent.click(btn)
+  expect(btn.textContent).toBe('Show more')
+  expect(btn.getAttribute('aria-expanded')).toBe('false')
+  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+
+  // A short plain comment that fits shows no control.
+  expect(shortCard.querySelector('button[aria-expanded]')).toBeNull()
+
+  // An open prose question stays whole with no clamp or control.
+  expect(askCard.querySelector('button[aria-expanded]')).toBeNull()
+  expect(askCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(shownWhole('q1')).toBe(true)
+})
+
+it('keeps the item description BotItemClampedText default look unchanged', () => {
+  render(
+    <BotItemClampedText
+      text={`Description lead.\n${'Detail line.\n'.repeat(20)}`}
+      clampClassName="max-h-[57px]"
+    />
+  )
+  const btn = screen.getByRole('button', { name: 'Show more' })
+  expect(btn.getAttribute('aria-expanded')).toBe('false')
+  expect(btn.className).toBe('text-xs font-medium text-foreground hover:underline')
+  expect(btn.querySelector('svg')).toBeNull()
+  fireEvent.click(btn)
+  expect(btn.getAttribute('aria-expanded')).toBe('true')
+  expect(btn.textContent).toBe('Show less')
 })
 
 const askOf = (id: string, prompts: string[], at: number): BotItemEvent => ({
