@@ -96,7 +96,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
       releasedAfterCut: (sessionId, turnEndedAt) =>
-        structuredWorkerReleasedAfter(this.getExistingOrchestrationDb(), sessionId, turnEndedAt),
+        structuredWorkerReleasedAfter(this._orchestrationDb, sessionId, turnEndedAt),
       ...withSavedAccounts(
         usageLimitAccountSources({
           rateLimits: () => this.accounts.usageRateLimits(),

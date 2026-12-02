@@ -41,13 +41,12 @@ import type {
 import {
   adoptAgentSessionStoreCachePatch,
   copyAgentSessionStoreCache,
+  requireAgentSessionStoreResult,
   prepareAgentSessionStoreCachePatch,
   agentSessionStoreCacheChanges,
   notifyAgentSessionStoreCacheChanges
 } from './agent-session-store-cache'
-import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
-import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
+import { AgentSessionWorkspaceTabIndex } from './agent-session-workspace-tab-index'
 
 export class AgentSessionStoreTransactions {
   private queue: Promise<unknown> = Promise.resolve()
@@ -63,11 +62,7 @@ export class AgentSessionStoreTransactions {
   /** Lineage survives admission and lease writes; membership and committed clear invalidate it. */
   private lineage: object = {}
   readonly keyIndexes = new AgentSessionConversationKeyIndexes()
-  private readonly visibleWorkspaceTabs = new ReverseIndexedMap<string, string, string>(
-    (workspace) => [workspace],
-    (before, after) => before === after
-  )
-  readonly legacyVisibleSessionIds: ReadonlySet<string>
+  readonly visibleWorkspaceTabs: AgentSessionWorkspaceTabIndex
   readonly leaseHolders: AgentSessionLeaseHolderIndex
   private readonly receiptCommits = new WeakMap<
     JournalReceiptStage,
@@ -82,12 +77,14 @@ export class AgentSessionStoreTransactions {
     readonly legacySessionTabIds: readonly string[],
     readonly clearIndex: AgentSessionClearIndex
   ) {
-    this.legacyVisibleSessionIds = new Set(legacySessionTabIds)
     this.published = {
       ...loaded,
       runtimeEnds: readAgentSessionRuntimeEnds(journalDatabase.stateDirectory)
     }
-    this.rebuildVisibleWorkspaceTabs()
+    this.visibleWorkspaceTabs = new AgentSessionWorkspaceTabIndex(
+      this.published,
+      legacySessionTabIds
+    )
     this.leaseHolders = new AgentSessionLeaseHolderIndex(this.published)
     this.replacedRuntimes = agentSessionReplacedRuntimes(this.published, {
       hostId,
@@ -103,29 +100,6 @@ export class AgentSessionStoreTransactions {
 
   get state(): AgentSessionStoreState {
     return this.published
-  }
-
-  visibleLocalSessionsInWorkspace(workspaceId: string): ReadonlySet<string> {
-    return this.visibleWorkspaceTabs.keysFor(worktreeIdentityKey(workspaceId))
-  }
-
-  private rebuildVisibleWorkspaceTabs(): void {
-    this.visibleWorkspaceTabs.clear()
-    const ids = this.published.sessionTabs?.sessionIds() ?? this.legacySessionTabIds
-    for (const id of ids) {
-      this.indexVisibleWorkspaceTab(id)
-    }
-  }
-
-  private indexVisibleWorkspaceTab(id: string): void {
-    const location =
-      this.published.records.get(id)?.location ??
-      this.published.unreadableRecords.get(id)?.conversation?.location
-    if (location && isNativeLocalLocation(location)) {
-      this.visibleWorkspaceTabs.set(id, worktreeIdentityKey(location.workspaceId))
-    } else {
-      this.visibleWorkspaceTabs.delete(id)
-    }
   }
 
   lineageRevision(): object {
@@ -272,24 +246,14 @@ export class AgentSessionStoreTransactions {
 
   private publishResults(results: readonly JournalWriterEffectResult[]) {
     try {
-      const stores = results.map((result) => {
-        if (
-          !result ||
-          typeof result !== 'object' ||
-          !('kind' in result) ||
-          result.kind !== 'store'
-        ) {
-          throw new Error('the writer returned a different store result')
-        }
-        return result
-      })
+      const stores = results.map(requireAgentSessionStoreResult)
       const patch = prepareAgentSessionStoreCachePatch(
         this.published,
         stores.map((result) => result.writes)
       )
-      this.publish(patch.next, patch.before, patch.writes, () => {
-        adoptAgentSessionStoreCachePatch(this.published, patch.next, patch.writes!)
-      })
+      this.publish(patch.next, patch.before, patch.writes, () =>
+        adoptAgentSessionStoreCachePatch(this.published, patch, this.visibleWorkspaceTabs)
+      )
       return stores
     } catch (error) {
       this.journalDatabase.fault(error instanceof Error ? error : new Error(String(error)))
@@ -332,21 +296,6 @@ export class AgentSessionStoreTransactions {
         adopt()
       } else {
         this.published = draft
-      }
-      if (writes.sessionTabs !== null || published.unreadableRecords !== draft.unreadableRecords) {
-        this.rebuildVisibleWorkspaceTabs()
-      } else {
-        for (const id of writes.records.remove) {
-          this.visibleWorkspaceTabs.delete(id)
-        }
-        for (const [id] of writes.records.upsert) {
-          const visible = this.published.sessionTabs
-            ? this.published.sessionTabs.tabIdFor(id) !== undefined
-            : this.legacyVisibleSessionIds.has(id)
-          if (visible) {
-            this.indexVisibleWorkspaceTab(id)
-          }
-        }
       }
       this.leaseHolders.applyCommitted(this.published, writes.records)
       this.keyIndexes.applyCommitted(

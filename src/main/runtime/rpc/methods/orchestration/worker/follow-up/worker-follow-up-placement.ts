@@ -1,4 +1,5 @@
 import { resolveResumeLaunchRecipe } from '../../../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import { isReopenedChatTabId } from '../../../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
@@ -129,7 +130,10 @@ export async function reopenWorkerChat(
   >,
   db: OrchestrationDb,
   handle: string,
-  externalCustody = false
+  { externalCustody, releasedAt }: { externalCustody: boolean; releasedAt: number | null } = {
+    externalCustody: false,
+    releasedAt: null
+  }
 ): Promise<ReopenedWorker> {
   const identity = resolveStructuredWorkerIdentity(handle, db)
   await runtime.ensureStructuredAgentSessionHost()
@@ -143,11 +147,16 @@ export async function reopenWorkerChat(
   // A `/clear` moved the conversation on; reopen the session that runs it now.
   const running = structuredWorkerSession(identity)
   const sessionId = running.kind === 'here' ? running.sessionId : identity.sessionId
-  // A chat Orca's release left asleep stays Orca's; an external chat or a tab the user brought back stays theirs.
+  const record = host.deps.store.getRecord(sessionId)
+  // Visibility alone is expected after release. A later launch shows the user took up the chat.
   const userOpened =
     externalCustody ||
     (host.isSessionTabVisible(sessionId) &&
-      host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
+      record?.sleptAt === undefined &&
+      (releasedAt === null ||
+        isReopenedChatTabId(host.getSessionTabId(sessionId) ?? '') ||
+        host.reads.agentRunning(sessionId) ||
+        (record?.providerHandleChain.at(-1)?.observedAt ?? 0) > releasedAt))
   await publishChatTabInBackground(runtime, host, sessionId)
   return {
     handle,

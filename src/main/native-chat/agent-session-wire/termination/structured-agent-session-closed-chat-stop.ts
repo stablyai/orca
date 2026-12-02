@@ -9,7 +9,8 @@ import {
 export async function stopClosedChat(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
-  cause: StructuredAgentSessionCloseCause
+  cause: StructuredAgentSessionCloseCause,
+  afterStop?: (() => Promise<void>) | void
 ): Promise<void> {
   const session = context.sessions.get(sessionId)
   const running = session?.child
@@ -18,5 +19,8 @@ export async function stopClosedChat(
   // This close ended a live provider only when both causes are a person's: one that joined another stop did not.
   if (cause === 'user-close' && running && ended?.cause === 'user-close') {
     context.deps.onUserClosedProvider?.({ sessionId, fence: ended.fence })
+  }
+  if (afterStop) {
+    await afterStop()
   }
 }

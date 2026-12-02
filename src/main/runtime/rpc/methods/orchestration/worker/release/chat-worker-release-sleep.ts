@@ -55,6 +55,15 @@ export function workspaceMadeForWorker(
  *  admitted there but Sleep did not prove the stop. `not_applicable`: nothing was judged; close instead. */
 export type ChatWorkerReleaseSleep = 'slept' | 'refused' | 'unproven' | 'not_applicable'
 
+export function chatWorkerStartedForBot(
+  runtime: Pick<WorkerTerminalReleaseRuntime, 'bots'>,
+  db: OrchestrationDb,
+  dispatchId: string
+): boolean {
+  const { bots } = runtime
+  return !!bots && startedForBot(db, dispatchId, (id) => botOfSession(bots, id) !== null)
+}
+
 /** Whether the workspace provably holds nothing but this worker's chat: Sleep stops and hides
  *  everything in it, so anything Orca cannot see for certain counts as something else. */
 async function workspaceHoldsOnlyWorkerChat(
@@ -111,14 +120,8 @@ export async function sleepChatWorkerForRelease(args: {
 }): Promise<ChatWorkerReleaseSleep> {
   const { runtime, db, dispatchId, resource, structured, admitClose } = args
   const worktreeId = resource.worktree_id ?? structured.worktreeId
-  const { bots, sleepWorkspaces } = runtime
-  if (
-    !worktreeId ||
-    !bots ||
-    !sleepWorkspaces ||
-    !startedForBot(db, dispatchId, (id) => botOfSession(bots, id) !== null) ||
-    !workspaceMadeForWorker(db, dispatchId, worktreeId)
-  ) {
+  const { sleepWorkspaces } = runtime
+  if (!worktreeId || !sleepWorkspaces || !workspaceMadeForWorker(db, dispatchId, worktreeId)) {
     return 'not_applicable'
   }
   let sessionId: string

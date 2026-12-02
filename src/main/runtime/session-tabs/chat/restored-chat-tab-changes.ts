@@ -8,6 +8,7 @@ import { retireStructuredAgentSessionTabFrom } from './structured-agent-session-
 import { chatTabChangesMatchingIndex } from './structured-agent-session-tab-index-seed'
 import { chatTabId, type ChatTabChange } from './agent-session-tab-layout'
 import { structuredSessionTabRetired } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
+import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
 
 type ChatTabOpen = Extract<ChatTabChange, { open: unknown }>['open']
 
@@ -38,6 +39,35 @@ export function restoredChatTabChanges(
 }
 
 export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends OrcaRuntimeWithCloseMobileSessionTab {
+  workerChatIsOnlyWorkspaceTab(worktreeId: string, sessionId: string): boolean {
+    const host = getStructuredAgentSessionHost()
+    if (!host) {
+      return false
+    }
+    const workspaceId = host.deps.store.getConversation(sessionId)?.location.workspaceId
+    const chats = host.deps.store.visibleLocalSessionsInWorkspace(worktreeId)
+    if (!workspaceId || chats.size !== 1 || !chats.has(sessionId)) {
+      return false
+    }
+    const saved = this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+    const snapshots = this.mobileSessionTabsByWorktree
+    const keys = new Set([worktreeId, workspaceId, ...snapshots.worktreeIdsForIdentity(worktreeId)])
+    for (const key of keys) {
+      if (
+        saved?.unifiedTabs?.[key]?.some((tab) => savedSessionId(tab) !== sessionId) ||
+        saved?.tabsByWorktree?.[key]?.length ||
+        saved?.openFilesByWorktree?.[key]?.length ||
+        saved?.browserTabsByWorktree?.[key]?.length ||
+        snapshots
+          .get(key)
+          ?.tabs.some((tab) => tab.type !== 'agent-session' || tab.sessionId !== sessionId)
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+
   protected passiveStructuredSessionTabChangeEligible(change: ChatTabChange): boolean {
     const host = getStructuredAgentSessionHost()
     if ('open' in change) {

@@ -270,7 +270,7 @@ export function assertReservedTabUnheld(
 /** Publish tab visibility through the same committed store boundary as record changes. */
 export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublication {
   visibleLocalSessionsInWorkspace = (workspaceId: string): ReadonlySet<string> =>
-    this.transactions.visibleLocalSessionsInWorkspace(workspaceId)
+    this.transactions.visibleWorkspaceTabs.sessions(workspaceId)
 
   listVisibleSessionIds = (): string[] =>
     this.transactions.state.sessionTabs
@@ -280,7 +280,7 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
   isSessionTabVisible = (id: string): boolean =>
     (this.transactions.state.sessionTabs
       ? this.transactions.state.sessionTabs.tabIdFor(id) !== undefined
-      : this.transactions.legacyVisibleSessionIds.has(id)) &&
+      : this.transactions.visibleWorkspaceTabs.legacyIds.has(id)) &&
     hasAgentSessionConversation(this.transactions.state, id)
 
   isSessionTabRetired = (id: string): boolean =>

@@ -1,22 +1,40 @@
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
+  readSavedUsageLimitCut,
   switchFreeIdentity as attemptIdentity,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
+import { usageLimitStopWithdrawal } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import type { UsageLimitContinueAttempt } from './structured-agent-session-usage-limit-disposition'
 
-export type UsageLimitContinueSendCut = HostUsageLimitCut & {
-  resetsAt: number
-  turnEndedAt: number
-}
+export type UsageLimitContinueSendCut = HostUsageLimitCut &
+  SwitchReset & {
+    resetsAt: number
+    turnEndedAt: number
+  }
 /** `identity` names the journal's cut, not a reset a switch or room derived: a reading that comes
  *  and goes never clears an unconfirmed send. */
 export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & { at: number }
+
+/** Keep the withdrawal in the chat because the release receipt can be pruned before reset. */
+export async function withdrawStoppedChatQuotaRetry(
+  host: StructuredAgentSessionHost,
+  sessionId: string
+): Promise<void> {
+  const cut = usageLimitStopWithdrawal(
+    await readSavedUsageLimitCut(host.deps.journalDatabase, sessionId)
+  )
+  if (cut) {
+    await host.deps.store.cancelUsageLimitContinue(sessionId, cut)
+  }
+}
 
 async function deferUnchangedCut(
   cold: UsageLimitColdCuts,
@@ -88,7 +106,10 @@ export async function sendUsageLimitContinue(args: {
         ) {
           throw new RestartContinuationSupersededError()
         }
-        if (deps.host.usageLimitAutoContinue?.releasedAfterCut?.(id, current.turnEndedAt)) {
+        if (
+          deps.host.store.getRecord(id)?.sleptAt === undefined &&
+          deps.host.usageLimitAutoContinue?.releasedAfterCut?.(id, current.turnEndedAt)
+        ) {
           await deps.host.store.cancelUsageLimitContinue(id, {
             turnItemId: current.turnItemId,
             resetsAt: current.resetFromSwitch ? 0 : current.resetsAt

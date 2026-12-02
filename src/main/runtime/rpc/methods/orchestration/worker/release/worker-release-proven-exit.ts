@@ -15,6 +15,13 @@ import { releaseStructuredWorkerSession } from '../../structured-workers/orchest
 import type { WorkerReleaseReceipt } from './worker-release-completion'
 import { receiptForUnchangedRelease } from './worker-terminal-resource-presentation'
 import { readWorkerTerminalReleaseAttempt } from '../../../../../orchestration/db/worker-terminal/worker-terminal-release-attempt'
+import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  observeStructuredSession,
+  structuredWorkerSession
+} from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { withdrawStoppedChatQuotaRetry } from '../../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-send'
+import { chatWorkerStartedForBot } from './chat-worker-release-sleep'
 
 /** Exit-led release: the exact process is proven gone, so settle whatever the request state, keeping its output findable. */
 export async function settleProvenExitedWorkerTerminal(args: {
@@ -45,31 +52,64 @@ export async function settleProvenExitedWorkerTerminal(args: {
     return null
   }
   const structuredWorker = resolveStructuredWorkerForDispatch(db, resource.owner_dispatch_id)
-  const settled = db.settleDeadWorkerTerminalRelease({
-    requestingDispatchId: dispatchId,
-    resourceId: resource.id,
-    processIncarnation,
-    expected:
-      args.expectedAttempt === undefined
-        ? resource
-        : { ...resource, releaseAttempt: args.expectedAttempt },
-    // The saved session may have moved during the proof; read it from the row being settled.
-    output: (current) =>
-      releaseCommitFieldsForCapturedArchive(
-        deriveWorkerOutputReferenceFromSavedState({
-          resource: current,
-          structuredWorker,
-          chatForgotten
-        })
-      )
-  })
-  if (settled.disposition !== 'released') {
-    return null
+  const settle = () => {
+    const settled = db.settleDeadWorkerTerminalRelease({
+      requestingDispatchId: dispatchId,
+      resourceId: resource.id,
+      processIncarnation,
+      expected:
+        args.expectedAttempt === undefined
+          ? resource
+          : { ...resource, releaseAttempt: args.expectedAttempt },
+      // The saved session may have moved during the proof; read it from the row being settled.
+      output: (current) =>
+        releaseCommitFieldsForCapturedArchive(
+          deriveWorkerOutputReferenceFromSavedState({
+            resource: current,
+            structuredWorker,
+            chatForgotten
+          })
+        )
+    })
+    if (settled.disposition !== 'released') {
+      return null
+    }
+    // The database's release notification already tells the affected docks.
+    releaseStructuredWorkerSession(structuredWorker?.sessionId, runtime, { notify: false })
+    runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+    return settled.resource
   }
-  // The database's release notification already tells the affected docks.
-  releaseStructuredWorkerSession(structuredWorker?.sessionId, runtime, { notify: false })
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
-  return settled.resource
+  const host = getStructuredAgentSessionHost()
+  const running =
+    structuredWorker && !chatForgotten ? structuredWorkerSession(structuredWorker) : null
+  if (
+    !host ||
+    !structuredWorker ||
+    running?.kind !== 'here' ||
+    !runtime.workerChatIsOnlyWorkspaceTab ||
+    chatWorkerStartedForBot(runtime, db, dispatchId)
+  ) {
+    return settle()
+  }
+  const { sessionId } = running
+  return host.serialize(sessionId, async () => {
+    if (observeStructuredSession(sessionId).status !== 'exited') {
+      return null
+    }
+    const current = db.getWorkerTerminalResource(resource.id)
+    if (
+      current?.owner_dispatch_id === dispatchId &&
+      current.release_state === resource.release_state &&
+      current.retained_reason === resource.retained_reason &&
+      decideWorkerTerminalRelease(current).action === 'proceed' &&
+      (args.expectedAttempt === undefined ||
+        readWorkerTerminalReleaseAttempt(db, resource.id) === args.expectedAttempt) &&
+      runtime.workerChatIsOnlyWorkspaceTab?.(structuredWorker.worktreeId, sessionId)
+    ) {
+      await withdrawStoppedChatQuotaRetry(host, sessionId)
+    }
+    return settle()
+  })
 }
 
 /** A retained release's receipt from the row as it is now, since a keep-open, transfer or release may have landed during the proof. */

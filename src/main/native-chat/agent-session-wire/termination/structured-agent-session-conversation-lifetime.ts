@@ -306,7 +306,7 @@ export function createStructuredAgentSessionConversationLifetime(
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
       admit?: (work: StructuredAgentSessionCloseWork) => boolean,
-      beforeStop?: () => void
+      beforeStop?: () => void | (() => Promise<void>)
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
@@ -315,12 +315,13 @@ export function createStructuredAgentSessionConversationLifetime(
         if (admit) {
           await admitClosingStructuredAgentSession(host, sessionId, admit)
         }
-        beforeStop?.()
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
-        await holdStopClose(sessionId, () => stopClosedChat(host.context(), sessionId, cause))
+        await holdStopClose(sessionId, () =>
+          stopClosedChat(host.context(), sessionId, cause, beforeStop?.())
+        )
       })
     }
   }

@@ -1,6 +1,15 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
-import { notifyAgentSessionStoreCacheChanges } from './agent-session-store-cache'
+import {
+  adoptAgentSessionStoreCachePatch,
+  notifyAgentSessionStoreCacheChanges,
+  prepareAgentSessionStoreCachePatch
+} from './agent-session-store-cache'
+import { AgentSessionTabTable } from './agent-session-tab-table'
+import { AgentSessionWorkspaceTabIndex } from './agent-session-workspace-tab-index'
+import { scaleRecord } from './agent-session-scale.test-fixture'
+import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import type { AgentSessionStoreState } from './agent-session-store-state'
 
 type Notify = Parameters<typeof notifyAgentSessionStoreCacheChanges>
 
@@ -44,3 +53,42 @@ it.each([100, 1_000])(
     expect(notices).toEqual([['session-0']])
   }
 )
+
+it.each([750, 7_500])('index adoption touches one chat when closing a tab among %i', (count) => {
+  const ids = Array.from({ length: count }, (_, index) => `session-${index}`)
+  const rows = new Map(ids.map((id) => [id, scaleRecord(id, `workspace-${id}`)]))
+  const tabs = ids.map((sessionId) => ({ sessionId, tabId: `tab-${sessionId}` }))
+  const state: AgentSessionStoreState = {
+    records: rows,
+    sessionTabs: new AgentSessionTabTable(tabs.map(({ sessionId, tabId }) => [tabId, sessionId])),
+    unreadableRecords: new Map(),
+    operations: new Map(),
+    retiredClaimKeys: []
+  }
+  const index = new AgentSessionWorkspaceTabIndex(state, [])
+  const affected = 'session-0'
+  const patch = prepareAgentSessionStoreCachePatch(state, [
+    {
+      records: {
+        upsert: [[affected, JSON.stringify(encodeAgentSessionRecord(rows.get(affected)!))]],
+        remove: []
+      },
+      operations: { upsert: [], remove: [] },
+      retiredClaimKeys: null,
+      sessionTabs: {
+        recorded: true,
+        tabs: tabs.slice(1),
+        background: null,
+        backgroundBackfilled: false
+      }
+    }
+  ])
+  const read = vi.spyOn(state.records, 'get')
+  const visible = vi.spyOn(state.sessionTabs!, 'sessionIds')
+  expect(index.sessions('workspace-session-0')).toEqual(new Set(['session-0']))
+  adoptAgentSessionStoreCachePatch(state, patch, index)
+  expect(read.mock.calls.length).toBeLessThanOrEqual(1)
+  expect(visible).not.toHaveBeenCalled()
+  expect(index.sessions('workspace-session-0').size).toBe(0)
+  expect(index.sessions('workspace-session-1')).toEqual(new Set(['session-1']))
+})

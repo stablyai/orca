@@ -8,6 +8,7 @@ import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { withdrawStoppedChatQuotaRetry } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-send'
 
 export type StructuredAgentSessionCloseOutcome = {
   stopped: boolean
@@ -55,16 +56,18 @@ export async function closeStructuredAgentSessionChild(
     }
   }
   const { keepTab } = options
-  let surface =
-    !keepTab && options.surface === undefined
+  const capture = () =>
+    options.surface === undefined
       ? captureStructuredSessionSurface(host, sessionId, options.runtime)
-      : (options.surface ?? null)
+      : options.surface
+  let surface = keepTab ? null : capture()
   const admitClose = options.admitClose
   const startingOrWindingDown = () =>
     host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
   const wasStarting = startingOrWindingDown()
   let admitted = admitClose === undefined
   let closeFailure: string | undefined
+  let needsQuotaWithdrawal = false
   try {
     await host.close(
       sessionId,
@@ -77,9 +80,14 @@ export async function closeStructuredAgentSessionChild(
         : undefined,
       keepTab
         ? () => {
-            if (!keepTab()) {
-              surface = captureStructuredSessionSurface(host, sessionId, options.runtime)
+            if (keepTab()) {
+              needsQuotaWithdrawal = true
+              return async () => {
+                await withdrawStoppedChatQuotaRetry(host, sessionId)
+                needsQuotaWithdrawal = false
+              }
             }
+            surface = capture()
           }
         : undefined
     )
@@ -106,7 +114,7 @@ export async function closeStructuredAgentSessionChild(
       whenStartEnds: settleCancelledStart(host, sessionId, surface, options.runtime)
     }
   }
-  if (!admitted || !structuredSessionCloseSettled(sessionId)) {
+  if (!admitted || needsQuotaWithdrawal || !structuredSessionCloseSettled(sessionId)) {
     return {
       stopped: false,
       closeAttempted: true,

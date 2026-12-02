@@ -4,6 +4,11 @@ import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
 import { agentSessionTabTableFromStored } from './agent-session-tab-table'
 import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
 import type { AgentSessionStoreState } from './agent-session-store-state'
+import type { AgentSessionWorkspaceTabIndex } from './agent-session-workspace-tab-index'
+import type {
+  JournalWriterEffectResult,
+  JournalWriterStoreResult
+} from '../../../native-chat/agent-session-journal/journal-writer-effects'
 import { agentSessionStoreRowChanges } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
 import { changesAgentSenderIdentity } from './agent-session-sender-identity-revision'
 import {
@@ -65,6 +70,15 @@ export function copyAgentSessionStoreCache(state: AgentSessionStoreState): Agent
   }
 }
 
+export function requireAgentSessionStoreResult(
+  result: JournalWriterEffectResult
+): JournalWriterStoreResult {
+  if (!result || typeof result !== 'object' || !('kind' in result) || result.kind !== 'store') {
+    throw new Error('the writer returned a different store result')
+  }
+  return result
+}
+
 /** Decode every acknowledgement before atomically adopting only its keys. */
 export function prepareAgentSessionStoreCachePatch(
   published: AgentSessionStoreState,
@@ -113,14 +127,17 @@ export function prepareAgentSessionStoreCachePatch(
       next.operations.set(key, prior)
     }
   }
-  return { before, next, writes: agentSessionStoreRowChanges(before, next) }
+  return { before, next, recordIds, writes: agentSessionStoreRowChanges(before, next) }
 }
 
 export function adoptAgentSessionStoreCachePatch(
   published: AgentSessionStoreState,
-  next: AgentSessionStoreState,
-  writes: AgentSessionStoreRowWrites
+  { before, next, writes, recordIds }: ReturnType<typeof prepareAgentSessionStoreCachePatch>,
+  visibleTabs: AgentSessionWorkspaceTabIndex
 ): void {
+  if (!writes) {
+    return
+  }
   for (const [id] of writes.records.upsert) {
     published.records.set(id, next.records.get(id)!)
   }
@@ -139,6 +156,7 @@ export function adoptAgentSessionStoreCachePatch(
   if (writes.retiredClaimKeys !== null) {
     published.retiredClaimKeys = next.retiredClaimKeys
   }
+  visibleTabs.apply(before, published, recordIds)
 }
 
 export function notifyAgentSessionStoreCacheChanges(

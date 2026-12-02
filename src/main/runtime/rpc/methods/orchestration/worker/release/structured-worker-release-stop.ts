@@ -11,7 +11,7 @@ import {
 } from './worker-terminal-resource-presentation'
 import type { WorkerReleaseReceipt } from './worker-release-completion'
 import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
-import { sleepChatWorkerForRelease } from './chat-worker-release-sleep'
+import { chatWorkerStartedForBot, sleepChatWorkerForRelease } from './chat-worker-release-sleep'
 import { releaseStructuredWorkerSession } from '../../structured-workers/orchestration-structured-worker-session'
 import type { StructuredAgentSessionCloseWork } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 
@@ -28,7 +28,10 @@ export async function stopStructuredWorkerForRelease(args: {
   const { structured, dispatchId, resource, runtime, db } = args
   // Only an automatic release can be refused; an explicit one keeps cutting through a hung start.
   const admitClose = resource.auto_release_at ? automaticReleaseAdmission(args) : undefined
-  const slept = await sleepChatWorkerForRelease({ ...args, admitClose })
+  const botStarted = chatWorkerStartedForBot(runtime, db, dispatchId)
+  const slept = botStarted
+    ? await sleepChatWorkerForRelease({ ...args, admitClose })
+    : 'not_applicable'
   if (slept === 'slept') {
     // Sleep's receipt proves the stop; the chat stays, so only the binding and parked mail go.
     releaseStructuredWorkerSession(structured.sessionId, runtime)
@@ -39,8 +42,10 @@ export async function stopStructuredWorkerForRelease(args: {
     slept === 'not_applicable'
       ? await stopStructuredWorker(structured, runtime, {
           admitClose,
-          keepTab: (sessionId) =>
-            runtime.workerChatIsOnlyWorkspaceTab?.(structured.worktreeId, sessionId) === true
+          keepTab: botStarted
+            ? undefined
+            : (sessionId) =>
+                runtime.workerChatIsOnlyWorkspaceTab?.(structured.worktreeId, sessionId) === true
         })
       : { stopped: false, closeAttempted: slept === 'unproven' }
   if (!stop.stopped) {

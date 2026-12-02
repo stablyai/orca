@@ -44,9 +44,9 @@ export function usageLimitCutContinuable(
     host.usageLimitAutoContinue?.isEnabled() === true &&
     record !== null &&
     record.location.executionHostId === host.store.hostId &&
-    !host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId) &&
     isUsageLimitChatOpen(host.store, id) &&
-    !cancelsCut(record.usageLimitContinueCancel, cut)
+    !cancelsCut(record.usageLimitContinueCancel, cut) &&
+    !host.usageLimitAutoContinue.isWorkspaceAsleep(record.location.workspaceId)
   )
 }
 

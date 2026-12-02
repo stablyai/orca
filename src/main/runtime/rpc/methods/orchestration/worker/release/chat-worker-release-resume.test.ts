@@ -31,7 +31,6 @@ import { AGENT_CONVERSATION_METHODS } from '../../../agent-conversations/agent-c
 import { RpcDispatcher } from '../../../../dispatcher'
 import { deleteRetiredRun } from '../../../../../orchestration/db/maintenance/settled-run-retirement'
 import { structuredWorkerReleasedAfter } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
-import { toSqliteUtcTimestamp } from '../../../../../orchestration/db/utc-timestamp'
 
 const RESET = HOST_TEST_NOW + 60_000
 
@@ -41,6 +40,7 @@ it.each(['manual', 'automatic', 'usage limit', 'shared', 'concurrent chat'] as c
     const sessionId = createOrcaSessionId(randomUUID)
     const { runtime, db, activeRunId, call } = createWorkerReleaseFixture()
     let now = HOST_TEST_NOW
+    const isWorkspaceAsleep = vi.fn(() => false)
     const rig = await createQueuedMessageTestRig({
       sessionId,
       restartable: true,
@@ -55,7 +55,7 @@ it.each(['manual', 'automatic', 'usage limit', 'shared', 'concurrent chat'] as c
         ? {
             usageLimitAutoContinue: {
               isEnabled: () => true,
-              isWorkspaceAsleep: () => false,
+              isWorkspaceAsleep,
               subscribe: () => () => {},
               releasedAfterCut: (id, endedAt) => structuredWorkerReleasedAfter(db, id, endedAt)
             }
@@ -229,16 +229,6 @@ it.each(['manual', 'automatic', 'usage limit', 'shared', 'concurrent chat'] as c
       })
 
       if (release === 'usage limit') {
-        expect(host.deps.store.getRecord(sessionId)?.usageLimitContinueCancel).toBeUndefined()
-        // SQLite uses its own clock for release receipts. Place that receipt on the rig's clock.
-        db.db
-          .prepare(
-            'UPDATE worker_terminal_resources SET release_completed_at = ? WHERE owner_dispatch_id = ?'
-          )
-          .run(toSqliteUtcTimestamp(HOST_TEST_NOW + 1000), dispatch.id)
-        now = RESET + 20_000
-        await host.usageLimitContinue.tick()
-        expect(host.reads.agentRunning(sessionId)).toBe(false)
         expect(host.deps.store.getRecord(sessionId)?.usageLimitContinueCancel).toMatchObject({
           resetsAt: RESET
         })
@@ -261,6 +251,13 @@ it.each(['manual', 'automatic', 'usage limit', 'shared', 'concurrent chat'] as c
         })
       ).toBe(true)
       expect(structuredMailboxCustody(handle, db)).toBe('elsewhere')
+      if (release === 'usage limit') {
+        isWorkspaceAsleep.mockClear()
+        now = RESET + 20_000
+        await host.usageLimitContinue.tick()
+        expect(host.reads.agentRunning(sessionId)).toBe(false)
+        expect(isWorkspaceAsleep).not.toHaveBeenCalled()
+      }
       const history = await host.history({ sessionId, direction: 'tail' })
       expect(history).toMatchObject({
         ok: true,
