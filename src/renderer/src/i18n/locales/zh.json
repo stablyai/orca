@@ -28676,7 +28676,7 @@
         "notSent": "未发送",
         "retry": "重试",
         "discard": "放弃",
-        "reopened": "重新打开了此事项",
+        "reopenedTo": "重新打开了此事项，移至",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
         "workerStarted": "工作者已启动：",
@@ -29949,11 +29949,9 @@
       "sortName": "名称",
       "sortManualDescription": "拖动 bots 进行排列。新 bots 会放在最上方",
       "sortSmartDescription": "需要你处理的 bots 优先，其次按最近活动排序",
-      "filters": "筛选条件",
       "hidePaused": "隐藏已暂停的 bots",
       "hideSleepingWorkers": "隐藏休眠的工作者",
-      "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区",
-      "allHidden": "所有 bots 均已暂停并隐藏"
+      "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区"
     },
     "lookSteps": {
       "slackThread": "Slack 话题",

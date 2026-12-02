@@ -28862,11 +28862,9 @@
       "sortName": "이름",
       "sortManualDescription": "봇을 드래그하여 정렬하세요. 새 봇은 맨 위에 추가됩니다.",
       "sortSmartDescription": "확인이 필요한 봇을 먼저, 그다음 최근 활동 순으로 표시합니다.",
-      "filters": "필터",
       "hidePaused": "일시 중지된 봇 숨기기",
       "hideSleepingWorkers": "절전 중인 워커 숨기기",
-      "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기",
-      "allHidden": "모든 봇이 일시 중지되어 숨겨졌습니다."
+      "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -29316,7 +29314,7 @@
         "notSent": "보내지 않음.",
         "retry": "다시 시도",
         "discard": "버리기",
-        "reopened": "· 이 항목을 다시 열었음",
+        "reopenedTo": "· 이 항목을 다시 열어 이동함 →",
         "workerFailed": "워커 중지됨:",
         "workerFinished": "워커 완료:",
         "anotherAgent": "다른 에이전트",
@@ -29327,7 +29325,7 @@
         "unsnoozed": "· 다시 알림 해제함",
         "snoozeEnded": "다시 알림이 일찍 종료됨",
         "waitingOn": "기다리는 대상",
-        "setWait": "대기 {{name}}을(를) 설정함",
+        "setWait": "· 대기 설정: {{name}}",
         "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
         "waitWoke": "대기 {{name}}이(가) 깨어남",
         "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",

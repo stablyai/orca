@@ -282,7 +282,7 @@ export function runProcess(
     }
 
     child.once('error', (error) => {
-      terminationReporter.reportIf(!child.pid)
+      terminationReporter.reportIf(!child.pid && !launched?.spawnOutcomeUnverified?.())
       if (barrierStopping) {
         deferredError = error
         resolveBarrierIfSafe()

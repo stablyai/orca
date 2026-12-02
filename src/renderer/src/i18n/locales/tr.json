@@ -28696,7 +28696,7 @@
         "notSent": "Gönderilmedi.",
         "retry": "Yeniden dene",
         "discard": "Vazgeç",
-        "reopened": "bunu yeniden açtı",
+        "reopenedTo": "bunu yeniden açıp şuraya taşıdı",
         "workerFailed": "Alt ajan durdu:",
         "workerFinished": "Alt ajan bitirdi:",
         "anotherAgent": "Başka bir ajan",
@@ -30924,11 +30924,9 @@
       "sortName": "Ad",
       "sortManualDescription": "Sıralamak için botları sürükleyin. Yeni botlar en üste eklenir.",
       "sortSmartDescription": "Önce sizden işlem bekleyen botlar, ardından en son etkin olanlar.",
-      "filters": "Filtreler",
       "hidePaused": "Duraklatılan botları gizle",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
-      "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
-      "allHidden": "Tüm botlar duraklatılmış ve gizlenmiş."
+      "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle"
     },
     "toolApp": {
       "address": "Adres",

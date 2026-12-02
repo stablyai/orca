@@ -101,6 +101,7 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'previousExitUnverifiable',
   /** The agent could not reopen the chat's saved session, so a fresh one without its memory continues it. */
   'sessionNotRestored',
+  'sessionRestoredWithHistory',
   'sessionBackendChanged'
 ] as const
 export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
@@ -125,6 +126,7 @@ const STATUS_ROW_ONLY_FAILURE_KINDS = [
   'usageLimitReached',
   'previousExitUnverifiable',
   'sessionNotRestored',
+  'sessionRestoredWithHistory',
   'sessionBackendChanged'
 ] as const satisfies readonly AgentSessionFailureKind[]
 

@@ -1,7 +1,10 @@
 import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
 import type { StateCreator } from 'zustand'
 import { appliedWorktreeCatalogVersionPatch } from './worktree-catalog-version-state'
-import { appliedWorktreeCatalogAuthorityPatch } from './worktree-catalog-absence'
+import {
+  appliedWorktreeCatalogAuthorityPatch,
+  usesCachedWorktreeIdentity
+} from './worktree-catalog-absence'
 import type { AppState } from '../../../types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -168,12 +171,10 @@ export function mergeFetchedWorktrees(
       retireNotices = captureWorkspaceTerminalNoticeRemoval(state, removedIds)
     }
   }
-  // Why a holder: the updater decides the outcome, and a narrowed `let` would hide that assignment.
   const decision: { outcome: WorktreeListingMergeOutcome } = { outcome: 'not-current' }
   let authoritativelyRemovedIds: readonly string[] = []
   let authoritativelySeenIds: readonly string[] = []
   get().updateAgentStatusState((s, changedPaneKeys) => {
-    // Check live applied catalog before any row/detection/purge merge so in-flight listings cannot undo newer create/remove replies.
     const refusal = worktreeListingRefusal(
       s,
       args.refresh,
@@ -188,6 +189,8 @@ export function mergeFetchedWorktrees(
     }
     decision.outcome = 'applied'
     const matchOptions = worktreeHostMatchOptions(s, args.repoId, args.hostId)
+    const matchesRefreshHost = (worktree: Worktree): boolean =>
+      worktreeMatchesHost(worktree, args.hostId, matchOptions)
     const currentWorktrees = s.worktreesByRepo[args.repoId]
     const refreshResult = {
       ...args.refresh.result,
@@ -196,52 +199,53 @@ export function mergeFetchedWorktrees(
           args.refresh.result.worktrees,
           args.requestStartedWorktrees,
           currentWorktrees,
-          (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions)
+          matchesRefreshHost
         ),
         args.requestStartedWorktrees,
         currentWorktrees,
-        (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions)
+        matchesRefreshHost
       )
     }
-    let incoming = toVisibleWorktrees(refreshResult, args.hostId, args.setup)
-    incoming = routeListingBranchSwitchesThroughGitIdentity({
+    const useCachedIdentity = usesCachedWorktreeIdentity(refreshResult, args.hostId)
+    const incoming = routeListingBranchSwitchesThroughGitIdentity({
       requestStarted: args.requestStartedWorktrees,
-      current: s.worktreesByRepo[args.repoId],
-      incoming,
+      current: currentWorktrees,
+      incoming: toVisibleWorktrees(refreshResult, args.hostId, args.setup),
       refreshHostId: args.hostId,
-      matchesRefreshHost: (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions),
+      useCachedIdentity,
+      matchesRefreshHost,
       hasBranchScopedReviewContext: hasBranchScopedHostedReviewContext,
       updateWorktreeGitIdentity: s.updateWorktreeGitIdentity
     })
-    const worktrees = sanitizeHostedReviewLinksForBranchClears(
-      incoming,
-      s.worktreesByRepo[args.repoId]
-    )
-    const currentForHost = (s.worktreesByRepo[args.repoId] ?? []).filter((worktree) =>
-      worktreeMatchesHost(worktree, args.hostId, matchOptions)
-    )
+    const worktrees = sanitizeHostedReviewLinksForBranchClears(incoming, currentWorktrees)
+    const currentDetected = s.detectedWorktreesByRepo[args.repoId]
     const mergedDetected = mergeDetectedWorktreesForHost(
-      s.detectedWorktreesByRepo[args.repoId],
+      currentDetected,
       refreshResult,
       args.hostId,
       args,
       matchOptions
     )
-    const detectedChanged = !areDetectedWorktreeResultsEqual(
-      s.detectedWorktreesByRepo[args.repoId],
-      mergedDetected
-    )
+    const detectedChanged = !areDetectedWorktreeResultsEqual(currentDetected, mergedDetected)
     const detectedPatch = detectedChanged
       ? { detectedWorktreesByRepo: { ...s.detectedWorktreesByRepo, [args.repoId]: mergedDetected } }
       : null
     const authorityPatch = appliedWorktreeCatalogAuthorityPatch(s, args.repoId, args.refresh)
-    // Stored rows from a stopped WSL distro lack branch state the scanned rows already have.
-    const keepCurrent = worktrees.length === 0 || !!args.refresh.result.wslDistroStopped
-    if (!args.refresh.result.authoritative && keepCurrent && currentForHost.length > 0) {
-      return authorityPatch || detectedPatch ? { ...authorityPatch, ...detectedPatch } : s
+    const versionPatch = appliedWorktreeCatalogVersionPatch(
+      s,
+      args.repoId,
+      args.hostId,
+      refreshResult.catalogVersion
+    )
+    const versionChanged = versionPatch.worktreeCatalogVersionByRepoHost !== undefined
+    const keepCurrent = worktrees.length === 0 || useCachedIdentity
+    if (!refreshResult.authoritative && keepCurrent && currentWorktrees?.some(matchesRefreshHost)) {
+      return authorityPatch || detectedPatch || versionChanged
+        ? { ...versionPatch, ...authorityPatch, ...detectedPatch }
+        : s
     }
     const mergedWorktrees = mergeWorktreesForHost(
-      s.worktreesByRepo[args.repoId],
+      currentWorktrees,
       worktrees,
       args.hostId,
       matchOptions
@@ -259,18 +263,12 @@ export function mergeFetchedWorktrees(
     if (args.refresh.result.authoritative) {
       authoritativelySeenIds = args.refresh.result.worktrees.map((worktree) => worktree.id)
     }
-    const worktreesChanged = !catalogRowsEqual(s.worktreesByRepo[args.repoId], mergedWorktrees)
-    const versionPatch = appliedWorktreeCatalogVersionPatch(
-      s,
-      args.repoId,
-      args.hostId,
-      args.refresh.result.catalogVersion
-    )
+    const worktreesChanged = !catalogRowsEqual(currentWorktrees, mergedWorktrees)
     if (
       !worktreesChanged &&
       !detectedChanged &&
       removedIds.length === 0 &&
-      Object.keys(versionPatch).length === 0 &&
+      !versionChanged &&
       !authorityPatch
     ) {
       return s
@@ -284,7 +282,7 @@ export function mergeFetchedWorktrees(
               [args.repoId, mergedWorktrees]
             ]),
             // Why: an order save re-reads as a sortOrder-only change; re-sorting on it would schedule the next save (#27268).
-            ...(worktreesDifferOnlyInSortOrder(s.worktreesByRepo[args.repoId], mergedWorktrees)
+            ...(worktreesDifferOnlyInSortOrder(currentWorktrees, mergedWorktrees)
               ? { sortOrderEpoch: s.sortOrderEpoch + 1 }
               : { sortEpoch: s.sortEpoch + 1 })
           }
