@@ -1,12 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AgentSessionPreDispatchError } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-operation-settlement'
 import { HOST_TEST_NOW as NOW } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import { createSessionWorkerLivenessReader } from '../lifecycle/session-worker-liveness'
-import { disposeWorker, HANDLE, RUNTIME, SESSION, startWorker } from './chat-worker-exit-reporting.test-fixture'
+import {
+  disposeWorker,
+  HANDLE,
+  RUNTIME,
+  SESSION,
+  startWorker
+} from './chat-worker-exit-reporting.test-fixture'
 import {
   reportChatWorkerClosedByUser,
   reportChatWorkerProviderDeath
