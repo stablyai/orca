@@ -61,6 +61,7 @@ let shuttingDown = false
 let storeRef: Store | null = null
 
 let testTransportEnabled = false
+const optInListeners = new Set<() => void>()
 
 type CaptureProperties = Readonly<Record<string, unknown>>
 
@@ -156,6 +157,11 @@ export function isTelemetryEnabled(): boolean {
     storeRef !== null &&
     resolveConsent(storeRef.getSettings()).effective === 'enabled'
   )
+}
+
+export function onTelemetryOptIn(listener: () => void): () => void {
+  optInListeners.add(listener)
+  return () => optInListeners.delete(listener)
 }
 
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
@@ -296,6 +302,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     // Settings opt-in also starts an observable session that needs an adoption denominator.
     trackAppOpenedOnce()
     track('telemetry_opted_in', { via })
+    optInListeners.forEach((listener) => listener())
   } else {
     if (!client || isConsentEnvOverridden()) {
       return
@@ -327,6 +334,7 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
   }
   // Banner resolution is first app_opened eligibility; re-enable SDK before capture.
   trackAppOpenedOnce()
+  optInListeners.forEach((listener) => listener())
 }
 
 export function trackAppOpenedOnce(): void {

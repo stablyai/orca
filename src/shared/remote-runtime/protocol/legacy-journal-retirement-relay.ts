@@ -1,0 +1,3 @@
+export const LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY = 'legacyJournalRetirementRelay'
+export const LEGACY_JOURNAL_RETIREMENT_AVAILABLE = 'legacyJournalRetirementAvailable'
+export const CLAIM_LEGACY_JOURNAL_RETIREMENT = 'runtime.clientEvents.claimLegacyJournalRetirement'

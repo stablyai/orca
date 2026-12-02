@@ -5,6 +5,7 @@ import {
 import { getPublicSshState } from '../../../hosts/platform-probe/public-ssh-state'
 import { defineMethod, defineStreamingMethod } from '../../core'
 import {
+  ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
   ClientEventsUnsubscribeParams
 } from '../../../../../shared/rpc-contract/client-ui/client-events-params'
@@ -18,6 +19,21 @@ import {
 } from '../../../../../shared/agent-session/requests/structured-chat-dispatch-telemetry'
 import { subscribeStructuredChatTelemetry } from '../../../../telemetry/structured-chat-dispatch'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
+import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/journal-legacy-retirement-relay'
+import {
+  LEGACY_JOURNAL_RETIREMENT_AVAILABLE,
+  LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
+import type { RpcContext } from '../../core'
+
+function canRelayLegacyJournalRetirement(ctx: RpcContext): boolean {
+  return (
+    ctx.clientKind === 'runtime' &&
+    ctx.caller?.kind === 'paired-device' &&
+    !ctx.caller.agent &&
+    ctx.clientCapabilities?.includes(LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY) === true
+  )
+}
 
 let clientEventSubscriptionSeq = 0
 
@@ -76,6 +92,7 @@ export const CLIENT_EVENT_METHODS = [
               })
             : undefined
 
+        let unsubscribeRetirement: (() => void) | undefined
         const seq = ++clientEventSubscriptionSeq
         const subscriptionId = `runtime-client-events-${connectionId ?? 'inproc'}-${seq}`
         runtime.registerSubscriptionCleanup(
@@ -85,6 +102,7 @@ export const CLIENT_EVENT_METHODS = [
             unregisterHostVolunteer?.()
             unregisterCardRenderer?.()
             unsubscribeTelemetry?.()
+            unsubscribeRetirement?.()
             emit({ type: 'end' })
             resolve()
           },
@@ -114,8 +132,22 @@ export const CLIENT_EVENT_METHODS = [
             nativeChatCiResultLines: settings.nativeChatCiResultLines
           }
         })
+        if (canRelayLegacyJournalRetirement(ctx)) {
+          unsubscribeRetirement = getLegacyJournalRetirementRelay()?.subscribe(() =>
+            emit({ type: LEGACY_JOURNAL_RETIREMENT_AVAILABLE })
+          )
+        }
       })
     }
+  }),
+  defineMethod({
+    name: 'runtime.clientEvents.claimLegacyJournalRetirement',
+    permission: 'workspace',
+    params: ClaimLegacyJournalRetirementParams,
+    handler: async (_params, ctx) =>
+      canRelayLegacyJournalRetirement(ctx)
+        ? ((await getLegacyJournalRetirementRelay()?.claim()) ?? null)
+        : null
   }),
   defineMethod({
     name: 'runtime.clientEvents.unsubscribe',

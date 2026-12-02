@@ -16,3 +16,5 @@ export const ClientEventsUnsubscribeParams = lazyZodSchema(() =>
       .pipe(z.string().min(1, 'Missing subscriptionId'))
   })
 )
+
+export const ClaimLegacyJournalRetirementParams = lazyZodSchema(() => z.strictObject({}))

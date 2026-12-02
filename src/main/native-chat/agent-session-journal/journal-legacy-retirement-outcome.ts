@@ -11,14 +11,16 @@ import { JournalLegacyRetentionError } from './journal-legacy-retention-error'
 
 export type LegacyJournalRetirementEvent = z.infer<typeof legacyJournalRetirementSchema>
 
-/**
- * Where the process running the cleanup reports an outcome. The desktop's main process registers
- * it; a host without one (headless orcad) reports to its log only.
- */
+export type LegacyJournalRetirementOffer = {
+  event: LegacyJournalRetirementEvent
+  commit: () => Promise<boolean>
+}
+
 type Host = {
-  report: (event: LegacyJournalRetirementEvent) => Promise<unknown>
+  report?: (event: LegacyJournalRetirementEvent) => Promise<unknown>
   /** Whether a report would be taken now; a cheap check before resending one that wasn't. */
   accepting?: () => boolean
+  offer?: (report: LegacyJournalRetirementOffer) => () => void
 }
 let host: Host | undefined
 
@@ -107,7 +109,7 @@ export async function sendLegacyJournalRetirement(
 ): Promise<boolean> {
   // Reporting never fails the cleanup.
   try {
-    return (await host?.report(event)) === true
+    return (await host?.report?.(event)) === true
   } catch {
     return false
   }
@@ -173,6 +175,7 @@ function durationBucket(
 export class LegacyJournalRetirementReporter {
   private last: string | null | undefined
   private readonly logged = new Set<string>()
+  private withdrawOffer?: () => void
   /** The latest report the usage client didn't take, sent again once it would. */
   private unsent: { event: LegacyJournalRetirementEvent; signature: string } | null = null
 
@@ -221,8 +224,17 @@ export class LegacyJournalRetirementReporter {
     }
     // Whatever it says, this observation supersedes a refused older one.
     this.unsent = null
+    this.withdrawOffer?.()
+    this.withdrawOffer = undefined
     if (this.news(outcome, progress)) {
-      await this.deliver(event, signature)
+      if (host?.offer) {
+        // An unversioned run cannot safely record a cross-launch claim.
+        if (this.version) {
+          this.withdrawOffer = host.offer({ event, commit: () => this.commitClaim(signature) })
+        }
+      } else {
+        await this.deliver(event, signature)
+      }
     }
   }
 
@@ -245,6 +257,19 @@ export class LegacyJournalRetirementReporter {
     await this.writer
       .maintain({ kind: 'legacy-retirement-reported', value: signature })
       .catch(() => {})
+  }
+
+  private async commitClaim(signature: string): Promise<boolean> {
+    // Reserve before writing so a concurrent maintenance retry sees this outcome as claimed.
+    this.last = signature
+    try {
+      return (
+        (await this.writer.maintain({ kind: 'legacy-retirement-reported', value: signature })) ===
+        true
+      )
+    } catch {
+      return false
+    }
   }
 
   /** A different outcome than last reported, or the same one further along. */

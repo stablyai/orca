@@ -96,6 +96,7 @@ export function executeSupportRoutedCall(args: {
   prepareRequest?: RuntimeRequestPreparation
   prepareGuard?: RuntimeRequestGuard
   idlePassive?: boolean
+  recordUsage?: false
 }): Promise<RuntimeRpcResponse<unknown>> {
   return routeRuntimeEnvironmentCallBySupport({
     userDataPath: args.userDataPath,
@@ -136,11 +137,9 @@ export function executeSupportRoutedCall(args: {
             args.prepareGuard,
             args.responseTimeoutMs
           ),
-    markUsed: (environmentId, response) => {
-      if (response.ok) {
-        recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, {
-          runtimeId: response._meta.runtimeId
-        })
+    markUsed: (environmentId, { ok, _meta: { runtimeId } }) => {
+      if (ok && args.recordUsage !== false) {
+        recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, { runtimeId })
       }
     }
   })
