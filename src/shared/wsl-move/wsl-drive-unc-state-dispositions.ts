@@ -64,5 +64,6 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   bots: 'keep',
   botsNewerAgents: 'keep',
   botOrder: 'keep',
+  botShares: 'keep',
   botsPermissionDefaultMigrated: 'keep'
 } as const satisfies Record<keyof PersistedState, Disposition>

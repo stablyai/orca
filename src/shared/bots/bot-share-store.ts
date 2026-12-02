@@ -1,0 +1,133 @@
+// Each agent's shares, saved apart from its record (the profile's `botShares`, by agent id). A build
+// that predates them reads agent records with a closed schema and would save them back without their
+// shares; it leaves a profile key it doesn't know as it was.
+import type { Bot } from '../bot-types'
+import { BOT_MAX_SHARES, BotShareSchema, type BotShare } from './bot-team-shares'
+
+/** Fields an earlier preview kept on the agent record; they move here once, on load. */
+export const BOT_RECORD_SHARE_FIELDS = ['shares', 'sharePeopleOrder'] as const
+
+/** By agent id. An entry is `{ shares, ...fields a newer build added }`, saved as this build found it
+ *  except for the shares it reads. */
+export type BotShareStore = Record<string, unknown>
+
+export type BotShareEntry = {
+  shares: BotShare[]
+  /** Shares this build can't read, saved back as they were. */
+  unread: unknown[]
+  /** The entry's other fields, saved back as they were. */
+  rest: Record<string, unknown>
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Null for an entry this build can't read at all: it is left as it is and joined to no agent. */
+export function readBotShareEntry(entry: unknown): BotShareEntry | null {
+  if (!isRecord(entry) || !Array.isArray(entry.shares)) {
+    return null
+  }
+  const { shares: saved, ...rest } = entry
+  const shares: BotShare[] = []
+  const unread: unknown[] = []
+  for (const raw of saved) {
+    const share = BotShareSchema.safeParse(raw)
+    // Known fields as this build reads them, over the share's own: a newer build's fields stay.
+    if (share.success && isRecord(raw) && shares.length < BOT_MAX_SHARES) {
+      shares.push({ ...raw, ...share.data } as BotShare)
+    } else {
+      unread.push(raw)
+    }
+  }
+  return { shares, unread, rest }
+}
+
+/** The agent with its saved shares; an agent with no entry keeps what its record carries. */
+export function withStoredBotShares(bot: Bot, store: BotShareStore | undefined): Bot {
+  const entry = store === undefined ? null : readBotShareEntry(store[bot.id])
+  if (!entry) {
+    return bot
+  }
+  const { shares: _record, ...rest } = bot
+  return entry.shares.length > 0 ? { ...rest, shares: entry.shares } : rest
+}
+
+/** The records to save, with no share fields, and the store holding each agent's shares. An entry
+ *  this build can't read is kept and the agent's shares are not saved over it. */
+export function splitBotShares(
+  bots: readonly Bot[],
+  store: BotShareStore | undefined
+): { records: Bot[]; store: BotShareStore | undefined } {
+  const next: BotShareStore = { ...store }
+  const records = bots.map((bot) => {
+    const saved = next[bot.id]
+    const entry = readBotShareEntry(saved)
+    if (saved === undefined || entry) {
+      const shares = [...(bot.shares ?? []), ...(entry?.unread ?? [])]
+      const rest = entry?.rest ?? {}
+      if (shares.length > 0 || Object.keys(rest).length > 0) {
+        next[bot.id] = { ...rest, shares }
+      } else {
+        delete next[bot.id]
+      }
+    }
+    return withoutRecordShareFields(bot)
+  })
+  return { records, store: Object.keys(next).length > 0 ? next : undefined }
+}
+
+/** The agent's record as saved: without the share fields the store holds. */
+export function withoutRecordShareFields(bot: Bot): Bot {
+  if (!BOT_RECORD_SHARE_FIELDS.some((field) => field in bot)) {
+    return bot
+  }
+  const record: Record<string, unknown> = { ...bot }
+  for (const field of BOT_RECORD_SHARE_FIELDS) {
+    delete record[field]
+  }
+  return record as Bot
+}
+
+/** Moves share fields an earlier preview saved on agent records into the store, once. A share already
+ *  in the store wins; a record's share the store lacks joins it, so a move never loses one. */
+export function moveRecordSharesToStore(
+  rawRecords: readonly unknown[],
+  store: BotShareStore | undefined
+): { store: BotShareStore | undefined; moved: boolean } {
+  const next: BotShareStore = { ...store }
+  let moved = false
+  for (const raw of rawRecords) {
+    if (!isRecord(raw) || typeof raw.id !== 'string') {
+      continue
+    }
+    const fields = BOT_RECORD_SHARE_FIELDS.filter((field) => raw[field] !== undefined)
+    if (fields.length === 0) {
+      continue
+    }
+    moved = true
+    const saved = next[raw.id]
+    if (saved !== undefined && !readBotShareEntry(saved)) {
+      continue
+    }
+    const current = isRecord(saved) ? saved : { shares: [] }
+    const recordShares = Array.isArray(raw.shares) ? raw.shares : []
+    const ids = new Set(
+      (current.shares as unknown[]).map((share) => (isRecord(share) ? share.shareId : undefined))
+    )
+    const merged: Record<string, unknown> = {
+      ...current,
+      shares: [
+        ...(current.shares as unknown[]),
+        ...recordShares.filter((share) => !isRecord(share) || !ids.has(share.shareId))
+      ]
+    }
+    for (const field of fields) {
+      if (field !== 'shares' && merged[field] === undefined) {
+        merged[field] = raw[field]
+      }
+    }
+    next[raw.id] = merged
+  }
+  return { store: Object.keys(next).length > 0 ? next : undefined, moved }
+}
