@@ -61,17 +61,32 @@ export function trimmedString(maxChars: number, label = 'value') {
     })
 }
 
-function isNonPublicIpv4(a: number, b: number): boolean {
+function isNonPublicIpv4(a: number, b: number, c: number): boolean {
   return (
     a === 0 ||
     a === 10 ||
     a === 127 ||
+    a >= 224 ||
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113)
   )
 }
+
+const NON_PUBLIC_HOST_SUFFIXES = [
+  '.localhost',
+  '.local',
+  '.internal',
+  '.localdomain',
+  '.home.arpa',
+  '.lan',
+  '.corp'
+] as const
 
 function isNonPublicHost(hostname: string): boolean {
   const host = hostname
@@ -81,26 +96,38 @@ function isNonPublicHost(hostname: string): boolean {
   if (
     host === '' ||
     host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host === '::1' ||
-    host === '::' ||
-    /^fe[89ab][0-9a-f]:/.test(host) ||
-    /^f[cd][0-9a-f]{2}:/.test(host)
+    NON_PUBLIC_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))
   ) {
     return true
   }
   const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host)
   if (mappedHex) {
     const hi = Number.parseInt(mappedHex[1]!, 16)
-    return isNonPublicIpv4((hi >> 8) & 255, hi & 255)
+    const lo = Number.parseInt(mappedHex[2]!, 16)
+    return isNonPublicIpv4((hi >> 8) & 255, hi & 255, (lo >> 8) & 255)
   }
   const mappedDotted = /^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
   if (mappedDotted) {
-    return isNonPublicIpv4(Number(mappedDotted[1]), Number(mappedDotted[2]))
+    return isNonPublicIpv4(Number(mappedDotted[1]), Number(mappedDotted[2]), Number(mappedDotted[3]))
+  }
+  if (host.includes(':')) {
+    return (
+      host === '::' ||
+      host === '::1' ||
+      /^0*:0*:0*:0*:0*:0*:0*:[01]$/.test(host) ||
+      host.startsWith('64:ff9b:') ||
+      host.startsWith('100::') ||
+      host.startsWith('2001:db8:') ||
+      /^f[cd][0-9a-f]{2}:/.test(host) ||
+      /^fe[89abcdef][0-9a-f]:/.test(host) ||
+      /^ff[0-9a-f]{2}:/.test(host)
+    )
   }
   const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  return ipv4 ? isNonPublicIpv4(Number(ipv4[1]), Number(ipv4[2])) : false
+  if (ipv4) {
+    return isNonPublicIpv4(Number(ipv4[1]), Number(ipv4[2]), Number(ipv4[3]))
+  }
+  return !host.includes('.')
 }
 
 export function validUrl(

@@ -84,10 +84,24 @@ const SlackCardTableBlockSchema = z
   })
   .strict()
   .superRefine((table, ctx) => {
-    let totalChars = table.columns.reduce((sum, column) => sum + codePointLength(column), 0)
+    if (
+      !Array.isArray(table.columns) ||
+      !Array.isArray(table.rows) ||
+      table.columns.length > SLACK_CARD_LIMITS.maxTableColumns ||
+      table.rows.length > SLACK_CARD_LIMITS.maxTableRows
+    ) {
+      return
+    }
+    let totalChars = 0
+    for (const column of table.columns) {
+      if (typeof column !== 'string') {
+        return
+      }
+      totalChars += codePointLength(column)
+    }
     for (let rowIndex = 0; rowIndex < table.rows.length; rowIndex++) {
-      const row = table.rows[rowIndex]!
-      if (row.length > SLACK_CARD_LIMITS.maxTableColumns) {
+      const row = table.rows[rowIndex]
+      if (!Array.isArray(row) || row.length > SLACK_CARD_LIMITS.maxTableColumns) {
         return
       }
       if (row.length !== table.columns.length) {
@@ -98,6 +112,9 @@ const SlackCardTableBlockSchema = z
         })
       }
       for (const cell of row) {
+        if (typeof cell !== 'string' && typeof cell !== 'number') {
+          return
+        }
         totalChars += codePointLength(String(cell))
       }
     }
@@ -129,8 +146,21 @@ const SlackCardPieChartSchema = z
   })
   .strict()
   .superRefine((chart, ctx) => {
+    if (
+      !Array.isArray(chart.segments) ||
+      chart.segments.length > SLACK_CARD_LIMITS.maxChartPieSegments
+    ) {
+      return
+    }
+    const labels: string[] = []
+    for (const segment of chart.segments) {
+      if (!segment || typeof segment !== 'object' || typeof segment.label !== 'string') {
+        return
+      }
+      labels.push(segment.label)
+    }
     checkUnique(
-      chart.segments.map((segment) => segment.label),
+      labels,
       ctx,
       (index) => ['segments', index, 'label'],
       (label) => `duplicate segment label "${label}"; segment labels must be unique`
@@ -172,14 +202,38 @@ const SlackCardSeriesChartSchema = z
   })
   .strict()
   .superRefine((chart, ctx) => {
+    if (
+      !Array.isArray(chart.categories) ||
+      !Array.isArray(chart.series) ||
+      chart.categories.length > SLACK_CARD_LIMITS.maxChartPoints ||
+      chart.series.length > SLACK_CARD_LIMITS.maxChartSeries
+    ) {
+      return
+    }
+    if (chart.categories.some((category) => typeof category !== 'string')) {
+      return
+    }
     checkUnique(
       chart.categories,
       ctx,
       (index) => ['categories', index],
       (category) => `duplicate category "${category}"; categories must be unique`
     )
+    const seriesNames: string[] = []
+    for (const series of chart.series) {
+      if (
+        !series ||
+        typeof series !== 'object' ||
+        typeof series.name !== 'string' ||
+        !Array.isArray(series.values) ||
+        series.values.length > SLACK_CARD_LIMITS.maxChartPoints
+      ) {
+        return
+      }
+      seriesNames.push(series.name)
+    }
     checkUnique(
-      chart.series.map((series) => series.name),
+      seriesNames,
       ctx,
       (index) => ['series', index, 'name'],
       (name) => `duplicate series name "${name}"; series names must be unique`

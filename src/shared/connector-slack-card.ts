@@ -27,32 +27,54 @@ function estimateFallbackTextLength(card: {
   subtitle?: string
   blocks: readonly SlackCardBlock[]
 }): number {
-  let length = codePointLength(card.title)
-  if (card.subtitle) {
+  let length = typeof card.title === 'string' ? codePointLength(card.title) : 0
+  if (typeof card.subtitle === 'string') {
     length += 1 + codePointLength(card.subtitle)
   }
   for (const block of card.blocks) {
+    if (!block || typeof block !== 'object') {
+      continue
+    }
     switch (block.type) {
       case 'text':
-        length += 2 + codePointLength(block.text)
+        if (typeof block.text === 'string') {
+          length += 2 + codePointLength(block.text)
+        }
         break
       case 'fields':
+        if (!Array.isArray(block.fields) || block.fields.length > SLACK_CARD_LIMITS.maxFields) {
+          return length
+        }
         for (const field of block.fields) {
-          length += 3 + codePointLength(field.label) + codePointLength(field.value)
+          if (field && typeof field.label === 'string' && typeof field.value === 'string') {
+            length += 3 + codePointLength(field.label) + codePointLength(field.value)
+          }
         }
         break
       case 'table':
-        length += 10 + codePointLength(block.caption)
+        if (
+          !Array.isArray(block.columns) ||
+          !Array.isArray(block.rows) ||
+          block.columns.length > SLACK_CARD_LIMITS.maxTableColumns ||
+          block.rows.length > SLACK_CARD_LIMITS.maxTableRows
+        ) {
+          return length
+        }
+        length += 10 + (typeof block.caption === 'string' ? codePointLength(block.caption) : 0)
         for (const col of block.columns) {
-          length += 3 + codePointLength(col)
+          if (typeof col === 'string') {
+            length += 3 + codePointLength(col)
+          }
         }
         for (const row of block.rows) {
-          if (row.length > SLACK_CARD_LIMITS.maxTableColumns) {
+          if (!Array.isArray(row) || row.length > SLACK_CARD_LIMITS.maxTableColumns) {
             return length
           }
           length += 2
           for (const cell of row) {
-            length += 3 + codePointLength(String(cell))
+            if (typeof cell === 'string' || typeof cell === 'number') {
+              length += 3 + codePointLength(String(cell))
+            }
           }
           if (length > SLACK_CARD_LIMITS.maxFallbackTextChars) {
             return length
@@ -60,34 +82,72 @@ function estimateFallbackTextLength(card: {
         }
         break
       case 'chart':
-        length += 3 + codePointLength(block.title)
+        if (!block.chart || typeof block.chart !== 'object') {
+          return length
+        }
+        length += 3 + (typeof block.title === 'string' ? codePointLength(block.title) : 0)
         if (block.chart.kind === 'pie') {
+          if (
+            !Array.isArray(block.chart.segments) ||
+            block.chart.segments.length > SLACK_CARD_LIMITS.maxChartPieSegments
+          ) {
+            return length
+          }
           for (const seg of block.chart.segments) {
-            length += 5 + codePointLength(seg.label) + String(seg.value).length
+            if (seg && typeof seg.label === 'string' && typeof seg.value === 'number') {
+              length += 5 + codePointLength(seg.label) + String(seg.value).length
+            }
           }
         } else {
+          if (
+            !Array.isArray(block.chart.categories) ||
+            !Array.isArray(block.chart.series) ||
+            block.chart.categories.length > SLACK_CARD_LIMITS.maxChartPoints ||
+            block.chart.series.length > SLACK_CARD_LIMITS.maxChartSeries
+          ) {
+            return length
+          }
           for (const series of block.chart.series) {
+            if (
+              !series ||
+              typeof series.name !== 'string' ||
+              !Array.isArray(series.values) ||
+              series.values.length > SLACK_CARD_LIMITS.maxChartPoints
+            ) {
+              return length
+            }
             length += 4 + codePointLength(series.name)
             for (let i = 0; i < block.chart.categories.length; i++) {
+              const cat = block.chart.categories[i]
               length +=
                 5 +
-                codePointLength(block.chart.categories[i] ?? '') +
+                (typeof cat === 'string' ? codePointLength(cat) : 0) +
                 String(series.values[i] ?? '').length
             }
           }
         }
         break
       case 'image':
-        length += 4 + codePointLength(block.alt) + codePointLength(block.url)
+        if (typeof block.alt === 'string' && typeof block.url === 'string') {
+          length += 4 + codePointLength(block.alt) + codePointLength(block.url)
+        }
         break
       case 'divider':
         length += 4
         break
       case 'links':
+        if (!Array.isArray(block.links) || block.links.length > SLACK_CARD_LIMITS.maxLinks) {
+          return length
+        }
         for (const link of block.links) {
-          length += 4 + codePointLength(link.label) + codePointLength(link.url)
+          if (link && typeof link.label === 'string' && typeof link.url === 'string') {
+            length += 4 + codePointLength(link.label) + codePointLength(link.url)
+          }
         }
         break
+    }
+    if (length > SLACK_CARD_LIMITS.maxFallbackTextChars) {
+      return length
     }
   }
   return length
@@ -108,6 +168,9 @@ export const SlackCardSchema = lazyZodSchema(() =>
     })
     .strict()
     .superRefine((card, ctx) => {
+      if (!Array.isArray(card.blocks) || card.blocks.length >= SLACK_CARD_LIMITS.maxBlocks) {
+        return
+      }
       const compiledBlocks = 1 + (card.subtitle !== undefined ? 1 : 0) + card.blocks.length
       if (compiledBlocks > SLACK_CARD_LIMITS.maxBlocks) {
         ctx.addIssue({
@@ -120,7 +183,10 @@ export const SlackCardSchema = lazyZodSchema(() =>
       let tables = 0
       let charts = 0
       for (let index = 0; index < card.blocks.length; index++) {
-        const block = card.blocks[index]!
+        const block = card.blocks[index]
+        if (!block || typeof block !== 'object') {
+          continue
+        }
         if (block.type === 'table') {
           tables++
           if (tables > SLACK_CARD_LIMITS.maxTables) {

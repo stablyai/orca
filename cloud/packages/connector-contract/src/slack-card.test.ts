@@ -451,6 +451,27 @@ describe('validateSlackCard', () => {
       false
     ],
     [
+      'image with .internal metadata host rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://metadata.google.internal/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with benchmark 198.18.0.0/15 IP rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://198.18.0.1/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
+      'image with site-local IPv6 fec0::1 rejected',
+      minimalCard({
+        blocks: [{ type: 'image', url: 'https://[fec0::1]/a.png', alt: 'Diagram' }]
+      }),
+      false
+    ],
+    [
       'image with 2001-char alt rejected',
       minimalCard({
         blocks: [{ type: 'image', url: 'https://example.com/a.png', alt: 'a'.repeat(2_001) }]
@@ -703,7 +724,7 @@ describe('validateSlackCard', () => {
     }
   })
 
-  it('rejects oversized malformed table rows before element traversal', () => {
+  it('rejects oversized malformed table rows and charts before element traversal', () => {
     const result = validateSlackCard({
       title: 'Oversized row',
       blocks: [
@@ -718,6 +739,28 @@ describe('validateSlackCard', () => {
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.issues).toEqual(['blocks[0].rows[0]: at most 20 cells per row'])
+    }
+
+    const oversizedChart = validateSlackCard({
+      title: 'Oversized chart',
+      blocks: [
+        {
+          type: 'chart',
+          title: 'Grid',
+          chart: {
+            kind: 'bar',
+            categories: Array.from({ length: 3_000 }, (_, i) => `c${i}`),
+            series: Array.from({ length: 3_000 }, (_, i) => ({ name: `s${i}`, values: [1] }))
+          }
+        }
+      ]
+    })
+    expect(oversizedChart.ok).toBe(false)
+    if (!oversizedChart.ok) {
+      expect(oversizedChart.issues).toEqual([
+        'blocks[0].chart.categories: at most 20 categories',
+        'blocks[0].chart.series: at most 12 series'
+      ])
     }
   })
 })

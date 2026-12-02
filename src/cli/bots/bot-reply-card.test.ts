@@ -1,14 +1,9 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const { readStdinMock } = vi.hoisted(() => ({ readStdinMock: vi.fn() }))
-vi.mock('../arguments/flag-or-stdin-payload', () => ({
-  readStdin: readStdinMock
-}))
-
-import { readReplyCard } from './bot-reply-card'
+import { MAX_CARD_FILE_BYTES, readBoundedStdin, readReplyCard } from './bot-reply-card'
 import { BOT_REPLY_HANDLERS } from './bot-reply'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { reportCliError } from '../output/cli-error'
@@ -17,6 +12,10 @@ import { RuntimeClientError } from '../runtime/connection/types'
 function fakeClient(call: ReturnType<typeof vi.fn>): HandlerContext['client'] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bot reply tests only invoke client.call.
   return { call } as unknown as HandlerContext['client']
+}
+
+function fakeStdin(content: string): NodeJS.ReadableStream & { isTTY?: boolean } {
+  return Readable.from([Buffer.from(content, 'utf8')])
 }
 
 const flags = (entries: Record<string, string | boolean>) =>
@@ -39,10 +38,10 @@ async function makeTempDir(): Promise<string> {
 }
 
 afterEach(async () => {
-  readStdinMock.mockReset()
   vi.restoreAllMocks()
   delete process.env.ORCA_AGENT_SESSION_ID
   delete process.env.ORCA_PANE_KEY
+  delete process.env.ORCA_CLI_CWD
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!
     await rm(dir, { recursive: true, force: true })
@@ -62,10 +61,33 @@ describe('orca bot reply --card-file', () => {
     const fromFile = await readReplyCard(flags({ 'card-file': 'card.json' }), dir)
     expect(fromFile).toEqual(VALID_CARD)
 
-    readStdinMock.mockResolvedValue(JSON.stringify(VALID_CARD))
-    const fromStdin = await readReplyCard(flags({ 'card-file': '-' }), dir)
-    expect(readStdinMock).toHaveBeenCalledWith('card')
+    const fromStdin = await readReplyCard(
+      flags({ 'card-file': '-' }),
+      dir,
+      fakeStdin(JSON.stringify(VALID_CARD))
+    )
     expect(fromStdin).toEqual(VALID_CARD)
+  })
+
+  it('aborts oversized stdin streams without buffering past MAX_CARD_FILE_BYTES and refuses forwarded file reads', async () => {
+    let chunksPulled = 0
+    const oversized = new Readable({
+      read() {
+        chunksPulled++
+        this.push(Buffer.alloc(64 * 1024, 0x20))
+      }
+    })
+    await expect(readBoundedStdin(oversized, MAX_CARD_FILE_BYTES)).rejects.toMatchObject({
+      code: 'invalid_card'
+    })
+    expect(chunksPulled).toBeLessThanOrEqual(6)
+
+    process.env.ORCA_CLI_CWD = '/remote/repo'
+    await expect(
+      readReplyCard(flags({ 'card-file': 'card.json' }), process.cwd())
+    ).rejects.toMatchObject({
+      code: 'invalid_environment'
+    })
   })
 
   it('refuses flag combinations before reading any file', async () => {
@@ -106,10 +128,13 @@ describe('orca bot reply --card-file', () => {
   })
 
   it('reports invalid JSON with line and column position as invalid_card', async () => {
-    readStdinMock.mockResolvedValue('{\n  "title": "Broken",\n  "blocks": [\n}')
     let caught: unknown
     try {
-      await readReplyCard(flags({ 'card-file': '-' }), process.cwd())
+      await readReplyCard(
+        flags({ 'card-file': '-' }),
+        process.cwd(),
+        fakeStdin('{\n  "title": "Broken",\n  "blocks": [\n}')
+      )
     } catch (error) {
       caught = error
     }
@@ -130,18 +155,21 @@ describe('orca bot reply --card-file', () => {
   })
 
   it('formats numbered validation issues and exposes them in JSON error data', async () => {
-    readStdinMock.mockResolvedValue(
-      JSON.stringify({
-        title: 'Bad',
-        blocks: [
-          { type: 'image', url: 'http://example.com/a.png', alt: 'Chart' },
-          { type: 'button', label: 'Click' }
-        ]
-      })
-    )
     let caught: unknown
     try {
-      await readReplyCard(flags({ 'card-file': '-' }), process.cwd())
+      await readReplyCard(
+        flags({ 'card-file': '-' }),
+        process.cwd(),
+        fakeStdin(
+          JSON.stringify({
+            title: 'Bad',
+            blocks: [
+              { type: 'image', url: 'http://example.com/a.png', alt: 'Chart' },
+              { type: 'button', label: 'Click' }
+            ]
+          })
+        )
+      )
     } catch (error) {
       caught = error
     }
@@ -164,7 +192,8 @@ describe('orca bot reply --card-file', () => {
 
   it('posts a validated card via connector.act and prints human and JSON shapes', async () => {
     process.env.ORCA_AGENT_SESSION_ID = 'session-card-1'
-    readStdinMock.mockResolvedValue(JSON.stringify(VALID_CARD))
+    const dir = await makeTempDir()
+    await writeFile(join(dir, 'card.json'), JSON.stringify(VALID_CARD), 'utf8')
 
     const calls: { method: string; params: unknown }[] = []
     const client = fakeClient(
@@ -188,10 +217,10 @@ describe('orca bot reply --card-file', () => {
     const handler = BOT_REPLY_HANDLERS['bot reply']!
 
     await handler({
-      flags: flags({ 'card-file': '-' }),
+      flags: flags({ 'card-file': 'card.json' }),
       client,
       json: false,
-      cwd: process.cwd()
+      cwd: dir
     })
 
     expect(calls).toHaveLength(1)
@@ -205,12 +234,11 @@ describe('orca bot reply --card-file', () => {
       'Posted the card to #deploys.\nhttps://slack.example.com/archives/C1/p123'
     )
 
-    readStdinMock.mockResolvedValue(JSON.stringify(VALID_CARD))
     await handler({
-      flags: flags({ 'card-file': '-' }),
+      flags: flags({ 'card-file': 'card.json' }),
       client,
       json: true,
-      cwd: process.cwd()
+      cwd: dir
     })
 
     const printed = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))

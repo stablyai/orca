@@ -1,17 +1,18 @@
 // `orca bot reply --card-file <path|->`: reads and validates a Slack reply card before anything posts.
-import { readFile, stat } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { validateSlackCard, type SlackCard } from '../../shared/connector-slack-card'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
-import { readStdin } from '../arguments/flag-or-stdin-payload'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { refuseForwardedShell } from '../slack/slack-action-files'
 
 // Well above any valid card (~45 KiB), preventing unbounded file/stdin reads before JSON parsing.
-const MAX_CARD_FILE_BYTES = 256 * 1024
+export const MAX_CARD_FILE_BYTES = 256 * 1024
+const READ_CHUNK_BYTES = 16 * 1024
 
 function formatCardIssues(issues: readonly string[]): string {
   return [
@@ -55,40 +56,93 @@ function describeJsonParseError(raw: string, error: unknown): string {
   return `card: invalid JSON (${message})`
 }
 
-async function readCardInput(path: string, cwd: string): Promise<string> {
-  if (path === '-') {
-    const raw = await readStdin('card')
-    const byteLength = Buffer.byteLength(raw, 'utf8')
-    if (byteLength > MAX_CARD_FILE_BYTES) {
-      const issues = [`card: input is ${byteLength} bytes; at most ${MAX_CARD_FILE_BYTES} bytes`]
-      throw new RuntimeClientError('invalid_card', formatCardIssues(issues), { issues })
-    }
-    return raw
+function tooLargeCardError(kind: 'input' | 'file'): RuntimeClientError {
+  const issues = [`card: ${kind} exceeds ${MAX_CARD_FILE_BYTES} bytes`]
+  return new RuntimeClientError('invalid_card', formatCardIssues(issues), { issues })
+}
+
+export async function readBoundedStdin(
+  stream: NodeJS.ReadableStream & { isTTY?: boolean; destroy?: () => void } = process.stdin,
+  maxBytes = MAX_CARD_FILE_BYTES
+): Promise<string> {
+  if (stream.isTTY) {
+    throw new RuntimeClientError('invalid_argument', 'stdin card requested but stdin is a TTY')
   }
-  const isWslLinuxPath = Boolean(
-    getWslCallerDistro(cwd) && path.startsWith('/') && !path.startsWith('//')
-  )
-  const resolved = !isWslLinuxPath && isAbsolute(path) ? path : resolveCallerFilePath(path, cwd)
-  try {
-    const info = await stat(resolved)
-    if (info.size > MAX_CARD_FILE_BYTES) {
-      const issues = [`card: file is ${info.size} bytes; at most ${MAX_CARD_FILE_BYTES} bytes`]
-      throw new RuntimeClientError('invalid_card', formatCardIssues(issues), { issues })
+  const chunks: Buffer[] = []
+  let total = 0
+  for await (const chunk of stream) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
+    total += buf.length
+    if (total > maxBytes) {
+      stream.destroy?.()
+      throw tooLargeCardError('input')
     }
-    return await readFile(resolved, 'utf8')
+    chunks.push(buf)
+  }
+  return Buffer.concat(chunks, total).toString('utf8')
+}
+
+async function readBoundedFile(resolved: string, maxBytes = MAX_CARD_FILE_BYTES): Promise<string> {
+  let handle: Awaited<ReturnType<typeof open>>
+  try {
+    handle = await open(resolved, 'r')
+  } catch (error) {
+    const reason = error instanceof Error && 'code' in error ? String(error.code) : String(error)
+    throw new RuntimeClientError('invalid_argument', `Could not read ${resolved}: ${reason}`)
+  }
+  try {
+    const info = await handle.stat()
+    if (info.isFile() && info.size > maxBytes) {
+      throw tooLargeCardError('file')
+    }
+    const chunks: Buffer[] = []
+    let total = 0
+    while (true) {
+      const remaining = maxBytes + 1 - total
+      const buf = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, remaining))
+      const { bytesRead } = await handle.read(buf, 0, buf.length, null)
+      if (bytesRead === 0) {
+        break
+      }
+      total += bytesRead
+      if (total > maxBytes) {
+        throw tooLargeCardError('file')
+      }
+      chunks.push(bytesRead === buf.length ? buf : buf.subarray(0, bytesRead))
+    }
+    return Buffer.concat(chunks, total).toString('utf8')
   } catch (error) {
     if (error instanceof RuntimeClientError) {
       throw error
     }
     const reason = error instanceof Error && 'code' in error ? String(error.code) : String(error)
     throw new RuntimeClientError('invalid_argument', `Could not read ${resolved}: ${reason}`)
+  } finally {
+    await handle.close()
   }
+}
+
+async function readCardInput(
+  path: string,
+  cwd: string,
+  stdin: NodeJS.ReadableStream & { isTTY?: boolean; destroy?: () => void } = process.stdin
+): Promise<string> {
+  if (path === '-') {
+    return readBoundedStdin(stdin, MAX_CARD_FILE_BYTES)
+  }
+  refuseForwardedShell()
+  const isWslLinuxPath = Boolean(
+    getWslCallerDistro(cwd) && path.startsWith('/') && !path.startsWith('//')
+  )
+  const resolved = !isWslLinuxPath && isAbsolute(path) ? path : resolveCallerFilePath(path, cwd)
+  return readBoundedFile(resolved, MAX_CARD_FILE_BYTES)
 }
 
 /** Undefined without --card-file. Checked here before anything posts so an invalid card sends nothing. */
 export async function readReplyCard(
   flags: HandlerContext['flags'],
-  cwd: string
+  cwd: string,
+  stdin: NodeJS.ReadableStream & { isTTY?: boolean; destroy?: () => void } = process.stdin
 ): Promise<SlackCard | undefined> {
   if (!flags.has('card-file')) {
     return undefined
@@ -107,7 +161,7 @@ export async function readReplyCard(
     )
   }
   const path = getRequiredStringFlag(flags, 'card-file')
-  const raw = await readCardInput(path, cwd)
+  const raw = await readCardInput(path, cwd, stdin)
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)

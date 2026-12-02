@@ -45,9 +45,9 @@ describe('slack reply card contract parity', () => {
     }
   })
 
-  it('redacts local paths in chart labels while keeping them unique and valid', () => {
+  it('redacts local paths including WSL UNC paths in chart labels while keeping them unique and valid', () => {
     const card = {
-      title: 'Paths',
+      title: 'Paths \\\\wsl$\\U\\home\\a\\s',
       blocks: [
         {
           type: 'chart' as const,
@@ -55,7 +55,7 @@ describe('slack reply card contract parity', () => {
           chart: {
             kind: 'bar' as const,
             categories: ['/Users/a/log', '/Users/b/log'],
-            series: [{ name: '/Users/a/app', values: [1, 2] }]
+            series: [{ name: '\\\\wsl$\\U\\home\\a\\s', values: [1, 2] }]
           }
         },
         {
@@ -75,5 +75,6 @@ describe('slack reply card contract parity', () => {
     expect(redacted).toBeDefined()
     expect(validateSlackCard(redacted).ok).toBe(true)
     expect(JSON.stringify(redacted)).not.toContain('/Users/')
+    expect(JSON.stringify(redacted)).not.toContain('wsl$')
   })
 })
