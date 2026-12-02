@@ -82,6 +82,10 @@ export type AcpLaunchSpec = {
   ignoreAgentCommandSetting?: true
   /** `model` is the chat's saved model, passed only to specs that launch with it. */
   args(input: { fullAccess: boolean; pluginDirs: readonly string[]; model?: string }): string[]
+  /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
+  userLaunchArgs?(tokens: readonly string[], env: Readonly<Record<string, string>>): string[]
+  /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
+  ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
@@ -110,6 +114,13 @@ export type AcpLaunchSpec = {
   authMethodUnavailableMessage?: string
   /** A valid sign-in output line closes the chat signed out. */
   signIn?: Omit<AcpSignInWatch, 'link'>
+  /** Called when a session handshake or catalog probe proves this launch is signed in, or when
+   *  opening a session fails with `notSignedIn`. */
+  onAuthObserved?(
+    signedIn: boolean,
+    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
+      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>>
+  ): void
   /** Launches read the account type Orca's Chat saves (its key, gcloud project and settings),
    *  like the managed server's; set for a host program run on Orca's own home for it. */
   readsAntigravityChatAuth?: boolean

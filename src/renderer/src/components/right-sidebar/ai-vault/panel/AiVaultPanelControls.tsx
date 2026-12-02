@@ -242,7 +242,7 @@ export function VaultViewMenu({
   onAgentEnabledChange: (agent: AiVaultAgent, enabled: boolean) => void
   onAllAgentsEnabledChange: (enabled: boolean) => void
   onGroupChange: (group: AiVaultGroup) => void
-  onHideEmptySessionsChange: (hideEmptySessions: boolean) => void
+  onHideEmptySessionsChange?: (hideEmptySessions: boolean) => void
   onSessionLimitChange: (limit: AiVaultSessionLimit) => void
   onReset: () => void
 }): React.JSX.Element {
@@ -348,16 +348,18 @@ export function VaultViewMenu({
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem
-              checked={hideEmptySessions}
-              onCheckedChange={(checked) => onHideEmptySessionsChange(checked === true)}
-              onSelect={(event) => event.preventDefault()}
-            >
-              {t(
-                'auto.components.right.sidebar.AiVaultPanelControls.hideEmptySessions',
-                'Hide empty sessions'
-              )}
-            </DropdownMenuCheckboxItem>
+            {onHideEmptySessionsChange ? (
+              <DropdownMenuCheckboxItem
+                checked={hideEmptySessions}
+                onCheckedChange={(checked) => onHideEmptySessionsChange(checked === true)}
+                onSelect={(event) => event.preventDefault()}
+              >
+                {t(
+                  'auto.components.right.sidebar.AiVaultPanelControls.hideEmptySessions',
+                  'Hide empty sessions'
+                )}
+              </DropdownMenuCheckboxItem>
+            ) : null}
             <AiVaultSessionLimitMenu
               sessionLimit={sessionLimit}
               onSessionLimitChange={onSessionLimitChange}

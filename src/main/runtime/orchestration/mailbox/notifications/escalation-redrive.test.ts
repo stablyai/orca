@@ -9,21 +9,31 @@ import { orchestrationMailNotice } from '../../../../../shared/agent-session/jou
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW,
-  HOST_TEST_SESSION
+  HOST_TEST_SESSION,
+  hostTestAttachParams,
+  hostTestOperationId
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { AGENT_SESSION_NOT_ATTACHED } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
+import { handOverCoordinatorChatRuns } from '../../db/runs/run-coordinator-handover'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { writeWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import { observeWorker } from '../../workers/turn-stops/worker-presence-report'
 import { sendWorkerReport, stopReportId } from '../../workers/turn-stops/worker-turn-stop-report'
 
 const WORKER = testOrcaSessionId('a5adbf3e-1505-4230-9cf7-453cde2d626a')
 const WORKER_ADDRESS = formatOrcaSessionAddress(WORKER)
+const UNOWNED_WORKER_ADDRESS = formatOrcaSessionAddress(
+  testOrcaSessionId('c7cfde50-3727-6452-be19-675ef04f848c')
+)
+const SECOND_COORDINATOR = testOrcaSessionId('b6becf4f-2616-5341-ad08-564def3e737b')
 
 class Runtime extends OrcaRuntimeService {
   report(db: OrchestrationDb, dispatch: DispatchContextRow): void {
@@ -34,6 +44,28 @@ class Runtime extends OrcaRuntimeService {
       stopReportId(dispatch.id, 'exit'),
       this.workerTurnStopReportDeps
     )
+  }
+
+  observeGone(db: OrchestrationDb, dispatch: DispatchContextRow): void {
+    observeWorker(
+      db,
+      { kind: 'local', dispatch },
+      {
+        presence: 'gone',
+        fence: 'exit:1',
+        legacyStopKey: 'exit:1',
+        gone: {
+          reason: 'exited',
+          from: dispatch.assignee_handle ?? WORKER_ADDRESS,
+          lastOutput: undefined
+        }
+      },
+      this.workerTurnStopReportDeps
+    )
+  }
+
+  pointerDeliveries() {
+    return this.orchestrationMailboxPointerDelivery
   }
 
   pendingRetries(): number {
@@ -109,7 +141,8 @@ async function expectOneWake(): Promise<void> {
   )
   const [escalation] = db.getAllMessages(mailbox)
   expect(escalation?.delivered_at).toBeTruthy()
-  expect(runtime.pendingRetries()).toBe(0)
+  await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
+  expect(rig.dispatch.mock.calls).toHaveLength(1)
   expect(db.getAllMessages(mailbox).map(({ type }) => type)).toEqual(['escalation'])
   const notice = orchestrationMailNotice(rig.dispatch.mock.calls[0]?.[0].body.from)
   expect(notice?.messages.map(({ messageId }) => messageId)).toEqual([escalation?.id])
@@ -187,4 +220,174 @@ it('keeps retrying a refused escalation addressed to an active creator when the 
     ''
   )
   await expectOneWake()
+})
+
+async function attachSecondCoordinator(): Promise<void> {
+  expect(
+    await rig.host.attach(
+      QUEUED_RIG_CALLER,
+      hostTestAttachParams(null, {
+        envelope: {
+          sessionId: SECOND_COORDINATOR,
+          clientOperationId: hostTestOperationId(),
+          expectedRuntimeFence: null,
+          payloadFingerprint: ''
+        }
+      })
+    )
+  ).toMatchObject({ ok: true })
+  await rig.store.setSessionTabVisibility(SECOND_COORDINATOR, true)
+}
+
+it('wakes a coordinator that attaches after a worker exited with no coordinator', async () => {
+  const run = db.createRun({
+    objective: 'Run without coordinator yet',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: null
+  })
+  const task = db.createTask({ spec: 'Exit while unowned', runId: run.id })
+  const unownedDispatch = db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: UNOWNED_WORKER_ADDRESS,
+    creator: { kind: 'system' },
+    maxDepth: 10
+  })
+  mailbox = `run:${run.id}`
+  runtime.observeGone(db, unownedDispatch)
+  await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
+  expect(rig.dispatch.mock.calls).toHaveLength(0)
+
+  db.bindRun({
+    runId: run.id,
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: testOrcaSessionId(HOST_TEST_SESSION)
+  })
+  await expectOneWake()
+})
+
+it('redrives a retained undecided gone presence row when a coordinator attaches', async () => {
+  const run = db.createRun({
+    objective: 'Run with retained gone presence',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: null
+  })
+  const task = db.createTask({ spec: 'Retained gone worker', runId: run.id })
+  const unownedDispatch = db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: UNOWNED_WORKER_ADDRESS,
+    creator: { kind: 'system' },
+    maxDepth: 10
+  })
+  mailbox = `run:${run.id}`
+  writeWorkerPresence(db, unownedDispatch.id, {
+    presence: 'gone',
+    generation: 1,
+    fence: 'exit:retained',
+    report: JSON.stringify({
+      reason: 'exited',
+      from: UNOWNED_WORKER_ADDRESS,
+      legacyStopKey: 'exit:retained'
+    }),
+    reportedGeneration: null,
+    reportedMailCount: null
+  })
+  expect(db.getAllMessages(mailbox)).toHaveLength(0)
+
+  db.bindRun({
+    runId: run.id,
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: testOrcaSessionId(HOST_TEST_SESSION)
+  })
+  await expectOneWake()
+})
+
+it('offers a failed escalation to the replacement coordinator on takeover after retry stops', async () => {
+  await attachSecondCoordinator()
+  const originalSend = rig.host.send.bind(rig.host)
+  const send = vi.spyOn(rig.host, 'send').mockImplementation(async (caller, params) => {
+    if (params.envelope.sessionId === HOST_TEST_SESSION) {
+      return { ok: false, refusal: AGENT_SESSION_NOT_ATTACHED }
+    }
+    return originalSend(caller, params)
+  })
+  mailbox = `run:${dispatch.run_id}`
+  runtime.report(db, { ...dispatch, creator_dispatch_id: null })
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  db.unbindOtherRunsForCoordinator(
+    { orcaSessionId: testOrcaSessionId(HOST_TEST_SESSION), terminalHandle: null, paneKey: null },
+    ''
+  )
+  await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
+  expect(rig.dispatch.mock.calls).toHaveLength(0)
+
+  db.bindRun({
+    runId: dispatch.run_id,
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: SECOND_COORDINATOR
+  })
+  await expectOneWake()
+  expect(rig.dispatch.mock.calls[0]?.[0].sessionId).toBe(SECOND_COORDINATOR)
+})
+
+it('offers a failed escalation to the new coordinator on chat handover', async () => {
+  await attachSecondCoordinator()
+  const originalSend = rig.host.send.bind(rig.host)
+  const send = vi.spyOn(rig.host, 'send').mockImplementation(async (caller, params) => {
+    if (params.envelope.sessionId === HOST_TEST_SESSION) {
+      return { ok: false, refusal: AGENT_SESSION_NOT_ATTACHED }
+    }
+    return originalSend(caller, params)
+  })
+  mailbox = `run:${dispatch.run_id}`
+  runtime.report(db, { ...dispatch, creator_dispatch_id: null })
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(rig.dispatch.mock.calls).toHaveLength(0)
+
+  expect(
+    handOverCoordinatorChatRuns(db, testOrcaSessionId(HOST_TEST_SESSION), SECOND_COORDINATOR)
+  ).toBe(true)
+  await expectOneWake()
+  expect(rig.dispatch.mock.calls[0]?.[0].sessionId).toBe(SECOND_COORDINATOR)
+})
+
+it('delivers a failed escalation to a terminal coordinator that takes over the Run', async () => {
+  const send = vi.spyOn(rig.host, 'send').mockResolvedValue({
+    ok: false,
+    refusal: AGENT_SESSION_NOT_ATTACHED
+  })
+  let deliveredCount = 0
+  const deliverPointer = vi
+    .spyOn(runtime.pointerDeliveries(), 'deliverForHandle')
+    .mockImplementation((handle) => {
+      const ids = db
+        .getAllMessages(handle)
+        .filter((m) => !m.delivered_at)
+        .map((m) => m.id)
+      if (ids.length > 0) {
+        deliveredCount += 1
+        db.markAsDelivered(ids, handle)
+      }
+    })
+  mailbox = `run:${dispatch.run_id}`
+  runtime.report(db, { ...dispatch, creator_dispatch_id: null })
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+
+  db.bindRun({
+    runId: dispatch.run_id,
+    coordinatorHandle: 'term_takeover',
+    coordinatorPaneKey: 'tab_takeover:11111111-2222-3333-4444-555555555555',
+    coordinatorOrcaSessionId: null
+  })
+  await vi.waitFor(() => {
+    expect(deliveredCount).toBe(1)
+  })
+  expect(deliverPointer).toHaveBeenCalledWith(mailbox, expect.any(Set))
+  expect(db.getAllMessages(mailbox)[0]?.delivered_at).toBeTruthy()
+  await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
+  expect(deliveredCount).toBe(1)
 })

@@ -3,7 +3,10 @@ import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget
 } from '../../../../shared/worktree/host-qualified-identity'
-import { hasWorktreeIdentityMigrationCollision } from '../../tracking-repos/worktree-identity-migration'
+import {
+  hasWorktreeIdentityMigrationCollision,
+  worktreeIdentityMigrationTouchesOtherHostSessions
+} from '../../tracking-repos/worktree-identity-migration'
 import { isIdentityStampWorktreeMeta } from '../worktree-metadata/worktree-meta-write-normalization'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { type MetadataLineageOperations, ownsRawIdBucket } from './metadata-lineage-operations'
@@ -39,7 +42,13 @@ export class WorktreeIdentityAdoption {
       !ownsRawIdBucket(state, target) ||
       !ownsRawIdBucket(state, destination) ||
       destinationMeta.some((meta) => meta && !isIdentityStampWorktreeMeta(meta)) ||
-      hasWorktreeIdentityMigrationCollision(state, target.id, newWorktreeId)
+      hasWorktreeIdentityMigrationCollision(state, target.id, newWorktreeId) ||
+      worktreeIdentityMigrationTouchesOtherHostSessions(
+        state,
+        target.id,
+        newWorktreeId,
+        target.hostId
+      )
     ) {
       return false
     }
