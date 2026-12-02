@@ -25,8 +25,13 @@ describe('defaultGoogleHttp', () => {
     expect(seen).toEqual([TOKEN_URL])
   })
 
-  it('keeps the method and body from a Request', async () => {
-    const seen: { url: string; method: string | undefined; body: string | undefined }[] = []
+  it('keeps the method, body, and redirect from a Request', async () => {
+    const seen: {
+      url: string
+      method: string | undefined
+      body: string | undefined
+      redirect: RequestRedirect | undefined
+    }[] = []
     setMainHttpClient({
       fetch: async (url, init) => {
         // Session fetch rebuilds a Request, which rejects a streamed body.
@@ -34,17 +39,17 @@ describe('defaultGoogleHttp', () => {
           throw new TypeError('RequestInit: duplex option is required when sending a body.')
         }
         const body = init?.body == null ? undefined : new TextDecoder().decode(init.body)
-        seen.push({ url, method: init?.method, body })
+        seen.push({ url, method: init?.method, body, redirect: init?.redirect })
         return new Response(null, { status: 204 })
       },
       proxySession: () => null
     })
 
     const response = await defaultGoogleHttp(
-      new Request(TOKEN_URL, { method: 'POST', body: 'token=x' })
+      new Request(TOKEN_URL, { method: 'POST', body: 'token=x', redirect: 'error' })
     )
 
     expect(response.status).toBe(204)
-    expect(seen).toEqual([{ url: TOKEN_URL, method: 'POST', body: 'token=x' }])
+    expect(seen).toEqual([{ url: TOKEN_URL, method: 'POST', body: 'token=x', redirect: 'error' }])
   })
 })

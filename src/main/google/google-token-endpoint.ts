@@ -28,6 +28,7 @@ async function googleClientCall(
       method: request.method,
       headers: request.headers,
       body: bodyless ? undefined : await request.arrayBuffer(),
+      redirect: request.redirect,
       signal: request.signal
     }
   }
