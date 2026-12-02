@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 
 const directories: string[] = []
@@ -24,7 +25,7 @@ const CHILD = `
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import SyncDatabase from ${JSON.stringify(join(import.meta.dirname, 'sync-database.ts'))}
+import SyncDatabase from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'sync-database.ts')).href)}
 
 const directory = process.argv.at(-1)
 const attempt = (run) => {
