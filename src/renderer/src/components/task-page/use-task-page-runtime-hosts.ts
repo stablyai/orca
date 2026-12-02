@@ -159,36 +159,22 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
       void checkRuntimePreflight(hostId)
     }
   }, [checkRuntimePreflight, runtimeTaskSourceHostIds])
-  const nextModel = model as typeof model & {
-    defaultTaskViewPreset: typeof defaultTaskViewPreset
-    initialTaskQuery: typeof initialTaskQuery
-    preferredTaskSource: typeof preferredTaskSource
-    taskSource: typeof taskSource
-    setTaskSource: typeof setTaskSource
-    runtimePreflightMountedRef: typeof runtimePreflightMountedRef
-    runtimePreflightRequestedHostIdsRef: typeof runtimePreflightRequestedHostIdsRef
-    runtimePreflightStatusByHostId: typeof runtimePreflightStatusByHostId
-    setRuntimePreflightStatusByHostId: typeof setRuntimePreflightStatusByHostId
-    taskSourceRepoContexts: typeof taskSourceRepoContexts
-    hostRegistryById: typeof hostRegistryById
-    hostLabelById: typeof hostLabelById
-    runtimeTaskSourceHostIds: typeof runtimeTaskSourceHostIds
-    retryRuntimePreflight: typeof retryRuntimePreflight
+  return {
+    ...model,
+    defaultTaskViewPreset,
+    initialTaskQuery,
+    preferredTaskSource,
+    taskSource,
+    setTaskSource,
+    runtimePreflightMountedRef,
+    runtimePreflightRequestedHostIdsRef,
+    runtimePreflightStatusByHostId,
+    setRuntimePreflightStatusByHostId,
+    taskSourceRepoContexts,
+    hostRegistryById,
+    hostLabelById,
+    runtimeTaskSourceHostIds,
+    retryRuntimePreflight
   }
-  nextModel.defaultTaskViewPreset = defaultTaskViewPreset
-  nextModel.initialTaskQuery = initialTaskQuery
-  nextModel.preferredTaskSource = preferredTaskSource
-  nextModel.taskSource = taskSource
-  nextModel.setTaskSource = setTaskSource
-  nextModel.runtimePreflightMountedRef = runtimePreflightMountedRef
-  nextModel.runtimePreflightRequestedHostIdsRef = runtimePreflightRequestedHostIdsRef
-  nextModel.runtimePreflightStatusByHostId = runtimePreflightStatusByHostId
-  nextModel.setRuntimePreflightStatusByHostId = setRuntimePreflightStatusByHostId
-  nextModel.taskSourceRepoContexts = taskSourceRepoContexts
-  nextModel.hostRegistryById = hostRegistryById
-  nextModel.hostLabelById = hostLabelById
-  nextModel.runtimeTaskSourceHostIds = runtimeTaskSourceHostIds
-  nextModel.retryRuntimePreflight = retryRuntimePreflight
-  return nextModel
 }
 export type TaskPageRuntimeHostsModel = ReturnType<typeof useTaskPageRuntimeHosts>

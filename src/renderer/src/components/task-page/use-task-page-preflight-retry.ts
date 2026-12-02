@@ -10,19 +10,20 @@ export function useTaskPagePreflightRetry(
   runtimeHostIds: readonly TaskSourceHostAvailability['hostId'][],
   desktopPreflightPending: boolean,
   refreshDesktop: () => Promise<void>,
-  refreshRuntime: (hostId: TaskSourceHostAvailability['hostId']) => Promise<void>
+  refreshRuntime: (hostId: `runtime:${string}`) => Promise<void>
 ): void {
   const activeRuntimeHosts = new Set(runtimeHostIds)
-  const missingRuntimeHosts = new Set<TaskSourceHostAvailability['hostId']>()
+  const missingRuntimeHosts = new Set<`runtime:${string}`>()
   let missingDesktopCli = false
   for (const { hostId, reason } of availability) {
     if (reason !== 'unavailable-source-tool') {
       continue
     }
-    if (parseExecutionHostId(hostId)?.kind !== 'runtime') {
+    const host = parseExecutionHostId(hostId)
+    if (host?.kind !== 'runtime') {
       missingDesktopCli = true
-    } else if (activeRuntimeHosts.has(hostId)) {
-      missingRuntimeHosts.add(hostId)
+    } else if (activeRuntimeHosts.has(host.id)) {
+      missingRuntimeHosts.add(host.id)
     }
   }
   const retryDesktop = missingDesktopCli && !desktopPreflightPending
