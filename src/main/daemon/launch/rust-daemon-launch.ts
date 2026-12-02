@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
 import {
@@ -217,6 +217,7 @@ export async function tryLaunchRustDaemon(
   if (
     process.platform === 'darwin' &&
     params.macosLoginSessionWatch &&
+    hasAppEnvironment() &&
     getAppEnvironment().isPackaged()
   ) {
     const launchdResult = await launchMacRustDaemonViaLaunchd({
