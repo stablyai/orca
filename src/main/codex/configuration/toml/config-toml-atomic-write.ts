@@ -108,7 +108,7 @@ export function writeTomlConfigAtomically(
     }
     return renamed
   } finally {
-    if (!renamed && existsSync(temporaryPath)) {
+    if (!renamed) {
       try {
         unlinkSync(temporaryPath)
       } catch {
