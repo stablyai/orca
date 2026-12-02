@@ -120,7 +120,7 @@ export async function resolveOrchestrationSessionCaller(
   const claimed: unknown = evidence?.agentSessionId
   if (route?.pairedDeviceId !== undefined) {
     throw hostBoundary(
-      'This request reached Orca from a paired client, and an Orca session ID identifies a caller only on the host that runs that session.'
+      `This request reached Orca from a paired client, and an Orca session ID identifies a caller only on the host that runs that session.${namesDispatch(request) ? " For a worker your Run placed on this server, run the same command on your own Orca without --environment: it is forwarded here as the Run's coordinator." : ''}`
     )
   }
   if (evidence?.host) {
@@ -301,6 +301,16 @@ function consumerFenced(caller: OrchestrationSessionCaller, declared: string): O
     'consumer_fenced',
     `This caller is agent session ${caller.sessionId} and cannot act as ${declared}. No effects were applied.`,
     NO_EFFECTS
+  )
+}
+
+/** A command about one Dispatch, which the Run's own Orca forwards to the server that runs it. */
+function namesDispatch({ params }: Pick<RpcRequest, 'params'>): boolean {
+  return (
+    typeof params === 'object' &&
+    params !== null &&
+    'dispatch' in params &&
+    typeof params.dispatch === 'string'
   )
 }
 
