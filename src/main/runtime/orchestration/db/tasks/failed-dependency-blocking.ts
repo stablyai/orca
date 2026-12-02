@@ -1,6 +1,8 @@
 import type Database from '../../../../sqlite/sync-database'
 import type { LifecycleTransitionParams } from '../lifecycle-transition'
 import type { TaskRow, TaskStatus } from '../orchestration-records'
+import { orchestrationDbOfConnection } from '../orchestration-db-connections'
+import { escalateDependencyFailure } from './dependency-failure-escalation'
 
 type TaskTransition = (
   db: Database.Database,
@@ -79,19 +81,20 @@ const DEPENDENCIES_SQL = `SELECT DISTINCT t.id, t.status, t.deps, t.result
 // Cascade writes are already covered by the outer sync, so their own transitions skip it.
 const syncing = new WeakSet<Database.Database>()
 
-/** Moves one Task to match its dependencies' failures; reads it fresh, so it is safe to repeat. */
+/** Moves one Task to match its dependencies' failures; reads it fresh, so it is safe to repeat.
+ *  Returns true when it newly blocked the Task. */
 function syncTaskWithDependencies(
   db: Database.Database,
   taskId: string,
   transition: TaskTransition
-): void {
+): boolean {
   const task = readTasks(db, TASK_SQL, taskId)[0]
   if (!task || (task.status !== 'pending' && task.status !== 'blocked')) {
-    return
+    return false
   }
   const blocked = task.status === 'blocked' ? parseDependencyFailedResult(task.result) : null
   if (task.status === 'blocked' && !blocked) {
-    return
+    return false
   }
   const deps = readTasks(db, DEPENDENCIES_SQL, task.deps)
   const root = deps.map(failureRoot).find((id): id is string => id !== null) ?? null
@@ -109,8 +112,9 @@ function syncTaskWithDependencies(
         to: 'blocked',
         projection: { result: JSON.stringify(result) }
       })
+      return true
     }
-    return
+    return false
   }
   if (root) {
     if (root !== blocked.dependency) {
@@ -122,7 +126,7 @@ function syncTaskWithDependencies(
         projection: { result: JSON.stringify({ ...blocked, dependency: root }) }
       })
     }
-    return
+    return false
   }
   const to: TaskStatus = deps.every((dep) => dep.status === 'completed') ? 'ready' : 'pending'
   transition(db, {
@@ -132,6 +136,7 @@ function syncTaskWithDependencies(
     to,
     projection: { result: blocked.previousResult }
   })
+  return false
 }
 
 /** Every Task downstream of `taskId`, each after all of its own dependencies in that set. */
@@ -191,12 +196,20 @@ export function syncDependentsWithTaskFailure(
     return
   }
   syncing.add(db)
+  const newlyBlocked: string[] = []
   try {
     for (const id of downstreamInDependencyOrder(db, taskId)) {
-      syncTaskWithDependencies(db, id, transition)
+      if (syncTaskWithDependencies(db, id, transition)) {
+        newlyBlocked.push(id)
+      }
     }
   } finally {
     syncing.delete(db)
+  }
+  const owner =
+    to === 'failed' && newlyBlocked.length > 0 ? orchestrationDbOfConnection(db) : undefined
+  if (owner) {
+    escalateDependencyFailure(owner, taskId, newlyBlocked)
   }
 }
 

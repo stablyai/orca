@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
+import { DEPENDENCY_FAILURE_SENDER } from '../../../../../shared/orchestration/mailbox/dependency-failure-sender'
 import '../contract-constants'
 import '../messages/mailbox-routing-page'
 import '../dispatch-row-writer'
@@ -56,6 +57,43 @@ describe('failed dependency blocking', () => {
 
     expect(db.getTask(middle.id)?.status).toBe('ready')
     expect(db.getTask(leaf.id)?.status).toBe('pending')
+  })
+
+  it('tells the coordinator once per failure which Tasks it blocked', () => {
+    const db = createDatabase()
+    const run = db.createRun({
+      objective: 'auth refactor',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: 'tab:leaf'
+    })
+    const root = db.createTask({ runId: run.id, spec: 'settle the API contract' })
+    const middle = db.createTask({ runId: run.id, spec: 'backend call sites', deps: [root.id] })
+    const leaf = db.createTask({ runId: run.id, spec: 'UI flow', deps: [middle.id] })
+    const lone = db.createTask({ runId: run.id, spec: 'docs' })
+    const notices = () =>
+      db.db
+        .prepare(
+          `SELECT to_handle, type, payload FROM messages WHERE from_handle = ? ORDER BY rowid`
+        )
+        .all(DEPENDENCY_FAILURE_SENDER)
+        .map((row) => ({ to: row.to_handle, type: row.type, payload: String(row.payload) }))
+
+    db.updateTaskStatus(root.id, 'failed', 'no repo access')
+    db.updateTaskStatus(lone.id, 'failed', 'nothing depends on it')
+
+    expect(notices()).toHaveLength(1)
+    expect(notices()[0].to).toBe(`run:${run.id}`)
+    expect(notices()[0].type).toBe('escalation')
+    expect(JSON.parse(notices()[0].payload)).toEqual({
+      reason: 'dependency_failed',
+      taskId: root.id,
+      blockedTaskIds: [middle.id, leaf.id]
+    })
+
+    db.updateTaskStatus(root.id, 'ready')
+    db.updateTaskStatus(root.id, 'failed', 'still no repo access')
+
+    expect(notices()).toHaveLength(2)
   })
 
   it('releases Tasks behind a blocked Task that is completed by hand', () => {
