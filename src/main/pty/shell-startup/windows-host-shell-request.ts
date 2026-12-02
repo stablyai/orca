@@ -1,4 +1,3 @@
-import { win32 as pathWin32 } from 'node:path'
 import type { WindowsPowerShellImplementation } from '../../providers/shell-launch/windows/powershell'
 import { resolveWindowsPowerShellLaunchAsync } from '../../providers/shell-launch/windows/powershell-launch-async'
 import type { WindowsPowerShellResolveOptions } from '../../providers/shell-launch/windows/pwsh-install-candidates'
@@ -10,8 +9,8 @@ export type WindowsHostShellRequest = {
   terminalWindowsPowerShellImplementation: WindowsPowerShellImplementation | undefined
 }
 
-/** The Rust terminal host spawns names as given, so Git Bash and PowerShell go by absolute path,
- *  and a PowerShell request carries the implementation that was found, never 'auto'. */
+/** The Rust terminal host spawns names as given, so Git Bash and PowerShell go by absolute path;
+ *  a resolved PowerShell request carries no implementation, so no host re-resolves it. */
 export async function resolveWindowsHostShellRequestAsync(
   request: WindowsHostShellRequest & { env: NodeJS.ProcessEnv | undefined },
   options: { gitBash?: AsyncGitBashPathOptions; powerShell?: WindowsPowerShellResolveOptions } = {}
@@ -31,9 +30,7 @@ export async function resolveWindowsHostShellRequestAsync(
       terminalWindowsPowerShellImplementation: request.terminalWindowsPowerShellImplementation
     }
   }
-  return {
-    shellOverride: powerShell,
-    terminalWindowsPowerShellImplementation:
-      pathWin32.basename(powerShell).toLowerCase() === 'pwsh.exe' ? 'pwsh.exe' : 'powershell.exe'
-  }
+  // An absolute exe is spawned as given; Rust hosts from before this change rewrote any path to a
+  // bare pwsh.exe when an implementation came with it, which leaves a dead tab for pwsh off PATH.
+  return { shellOverride: powerShell, terminalWindowsPowerShellImplementation: undefined }
 }

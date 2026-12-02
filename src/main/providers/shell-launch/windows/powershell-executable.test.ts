@@ -101,7 +101,7 @@ describe('resolveWindowsPowerShellLaunch', () => {
 })
 
 describe('resolveWindowsHostShellRequestAsync', () => {
-  it('sends an absolute PowerShell path with the implementation found, never auto', async () => {
+  it('sends an absolute PowerShell path with no implementation, so no host rewrites it', async () => {
     const pwsh = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'
     const withPwsh = machine({ dirs: { 'C:\\Program Files\\PowerShell': ['7'] }, files: [pwsh] })
     const send = (
@@ -120,16 +120,26 @@ describe('resolveWindowsHostShellRequestAsync', () => {
 
     await expect(send('powershell.exe', 'auto', withPwsh)).resolves.toEqual({
       shellOverride: pwsh,
-      terminalWindowsPowerShellImplementation: 'pwsh.exe'
+      terminalWindowsPowerShellImplementation: undefined
     })
     await expect(send('powershell.exe', 'auto', machine({}))).resolves.toEqual({
       shellOverride: INBOX,
-      terminalWindowsPowerShellImplementation: 'powershell.exe'
+      terminalWindowsPowerShellImplementation: undefined
+    })
+    // Hosts that rewrite a path to a bare pwsh.exe when given an implementation would fail here.
+    const storeOffPath = machine({
+      dirs: { [`${LOCAL}\\Microsoft\\WindowsApps`]: ['Microsoft.PowerShell_8wekyb3d8bbwe'] },
+      files: [STORE_TARGET],
+      aliases: { [STORE_ALIAS]: STORE_TARGET }
+    })
+    await expect(send('powershell.exe', 'pwsh.exe', storeOffPath)).resolves.toEqual({
+      shellOverride: STORE_TARGET,
+      terminalWindowsPowerShellImplementation: undefined
     })
     // Missing Git Bash falls back to PowerShell, which is then resolved like any other request.
     await expect(send('git-bash', 'auto', withPwsh)).resolves.toEqual({
       shellOverride: pwsh,
-      terminalWindowsPowerShellImplementation: 'pwsh.exe'
+      terminalWindowsPowerShellImplementation: undefined
     })
   })
 })

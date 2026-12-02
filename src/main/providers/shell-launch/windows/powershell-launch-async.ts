@@ -37,7 +37,12 @@ async function resolveAppExecutionAliasAsync(candidate: string): Promise<string 
 }
 
 /** Same search as the sync resolver; injected probes (tests) are used as given. */
-async function findPwshAsync(options: WindowsPowerShellResolveOptions): Promise<string | null> {
+export async function findWindowsPwshAsync(
+  options: WindowsPowerShellResolveOptions = {}
+): Promise<string | null> {
+  if ((options.platform ?? process.platform) !== 'win32') {
+    return null
+  }
   const isRealExecutable = options.isRealExecutable ?? isRealExecutableAsync
   const resolveAlias = options.resolveAppExecutionAlias ?? resolveAppExecutionAliasAsync
   const envs = getPwshSearchEnvs(options)
@@ -87,7 +92,7 @@ export async function resolveWindowsPowerShellLaunchAsync(
   if (family === 'pwsh.exe' && given) {
     return given
   }
-  const pwsh = prefersPwsh(family, implementation) ? await findPwshAsync(options) : null
+  const pwsh = prefersPwsh(family, implementation) ? await findWindowsPwshAsync(options) : null
   const inbox = getWindowsPowerShellPath(options.env ?? process.env)
   return pwsh ?? given ?? ((await isRealExecutable(inbox)) ? inbox : null)
 }
@@ -96,8 +101,5 @@ export async function resolveWindowsPowerShellLaunchAsync(
 export async function isWindowsPwshInstalledAsync(
   options: WindowsPowerShellResolveOptions = {}
 ): Promise<boolean> {
-  if ((options.platform ?? process.platform) !== 'win32') {
-    return false
-  }
-  return (await findPwshAsync(options)) !== null
+  return (await findWindowsPwshAsync(options)) !== null
 }

@@ -18,7 +18,8 @@ pub fn is_powershell_family(shell: &str) -> bool {
 /// Inbox Windows PowerShell to retry with when a PowerShell-family spawn fails, so a missing or
 /// blocked pwsh still opens a tab.
 pub fn powershell_spawn_fallback(shell: &str) -> Option<&'static str> {
-    (is_powershell_family(shell) && !shell.eq_ignore_ascii_case("powershell.exe"))
+    let base = shell_base_name(shell);
+    (is_powershell_family(shell) && !matches!(base.as_str(), "powershell.exe" | "powershell"))
         .then_some("powershell.exe")
 }
 
@@ -204,6 +205,10 @@ mod tests {
             Some("powershell.exe")
         );
         assert_eq!(powershell_spawn_fallback("powershell.exe"), None);
+        assert_eq!(
+            powershell_spawn_fallback(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+            None
+        );
         assert_eq!(powershell_spawn_fallback("cmd.exe"), None);
         assert_eq!(
             powershell_spawn_fallback(r"C:\Program Files\Git\bin\bash.exe"),
