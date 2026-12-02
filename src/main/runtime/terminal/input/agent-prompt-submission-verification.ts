@@ -25,8 +25,9 @@ export type AgentPromptWaitTextCache = {
   waitText?: string
 }
 
+/** `hookWorkingStartedAt` is the working row's start when the edge was seen, so a hook-settled turn keeps its own edge. */
 export type AgentPromptTurnStartEvidence =
-  | { kind: 'lifecycle'; workingSequence: number }
+  | { kind: 'lifecycle'; workingSequence: number; hookWorkingStartedAt: number | null }
   | { kind: 'hook'; workingStartedAt: number }
 
 type AgentPromptVerificationOptions = {
@@ -133,7 +134,8 @@ function agentPromptEffectAccepted(
     return (
       acceptTurnStart?.({
         kind: 'lifecycle',
-        workingSequence: current.workingSequence
+        workingSequence: current.workingSequence,
+        hookWorkingStartedAt: current.explicitWorkingStartedAt
       }) ?? true
     )
   }

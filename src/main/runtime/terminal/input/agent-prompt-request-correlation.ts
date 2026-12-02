@@ -2,7 +2,7 @@ import type { AgentPromptTurnStartEvidence } from './agent-prompt-submission-ver
 
 /** Attribute each PTY-wide turn to the oldest eligible queued prompt; one turn cannot settle multiple requests. */
 
-// Stalled entries persist until PTY/generation removal; bound the backlog.
+// Stalled entries persist until PTY/generation removal; bound the requests and the turns nobody waits for.
 const REQUESTS_PER_PTY_LIMIT = 1_024
 
 export type AgentPromptRequestBaseline = {
@@ -22,9 +22,18 @@ type HookTurnClaim = { generation: number; kind: 'hook'; value: number | null; r
 
 type TurnStartClaim = SettledTurnClaim | HookTurnClaim
 
+/** The last turn a hook start settled; while its row is what the pane shows, a working edge is that turn's. */
+type HookSettledTurn = {
+  generation: number
+  requestId: string
+  workingStartedAt: number
+  baselineWorkingSequence: number
+}
+
 export class AgentPromptRequestCorrelation {
   private readonly requestsByPty = new Map<string, AgentPromptRequestBaseline[]>()
   private readonly claimsByPty = new Map<string, TurnStartClaim[]>()
+  private readonly hookSettledTurnByPty = new Map<string, HookSettledTurn>()
 
   register(ptyId: string, request: AgentPromptRequestBaseline): void {
     const requests = this.requestsByPty.get(ptyId) ?? []
@@ -55,12 +64,17 @@ export class AgentPromptRequestCorrelation {
   clearForPty(ptyId: string): void {
     this.requestsByPty.delete(ptyId)
     this.claimsByPty.delete(ptyId)
+    this.hookSettledTurnByPty.delete(ptyId)
   }
 
-  /** Whether a turn start could still settle a request here; the hook rows are worth reading only then. */
-  hasUnsettledRequests(ptyId: string): boolean {
-    return (this.requestsByPty.get(ptyId) ?? []).some(
-      (candidate) => !this.findClaim(ptyId, candidate.generation, candidate.requestId)
+  /** Whether the hook rows can still matter here: a request may settle, or a settled turn still owes its start. */
+  expectsHookRow(ptyId: string): boolean {
+    const claims = this.claimsByPty.get(ptyId) ?? []
+    return (
+      claims.some((claim) => claim.value === null) ||
+      (this.requestsByPty.get(ptyId) ?? []).some(
+        (candidate) => !this.findClaim(ptyId, candidate.generation, candidate.requestId)
+      )
     )
   }
 
@@ -92,15 +106,11 @@ export class AgentPromptRequestCorrelation {
         value: workingStartedAt,
         requestId: owner.requestId
       })
-      // The same turn is the next working sequence too, so the request behind it cannot take that one.
-      this.recordClaim(ptyId, {
+      this.hookSettledTurnByPty.set(ptyId, {
         generation: owner.generation,
-        kind: 'lifecycle',
-        value: this.nextFreeSequence(
-          owner.baselineWorkingSequence,
-          this.claimedSequences(ptyId, owner.generation)
-        ),
-        requestId: owner.requestId
+        requestId: owner.requestId,
+        workingStartedAt,
+        baselineWorkingSequence: owner.baselineWorkingSequence
       })
     }
   }
@@ -157,6 +167,7 @@ export class AgentPromptRequestCorrelation {
     generation: number,
     evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>
   ): void {
+    this.reserveEdgeForHookSettledTurn(ptyId, generation, evidence)
     for (const candidate of this.requestsByPty.get(ptyId) ?? []) {
       if (
         candidate.generation !== generation ||
@@ -188,6 +199,36 @@ export class AgentPromptRequestCorrelation {
       }
       claims.push({ generation, kind: 'hook', value: null, requestId: candidate.requestId })
     }
+  }
+
+  /** A working edge seen while a hook-settled turn's row is what the pane shows opens that turn, not a later request's. */
+  private reserveEdgeForHookSettledTurn(
+    ptyId: string,
+    generation: number,
+    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>
+  ): void {
+    const hookTurn = this.hookSettledTurnByPty.get(ptyId)
+    const claims = this.claimsByPty.get(ptyId) ?? []
+    if (
+      !hookTurn ||
+      hookTurn.generation !== generation ||
+      hookTurn.workingStartedAt !== evidence.hookWorkingStartedAt ||
+      hookTurn.baselineWorkingSequence >= evidence.workingSequence ||
+      claims.some(
+        (claim) =>
+          claim.kind === 'lifecycle' &&
+          claim.generation === generation &&
+          (claim.requestId === hookTurn.requestId || claim.value === evidence.workingSequence)
+      )
+    ) {
+      return
+    }
+    this.recordClaim(ptyId, {
+      generation,
+      kind: 'lifecycle',
+      value: evidence.workingSequence,
+      requestId: hookTurn.requestId
+    })
   }
 
   private findClaim(ptyId: string, generation: number, requestId: string): SettledTurnClaim | null {
@@ -224,13 +265,24 @@ export class AgentPromptRequestCorrelation {
     )
     if (existing === -1) {
       claims.push(claim)
+      // A registered request's claim is what keeps it settled once its own observer is gone.
       if (claims.length > REQUESTS_PER_PTY_LIMIT) {
-        claims.splice(0, claims.length - REQUESTS_PER_PTY_LIMIT)
+        const index = claims.findIndex((candidate) => !this.isRegistered(ptyId, candidate))
+        if (index !== -1) {
+          claims.splice(index, 1)
+        }
       }
     } else {
       claims[existing] = claim
     }
     this.claimsByPty.set(ptyId, claims)
+  }
+
+  private isRegistered(ptyId: string, claim: TurnStartClaim): boolean {
+    return (this.requestsByPty.get(ptyId) ?? []).some(
+      (candidate) =>
+        candidate.generation === claim.generation && candidate.requestId === claim.requestId
+    )
   }
 
   private claimedSequences(ptyId: string, generation: number): Set<number> {

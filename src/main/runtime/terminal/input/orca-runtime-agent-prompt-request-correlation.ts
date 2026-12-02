@@ -151,7 +151,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
   protected settlePaneHookTurnStart(paneKey: string): void {
     const handle = this.getTerminalHandleForPaneKey(paneKey)
     const ptyId = handle ? this.getLivePtyForHandle(handle)?.pty.ptyId : undefined
-    if (!handle || !ptyId || !this.agentPromptCorrelation.hasUnsettledRequests(ptyId)) {
+    if (!handle || !ptyId || !this.agentPromptCorrelation.expectsHookRow(ptyId)) {
       return
     }
     const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)

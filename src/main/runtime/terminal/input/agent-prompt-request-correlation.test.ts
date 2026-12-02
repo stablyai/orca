@@ -7,9 +7,13 @@ const hook = (workingStartedAt: number): AgentPromptTurnStartEvidence => ({
   kind: 'hook',
   workingStartedAt
 })
-const lifecycle = (workingSequence: number): AgentPromptTurnStartEvidence => ({
+const lifecycle = (
+  workingSequence: number,
+  hookWorkingStartedAt: number | null = null
+): AgentPromptTurnStartEvidence => ({
   kind: 'lifecycle',
-  workingSequence
+  workingSequence,
+  hookWorkingStartedAt
 })
 const request = (requestId: string, baselineExplicitWorkingStartedAt: number | null) => ({
   generation: 1,
@@ -74,10 +78,10 @@ it('settles one request per turn across hook and lifecycle evidence', () => {
   hookFirst.register(PTY, request('a', null))
   hookFirst.register(PTY, request('b', null))
   hookFirst.settleHookTurnStart(PTY, 200)
-  expect(hookFirst.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1))).toBe(false)
-  expect(hookFirst.acceptTurnStart(PTY, 1, 'a', 0, null, lifecycle(1))).toBe(true)
+  expect(hookFirst.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1, 200))).toBe(false)
+  expect(hookFirst.acceptTurnStart(PTY, 1, 'a', 0, null, lifecycle(1, 200))).toBe(true)
   hookFirst.settleHookTurnStart(PTY, 300)
-  expect(hookFirst.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(2))).toBe(true)
+  expect(hookFirst.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(2, 300))).toBe(true)
 
   // The working sequence lands first: the turn's hook start is not the next request's.
   const sequenceFirst = new AgentPromptRequestCorrelation()
@@ -88,4 +92,30 @@ it('settles one request per turn across hook and lifecycle evidence', () => {
   expect(sequenceFirst.acceptTurnStart(PTY, 1, 'b', 0, null, hook(200))).toBe(false)
   sequenceFirst.settleHookTurnStart(PTY, 300)
   expect(sequenceFirst.acceptTurnStart(PTY, 1, 'b', 0, null, hook(300))).toBe(true)
+})
+
+it('reserves no working sequence for a turn that opened without one', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('a', null))
+  correlation.register(PTY, request('b', null))
+  // The agent is already working when a's turn begins, so the rows alone report it.
+  correlation.settleHookTurnStart(PTY, 200)
+  expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
+  // The rows are idle again when b's turn opens its own working edge.
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1))).toBe(true)
+})
+
+it('keeps a request a later turn settled, however many turns follow', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('old', null))
+  // Its observer gave up before the turn began, so the request stays registered.
+  correlation.settleHookTurnStart(PTY, 100)
+  for (let turn = 0; turn < 1_100; turn += 1) {
+    const requestId = `turn-${turn}`
+    correlation.register(PTY, request(requestId, null))
+    correlation.acceptTurnStart(PTY, 1, requestId, 0, null, hook(1_000 + turn))
+  }
+  correlation.register(PTY, request('next', null))
+  correlation.settleHookTurnStart(PTY, 9_000)
+  expect(correlation.acceptTurnStart(PTY, 1, 'next', 0, null, hook(9_000))).toBe(true)
 })
