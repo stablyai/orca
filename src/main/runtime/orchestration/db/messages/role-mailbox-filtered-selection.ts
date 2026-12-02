@@ -17,8 +17,8 @@ export function filterUnreadMailboxMessageIds(
   }
   const rows = db.db
     .prepare(`SELECT id FROM messages WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0`)
-    .all(...ids) as { id: string }[]
-  return new Set(rows.map((row) => row.id))
+    .all(...ids)
+  return new Set(rows.flatMap((row) => (typeof row?.id === 'string' ? [row.id] : [])))
 }
 
 export function loadMailboxMessagesByIds(
@@ -28,6 +28,7 @@ export function loadMailboxMessagesByIds(
   if (ids.length === 0) {
     return []
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the MessageRow schema shape.
   const rows = db.db
     .prepare(`SELECT * FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
     .all(...ids) as MessageRow[]

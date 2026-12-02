@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
@@ -12,10 +13,18 @@ import type { StructuredAgentSessionHost } from '../../../../../native-chat/agen
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import { ORCHESTRATION_UNBOUND_RUN_ID } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+import type { RpcContext } from '../../../core'
 
 const SESSION = testOrcaSessionId('bound-bot-thread-session')
 const SESSION_HANDLE = formatOrcaSessionAddress(SESSION)
 const PANE_KEY = `chat:${SESSION}`
+
+const CheckReceipt = z.object({
+  messages: z.array(z.object({ id: z.string() })).default([]),
+  count: z.number(),
+  next: z.string().optional(),
+  timedOut: z.boolean().optional()
+})
 
 function makeLink(botKind: 'bot' | 'bot-chat' = 'bot'): ExternalConversationLink {
   return {
@@ -46,7 +55,14 @@ function makeOpenerItem(
     itemId,
     observedAt: 1,
     body
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture only needs itemId, observedAt, and body for opener classification.
   } as AgentJournalRenderItem
+}
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
 }
 
 describe('orchestration.check audience isolation on bound external conversations', () => {
@@ -62,12 +78,18 @@ describe('orchestration.check audience isolation on bound external conversations
     harness.cleanup()
   })
 
+  async function callCheck(params: Record<string, unknown>, ctx: RpcContext) {
+    return CheckReceipt.parse(await harness.call('orchestration.check', params, ctx))
+  }
+
   function setupBoundEnv(options?: { linked?: boolean; botKind?: 'bot' | 'bot-chat' }) {
     const { db, runtime } = harness.setup(false)
     const links = options?.linked === false ? [] : [makeLink(options?.botKind ?? 'bot')]
     const store = makeLinkStore(links)
     const seam = new ExternalConversationSeam({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal in-memory link store stub for unit test.
       store: store as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passthrough receipts stub for unit test.
       receipts: { run: async (_k, _id, _op, _a, fn) => fn() } as never,
       readHookRow: () => null,
       onAgentPaneChange: () => () => {},
@@ -107,6 +129,7 @@ describe('orchestration.check audience isolation on bound external conversations
         release: () => {}
       })
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal structured host stub supplying publishedWork and queuedMessageDelete.
     setStructuredAgentSessionHost(fakeHost as unknown as StructuredAgentSessionHost)
 
     const caller: OrchestrationSessionCaller = {
@@ -118,7 +141,7 @@ describe('orchestration.check audience isolation on bound external conversations
       workspaceId: 'wt_ops'
     }
 
-    const ctx = {
+    const ctx: RpcContext = {
       runtime,
       orchestrationCaller: caller
     }
@@ -206,20 +229,14 @@ describe('orchestration.check audience isolation on bound external conversations
       reserveOpId: 'op-card-orca'
     })
 
-    // Card 1 (connector-audience pointer) opens an externally publishable turn.
     const card1Opener = pointerOpenerFor(connectorMsg, 'item-card-1')
     const card2Opener = pointerOpenerFor(orcaMsg, 'item-card-2')
     expect(isConversationReport(card1Opener.body)).toBe(true)
     expect(isConversationReport(card2Opener.body)).toBe(false)
 
     activeOpener = card1Opener
-    const first = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number; next?: string }
+    const first = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
 
-    // Must return ONLY the connector-audience message, leaving the Orca sibling unread & unwithdrawn.
     expect(first.messages.map((m) => m.id)).toEqual([connectorMsg.id])
     expect(first.count).toBe(1)
     expect(first.next).toBeUndefined()
@@ -230,29 +247,15 @@ describe('orchestration.check audience isolation on bound external conversations
       true
     )
 
-    // A second check --run and --peek during Card 1's external turn remain fail-closed.
-    const second = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number }
+    const second = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(second.count).toBe(0)
     expect(db.getMessageById(orcaMsg.id)?.read).toBe(0)
 
-    const peeked = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE, peek: true },
-      ctx
-    )) as { messages: { id: string }[]; count: number }
+    const peeked = await callCheck({ run: run.id, terminal: SESSION_HANDLE, peek: true }, ctx)
     expect(peeked.count).toBe(0)
 
-    // Once Card 2's Orca-only turn runs, check --run returns the Orca-audience message.
     activeOpener = card2Opener
-    const orcaCheck = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number }
+    const orcaCheck = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(orcaCheck.messages.map((m) => m.id)).toEqual([orcaMsg.id])
     expect(db.getMessageById(orcaMsg.id)?.read).toBe(1)
   })
@@ -269,11 +272,7 @@ describe('orchestration.check audience isolation on bound external conversations
     })
 
     activeOpener = pointerOpenerFor(orcaMsg, 'item-card-1')
-    const first = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number; next?: string }
+    const first = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
 
     expect(first.messages.map((m) => m.id)).toEqual([orcaMsg.id])
     expect(first.next).toBeUndefined()
@@ -281,11 +280,7 @@ describe('orchestration.check audience isolation on bound external conversations
     expect(db.getMessageById(connectorMsg.id)?.read).toBe(0)
 
     activeOpener = pointerOpenerFor(connectorMsg, 'item-card-2')
-    const second = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number }
+    const second = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(second.messages.map((m) => m.id)).toEqual([connectorMsg.id])
     expect(db.getMessageById(connectorMsg.id)?.read).toBe(1)
   })
@@ -296,11 +291,7 @@ describe('orchestration.check audience isolation on bound external conversations
     const secondMsg = addRunMessage('connector', 1, { alreadyOffered: true })
 
     activeOpener = pointerOpenerFor(firstMsg, 'item-card-both')
-    const result = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number }
+    const result = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
 
     expect(result.messages.map((m) => m.id)).toEqual([firstMsg.id, secondMsg.id])
   })
@@ -310,11 +301,7 @@ describe('orchestration.check audience isolation on bound external conversations
     const connectorMsg = addRunMessage('connector', 0, { alreadyOffered: true })
     const orcaMsg = addRunMessage('orca', 1, { alreadyOffered: true })
 
-    const result = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number }
+    const result = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
 
     expect(result.messages.map((m) => m.id)).toEqual([connectorMsg.id, orcaMsg.id])
   })
@@ -328,11 +315,7 @@ describe('orchestration.check audience isolation on bound external conversations
     const connectorMsg = addRunMessage('connector', 55)
 
     activeOpener = pointerOpenerFor(connectorMsg, 'item-card-connector')
-    const result = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number; next?: string }
+    const result = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
 
     expect(result.messages.map((m) => m.id)).toEqual([connectorMsg.id])
     expect(result.next).toBeUndefined()
@@ -375,7 +358,6 @@ describe('orchestration.check audience isolation on bound external conversations
       type: 'handoff'
     })
 
-    // Turn opened by a Slack conversation delivery.
     activeOpener = makeOpenerItem(
       {
         kind: 'message',
@@ -386,11 +368,10 @@ describe('orchestration.check audience isolation on bound external conversations
       'item-slack-opener'
     )
 
-    const result = (await harness.call(
-      'orchestration.check',
+    const result = await callCheck(
       { run: ORCHESTRATION_UNBOUND_RUN_ID, terminal: SESSION_HANDLE },
       ctx
-    )) as { messages: { id: string }[]; count: number }
+    )
 
     expect(result.messages.map((m) => m.id)).toEqual([answerMsg.id])
     expect(db.getMessageById(answerMsg.id)?.read).toBe(1)
@@ -400,7 +381,6 @@ describe('orchestration.check audience isolation on bound external conversations
   it('recovers when a cross-audience outstanding delivery sits ahead of matching mail', async () => {
     const { db, ctx, run, mailbox, addRunMessage, pointerOpenerFor } = setupBoundEnv()
     const orcaMsg = addRunMessage('orca', 0)
-    // Simulate an aborted Orca-turn check that left an outstanding delivery containing only orcaMsg.
     const stale = db.getOrCreateMailboxDelivery({
       runId: run.id,
       mailboxHandle: mailbox,
@@ -411,24 +391,15 @@ describe('orchestration.check audience isolation on bound external conversations
     const connectorMsg = addRunMessage('connector', 1)
     activeOpener = pointerOpenerFor(connectorMsg, 'item-card-connector')
 
-    const extCheck = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number }
+    const extCheck = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
 
     expect(extCheck.messages.map((m) => m.id)).toEqual([connectorMsg.id])
     expect(db.getMessageById(connectorMsg.id)?.read).toBe(1)
     expect(db.getMessageById(orcaMsg.id)?.read).toBe(0)
     expect(db.getDeliveryRaw(stale!.delivery.id)?.status).toBe('fenced')
 
-    // Orca turn still receives orcaMsg afterward.
     activeOpener = pointerOpenerFor(orcaMsg, 'item-card-orca')
-    const orcaCheck = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[]; count: number }
+    const orcaCheck = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(orcaCheck.messages.map((m) => m.id)).toEqual([orcaMsg.id])
     expect(db.getMessageById(orcaMsg.id)?.read).toBe(1)
   })
@@ -445,19 +416,16 @@ describe('orchestration.check audience isolation on bound external conversations
       'item-slack-wait'
     )
 
-    const waitPromise = harness.call(
-      'orchestration.check',
+    const waitPromise = callCheck(
       { run: run.id, terminal: SESSION_HANDLE, wait: true, timeoutMs: 2_000 },
       ctx
-    ) as Promise<{ messages: { id: string }[]; count: number; timedOut: boolean }>
+    )
 
-    // First arrival is opposite-audience (orca); must not terminate --wait early.
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushMicrotasks()
     const orcaMsg = addRunMessage('orca', 0)
     runtime.notifyMessageArrived(mailbox, orcaMsg.type)
 
-    // Second arrival matches the external turn.
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushMicrotasks()
     const connectorMsg = addRunMessage('connector', 1)
     runtime.notifyMessageArrived(mailbox, connectorMsg.type)
 
@@ -483,21 +451,11 @@ describe('orchestration.check audience isolation on bound external conversations
       'item-slack-cache'
     )
 
-    // Cold check advances the high-water cursor past all 120 excluded rows.
-    const first = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { count: number }
+    const first = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(first.count).toBe(0)
 
-    // Second unchanged check must not re-query message_sender_dispatch or copy message bodies.
     const prepareSpy = vi.spyOn(db.db, 'prepare')
-    const second = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { count: number }
+    const second = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(second.count).toBe(0)
     const sqls = prepareSpy.mock.calls.map(([sql]) => String(sql))
     expect(sqls.some((sql) => sql.includes('message_sender_dispatch'))).toBe(false)
@@ -544,11 +502,10 @@ describe('orchestration.check audience isolation on bound external conversations
     )
 
     const prepareSpy = vi.spyOn(db.db, 'prepare')
-    const peeked = (await harness.call(
-      'orchestration.check',
+    const peeked = await callCheck(
       { run: run.id, terminal: SESSION_HANDLE, peek: true, types: 'question' },
       ctx
-    )) as { messages: { id: string }[]; count: number }
+    )
 
     expect(peeked.messages.map((m) => m.id)).toEqual([questionMsg.id])
     const sqls = prepareSpy.mock.calls.map(([sql]) => String(sql))
@@ -604,38 +561,28 @@ describe('orchestration.check audience isolation on bound external conversations
       'item-slack-routed'
     )
 
-    const firstPeek = (await harness.call(
-      'orchestration.check',
+    const firstPeek = await callCheck(
       { run: run.id, terminal: SESSION_HANDLE, peek: true, types: 'question' },
       ctx
-    )) as { count: number }
+    )
     expect(firstPeek.count).toBe(0)
 
     const peekSpy = vi.spyOn(db.db, 'prepare')
-    const secondPeek = (await harness.call(
-      'orchestration.check',
+    const secondPeek = await callCheck(
       { run: run.id, terminal: SESSION_HANDLE, peek: true, types: 'question' },
       ctx
-    )) as { count: number }
+    )
     expect(secondPeek.count).toBe(0)
     expect(
       peekSpy.mock.calls.some(([sql]) => String(sql).includes('message_sender_dispatch'))
     ).toBe(false)
     peekSpy.mockRestore()
 
-    const firstCheck = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[] }
+    const firstCheck = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(firstCheck.messages.map((m) => m.id)).toEqual([newerConnector.id])
 
     db.routeUnreadDirectMessagesToRunMailbox(run.id, 'term_older_alias')
-    const secondCheck = (await harness.call(
-      'orchestration.check',
-      { run: run.id, terminal: SESSION_HANDLE },
-      ctx
-    )) as { messages: { id: string }[] }
+    const secondCheck = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(secondCheck.messages.map((m) => m.id)).toEqual([olderDirect.id])
   })
 })

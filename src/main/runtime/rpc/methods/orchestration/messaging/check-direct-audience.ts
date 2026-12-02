@@ -90,6 +90,7 @@ export function readAudienceFilteredDirectMessages(args: {
     for (const type of new Set(args.typeFilter)) {
       let cursor = Math.max(cache.scannedThroughSequence, cache.typedScannedThrough.get(type) ?? -1)
       for (;;) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AUDIENCE_META_COLUMNS lists every column of AudienceMetaRow.
         const page = stmt.all(
           args.handle,
           type,
@@ -118,6 +119,7 @@ export function readAudienceFilteredDirectMessages(args: {
        ORDER BY sequence ASC LIMIT ?`
     )
     for (;;) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AUDIENCE_META_COLUMNS lists every column of AudienceMetaRow.
       const page = stmt.all(
         args.handle,
         ...extraParams,

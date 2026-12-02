@@ -261,9 +261,11 @@ export function schedulePruneReadMessagesFromAudienceCache(
           .prepare(
             `SELECT id FROM messages WHERE id IN (${slice.map(() => '?').join(',')}) AND read = 1`
           )
-          .all(...slice) as { id: string }[]
+          .all(...slice)
         for (const row of rows) {
-          confirmed.push(row.id)
+          if (typeof row?.id === 'string') {
+            confirmed.push(row.id)
+          }
         }
       }
       pruneReadMessagesFromAudienceCache(db, confirmed)
