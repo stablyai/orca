@@ -14,6 +14,7 @@ import {
 } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { terminalFileSourceHost } from './terminal-worktree-path-link'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFileLinkActionDeps } from './terminal-file-link-actions'
@@ -36,6 +37,10 @@ export function fileLinkDiffAction(
   if (!worktree || !relativePath) {
     return null
   }
+  const comparisonPath = normalizeRuntimePathForComparison(filePath)
+  const matchesPath = (path: string | undefined): boolean =>
+    path !== undefined &&
+    normalizeRuntimePathForComparison(joinPath(worktree.path, path)) === comparisonPath
   const gitContext = { ...context, worktreePath: worktree.path }
   const isAvailable = async (): Promise<boolean> => {
     try {
@@ -63,12 +68,10 @@ export function fileLinkDiffAction(
       if (!isCurrentRequest()) {
         return
       }
-      const destinationEntries = status.entries.filter((entry) => entry.path === relativePath)
+      const destinationEntries = status.entries.filter((entry) => matchesPath(entry.path))
       const entries = destinationEntries.length
         ? destinationEntries
-        : status.entries.filter(
-            (entry) => entry.status === 'renamed' && entry.oldPath === relativePath
-          )
+        : status.entries.filter((entry) => entry.status === 'renamed' && matchesPath(entry.oldPath))
       const entry = entries.find((candidate) => candidate.area !== 'staged') ?? entries[0]
       const current = useAppStore.getState()
       if (entry) {
@@ -108,9 +111,9 @@ export function fileLinkDiffAction(
           return
         }
         const branchEntry =
-          compare.entries.find((candidate) => candidate.path === relativePath) ??
+          compare.entries.find((candidate) => matchesPath(candidate.path)) ??
           compare.entries.find(
-            (candidate) => candidate.status === 'renamed' && candidate.oldPath === relativePath
+            (candidate) => candidate.status === 'renamed' && matchesPath(candidate.oldPath)
           )
         if (compare.summary.status === 'ready' && branchEntry) {
           useAppStore
