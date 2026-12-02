@@ -53,10 +53,12 @@ export function registerTasks(
         const stored = await orca.storage.get(pending)
         const pendingId = stored === true ? 'legacy' : typeof stored === 'string' ? stored : null
         if (q.mode === 'releasePending') {
-          if (!pendingId || pendingId !== q.pendingId || signal.aborted) {
+          if (signal.aborted || (pendingId && pendingId !== q.pendingId)) {
             throw new Notice('待核对请求已变更。请重新预览。')
           }
-          await orca.storage.delete(pending)
+          if (pendingId) {
+            await orca.storage.delete(pending)
+          }
           return {}
         }
         if (await orca.storage.get(receipt)) {
