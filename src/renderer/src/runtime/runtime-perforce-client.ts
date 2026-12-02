@@ -32,6 +32,7 @@ import { callRuntimeRpc } from './rpc/calls/runtime-rpc-call'
 import { assertRuntimeEnvironmentCapability } from './rpc/compatibility/runtime-capability-proof'
 import { ensureRuntimeEnvironmentCompatible } from './rpc/compatibility/runtime-compatibility-probe'
 import { toRuntimeWorktreeSelector } from './rpc/targets/runtime-worktree-selector'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 
@@ -71,12 +72,32 @@ export async function assertPerforceRuntime(
     if (options.wake) {
       await ensureRuntimeEnvironmentCompatible(target.environmentId, { wake: true })
     }
-    await assertRuntimeEnvironmentCapability(
-      target.environmentId,
-      PERFORCE_RUNTIME_CAPABILITY,
-      PERFORCE_UPDATE_REQUIRED_MESSAGE
-    )
+    const assertCapability = (): Promise<void> =>
+      assertRuntimeEnvironmentCapability(
+        target.environmentId,
+        PERFORCE_RUNTIME_CAPABILITY,
+        PERFORCE_UPDATE_REQUIRED_MESSAGE
+      )
+    try {
+      await assertCapability()
+    } catch (error) {
+      // Why: a cached compatibility answer skips the wake, and an expired capability read never wakes.
+      if (!options.wake || !isIdleStopRefusal(error)) {
+        throw error
+      }
+      await callRuntimeRpc(target, 'status.get', undefined, { wake: true })
+      await assertCapability()
+    }
   }
+}
+
+function isIdleStopRefusal(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === RUNTIME_IDLE_STOPPED_ERROR_CODE
+  )
 }
 
 /** This desktop's Perforce IPC; a paired browser has none, so a workspace it cannot route fails here. */
