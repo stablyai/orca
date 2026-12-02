@@ -23363,6 +23363,7 @@
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
         "signsInClaudeAccount": "Signs in this Claude account",
+        "signsInCodexAccount": "Signs in this Codex account",
         "runsCommand": "Runs {{command}} in a terminal",
         "thenSlashCommand": "Sign in, then type {{slashCommand}}.",
         "signsInAgy": "Signs agy in with Google in your browser"
@@ -31971,7 +31972,20 @@
     "toDo": "To do",
     "openInBotMacHint": "Open in bot (⌘-click)",
     "openInBotOtherHint": "Open in bot (Ctrl-click)",
-    "openInBot": "Open in bot"
+    "openInBot": "Open in bot",
+    "showRead": "Show read activity",
+    "select": "Select",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "clear": "Clear",
+    "selectRows": "Select rows",
+    "selectMenu": "Select by",
+    "pickAll": "All",
+    "pickNone": "None",
+    "pickRead": "Read",
+    "pickUnread": "Unread",
+    "pickedCount": "{{count}} selected",
+    "unreads": "Unreads"
   },
   "statusBar": {
     "attention": {

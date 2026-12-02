@@ -3,7 +3,7 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import type { Node } from 'unist'
 import { describe, expect, it } from 'vitest'
-import { remarkLineBreaks } from '@/lib/markdown/remark-line-breaks'
+import { remarkLineBreaks } from './remark-line-breaks'
 import { commentMarkdownRemarkPlugins } from './comment-markdown-remark-plugins'
 
 // Exceeds V8's function-argument limit (~125k) when each newline expands into text + break nodes.

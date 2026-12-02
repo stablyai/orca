@@ -77,7 +77,15 @@ export function migrateWorktreeIdentity(
   if (newMeta) {
     const prior = newMeta.priorWorktreeIds ?? []
     if (!prior.includes(oldWorktreeId)) {
-      newMeta.priorWorktreeIds = [...prior, oldWorktreeId]
+      // Replace the row: saves memoize each row's JSON by reference, so an in-place edit is never written.
+      const withPrior = { ...newMeta, priorWorktreeIds: [...prior, oldWorktreeId] }
+      state.worktreeMeta[newWorktreeId] = withPrior
+      const byIdentity = state.worktreeMetaByIdentity ?? {}
+      for (const identityKey of Object.keys(byIdentity)) {
+        if (byIdentity[identityKey] === newMeta) {
+          byIdentity[identityKey] = withPrior
+        }
+      }
       changed = true
     }
   }

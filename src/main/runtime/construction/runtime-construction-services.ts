@@ -92,6 +92,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
     ...args: Calls.WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateArgs
   ): Calls.WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateResult
+  protected abstract collectRecentExpiredSshLeaseTabIdsByWorktree(): Calls.CollectRecentExpiredSshLeaseTabIdsByWorktreeResult
   abstract resolveTerminalWorkspaceLaunchScope(
     ...args: Calls.ResolveTerminalWorkspaceLaunchScopeArgs
   ): Calls.ResolveTerminalWorkspaceLaunchScopeResult

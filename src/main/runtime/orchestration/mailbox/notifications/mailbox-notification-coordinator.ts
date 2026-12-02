@@ -139,7 +139,7 @@ export class OrchestrationMailboxNotificationCoordinator<
     if (!id) {
       throw error
     }
-    this.retryEscalation(id, mailbox, true)
+    this.retryEscalation(id, mailbox)
     console.warn('[orchestration] notifying for a worker report failed', id, error)
   }
 
@@ -152,14 +152,13 @@ export class OrchestrationMailboxNotificationCoordinator<
     if (admitted) {
       this.deps.repointScheduler?.cancelEscalation(id)
     } else {
-      this.retryEscalation(id, mailbox, false, conditions)
+      this.retryEscalation(id, mailbox, conditions)
     }
   }
 
   private retryEscalation(
     id: string,
     originalMailbox: string,
-    notifyFailed: boolean,
     conditions?: EscalationRetryConditions
   ): void {
     const delivery = this.deps.structuredPointerDelivery
@@ -184,6 +183,7 @@ export class OrchestrationMailboxNotificationCoordinator<
         !run ||
         (!mailbox.startsWith('dispatch:') &&
           !run.coordinator_handle &&
+          !run.coordinator_pane_key &&
           !currentRunCoordinatorOrcaSessionId(run))
       ) {
         return false
@@ -200,7 +200,7 @@ export class OrchestrationMailboxNotificationCoordinator<
         this.deps.resolveMessageWaiters(consumers)
         return false
       }
-      if (notifyFailed && custody === 'elsewhere') {
+      if (custody === 'elsewhere') {
         this.deliverForHandle(mailbox)
         return false
       }
