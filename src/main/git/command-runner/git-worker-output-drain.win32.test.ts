@@ -63,7 +63,7 @@ it.skipIf(process.platform !== 'win32')(
         })
       )
       const options = {
-        cwd: entry.directory,
+        cwd: process.cwd(),
         admissionTier: 'status' as const,
         signal: abort.signal,
         timeoutMsForTest: 8_000
