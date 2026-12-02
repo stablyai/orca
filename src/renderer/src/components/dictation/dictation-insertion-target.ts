@@ -35,6 +35,17 @@ export type DictationInsertionTarget =
 const composerTargets = new WeakMap<HTMLElement, ComposerInsert>()
 const terminalTargets = new Map<string, TerminalInput>()
 
+/** The composer the live dictation run inserts into, so only it queues the send. */
+let liveComposerTarget: HTMLElement | null = null
+
+export function setLiveDictationComposerTarget(root: HTMLElement | null): void {
+  liveComposerTarget = root
+}
+
+export function isLiveDictationComposerTarget(root: HTMLElement | null): boolean {
+  return root !== null && liveComposerTarget === root
+}
+
 type DictationInputOwner = {
   focusInput: () => void
   /** Claims focus outside its root that no other pane owns, such as the page body. */
