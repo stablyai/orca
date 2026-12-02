@@ -191,6 +191,10 @@ async function deleteCheckedWorkspace(
       (removal) =>
         runtime.removeManagedWorktree(selector, { ...removal, waitForBackgroundRemoval: true })
     )
+    if (result.replacementCheckoutAtPath) {
+      const error = 'A replacement checkout appeared at this path, so the workspace was kept.'
+      return { outcome: 'failed', reason: recheck.reason, error }
+    }
     return {
       outcome: 'removed',
       reason: recheck.reason,
