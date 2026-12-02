@@ -36,6 +36,7 @@ export type StructuredSessionSurface = {
 export type StructuredAgentSessionCloseOptions = {
   runtime?: StructuredSessionSurfaceRuntime
   surface?: StructuredSessionSurface | null
+  keepTab?: true
   afterClose?: () => void
   // Last word in the session lane before Stop.
   admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
@@ -54,9 +55,9 @@ export async function closeStructuredAgentSessionChild(
     }
   }
   const surface =
-    options.surface === undefined
-      ? captureStructuredSessionSurface(host, sessionId, options.runtime)
-      : options.surface
+    options.keepTab || options.surface === null
+      ? null
+      : (options.surface ?? captureStructuredSessionSurface(host, sessionId, options.runtime))
   const admitClose = options.admitClose
   const startingOrWindingDown = () =>
     host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
