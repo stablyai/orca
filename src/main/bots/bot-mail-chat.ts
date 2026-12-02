@@ -57,15 +57,17 @@ export async function closeMemberChat(
   const bot = runtime.bots.list().find((entry) => entry.id === member.botId)
   const from = member.sessionId
   if (
-    !bot ||
-    !isOrcaSessionId(from) ||
-    db.runsBoundToCoordinator({ orcaSessionId: from, paneKey: null, terminalHandle: null })
-      .length === 0
+    bot &&
+    isOrcaSessionId(from) &&
+    db.runsBoundToCoordinator({ orcaSessionId: from, paneKey: null, terminalHandle: null }).length >
+      0
   ) {
-    return
+    const to = await botMailSession(runtime, bot, from)
+    if (isOrcaSessionId(to)) {
+      handOverCoordinatorChatRuns(db, from, to)
+    }
   }
-  const to = await botMailSession(runtime, bot, from)
-  if (isOrcaSessionId(to)) {
-    handOverCoordinatorChatRuns(db, from, to)
-  }
+  const { dropUnreadBotRequests } =
+    await import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
+  await dropUnreadBotRequests(runtime, member.botId, 'chat-deleted', from)
 }

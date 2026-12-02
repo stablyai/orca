@@ -36,7 +36,8 @@ export function selectOwnedMail(
       ended: []
     }
     if (narrowed.ended.length > 0) {
-      selection.db.markAsDelivered(narrowed.ended, selection.mailboxHandle)
+      // Dropped-withdrawn take records outcome and wakes active delegating senders through QuestionReconciler.
+      selection.db.markAsReadAndDelivered(narrowed.ended, { kind: 'dropped', why: 'withdrawn' })
     }
     // Retired mail is progress: look past it; anything else waits for its own edge.
     if (narrowed.ended.length === 0 || narrowed.messages.length > 0) {

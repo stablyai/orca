@@ -104,6 +104,9 @@ describe("a group member's request names a chat", () => {
   it("still delivers when --chat names the room-mate's chat in this room", async () => {
     await handoff({ to: 'bot:Docs', chat: DOCS_A1 })
     expect(messages()).toEqual([{ to_handle: `orca_session_id:${DOCS_A1}` }])
+    expect(mail.db.db.prepare('SELECT from_session FROM bot_request_open_holds').get()).toEqual({
+      from_session: RANGER_A1
+    })
   })
 
   const docsHomeItem = (madeBy?: { botId: string; chatId: string }) =>

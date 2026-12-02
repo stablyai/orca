@@ -4,6 +4,7 @@
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestRow } from './bot-request-store'
+import { noteQuestionEdge } from '../messages/question-edges'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
 export type BotRequestOutcome = (typeof BOT_REQUEST_OUTCOMES)[number]
@@ -30,11 +31,26 @@ export function recordBotRequestOutcome(
   return recorded
 }
 
-/** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
+/** Any outcome ends what its asker may still be owed and removes its active open-hold row. */
 function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
   db.db
     .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
     .run(messageId)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: from_session is TEXT|NULL, open_sequence INTEGER|NULL.
+  const hold = db.db
+    .prepare('SELECT from_session, open_sequence FROM bot_request_open_holds WHERE message_id = ?')
+    .get(messageId) as { from_session: string | null; open_sequence: number | null } | undefined
+  if (!hold) {
+    return
+  }
+  db.db.prepare('DELETE FROM bot_request_open_holds WHERE message_id = ?').run(messageId)
+  if (hold.from_session) {
+    noteQuestionEdge({
+      kind: 'bot-request-settled',
+      sessionId: hold.from_session,
+      sequence: hold.open_sequence
+    })
+  }
 }
 
 /** Records a bot's answer by mail: the first, or the one after its post in the thread (`posted`);
@@ -89,11 +105,99 @@ export function listUnreadBotRequests(
   })
 }
 
+type OpenReadHandoffRow = {
+  message_id: string
+  handoff_taken_by: string | null
+  _msg_id: string | null
+  _settled: string | null
+}
+
+function queryOpenReadHandoffs(
+  db: OrchestrationDb,
+  index: 'idx_bot_request_open_holds_handoff_taker' | 'idx_bot_request_open_holds_handoff_bot',
+  column: 'handoff_taken_by' | 'handoff_to_bot',
+  key: string
+): OpenReadHandoffRow[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects fixed hold columns plus message/outcome existence probes.
+  const rows = db.db
+    .prepare(
+      `SELECT h.message_id, h.handoff_taken_by, m.id AS _msg_id, o.message_id AS _settled
+         FROM bot_request_open_holds h INDEXED BY ${index}
+         LEFT JOIN messages m ON m.id = h.message_id
+         LEFT JOIN bot_request_outcomes o ON o.message_id = h.message_id
+        WHERE h.${column} = ?1
+          AND (m.id IS NULL OR m.read = 1)`
+    )
+    .all(key) as OpenReadHandoffRow[]
+  if (rows.some((row) => row._settled !== null || row._msg_id === null)) {
+    db.db
+      .prepare(
+        `DELETE FROM bot_request_open_holds INDEXED BY ${index}
+          WHERE ${column} = ?1
+            AND (
+              EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = bot_request_open_holds.message_id)
+              OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = bot_request_open_holds.message_id)
+            )`
+      )
+      .run(key)
+  }
+  return rows.filter((row) => row._settled === null && row._msg_id !== null)
+}
+
+/** Read handoffs with no outcome: by taker key for chat teardown (survives cross-bot Run rebinding),
+ *  or by admission bot + optional taker keys for whole-bot teardown. */
+export function listOpenReadBotHandoffs(
+  this: OrchestrationDb,
+  toBotId: string,
+  takenBy?: string,
+  extraTakerKeys?: readonly string[]
+): { request: BotRequestRow; message: MessageRow; takenBy: string | null }[] {
+  const candidates =
+    takenBy !== undefined
+      ? queryOpenReadHandoffs(
+          this,
+          'idx_bot_request_open_holds_handoff_taker',
+          'handoff_taken_by',
+          takenBy
+        )
+      : [
+          ...queryOpenReadHandoffs(
+            this,
+            'idx_bot_request_open_holds_handoff_bot',
+            'handoff_to_bot',
+            toBotId
+          ),
+          ...(extraTakerKeys ?? []).flatMap((key) =>
+            queryOpenReadHandoffs(
+              this,
+              'idx_bot_request_open_holds_handoff_taker',
+              'handoff_taken_by',
+              key
+            )
+          )
+        ]
+  const seen = new Set<string>()
+  const open: { request: BotRequestRow; message: MessageRow; takenBy: string | null }[] = []
+  for (const row of candidates) {
+    if (seen.has(row.message_id)) {
+      continue
+    }
+    seen.add(row.message_id)
+    const request = this.getBotRequest(row.message_id)
+    const message = request ? this.getMessageById(row.message_id) : undefined
+    if (request && message) {
+      open.push({ request, message, takenBy: row.handoff_taken_by })
+    }
+  }
+  return open
+}
+
 export type BotRequestOutcomeMethods = {
   recordBotRequestOutcome: typeof recordBotRequestOutcome
   recordBotAnswer: typeof recordBotAnswer
   getBotRequestOutcome: typeof getBotRequestOutcome
   listUnreadBotRequests: typeof listUnreadBotRequests
+  listOpenReadBotHandoffs: typeof listOpenReadBotHandoffs
 }
 
 export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
@@ -101,6 +205,7 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     recordBotRequestOutcome,
     recordBotAnswer,
     getBotRequestOutcome,
-    listUnreadBotRequests
+    listUnreadBotRequests,
+    listOpenReadBotHandoffs
   })
 }

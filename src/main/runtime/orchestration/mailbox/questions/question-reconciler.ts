@@ -5,15 +5,17 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
-  awaitingQuestions,
+  activeSessionDispatches,
   awaitingTakers,
   linkedDispatches,
-  reconcileQuestions,
+  reconcileQuestionBatch,
   remoteAskTakers,
   takersLinkedTo,
+  type AwaitingQuestionEntry,
   type QuestionNoticeWriter,
   type QuestionPartyFacts
 } from './question-reconcile'
+import { QuestionChildHoldCache } from './question-child-hold-cache'
 import {
   dispatchParty,
   readQuestionPartyFacts,
@@ -32,6 +34,7 @@ export type QuestionReconcilerDeps = {
 export class QuestionReconciler {
   /** Takers holding a question whose asker may be owed a notice. */
   private readonly awaiting = new Set<string>()
+  private readonly childHolds: QuestionChildHoldCache
   /** Linked workers (and their helpers), to the takers whose questions they were started for. */
   private readonly linked = new Map<string, Set<string>>()
   /** Mailboxes whose mail held a taker at its last decision. */
@@ -47,7 +50,9 @@ export class QuestionReconciler {
   constructor(
     private readonly db: OrchestrationDb,
     private readonly deps: QuestionReconcilerDeps
-  ) {}
+  ) {
+    this.childHolds = new QuestionChildHoldCache(db)
+  }
 
   /** Listens for the database's edges; `decide` picks the takers held from before to decide now. */
   start(decide: (taker: string) => boolean = () => true): () => void {
@@ -60,8 +65,18 @@ export class QuestionReconciler {
   decideAll(decide: (taker: string) => boolean = () => true): void {
     for (const taker of awaitingTakers(this.db)) {
       if (decide(taker)) {
+        this.childHolds.delete(taker)
         this.request(taker)
       }
+    }
+  }
+
+  /** Invalidates and re-decides only one deleted or retired chat's taker without disturbing others. */
+  requestForSession(sessionId: string): void {
+    const taker = this.deps.sessionParty(sessionId)
+    this.childHolds.delete(taker)
+    if (this.awaiting.has(taker)) {
+      this.request(taker)
     }
   }
 
@@ -124,14 +139,25 @@ export class QuestionReconciler {
   private onEdge(edge: QuestionEdge): void {
     switch (edge.kind) {
       case 'take':
+        this.childHolds.delete(edge.taker)
         this.request(edge.taker)
         return
-      case 'dispatch':
+      case 'dispatch': {
         this.changed(`dispatch:${edge.id}`)
         if (this.awaiting.size > 0) {
           takersLinkedTo(this.db, edge.id).forEach((taker) => this.request(taker))
+          const creator = this.db.getDispatchContextById(edge.id)?.creator_orca_session_id
+          const taker = creator ? this.deps.sessionParty(creator) : null
+          if (
+            taker &&
+            this.awaiting.has(taker) &&
+            !this.childHolds.skipsStoppedObservation(taker)
+          ) {
+            this.request(taker)
+          }
         }
         return
+      }
       case 'mailbox':
         return this.mailboxChanged(edge.mailbox)
       case 'pane':
@@ -145,6 +171,16 @@ export class QuestionReconciler {
         if (this.watched.size > 0 || this.changing.size > 0) {
           this.mailboxesOf(edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))
         }
+        return
+      case 'bot-request-settled': {
+        const taker = `session:${edge.sessionId}`
+        if (this.childHolds.onChildSettled(edge.sessionId, edge.sequence)) {
+          this.changed(`party:${taker}`)
+          if (this.awaiting.has(taker)) {
+            this.request(taker)
+          }
+        }
+      }
     }
   }
 
@@ -158,7 +194,7 @@ export class QuestionReconciler {
     if (running) {
       return
     }
-    if (this.awaiting.has(party)) {
+    if (this.awaiting.has(party) && !this.childHolds.skipsStoppedObservation(party)) {
       this.request(party)
     }
     this.linked.get(party)?.forEach((taker) => this.request(taker))
@@ -175,6 +211,7 @@ export class QuestionReconciler {
 
   private forget(taker: string): void {
     this.awaiting.delete(taker)
+    this.childHolds.delete(taker)
     for (const map of [this.linked, this.watched]) {
       for (const [key, takers] of map) {
         takers.delete(taker)
@@ -186,13 +223,27 @@ export class QuestionReconciler {
   }
 
   private async decide(taker: string): Promise<void> {
-    const questions = awaitingQuestions(this.db, taker).map((question) => question.messageId)
-    if (questions.length === 0) {
+    const slice = this.childHolds.loadSlice(taker)
+    if (!slice) {
       this.forget(taker)
       this.unverified.delete(taker)
       return
     }
-    const dispatches = questions.flatMap((id) => linkedDispatches(this.db, id))
+    const { unheld } = slice
+    if (unheld.length === 0) {
+      this.record(taker, [], null, [])
+      return
+    }
+    const questions = unheld.map((question) => question.messageId)
+    const sessionDispatches = unheld.some((entry) => entry.isHandoff)
+      ? activeSessionDispatches(this.db, taker)
+      : []
+    const dispatches = [
+      ...new Set([
+        ...questions.flatMap((id) => linkedDispatches(this.db, id)),
+        ...sessionDispatches
+      ])
+    ]
     const workers = dispatches.flatMap((id) => dispatchParty(this.db, id) ?? [])
     const parties = [taker, ...workers]
     // Wording first, so nothing is awaited between the facts and the write.
@@ -205,8 +256,6 @@ export class QuestionReconciler {
     } finally {
       this.changing.delete(changes)
     }
-    // A party, mailbox or Dispatch it read changed while it read: tell nothing on those facts. A
-    // party that started running holds the questions until its stop; anything else decides again.
     const changedWhileRead = (prefix: string) =>
       [
         ...parties.map((party) => `${prefix}:${party}`),
@@ -218,18 +267,27 @@ export class QuestionReconciler {
           : [])
       ].some((key) => changes.has(key))
     if (changedWhileRead('party')) {
+      this.childHolds.delete(taker)
+      this.record(taker, parties, facts, unheld)
       this.request(taker)
-    } else if (!changedWhileRead('running')) {
-      this.record(taker, parties, facts, this.tell(taker, facts, write))
       return
     }
-    this.record(taker, parties, facts, questions)
+    const remaining = changedWhileRead('running')
+      ? unheld
+      : this.tell(taker, facts, write, unheld, sessionDispatches)
+    this.record(taker, parties, facts, remaining)
   }
 
-  /** Tells what is owed now; the ids still held. */
-  private tell(taker: string, facts: QuestionPartyFacts, write: QuestionNoticeWriter): string[] {
+  /** Tells what is owed now; returns entries from `unheld` that are still awaiting. */
+  private tell(
+    taker: string,
+    facts: QuestionPartyFacts,
+    write: QuestionNoticeWriter,
+    unheld: readonly AwaitingQuestionEntry[],
+    sessionDispatches: readonly string[]
+  ): AwaitingQuestionEntry[] {
     let unverified = false
-    reconcileQuestions(
+    const { remaining } = reconcileQuestionBatch(
       this.db,
       facts,
       (notice) => {
@@ -237,34 +295,42 @@ export class QuestionReconciler {
         unverified ||= result === 'unverified'
         return result
       },
-      taker
+      taker,
+      unheld,
+      sessionDispatches
     )
     if (unverified) {
       this.unverified.add(taker)
     } else if (this.unverified.delete(taker) && this.unverified.size === 0) {
       this.seenSinceUnverified.clear()
     }
-    return awaitingQuestions(this.db, taker).map((question) => question.messageId)
+    return remaining
   }
 
   /** Remembers what holds a taker's questions, so the edge that ends the hold decides again. */
   private record(
     taker: string,
     parties: readonly string[],
-    facts: QuestionPartyFacts,
-    held: readonly string[]
+    facts: QuestionPartyFacts | null,
+    remaining: readonly AwaitingQuestionEntry[]
   ): void {
+    const { cache, nextPending } = this.childHolds.takeLive(taker, remaining)
     this.forget(taker)
-    if (held.length === 0) {
+    if (nextPending.length === 0 && !cache) {
       return
     }
     this.awaiting.add(taker)
-    for (const party of parties) {
-      if (party !== taker) {
-        this.add(this.linked, party, taker)
-      }
-      for (const mailbox of facts.mailboxes(party)) {
-        this.add(this.watched, mailbox, taker)
+    if (cache) {
+      this.childHolds.restore(taker, cache, nextPending)
+    }
+    if (nextPending.length > 0 && facts) {
+      for (const party of parties) {
+        if (party !== taker) {
+          this.add(this.linked, party, taker)
+        }
+        for (const mailbox of facts.mailboxes(party)) {
+          this.add(this.watched, mailbox, taker)
+        }
       }
     }
   }

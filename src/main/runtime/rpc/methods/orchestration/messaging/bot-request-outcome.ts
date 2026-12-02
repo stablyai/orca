@@ -33,6 +33,12 @@ import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-s
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
+import {
+  abandonedReadBotHandoffs,
+  buildDropTargetMatcher,
+  clearOpenBotRequestsOnDrop,
+  unheldBotRequestMessages
+} from '../../../../orchestration/db/bot-requests/bot-request-open-holds'
 
 const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
 
@@ -267,11 +273,11 @@ async function settleBotRequests(
   if (open.length === 0) {
     return
   }
-  // Its workers' reports wake it again, still on these requests.
+  // Its workers' reports and local child bot requests wake it again, still on these requests.
   const working = db
     .listDispatchIdsCreatedBySession(sessionId, 50)
     .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
-  const messages = working ? [] : open.map((id) => db.getMessageById(id))
+  const messages = working ? [] : unheldBotRequestMessages(db, sessionId, open)
   await ensureSenderRecords(runtime, messages)
   for (const message of messages) {
     if (message) {
@@ -293,13 +299,18 @@ export async function dropUnreadBotRequests(
   botId: string,
   why: 'paused' | 'deleted' | 'new-chat' | 'chat-deleted',
   /** Only those mailed to this conversation (the Chat a new one replaced, or a deleted chat). */
-  onlyTo?: string
+  onlyTo?: string,
+  /** Run mailboxes just unbound from `onlyTo` when it closed. */
+  retiredRunHandles?: readonly string[],
+  /** Extra session IDs owned by a deleted bot, to catch read handoffs taken after cross-bot Run rebinding. */
+  extraTakerSessions?: readonly string[]
 ): Promise<void> {
   try {
     const db = runtime.getOrchestrationDb()
+    const matchesTarget = buildDropTargetMatcher(db, onlyTo, retiredRunHandles)
     const unread = db
       .listUnreadBotRequests(botId)
-      .filter(({ message }) => !onlyTo || message.to_handle.endsWith(onlyTo))
+      .filter(({ message }) => matchesTarget(message.to_handle))
     // A question is dropped as a take: the reconciler tells its asker, and retries an asker it
     // can't verify yet. One being handed to the chat now is taken unread; a handover that still
     // reaches the chat reads it, and a later answer still lands.
@@ -315,16 +326,28 @@ export async function dropUnreadBotRequests(
         })
       }
     }
-    const dropped = unread
-      .filter(({ request }) => request.purpose !== 'question')
-      .map(({ message }) => message)
-    await ensureSenderRecords(runtime, dropped)
+    const dropped = unread.flatMap(({ request, message }) =>
+      request.purpose !== 'question' ? [message] : []
+    )
+    // A deleted or replaced chat can never wake up to answer read handoffs it held on children.
+    const abandoned = abandonedReadBotHandoffs(
+      db,
+      botId,
+      why,
+      onlyTo,
+      extraTakerSessions,
+      runtime.bots.list(),
+      (id) => botOfSession(runtime.bots, id)?.id ?? null
+    )
+    await ensureSenderRecords(runtime, [...dropped, ...abandoned])
     for (const message of dropped) {
       // Read in the same write as its outcome and notice, so the drop is never half done.
       tellSender(runtime, db, message, 'dropped', why, undefined, () =>
         db.markAsRead([message.id], { kind: 'dropped', why })
       )
     }
+    abandoned.forEach((message) => tellSender(runtime, db, message, 'dropped', why))
+    clearOpenBotRequestsOnDrop(db, botId, why, onlyTo)
   } catch (error) {
     // The change itself stands; only the senders go untold.
     console.warn('[bots] could not tell senders of dropped bot requests', error)
