@@ -11,8 +11,6 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_EASE_OUT } from './home-tabs'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 
-const MAX_INLINE_LABEL_LENGTH = 4
-
 export function MobileHomeUsageMeter(props: {
   label: string
   limits: ProviderRateLimits | null
@@ -30,7 +28,6 @@ export function MobileHomeUsageMeter(props: {
   const { shown, color } = usageBarFill(bar.usedPercent, bar.unavailable, display, colors)
   const reset = getWindowResetLabel(props.usageWindow, props.now)
   const width = useSharedValue(props.reducedMotion ? (shown ?? 0) : 0)
-  const stacked = props.wide === true || props.label.length > MAX_INLINE_LABEL_LENGTH
 
   useEffect(() => {
     width.value = props.reducedMotion
@@ -41,49 +38,36 @@ export function MobileHomeUsageMeter(props: {
   const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }))
   const value = formatUsageBarValue(bar.unavailable ? null : shown, display, t)
 
-  const trackAndValue = (
-    <>
-      <View style={styles.track}>
-        <Animated.View style={[styles.fill, { backgroundColor: color }, fillStyle]} />
-      </View>
-      {bar.loading ? (
-        <ActivityIndicator size="small" color={colors.textSecondary} style={styles.meterValue} />
-      ) : (
-        <Text style={styles.meterValue}>{value}</Text>
-      )}
-    </>
-  )
-
   return (
-    <>
-      {stacked ? (
-        <View
-          style={styles.meterStacked}
-          accessible
-          accessibilityLabel={[props.label, value, reset].filter(Boolean).join(', ')}
-        >
-          <Text style={styles.meterLabelWide} numberOfLines={1}>
-            {props.label}
-          </Text>
-          <View style={styles.meterTrackRow}>{trackAndValue}</View>
+    <View
+      style={props.wide ? styles.meterStacked : styles.meter}
+      accessible
+      accessibilityLabel={[props.label, value, reset].filter(Boolean).join(', ')}
+    >
+      <Text style={props.wide ? styles.meterLabelWide : styles.meterLabel} numberOfLines={1}>
+        {props.label}
+      </Text>
+      <View style={props.wide ? styles.meterBody : styles.meterBodyBeside}>
+        <View style={styles.meterTrackRow}>
+          <View style={styles.track}>
+            <Animated.View style={[styles.fill, { backgroundColor: color }, fillStyle]} />
+          </View>
+          {bar.loading ? (
+            <ActivityIndicator
+              size="small"
+              color={colors.textSecondary}
+              style={styles.meterValue}
+            />
+          ) : (
+            <Text style={styles.meterValue}>{value}</Text>
+          )}
         </View>
-      ) : (
-        <View
-          style={styles.meter}
-          accessible
-          accessibilityLabel={[props.label, value, reset].filter(Boolean).join(', ')}
-        >
-          <Text style={styles.meterLabel} numberOfLines={1}>
-            {props.label}
+        {reset ? (
+          <Text style={styles.reset} numberOfLines={1}>
+            {reset}
           </Text>
-          {trackAndValue}
-        </View>
-      )}
-      {reset ? (
-        <Text style={stacked ? styles.resetWide : styles.reset} numberOfLines={1}>
-          {reset}
-        </Text>
-      ) : null}
-    </>
+        ) : null}
+      </View>
+    </View>
   )
 }

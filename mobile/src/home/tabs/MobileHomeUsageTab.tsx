@@ -343,7 +343,8 @@ function UsageCard(props: {
             reducedMotion={props.reducedMotion}
           />
         ))}
-        {card.limits?.error ? (
+        {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
+        {card.limits?.error && (card.metered || !card.managedProvider) ? (
           <View style={styles.statusNote}>
             <UsageStatusNote limits={card.limits} />
           </View>
