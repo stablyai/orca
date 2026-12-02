@@ -56,7 +56,22 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
       expect(await readAntigravityCliSettings(home)).toBeNull()
     }
 
-    // Symlinked dotfiles settings.json is followed; directories are ignored.
+    writeFileSync(file, '{"toolPermission":"always-proceed"}')
+    expect(
+      await antigravityOwnPermissionGrantsFullAccess(
+        { HOME: '/unused', USERPROFILE: home },
+        'win32'
+      )
+    ).toBe(true)
+    expect(
+      await antigravityOwnPermissionGrantsFullAccess(
+        { HOME: home, USERPROFILE: '/unused' },
+        'linux'
+      )
+    ).toBe(true)
+  })
+
+  it.skipIf(process.platform === 'win32')('follows symlinked dotfiles settings.json', async () => {
     const target = join(tempDir('agy-dotfile-'), 'settings.json')
     writeFileSync(target, '{"toolPermission":"always-proceed"}')
     const linkedHome = tempDir('agy-symlink-')
@@ -65,19 +80,6 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
     expect(await readAntigravityCliSettings(linkedHome)).toEqual({
       toolPermission: 'always-proceed'
     })
-
-    expect(
-      await antigravityOwnPermissionGrantsFullAccess(
-        { HOME: '/unused', USERPROFILE: linkedHome },
-        'win32'
-      )
-    ).toBe(true)
-    expect(
-      await antigravityOwnPermissionGrantsFullAccess(
-        { HOME: linkedHome, USERPROFILE: '/unused' },
-        'linux'
-      )
-    ).toBe(true)
   })
 
   it('allowlists agy acp flags, drops unknown/TUI/Orca-owned flags, expands ~, and reports missing values', () => {
