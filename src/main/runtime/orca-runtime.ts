@@ -319,13 +319,14 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
   ): Promise<LayoutApplyReply> {
     // Wait for live terminal placement before creating the first workspace surface.
     const placing = this.livePlacementSettledFor(command)
+    const hostIds = (id: string, tab: string | null) =>
+      tab !== null
+        ? this.getWorkspaceSessionHostIdsForTab(id, tab)
+        : [this.tryGetWorkspaceSessionHostIdForWorktree(id) ?? []].flat()
     const apply = (): Promise<LayoutApplyReply> =>
       Layout.applyWindowLayoutCommand(
         this.requireStore(),
-        (worktreeId, tabId) =>
-          tabId !== null
-            ? this.getWorkspaceSessionHostIdsForTab(worktreeId, tabId)
-            : [this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId) ?? []].flat(),
+        hostIds,
         command,
         (move) => rekeyMovedPaneOwners(this, move),
         { ...this.layoutCommandRun(command), ...run }
@@ -334,6 +335,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     const reply = await (ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
       ? this.inResumeRecordOrder(apply)
       : (placing?.then(apply) ?? apply()))
+    Layout.syncAppliedCustomTabRenames(this.requireStore(), hostIds, command, reply, this)
     // The frame precedes the reply so the window can wait for its visible change.
     return { ...reply, frameSeq: this.workspaceLayoutStream.settledSeq() }
   }

@@ -259,7 +259,7 @@ async function renameEditorFilesInWorkspaces(
 }
 
 /** A tab-bar id's terminal id, which a legacy entry's can differ from. */
-function terminalIdOf(
+export function terminalIdOf(
   store: RuntimeStore,
   hostId: ExecutionHostId,
   workspace: string,
@@ -270,4 +270,35 @@ function terminalIdOf(
       .getWorkspaceSession?.(hostId)
       ?.unifiedTabs?.[workspace]?.find((entry) => entry.id === tabId)?.entityId ?? tabId
   )
+}
+
+/** Custom tab names main applied, resolved to terminal tab IDs in apply order. */
+export function syncAppliedCustomTabRenames(
+  store: RuntimeStore,
+  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  command: WindowLayoutCommand,
+  reply: LayoutApplyReply,
+  target: { syncClaudeSessionNameForTab: (tabId: string, title: string | null) => void }
+): void {
+  if (!reply.ok) {
+    return
+  }
+  const refused = new Set(
+    reply.result.untitled?.map((entry) => `${entry.workspace}\0${entry.tabId}`)
+  )
+  const renames = command.type === 'renameTabs' ? renameTabCommandsOf(command) : [command]
+  for (const rename of renames) {
+    if (
+      rename.type !== 'renameTab' ||
+      rename.kind !== 'custom' ||
+      refused.has(`${rename.workspace}\0${rename.tabId}`)
+    ) {
+      continue
+    }
+    const hostId = hostIdsFor(rename.workspace, rename.tabId)[0]
+    const tabId = hostId
+      ? terminalIdOf(store, hostId, rename.workspace, rename.tabId)
+      : rename.tabId
+    target.syncClaudeSessionNameForTab(tabId, rename.title)
+  }
 }
