@@ -158,7 +158,11 @@ async function reconcilePostBatchLateSettlement(
   const settledCandidate = state.blockerIndex.findByIdentity(settledIdentity)
   if (settledCandidate) {
     state.provisionallyBlocked.delete(settledCandidate)
-    if (lateResult.failures.length === 0) {
+    // Release ancestors only on host-qualified removal evidence; a superseded row reports no failure either.
+    if (
+      lateResult.failures.length === 0 &&
+      (lateResult.removedIdentities ?? []).includes(settledIdentity)
+    ) {
       state.blockerIndex.remove(settledCandidate)
     }
   }

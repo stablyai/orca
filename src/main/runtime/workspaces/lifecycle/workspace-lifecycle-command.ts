@@ -5,12 +5,16 @@ export const WORKSPACE_DELETED_ERROR = 'workspace_deleted'
 /** `unverifiable`: the execution host never confirmed the outcome, so the queue pauses. */
 export type LifecycleOutcome = 'settled' | 'unverifiable'
 
-/** Equal pending deletes join; different options are refused. */
+/** Equal pending deletes join; different options, targets or wait modes are refused. */
 export type LifecycleDeleteOptions = {
   key: string
   /** Force Delete/--force explicitly bypasses a paused queue. */
   force: boolean
   label: string
+  /** Exact requested workspace id or raw selector, never folded: only an identical subject shares a reply. */
+  subject: string
+  /** Whether this caller's reply means "removal finished" (true) or "removal accepted" (false). */
+  waits: boolean
 }
 
 export type LifecycleCommand<T> = {

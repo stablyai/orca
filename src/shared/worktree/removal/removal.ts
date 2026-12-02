@@ -50,13 +50,9 @@ export const WORKTREE_TEARDOWN_TIMEOUT_PREFIX = 'Timed out waiting for physical 
 export const UNSAVED_DRAFTS_REMOVAL_REFUSAL =
   'Unsaved editor changes. Save or close them in Orca, then delete again.'
 
-// Running agent sessions also block removal; classify this prefix to expose the force waiver (#11960).
+// Running agent sessions also block removal. The text stays stable for older clients; newer ones classify the typed refusal.
 export const RUNNING_AGENT_SESSION_REMOVAL_PREFIX =
   'Refusing to remove worktree with running agent sessions:'
-
-export function isRunningAgentSessionRemovalError(error: string): boolean {
-  return error.includes(RUNNING_AGENT_SESSION_REMOVAL_PREFIX)
-}
 
 export function isUnstoppedPtyRemovalError(error: string): boolean {
   return (
@@ -68,14 +64,6 @@ export function isUnstoppedPtyRemovalError(error: string): boolean {
 export function isProvenLivePtyRemovalError(error: string): boolean {
   return (
     isUnstoppedPtyRemovalError(error) &&
-    error.includes(`${UNSTOPPED_PTY_DETAIL_SEPARATOR}${STILL_LIVE_DETAIL_PREFIX}`)
-  )
-}
-
-/** True only when the observation AFTER the close found the session still attached. */
-export function isProvenLiveStructuredSessionRemovalError(error: string): boolean {
-  return (
-    isRunningAgentSessionRemovalError(error) &&
     error.includes(`${UNSTOPPED_PTY_DETAIL_SEPARATOR}${STILL_LIVE_DETAIL_PREFIX}`)
   )
 }
@@ -136,11 +124,28 @@ export function isSubmoduleWorktreeRemovalRefusal(error: string): boolean {
 const FORMATTED_DIRTY_WORKTREE_REMOVAL_PATTERN =
   /Failed to delete worktree at [^\n]*\.\s*(?:(?:[MADRCUT][ MADRCUT]| [MADRCUT]|\?\?)\s+\S)/
 
+/** Verdicts decided from typed provenance, never from the message text being classified. */
+export type WorktreeRemovalRefusalProvenance = {
+  /** A validated typed session-teardown refusal for this request's target. */
+  sessionRefusal: boolean
+  /** The single archive decision: class, machine code, or producer-leading text. */
+  archiveRefusal: boolean
+}
+
 export function classifyWorktreeForceDeleteReason(
   error: string,
   force = false,
-  allowUnverifiedPtyStop = false
+  allowUnverifiedPtyStop = false,
+  provenance: WorktreeRemovalRefusalProvenance = { sessionRefusal: false, archiveRefusal: false }
 ): WorktreeForceDeleteReason | null {
+  // The same explicit waiver governs sessions; force alone only bypasses dirty-file refusal.
+  if (provenance.sessionRefusal) {
+    return allowUnverifiedPtyStop ? null : 'running-agent-session'
+  }
+  // Force Delete would rerun the failing hook; the archive refusal has its own waiver (#19334).
+  if (provenance.archiveRefusal) {
+    return null
+  }
   if (isLockedWorktreeRemovalError(error)) {
     // A Git lock may encode an external safety contract; require explicit unlock.
     return null
@@ -148,10 +153,6 @@ export function classifyWorktreeForceDeleteReason(
   // Ordinary desktop delete already sets force for dirty files; only allowUnverifiedPtyStop waives stop proof, so classify first (#11960).
   if (isUnstoppedPtyRemovalError(error)) {
     return allowUnverifiedPtyStop ? null : 'unstopped-pty'
-  }
-  // The same explicit waiver governs sessions; force alone only bypasses dirty-file refusal.
-  if (isRunningAgentSessionRemovalError(error)) {
-    return allowUnverifiedPtyStop ? null : 'running-agent-session'
   }
   if (force) {
     return null

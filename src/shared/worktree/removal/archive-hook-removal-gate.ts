@@ -81,6 +81,35 @@ export function isArchiveHookRemovalError(error: string): boolean {
   return error.includes(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)
 }
 
+/** The producer's text always leads with the prefix; wrappers only append, so a path or Git output never leads. */
+export function leadsWithArchiveHookRefusal(text: string): boolean {
+  return text.trimStart().startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)
+}
+
+/** One archive decision: typed class or machine code first, producer-leading text only at legacy string boundaries. */
+export function isArchiveHookRefusal(error: unknown, unwrappedText: string): boolean {
+  if (error instanceof WorktreeArchiveHookFailedError) {
+    return true
+  }
+  const own =
+    typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  const response =
+    typeof error === 'object' && error !== null
+      ? (error as { response?: { ok?: unknown; error?: { code?: unknown } } }).response
+      : undefined
+  if (
+    own === ARCHIVE_HOOK_FAILED_REMOVAL_CODE ||
+    (response?.ok === false && response.error?.code === ARCHIVE_HOOK_FAILED_REMOVAL_CODE)
+  ) {
+    return true
+  }
+  // Another machine code is authoritative; only the generic one may still carry archive text.
+  if (typeof own === 'string' && own !== 'runtime_error') {
+    return false
+  }
+  return leadsWithArchiveHookRefusal(unwrappedText)
+}
+
 /** Shape both the local and the SSH archive runners answer with. */
 export type ArchiveHookRunResult = {
   success: boolean

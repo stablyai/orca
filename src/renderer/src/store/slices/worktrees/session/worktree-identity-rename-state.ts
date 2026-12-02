@@ -5,6 +5,8 @@ import type {
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { remapBrowserPageDocLocation } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
@@ -19,7 +21,6 @@ import { renameCombinedDiffViewOwner } from '@/components/editor/combined-diff/r
 // Inventory non-layout worktree-keyed maps; layout migrates separately, while surviving tab/file IDs keep their keys.
 const WORKTREE_ID_KEYED_MAP_KEYS = [
   'worktreeLineageById',
-  'deleteStateByWorktreeId',
   'baseStatusByWorktreeId',
   'remoteBranchConflictByWorktreeId',
   'fileSearchStateByWorktree',
@@ -50,10 +51,37 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
 ] as const satisfies readonly (keyof AppState)[]
 
 /** Rekey worktree maps and valued pointers, preserving tab/file IDs; main counterpart is Store.migrateWorktreeIdentity in persistence.ts. */
+/** Rename retires the old checkout's delete state instead of moving it: an in-flight attempt then reports superseded. */
+function retireRenamedDeleteState(
+  deleteStateByWorktreeId: AppState['deleteStateByWorktreeId'],
+  oldWorktreeId: string,
+  owner: ExecutionHostId | undefined
+): AppState['deleteStateByWorktreeId'] | null {
+  const retired: string[] = []
+  const qualifiedKey = owner ? composeWorktreeHostIdentity(owner, oldWorktreeId) : null
+  if (qualifiedKey && qualifiedKey in deleteStateByWorktreeId) {
+    retired.push(qualifiedKey)
+  }
+  const bare = deleteStateByWorktreeId[oldWorktreeId]
+  // The bare key is this owner's only when the row names no host or names this one; unknown owners retire host-unaware rows only.
+  if (bare && (!bare.executionHostId || (owner !== undefined && bare.executionHostId === owner))) {
+    retired.push(oldWorktreeId)
+  }
+  if (retired.length === 0) {
+    return null
+  }
+  const next = { ...deleteStateByWorktreeId }
+  for (const key of retired) {
+    delete next[key]
+  }
+  return next
+}
+
 export function buildWorktreeRenameState(
   s: AppState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  options?: { executionHostId?: ExecutionHostId }
 ): Partial<AppState> {
   if (oldWorktreeId === newWorktreeId) {
     return {}
@@ -108,6 +136,14 @@ export function buildWorktreeRenameState(
   }
   for (const key of WORKTREE_ID_KEYED_MAP_KEYS) {
     renameKey(key, renameValueByKey[key] as ((value: unknown) => unknown) | undefined)
+  }
+  const retiredDeleteState = retireRenamedDeleteState(
+    s.deleteStateByWorktreeId,
+    oldWorktreeId,
+    options?.executionHostId
+  )
+  if (retiredDeleteState) {
+    renamed.deleteStateByWorktreeId = retiredDeleteState
   }
   // Recency keys may carry a host prefix. Preserve that prefix while moving
   // the path-derived id so a rename cannot merge host twins.

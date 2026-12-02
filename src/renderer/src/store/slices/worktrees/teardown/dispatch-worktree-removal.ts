@@ -14,6 +14,8 @@ import {
   settleLostWorktreeRemovalReply
 } from './host-worktree-removal-state'
 import { worktreeRemovalReplyTimeoutMs } from '../../../../../../shared/worktree/removal/archive-hook-removal-gate'
+import { fromWorktreeRemovalIpcReply } from '../../../../../../shared/worktree/removal/session-teardown-refusal'
+import { isDefiniteWorktreeRemovalRefusal } from './worktree-removal-failure'
 
 /** Carry hostId across every removal transport: repoId::path alone repeats across hosts and cannot identify the confirmed copy (STA-4343). */
 export async function dispatchWorktreeRemoval(args: {
@@ -32,7 +34,12 @@ export async function dispatchWorktreeRemoval(args: {
     showNestedWorktreePreservedBranchesToast(result?.nestedPreservedBranches)
     return result
   } catch (error) {
-    if (args.options?.mode === 'forget-local' || !isWorktreeRemovalReplyLost(error)) {
+    // A host refusal is a definite answer, whatever timeout-like text its path or hook output holds.
+    if (
+      args.options?.mode === 'forget-local' ||
+      isDefiniteWorktreeRemovalRefusal(error, args.worktreeId) ||
+      !isWorktreeRemovalReplyLost(error)
+    ) {
       throw error
     }
     // Why: the host may still be deleting; its listing answers what the lost reply would have.
@@ -62,7 +69,7 @@ async function requestWorktreeRemoval(
   }
   if (target.kind === 'local') {
     beforeSend()
-    return window.api.worktrees.remove({
+    const reply = await window.api.worktrees.remove({
       worktreeId,
       hostId,
       force,
@@ -74,6 +81,7 @@ async function requestWorktreeRemoval(
       skipArchive,
       ...snapshotPruneBatch
     })
+    return fromWorktreeRemovalIpcReply(reply)
   }
   const effectiveHostId =
     options?.sameIdSurvivingHostId != null ? hostId : qualifyRuntimeCallHost(target, hostId)

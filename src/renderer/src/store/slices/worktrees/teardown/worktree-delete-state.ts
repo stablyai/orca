@@ -1,4 +1,8 @@
-import type { WorktreeDeleteState, WorktreeDeleteStateTarget } from './worktree-delete-state-types'
+import {
+  isWorktreeDeleteStateClearBlocked,
+  type WorktreeDeleteState,
+  type WorktreeDeleteStateTarget
+} from './worktree-delete-state-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -135,10 +139,11 @@ export function createClearWorktreeDeleteState(
   set: WorktreeSliceSet,
   _get: WorktreeSliceGet
 ): WorktreeSlice['clearWorktreeDeleteState'] {
-  return (worktreeId, executionHostId) => {
+  return (worktreeId, executionHostId, options) => {
     set((s) => {
       const key = getWorktreeDeleteStateKey(s, worktreeId, executionHostId)
-      if (!s.deleteStateByWorktreeId[key]) {
+      const current = s.deleteStateByWorktreeId[key]
+      if (!current || isWorktreeDeleteStateClearBlocked(current, options)) {
         return s
       }
       const next = { ...s.deleteStateByWorktreeId }

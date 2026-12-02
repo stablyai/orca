@@ -35,7 +35,14 @@ export function runtimeEnvironmentCallFailure(
   return {
     id: method,
     ok: false,
-    error: { code: error.code, message: error.message },
+    error: {
+      code: error.code,
+      message: error.message,
+      // Typed refusals ride in data; the renderer reads it only under the failed envelope's error.
+      ...(error instanceof RemoteRuntimeClientError && error.data !== undefined
+        ? { data: error.data }
+        : {})
+    },
     _meta: { runtimeId: environment.runtimeId }
   }
 }

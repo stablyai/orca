@@ -19,7 +19,9 @@ import {
 } from './worktree-removal-coordinator'
 import { resolveRepoForExecutionHost } from '../repo-host-ownership'
 import { withNestedPreservedBranches } from '../../../workspaces/removal/nested-worktree-removal-plan'
+import { toWorktreeRemovalIpcReply } from '../../../../shared/worktree/removal/session-teardown-refusal'
 import {
+  acceptedWith,
   finishAcceptedWorktreeRemoval,
   waitForPendingWorktreeRemoval,
   waitForWorktreeRemovalAcceptance
@@ -90,9 +92,11 @@ export function registerWorktreeRemovalHandlers(
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
       const accept = async (): Promise<RemoveWorktreeResult> => {
         // Another client may acquire removal while this request waits for acceptance.
-        if (waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)) {
+        const pending = waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
+        if (pending) {
           await waitForWorktreeRemovalAcceptance(args.worktreeId, removalHostId)
-          return { removing: true }
+          // Carry the exact completion: the settlement entry may be gone before the wait below.
+          return acceptedWith(pending)
         }
         return executeWorktreeRemoval(
           context,
@@ -145,22 +149,28 @@ export function registerWorktreeRemovalHandlers(
       parseWorktreeId(args.worktreeId).repoId,
       args.hostId
     )
-    return repo
-      ? runWorkspaceLifecycleCommand(
-          context.runtime.workspaceLifecycle,
-          workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
-          {
-            kind: 'delete',
-            run: () => remove(args),
-            lostContact: deleteLostContact,
-            observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
-            delete: {
-              key: getWorktreeRemovalOptionsKey(args),
-              force: args.allowUnverifiedPtyStop === true,
-              label: args.worktreeId
+    // Outside the queue and in-flight maps, which still see the thrown typed error.
+    return toWorktreeRemovalIpcReply(
+      repo
+        ? runWorkspaceLifecycleCommand(
+            context.runtime.workspaceLifecycle,
+            workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
+            {
+              kind: 'delete',
+              run: () => remove(args),
+              lostContact: deleteLostContact,
+              observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
+              delete: {
+                key: getWorktreeRemovalOptionsKey(args),
+                force: args.allowUnverifiedPtyStop === true,
+                label: args.worktreeId,
+                subject: args.worktreeId,
+                // This handler always awaits Git's outcome.
+                waits: true
+              }
             }
-          }
-        )
-      : remove(args)
+          )
+        : remove(args)
+    )
   })
 }

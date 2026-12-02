@@ -157,7 +157,8 @@ export async function removeWorkspaceCleanupCandidates(
             : {})
         })
       }
-    } else {
+    } else if (!result.superseded) {
+      // A superseded row is neither removed nor failed here: another attempt owns its outcome.
       failures.push({
         worktreeId: candidate.worktreeId,
         ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),

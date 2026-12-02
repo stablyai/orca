@@ -25,7 +25,10 @@ import {
 } from './worktree-removal-table'
 import type { LocalWorktreeFilesystemOptions } from './local-worktree-filesystem'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
-import { waitForWorktreeRemovalAcceptance } from './worktree-removal-settlement'
+import {
+  waitForWorktreeRemovalAcceptance,
+  type AcceptedRemovalCompletion
+} from './worktree-removal-settlement'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canSafelyRemoveOrphanedWorktreeDirectory,
@@ -224,9 +227,9 @@ export async function retryFailedRemovalUnlessRegistered(
   localOptions: LocalProjectWorktreeGitOptions,
   retry: () => Promise<RemoveWorktreeResult> | undefined,
   force?: boolean
-): Promise<boolean> {
+): Promise<AcceptedRemovalCompletion | null> {
   if (registeredWorktrees.some((worktree) => areWorktreePathsEqual(worktree.path, worktreePath))) {
-    return false
+    return null
   }
   const failed = failedWorktreeRemovals.get(worktreeId)
   if (failed && !failed.trashPath) {
@@ -250,9 +253,10 @@ export async function retryFailedRemovalUnlessRegistered(
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
     }
   }
-  if (retry() === undefined) {
-    return false
+  const completion = retry()
+  if (completion === undefined) {
+    return null
   }
   await waitForWorktreeRemovalAcceptance(worktreeId)
-  return true
+  return { completion }
 }

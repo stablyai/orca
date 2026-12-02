@@ -17,7 +17,10 @@ export function runDialogForceDelete(args: {
     target: WorktreeRemovalTarget,
     force?: boolean,
     options?: RemoveWorktreeOptions
-  ) => Promise<({ ok: true } & RendererRemoveWorktreeResult) | { ok: false; error: string }>
+  ) => Promise<
+    | ({ ok: true } & RendererRemoveWorktreeResult)
+    | { ok: false; error: string; superseded: boolean }
+  >
   closeModal: () => void
   onDeleted: ((deleted: WorktreeRemovalTarget[]) => void) | null | undefined
   confirmedDiscards: ConfirmedUnsavedDiscards
@@ -40,15 +43,18 @@ export function runDialogForceDelete(args: {
   deletePromise
     .then((result) => {
       if (!result.ok) {
-        toast.error(
-          translate(
-            'auto.components.sidebar.DeleteWorktreeDialog.42e610d6cf',
-            'Force delete failed'
-          ),
-          {
-            description: result.error
-          }
-        )
+        // A newer attempt owns the row and reports its own outcome.
+        if (!result.superseded) {
+          toast.error(
+            translate(
+              'auto.components.sidebar.DeleteWorktreeDialog.42e610d6cf',
+              'Force delete failed'
+            ),
+            {
+              description: result.error
+            }
+          )
+        }
         return
       }
       onDeleted?.([toWorktreeRemovalTarget(forceTarget)])

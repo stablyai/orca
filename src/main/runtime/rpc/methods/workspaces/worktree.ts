@@ -245,12 +245,8 @@ export const WORKTREE_METHODS = [
         runtime,
         params.worktree,
         resolvedHostId,
-        params,
-        (removal) => {
-          const options = {
-            ...removal,
-            waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
-          }
+        { ...params, waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params) },
+        (options) => {
           return params.approvedNestedWorktrees
             ? runtime.removeManagedWorktreeWithNested(
                 params.worktree,

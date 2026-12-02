@@ -23,10 +23,16 @@ export function wireRecipeWorkspaceRemoval(
       runtime.removeRecipeWorkspaceVm(
         params.worktree.slice('id:'.length),
         params.hostId ?? '',
+        // The same intent removeRecipeWorkspace forwards to the environment, so the queue keys what runs.
         {
           force: params.force === true,
           runHooks: params.runHooks === true,
-          allowFailedArchiveHook: params.allowFailedArchiveHook === true
+          allowUnverifiedPtyStop: params.allowUnverifiedPtyStop === true,
+          allowFailedArchiveHook: params.allowFailedArchiveHook === true,
+          ...(params.deleteBranch !== undefined ? { deleteBranch: params.deleteBranch } : {}),
+          ...(params.approvedNestedWorktrees
+            ? { approvedNestedWorktrees: params.approvedNestedWorktrees }
+            : {})
         },
         (orderDestroy) =>
           removeRecipeWorkspace(

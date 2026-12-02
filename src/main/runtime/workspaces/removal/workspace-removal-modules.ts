@@ -4,6 +4,7 @@ export {
   resolveWorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 export {
+  acceptedWith,
   finishAcceptedWorktreeRemoval,
   waitForWorktreeRemovalAcceptance
 } from '../../../workspaces/removal/worktree-background-removal'

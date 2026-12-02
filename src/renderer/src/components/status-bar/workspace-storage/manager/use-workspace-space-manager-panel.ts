@@ -218,13 +218,16 @@ export function useWorkspaceSpaceManagerPanel() {
       )
         .then((result) => {
           if (!result.ok) {
-            toast.error(
-              translate(
-                'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
-                'Force delete failed'
-              ),
-              { description: result.error }
-            )
+            // A newer attempt owns the row and reports its own outcome.
+            if (!result.superseded) {
+              toast.error(
+                translate(
+                  'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
+                  'Force delete failed'
+                ),
+                { description: result.error }
+              )
+            }
             return
           }
           if (storeRow) {

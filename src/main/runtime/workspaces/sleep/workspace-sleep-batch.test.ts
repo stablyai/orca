@@ -169,7 +169,7 @@ describe('WorkspaceSleepCoordinator admission', () => {
     const deleted = lifecycle.submit(workspaceLifecycleKey('local', C), {
       kind: 'delete',
       run: async () => {},
-      delete: { key: 'delete', force: false, label: C }
+      delete: { key: 'delete', force: false, label: C, subject: C, waits: true }
     })
     load.resolve()
     const outcomes = await batch

@@ -154,7 +154,10 @@ export function createWorktreeEventRuntime(
       const expiry = Date.now() + WORKTREE_RENAME_PURGE_GRACE_MS
       recentlyRenamedWorktreeIdExpiry.set(renamed.oldWorktreeId, expiry)
       recentlyRenamedWorktreeIdExpiry.set(renamed.newWorktreeId, expiry)
-      useAppStore.getState().migrateWorktreeIdentity(renamed.oldWorktreeId, renamed.newWorktreeId)
+      const { migrateWorktreeIdentity } = useAppStore.getState()
+      migrateWorktreeIdentity(renamed.oldWorktreeId, renamed.newWorktreeId, {
+        executionHostId: owner
+      })
     }
     // Diff around refetch to purge externally deleted worktree state and prevent zombie PTY entries.
     const state = useAppStore.getState()

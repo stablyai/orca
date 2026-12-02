@@ -19,7 +19,7 @@ import {
   type AgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RpcEnvelopeMeta, RpcFailure, RpcSuccess } from '../core'
-import { OrchestrationError } from '../../orchestration/orchestration-error'
+import { orchestrationErrorData } from './orchestration-error-data'
 import { RUNTIME_PASSTHROUGH_CODES } from '../runtime-passthrough-codes'
 import { CONNECTOR_ACT_ERROR_CODES } from '../../../../shared/connector-action-contract'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
@@ -62,6 +62,7 @@ import {
   parseTerminalSpawnDeferral,
   TERMINAL_SPAWN_DEFERRED_CODE
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { isWorktreeSessionTeardownRefusal } from '../../../../shared/worktree/removal/session-teardown-refusal'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return { id, ok: true, result, _meta: meta }
@@ -182,6 +183,10 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
 ])
 
 export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknown): RpcFailure {
+  // First: no message sniffer below may rewrite this refusal; older clients keep the same code and text.
+  if (isWorktreeSessionTeardownRefusal(error)) {
+    return errorResponse(id, meta, 'runtime_error', error.message, error.data)
+  }
   const message = error instanceof Error ? error.message : String(error)
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
@@ -287,16 +292,6 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     formatTerminalStartFailure(error) ?? message,
     orchestrationErrorData(error)
   )
-}
-
-/** An orchestration refusal keeps its own data, effectsApplied above all, whatever code it maps to. */
-function orchestrationErrorData(error: unknown): object | undefined {
-  return error instanceof OrchestrationError &&
-    typeof error.data === 'object' &&
-    error.data !== null &&
-    !Array.isArray(error.data)
-    ? error.data
-    : undefined
 }
 
 /** Map agent-session refusals before generic code passthrough; preserve released clients' exact code/message and add ignored details only in data. */

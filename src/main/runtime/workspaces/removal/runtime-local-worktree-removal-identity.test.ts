@@ -408,8 +408,9 @@ it('preserves a folder restored at the original path when retrying a trashed wor
       },
       true
     )
-    expect(accepted).toBe(true)
-    await retryPromise
+    // The boxed completion is the retry's own promise, so async adoption cannot flatten it.
+    expect(accepted?.completion).toBe(retryPromise)
+    await accepted!.completion
   } finally {
     failedWorktreeRemovals.delete(worktreeId)
     await closeWorktreeRemovalRecords()

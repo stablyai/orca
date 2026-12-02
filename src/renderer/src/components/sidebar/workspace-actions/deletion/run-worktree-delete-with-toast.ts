@@ -9,7 +9,10 @@ import {
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 import { showDeleteWorktreeFailureToast } from './delete-worktree-failure-toast'
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import {
+  NO_REMOVAL_FAILURE_AFFORDANCES,
+  type WorktreeRemovalFailure
+} from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
 
 function viewWorktreeDiff(
@@ -40,10 +43,8 @@ export function runWorktreeDeleteWithToast(
     ...(options.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
     ...(options.assertBeforeDispatch ? { assertBeforeDispatch: options.assertBeforeDispatch } : {})
   }
-  const showFailureToast = (
-    error: string,
-    state: ReturnType<typeof getDeleteStateForWorktreeHost>
-  ): void => {
+  // Toast decisions read this attempt's own verdict, never the shared row another attempt may own.
+  const showFailureToast = (error: string, failure: WorktreeRemovalFailure): void => {
     const currentState = useAppStore.getState()
     const route = target.executionHostId
       ? resolveWorktreeOperationRouteForHost(currentState, worktreeId, target.executionHostId)
@@ -52,10 +53,12 @@ export function runWorktreeDeleteWithToast(
       (useAppStore.getState().gitStatusByWorktree[worktreeId]?.length ?? 0) > 0
     showDeleteWorktreeFailureToast({
       error,
-      canForceDelete: state?.canForceDelete ?? false,
-      canWaiveArchiveHook: state?.canWaiveArchiveHook === true,
-      forceDeleteReason: state?.forceDeleteReason ?? null,
-      lockReason: state?.lockReason ?? null,
+      canForceDelete: failure.canForceDelete,
+      canWaiveArchiveHook: failure.canWaiveArchiveHook,
+      forceDeleteReason: failure.forceDeleteReason,
+      lockReason: failure.lockReason,
+      sessionRefusal: failure.sessionRefusal,
+      ...(failure.sessionObservation ? { sessionObservation: failure.sessionObservation } : {}),
       hasKnownChanges,
       onViewChanges: () => viewWorktreeDiff(worktreeId, target.executionHostId),
       onAlwaysForceDelete: () =>
@@ -99,13 +102,9 @@ export function runWorktreeDeleteWithToast(
         }
       : {}
     // Retries may fail at a different gate; show its actionable toast so another refusal is not a dead end.
-    const failed = (description: string): void => {
-      const retryState = getDeleteStateForWorktreeHost(
-        { id: worktreeId, hostId: target.executionHostId ?? undefined },
-        useAppStore.getState().deleteStateByWorktreeId
-      )
-      if (retryState?.canForceDelete === true || retryState?.canWaiveArchiveHook === true) {
-        showFailureToast(description, retryState)
+    const failed = (description: string, failure: WorktreeRemovalFailure): void => {
+      if (failure.canForceDelete || failure.canWaiveArchiveHook) {
+        showFailureToast(description, failure)
         return
       }
       toast.error(
@@ -138,13 +137,18 @@ export function runWorktreeDeleteWithToast(
       })
       .then((result) => {
         if (!result.ok) {
-          failed(result.error)
+          // A newer attempt owns the row and its toast; this one stays silent.
+          if (!result.superseded) {
+            failed(result.error, result.failure)
+          }
           return
         }
         // Notify the caller so batch and Space-panel bookkeeping removes the deleted workspace.
         options.onForceDeleted?.(target)
       })
-      .catch((err: unknown) => failed(err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) =>
+        failed(err instanceof Error ? err.message : String(err), NO_REMOVAL_FAILURE_AFFORDANCES)
+      )
   }
 
   const removal =
@@ -167,13 +171,10 @@ export function runWorktreeDeleteWithToast(
         }
         return true
       }
-      showFailureToast(
-        result.error,
-        getDeleteStateForWorktreeHost(
-          { id: worktreeId, hostId: target.executionHostId ?? undefined },
-          useAppStore.getState().deleteStateByWorktreeId
-        )
-      )
+      if (result.superseded) {
+        return false
+      }
+      showFailureToast(result.error, result.failure)
       return false
     })
     .catch((err: unknown) => {

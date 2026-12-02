@@ -11,6 +11,7 @@ import {
   type LifecycleCommand,
   type LifecycleMembership
 } from './workspace-lifecycle-command'
+import { replacesQueuedDelete, sharesDeleteReply } from './workspace-lifecycle-delete-sharing'
 import {
   WorkspaceLifecycleCreations,
   type WorkspaceCreationHandle
@@ -159,12 +160,11 @@ export class WorkspaceLifecycleQueue {
       if (command.kind !== 'delete') {
         return Promise.reject(new Error(WORKSPACE_DELETED_ERROR))
       }
-      if (pendingDelete.reply && pending?.key === command.delete?.key) {
+      if (pendingDelete.reply && sharesDeleteReply(pending, command.delete)) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an equal delete shares the pending delete's reply, as a removal in flight always has.
         return pendingDelete.reply as Promise<T>
       }
-      // A forced delete replaces an unforced one still waiting (behind a pause); never a running one.
-      if (!command.delete?.force || pendingDelete.state === 'running') {
+      if (!replacesQueuedDelete(pending, pendingDelete.state, command.delete)) {
         const label = command.delete?.label ?? key
         return Promise.reject(new Error(`Worktree deletion already in progress: ${label}`))
       }

@@ -38,6 +38,25 @@ function showDeleteError(store: AppStoreApi, row: HostMarkedRow, error: string):
   }))
 }
 
+type TrackedDeleteState = ReturnType<typeof useAppStore.getState>['deleteStateByWorktreeId'][string]
+
+// Remove exactly the key this bridge tracked: re-resolving by id could reach another attempt's row.
+function clearTrackedDeleteState(
+  store: AppStoreApi,
+  key: string,
+  stillClearable: (state: TrackedDeleteState) => boolean
+): void {
+  store.setState((s) => {
+    const current = s.deleteStateByWorktreeId[key]
+    if (!current || !stillClearable(current)) {
+      return s
+    }
+    const next = { ...s.deleteStateByWorktreeId }
+    delete next[key]
+    return { deleteStateByWorktreeId: next }
+  })
+}
+
 function showHostFailure(store: AppStoreApi, row: Worktree & { removalError: string }): void {
   hostFailedDeleteStates.set(deleteStateKey(row), {
     id: row.id,
@@ -89,10 +108,13 @@ export function reconcileHostWorktreeRemovals(store: AppStoreApi = useAppStore):
       continue
     }
     hostFailedDeleteStates.delete(key)
-    const current = store.getState().deleteStateByWorktreeId[key]
-    if (current && !current.isDeleting && current.error === shown.error) {
-      store.getState().clearWorktreeDeleteState(shown.id, shown.hostId)
-    }
+    // Only a bridge-written row is ours to clear; an attempt-owned row with the same text is not.
+    clearTrackedDeleteState(
+      store,
+      key,
+      (current) =>
+        current.attemptId === undefined && !current.isDeleting && current.error === shown.error
+    )
   }
   const state = store.getState()
   const marked: HostMarkedRow[] = []
@@ -127,11 +149,20 @@ export function reconcileHostWorktreeRemovals(store: AppStoreApi = useAppStore):
       continue
     }
     hostMarkedDeleteStates.delete(key)
-    if (!store.getState().deleteStateByWorktreeId[key]?.isDeleting) {
+    const current = store.getState().deleteStateByWorktreeId[key]
+    if (!current?.isDeleting) {
+      continue
+    }
+    // A missing row may be catalog loss; only the owning attempt's own reply settles its row.
+    if (current.attemptId !== undefined) {
       continue
     }
     if (!listedRow) {
-      store.getState().clearWorktreeDeleteState(row.id, row.hostId)
+      clearTrackedDeleteState(
+        store,
+        key,
+        (tracked) => tracked.attemptId === undefined && tracked.isDeleting
+      )
     } else if (listedRow.removalError) {
       showHostFailure(store, { ...listedRow, removalError: listedRow.removalError })
     } else {

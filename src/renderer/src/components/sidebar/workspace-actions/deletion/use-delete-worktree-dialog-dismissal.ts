@@ -27,8 +27,9 @@ export function useDeleteWorktreeDialogDismissal({
 }) {
   useEffect(() => {
     if (isOpen && deleteStateTargets.length > 0 && worktreeCount === 0 && !isDeleting) {
+      // Auto-dismiss is delayed: it never removes a row an attempt owns.
       for (const target of deleteStateTargets) {
-        clearWorktreeDeleteState(target.id, target.hostId)
+        clearWorktreeDeleteState(target.id, target.hostId, { unlessOwned: true })
       }
       closeModal()
     }
@@ -47,11 +48,16 @@ export function useDeleteWorktreeDialogDismissal({
       if (isBatchDelete) {
         for (const target of deleteStateTargets) {
           if (!getDeleteStateForWorktreeHost(target, state)?.isDeleting) {
-            clearWorktreeDeleteState(target.id, target.hostId)
+            clearWorktreeDeleteState(target.id, target.hostId, { unlessOwnedByLiveAttempt: true })
           }
         }
       } else if (worktreeId && !currentState?.isDeleting) {
-        clearWorktreeDeleteState(worktreeId, currentTarget?.hostId)
+        // A deliberate close clears this target's finished row; the unchecked bare-key fallback stays tokenless-only.
+        clearWorktreeDeleteState(
+          worktreeId,
+          currentTarget?.hostId,
+          currentTarget ? { unlessOwnedByLiveAttempt: true } : { unlessOwned: true }
+        )
       }
       closeModal()
     },

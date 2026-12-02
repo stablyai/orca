@@ -1,3 +1,4 @@
+import type { WorktreeSessionTeardownRefusalReply } from '../../../shared/worktree/removal/session-teardown-refusal'
 import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
 import type {
   FolderWorkspaceCreateInput,
@@ -131,7 +132,8 @@ export type WorktreeApi = {
     // Waives a failed hook, unlike skipArchive; force does not imply this approval.
     allowFailedArchiveHook?: boolean
     snapshotPruneBatchId?: string
-  }) => Promise<RemoveWorktreeResult>
+    // A typed session refusal arrives tagged; unwrap with fromWorktreeRemovalIpcReply.
+  }) => Promise<RemoveWorktreeResult | WorktreeSessionTeardownRefusalReply>
   // Forget local metadata without remote Git/FS work, even when the SSH host is unavailable.
   forgetLocal: (args: {
     worktreeId: string

@@ -7,9 +7,12 @@ import {
 } from './worktree-removal-settlement'
 export { readCheckoutMarkerIdentity as markerIdentity } from './worktree-removal-gitdir-identity'
 export {
+  acceptedWith,
+  joinAcceptedWorktreeRemoval,
   waitForPendingWorktreeRemoval,
   waitForWorktreeRemovalAcceptance,
-  finishAcceptedWorktreeRemoval
+  finishAcceptedWorktreeRemoval,
+  type AcceptedRemovalCompletion
 } from './worktree-removal-settlement'
 import {
   LOCAL_EXECUTION_HOST_ID,

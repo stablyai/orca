@@ -39,6 +39,7 @@ import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
 import { retryFailedLocalWorktreeRemoval } from './retry-failed-local-worktree-removal'
 import { retryFailedRemovalUnlessRegistered } from '../../../workspaces/removal/worktree-removal-leftover'
+import { acceptedWith } from '../../../workspaces/removal/worktree-removal-settlement'
 
 export async function executeWorktreeRemoval(
   context: WorktreeIpcContext,
@@ -75,17 +76,16 @@ export async function executeWorktreeRemoval(
       args.expectedCheckout
     ])
   }
-  if (
-    await retryFailedRemovalUnlessRegistered(
-      args.worktreeId,
-      worktreePath,
-      registeredWorktrees,
-      localWorktreeGitOptions,
-      () => retryFailedLocalWorktreeRemoval(context, args, removalHostId),
-      args.force
-    )
-  ) {
-    return { removing: true }
+  const retried = await retryFailedRemovalUnlessRegistered(
+    args.worktreeId,
+    worktreePath,
+    registeredWorktrees,
+    localWorktreeGitOptions,
+    () => retryFailedLocalWorktreeRemoval(context, args, removalHostId),
+    args.force
+  )
+  if (retried) {
+    return acceptedWith(retried.completion)
   }
   await authorizeUnregisteredWindowsRemoval(
     !!registeredWorktree,

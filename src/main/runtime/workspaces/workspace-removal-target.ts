@@ -30,7 +30,8 @@ import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './removal/worktree-
 import {
   resumeInterruptedWorktreeRemovals,
   retryFailedWorktreeRemoval,
-  waitForPendingWorktreeRemoval
+  waitForPendingWorktreeRemoval,
+  type AcceptedRemovalCompletion
 } from '../../workspaces/removal/worktree-background-removal'
 import { interruptedLocalWorktreeRemovalJob } from './removal/runtime-interrupted-local-worktree-removal'
 import { retryFailedRemovalUnlessRegistered } from '../../workspaces/removal/worktree-removal-leftover'
@@ -90,10 +91,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     registeredWorktrees: readonly GitWorktreeInfo[],
     options: RemoveManagedWorktreeOptions,
     localOptions: LocalProjectWorktreeGitOptions
-  ): Promise<boolean> {
+  ): Promise<AcceptedRemovalCompletion | null> {
     const store = this.store
     if (route.kind !== 'local' || !store) {
-      return false
+      return null
     }
     const hostId = parseExecutionHostId(options.hostId)?.id
     const allowUnverifiedPtyStop = options.allowUnverifiedPtyStop === true

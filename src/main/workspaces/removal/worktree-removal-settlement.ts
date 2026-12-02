@@ -73,6 +73,33 @@ export function assertAcceptedBranchChoice(
   }
 }
 
+/** Boxed so an async caller cannot adopt the completion and wait for it instead of acceptance. */
+export type AcceptedRemovalCompletion = { completion: Promise<RemoveWorktreeResult> }
+
+// The exact completion behind an accepted reply; an id lookup misses once the job has cleared its entry.
+const acceptedCompletions = new WeakMap<object, Promise<RemoveWorktreeResult>>()
+
+/** An acceptance reply that carries the exact completion a waiting caller must observe. */
+export function acceptedWith(completion: Promise<RemoveWorktreeResult>): { removing: true } {
+  const accepted = { removing: true as const }
+  acceptedCompletions.set(accepted, completion)
+  return accepted
+}
+
+/** Joins a removal another caller already accepted, carrying its exact completion; undefined when none is pending. */
+export async function joinAcceptedWorktreeRemoval(
+  worktreeId: string,
+  deleteBranch: boolean | undefined
+): Promise<{ removing: true } | undefined> {
+  const pending = waitForPendingWorktreeRemoval(worktreeId, undefined, deleteBranch)
+  if (!pending) {
+    return undefined
+  }
+  await waitForWorktreeRemovalAcceptance(worktreeId)
+  // The settlement entry may be gone before a waiting caller looks.
+  return acceptedWith(pending)
+}
+
 /** Await the delete while preserving the acceptance result fields. */
 export async function finishAcceptedWorktreeRemoval<T extends RemoveWorktreeResult>(
   accepted: T,
@@ -80,6 +107,8 @@ export async function finishAcceptedWorktreeRemoval<T extends RemoveWorktreeResu
   hostId?: ExecutionHostId
 ): Promise<Omit<T, 'removing'>> {
   const { removing, ...acceptance } = accepted
-  const pending = removing ? waitForPendingWorktreeRemoval(worktreeId, hostId) : undefined
+  const pending = removing
+    ? (acceptedCompletions.get(accepted) ?? waitForPendingWorktreeRemoval(worktreeId, hostId))
+    : undefined
   return pending ? { ...acceptance, ...(await pending) } : acceptance
 }

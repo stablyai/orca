@@ -13,6 +13,7 @@ import {
   isProvenLivePtyRemovalError,
   isUnstoppedPtyRemovalError
 } from '../../../../shared/worktree/removal/removal'
+import { isDefiniteRemovalRefusal } from './workspace-delete-refusal'
 import {
   getExplicitWorktreeIdSelector,
   getRuntimeWorktreeRemovalOptionsKey
@@ -81,6 +82,9 @@ export function closeOutcome(result: RuntimeWorktreeTerminalCloseResult): Lifecy
 /** A delete whose PTY stop went unproven (not seen live) lost contact; any other error is definite. */
 export function deleteLostContact(error: unknown): boolean {
   if (!(error instanceof Error)) {
+    return false
+  }
+  if (isDefiniteRemovalRefusal(error)) {
     return false
   }
   return (
@@ -161,6 +165,17 @@ export function queueTerminalWorkspaceCommand<T>(
     : queue.submitResolving(() => lookedUpKey(runtime, selector), command)
 }
 
+type RemovalIntent = Record<RemovalFlag, boolean> &
+  Pick<RemoveManagedWorktreeOptions, 'deleteBranch'>
+
+/** A reviewed nested delete must not share a plain delete's reply, which refuses the nesting. */
+export function lifecycleDeleteKey(
+  removal: RemovalIntent,
+  approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
+): string {
+  return `${getRuntimeWorktreeRemovalOptionsKey(removal)}${approvedNestedWorktrees ? `:nested:${JSON.stringify(approvedNestedWorktrees)}` : ''}`
+}
+
 /** Resolve the workspace id before queueing so name-based deletes wait for its sleep; unresolved workspaces run unqueued. */
 export function queueWorkspaceDelete<T>(
   runtime: LifecycleRuntime & ObservingRuntime,
@@ -169,10 +184,12 @@ export function queueWorkspaceDelete<T>(
   requested: Partial<Record<RemovalFlag, boolean>> &
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
+      /** Whether this caller's reply means "removal finished" rather than "removal accepted". */
+      waitForBackgroundRemoval: boolean
     },
   run: (
-    removal: Record<RemovalFlag, boolean> &
-      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch'>
+    removal: RemovalIntent &
+      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'waitForBackgroundRemoval'>
   ) => Promise<T>
 ): Promise<T> {
   const removal = {
@@ -182,20 +199,50 @@ export function queueWorkspaceDelete<T>(
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true
   }
+  const waitForBackgroundRemoval = requested.waitForBackgroundRemoval
   const options: LifecycleDeleteOptions = {
-    // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
-    key: `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
+    key: lifecycleDeleteKey(removal, requested.approvedNestedWorktrees),
     force: removal.allowUnverifiedPtyStop,
-    label: getExplicitWorktreeIdSelector(selector) ?? selector
+    label: getExplicitWorktreeIdSelector(selector) ?? selector,
+    // The raw wire selector: two spellings of one workspace serialize but never share a reply.
+    subject: selector,
+    waits: waitForBackgroundRemoval
   }
   const command: LifecycleCommand<T> = {
     kind: 'delete',
-    run: () => run({ ...removal, ...(hostId ? { hostId } : {}) }),
+    run: () => run({ ...removal, waitForBackgroundRemoval, ...(hostId ? { hostId } : {}) }),
     lostContact: deleteLostContact,
     observe: observeTerminals(runtime, selector),
     delete: options
   }
   return submitCheckoutDelete(runtime, selector, hostId, command)
+}
+
+export type RecipeWorkspaceDeleteIntent = RemovalIntent & {
+  approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
+}
+
+/** The recipe destroy forwards this intent to its environment, so the queue keys exactly that intent. */
+export function buildRecipeWorkspaceDeleteCommand<T>(
+  worktreeId: string,
+  intent: RecipeWorkspaceDeleteIntent,
+  run: () => Promise<T>
+): LifecycleCommand<T> {
+  const { approvedNestedWorktrees, ...removal } = intent
+  return {
+    kind: 'delete',
+    lostContact: deleteLostContact,
+    run,
+    delete: {
+      key: `recipe:${lifecycleDeleteKey(removal, approvedNestedWorktrees)}`,
+      // Only the explicit stop waiver may bypass a paused queue, as on every other delete route.
+      force: intent.allowUnverifiedPtyStop,
+      label: worktreeId,
+      subject: worktreeId,
+      // The environment's removal is always awaited to completion before the destroy.
+      waits: true
+    }
+  }
 }
 
 /** Archive deletes the checkout, so it queues as a delete; its own key refuses to join a plain delete. */
@@ -213,7 +260,9 @@ export function queueWorkspaceArchive<T>(
     delete: {
       key: 'archive',
       force: false,
-      label: getExplicitWorktreeIdSelector(selector) ?? selector
+      label: getExplicitWorktreeIdSelector(selector) ?? selector,
+      subject: selector,
+      waits: true
     }
   })
 }

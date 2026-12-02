@@ -3,6 +3,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { RuntimeWorkspaceMetadata } from '../workspace-metadata'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { AcceptedRemovalCompletion } from '../../../workspaces/removal/worktree-removal-settlement'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
@@ -47,7 +48,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     registeredWorktrees: readonly GitWorktreeInfo[],
     options: RemoveManagedWorktreeOptions,
     localOptions: LocalProjectWorktreeGitOptions
-  ): Promise<boolean>
+  ): Promise<AcceptedRemovalCompletion | null>
 
   async removeManagedWorktree(
     worktreeSelector: string,
@@ -155,16 +156,15 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           mods.resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
-        if (
-          await this.retryFailedRemoval(
-            route,
-            removalTarget,
-            registeredWorktrees,
-            options,
-            localWorktreeGitOptions
-          )
-        ) {
-          return { removing: true }
+        const retried = await this.retryFailedRemoval(
+          route,
+          removalTarget,
+          registeredWorktrees,
+          options,
+          localWorktreeGitOptions
+        )
+        if (retried) {
+          return mods.acceptedWith(retried.completion)
         }
         await mods.authorizeUnregisteredWindowsRemoval(
           !!registeredWorktree,

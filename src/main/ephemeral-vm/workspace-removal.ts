@@ -137,7 +137,8 @@ async function waitForCheckoutGone(
   return false
 }
 
-function rpcFailure(response: Extract<RuntimeRpcResponse<unknown>, { ok: false }>): Error {
+/** The environment's failed reply, relayed with its own code and data. */
+export function rpcFailure(response: Extract<RuntimeRpcResponse<unknown>, { ok: false }>): Error {
   return new RecipeWorkspaceRemovalError(
     response.error.code,
     response.error.message,

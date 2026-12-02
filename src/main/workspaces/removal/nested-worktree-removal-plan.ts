@@ -1,3 +1,8 @@
+import {
+  isWorktreeSessionTeardownRefusal,
+  NESTED_PRESERVED_BRANCHES_SUFFIX_LEAD,
+  WorktreeSessionTeardownRefusal
+} from '../../../shared/worktree/removal/session-teardown-refusal'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
 import { composeWorktreeId } from '../../../shared/worktree/id'
@@ -103,8 +108,10 @@ export function withNestedPreservedBranches(
   if (preserved.length === 0) {
     return error
   }
-  return new Error(
-    `${error instanceof Error ? error.message : String(error)} Branches kept after nested deletions: ${preserved.map((item) => item.branchName).join(', ')}.`,
-    { cause: error }
-  )
+  const message = `${error instanceof Error ? error.message : String(error)}${NESTED_PRESERVED_BRANCHES_SUFFIX_LEAD}${preserved.map((item) => item.branchName).join(', ')}.`
+  // The parent's own teardown refusal stays typed; a child's failure is wrapped plainly above.
+  if (isWorktreeSessionTeardownRefusal(error)) {
+    return new WorktreeSessionTeardownRefusal(message, error.data, { cause: error })
+  }
+  return new Error(message, { cause: error })
 }

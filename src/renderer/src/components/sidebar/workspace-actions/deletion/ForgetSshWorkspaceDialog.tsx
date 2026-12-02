@@ -128,7 +128,10 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
         .getState()
         .removeWorktree(removalTarget, false, { mode: 'forget-local', confirmedDiscards })
       if (!result.ok) {
-        toast.error(result.error)
+        // A newer attempt owns the row and reports its own outcome.
+        if (!result.superseded) {
+          toast.error(result.error)
+        }
         if (mountedRef.current) {
           setBusy(false)
         }

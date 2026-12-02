@@ -53,10 +53,11 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     })
     return
   }
+  // Opening the dialog clears a finished row but never a live attempt's row.
   if (target.hostId) {
-    state.clearWorktreeDeleteState(worktreeId, target.hostId)
+    state.clearWorktreeDeleteState(worktreeId, target.hostId, { unlessOwnedByLiveAttempt: true })
   } else {
-    state.clearWorktreeDeleteState(worktreeId)
+    state.clearWorktreeDeleteState(worktreeId, undefined, { unlessOwnedByLiveAttempt: true })
   }
 
   // This app's own SSH rows can only be forgotten; paired clients lack desktop SSH metadata, so their RPC must handle deletion instead.
@@ -138,9 +139,9 @@ export function runWorktreeBatchDelete(
 
   for (const target of targets) {
     if (target.hostId) {
-      state.clearWorktreeDeleteState(target.id, target.hostId)
+      state.clearWorktreeDeleteState(target.id, target.hostId, { unlessOwnedByLiveAttempt: true })
     } else {
-      state.clearWorktreeDeleteState(target.id)
+      state.clearWorktreeDeleteState(target.id, undefined, { unlessOwnedByLiveAttempt: true })
     }
   }
 

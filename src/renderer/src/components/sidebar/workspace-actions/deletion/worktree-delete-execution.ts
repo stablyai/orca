@@ -29,12 +29,13 @@ function isStrictDescendantPath(parentPath: string, childPath: string): boolean 
   )
 }
 
+// Delayed overlay clear: a row any removeWorktree attempt owns settles through that attempt.
 function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>): void {
   const state = useAppStore.getState()
   if (target.hostId) {
-    state.clearWorktreeDeleteState(target.id, target.hostId)
+    state.clearWorktreeDeleteState(target.id, target.hostId, { unlessOwned: true })
   } else {
-    state.clearWorktreeDeleteState(target.id)
+    state.clearWorktreeDeleteState(target.id, undefined, { unlessOwned: true })
   }
 }
 

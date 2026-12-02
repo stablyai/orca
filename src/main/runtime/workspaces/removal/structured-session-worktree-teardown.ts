@@ -7,7 +7,13 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { STILL_LIVE_DETAIL_PREFIX } from '../../../../shared/worktree/removal/removal'
+import {
+  RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
+  STILL_LIVE_DETAIL_PREFIX,
+  UNSTOPPED_PTY_DETAIL_SEPARATOR,
+  WORKTREE_TEARDOWN_FORCE_HINT
+} from '../../../../shared/worktree/removal/removal'
+import { WorktreeSessionTeardownRefusal } from '../../../../shared/worktree/removal/session-teardown-refusal'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   observeStructuredSession,
@@ -122,6 +128,20 @@ export function describeUnclosedStructuredSessions(
   return unconfirmed.length === 0
     ? live
     : `${live}; could not confirm these closed: ${countStructuredSessions(unconfirmed)}`
+}
+
+/** The proof-requiring sweep's refusal: text and observation come from the same unclosed set. */
+export function structuredSessionTeardownRefusal(
+  worktreeId: string,
+  unstopped: readonly UnclosedStructuredSession[]
+): WorktreeSessionTeardownRefusal {
+  return new WorktreeSessionTeardownRefusal(
+    `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`,
+    {
+      worktreeId,
+      observation: unstopped.some((session) => session.status === 'live') ? 'live' : 'unconfirmed'
+    }
+  )
 }
 
 /** Publish progress during serial closes so timeout reports actual outcomes rather than treating completed closes as unclosed. */

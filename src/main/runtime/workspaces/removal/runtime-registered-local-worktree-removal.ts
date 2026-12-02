@@ -16,9 +16,9 @@ import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-p
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import {
+  joinAcceptedWorktreeRemoval,
   removesInBackground,
   startBackgroundWorktreeRemoval,
-  waitForPendingWorktreeRemoval,
   waitForWorktreeRemovalAcceptance
 } from '../../../workspaces/removal/worktree-background-removal'
 import { localBranchExists } from '../../../git/worktrees/removal/worktree-removal'
@@ -35,11 +35,8 @@ export function removeRuntimeRegisteredLocalWorktree(
     args.repo.path,
     async (): Promise<RemoveWorktreeResult & { warning?: string }> => {
       // Recheck after queue wait: another client may already have accepted this deletion.
-      if (waitForPendingWorktreeRemoval(args.target.id, undefined, args.requestedDeleteBranch)) {
-        await waitForWorktreeRemovalAcceptance(args.target.id)
-        return { removing: true }
-      }
-      return acceptRuntimeRegisteredLocalWorktreeRemoval(args)
+      const joined = await joinAcceptedWorktreeRemoval(args.target.id, args.requestedDeleteBranch)
+      return joined ?? acceptRuntimeRegisteredLocalWorktreeRemoval(args)
     }
   )
 }

@@ -149,7 +149,14 @@ export async function deleteCheckedWorkspace(args: {
         lostContact: deleteLostContact,
         observe: observeTerminals(runtime, selector),
         // A manual removal must not join a cleanup that can be vetoed.
-        delete: { key: `cleanup:${recheck.action}`, force: false, label: worktreeId }
+        delete: {
+          key: `cleanup:${recheck.action}`,
+          force: false,
+          label: worktreeId,
+          subject: selector,
+          // Cleanup reports the outcome, so it must never share an acceptance-only reply.
+          waits: true
+        }
       }
     )
   } catch (error) {

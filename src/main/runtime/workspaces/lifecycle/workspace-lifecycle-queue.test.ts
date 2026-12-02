@@ -38,7 +38,7 @@ function gated<T>(
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 const deleteOptions = (key: string, force = false) => ({
-  delete: { key, force, label: 'repo-1::/wt' }
+  delete: { key, force, label: 'repo-1::/wt', subject: 'repo-1::/wt', waits: true }
 })
 
 /** A queue whose retries after a silent owner wait for the test to release them. */

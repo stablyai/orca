@@ -15,11 +15,11 @@ import type { SleepingAgentSessionRecord } from '../../../../shared/agent-sessio
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import {
-  deleteLostContact,
+  buildRecipeWorkspaceDeleteCommand,
   runWorkspaceLifecycleCommand,
-  workspaceLifecycleKey
+  workspaceLifecycleKey,
+  type RecipeWorkspaceDeleteIntent
 } from '../lifecycle/workspace-lifecycle-commands'
-import { getRuntimeWorktreeRemovalOptionsKey } from '../catalog/runtime-worktree-selection'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type {
@@ -132,7 +132,7 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   removeRecipeWorkspaceVm<T>(
     worktreeId: string,
     hostId: string,
-    options: { force: boolean; runHooks: boolean; allowFailedArchiveHook: boolean },
+    intent: RecipeWorkspaceDeleteIntent,
     remove: (destroyVm: <D>(destroy: () => Promise<D>) => Promise<D>) => Promise<T>
   ): Promise<T> {
     const host = parseExecutionHostId(hostId)
@@ -142,21 +142,9 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     return runWorkspaceLifecycleCommand(
       this.workspaceLifecycle,
       workspaceLifecycleKey(host.id, worktreeId),
-      {
-        kind: 'delete',
-        lostContact: deleteLostContact,
-        run: () => remove((destroy) => this.workspaceSleep.destroyVm(worktreeId, destroy)),
-        delete: {
-          key: getRuntimeWorktreeRemovalOptionsKey({
-            force: options.force,
-            runHooks: options.runHooks,
-            allowUnverifiedPtyStop: options.force,
-            allowFailedArchiveHook: options.allowFailedArchiveHook
-          }),
-          force: options.force,
-          label: worktreeId
-        }
-      }
+      buildRecipeWorkspaceDeleteCommand(worktreeId, intent, () =>
+        remove((destroy) => this.workspaceSleep.destroyVm(worktreeId, destroy))
+      )
     )
   }
 

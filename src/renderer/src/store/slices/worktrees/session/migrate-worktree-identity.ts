@@ -8,14 +8,14 @@ export function createMigrateWorktreeIdentity(
   set: WorktreeSliceSet,
   _get: WorktreeSliceGet
 ): WorktreeSlice['migrateWorktreeIdentity'] {
-  return (oldWorktreeId: string, newWorktreeId: string) => {
+  return (oldWorktreeId, newWorktreeId, options) => {
     if (oldWorktreeId === newWorktreeId) {
       return
     }
     // Why: invalidate pre-rename toast actions before publishing the new path, carrying the dismissal forward.
     migrateHugeRepoWarningDismissal(oldWorktreeId, newWorktreeId)
     set((s) => {
-      const patch = buildWorktreeRenameState(s, oldWorktreeId, newWorktreeId)
+      const patch = buildWorktreeRenameState(s, oldWorktreeId, newWorktreeId, options)
       return Object.keys(patch).length > 0 ? patch : s
     })
     migrateHostedReviewLinkMutationGeneration(oldWorktreeId, newWorktreeId)

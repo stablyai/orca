@@ -1,3 +1,8 @@
+import {
+  parseWorktreeSessionTeardownRefusalData,
+  type WorktreeSessionTeardownRefusalData
+} from '../../worktree/removal/session-teardown-refusal'
+
 /** Each host-side step of a recipe removal (checkout removal, emptiness check) gets this long. */
 export const RECIPE_REMOVAL_REQUEST_TIMEOUT_MS = 600_000
 /** The phone waits for the whole removal, including the recipe's destroy step. */
@@ -28,4 +33,13 @@ export class RecipeWorkspaceRemovalError extends Error {
     this.code = code
     this.data = data
   }
+}
+
+/** A remote environment's typed session refusal, relayed under the recipe class. */
+export function readRelayedWorktreeSessionTeardownRefusalData(
+  error: unknown
+): WorktreeSessionTeardownRefusalData | null {
+  return error instanceof RecipeWorkspaceRemovalError && error.code === 'runtime_error'
+    ? parseWorktreeSessionTeardownRefusalData(error.data)
+    : null
 }

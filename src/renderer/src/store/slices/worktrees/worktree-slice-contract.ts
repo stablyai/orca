@@ -68,7 +68,9 @@ import type { WorktreePurgeTargets } from './teardown/worktree-purge-target'
 
 import type {
   WorktreeDeleteState,
-  WorktreeDeleteStateTarget
+  WorktreeDeleteStateClearOptions,
+  WorktreeDeleteStateTarget,
+  WorktreeRemovalFailure
 } from './teardown/worktree-delete-state-types'
 
 import type { RendererRemoveWorktreeResult } from './teardown/renderer-remove-worktree-result'
@@ -222,7 +224,16 @@ export type WorktreeSlice = {
     target: WorktreeRemovalTarget,
     force?: boolean,
     options?: RemoveWorktreeOptions
-  ) => Promise<({ ok: true } & RendererRemoveWorktreeResult) | { ok: false; error: string }>
+  ) => Promise<
+    | ({ ok: true } & RendererRemoveWorktreeResult)
+    | {
+        ok: false
+        error: string
+        failure: WorktreeRemovalFailure
+        /** A newer attempt owns the row; callers stay silent and must not treat this as removed. */
+        superseded: boolean
+      }
+  >
   markWorktreesDeleting: (worktrees: readonly (string | WorktreeDeleteStateTarget)[]) => void
   markWorktreesQueuedForDeletion: (
     worktrees: readonly (string | WorktreeDeleteStateTarget)[]
@@ -237,7 +248,11 @@ export type WorktreeSlice = {
       runtimeEnvironmentId?: string
     }
   ) => Promise<({ ok: true } & ForceDeleteWorktreeBranchResult) | { ok: false; error: string }>
-  clearWorktreeDeleteState: (worktreeId: string, executionHostId?: ExecutionHostId) => void
+  clearWorktreeDeleteState: (
+    worktreeId: string,
+    executionHostId?: ExecutionHostId,
+    options?: WorktreeDeleteStateClearOptions
+  ) => void
   /** Never rejects — most callers fire-and-forget. Callers that own a surface
    *  the user is waiting on should read the result and say what went wrong. */
   updateWorktreeMeta: (
@@ -302,7 +317,11 @@ export type WorktreeSlice = {
   /** Retire removed-runtime catalog/worktree/tab/PTY/browser/editor state only from saved-list removal diff. Serving-local runtime stamps never saved here must survive; empty/unmatched diff is inert (#8881). */
   purgeStaleRuntimeHostState: (removedEnvironmentIds: Iterable<string>) => void
   /** Move worktree-scoped maps/pointers on path-derived ID rename, preserving live tabs/selection; equal IDs are inert. */
-  migrateWorktreeIdentity: (oldWorktreeId: string, newWorktreeId: string) => void
+  migrateWorktreeIdentity: (
+    oldWorktreeId: string,
+    newWorktreeId: string,
+    options?: { executionHostId?: ExecutionHostId }
+  ) => void
   /** `ownerHostId` names the copy git answered for; null patches only an id no twin shares. */
   updateWorktreeGitIdentity: (
     worktreeId: string,

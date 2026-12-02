@@ -4,8 +4,6 @@ import { ensureHooksConfirmed } from '@/runtime/repo-hooks/ensure-hooks-confirme
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/targets/runtime-client-target'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { isArchiveHookRemovalError } from '../../../../../../shared/worktree/removal/archive-hook-removal-gate'
 import {
   resolveWorktreeOperationRouteResult,
   resolveWorktreeOperationRouteResultForHost
@@ -20,11 +18,10 @@ import {
   resolveSameIdSurvivingHostId,
   prepareHostScopedRemovalCompletion
 } from './host-qualified-worktree-row-removal'
-import {
-  classifyWorktreeForceDeleteReason,
-  getLockedWorktreeRemovalReason,
-  isLockedWorktreeRemovalError
-} from '../../../../../../shared/worktree/removal/removal'
+import { readWorktreeSessionTeardownRefusal } from '../../../../../../shared/worktree/removal/session-teardown-refusal'
+import { resolveWorktreeRemovalFailure } from './worktree-removal-failure'
+import { writeAttemptRemovalFailure } from './attempt-owned-removal-failure'
+import { NO_REMOVAL_FAILURE_AFFORDANCES } from './worktree-delete-state-types'
 import '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
@@ -48,6 +45,9 @@ import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 
+// Each removeWorktree call owns the delete-state row it begins; only that attempt writes its failure.
+let lastRemovalAttemptId = 0
+
 export function createRemoveWorktree(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet
@@ -65,8 +65,14 @@ export function createRemoveWorktree(
       options?.ignoreWorkspaceCleanupScanSurvivors === true
     )
     if (!start.ok) {
-      return { ok: false, error: start.error }
+      return {
+        ok: false,
+        error: start.error,
+        failure: NO_REMOVAL_FAILURE_AFFORDANCES,
+        superseded: false
+      }
     }
+    const attemptId = ++lastRemovalAttemptId
     const {
       removalRoute,
       hostId,
@@ -84,7 +90,8 @@ export function createRemoveWorktree(
           ...(requiredExecutionHostId ? { executionHostId: requiredExecutionHostId } : {}),
           error: null,
           canForceDelete: false,
-          forceDeleteReason: null
+          forceDeleteReason: null,
+          attemptId
         }
       }
     }))
@@ -132,6 +139,10 @@ export function createRemoveWorktree(
           assertCurrent: () => removalGenerationGuard?.assertCurrent()
         })
       } catch (error) {
+        // A host's typed session refusal is a definite answer, never a stale-mirror miss.
+        if (readWorktreeSessionTeardownRefusal(error, worktreeId)) {
+          throw error
+        }
         if (
           !policy.forgetLocalOnly &&
           target.kind !== 'local' &&
@@ -283,31 +294,21 @@ export function createRemoveWorktree(
     } catch (err) {
       // Why: git refusing a non-force delete for dirty/untracked files is a handled user decision, not an app error.
       console.warn('Failed to remove worktree:', err)
-      // Strip IPC/channel wrappers so the user-facing refusal leads the toast.
-      const error = readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err))
-      const forceDeleteReason = classifyWorktreeForceDeleteReason(
+      // Strip IPC/channel wrappers so the user-facing refusal leads the toast; a typed refusal keeps its raw text.
+      const { text: error, failure } = resolveWorktreeRemovalFailure(err, worktreeId, {
+        force: policy.force,
+        allowUnverifiedPtyStop: policy.options?.allowUnverifiedPtyStop === true
+      })
+      const current = writeAttemptRemovalFailure(set, {
+        deleteStateKey,
+        attemptId,
+        executionHostId: requiredExecutionHostId,
         error,
-        policy.force,
-        policy.options?.allowUnverifiedPtyStop === true
-      )
-      const locked = isLockedWorktreeRemovalError(error)
-      // Only archive-hook refusal can be retried via waiver rather than state repair; expose that toast choice (#19334).
-      const canWaiveArchiveHook = isArchiveHookRemovalError(error)
-      set((s) => ({
-        deleteStateByWorktreeId: {
-          ...s.deleteStateByWorktreeId,
-          [deleteStateKey]: {
-            isDeleting: false,
-            ...(requiredExecutionHostId ? { executionHostId: requiredExecutionHostId } : {}),
-            error,
-            canForceDelete: forceDeleteReason !== null,
-            forceDeleteReason,
-            ...(canWaiveArchiveHook ? { canWaiveArchiveHook: true } : {}),
-            ...(locked ? { lockReason: getLockedWorktreeRemovalReason(error) } : {})
-          }
-        }
-      }))
-      return { ok: false as const, error }
+        failure
+      })
+      return current
+        ? { ok: false as const, error, failure, superseded: false }
+        : { ok: false as const, error, failure: NO_REMOVAL_FAILURE_AFFORDANCES, superseded: true }
     }
   }
 }

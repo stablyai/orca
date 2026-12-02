@@ -32,6 +32,9 @@ type DeleteWorktreeFailureToastOptions = {
   hasKnownChanges?: boolean
   /** The archive hook refused this removal, so the user may waive it (#19334). */
   canWaiveArchiveHook?: boolean
+  /** A validated typed session refusal of this attempt; text never sets it. */
+  sessionRefusal?: boolean
+  sessionObservation?: 'live' | 'unconfirmed'
   onViewChanges: () => void
   onForceDelete: () => void
   onAlwaysForceDelete?: () => Promise<void>
@@ -135,6 +138,8 @@ export function showDeleteWorktreeFailureToast({
   lockReason,
   hasKnownChanges,
   canWaiveArchiveHook,
+  sessionRefusal,
+  sessionObservation,
   onViewChanges,
   onForceDelete,
   onAlwaysForceDelete,
@@ -149,14 +154,23 @@ export function showDeleteWorktreeFailureToast({
     worktreeName,
     forceDeleteReason,
     error,
-    lockReason ?? null
+    lockReason ?? null,
+    {
+      sessionRefusal: sessionRefusal === true,
+      archiveRefusal: canWaiveArchiveHook === true,
+      ...(sessionObservation ? { sessionObservation } : {})
+    }
   )
   const showToast = toastCopy.isDestructive ? toast.error : toast.info
   const id = deleteWorktreeFailureToastId({
     id: worktreeId,
     executionHostId: executionHostId ?? null
   })
-  const nestedTarget = isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
+  // A decided session or archive refusal is not a nested-worktree refusal, whatever its text holds.
+  const nestedTarget =
+    sessionRefusal !== true && canWaiveArchiveHook !== true && isNestedWorktreeRemovalError(error)
+      ? nestedRemovalTarget
+      : undefined
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
   showToast(toastCopy.title, {

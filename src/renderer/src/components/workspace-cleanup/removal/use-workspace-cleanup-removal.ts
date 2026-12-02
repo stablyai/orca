@@ -242,7 +242,8 @@ export function useWorkspaceCleanupRemoval({
       runReporter.onError()
       for (const { identity, id, hostId } of removalRows) {
         if (browseAttempt.owns(identity)) {
-          clearWorktreeDeleteState(id, hostId)
+          // Clears this run's overlay; a row a removeWorktree attempt owns keeps its own result.
+          clearWorktreeDeleteState(id, hostId, { unlessOwned: true })
         }
       }
       settle()

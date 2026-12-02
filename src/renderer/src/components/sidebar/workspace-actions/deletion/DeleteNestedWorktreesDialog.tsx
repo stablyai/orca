@@ -109,15 +109,18 @@ export function DeleteNestedWorktreesDialog({
           })
           if (!result.ok) {
             setPlan(null)
-            toast.error(
-              t(
-                'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
-                'Failed to delete workspace'
-              ),
-              {
-                description: result.error
-              }
-            )
+            // A newer attempt owns the row and reports its own outcome.
+            if (!result.superseded) {
+              toast.error(
+                t(
+                  'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
+                  'Failed to delete workspace'
+                ),
+                {
+                  description: result.error
+                }
+              )
+            }
             return
           }
           dismissToast()
@@ -147,7 +150,8 @@ export function DeleteNestedWorktreesDialog({
           )
         }
         for (const row of nestedRows) {
-          useAppStore.getState().clearWorktreeDeleteState(row.id, row.hostId)
+          // Clears only this dialog's premark; a child row an attempt owns keeps its own result.
+          useAppStore.getState().clearWorktreeDeleteState(row.id, row.hostId, { unlessOwned: true })
         }
         setDeleting(false)
       }

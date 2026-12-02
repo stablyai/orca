@@ -8,6 +8,7 @@ import type {
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
 import { getWorkspaceCleanupCandidateHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { reportsWorkspaceCleanupRemoval as reportsRemoved } from './workspace-cleanup-removal-evidence'
 import {
   getSkippedAncestorMessage,
   WorkspaceCleanupBlockerIndex,
@@ -226,7 +227,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
                 removedIdentities.push(...(lateResult.removedIdentities ?? []))
                 preservedBranches.push(...(lateResult.preservedBranches ?? []))
                 reportFailures(lateResult.failures)
-                if (lateResult.failures.length === 0) {
+                if (reportsRemoved(lateResult, candidate)) {
                   blockerIndex.remove(candidate)
                   notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
                 }
@@ -241,10 +242,11 @@ export function startWorkspaceCleanupBackgroundRemoval({
           removedIdentities.push(...(result.removedIdentities ?? []))
           preservedBranches.push(...(result.preservedBranches ?? []))
           reportFailures(result.failures)
-          if (result.failures.length > 0) {
-            blockerIndex.add(candidate)
-          } else {
+          if (reportsRemoved(result, candidate)) {
             notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
+          } else {
+            // Failed or superseded: either way the checkout may remain, so its ancestors stay pinned.
+            blockerIndex.add(candidate)
           }
         } catch (error: unknown) {
           blockerIndex.add(candidate)

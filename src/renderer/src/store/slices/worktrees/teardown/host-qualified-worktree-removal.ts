@@ -70,7 +70,10 @@ export function beginHostQualifiedRemoval(
   const removalRoute = resolveRemovalRoute()
   if (!removalRoute && (!forgetLocalOnly || !requiredExecutionHostId)) {
     // Early refusal bypasses removal’s catch; clear optimistic deleting state or its spinner outlives the toast.
-    get().clearWorktreeDeleteState(worktreeId)
+    // An attempt-owned row (live or finished) belongs to that attempt and stays.
+    get().clearWorktreeDeleteState(worktreeId, requiredExecutionHostId ?? undefined, {
+      unlessOwned: true
+    })
     return { ok: false, error: ambiguousWorkspaceOwnerMessage(get(), worktreeId) }
   }
   // Fail closed rather than delete on a host the caller never confirmed.
@@ -79,7 +82,7 @@ export function beginHostQualifiedRemoval(
     removalRoute &&
     removalRoute.executionHostId !== requiredExecutionHostId
   ) {
-    get().clearWorktreeDeleteState(worktreeId)
+    get().clearWorktreeDeleteState(worktreeId, requiredExecutionHostId, { unlessOwned: true })
     return { ok: false, error: WORKTREE_REMOVAL_HOST_CHANGED_ERROR }
   }
   const sameIdSurvivingHostId = resolveSameIdSurvivingHostId(

@@ -178,7 +178,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     [deleteTargets]
   )
   const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, isOpen)
-  const canForceDelete = !isBatchDelete && (deleteState?.canForceDelete ?? false)
   const dialogError = resolveWorktreeDeleteDialogError({
     isMainWorktree,
     isBatchDelete,
@@ -187,6 +186,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     deleteState,
     t
   })
+  // Batch deletes have no dialog error; a host-listed error never carries this row's action.
+  const canForceDelete = dialogError?.canForceDelete ?? false
   const gitStatusByWorktreeIdentity = useDeleteWorktreeStatusHydration({
     isOpen,
     deleteTargets,

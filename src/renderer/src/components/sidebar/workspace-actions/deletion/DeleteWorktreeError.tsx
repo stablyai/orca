@@ -93,25 +93,39 @@ export function DeleteWorktreeError({
   message,
   rawMessage,
   canForceDelete,
-  forceDeleteReason
+  forceDeleteReason,
+  sessionRefusal,
+  archiveRefusal
 }: {
   message: string
   /** Unformatted/untranslated host or git error used for classification before display copy rewrites it. */
   rawMessage?: string | null
   canForceDelete: boolean
   forceDeleteReason?: WorktreeForceDeleteReason | null
+  /** A decided session or archive refusal: its text markers never pick the summary. */
+  sessionRefusal?: boolean
+  archiveRefusal?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const authoritativeError = rawMessage ?? message
+  const decidedRefusal = sessionRefusal === true || archiveRefusal === true
   const isSubmodule =
-    isSubmoduleWorktreeRemovalRefusal(authoritativeError) || forceDeleteReason === 'submodules'
-  const resolvedReason = isSubmodule
-    ? 'submodules'
-    : canForceDelete
-      ? (classifyWorktreeForceDeleteReason(authoritativeError) ?? forceDeleteReason ?? null)
-      : null
+    forceDeleteReason === 'submodules' ||
+    (!decidedRefusal && isSubmoduleWorktreeRemovalRefusal(authoritativeError))
+  // The stored session reason comes only from validated provenance, so it leads.
+  const resolvedReason =
+    forceDeleteReason === 'running-agent-session' && canForceDelete
+      ? 'running-agent-session'
+      : isSubmodule
+        ? 'submodules'
+        : !canForceDelete
+          ? null
+          : decidedRefusal
+            ? (forceDeleteReason ?? null)
+            : (classifyWorktreeForceDeleteReason(authoritativeError) ?? forceDeleteReason ?? null)
   const reasonSummary = getForceDeleteSummary(resolvedReason, canForceDelete, t)
-  const lockedSummary = reasonSummary ? null : getLockedSummary(authoritativeError, t)
+  const lockedSummary =
+    reasonSummary || decidedRefusal ? null : getLockedSummary(authoritativeError, t)
   const detachCause = reasonSummary || lockedSummary ? null : stripDetachPrefix(message, t)
   const summary = reasonSummary ?? lockedSummary ?? detachCause ?? message
   const detailsText = authoritativeError

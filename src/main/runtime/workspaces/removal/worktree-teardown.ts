@@ -2,7 +2,6 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isUnstoppedPtyRemovalError,
-  RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   UNSTOPPED_PTY_DETAIL_SEPARATOR,
   WORKTREE_TEARDOWN_FORCE_HINT,
   WORKTREE_TEARDOWN_TIMEOUT_PREFIX
@@ -19,6 +18,7 @@ import {
   describeUnclosedStructuredSessions,
   listStructuredSessionsForWorktree,
   retireStructuredSessionTabsForWorktree,
+  structuredSessionTeardownRefusal,
   unclosedStructuredSessions,
   type StructuredSessionInWorkspace,
   type StructuredWorktreeSweepRuntime
@@ -298,10 +298,9 @@ async function sweepStructuredSessions(
   }
   // Folder removals share the root and ignore refusals; only proof-requiring removal can block deletion.
   if (deps.requirePhysicalStop && !deps.allowUnverifiedStop) {
-    // Keep the desktop-recognized prefix so Force Delete remains available.
-    throw new Error(
-      `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`
-    )
+    // Typed so clients offer Force Delete from provenance, never from text inside the path.
+    // Only the destructive-sweep wrappers set requirePhysicalStop, and they run before checkout files are touched.
+    throw structuredSessionTeardownRefusal(worktreeId, unstopped)
   }
   // Warn with the actual unclosed verdict; do not claim unverifiable children are still attached.
   console.warn(
