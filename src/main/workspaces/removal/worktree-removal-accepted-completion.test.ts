@@ -62,6 +62,7 @@ describe('accepted completion', () => {
     const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
     const ipc: IpcHandleRegistrar = {
       handle: (channel, listener) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test invokes each handler with the event and request shape it registered for.
         handlers.set(channel, listener as (...args: unknown[]) => Promise<unknown>)
     }
     const store = {
@@ -70,6 +71,7 @@ describe('accepted completion', () => {
       getWorktreeMeta: () => undefined
     }
     registerWorktreeRemovalHandlers(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the remove handler reads only the store, the lifecycle slot and the in-flight map.
       {
         store,
         runtime: { workspaceLifecycle: null },
@@ -106,6 +108,7 @@ describe('accepted completion', () => {
     try {
       const settlement = pendingRemoval()
       settlement.accept()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the late join returns before any other removal argument is read.
       const accepted = await removeRuntimeRegisteredLocalWorktree({
         repo: REPO,
         target: { id: ID, repoId: REPO.id, path: '/work/repo-feature' },

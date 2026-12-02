@@ -250,16 +250,9 @@ describe('a decided refusal keeps its text raw on every surface', () => {
       worktreeName: 'feature',
       nestedRemovalTarget: { id: ID, executionHostId: null }
     })
-    const [, options] = toastMock.error.mock.calls[0] as [
-      string,
-      { description: React.ReactElement }
-    ]
-    expect(
-      (options.description.props as { nestedRemovalTarget?: unknown }).nestedRemovalTarget
-    ).toBeUndefined()
-    expect(
-      (options.description.props as { canWaiveArchiveHook: boolean }).canWaiveArchiveHook
-    ).toBe(true)
+    const options: unknown = toastMock.error.mock.calls[0]?.[1]
+    expect(options).toHaveProperty('description.props.nestedRemovalTarget', undefined)
+    expect(options).toHaveProperty('description.props.canWaiveArchiveHook', true)
   })
 
   it('shows a host-listed archive refusal raw with no action', () => {
@@ -339,12 +332,7 @@ describe('session refusal toast', () => {
       worktreeName: 'feature',
       nestedRemovalTarget: { id: ID, executionHostId: null }
     })
-    const [, options] = toastMock.error.mock.calls[0] as [
-      string,
-      { description: React.ReactElement }
-    ]
-    expect(
-      (options.description.props as { nestedRemovalTarget?: unknown }).nestedRemovalTarget
-    ).toBeUndefined()
+    const options: unknown = toastMock.error.mock.calls[0]?.[1]
+    expect(options).toHaveProperty('description.props.nestedRemovalTarget', undefined)
   })
 })

@@ -29,7 +29,7 @@ export function isDefiniteWorktreeRemovalRefusal(error: unknown, worktreeId: str
 export function resolveWorktreeRemovalFailure(
   error: unknown,
   worktreeId: string,
-  policy: { force: boolean; allowUnverifiedPtyStop: boolean }
+  policy: { force: boolean | undefined; allowUnverifiedPtyStop: boolean }
 ): { text: string; failure: WorktreeRemovalFailure } {
   const session = readWorktreeSessionTeardownRefusal(error, worktreeId)
   // The validated refusal keeps the host's raw message: it never carries an IPC wrapper, and

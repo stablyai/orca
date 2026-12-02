@@ -139,8 +139,10 @@ describe('IPC tagged reply', () => {
     } catch (error) {
       revived = error
     }
-    expect(revived).toBeInstanceOf(WorktreeSessionTeardownRefusal)
-    expect((revived as Error).message).toBe(REFUSAL_TEXT)
+    if (!(revived instanceof WorktreeSessionTeardownRefusal)) {
+      throw new Error('expected the tagged reply to revive the typed refusal')
+    }
+    expect(revived.message).toBe(REFUSAL_TEXT)
     expect(readWorktreeSessionTeardownRefusal(revived, ID)).toEqual(DATA)
     expect(fromWorktreeRemovalIpcReply({ removing: true })).toEqual({ removing: true })
   })
@@ -160,7 +162,8 @@ describe('IPC tagged reply', () => {
         thrown = error
       }
       expect(thrown).not.toBeInstanceOf(WorktreeSessionTeardownRefusal)
-      expect((thrown as Error).message).toBe('Workspace deletion returned an unreadable refusal.')
+      expect(thrown).toBeInstanceOf(Error)
+      expect(thrown).toHaveProperty('message', 'Workspace deletion returned an unreadable refusal.')
     }
   })
 })

@@ -1,6 +1,7 @@
 import { isSafeGitRefName } from '../../git/status/git-status-upstream-ref'
 import { worktreeIdsEqual } from '../id'
 import { WORKTREE_TEARDOWN_FORCE_HINT } from './removal'
+import { readUnknownField } from './unknown-field'
 
 export const WORKTREE_SESSION_TEARDOWN_REFUSAL = 'worktree-session-teardown-refusal' as const
 export const WORKTREE_SESSION_TEARDOWN_REFUSAL_NAME = 'WorktreeSessionTeardownRefusal' as const
@@ -28,17 +29,18 @@ export function parseWorktreeSessionTeardownRefusalData(
   if (keys.length !== DATA_KEYS.length || keys.some((key, index) => key !== DATA_KEYS[index])) {
     return null
   }
-  const candidate = value as Record<string, unknown>
-  return candidate.kind === WORKTREE_SESSION_TEARDOWN_REFUSAL &&
-    candidate.phase === 'before-checkout-file-deletion' &&
-    (candidate.observation === 'live' || candidate.observation === 'unconfirmed') &&
-    typeof candidate.worktreeId === 'string' &&
-    candidate.worktreeId.length > 0
+  const worktreeId = readUnknownField(value, 'worktreeId')
+  const observation = readUnknownField(value, 'observation')
+  return readUnknownField(value, 'kind') === WORKTREE_SESSION_TEARDOWN_REFUSAL &&
+    readUnknownField(value, 'phase') === 'before-checkout-file-deletion' &&
+    (observation === 'live' || observation === 'unconfirmed') &&
+    typeof worktreeId === 'string' &&
+    worktreeId.length > 0
     ? {
         kind: WORKTREE_SESSION_TEARDOWN_REFUSAL,
         phase: 'before-checkout-file-deletion',
-        worktreeId: candidate.worktreeId,
-        observation: candidate.observation
+        worktreeId,
+        observation
       }
     : null
 }
@@ -70,7 +72,7 @@ export function isWorktreeSessionTeardownRefusal(
   return (
     error instanceof Error &&
     error.name === WORKTREE_SESSION_TEARDOWN_REFUSAL_NAME &&
-    parseWorktreeSessionTeardownRefusalData((error as { data?: unknown }).data) !== null
+    parseWorktreeSessionTeardownRefusalData(readUnknownField(error, 'data')) !== null
   )
 }
 
@@ -84,19 +86,11 @@ export function readWorktreeSessionTeardownRefusal(
   if (error instanceof WorktreeSessionTeardownRefusal) {
     data = parseWorktreeSessionTeardownRefusalData(error.data)
   } else if (error instanceof Error) {
-    const response = (error as { response?: unknown }).response
-    if (
-      typeof response === 'object' &&
-      response !== null &&
-      (response as { ok?: unknown }).ok === false
-    ) {
-      const failure = (response as { error?: unknown }).error
-      if (
-        typeof failure === 'object' &&
-        failure !== null &&
-        (failure as { code?: unknown }).code === 'runtime_error'
-      ) {
-        data = parseWorktreeSessionTeardownRefusalData((failure as { data?: unknown }).data)
+    const response = readUnknownField(error, 'response')
+    if (readUnknownField(response, 'ok') === false) {
+      const failure = readUnknownField(response, 'error')
+      if (readUnknownField(failure, 'code') === 'runtime_error') {
+        data = parseWorktreeSessionTeardownRefusalData(readUnknownField(failure, 'data'))
       }
     }
   }
@@ -119,25 +113,25 @@ export function toWorktreeRemovalIpcReply<T>(
   })
 }
 
+// Only the tag's presence is claimed; its payload is validated before it becomes provenance.
+function isTaggedRefusalReply(
+  reply: unknown
+): reply is { worktreeSessionTeardownRefusal: unknown } {
+  return typeof reply === 'object' && reply !== null && 'worktreeSessionTeardownRefusal' in reply
+}
+
 export function fromWorktreeRemovalIpcReply<T>(reply: T | WorktreeSessionTeardownRefusalReply): T {
-  if (typeof reply === 'object' && reply !== null && 'worktreeSessionTeardownRefusal' in reply) {
-    const tagged = (reply as { worktreeSessionTeardownRefusal: unknown })
-      .worktreeSessionTeardownRefusal
-    const message =
-      typeof tagged === 'object' && tagged !== null
-        ? (tagged as { message?: unknown }).message
-        : undefined
-    const data =
-      typeof tagged === 'object' && tagged !== null
-        ? parseWorktreeSessionTeardownRefusalData((tagged as { data?: unknown }).data)
-        : null
+  if (isTaggedRefusalReply(reply)) {
+    const tagged = reply.worktreeSessionTeardownRefusal
+    const message = readUnknownField(tagged, 'message')
+    const data = parseWorktreeSessionTeardownRefusalData(readUnknownField(tagged, 'data'))
     if (data && typeof message === 'string') {
       throw new WorktreeSessionTeardownRefusal(message, data)
     }
     // A malformed tag must never read as a successful removal.
     throw new Error('Workspace deletion returned an unreadable refusal.')
   }
-  return reply as T
+  return reply
 }
 
 // `withNestedPreservedBranches` appends this, then `<name>, <name>.`, to a parent failure.

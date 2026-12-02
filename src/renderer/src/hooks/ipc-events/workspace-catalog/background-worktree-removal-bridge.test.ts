@@ -3,6 +3,7 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every test assigns a store before the mocked module reads it.
 const holder = vi.hoisted(() => ({ store: null as unknown as ReturnType<typeof createTestStore> }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn(), dismiss: vi.fn() } }))
 vi.mock('@/store', () => ({
@@ -59,12 +60,12 @@ function finishedOwned(
   }
 }
 
-function listing(rows: Partial<Worktree>[]): void {
+function listing(rows: (Partial<Worktree> & { id: string })[]): void {
   holder.store.setState({
     worktreesByRepo: {
-      repo1: rows.map((row) => makeWorktree({ repoId: 'repo1', hostId: LOCAL, ...row } as Worktree))
+      repo1: rows.map((row) => makeWorktree({ repoId: 'repo1', hostId: LOCAL, ...row }))
     }
-  } as Partial<AppState>)
+  })
 }
 
 function setRow(key: string, row: WorktreeDeleteState | undefined): void {
@@ -87,7 +88,7 @@ function row(key: string): WorktreeDeleteState | undefined {
 function trackRemoving(name: string) {
   const target = ids(name)
   holder.store = createTestStore()
-  seedStore(holder.store, {} as Partial<AppState>)
+  seedStore(holder.store, {})
   listing([{ id: target.id, path: target.path, removing: true }])
   reconcileHostWorktreeRemovals(holder.store)
   expect(row(target.key)).toMatchObject({ isDeleting: true, error: null })
@@ -106,7 +107,7 @@ describe('host reconciliation never settles an attempt-owned row', () => {
     const target = trackRemoving(`owned-${name.replace(/\s/g, '-')}`)
     const owned = liveOwned(11)
     setRow(target.key, owned)
-    listing(listed ? [{ id: target.id, path: target.path, removing: false, ...listed }] : [])
+    listing(listed ? [{ id: target.id, path: target.path, ...listed }] : [])
     reconcileHostWorktreeRemovals(holder.store)
     expect(row(target.key)).toBe(owned)
   })
@@ -124,6 +125,7 @@ describe('host reconciliation never settles an attempt-owned row', () => {
     delete ownedBare.executionHostId
     setRow(target.id, ownedBare)
     // The listing loses the row; a hostless detected record would re-resolve the id to its bare key.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only the listing and these detected-record fields.
     holder.store.setState({
       worktreesByRepo: { repo1: [] },
       detectedWorktreesByRepo: {
@@ -151,7 +153,7 @@ describe('host reconciliation never settles an attempt-owned row', () => {
     for (const owned of [false, true]) {
       const target = ids(owned ? 'failure-owned' : 'failure-bridge')
       holder.store = createTestStore()
-      seedStore(holder.store, {} as Partial<AppState>)
+      seedStore(holder.store, {})
       listing([{ id: target.id, path: target.path, removalError: 'hook refused' }])
       reconcileHostWorktreeRemovals(holder.store)
       expect(row(target.key)).toMatchObject({ isDeleting: false, error: 'hook refused' })
@@ -183,7 +185,7 @@ describe('delayed clears skip attempt-owned rows; deliberate ones skip only live
       [{ unlessOwnedByLiveAttempt: true }, deliberateClears]
     ] as const) {
       holder.store = createTestStore()
-      seedStore(holder.store, {} as Partial<AppState>)
+      seedStore(holder.store, {})
       listing([{ id: target.id, path: target.path }])
       setRow(target.key, { ...state, executionHostId: LOCAL })
       holder.store.getState().clearWorktreeDeleteState(target.id, LOCAL, options)
@@ -191,26 +193,41 @@ describe('delayed clears skip attempt-owned rows; deliberate ones skip only live
     }
   })
 
-  it('keeps a live attempt’s row when a batch drops its stale target', async () => {
-    const target = ids('stale')
-    holder.store = createTestStore()
-    seedStore(holder.store, {} as Partial<AppState>)
-    listing([{ id: target.id, path: target.path, instanceId: 'current' }])
-    const owned = liveOwned(31)
-    setRow(target.key, owned)
-    const deleted = await runWorktreeDeletesInParallel([
-      {
-        id: target.id,
-        instanceId: 'replaced',
-        displayName: 'x',
-        repoId: 'repo1',
-        path: target.path,
-        hostId: LOCAL
+  it.each([
+    ['a live attempt’s row seeded before the batch', liveOwned(31), false],
+    ['a newer attempt’s row that finished after the batch premark', finishedOwned(32), true]
+  ] as const)(
+    'keeps %s when a batch drops its stale target',
+    async (_name, owned, afterPremark) => {
+      const target = ids('stale')
+      holder.store = createTestStore()
+      seedStore(holder.store, {})
+      listing([{ id: target.id, path: target.path, instanceId: 'current' }])
+      if (afterPremark) {
+        const unsubscribe = holder.store.subscribe((s) => {
+          const current = s.deleteStateByWorktreeId[target.key]
+          if (current?.isDeleting && current.attemptId === undefined) {
+            unsubscribe()
+            setRow(target.key, owned)
+          }
+        })
+      } else {
+        setRow(target.key, owned)
       }
-    ])
-    expect(deleted).toEqual([])
-    expect(row(target.key)).toBe(owned)
-  })
+      const deleted = await runWorktreeDeletesInParallel([
+        {
+          id: target.id,
+          instanceId: 'replaced',
+          displayName: 'x',
+          repoId: 'repo1',
+          path: target.path,
+          hostId: LOCAL
+        }
+      ])
+      expect(deleted).toEqual([])
+      expect(row(target.key)).toBe(owned)
+    }
+  )
 
   it.each([
     ['auto-dismiss', 'auto', finishedOwned(41), true],
@@ -221,7 +238,7 @@ describe('delayed clears skip attempt-owned rows; deliberate ones skip only live
   ] as const)('dialog %s', (_name, mode, state, kept) => {
     const target = ids('dialog')
     holder.store = createTestStore()
-    seedStore(holder.store, {} as Partial<AppState>)
+    seedStore(holder.store, {})
     const key = mode === 'fallback' ? target.id : target.key
     setRow(key, mode === 'fallback' ? { ...state, executionHostId: undefined } : state)
     const closeModal = vi.fn()

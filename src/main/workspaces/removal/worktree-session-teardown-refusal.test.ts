@@ -40,7 +40,7 @@ describe('session refusal producer', () => {
       ID,
       [{ sessionId: 's1', agent: 'codex', status: 'unverifiable' as const }],
       `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${ID} — could not confirm these closed: 1 agent session (codex). ${WORKTREE_TEARDOWN_FORCE_HINT}`,
-      'unconfirmed'
+      'unconfirmed' as const
     ],
     [
       'one live',
@@ -50,21 +50,21 @@ describe('session refusal producer', () => {
         { sessionId: 's2', agent: 'claude', status: 'unverifiable' as const }
       ],
       `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${ID} — still live: 1 agent session (codex); could not confirm these closed: 1 agent session (claude). ${WORKTREE_TEARDOWN_FORCE_HINT}`,
-      'live'
+      'live' as const
     ],
     [
       'an id that spells " — still live:"',
       'repo-1::/work/x — still live: y',
       [{ sessionId: 's1', agent: 'codex', status: 'unverifiable' as const }],
       `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} repo-1::/work/x — still live: y — could not confirm these closed: 1 agent session (codex). ${WORKTREE_TEARDOWN_FORCE_HINT}`,
-      'unconfirmed'
+      'unconfirmed' as const
     ]
   ])(
     'keeps the text and reads the observation for %s',
     (_name, worktreeId, unstopped, text, observation) => {
       const refusal = structuredSessionTeardownRefusal(worktreeId, unstopped)
       expect(refusal.message).toBe(text)
-      expect(refusal.data).toEqual(dataFor(worktreeId, observation as 'live' | 'unconfirmed'))
+      expect(refusal.data).toEqual(dataFor(worktreeId, observation))
     }
   )
 
@@ -156,6 +156,7 @@ describe('session refusal transport', () => {
       message: refusal.message,
       data: dataFor(ID, 'unconfirmed')
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the failure envelope reads only the environment's runtimeId.
     const environment = { runtimeId: 'rt-2' } as Parameters<typeof runtimeEnvironmentCallFailure>[0]
     const failure = runtimeEnvironmentCallFailure(
       environment,
@@ -174,12 +175,12 @@ describe('session refusal transport', () => {
   it('keeps the type and data across the nested preserved-branch suffix', () => {
     const wrapped = withNestedPreservedBranches(refusal, [
       { worktreeId: `${ID}/child`, branchName: 'feat-a' }
-    ] as Parameters<typeof withNestedPreservedBranches>[1])
-    expect(wrapped).toBeInstanceOf(WorktreeSessionTeardownRefusal)
-    expect((wrapped as Error).message).toBe(
-      `${refusal.message} Branches kept after nested deletions: feat-a.`
-    )
+    ])
+    if (!(wrapped instanceof WorktreeSessionTeardownRefusal)) {
+      throw new Error('expected the typed refusal to survive the suffix')
+    }
+    expect(wrapped.message).toBe(`${refusal.message} Branches kept after nested deletions: feat-a.`)
     expect(readWorktreeSessionTeardownRefusal(wrapped, ID)).toEqual(dataFor(ID, 'unconfirmed'))
-    expect((wrapped as Error).cause).toBe(refusal)
+    expect(wrapped.cause).toBe(refusal)
   })
 })

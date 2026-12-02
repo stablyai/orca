@@ -47,7 +47,7 @@ function settledState(reply: Promise<unknown>): Promise<string> {
   return Promise.race([
     reply.then(
       () => 'resolved',
-      (error: unknown) => `rejected: ${(error as Error).message}`
+      (error: unknown) => `rejected: ${error instanceof Error ? error.message : String(error)}`
     ),
     flush().then(() => 'pending')
   ])
@@ -161,7 +161,7 @@ describe('delete reply sharing', () => {
 })
 
 describe('recipe delete command', () => {
-  it.each([
+  it.each<[RecipeWorkspaceDeleteIntent, string, boolean]>([
     [
       { ...NO_INTENT, force: true },
       'recipe:force:skip-hooks:require-pty-stop:require-archive:legacy-branch',
@@ -198,7 +198,7 @@ describe('recipe delete command', () => {
       'recipe:normal:skip-hooks:require-pty-stop:require-archive:legacy-branch:nested:[{"path":"/work/b","head":"abc","branch":"refs/heads/b"}]',
       false
     ]
-  ] as [RecipeWorkspaceDeleteIntent, string, boolean][])(
+  ])(
     'keys the intent it forwards and bypasses a pause only on stop consent (%#)',
     (intent, key, force) => {
       const command = buildRecipeWorkspaceDeleteCommand(NFC_ID, intent, async () => 'x')

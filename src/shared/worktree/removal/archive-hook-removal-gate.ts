@@ -1,3 +1,5 @@
+import { readUnknownField } from './unknown-field'
+
 // A successful archive hook is a precondition for stop/delete mutations (#19334).
 
 /** Clients must wait beyond this deadline; otherwise they report failure while the host can still finish the hook and delete (#19334). */
@@ -91,15 +93,13 @@ export function isArchiveHookRefusal(error: unknown, unwrappedText: string): boo
   if (error instanceof WorktreeArchiveHookFailedError) {
     return true
   }
-  const own =
-    typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
-  const response =
-    typeof error === 'object' && error !== null
-      ? (error as { response?: { ok?: unknown; error?: { code?: unknown } } }).response
-      : undefined
+  const own = readUnknownField(error, 'code')
+  const response = readUnknownField(error, 'response')
   if (
     own === ARCHIVE_HOOK_FAILED_REMOVAL_CODE ||
-    (response?.ok === false && response.error?.code === ARCHIVE_HOOK_FAILED_REMOVAL_CODE)
+    (readUnknownField(response, 'ok') === false &&
+      readUnknownField(readUnknownField(response, 'error'), 'code') ===
+        ARCHIVE_HOOK_FAILED_REMOVAL_CODE)
   ) {
     return true
   }

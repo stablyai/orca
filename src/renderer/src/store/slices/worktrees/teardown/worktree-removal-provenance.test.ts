@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every test assigns a store before the mocked module reads it.
 const holder = vi.hoisted(() => ({ store: null as unknown as ReturnType<typeof createTestStore> }))
 const toastMock = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), dismiss: vi.fn() }))
 
@@ -45,6 +46,7 @@ import { readWorktreeSessionTeardownRefusal } from '../../../../../../shared/wor
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import { runWorktreeDeleteWithToast } from '@/components/sidebar/workspace-actions/deletion/run-worktree-delete-with-toast'
 import { NO_REMOVAL_FAILURE_AFFORDANCES } from './worktree-delete-state-types'
+import { WORKTREE_REMOVAL_HOST_CHANGED_ERROR } from '../listing/worktree-slice-constants'
 import { resolveWorktreeRemovalFailure } from './worktree-removal-failure'
 
 const LOCAL: ExecutionHostId = 'local'
@@ -103,8 +105,9 @@ function seed(worktreeId = ID, path = PATH): void {
     worktreesByRepo: {
       repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1', path, hostId: LOCAL })]
     }
-  } as Partial<AppState>)
-  holder.store.setState({ fetchWorktrees } as Partial<AppState>)
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removal awaits the refresh but never reads its result.
+  holder.store.setState({ fetchWorktrees } as unknown as Partial<AppState>)
 }
 
 function rows() {
@@ -201,6 +204,7 @@ describe('typed refusal reaches the store without heuristics', () => {
     expect(readWorktreeSessionTeardownRefusal(new RuntimeRpcCallError(envelope), ID)).toEqual(
       refusalData(ID)
     )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a success envelope carried by the error class is the malformed input under test.
     const success = new RuntimeRpcCallError({ ...envelope, ok: true } as unknown as typeof envelope)
     expect(readWorktreeSessionTeardownRefusal(success, ID)).toBeNull()
   })
@@ -212,7 +216,7 @@ describe('typed refusal reaches the store without heuristics', () => {
       worktreesByRepo: {
         repo1: [makeWorktree({ id: ID, repoId: 'repo1', path: PATH, hostId: 'runtime:env-1' })]
       }
-    } as Partial<AppState>)
+    })
     const suffixed = `${refusalText(ID)} Branches kept after nested deletions: feat-a.`
     const relayed = new RuntimeRpcCallError({
       id: 'worktree.rm',
@@ -289,18 +293,25 @@ describe('attempt ownership', () => {
       .removeWorktree({ id: ID, executionHostId: LOCAL }, false)
     await vi.waitFor(() => expect(mockApi.worktrees.remove).toHaveBeenCalledTimes(1))
     const owned = rows()[QUALIFIED_KEY]
-    // The checkout's owner moves to another host: a confirmed-host removal refuses early.
-    holder.store.setState({
-      repos: [{ ...TEST_REPO, executionHostId: 'ssh:ssh-1', connectionId: 'ssh-1' }],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: ID, repoId: 'repo1', path: PATH, hostId: 'ssh:ssh-1' })]
+    // On a paired web client the same id routes to its server, so a local-confirmed removal refuses early.
+    const refuseEarly = async () => {
+      vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: routing reads only the environment id.
+      holder.store.setState({
+        runtimeEnvironments: [{ id: 'env-1' }]
+      } as unknown as Partial<AppState>)
+      try {
+        return await holder.store
+          .getState()
+          .removeWorktree({ id: ID, executionHostId: LOCAL }, false)
+      } finally {
+        vi.unstubAllGlobals()
+        holder.store.setState({ runtimeEnvironments: [] })
       }
-    } as Partial<AppState>)
-    const early = await holder.store
-      .getState()
-      .removeWorktree({ id: ID, executionHostId: LOCAL }, false)
-    expect(early).toMatchObject({
+    }
+    expect(await refuseEarly()).toEqual({
       ok: false,
+      error: WORKTREE_REMOVAL_HOST_CHANGED_ERROR,
       failure: NO_REMOVAL_FAILURE_AFFORDANCES,
       superseded: false
     })
@@ -310,7 +321,7 @@ describe('attempt ownership', () => {
     await attempt
     const finished = rows()[QUALIFIED_KEY]
     expect(finished).toMatchObject({ isDeleting: false, sessionRefusal: true })
-    await holder.store.getState().removeWorktree({ id: ID, executionHostId: LOCAL }, false)
+    await refuseEarly()
     expect(rows()[QUALIFIED_KEY]).toBe(finished)
 
     // A batch spinner carries no attempt token, so the early refusal still clears it.
@@ -326,7 +337,7 @@ describe('attempt ownership', () => {
         }
       }
     }))
-    await holder.store.getState().removeWorktree({ id: ID, executionHostId: LOCAL }, false)
+    await refuseEarly()
     expect(rows()[QUALIFIED_KEY]).toBeUndefined()
   })
 })
@@ -363,7 +374,7 @@ describe('rename retires the old delete state', () => {
     ['retires a host-unaware bare row when the owner is ambiguous', {}, row(), false],
     ['keeps a host-stamped bare row when the owner is ambiguous', {}, row(LOCAL), true]
   ] as const)('%s', (_name, options, bareRow, kept) => {
-    holder.store.setState({ deleteStateByWorktreeId: { [ID]: bareRow } } as Partial<AppState>)
+    holder.store.setState({ deleteStateByWorktreeId: { [ID]: bareRow } })
     holder.store.getState().migrateWorktreeIdentity(ID, `${ID}-renamed`, options)
     expect(rows()[ID] !== undefined).toBe(kept)
     expect(rows()[`${ID}-renamed`]).toBeUndefined()
