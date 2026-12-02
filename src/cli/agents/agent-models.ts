@@ -13,6 +13,7 @@ import {
   toSshExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import { readOrchestrationCompatibilityEvidence } from '../../shared/orchestration/orchestration-compatibility-evidence'
+import { isFloatingWorkspaceId } from '../../shared/workspace/identity/floating-workspace-worktree'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -52,7 +53,7 @@ async function modelWorkspace({ flags, client, cwd }: HandlerContext) {
         'This forwarded shell did not identify its execution host. Pass --worktree with an exact workspace selector.'
       )
     }
-    const [id] = getCallerWorkspaceIds()
+    const id = getCallerWorkspaceIds().find((candidate) => !isFloatingWorkspaceId(candidate))
     if (host?.kind === 'ssh') {
       callerHost = toSshExecutionHostId(host.targetId)
       selector = id ? `id:${id}` : await resolveCurrentWorktreeSelector(cwd, client)
@@ -133,6 +134,64 @@ function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
   )
 }
 
+async function readModelCatalogResponse(
+  client: HandlerContext['client'],
+  method: string,
+  params: Record<string, unknown>,
+  runtimeId: string
+) {
+  const deadline = Date.now() + AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS
+  const callOnce = (timeoutMs: number) =>
+    client.call<AgentSessionModelCatalogResult>(method, params, {
+      timeoutMs,
+      requestSelection: {
+        paramsForStatus: (raw) => {
+          const status = CatalogHostStatus.safeParse(raw)
+          if (
+            !status.success ||
+            !status.data.capabilities?.includes(AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY)
+          ) {
+            throw new RuntimeClientError(
+              'incompatible_runtime',
+              'Update Orca on the connected host to discover provider model IDs.'
+            )
+          }
+          if (status.data.runtimeId !== runtimeId) {
+            throw new RuntimeClientError(
+              'runtime_unavailable',
+              'The connected Orca runtime changed after selecting the agent or workspace. Run the command again.'
+            )
+          }
+          return params
+        }
+      }
+    })
+  let response = await callOnce(AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS)
+  // Local IPC enables progress frames on agentSession.modelCatalog; follow them until settled or expired.
+  let previousKey = JSON.stringify(response.result)
+  for (
+    let attempts = 0;
+    method === 'agentSession.modelCatalog' &&
+    response.result.listingInProgress &&
+    !response.result.waitExpired &&
+    attempts < 16;
+    attempts += 1
+  ) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) {
+      break
+    }
+    const started = Date.now()
+    response = await callOnce(remaining)
+    const nextKey = JSON.stringify(response.result)
+    if (nextKey === previousKey && Date.now() - started < 25) {
+      break
+    }
+    previousKey = nextKey
+  }
+  return response
+}
+
 export const AGENT_MODEL_HANDLERS: Record<string, CommandHandler> = {
   'agent models': async (ctx) => {
     const { flags, client, json } = ctx
@@ -151,30 +210,7 @@ export const AGENT_MODEL_HANDLERS: Record<string, CommandHandler> = {
     }
     try {
       const { method, params, runtimeId } = await modelCatalogRequest(ctx, agent)
-      const response = await client.call<AgentSessionModelCatalogResult>(method, params, {
-        timeoutMs: AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS,
-        requestSelection: {
-          paramsForStatus: (raw) => {
-            const status = CatalogHostStatus.safeParse(raw)
-            if (
-              !status.success ||
-              !status.data.capabilities?.includes(AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY)
-            ) {
-              throw new RuntimeClientError(
-                'incompatible_runtime',
-                'Update Orca on the connected host to discover provider model IDs.'
-              )
-            }
-            if (status.data.runtimeId !== runtimeId) {
-              throw new RuntimeClientError(
-                'runtime_unavailable',
-                'The connected Orca runtime changed after selecting the agent or workspace. Run the command again.'
-              )
-            }
-            return params
-          }
-        }
-      })
+      const response = await readModelCatalogResponse(client, method, params, runtimeId)
       const result = listedCatalog(agent, response.result)
       printResult({ ...response, result }, json, ({ models }) =>
         models

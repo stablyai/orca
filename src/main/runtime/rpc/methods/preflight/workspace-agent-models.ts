@@ -41,7 +41,7 @@ export function readWorkspaceAgentModels(
       }
       const catalog = await ctx.runtime.structuredAgentModelCatalog()
       return catalog
-        ? catalog.read({ agent, workspacePath, waitForListing: true, progress: true })
+        ? catalog.read({ agent, workspacePath, waitForListing: true, progress: false })
         : { origin: 'unknown' }
     }
   )
