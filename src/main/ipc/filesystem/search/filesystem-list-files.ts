@@ -326,7 +326,7 @@ export async function listQuickOpenFiles(
         // Keep primary matches if the full-tree ignored pass times out.
         await runRg(ignoredPass).catch((err: unknown) => {
           if (
-            !pathFilter ||
+            !nameMatcher ||
             signal?.aborted ||
             err instanceof RipgrepUnavailableError ||
             err instanceof RipgrepFilenameError ||
