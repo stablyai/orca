@@ -103,6 +103,12 @@ export type UISlicePreferences = {
     name: string,
     folderPath?: string | null
   ) => string | null
+  /** Resolves to the new group's id once its host or this device keeps it; null otherwise. */
+  createAgentTaskGroupWhenSaved: (
+    workspaceKey: string,
+    name: string,
+    folderPath?: string | null
+  ) => Promise<string | null>
   setAgentTaskGroupFolder: (
     workspaceKey: string,
     groupId: string,

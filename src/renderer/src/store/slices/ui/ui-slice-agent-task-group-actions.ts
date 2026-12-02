@@ -28,6 +28,7 @@ type AgentTaskGroupActions = Pick<
   | 'agentTaskGroupLaunchChoiceByWorkspace'
   | 'setAgentTaskGroupLaunchChoice'
   | 'createAgentTaskGroup'
+  | 'createAgentTaskGroupWhenSaved'
   | 'setAgentTaskGroupFolder'
   | 'setAgentTaskGroupsListCollapsed'
   | 'renameAgentTaskGroup'
@@ -58,6 +59,9 @@ export function createAgentTaskGroupActions(
   /** Whether each workspace's host last confirmed keeping groups, and its writes still in flight. */
   const hostConfirmedKeepsGroups = new Map<string, boolean>()
   const pendingHostWrites = new Map<string, number>()
+  /** Each workspace's latest edit; only its refusal may replace the copy kept on this device. */
+  const latestEditByWorkspace = new Map<string, number>()
+  let nextEditId = 0
   const showSaveRefused = (): void => {
     toast.error(
       translate(
@@ -70,7 +74,7 @@ export function createAgentTaskGroupActions(
   const keepRefusedOnThisDevice = (
     workspaceKey: string,
     next: WorkspaceAgentTaskGroups | null
-  ): void => {
+  ): boolean => {
     const map = get().agentTaskGroupsByWorkspace
     if (
       next &&
@@ -79,16 +83,20 @@ export function createAgentTaskGroupActions(
     ) {
       // Normalization would drop this entry on the next load, so say so instead of keeping it.
       showSaveRefused()
-      return
+      return false
     }
     setOnThisDevice(workspaceKey, next)
+    return true
   }
 
-  /** Saves the workspace's whole set with its host; true when the update changed anything. */
+  /**
+   * Saves the workspace's whole set with its host. Null when the update changed nothing; otherwise
+   * settles true once the host or this device keeps the change, false when neither does.
+   */
   const apply = (
     workspaceKey: string,
     update: (state: AgentTaskGroupsByWorkspace) => AgentTaskGroupsByWorkspace
-  ): boolean => {
+  ): Promise<boolean> | null => {
     const state = get()
     const worktreeId = getWorktreeIdFromHostIdentity(workspaceKey)
     const executionHostId = getExecutionHostIdFromWorktreeHostIdentity(workspaceKey)
@@ -103,12 +111,14 @@ export function createAgentTaskGroupActions(
     // Pure updates return the same map for no-ops, so unchanged state never schedules a write.
     const after = update(before)
     if (after === before) {
-      return false
+      return null
     }
     const next = after[workspaceKey] ?? null
+    const editId = ++nextEditId
+    latestEditByWorkspace.set(workspaceKey, editId)
     if (!hostRow) {
       setOnThisDevice(workspaceKey, next)
-      return true
+      return Promise.resolve(true)
     }
     // Why: the meta update writes the row at once, so a second edit in flight must not read that
     // optimistic value as the host keeping groups. Use what the host confirmed before any pending write.
@@ -126,23 +136,42 @@ export function createAgentTaskGroupActions(
       }
     }
     // The meta update shows the change at once and reverts it itself if the host refuses.
-    void writeAgentTaskGroupsToHost(get, workspaceKey, next).then((result) => {
-      settleWrite()
-      if (result.ok) {
-        // The host's copy now stands for this device's.
-        hostConfirmedKeepsGroups.set(workspaceKey, true)
-        setOnThisDevice(workspaceKey, null)
-        return
+    return writeAgentTaskGroupsToHost(get, workspaceKey, next).then(
+      (result) => {
+        settleWrite()
+        if (result.ok) {
+          // The host's copy now stands for this device's.
+          hostConfirmedKeepsGroups.set(workspaceKey, true)
+          setOnThisDevice(workspaceKey, null)
+          return true
+        }
+        if (hostConfirmedKeepsGroups.get(workspaceKey)) {
+          // Why: the sidebar shows the host's groups, so a device copy of a refused edit would stay hidden.
+          showSaveRefused()
+          return false
+        }
+        // A host too old to keep groups leaves them on this device, unless a newer edit superseded this one.
+        return (
+          latestEditByWorkspace.get(workspaceKey) === editId &&
+          keepRefusedOnThisDevice(workspaceKey, next)
+        )
+      },
+      () => {
+        settleWrite()
+        return false
       }
-      if (hostConfirmedKeepsGroups.get(workspaceKey)) {
-        // Why: the sidebar shows the host's groups, so a device copy of a refused edit would stay hidden.
-        showSaveRefused()
-        return
-      }
-      // A host too old to keep groups leaves them on this device.
-      keepRefusedOnThisDevice(workspaceKey, next)
-    }, settleWrite)
-    return true
+    )
+  }
+  const createGroup = (
+    workspaceKey: string,
+    name: string,
+    folderPath: string | null | undefined
+  ): { id: string; saved: Promise<boolean> } | null => {
+    const id = createNonSecureContextUuid()
+    const saved = apply(workspaceKey, (state) =>
+      createAgentTaskGroup(state, workspaceKey, { id, name, createdAt: Date.now(), folderPath })
+    )
+    return saved ? { id, saved } : null
   }
 
   return {
@@ -155,17 +184,11 @@ export function createAgentTaskGroupActions(
           [workspaceKey]: { groupId, activeTabId }
         }
       })),
-    createAgentTaskGroup: (workspaceKey, name, folderPath) => {
-      const id = createNonSecureContextUuid()
-      const created = apply(workspaceKey, (state) =>
-        createAgentTaskGroup(state, workspaceKey, {
-          id,
-          name,
-          createdAt: Date.now(),
-          folderPath
-        })
-      )
-      return created ? id : null
+    createAgentTaskGroup: (workspaceKey, name, folderPath) =>
+      createGroup(workspaceKey, name, folderPath)?.id ?? null,
+    createAgentTaskGroupWhenSaved: async (workspaceKey, name, folderPath) => {
+      const created = createGroup(workspaceKey, name, folderPath)
+      return created && (await created.saved) ? created.id : null
     },
     setAgentTaskGroupFolder: (workspaceKey, groupId, folderPath) => {
       apply(workspaceKey, (state) =>
