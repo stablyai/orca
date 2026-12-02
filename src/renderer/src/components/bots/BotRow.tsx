@@ -39,7 +39,10 @@ import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  sharedBotHostOf,
+  useSharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
 
@@ -199,15 +202,21 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
     endTeammateView(home, 'agent-row', onOpened)
     return true
   }
-  // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
-  if (
-    !openBotHome(bot) &&
-    !rememberSharedBotOpen(bot, (listed, current) => openBotHomeTab(listed, { current }))
-  ) {
-    return false
+  if (openBotHome(bot)) {
+    onOpened()
+    return true
   }
-  onOpened()
-  return true
+  // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
+  if (rememberSharedBotOpen(bot, (listed, current) => openBotHomeTab(listed, { current }))) {
+    onOpened()
+    return true
+  }
+  // A listed shared agent whose Home row this window lacks: read the host's list, then open.
+  if (sharedBotHostOf(bot.hostId)) {
+    void openBotHomeTab(bot).then((opened) => opened && onOpened())
+    return true
+  }
+  return false
 }
 
 export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {

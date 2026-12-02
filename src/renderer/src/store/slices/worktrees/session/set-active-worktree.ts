@@ -19,6 +19,7 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
+import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
@@ -32,7 +33,10 @@ export function createSetActiveWorktree(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet
 ): WorktreeSlice['setActiveWorktree'] {
-  return (worktreeId, executionHostId, options) => {
+  return (worktreeId, requestedExecutionHostId, options) => {
+    // A shared agent's Home is always on its live share's host, whatever host the caller kept.
+    const executionHostId =
+      (worktreeId ? agentHomeHostId(worktreeId) : null) ?? requestedExecutionHostId
     const stateTransition = options?.stateTransition?.(get())
     const createdTabIds = new Set(options?.createdTabIds)
     // A tab its caller just created is not asleep: its first bind is new work, not a wake.

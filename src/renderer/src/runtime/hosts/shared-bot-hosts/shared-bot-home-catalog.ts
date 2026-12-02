@@ -2,12 +2,15 @@
 // Source Control and every tab keyed by it show nothing, in the teammate's own workspace there and on
 // their view of someone else's. The row arrives with the host's folder list, which can fail or come
 // before the share is live; this reads it again while such a workspace is active and the row is
-// missing, a bounded number of times per link, so a teammate is never left without their Home.
+// missing, a bounded number of times per link, so a teammate is never left without their Home. A Home
+// restored before its share or agent list arrived moves to its live share's host once they do.
 import type { AppState } from '@/store/types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { parsePersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import {
+  agentHomeHostId,
   readSharedBotHosts,
   sharedBotHostIdOf,
   subscribeSharedBotHosts
@@ -21,6 +24,7 @@ type HomeCatalogStore = {
     | 'getKnownWorktreeById'
     | 'fetchProjectGroups'
     | 'fetchFolderWorkspaces'
+    | 'setActiveWorktree'
   >
   subscribe: (listener: () => void) => () => void
 }
@@ -39,7 +43,9 @@ function sharedHomeHost(state: ReturnType<HomeCatalogStore['getState']>): string
     return null
   }
   const person = parsePersonWorkspaceKey(id)
-  const hostId = person ? sharedBotHostIdOf(person.botId) : state.activeWorkspaceExecutionHostId
+  const hostId = person
+    ? sharedBotHostIdOf(person.botId)
+    : (agentHomeHostId(id) ?? state.activeWorkspaceExecutionHostId)
   const parsed = hostId ? parseExecutionHostId(hostId) : null
   if (parsed?.kind !== 'runtime' || (!person && parseWorkspaceKey(id)?.type !== 'folder')) {
     return null
@@ -105,6 +111,14 @@ export function installSharedBotHomeCatalog(
       check()
     }, wait)
   }
+  // Activating again moves the Home to its live host; the store change then starts the reads over.
+  const heal = (): void => {
+    const { activeWorktreeId, activeWorkspaceExecutionHostId } = store.getState()
+    const live = activeWorktreeId ? agentHomeHostId(activeWorktreeId) : null
+    if (live && live !== activeWorkspaceExecutionHostId) {
+      store.getState().setActiveWorktree(activeWorktreeId, live, { skipActivationSpawn: true })
+    }
+  }
   const check = (): void => {
     if (stopped || reading || timer) {
       return
@@ -132,6 +146,7 @@ export function installSharedBotHomeCatalog(
     }
   })
   const stopHosts = subscribeSharedBotHosts(() => {
+    heal()
     const next = linkOf(sharedHomeHost(store.getState()))
     const cameUp = next === 'live' && link !== 'live'
     link = next
@@ -141,11 +156,14 @@ export function installSharedBotHomeCatalog(
       clearTimer()
     }
   })
+  const stopBots = subscribeToBotChanges(heal)
+  heal()
   restart()
   return () => {
     stopped = true
     stopStore()
     stopHosts()
+    stopBots()
     clearTimer()
   }
 }

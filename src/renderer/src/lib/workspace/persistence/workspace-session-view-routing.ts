@@ -14,6 +14,7 @@ import {
   isTeammateViewOwner,
   teammateViewHostId
 } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   type WorkspaceKey
@@ -79,7 +80,9 @@ export function withTeammateViewGlobalsRouted<T extends Partial<WorkspaceSession
       ...(view && {
         activeWorktreeId: worktreeId,
         activeWorkspaceKey: target ? target.workspaceKey : home,
-        activeWorkspaceExecutionHostId: target ? target.executionHostId : LOCAL_EXECUTION_HOST_ID,
+        activeWorkspaceExecutionHostId: target
+          ? target.executionHostId
+          : ((home && agentHomeHostId(home)) ?? LOCAL_EXECUTION_HOST_ID),
         activeRepoId: target?.activeRepoId ?? null
       }),
       activeTabId: (worktreeId && state.activeTabIdByWorktree?.[worktreeId]) ?? null

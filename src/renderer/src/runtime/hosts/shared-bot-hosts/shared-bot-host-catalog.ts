@@ -13,6 +13,8 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { setProjectsHiddenHosts } from '../../../../../shared/project/catalog/hidden-projects'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 const NO_HOSTS: readonly SharedBotHostView[] = []
@@ -152,6 +154,22 @@ export function sharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | nu
 export function sharedBotHostIdOf(botId: string): ExecutionHostId | null {
   const shared = views.find((view) => view.botId === botId)
   return shared ? toRuntimeExecutionHostId(shared.environmentId) : null
+}
+
+/** The live share's host a shared agent's Home (`folder:<id>`) runs on, whatever host a caller or an
+ *  old save names; null for any other workspace, the owner's own Homes included, which keep theirs. */
+export function agentHomeHostId(worktreeId: string): ExecutionHostId | null {
+  const scope = parseWorkspaceKey(worktreeId)
+  if (scope?.type !== 'folder') {
+    return null
+  }
+  for (const view of views) {
+    const hostId = toRuntimeExecutionHostId(view.environmentId)
+    if (readHostBots(hostId).some((bot) => bot.folderWorkspaceId === scope.folderWorkspaceId)) {
+      return hostId
+    }
+  }
+  return null
 }
 
 /** The one gate on every sharing entry: true only once this account's Orca Cloud answered its shares

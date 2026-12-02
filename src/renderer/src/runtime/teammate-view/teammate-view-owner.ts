@@ -45,6 +45,7 @@ import {
 import { runtimeTargetEnvironmentId } from '../rpc/targets/runtime-client-target'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
+  agentHomeHostId,
   readTeamSharingOffered,
   subscribeSharedBotHosts
 } from '../hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -208,7 +209,9 @@ export function endTeammateView(
   // A teammate's Home runs on the agent's host, the owner's here: back there with no return target too.
   const executionHostId =
     worktreeId === activeHome && target?.worktreeId !== activeHome
-      ? (getResolvedExecutionHostIdForWorktree(state, activeHome) ?? LOCAL_EXECUTION_HOST_ID)
+      ? ((activeHome && agentHomeHostId(activeHome)) ??
+        getResolvedExecutionHostIdForWorktree(state, activeHome) ??
+        LOCAL_EXECUTION_HOST_ID)
       : (target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
   const matchedTarget = target && target.worktreeId === worktreeId ? target : null
   state.setTeammateViewReturnTarget(null)
