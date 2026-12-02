@@ -5,7 +5,7 @@ export type GiteaPullRequestPageFetcher = (page: number) => Promise<RawGiteaPull
 
 type GiteaPullRequestScanResult = {
   pullRequests: RawGiteaPullRequest[]
-  complete: boolean
+  status: 'complete' | 'capped' | 'failed'
 }
 
 type GiteaPullRequestScanEntry = {
@@ -16,8 +16,8 @@ type GiteaPullRequestScanEntry = {
 
 // Absorb card-refresh bursts while promptly discovering externally created PRs.
 const SCAN_TTL_MS = 30_000
-// Retry incomplete listings sooner so uncertain misses clear promptly.
-const INCOMPLETE_SCAN_RETRY_MS = 3_000
+// Retry failures sooner than successful listings so outages do not look like durable misses.
+const FAILED_SCAN_RETRY_MS = 3_000
 // Each payload can retain hundreds of PRs; TTL alone does not bound session memory.
 const MAX_SCAN_CACHE_ENTRIES = 32
 
@@ -37,7 +37,7 @@ function removeScanCacheEntry(repoKey: string, expected?: GiteaPullRequestScanEn
 }
 
 function rememberScanCacheEntry(repoKey: string, result: GiteaPullRequestScanResult): void {
-  const ttlMs = result.complete ? SCAN_TTL_MS : INCOMPLETE_SCAN_RETRY_MS
+  const ttlMs = result.status === 'failed' ? FAILED_SCAN_RETRY_MS : SCAN_TTL_MS
   removeScanCacheEntry(repoKey)
   let entry!: GiteaPullRequestScanEntry
   const expirationTimer = setTimeout(() => removeScanCacheEntry(repoKey, entry), ttlMs)
@@ -93,19 +93,20 @@ export async function scanGiteaPullRequests(
   activeScanCounts.set(repoKey, (activeScanCounts.get(repoKey) ?? 0) + 1)
   const scan = (async () => {
     const pullRequests: RawGiteaPullRequest[] = []
-    let complete = false
+    let status: GiteaPullRequestScanResult['status'] = 'capped'
     for (let page = 1; page <= maxPages; page++) {
       const list = await fetchPage(page)
       if (!list) {
+        status = 'failed'
         break
       }
       pullRequests.push(...list)
       if (list.length < pageLimit) {
-        complete = true
+        status = 'complete'
         break
       }
     }
-    const result = { pullRequests, complete }
+    const result = { pullRequests, status }
     if ((scanGenerations.get(repoKey) ?? 0) === generation) {
       rememberScanCacheEntry(repoKey, result)
     }

@@ -239,7 +239,7 @@ export async function getGiteaPullRequestForBranch(
     // Snapshot the base once so a mid-scan Settings change cannot mix pages across servers.
     const scanBaseUrl = giteaApiBaseUrlForRepo(repo)
     const scanKey = giteaPullRequestScanKey(repo, scanBaseUrl)
-    const { pullRequests, complete } = await scanGiteaPullRequests(
+    const { pullRequests, status } = await scanGiteaPullRequests(
       // Strict scans must not inherit an empty result produced by a failed lenient scan.
       throwOnFailure ? `${scanKey}::strict` : scanKey,
       (page) =>
@@ -260,7 +260,7 @@ export async function getGiteaPullRequestForBranch(
       PULL_REQUEST_PAGE_LIMIT,
       MAX_PULL_REQUEST_PAGES
     )
-    scanComplete = complete
+    scanComplete = status === 'complete'
     const raw = pullRequests.find((item) => matchesBranch(item, branchName))
     if (raw) {
       const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
