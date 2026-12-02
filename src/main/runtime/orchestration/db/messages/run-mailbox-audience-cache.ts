@@ -18,13 +18,14 @@ export type RunMailboxAudienceCache = {
   generationKey: string
   scannedThroughSequence: number
   typedScannedThrough: Map<MessageType, number>
+  hasTypedAhead: boolean
   conversation: AudienceBucket
   orca: AudienceBucket
   pendingRoutedIds: Set<string>
 }
 
-// Cap cached mailboxes per database so long-lived processes never accumulate unbounded Run history.
-const MAX_CACHED_MAILBOXES_PER_DB = 64
+// High safety ceiling for active mailboxes with unread mail; drained mailboxes are evicted on mark-read.
+const MAX_CACHED_MAILBOXES_PER_DB = 4096
 
 const cachesByDb = new WeakMap<OrchestrationDb, Map<string, RunMailboxAudienceCache>>()
 
@@ -37,6 +38,7 @@ function createEmptyCache(generationKey: string): RunMailboxAudienceCache {
     generationKey,
     scannedThroughSequence: -1,
     typedScannedThrough: new Map(),
+    hasTypedAhead: false,
     conversation: createEmptyBucket(),
     orca: createEmptyBucket(),
     pendingRoutedIds: new Set()
@@ -98,6 +100,7 @@ export function resetRunMailboxAudienceCache(db: OrchestrationDb, mailboxHandle:
   }
   cache.scannedThroughSequence = -1
   cache.typedScannedThrough.clear()
+  cache.hasTypedAhead = false
   cache.conversation = createEmptyBucket()
   cache.orca = createEmptyBucket()
   cache.pendingRoutedIds.clear()
@@ -122,7 +125,7 @@ export function deleteAudienceCacheEntry(bucket: AudienceBucket, id: string): vo
   }
 }
 
-/** Evict consumed message IDs immediately on mark-read so caches never retain read history. */
+/** Evict consumed message IDs after commit and drop drained mailbox entries so finished Runs retain nothing. */
 export function pruneReadMessagesFromAudienceCache(
   db: OrchestrationDb,
   ids: readonly string[]
@@ -134,13 +137,58 @@ export function pruneReadMessagesFromAudienceCache(
   if (!byMailbox || byMailbox.size === 0) {
     return
   }
-  for (const cache of byMailbox.values()) {
+  for (const [mailboxHandle, cache] of byMailbox) {
     for (const id of ids) {
       deleteAudienceCacheEntry(cache.conversation, id)
       deleteAudienceCacheEntry(cache.orca, id)
       cache.pendingRoutedIds.delete(id)
     }
+    if (
+      cache.conversation.entries.size === 0 &&
+      cache.orca.entries.size === 0 &&
+      cache.pendingRoutedIds.size === 0
+    ) {
+      byMailbox.delete(mailboxHandle)
+    }
   }
+}
+
+/** Transaction-safe eviction: when called inside an open SQLite transaction, defer until after commit
+ *  and evict only IDs confirmed `read = 1` so rolled-back reads never hide unread mail. */
+export function schedulePruneReadMessagesFromAudienceCache(
+  db: OrchestrationDb,
+  ids: readonly string[]
+): void {
+  if (ids.length === 0 || !cachesByDb.get(db)?.size) {
+    return
+  }
+  if (!db.db.isTransaction) {
+    pruneReadMessagesFromAudienceCache(db, ids)
+    return
+  }
+  const copy = [...ids]
+  queueMicrotask(() => {
+    if (!cachesByDb.get(db)?.size) {
+      return
+    }
+    try {
+      const confirmed: string[] = []
+      for (let offset = 0; offset < copy.length; offset += 50) {
+        const slice = copy.slice(offset, offset + 50)
+        const rows = db.db
+          .prepare(
+            `SELECT id FROM messages WHERE id IN (${slice.map(() => '?').join(',')}) AND read = 1`
+          )
+          .all(...slice) as { id: string }[]
+        for (const row of rows) {
+          confirmed.push(row.id)
+        }
+      }
+      pruneReadMessagesFromAudienceCache(db, confirmed)
+    } catch {
+      // Database closed before microtask ran; WeakMap already releases its cache.
+    }
+  })
 }
 
 function appendToBucket(bucket: AudienceBucket, entry: CachedAudienceEntry): void {

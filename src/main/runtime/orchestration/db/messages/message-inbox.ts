@@ -1,6 +1,6 @@
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
 import { noteQuestionEdge } from './question-edges'
-import { pruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
+import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
 import type { MessageType, MessageRow } from '../orchestration-records'
 import { exposeMessageTimestamps, exposeMessageListTimestamps } from '../utc-timestamp'
 import { addLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
@@ -223,7 +223,6 @@ export function markAsReadAndDelivered(this: OrchestrationDb, ids: string[], tak
 
 function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivered: string): void {
   noteQuestionEdge({ kind: 'mail', ids })
-  pruneReadMessagesFromAudienceCache(db, ids)
   runBatchedMessageMutation(
     db,
     ids,
@@ -236,6 +235,7 @@ function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivere
     (batch) => stampQuestionTakes(db, batch, taker),
     true
   )
+  schedulePruneReadMessagesFromAudienceCache(db, ids)
 }
 
 export function getInbox(this: OrchestrationDb, limit = 20, runId?: string): MessageRow[] {

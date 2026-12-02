@@ -21,7 +21,7 @@ import {
   classifyAudienceBatch,
   type AudienceMetaRow,
   type CheckMailAudience
-} from './check-mail-audience'
+} from './check-audience-classifier'
 
 /** Read unread direct mail for a bound chat using cached lightweight metadata so excluded messages
  *  never have their bodies copied or get reclassified on unchanged repeated checks. */
