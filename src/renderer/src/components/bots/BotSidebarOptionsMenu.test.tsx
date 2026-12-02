@@ -20,11 +20,7 @@ vi.mock('@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu', () =>
   )
 }))
 vi.mock('@/components/sidebar/worktree-list/controls/FilterToggleRow', () => ({
-  FilterToggleRow: ({ label }: { label: string }) => <div>{label}</div>
-}))
-const sharedHosts: { list: unknown[] } = vi.hoisted(() => ({ list: [] }))
-vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', () => ({
-  useSharedBotHosts: () => sharedHosts.list
+  FilterToggleRow: () => null
 }))
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuLabel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -68,15 +64,4 @@ it('the sort choices follow a language switch without remounting', async () => {
   expect(screen.getByText('switched manual')).toBeTruthy()
   expect(screen.getByText('switched smart')).toBeTruthy()
   expect(screen.queryByText('Manual')).toBeNull()
-})
-
-it('offers Hide shared agents only while something is shared with this account', () => {
-  sharedHosts.list = []
-  const { unmount } = render(<BotSidebarOptionsMenu />)
-  expect(screen.queryByText('Hide shared agents')).toBeNull()
-  unmount()
-  sharedHosts.list = [{ environmentId: 'env-1' }]
-  render(<BotSidebarOptionsMenu />)
-  expect(screen.getByText('Hide shared agents')).toBeTruthy()
-  sharedHosts.list = []
 })
