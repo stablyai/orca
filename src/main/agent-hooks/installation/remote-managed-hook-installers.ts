@@ -38,6 +38,10 @@ export type RemoteManagedHookInstallOptions = {
   signal?: AbortSignal
   /** Live per-agent check before each installer, so a decline mid-batch skips the rest. */
   shouldContinue?: (agent: AgentHookTarget) => boolean
+  trackWriter?: (
+    agent: AgentHookTarget,
+    write: () => Promise<AgentHookInstallStatus>
+  ) => Promise<AgentHookInstallStatus>
   /** Only positively detected, enabled agents may mutate configs; omitted/empty installs nothing. */
   agents?: readonly AgentHookTarget[]
 }
@@ -118,7 +122,8 @@ export async function installRemoteManagedAgentHooks(
     // Stop further config mutations when the owning relay request disappears.
     options?.signal?.throwIfAborted()
     try {
-      const result = await install(sftp, remoteHome, options)
+      const write = () => install(sftp, remoteHome, options)
+      const result = await (options?.trackWriter ? options.trackWriter(agent, write) : write())
       results.push(result)
       if (result.state === 'error') {
         console.warn(

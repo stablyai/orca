@@ -96,9 +96,9 @@ type CodexManagedHookTrustOwnershipOptions = {
 
 function getCodexManagedHookTrustEntryKeys(
   existingEntries: ReadonlyMap<string, CodexHookTrustState>,
-  options: CodexManagedHookTrustOwnershipOptions
+  options: CodexManagedHookTrustOwnershipOptions,
+  ledgerHome: CodexTrustGrantLedgerHome | null
 ): string[] {
-  const ledgerHome = readCodexTrustGrantLedgerHomeForReconciliation(options.runtimeHomePath)
   const [sourcePath, ...aliases] = options.sourcePaths
   const expectedSourcePath = options.sourceUsesExplicitCodexHome
     ? getCodexExplicitHomeHookSourcePath(sourcePath)
@@ -153,12 +153,23 @@ function getCodexManagedHookTrustEntryKeys(
 }
 
 export function removeCodexManagedHookTrustEntries(
-  options: CodexManagedHookTrustOwnershipOptions & { tomlPath: string }
+  options: CodexManagedHookTrustOwnershipOptions & {
+    tomlPath: string
+    buildWslCommand?: (linuxRuntimeHome: string) => string
+  }
 ): void {
-  const ownedKeys = getCodexManagedHookTrustEntryKeys(
-    readHookTrustEntries(options.tomlPath),
-    options
-  )
+  const entries = readHookTrustEntries(options.tomlPath)
+  const ledgerHome = readCodexTrustGrantLedgerHomeForReconciliation(options.runtimeHomePath)
+  const ownedKeys = getCodexManagedHookTrustEntryKeys(entries, options, ledgerHome)
+  if (options.buildWslCommand) {
+    ownedKeys.push(
+      ...findStaleWslTrustKeys(
+        entries,
+        { ...options, desiredEntries: [], buildManagedCommand: options.buildWslCommand },
+        [ledgerHome]
+      )
+    )
+  }
   if (ownedKeys.length > 0) {
     removeHookTrustEntries(options.tomlPath, ownedKeys)
   }
@@ -166,7 +177,7 @@ export function removeCodexManagedHookTrustEntries(
   removeCodexTrustGrantLedgerHome(options.runtimeHomePath)
 }
 
-export function removeStaleWslCodexManagedHookTrustEntries(options: {
+type StaleWslTrustOptions = {
   tomlPath: string
   runtimeHomePath: string
   desiredEntries: readonly CodexTrustEntry[]
@@ -174,16 +185,33 @@ export function removeStaleWslCodexManagedHookTrustEntries(options: {
   timeoutSec: number
   buildManagedCommand: (linuxRuntimeHome: string) => string
   priorLedgerHomes?: readonly CodexTrustGrantLedgerHome[]
-}): void {
-  const desiredKeys = new Set(
-    options.desiredEntries.map((entry) => normalizeHookTrustKeyForLookup(computeTrustKey(entry)))
-  )
+}
+
+export function removeStaleWslCodexManagedHookTrustEntries(options: StaleWslTrustOptions): void {
   const ledgerHomes = [
     readCodexTrustGrantLedgerHomeForReconciliation(options.runtimeHomePath),
     ...(options.priorLedgerHomes ?? [])
   ]
+  const ownedKeys = findStaleWslTrustKeys(
+    readHookTrustEntries(options.tomlPath),
+    options,
+    ledgerHomes
+  )
+  if (ownedKeys.length > 0) {
+    removeHookTrustEntries(options.tomlPath, ownedKeys)
+  }
+}
+
+function findStaleWslTrustKeys(
+  entries: ReadonlyMap<string, CodexHookTrustState>,
+  options: StaleWslTrustOptions,
+  ledgerHomes: readonly (CodexTrustGrantLedgerHome | null)[]
+): string[] {
+  const desiredKeys = new Set(
+    options.desiredEntries.map((entry) => normalizeHookTrustKeyForLookup(computeTrustKey(entry)))
+  )
   const ownedKeys: string[] = []
-  for (const [key, state] of readHookTrustEntries(options.tomlPath)) {
+  for (const [key, state] of entries) {
     if (desiredKeys.has(normalizeHookTrustKeyForLookup(key))) {
       continue
     }
@@ -215,7 +243,5 @@ export function removeStaleWslCodexManagedHookTrustEntries(options: {
       ownedKeys.push(key)
     }
   }
-  if (ownedKeys.length > 0) {
-    removeHookTrustEntries(options.tomlPath, ownedKeys)
-  }
+  return ownedKeys
 }

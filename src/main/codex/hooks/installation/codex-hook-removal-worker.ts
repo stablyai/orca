@@ -6,28 +6,21 @@ import { resolveHostCodexManagedHomeVerdict } from '../../../codex-accounts/mana
 import { assertWslDistroRunningForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { wslRuntimeHomePathsEqual } from '../../configuration/homes/managed-wsl-codex-home-registry'
 import { readEveryMemoizedCodexHookHashes } from '../../trust/hooks/codex-hook-trust-memo'
-import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { getInPlaceCodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
-import {
-  removeStaleWslRuntimeManagedHookTrustEntries,
-  removeWslRuntimeManagedHookTrustEntries
-} from '../../trust/hooks/codex-hook-trust-cleanup'
+import { removeWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import { removeRealHomeCodexHookForOptOut } from '../reconciliation/codex-real-home-hook-install'
 import { sweepRealHomeCodexHook } from '../reconciliation/codex-real-home-hook-sweep'
 import type { CodexWslRuntimeHookInstallPlan } from './codex-wsl-hook-install-plan'
+import {
+  withCapturedCodexTrustGrantLedgerHome,
+  withCodexTrustGrantLedgerCleanup
+} from '../../trust/grants/codex-trust-grant-ledger'
 
-type Ownership = Parameters<typeof resolveHostCodexManagedHomeVerdict>[0]
-
-export type CodexHookRemovalRequest =
-  | { mode: 'readHashes' }
-  | { mode: 'checkSavedHome'; ownership: Ownership }
-  | { mode: 'removeSavedHome'; ownership: Ownership; hashes: CodexHookHashes[] }
-  | { mode: 'removeWslHome'; plan: CodexWslRuntimeHookInstallPlan }
-
-export type CodexHookRemovalResult = {
-  status?: 'owned' | 'untrusted' | 'indeterminate' | 'removed' | 'unavailable'
-  hashes?: CodexHookHashes[]
-}
+import {
+  getCodexHookRemovalHome,
+  type CodexHookRemovalRequest,
+  type CodexHookRemovalResult
+} from './codex-hook-removal-request'
 
 function isRegularCodexHookFileOrAbsent(path: string): boolean {
   try {
@@ -69,13 +62,29 @@ function removeWslHome(plan: CodexWslRuntimeHookInstallPlan): void {
   if (result === 'unavailable') {
     throw new Error('Could not read Codex hooks.json.')
   }
-  removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
-  removeWslRuntimeManagedHookTrustEntries(plan)
+  removeWslRuntimeManagedHookTrustEntries(plan, { includePreviousMounts: true })
 }
 
 export async function runCodexHookRemoval(
   request: CodexHookRemovalRequest
 ): Promise<CodexHookRemovalResult> {
+  if (request.mode !== 'removeSavedHome' && request.mode !== 'removeWslHome') {
+    return removeCodexHooks(request)
+  }
+  const homePath = getCodexHookRemovalHome(request)
+  const run = () => removeCodexHooks(request)
+  if (!request.ledgerHome) {
+    return withCodexTrustGrantLedgerCleanup(run)
+  }
+  const { value, removed } = await withCapturedCodexTrustGrantLedgerHome(
+    homePath,
+    request.ledgerHome.home,
+    run
+  )
+  return { ...value, removedLedgerHome: removed }
+}
+
+async function removeCodexHooks(request: CodexHookRemovalRequest): Promise<CodexHookRemovalResult> {
   switch (request.mode) {
     case 'readHashes':
       return { hashes: readEveryMemoizedCodexHookHashes() }

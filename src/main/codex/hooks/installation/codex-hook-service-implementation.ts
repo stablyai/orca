@@ -206,7 +206,7 @@ export class CodexHookService {
       )
     }
     return (
-      this.refreshRuntimeUserHooksForRuntimeHome(runtimeHomePath, target) ??
+      (await this.refreshRuntimeUserHooksForRuntimeHome(runtimeHomePath, target)) ??
       (await this.refreshRuntimeUserHooksForLaunchPrep(
         runtimeHomePath ?? undefined,
         configPreparation
@@ -214,10 +214,10 @@ export class CodexHookService {
     )
   }
 
-  refreshRuntimeUserHooksForRuntimeHome(
+  async refreshRuntimeUserHooksForRuntimeHome(
     runtimeHomePath: string | null | undefined,
     target?: CodexWslRuntimeHookTarget
-  ): AgentHookInstallStatus | null {
+  ): Promise<AgentHookInstallStatus | null> {
     this.supersedeWslReconciliation(runtimeHomePath)
     const wslPlan = createCodexWslRuntimeHookInstallPlan(runtimeHomePath, target)
     return wslPlan ? refreshWslRuntimeUserHooks(wslPlan) : null

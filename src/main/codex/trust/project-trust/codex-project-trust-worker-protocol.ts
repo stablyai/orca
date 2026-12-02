@@ -6,7 +6,7 @@ import type { CodexHookStatusTarget } from '../../hooks/reconciliation/codex-hoo
 import type {
   CodexHookRemovalRequest,
   CodexHookRemovalResult
-} from '../../hooks/installation/codex-hook-removal-worker'
+} from '../../hooks/installation/codex-hook-removal-request'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget

@@ -9,10 +9,15 @@ import type {
   CodexHookPassWorkerResult
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
-import type {
-  CodexHookRemovalRequest,
-  CodexHookRemovalResult
-} from '../../hooks/installation/codex-hook-removal-worker'
+import {
+  getCodexHookRemovalHome,
+  type CodexHookRemovalRequest,
+  type CodexHookRemovalResult
+} from '../../hooks/installation/codex-hook-removal-request'
+import {
+  captureCodexTrustGrantLedgerHome,
+  removeCodexTrustGrantLedgerHome
+} from '../grants/codex-trust-grant-ledger'
 import { prepareCodexHookStatus } from '../../hooks/reconciliation/codex-hook-status'
 import type {
   AgentHookInstallStatus,
@@ -93,9 +98,18 @@ export type CodexHookPassOutcome = {
 export async function runCodexHookRemovalOnTrustWorker(
   removal: CodexHookRemovalRequest
 ): Promise<CodexHookRemovalResult> {
-  const response = await request((id) => ({ id, kind: 'hookRemoval', removal }))
+  const homePath = getCodexHookRemovalHome(removal)
+  const ledgerHome = homePath && captureCodexTrustGrantLedgerHome(homePath)
+  const response = await request((id) => ({
+    id,
+    kind: 'hookRemoval',
+    removal: ledgerHome ? { ...removal, ledgerHome } : removal
+  }))
   if (!response.hookRemoval) {
     throw new Error('Codex project trust worker returned no removal result')
+  }
+  if (ledgerHome && homePath && response.hookRemoval.removedLedgerHome) {
+    removeCodexTrustGrantLedgerHome(homePath)
   }
   return response.hookRemoval
 }

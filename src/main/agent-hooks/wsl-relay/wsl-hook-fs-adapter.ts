@@ -15,6 +15,7 @@ import {
 import { isAgentHookConsentGranted } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
+import { trackWslGuestHookWriter } from './wsl-guest-hook-writers'
 
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
@@ -55,8 +56,10 @@ export async function installWslGuestHooks(options: {
   }
   if (agents.includes('codex') && codexHomePath) {
     try {
-      const status = await installCodex(codexHomePath, distro, () =>
-        isAgentStatusHooksEnabledForAgent(settings(), 'codex')
+      const status = await trackWslGuestHookWriter('codex', () =>
+        installCodex(codexHomePath, distro, () =>
+          isAgentStatusHooksEnabledForAgent(settings(), 'codex')
+        )
       )
       if (status?.state === 'error') {
         warn(
@@ -74,6 +77,7 @@ export async function installWslGuestHooks(options: {
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
+    trackWriter: trackWslGuestHookWriter,
     shouldContinue: (agent) =>
       !mux.isDisposed() && isAgentStatusHooksEnabledForAgent(settings(), agent),
     ...(claudeVersion ? { claudeVersion } : {})

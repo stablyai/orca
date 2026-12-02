@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
+import type * as NodeFsPromises from 'node:fs/promises'
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -113,6 +114,17 @@ vi.mock('node:os', async () => {
 
 const realFs = await vi.importActual<typeof NodeFs>('node:fs')
 
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
+  return {
+    ...actual,
+    readFile: async (...args: Parameters<typeof actual.readFile>) => {
+      denials.check(args[0], 'read', true)
+      return actual.readFile(...args)
+    }
+  }
+})
+
 const { upsertHookTrustEntries, upsertProjectTrustLevel } =
   await import('../../trust/toml/config-toml-trust')
 const { writeCodexTrustGrantLedgerHome, getCodexTrustGrantLedgerPath } =
@@ -203,9 +215,9 @@ describe('STA-4823 D29 — an unreadable config.toml must not become a trust-onl
 describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
   const OTHER_HOME = '/some/other/managed/home'
 
-  function seedLedgerWithAnotherHome(): string {
+  async function seedLedgerWithAnotherHome(): Promise<string> {
     const ledgerPath = getCodexTrustGrantLedgerPath()
-    writeCodexTrustGrantLedgerHome(
+    await writeCodexTrustGrantLedgerHome(
       OTHER_HOME,
       { binary: null, entries: { 'a:b': { signature: 'sig-other', trustedHash: 'sha256:other' } } },
       ledgerPath
@@ -213,12 +225,12 @@ describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritte
     return ledgerPath
   }
 
-  it('skips the write instead of dropping every other home', () => {
-    const ledgerPath = seedLedgerWithAnotherHome()
+  it('skips the write instead of dropping every other home', async () => {
+    const ledgerPath = await seedLedgerWithAnotherHome()
     const before = realFs.readFileSync(ledgerPath, 'utf-8')
     denials.denyReads(ledgerPath)
 
-    writeCodexTrustGrantLedgerHome(
+    await writeCodexTrustGrantLedgerHome(
       runtimeHomePath,
       { binary: null, entries: { 'c:d': { signature: 'sig-mine', trustedHash: 'sha256:mine' } } },
       ledgerPath

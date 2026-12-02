@@ -28,6 +28,7 @@ import {
   removeWslRuntimeManagedHookTrustEntries
 } from '../../trust/hooks/codex-hook-trust-cleanup'
 import { readCodexTrustGrantLedgerHomeForReconciliation } from '../../trust/grants/codex-managed-trust-reconciliation'
+import { withCodexTrustGrantLedgerCleanup } from '../../trust/grants/codex-trust-grant-ledger'
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import type {
   CodexWslRuntimeHookInstallPlan,
@@ -182,7 +183,11 @@ async function installManagedHooksIntoWslRuntimeExclusively(
 
 export function refreshWslRuntimeUserHooks(
   plan: CodexWslRuntimeHookInstallPlan
-): AgentHookInstallStatus {
+): Promise<AgentHookInstallStatus> {
+  return withCodexTrustGrantLedgerCleanup(async () => stripWslRuntimeHooks(plan))
+}
+
+function stripWslRuntimeHooks(plan: CodexWslRuntimeHookInstallPlan): AgentHookInstallStatus {
   const config = readHooksJson(plan.configPath)
   if (!config) {
     return {

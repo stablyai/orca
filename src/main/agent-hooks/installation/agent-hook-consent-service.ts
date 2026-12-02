@@ -87,6 +87,47 @@ export function createAgentHookConsentService(
     return { ask: true, agents: [agent, ...others], configPath: shortHomePath(configPath) }
   }
 
+  async function removeAgentHooks(
+    agents: readonly AgentHookTarget[]
+  ): Promise<AgentHookInstallStatus[]> {
+    // Always attempt removal so a retry after a failed removal still cleans up.
+    const accounts = store.getSettings().codexManagedAccounts ?? []
+    const statuses = await removeManagedAgentHooks({ agents: [...agents] })
+    const failedAccounts =
+      agents.includes('codex') && accounts.length
+        ? await import('../../codex/hooks/installation/codex-saved-account-hook-removal').then(
+            ({ removeSavedHostCodexAccountHooks }) => removeSavedHostCodexAccountHooks(accounts)
+          )
+        : []
+    const failedGuests =
+      process.platform === 'win32'
+        ? await import('../wsl-relay/wsl-guest-hook-removal').then(
+            ({ removeRunningWslGuestHooks }) => removeRunningWslGuestHooks(agents, accounts)
+          )
+        : new Set<AgentHookTarget>()
+    return statuses.map((status) => {
+      if (status.state === 'error') {
+        return status
+      }
+      if (status.agent === 'codex' && failedAccounts.length) {
+        return {
+          ...status,
+          configPath: shortHomePath(failedAccounts[0]),
+          state: 'error',
+          detail: 'Could not remove hooks from every saved Codex account.'
+        }
+      }
+      if (failedGuests.has(status.agent)) {
+        return {
+          ...status,
+          state: 'error',
+          detail: 'Could not remove hooks from every running WSL distro.'
+        }
+      }
+      return status
+    })
+  }
+
   /** Granting installs right away and keeps consent only where the install worked; declining removes Orca's hooks. */
   async function applyDecision(
     agents: readonly AgentHookTarget[],
@@ -94,42 +135,13 @@ export function createAgentHookConsentService(
   ): Promise<AgentHookInstallStatus[]> {
     writeConsent(withAgentHookConsent(store.getSettings().agentHookConsent, agents, decision))
     if (decision === 'declined') {
-      // Always attempt removal so a retry after a failed removal still cleans up.
-      const accounts = store.getSettings().codexManagedAccounts ?? []
-      const statuses = await removeManagedAgentHooks({ agents: [...agents] })
-      const failedAccounts =
-        agents.includes('codex') && accounts.length
-          ? await import('../../codex/hooks/installation/codex-saved-account-hook-removal').then(
-              ({ removeSavedHostCodexAccountHooks }) => removeSavedHostCodexAccountHooks(accounts)
-            )
-          : []
-      const failedGuests =
-        process.platform === 'win32'
-          ? await import('../wsl-relay/wsl-guest-hook-removal').then(
-              ({ removeRunningWslGuestHooks }) => removeRunningWslGuestHooks(agents, accounts)
-            )
-          : new Set<AgentHookTarget>()
-      return statuses.map((status) => {
-        if (status.state === 'error') {
-          return status
-        }
-        if (status.agent === 'codex' && failedAccounts.length) {
-          return {
-            ...status,
-            configPath: shortHomePath(failedAccounts[0]),
-            state: 'error',
-            detail: 'Could not remove hooks from every saved Codex account.'
-          }
-        }
-        if (failedGuests.has(status.agent)) {
-          return {
-            ...status,
-            state: 'error',
-            detail: 'Could not remove hooks from every running WSL distro.'
-          }
-        }
-        return status
-      })
+      const remove = () => removeAgentHooks(agents)
+      if (!agents.includes('codex')) {
+        return remove()
+      }
+      const { withCodexTrustGrantLedgerCleanup } =
+        await import('../../codex/trust/grants/codex-trust-grant-ledger')
+      return withCodexTrustGrantLedgerCleanup(remove)
     }
     const statuses = await installManagedAgentHooks(store.getSettings(), {
       agents,
