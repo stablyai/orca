@@ -4,6 +4,7 @@ import { orcadStaleLockReclaimCommand } from '../../../../shared/remote-runtime/
 import {
   brakeForBuild,
   clearServeSupervisorBrake,
+  describeSupervisedFailure,
   readServeSupervisorBrake,
   recordSupervisedFailure,
   SERVE_GAVE_UP_ADVICE,
@@ -25,6 +26,8 @@ import {
 import type { ServeBundlePark } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
+import { loadSupervisedOrcadServiceHooks } from '../startup/serve-orcad-launch'
+import type { SupervisedOrcadUpdate } from '../updates/serve-orcad-update-controller'
 
 export const SERVE_INSTALL_HOLD_POLL_MS = 2_000
 /** A hold this long is reported as stuck; it still never times out into a spawn. */
@@ -58,6 +61,8 @@ export type SupervisedServeOptions = {
   setRepeating?: (callback: () => void, ms: number) => () => void
   /** The AppImage this build was unpacked from, checked before each start; null elsewhere. */
   appImageUpdate?: SupervisedAppImageUpdate | null
+  /** Supervised Linux standalone orcad updater cutover and boot recovery; null elsewhere. */
+  orcadUpdate?: SupervisedOrcadUpdate | null
 }
 
 export type SupervisedAppImageUpdate = {
@@ -86,14 +91,8 @@ export function getServeSuperviseValidationError(input: {
 function defaultOnStopSignal(listener: StopListener): () => void {
   const signals: NodeJS.Signals[] =
     process.platform === 'linux' ? ['SIGINT', 'SIGTERM', 'SIGHUP'] : ['SIGINT', 'SIGTERM']
-  for (const signal of signals) {
-    process.on(signal, listener)
-  }
-  return () => {
-    for (const signal of signals) {
-      process.off(signal, listener)
-    }
-  }
+  signals.forEach((signal) => process.on(signal, listener))
+  return () => signals.forEach((signal) => process.off(signal, listener))
 }
 
 function defaultSetTimer(callback: () => void, ms: number): () => void {
@@ -125,14 +124,15 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
     options.buildIdentity ??
     ((executable: string) => serveBuildIdentity(executable, options.appRoot))
   const writeBrake = options.writeBrake ?? writeServeSupervisorBrake
-
-  // Mid-install missing executables must not reset the crash brake.
+  const resetBrake = (): void => {
+    ;(options.clearBrake ?? clearServeSupervisorBrake)(options.userDataPath)
+    record = null
+  }
   let record: ServeSupervisorBrake | null = (options.readBrake ?? readServeSupervisorBrake)(
     options.userDataPath
   )
   if (options.force) {
-    ;(options.clearBrake ?? clearServeSupervisorBrake)(options.userDataPath)
-    record = null
+    resetBrake()
   }
   const refuseGaveUp = (gaveUp: { reason: string }): number => {
     log(`[serve] Not starting: ${gaveUp.reason} ${SERVE_GAVE_UP_ADVICE}`)
@@ -200,7 +200,18 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
   resetSupervisedServeStop(awaitClearToSpawn, () => options.park?.holds() ?? false)
 
   let appImageUpdate = options.appImageUpdate ?? null
+  let nextRunOnce: (() => Promise<number>) | null = null
+  const orcadHooks = await loadSupervisedOrcadServiceHooks(options.orcadUpdate, {
+    isStopped: () => stopped,
+    sleep,
+    log,
+    random,
+    onActivated: resetBrake
+  })
   try {
+    if ((orcadHooks && !(await orcadHooks.waitBootReady())) || stopped) {
+      return 0
+    }
     let standbyAttempt = 0
     const hold: { current: { reason: string; since: number; reportedStuck: boolean } | null } = {
       current: null
@@ -256,9 +267,11 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         return refuseGaveUp(record.gaveUp)
       }
 
+      const runCurrent = nextRunOnce ?? options.runOnce
+      nextRunOnce = null
       const attempt = parkWatch
-        ? await parkWatch.during(options.runOnce)
-        : { parked: false, settled: await settle(options.runOnce) }
+        ? await parkWatch.during(runCurrent)
+        : { parked: false, settled: await settle(runCurrent) }
       if (stopped) {
         break
       }
@@ -266,11 +279,19 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         // Desktop update parks do not count against the crash brake.
         continue
       }
-      let failure: string
       if (attempt.settled.status === 'fulfilled') {
-        const code = attempt.settled.value
-        if (code === SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE) {
-          // An occupied profile warrants standby, not a crash-brake failure.
+        if (orcadHooks) {
+          const outcome = await orcadHooks.handleExit(attempt.settled.value)
+          if (outcome === 'stop') {
+            return 0
+          }
+          if (outcome !== 'none') {
+            standbyAttempt = 0
+            nextRunOnce = outcome === 'retry' ? null : outcome
+            continue
+          }
+        }
+        if (attempt.settled.value === SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE) {
           const delayMs = standbyDelayMs(standbyAttempt++, random)
           log(
             `[serve] Another Orca serves this profile, or holds it and cannot be shown to have stopped; checking again in ${Math.round(delayMs / 1000)}s.${process.platform === 'linux' ? ` If its message says it may have stopped, \`${orcadStaleLockReclaimCommand(options.userDataPath, null)}\` checks it.` : ''}`
@@ -278,16 +299,8 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
           await sleep(delayMs)
           continue
         }
-        failure =
-          code === ORCAD_EXIT_TERMINALS_NOT_DURABLE
-            ? `exited with code ${code}: the terminal daemon did not start, and terminals outside it would not survive a restart (orcad's log above has the cause)`
-            : `exited with code ${code}`
-      } else {
-        const error: unknown = attempt.settled.reason
-        failure = (error instanceof Error ? error.message : String(error))
-          .replace(/^Orca serve /, '')
-          .replace(/\.$/, '')
       }
+      const failure = describeSupervisedFailure(attempt.settled, ORCAD_EXIT_TERMINALS_NOT_DURABLE)
       standbyAttempt = 0
       const next = recordSupervisedFailure(record, { now: now(), reason: failure, random })
       record = next.record

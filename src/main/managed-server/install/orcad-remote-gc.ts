@@ -40,6 +40,8 @@ type OrcadGcOptions = {
   nodeRuntimePins?: readonly string[]
   /** Keep complete builds staged this recently; another desktop's deferred update may still want its own. */
   keepStagedWithinDays?: number
+  /** Remove unlocked, idle, unpinned partial version directories left by failed copies. */
+  removeIncomplete?: boolean
   signal?: AbortSignal
 }
 
@@ -79,7 +81,8 @@ export async function gcOldOrcadVersions(options: OrcadGcOptions): Promise<boole
               }
             }
           : {}),
-      isDirLive: (dir) => isOrcadInstallDirLive(options, dir)
+      isDirLive: (dir) => isOrcadInstallDirLive(options, dir),
+      removeIncomplete: options.removeIncomplete
     }
   )
   // Remove slots before runtimes so their references are released first.

@@ -144,3 +144,18 @@ export function clearServeSupervisorBrake(userDataPath: string): void {
     rmSync(serveSupervisorBrakePath(userDataPath), { force: true })
   } catch {}
 }
+
+export function describeSupervisedFailure(
+  settled: PromiseSettledResult<number>,
+  nonDurableExitCode: number
+): string {
+  if (settled.status === 'fulfilled') {
+    return settled.value === nonDurableExitCode
+      ? `exited with code ${settled.value}: the terminal daemon did not start, and terminals outside it would not survive a restart (orcad's log above has the cause)`
+      : `exited with code ${settled.value}`
+  }
+  const error: unknown = settled.reason
+  return (error instanceof Error ? error.message : String(error))
+    .replace(/^Orca serve /, '')
+    .replace(/\.$/, '')
+}

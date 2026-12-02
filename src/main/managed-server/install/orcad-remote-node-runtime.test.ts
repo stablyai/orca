@@ -23,6 +23,7 @@ import {
   promoteRemoteNodeRuntimeCommand,
   remoteNodeRuntimeDir
 } from './orcad-remote-node-runtime'
+import { remoteNodeRuntimePresentCommand } from './orcad-remote-node-runtime-commands'
 import {
   REMOTE_NODE_RUNTIME_MISSING,
   REMOTE_NODE_RUNTIME_READY
@@ -96,6 +97,22 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     )
   })
 
+  it('extracts pinned archive member even when uploaded archive has a repair prefix', () => {
+    const host = getRemoteHostPlatform('linux-x64')
+    const pinnedArchive = NODE_RUNTIME_ASSETS['linux-x64-glibc'].archive
+    const expectedMember = `${pinnedArchive.replace(/\.tar\.gz$/, '')}/bin/node`
+    const command = promoteRemoteNodeRuntimeCommand(host, {
+      stageDir: '/tmp/stage',
+      archive: `repair-1-${pinnedArchive}`,
+      runtimeDir: '/tmp/runtimes/node-abc',
+      target: 'linux-x64-glibc',
+      token: 'tok'
+    })
+    expect(command).toContain(`repair-1-${pinnedArchive}`)
+    expect(command).toContain(expectedMember)
+    expect(command).not.toContain(`repair-1-${pinnedArchive.replace(/\.tar\.gz$/, '')}/bin/node`)
+  })
+
   it.skipIf(!archive)(
     'extracts, verifies, self-tests and publishes the official archive on the host',
     () => {
@@ -166,4 +183,20 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     },
     60_000
   )
+
+  it('requires exit status 0 alongside expected version output in runtime probe and promotion commands', () => {
+    const host = getRemoteHostPlatform('linux-x64')
+    const probe = remoteNodeRuntimePresentCommand(host, '/tmp/runtimes/node-x', true, '24.0.0')
+    expect(probe).toContain('[ "$orca_rt_status" -eq 0 ] && [ "$orca_rt_out" = \'v24.0.0\' ]')
+
+    const promote = promoteRemoteNodeRuntimeCommand(host, {
+      stageDir: '/tmp/stage',
+      archive: 'node.tar.gz',
+      runtimeDir: '/tmp/runtimes/node-x',
+      target: 'linux-x64-glibc',
+      token: 'tok',
+      expectedNodeVersion: '24.0.0'
+    })
+    expect(promote).toContain('[ "$orca_rt_status" -eq 0 ] && [ "$orca_rt_out" = \'v24.0.0\' ]')
+  })
 })

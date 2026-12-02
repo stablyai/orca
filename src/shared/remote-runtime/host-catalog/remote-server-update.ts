@@ -27,6 +27,21 @@ export type RemoteServerUpdateInstallOptions = {
   expectedVersion?: string
 }
 
+/** Shared pinned-install check for Electron and plain-Node orcad hosts. */
+export function assertExpectedRemoteUpdateVersion(
+  expectedVersion: string | undefined,
+  targetVersion: string | undefined,
+  pendingVersion: string | null | undefined
+): void {
+  if (expectedVersion === undefined) {
+    return
+  }
+  const expected = expectedVersion.trim()
+  if (!expected || targetVersion !== expected || pendingVersion !== expected) {
+    throw new Error('remote_update_version_mismatch')
+  }
+}
+
 export type RemoteServerUpdaterSnapshot = {
   appVersion: string
   runtimeId: string

@@ -42,6 +42,8 @@ type RemoteInstallGcOptions = {
   pinnedDirNames?: readonly string[]
   /** Resolve additional pins lazily; null means uncertain ownership and prevents all deletion. */
   resolveExtraPinnedDirNames?: (candidates: readonly string[]) => Promise<readonly string[] | null>
+  /** Collect unlocked, idle, unpinned partial directories missing `.install-complete`. */
+  removeIncomplete?: boolean
 }
 
 export async function gcOldRemoteInstallVersions(
@@ -130,7 +132,7 @@ export async function removeRemoteInstallVersionDir(
   model: RemoteInstallModel,
   dir: string,
   host: RemoteHostPlatform,
-  options: Pick<RemoteInstallGcOptions, 'isDirLive'>
+  options: Pick<RemoteInstallGcOptions, 'isDirLive' | 'removeIncomplete'>
 ): Promise<boolean> {
   if (!(await isCandidateSafeToRemove(conn, model, dir, host, options))) {
     return false
@@ -177,7 +179,7 @@ async function isCandidateSafeToRemove(
   model: RemoteInstallModel,
   dir: string,
   host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
-  options: Pick<RemoteInstallGcOptions, 'isDirLive'>
+  options: Pick<RemoteInstallGcOptions, 'isDirLive' | 'removeIncomplete'>
 ): Promise<boolean> {
   const lockDir = joinRemotePath(host, dir, RELAY_INSTALL_LOCK_NAME)
   let lockProbe: string
@@ -205,20 +207,22 @@ async function isCandidateSafeToRemove(
     )
   }
 
-  const completePath = joinRemotePath(host, dir, model.installCompleteFilename)
-  const completeProbe = await execHostCommand(
-    conn,
-    host,
-    probeFileExistsCommand(host, completePath)
-  ).catch((err) => {
-    if (isUnconfirmedSshCommandTermination(err)) {
-      throw err
+  if (!options.removeIncomplete) {
+    const completePath = joinRemotePath(host, dir, model.installCompleteFilename)
+    const completeProbe = await execHostCommand(
+      conn,
+      host,
+      probeFileExistsCommand(host, completePath)
+    ).catch((err) => {
+      if (isUnconfirmedSshCommandTermination(err)) {
+        throw err
+      }
+      return 'PARTIAL'
+    })
+    if (completeProbe.trim() !== 'COMPLETE') {
+      // Leave crashed partial installs for deploy recovery.
+      return false
     }
-    return 'PARTIAL'
-  })
-  if (completeProbe.trim() !== 'COMPLETE') {
-    // Leave crashed partial installs for deploy recovery.
-    return false
   }
 
   return !(await options.isDirLive(dir))

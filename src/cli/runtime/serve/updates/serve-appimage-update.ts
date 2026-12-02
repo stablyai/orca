@@ -7,6 +7,7 @@ import {
   resolveAppImageCacheKey,
   resolveAppImageGenerationOfExecutable
 } from '../../../../shared/desktop-distribution/appimage/appimage-cache-identity'
+import { appImageEphemeralRootOf } from '../../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import type { SupervisedAppImageUpdate } from '../supervision/serve-supervised-service'
 import { SERVE_SUPERVISOR_APP_ROOT_ENV } from '../supervision/serve-supervisor-relocation'
 
@@ -210,6 +211,15 @@ export function createSupervisedAppImageUpdate(
           writeFileSync(attemptPath, JSON.stringify({ candidateKey }), { mode: 0o600 })
       })
   }
+}
+
+/** The file, not the FUSE mount: it outlives this process and keeps its path across updates. */
+export function servedAppImageForBrowser(executable: string): string | undefined {
+  // Extract-and-run means no FUSE here, so the file itself could not start.
+  if (appImageEphemeralRootOf(executable)?.kind === 'extract') {
+    return undefined
+  }
+  return resolveAppImageBuildWatch(executable)?.appImagePath
 }
 
 export function supervisedAppImageUpdate(
