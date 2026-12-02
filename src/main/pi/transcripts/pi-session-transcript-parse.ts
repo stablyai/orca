@@ -102,15 +102,16 @@ function normalizeEntriesToV3(records: Record<string, unknown>[]): {
     if (entry.type === 'session') {
       continue
     }
+    const { type, id, parentId } = entry
     if (
-      typeof entry.type !== 'string' ||
-      typeof entry.id !== 'string' ||
-      !entry.id ||
-      !(entry.parentId === null || typeof entry.parentId === 'string')
+      typeof type !== 'string' ||
+      typeof id !== 'string' ||
+      !id ||
+      !(parentId === null || typeof parentId === 'string')
     ) {
       throw new AgentConversationCopyError('Pi session contains an entry without valid tree links.')
     }
-    entries.push(entry as PiSessionTreeEntry)
+    entries.push({ ...entry, type, id, parentId })
   }
   return {
     header: {

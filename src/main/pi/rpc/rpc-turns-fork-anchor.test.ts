@@ -1,15 +1,26 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import type { StructuredAgentSessionTransition } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 import { PiRpcTurns } from './rpc-turns'
 
 function makeHarness(resolveTurnLeaf?: (sessionFile: string) => Promise<string | null>) {
-  const events: ProviderTimelineEvent[] = []
-  const lane = {
-    apply: (batch: readonly ProviderTimelineEvent[]) => {
-      events.push(...batch)
-    }
-  } as unknown as JsonlRpcTimelineLane
+  const transitions: StructuredAgentSessionTransition[] = []
+  const lane = new JsonlRpcTimelineLane({
+    sink: {
+      tryAppendTransition: (transition) => {
+        transitions.push(transition)
+        return { accepted: true }
+      }
+    },
+    sessionId: 'sess-pi-1',
+    agent: 'pi',
+    generation: 'g1',
+    namespace: 'sess-pi-1',
+    pauseReading: () => {},
+    resumeReading: () => {},
+    onInputAccepted: () => {},
+    onFailed: () => {}
+  })
   const idle = vi.fn()
   const turnEnded = vi.fn()
   const failed = vi.fn()
@@ -36,7 +47,22 @@ function makeHarness(resolveTurnLeaf?: (sessionFile: string) => Promise<string |
     diagnostic,
     ...(resolveTurnLeaf ? { resolveTurnLeaf } : {})
   })
-  return { turns, events, idle, turnEnded, failed, diagnostic }
+  return { turns, transitions, idle, turnEnded, failed, diagnostic }
+}
+
+function findTurnEndTransition(transitions: readonly StructuredAgentSessionTransition[]) {
+  for (const transition of transitions) {
+    for (const step of transition.steps) {
+      if (
+        step.kind === 'settlement' &&
+        step.resolution.kind === 'timeline-settlement' &&
+        step.resolution.ending
+      ) {
+        return step.resolution.ending.end
+      }
+    }
+  }
+  return undefined
 }
 
 describe('Pi turn leaf anchor settlement invariants', () => {
@@ -45,7 +71,7 @@ describe('Pi turn leaf anchor settlement invariants', () => {
       expect(file).toBe('/tmp/pi/session.jsonl')
       return 'pi-leaf-abc123'
     })
-    const { turns, events, idle, turnEnded } = makeHarness(resolveTurnLeaf)
+    const { turns, transitions, idle, turnEnded } = makeHarness(resolveTurnLeaf)
 
     turns.receive({ type: 'agent_start' })
     turns.receive({ type: 'agent_settled' })
@@ -54,9 +80,7 @@ describe('Pi turn leaf anchor settlement invariants', () => {
       expect(turnEnded).toHaveBeenCalledTimes(1)
     })
     expect(idle).toHaveBeenCalledTimes(1)
-    const endEvent = events.find((event) => event.type === 'turn.end')
-    expect(endEvent).toMatchObject({
-      type: 'turn.end',
+    expect(findTurnEndTransition(transitions)).toMatchObject({
       state: 'completed',
       outcome: 'success',
       providerTurnId: 'pi-leaf-abc123'
@@ -67,7 +91,7 @@ describe('Pi turn leaf anchor settlement invariants', () => {
     const resolveTurnLeaf = vi.fn(async () => {
       throw new Error('rpc timeout')
     })
-    const { turns, events, turnEnded, diagnostic, failed } = makeHarness(resolveTurnLeaf)
+    const { turns, transitions, turnEnded, diagnostic, failed } = makeHarness(resolveTurnLeaf)
 
     turns.receive({ type: 'agent_start' })
     turns.receive({ type: 'agent_settled' })
@@ -77,16 +101,14 @@ describe('Pi turn leaf anchor settlement invariants', () => {
     })
     expect(failed).not.toHaveBeenCalled()
     expect(diagnostic).toHaveBeenCalledTimes(1)
-    const endEvent = events.find((event) => event.type === 'turn.end')
-    expect(endEvent).toMatchObject({ type: 'turn.end', state: 'completed', outcome: 'success' })
-    expect(
-      endEvent && 'providerTurnId' in endEvent ? endEvent.providerTurnId : undefined
-    ).toBeUndefined()
+    const end = findTurnEndTransition(transitions)
+    expect(end).toMatchObject({ state: 'completed', outcome: 'success' })
+    expect(end && 'providerTurnId' in end ? end.providerTurnId : undefined).toBeUndefined()
   })
 
   it('aborts settlement if new activity arrives while resolveTurnLeaf is in flight', async () => {
     const deferred = Promise.withResolvers<string | null>()
-    const { turns, events, turnEnded } = makeHarness(() => deferred.promise)
+    const { turns, transitions, turnEnded } = makeHarness(() => deferred.promise)
 
     turns.receive({ type: 'agent_start' })
     turns.receive({ type: 'agent_settled' })
@@ -101,6 +123,6 @@ describe('Pi turn leaf anchor settlement invariants', () => {
     await Promise.resolve()
 
     expect(turnEnded).not.toHaveBeenCalled()
-    expect(events.some((event) => event.type === 'turn.end')).toBe(false)
+    expect(findTurnEndTransition(transitions)).toBeUndefined()
   })
 })

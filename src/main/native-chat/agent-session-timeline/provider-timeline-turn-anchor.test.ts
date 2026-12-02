@@ -7,7 +7,10 @@ import { createLegacyProviderTimelineIdentityScheme } from './provider-timeline-
 import { structuredAgentSessionForkBoundary } from '../agent-session-wire/acquisition/structured-agent-session-fork-boundary'
 import { nativeCopyCoverage } from '../agent-session-journal/context-epochs/journal-history-origin'
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  AGENT_SESSION_RECORD_SCHEMA_VERSION,
+  type AgentSessionRecord
+} from '../../../shared/agent-session/lifecycle/agent-session-record'
 
 describe('turn anchor, checkpoint latest, and pi-entry copy coverage contracts', () => {
   it('propagates providerTurnId on turn settlement without altering rows when absent', () => {
@@ -132,12 +135,37 @@ describe('turn anchor, checkpoint latest, and pi-entry copy coverage contracts',
         }
       ]
     }
-    const record = {
+    const record: AgentSessionRecord = {
+      schemaVersion: AGENT_SESSION_RECORD_SCHEMA_VERSION,
       sessionId: 'sess-1',
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: 'ws-1',
+        workspaceKind: 'git-worktree'
+      },
       provider: 'pi',
       providerHandleChain: [],
-      lease: {}
-    } as unknown as AgentSessionRecord
+      accountHome: { variable: 'PI_CODING_AGENT_DIR', path: '/tmp/pi' },
+      lease: {
+        sessionId: 'sess-1',
+        runtimeKind: 'native',
+        runtimeFence: 1,
+        handoffStage: null,
+        provenHandleLinkId: null,
+        ownerProcess: null,
+        reservedSpawnToken: null,
+        leaseDeadlineAt: 0,
+        lastRenewedAt: 0,
+        handoffOperationId: null,
+        claimKeyId: 'claim-1',
+        claimStatus: 'released',
+        unreconciled: false,
+        deathEvidence: null
+      },
+      createdAt: 100,
+      updatedAt: 201
+    }
 
     const historical = structuredAgentSessionForkBoundary(
       snapshot,

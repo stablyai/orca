@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { agentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
+import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-accumulator'
 import { PI_RPC_AGENT } from '../rpc-agent-definition'
 import { copyPiConversation } from './pi-conversation-copy'
@@ -48,11 +50,18 @@ function makeInput(
 }
 
 function parseJsonl(content: string): Record<string, unknown>[] {
-  return content
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as Record<string, unknown>)
+  const rows: Record<string, unknown>[] = []
+  for (const line of content.trim().split('\n')) {
+    if (!line) {
+      continue
+    }
+    const parsed = parseJsonObject(line)
+    if (!parsed) {
+      throw new Error(`Expected JSON object line: ${line}`)
+    }
+    rows.push(parsed)
+  }
+  return rows
 }
 
 function baseHeader(cwd = '/tmp/project') {
@@ -401,7 +410,7 @@ describe('copyPiConversation', () => {
     expect(entries[0]).toMatchObject({ type: 'session', version: 3 })
     const nonHeader = entries.slice(1)
     expect(nonHeader).toHaveLength(4)
-    expect((nonHeader[1]?.message as { role?: string })?.role).toBe('custom')
+    expect(nonHeader[1]?.message).toMatchObject({ role: 'custom' })
     expect(nonHeader[2]?.firstKeptEntryId).toBe(nonHeader[0]?.id)
     expect('firstKeptEntryIndex' in (nonHeader[2] ?? {})).toBe(false)
     expect(nonHeader[0]?.parentId).toBeNull()
@@ -557,18 +566,17 @@ describe('copyPiConversation', () => {
   it.skipIf(!piSessionManagerPath)(
     'produces a session file that real Pi SessionManager opens and reconstructs cleanly',
     async () => {
-      const mod = (await import(pathToFileURL(piSessionManagerPath!).href)) as {
-        SessionManager: {
-          open: (
-            path: string,
-            sessionDir?: string
-          ) => {
-            getSessionId(): string
-            getHeader(): { parentSession?: string; version?: number } | null
-            getSessionName(): string | undefined
-            buildSessionContext(): { messages: { role: string }[] }
-          }
-        }
+      const mod: unknown = await import(pathToFileURL(piSessionManagerPath!).href)
+      const sessionManager = asRecord(mod)?.SessionManager
+      const openSession =
+        (typeof sessionManager === 'function' || typeof sessionManager === 'object') &&
+        sessionManager !== null &&
+        'open' in sessionManager
+          ? sessionManager.open
+          : undefined
+      expect(typeof openSession).toBe('function')
+      if (typeof openSession !== 'function') {
+        return
       }
       const { dir, sourcePath } = await makeTempSession([
         baseHeader('/tmp/real-pi-cwd'),
@@ -631,12 +639,26 @@ describe('copyPiConversation', () => {
         })
       )
 
-      const manager = mod.SessionManager.open(copied.filePath!, dir)
-      expect(manager.getSessionId()).toBe(copied.sessionId)
-      expect(manager.getHeader()).toMatchObject({ version: 3, parentSession: sourcePath })
-      expect(manager.getSessionName()).toBe('Pi Checkpoint Verified')
-      const ctx = manager.buildSessionContext()
-      expect(ctx.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+      const opened = asRecord(openSession.call(sessionManager, copied.filePath!, dir))
+      expect(typeof opened?.getSessionId).toBe('function')
+      expect(typeof opened?.getHeader).toBe('function')
+      expect(typeof opened?.getSessionName).toBe('function')
+      expect(typeof opened?.buildSessionContext).toBe('function')
+      if (
+        !opened ||
+        typeof opened.getSessionId !== 'function' ||
+        typeof opened.getHeader !== 'function' ||
+        typeof opened.getSessionName !== 'function' ||
+        typeof opened.buildSessionContext !== 'function'
+      ) {
+        return
+      }
+      expect(opened.getSessionId()).toBe(copied.sessionId)
+      expect(opened.getHeader()).toMatchObject({ version: 3, parentSession: sourcePath })
+      expect(opened.getSessionName()).toBe('Pi Checkpoint Verified')
+      const ctx = asRecord(opened.buildSessionContext())
+      const messages = Array.isArray(ctx?.messages) ? ctx.messages : []
+      expect(messages.map((m) => asRecord(m)?.role)).toEqual(['user', 'assistant'])
     }
   )
 })
