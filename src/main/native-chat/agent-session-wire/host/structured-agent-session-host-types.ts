@@ -218,6 +218,8 @@ export type StructuredAgentSessionHostDeps = {
     /** The saved account a start of this chat would launch on now, where one home holds several
      *  (agy's); undefined when its agent names none. */
     launchAccountId?: (record: AgentSessionRecord) => string | undefined
+    /** Normalizes a persisted hit account ID (e.g. a prior-boot direct login) before attribution. */
+    normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
     /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
     legacyHitAccountId?: (
       record: AgentSessionRecord,

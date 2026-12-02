@@ -38,7 +38,7 @@ export function onSavedAccountSelected(listener: () => void): () => void {
     }
   })
   const stopAuth = onAntigravityChatAuthChanged(listener)
-  const stopDirectLogin = onAgyDirectLoginChanged(listener)
+  const stopDirectLogin = onAgyDirectLoginChanged(() => listener())
   return () => {
     stopSelection()
     stopAuth()

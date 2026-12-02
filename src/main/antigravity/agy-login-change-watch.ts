@@ -6,9 +6,10 @@ import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-d
 import {
   agyLoginHome,
   agyLoginStores,
-  isSignedInAgyLoginChange,
   publishAgyLoginStoreChange,
   readAgyLoginStoreSnapshot,
+  reconcileInAppAgyDirectLogin,
+  resolveEffectiveDirectLoginSnapshot,
   type AgyLoginStore,
   type AgyLoginStoreSnapshot
 } from './agy-login-store-snapshot'
@@ -25,6 +26,7 @@ const watchers = new Map<string, FSWatcher>()
 const attaching = new Map<string, number>()
 // What each store held when last read; a write that leaves agy's login as it was is ignored.
 const seen = new Map<string, AgyLoginStoreSnapshot>()
+let activeStores: AgyLoginStore[] = []
 // Stores to check once changes settle, by folder.
 const pending = new Map<string, AgyLoginStore>()
 let settle: ReturnType<typeof setTimeout> | null = null
@@ -59,12 +61,26 @@ function check(): void {
   })
 }
 
+/** Synchronizes watched store snapshots after an explicit in-app sign-in so the watcher does not
+ *  report the same write a second time, and reconciles the direct-login baseline once. */
+export function reconcileAgyLoginWatchAfterInAppSignIn(): Promise<boolean> {
+  return reconcileInAppAgyDirectLogin((snapshots) => {
+    if (followers.size === 0) {
+      return
+    }
+    for (const [dir, snapshot] of snapshots) {
+      if (seen.has(dir)) {
+        seen.set(dir, snapshot)
+      }
+    }
+  })
+}
+
 async function publishChanges(): Promise<void> {
   const at = generation
   const stores = [...pending.values()]
   pending.clear()
   let moved = false
-  let signedInLoginChanged = false
   const unsettled: AgyLoginStore[] = []
   for (const store of stores) {
     if (store.keychain) {
@@ -80,11 +96,7 @@ async function publishChanges(): Promise<void> {
     if (next.uncertain || last?.uncertain || last?.contents !== next.contents) {
       moved = true
     }
-    const storeSignedInChanged = isSignedInAgyLoginChange(last, next)
-    if (storeSignedInChanged) {
-      signedInLoginChanged = true
-    }
-    seen.set(store.dir, storeSignedInChanged ? { ...next, notifiedDirectChange: true } : next)
+    seen.set(store.dir, next)
     if (next.uncertain) {
       unsettled.push(store)
     }
@@ -95,10 +107,8 @@ async function publishChanges(): Promise<void> {
     changed(store)
   }
   if (moved) {
-    const stillCurrent = await publishAgyLoginStoreChange(
-      signedInLoginChanged,
-      () => at === generation
-    )
+    const effective = resolveEffectiveDirectLoginSnapshot(activeStores, seen)
+    const stillCurrent = await publishAgyLoginStoreChange(effective, () => at === generation)
     if (!stillCurrent) {
       return
     }
@@ -267,6 +277,7 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
     // Nothing to watch on this host.
   }
   const at = generation
+  activeStores = stores
   const setups: Promise<void>[] = [watching]
   for (const store of stores) {
     if (!watchers.has(store.dir) && attaching.get(store.dir) !== generation) {
@@ -280,7 +291,15 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
       )
     }
   }
-  watching = Promise.all(setups).then(() => {})
+  watching = Promise.all(setups).then(async () => {
+    if (at !== generation) {
+      return
+    }
+    // Reconcile once initial snapshots settle so a switch that happened before the watcher
+    // attached (e.g. before a quota cut landed or while a chat was closed) is not lost.
+    const effective = resolveEffectiveDirectLoginSnapshot(activeStores, seen)
+    await publishAgyLoginStoreChange(effective, () => at === generation)
+  })
   let released = false
   const ready = watching
   return {
@@ -298,6 +317,7 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
         }
         watchers.clear()
         seen.clear()
+        activeStores = []
         pending.clear()
         keychainReadAt = null
         if (settle) {

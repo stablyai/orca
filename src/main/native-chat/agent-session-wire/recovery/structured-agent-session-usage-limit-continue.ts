@@ -106,9 +106,22 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds.clear()
   }
 
-  private noteLimitedCut(id: string, hasCut: boolean): void {
+  private isCutStillBlocked(id: string, read: HostUsageLimitCut | null): boolean {
+    if (!read) {
+      return false
+    }
+    const cut = this.holds.withSwitchReset(id, read)
+    if (cut.resetsAt === undefined) {
+      return true
+    }
+    const now = this.deps.now()
+    const hold = this.holds.verdict(id, { ...cut, resetsAt: cut.resetsAt }, now)
+    return hold.unknownReset || hold.resetsAt > now
+  }
+
+  private noteLimitedCut(id: string, read: HostUsageLimitCut | null): void {
     if (!this.disposed) {
-      this.limitedProviders.noteCut(id, hasCut, this.deps.host.store)
+      this.limitedProviders.noteCut(id, this.isCutStillBlocked(id, read), this.deps.host.store)
     }
   }
 
@@ -134,7 +147,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     id: string,
     read: HostUsageLimitCut | null
   ): AgentSessionStatusSummary['usageLimitContinue'] => {
-    this.noteLimitedCut(id, read !== null)
+    this.noteLimitedCut(id, read)
     const cut = read && this.holds.withSwitchReset(id, read)
     // A cut Orca can never continue shows only the manual actions, whatever the setting.
     if (!cut || !this.holds.schedulable(id, cut, this.deps.now())) {
@@ -221,12 +234,12 @@ export class StructuredAgentSessionUsageLimitContinue {
         if (read === 'unreadable') {
           continue
         }
-        this.noteLimitedCut(id, read !== null)
         // Before the overdue check: after a restart only the reading still knows a later reset,
         // and a switched account frees the chat before it, even when its reset is unknown.
         if (read) {
           await this.holds.attribute(id, this.deps.host, read, this.deps.now())
         }
+        this.noteLimitedCut(id, read)
         const cut = read && this.holds.withSwitchReset(id, read)
         if (!cut || this.attempts.get(id)?.identity !== attemptIdentity(cut)) {
           this.attempts.delete(id)

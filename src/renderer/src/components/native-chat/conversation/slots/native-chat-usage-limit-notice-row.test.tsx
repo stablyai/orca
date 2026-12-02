@@ -26,6 +26,9 @@ import {
   NativeChatAntigravityAuthContext,
   type NativeChatAntigravityAuth
 } from '../../antigravity-auth/native-chat-antigravity-auth'
+import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
+import { NativeChatUsageLimitCard } from '../../usage/NativeChatUsageLimitCard'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useNativeChatTranscriptSlots } from './use-native-chat-transcript-slots'
 import { nativeChatUsageLimitNoticeBlock } from './native-chat-usage-limit-notice-row'
 
@@ -422,6 +425,87 @@ describe('pure usage-limit notice rows in the main transcript', () => {
         vi.advanceTimersByTime(2_000)
       })
       expect(visibleCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('transitions both the dock card and transcript recovery prompt when continueAt is freed by an account switch', () => {
+    vi.useFakeTimers()
+    try {
+      const BASE = 1_750_000_000_000
+      vi.setSystemTime(BASE)
+      const FUTURE_RESET = BASE + 24 * 60 * 60_000
+      const agyQuota: AgentJournalStatusItem = {
+        kind: 'status',
+        tone: 'warning',
+        ...agentSessionFailureWords(
+          {
+            kind: 'usageLimitReached',
+            usageLimit: { resetsAt: FUTURE_RESET },
+            detail: {
+              text: 'Individual quota reached. Please upgrade your subscription.',
+              audience: 'person'
+            }
+          },
+          { surface: 'row', agentName: 'Antigravity' }
+        )
+      }
+      const items = [
+        ask('ask-ag-ui-1'),
+        turn('turn-ag-ui-1', 'ask-ag-ui-1', 'failure'),
+        item('turn-ag-ui-1-quota', agyQuota, 'turn-ag-ui-1')
+      ]
+      const block = structuredAgentSessionStatusBlock(
+        agyQuota,
+        { kind: 'turn', turnItemId: 'turn-ag-ui-1' },
+        'turn-ag-ui-1-quota'
+      )
+      const makeUiAuth = (): NativeChatAntigravityAuth => ({
+        host: { kind: 'local' },
+        ownLogin: true,
+        keyAndAdc: true,
+        switching: null,
+        switchTo: () => {},
+        signInWithGoogle: () => {},
+        openSettings: () => {},
+        refresh: () => {},
+        detection: {
+          method: 'oauth-personal',
+          googleSignIn: { personal: true, business: false },
+          apiKey: { available: true, source: 'environment' },
+          adc: { available: false, project: null },
+          liveChats: 1
+        }
+      })
+      const auth = makeUiAuth()
+      const blockedView = stopView(items, [], { usageLimitContinueAt: FUTURE_RESET })
+      const freedView = stopView(items, [], { usageLimitContinueAt: BASE })
+      const renderPair = (view: NativeChatOrcaStopView) => (
+        <TooltipProvider>
+          <NativeChatAntigravityAuthContext.Provider value={auth}>
+            <NativeChatOrcaStopContext.Provider value={view}>
+              <NativeChatNoticeAuthRecovery block={block} agentName="Antigravity" standalone />
+              <NativeChatUsageLimitCard
+                block={block}
+                failure={block.failure!}
+                agentName="Antigravity"
+                onSummary={() => {}}
+              />
+            </NativeChatOrcaStopContext.Provider>
+          </NativeChatAntigravityAuthContext.Provider>
+        </TooltipProvider>
+      )
+
+      const { container, rerender } = render(renderPair(blockedView))
+      expect(container.textContent).toContain('Antigravity limit hit')
+      expect(container.textContent).toContain('This sign-in reached its usage limit.')
+
+      rerender(renderPair(freedView))
+      expect(container.textContent).toContain('Antigravity can continue now')
+      expect(container.textContent).toContain('Continue')
+      expect(container.textContent).not.toContain('Antigravity limit hit')
+      expect(container.textContent).not.toContain('This sign-in reached its usage limit.')
     } finally {
       vi.useRealTimers()
     }

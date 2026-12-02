@@ -2,11 +2,16 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 
 type TrackerStore = Parameters<typeof isUsageLimitChatOpen>[0] & {
-  getRecord(id: string): Pick<AgentSessionRecord, 'provider'> | null
+  hostId: string
+  getRecord(id: string):
+    | (Pick<AgentSessionRecord, 'provider'> & {
+        location: Pick<AgentSessionRecord['location'], 'executionHostId' | 'wslDistro'>
+      })
+    | null
 }
 
-/** Tracks which providers currently have an open usage-limited chat so host login watchers only
- *  run while needed. */
+/** Tracks which providers currently have an open, actively blocked host usage-limited chat so
+ *  host login watchers only run while needed. */
 export class UsageLimitProviderTracker {
   private readonly bySession = new Map<string, AgentSessionRecord['provider']>()
 
@@ -16,9 +21,14 @@ export class UsageLimitProviderTracker {
       | undefined
   ) {}
 
-  noteCut(id: string, hasCut: boolean, store: TrackerStore): void {
+  noteCut(id: string, blocked: boolean, store: TrackerStore): void {
+    const record = blocked && isUsageLimitChatOpen(store, id) ? store.getRecord(id) : null
     const provider =
-      hasCut && isUsageLimitChatOpen(store, id) ? store.getRecord(id)?.provider : undefined
+      record &&
+      record.location.executionHostId === store.hostId &&
+      record.location.wslDistro === null
+        ? record.provider
+        : undefined
     const prev = this.bySession.get(id)
     if (provider === prev) {
       return

@@ -1,9 +1,20 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { LegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isOptionalAgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import {
+  noteAgyDirectLoginChanged,
+  resetAgyDirectLoginRevisionForTesting
+} from '../../../antigravity/agy-direct-login-revision'
+import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+
+afterEach(() => {
+  resetAgyDirectLoginRevisionForTesting()
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+})
 
 // agy keeps every saved account in one home; only the record's saved account tells them apart.
 const HOME: LegacyAgentSessionAccountHome = { variable: 'GEMINI_HOME', path: '/home/u/.gemini' }
@@ -128,14 +139,28 @@ it('keeps the cut reset while the agent that hit it has open work, then frees th
   )
 })
 
-it('notifies setUsageLimitedProviders when open Antigravity usage-limit cuts appear, clear, close, or dispose', async () => {
-  const providerSets: string[][] = []
-  let openIds = ['chat-ag']
-  let currentCut: ReturnType<typeof cut> | null = cut('turn-1', 3)
-  let accountChanged: (() => void) | undefined
-  let selected = 'auth:oauth-personal'
+it('wires real agyUsageLimitAccounts through StructuredAgentSessionUsageLimitContinue: starts watcher only for blocked host cuts, releases on direct switch, and tears down watcher once freed', async () => {
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  const release = vi.fn()
+  const followLoginChanges = vi.fn(() => ({ ready: Promise.resolve(), release }))
+  const onDirectLoginChanged = vi.fn()
+  const { witness, ...accounts } = agyUsageLimitAccounts(() => ({ method: 'oauth-personal' }), {
+    onDirectLoginChanged,
+    followLoginChanges
+  })
+  let now = SWITCHED
+  let openIds = ['chat-ag', 'chat-wsl', 'chat-expired']
+  let currentCut: ReturnType<typeof cut> | null = cut('turn-1', 3, RESETS)
   const published: string[] = []
-  const record = {
+  const hostRecord = {
+    ...chat(3, 'auth:oauth-personal'),
+    location: { wslDistro: null, executionHostId: 'host-1', workspaceId: 'ws-1' }
+  }
+  const wslRecord = {
+    ...chat(3, 'auth:oauth-personal'),
+    location: { wslDistro: 'Ubuntu', executionHostId: 'host-1', workspaceId: 'ws-1' }
+  }
+  const expiredRecord = {
     ...chat(3, 'auth:oauth-personal'),
     location: { wslDistro: null, executionHostId: 'host-1', workspaceId: 'ws-1' }
   }
@@ -144,72 +169,83 @@ it('notifies setUsageLimitedProviders when open Antigravity usage-limit cuts app
     host: {
       store: {
         hostId: 'host-1',
-        getRecord: (id: string) => (id === 'chat-ag' ? record : null),
+        getRecord: (id: string) =>
+          id === 'chat-ag'
+            ? hostRecord
+            : id === 'chat-wsl'
+              ? wslRecord
+              : id === 'chat-expired'
+                ? expiredRecord
+                : null,
         listVisibleSessionIds: () => openIds,
         listBackgroundSessionIds: () => [],
         isSessionTabVisible: (id: string) => openIds.includes(id),
         isSessionInBackground: () => false
       },
       logger: { warn: vi.fn() },
+      launchAccountHome: async () => null,
       usageLimitAutoContinue: {
         isEnabled: () => false,
         subscribe: () => () => {},
         isWorkspaceAsleep: () => false,
-        accountWitness: () => selected,
-        launchAccountId: () => selected,
-        subscribeAccounts: (listener: () => void) => {
-          accountChanged = listener
-          return () => {
-            accountChanged = undefined
-          }
-        },
-        setUsageLimitedProviders: (providers: ReadonlySet<string>) => {
-          providerSets.push([...providers].sort())
-        }
+        ...accounts,
+        accountWitness: witness
       }
     },
-    sessions: new Map([['chat-ag', {}]]),
-    readLoadedCut: async (id: string) =>
-      id === 'chat-ag' && currentCut ? { ...currentCut, chain: 0 } : null,
+    sessions: new Map([
+      ['chat-ag', {}],
+      ['chat-wsl', {}],
+      ['chat-expired', {}]
+    ]),
+    readLoadedCut: async (id: string) => {
+      if (id === 'chat-ag' && currentCut) {
+        return { ...currentCut, chain: 0 }
+      }
+      if (id === 'chat-wsl') {
+        return { ...cut('turn-wsl', 3, RESETS), chain: 0 }
+      }
+      if (id === 'chat-expired') {
+        return { ...cut('turn-exp', 3, SWITCHED - 1_000), chain: 0 }
+      }
+      return null
+    },
     readSavedCut: async () => null,
     serialize: async <T>(_id: string, task: () => Promise<T>) => task(),
     send: vi.fn(),
     publish: (id: string) => published.push(id),
-    now: () => SWITCHED
+    now: () => now
   } as unknown as UsageLimitContinueDeps
 
   const controller = new StructuredAgentSessionUsageLimitContinue(deps)
   controller.start()
   try {
-    // Immediate readState on a new cut activates the Antigravity login watcher before the 10s sweep.
-    controller.readState('chat-ag', { ...currentCut, chain: 0 })
-    expect(providerSets).toEqual([['antigravity']])
+    // WSL and already-expired cuts never start the host login watcher.
+    controller.readState('chat-wsl', { ...cut('turn-wsl', 3, RESETS), chain: 0 })
+    controller.readState('chat-expired', { ...cut('turn-exp', 3, SWITCHED - 1_000), chain: 0 })
+    expect(followLoginChanges).not.toHaveBeenCalled()
 
-    // Switching direct login triggers an immediate tick and publishes continueAt === SWITCHED.
-    selected = 'auth:oauth-personal:login:1'
-    accountChanged?.()
+    // Actively blocked host Antigravity cut starts the watcher immediately.
+    controller.readState('chat-ag', { ...currentCut, chain: 0 })
+    expect(followLoginChanges).toHaveBeenCalledTimes(1)
+    expect(release).not.toHaveBeenCalled()
+
+    // External direct login switch restarts idle agy chats once, ticks immediately, publishes
+    // continueAt === SWITCHED, and tears down the watcher because the cut is no longer blocked.
+    noteAgyDirectLoginChanged()
+    expect(onDirectLoginChanged).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(published).toContain('chat-ag'))
     expect(controller.readState('chat-ag', { ...currentCut, chain: 0 })?.continueAt).toBe(SWITCHED)
+    expect(release).toHaveBeenCalledTimes(1)
 
-    // Clearing the cut releases the watcher immediately.
-    currentCut = null
-    controller.readState('chat-ag', null)
-    expect(providerSets).toEqual([['antigravity'], []])
-
-    // Re-entering a cut and closing the chat releases the watcher on retainShown.
-    currentCut = cut('turn-2', 3)
+    // Re-entering a new blocked cut re-attaches; closing the chat tears it down on retainShown.
+    now = SWITCHED + 5_000
+    currentCut = cut('turn-2', 3, RESETS)
     controller.readState('chat-ag', { ...currentCut, chain: 0 })
-    expect(providerSets).toEqual([['antigravity'], [], ['antigravity']])
+    expect(followLoginChanges).toHaveBeenCalledTimes(2)
     openIds = []
     await controller.tick()
-    expect(providerSets).toEqual([['antigravity'], [], ['antigravity'], []])
-
-    // Dispose releases any active watcher.
-    openIds = ['chat-ag']
-    controller.readState('chat-ag', { ...currentCut, chain: 0 })
-    expect(providerSets.at(-1)).toEqual(['antigravity'])
+    expect(release).toHaveBeenCalledTimes(2)
   } finally {
     controller.dispose()
   }
-  expect(providerSets.at(-1)).toEqual([])
 })

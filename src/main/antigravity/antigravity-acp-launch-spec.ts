@@ -38,6 +38,7 @@ import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
+import { reconcileAgyDirectLoginFromDisk } from './agy-login-store-snapshot'
 import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
 import { discardAgyListingSession } from './agy-listing-session-discard'
@@ -183,7 +184,13 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // Saved accounts swap agy's one login, which Orca's homes share too, so the home can't tell them
   // apart; an Orca home on a key or gcloud runs on no saved account.
   launchAccount: {
-    atLaunch: AGY_HOST_SELECTION.atLaunch,
+    atLaunch: async () => {
+      const selected = await AGY_HOST_SELECTION.atLaunch()
+      if (selected === '') {
+        await reconcileAgyDirectLoginFromDisk({ skipIdleRestart: true })
+      }
+      return selected
+    },
     current: AGY_HOST_SELECTION.current,
     target: AGY_HOST_SELECTION.target,
     spawned: AGY_HOST_SELECTION.spawned,
