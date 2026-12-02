@@ -70,6 +70,7 @@ function setupHarness(initialScreen: readonly string[] = COMMAND_PROMPT_A) {
   let agentType: string | undefined = 'antigravity'
   const sentKeys: { handle: string; key: string }[] = []
   let onSendKey: ((key: string) => boolean) | null = null
+  let beforeWrite: (() => void) | null = null
   const timers: { run: () => void; cancelled: boolean }[] = []
 
   const database = new OrchestrationDb(':memory:')
@@ -95,7 +96,11 @@ function setupHarness(initialScreen: readonly string[] = COMMAND_PROMPT_A) {
     isPaneWorking: () => working,
     processIncarnation: () => incarnation,
     readScreen: () => screen,
-    sendKey: async (handle, key) => {
+    sendKey: async (handle, key, stillOpen) => {
+      beforeWrite?.()
+      if (!stillOpen()) {
+        return false
+      }
       sentKeys.push({ handle, key })
       return onSendKey ? onSendKey(key) : true
     },
@@ -145,6 +150,9 @@ function setupHarness(initialScreen: readonly string[] = COMMAND_PROMPT_A) {
     },
     setAgentType: (next: string | undefined) => {
       agentType = next
+    },
+    setBeforeWrite: (fn: () => void) => {
+      beforeWrite = fn
     },
     setOnSendKey: (fn: (key: string) => boolean) => {
       onSendKey = fn
@@ -276,6 +284,20 @@ describe('AntigravityTerminalApprovalHolds', () => {
     expect(result).toMatchObject({ ok: false, code: 'approval_not_open' })
     expect(h.sentKeys).toEqual([])
     expect(h.holds.isHeld(payload!.approvalId)).toBe(false)
+  })
+
+  it('sends no keystroke when another prompt replaces the original while the send is queued', async () => {
+    const h = setupHarness(COMMAND_PROMPT_A)
+    const payload = await h.holds.takeOpenApproval(PANE, h.dispatch.id)
+    h.setBeforeWrite(() => h.setScreen(COMMAND_PROMPT_B))
+    const result = await h.holds.answer({
+      dispatchId: h.dispatch.id,
+      approvalId: payload!.approvalId,
+      decision: 'allow',
+      message: 'ok'
+    })
+    expect(result).toMatchObject({ ok: false, code: 'approval_not_open' })
+    expect(h.sentKeys).toEqual([])
   })
 
   it('prevents duplicate keystrokes on concurrent answers via answering CAS state', async () => {

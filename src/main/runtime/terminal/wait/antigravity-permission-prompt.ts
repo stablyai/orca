@@ -24,6 +24,9 @@ const PERMISSION_QUESTION_RE =
 
 // Exact single-use labels emitted by agy's ToolConfirmationModel. Never match standing ("always")
 // rules, Auto mode switches, or free-form follow-up ("and tell ...") choices.
+// Elevation outlives the request it was asked for, so only a person grants it, whatever its label.
+const ELEVATION_QUESTION_RE = /^Allow administrator elevation\?$/i
+
 const ALLOW_ONCE_LABELS = new Set([
   'yes, run command',
   'yes, allow access',
@@ -153,10 +156,18 @@ function parseOptionBlock(
 function extractContext(
   rows: readonly string[],
   questionIndex: number
-): { tool?: string; detail: string | null; reason: string | null } {
-  const ruleIndex = rows
+): { tool?: string; detail: string | null; reason: string | null; startUnsure: boolean } {
+  const lastRuleIndex = rows
     .slice(0, questionIndex)
     .findLastIndex((line) => HORIZONTAL_RULE_RE.test(line))
+  // A requested command can print a rule of its own, hiding the lines above it from the summary.
+  const openingIndex = rows.findIndex(
+    (line, index) =>
+      index < lastRuleIndex &&
+      HORIZONTAL_RULE_RE.test(line) &&
+      LEAD_IN_LINE_RE.test(rows[index + 1])
+  )
+  const ruleIndex = openingIndex !== -1 ? openingIndex : lastRuleIndex
   const bodyStart =
     ruleIndex !== -1 ? ruleIndex + 1 : Math.max(0, questionIndex - MAX_DETAIL_LINES_WITHOUT_RULE)
   const bodyLines = rows.slice(bodyStart, questionIndex)
@@ -188,7 +199,7 @@ function extractContext(
     !HORIZONTAL_RULE_RE.test(headerCandidate)
       ? headerCandidate
       : undefined
-  return { ...(tool ? { tool } : {}), detail, reason }
+  return { ...(tool ? { tool } : {}), detail, reason, startUnsure: openingIndex !== -1 }
 }
 
 /** Parses an active Antigravity permission prompt at the bottom of the screen, or null if absent. */
@@ -230,12 +241,16 @@ export function parseAntigravityPermissionPrompt(
   if (!PERMISSION_QUESTION_RE.test(title)) {
     return null
   }
-  const allow = uniqueOption(parsed.options, ALLOW_ONCE_LABELS)
+  const { tool, detail, reason, startUnsure } = extractContext(rows, questionIndex)
+  // Allowing a request Orca cannot show whole is a person's call, in the worker's terminal.
+  const allow =
+    startUnsure || ELEVATION_QUESTION_RE.test(title)
+      ? null
+      : uniqueOption(parsed.options, ALLOW_ONCE_LABELS)
   const deny = uniqueOption(parsed.options, REFUSE_ONCE_LABELS)
   if (!allow && !deny) {
     return null
   }
-  const { tool, detail, reason } = extractContext(rows, questionIndex)
   const fingerprint = JSON.stringify([
     title,
     detail,

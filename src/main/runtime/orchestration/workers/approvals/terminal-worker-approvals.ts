@@ -45,7 +45,7 @@ export type RuntimeTerminalApprovalsHost = {
   readCaughtUpRuledScreen: (ptyId: string) => { lines: readonly string[] } | null
   readAgentType: (paneKey: string) => string | undefined
   isPaneWorking: (paneKey: string) => boolean
-  sendKey: (handle: string, key: string) => Promise<boolean>
+  sendKey: (handle: string, key: string, beforeWrite: () => void) => Promise<boolean>
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
 }
 
@@ -74,7 +74,12 @@ export function createRuntimeTerminalWorkerApprovals(
     },
     readAgentType: host.readAgentType,
     isPaneWorking: host.isPaneWorking,
-    sendKey: host.sendKey,
+    sendKey: (handle, key, stillOpen) =>
+      host.sendKey(handle, key, () => {
+        if (!stillOpen()) {
+          throw new Error('approval_prompt_left')
+        }
+      }),
     setTimer: host.setTimer
   })
 }

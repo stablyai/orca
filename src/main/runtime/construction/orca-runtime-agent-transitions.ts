@@ -88,8 +88,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
     readAgentType: (paneKey) => this.agentTransitions.latestRow(paneKey)?.agentType,
     isPaneWorking: (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working',
-    sendKey: (handle, key) =>
-      this.sendTerminal(handle, { text: key }, { inputKind: 'orchestration' }).then(
+    sendKey: (handle, key, beforeWrite) =>
+      this.sendTerminal(handle, { text: key }, { inputKind: 'orchestration', beforeWrite }).then(
         (result) => result.accepted,
         () => false
       ),

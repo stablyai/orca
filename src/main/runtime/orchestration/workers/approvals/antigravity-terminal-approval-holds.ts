@@ -33,7 +33,8 @@ export type AntigravityTerminalApprovalHoldsDeps = Pick<
 > & {
   readAgentType: (paneKey: string) => string | undefined
   isPaneWorking: (paneKey: string) => boolean
-  sendKey: (handle: string, key: string) => Promise<boolean>
+  /** `stillOpen` is asked at the write itself: a send can queue behind plugin hooks and other writes. */
+  sendKey: (handle: string, key: string, stillOpen: () => boolean) => Promise<boolean>
 }
 
 type Hold = {
@@ -69,9 +70,9 @@ function holdPayload(hold: Hold, outcome?: WorkerApprovalOutcome): WorkerApprova
 
 function matchesHoldPrompt(
   hold: Hold,
-  lines: readonly string[]
+  lines: readonly string[] | null
 ): AntigravityPermissionPrompt | null {
-  const current = parseAntigravityPermissionPrompt(lines)
+  const current = lines && parseAntigravityPermissionPrompt(lines)
   return current?.fingerprint === hold.prompt.fingerprint ? current : null
 }
 
@@ -194,7 +195,7 @@ export class AntigravityTerminalApprovalHolds {
     if (hold.state !== 'open' || !this.stillBound(hold)) {
       return notOpen
     }
-    const liveOption = before ? matchesHoldPrompt(hold, before)?.[input.decision] : null
+    const liveOption = matchesHoldPrompt(hold, before)?.[input.decision]
     if (!liveOption || liveOption.key !== option.key) {
       if (before) {
         this.closeFromScreen(hold, before)
@@ -204,7 +205,11 @@ export class AntigravityTerminalApprovalHolds {
     hold.state = 'answering'
     hold.timer?.cancel()
     hold.timer = null
-    const written = await this.deps.sendKey(hold.handle, liveOption.key).catch(() => false)
+    const shown = (): boolean =>
+      this.stillBound(hold) &&
+      matchesHoldPrompt(hold, this.deps.readScreen(hold.paneKey))?.[input.decision]?.key ===
+        option.key
+    const written = await this.deps.sendKey(hold.handle, option.key, shown).catch(() => false)
     const left = written
       ? await firstWithin(this.deps.setTimer, () => {
           const lines = this.deps.readScreen(hold.paneKey)
