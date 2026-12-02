@@ -73,17 +73,21 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
         manuallyUnreadTurnsByPaneKey,
         ...hostAndOtherLocalChanges
       } = changed
-      // A host with its own mark store hears read marks from activity-mark-host-sync, per key and in its keys.
+      // A host with its own mark store hears read marks from activity-mark-host-sync, per key and in its keys;
+      // until its capabilities are known they wait here, so an older host's own reads are never overwritten whole.
+      const hostOwnsMarks = webHostOwnsActivityMarks()
       if (
         hostAndOtherLocalChanges.acknowledgedAgentsByPaneKey &&
         baseline &&
-        webHostOwnsActivityMarks()
+        hostOwnsMarks !== false
       ) {
         const { acknowledgedAgentsByPaneKey } = hostAndOtherLocalChanges
         delete hostAndOtherLocalChanges.acknowledgedAgentsByPaneKey
-        useAppStore.setState({
-          persistedUIWriteBaseline: { ...baseline, acknowledgedAgentsByPaneKey }
-        })
+        if (hostOwnsMarks) {
+          useAppStore.setState({
+            persistedUIWriteBaseline: { ...baseline, acknowledgedAgentsByPaneKey }
+          })
+        }
       }
       if (activityClearedAtByPaneKey || manuallyUnreadTurnsByPaneKey) {
         marks = {

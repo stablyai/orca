@@ -3,7 +3,7 @@
 // marks as each bot list read lands; hosts without the field keep the marks on this device only.
 import { useAppStore } from '@/store'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { readBotHostState, readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
@@ -15,6 +15,7 @@ import {
   sameBotItemActivityMark as sameMark,
   type BotItemActivityMark
 } from '../../../shared/bots/bot-item-activity-marks'
+import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
 type BotOnHost = Pick<Bot, 'id' | 'hostId'>
@@ -40,8 +41,10 @@ const pending = new Map<
 /** Bot hosts that answered method_not_found; they keep marks on each device as before. */
 const unsupportedHosts = new Set<string>()
 let sendTimer: ReturnType<typeof setTimeout> | null = null
-/** Bots adopted once since start: the first adoption sends local marks the host lacks instead of dropping them. */
+/** Bots adopted once since start: an unseeded bot's local-only marks are sent at most once a run. */
 const adoptedBots = new Set<string>()
+/** Unseeded bots whose local-only marks are on their way; seeded once a send of the bot succeeds. */
+const seedingBots = new Set<string>()
 /** Per bot, the host marks and local map last adopted with nothing held back, so an unchanged bot is skipped. */
 const settledBots = new Map<string, { hostMarks: Marks; local: Marks }>()
 
@@ -101,7 +104,8 @@ function requeue(bot: BotOnHost, marks: Record<string, BotItemActivityMark | nul
     }
   }
   retryDelayMs = Math.min(RETRY_MAX_MS, Math.max(1_000, retryDelayMs * 2))
-  if (sendTimer === null) {
+  // An offline host is retried when its bots are next read (adoptHostMarks), not on a timer.
+  if (sendTimer === null && readBotHostState(bot.hostId) !== 'offline') {
     sendTimer = setTimeout(flush, retryDelayMs)
   }
 }
@@ -109,7 +113,8 @@ function requeue(bot: BotOnHost, marks: Record<string, BotItemActivityMark | nul
 function flush(): void {
   sendTimer = null
   for (const [botKey, { bot, marks }] of pending) {
-    if (sendingBots.has(botKey)) {
+    // An offline host's marks wait in the queue for its next read.
+    if (sendingBots.has(botKey) || readBotHostState(bot.hostId) === 'offline') {
       continue
     }
     pending.delete(botKey)
@@ -124,7 +129,7 @@ function flush(): void {
     const uids = Object.keys(marks)
     const keys = uids.map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
     keys.forEach((key) => inFlight.set(key, (inFlight.get(key) ?? 0) + 1))
-    const sends: Promise<void>[] = []
+    const sends: Promise<boolean>[] = []
     for (let start = 0; start < uids.length; start += BOT_ITEM_ACTIVITY_MARKS_PER_CALL) {
       const part = Object.fromEntries(
         uids.slice(start, start + BOT_ITEM_ACTIVITY_MARKS_PER_CALL).map((uid) => [uid, marks[uid]])
@@ -135,13 +140,17 @@ function flush(): void {
             if (sentIn === generation) {
               retryDelayMs = 0
             }
+            return true
           })
           .catch((error: unknown) => {
             if (sentIn !== generation) {
-              return
+              return false
             }
             if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
               unsupportedHosts.add(bot.hostId)
+            } else if (error instanceof RuntimeRpcCallError) {
+              // The host answered (a deleted bot, a rejected mark): resending can't change that.
+              console.warn('[bots] items: the host refused Activity marks; dropped', error)
             } else {
               console.warn(
                 '[bots] items: saving Activity marks on the host failed; retrying',
@@ -149,11 +158,16 @@ function flush(): void {
               )
               requeue(bot, part)
             }
+            return false
           })
       )
     }
-    void Promise.all(sends).finally(() => {
+    void Promise.all(sends).then((results) => {
       if (sentIn === generation) {
+        if (seedingBots.has(botKey) && results.every(Boolean)) {
+          seedingBots.delete(botKey)
+          useAppStore.getState().addActivityMarkSeed(activityMarkSeedKey('bot', botKey))
+        }
         keys.forEach(release)
         sendingBots.delete(botKey)
         if (pending.size > 0 && sendTimer === null) {
@@ -172,7 +186,12 @@ function adoptHostMarks(): void {
   if (!state.persistedUIReady) {
     return
   }
+  // A retry held while its host was offline goes once the host's bots are read again.
+  if (pending.size > 0 && sendTimer === null) {
+    sendTimer = setTimeout(flush, SEND_DEBOUNCE_MS)
+  }
   const current = state.botItemActivityMarks
+  const seeds = new Set(state.activityMarkSeeds)
   let keysByBot: Map<string, string[]> | null = null
   const patch: Record<string, BotItemActivityMark | null> = {}
   for (const bot of readBots()) {
@@ -187,9 +206,12 @@ function adoptHostMarks(): void {
       continue
     }
     keysByBot ??= botItemMarkKeysByBot(current)
-    const first = !adoptedBots.has(botKey)
+    // Until this device has once sent a bot its own marks, a mark the host lacks may be one it never had.
+    const seeded = seeds.has(activityMarkSeedKey('bot', botKey))
+    const seedNow = !seeded && !adoptedBots.has(botKey)
     adoptedBots.add(botKey)
     let held = false
+    let seeding = false
     for (const [uid, mark] of Object.entries(hostMarks)) {
       const key = prefix + uid
       if (isProtected(key)) {
@@ -204,13 +226,21 @@ function adoptHostMarks(): void {
       }
       if (isProtected(key)) {
         held = true
-      } else if (first) {
-        // A mark made while this device was off or before the host kept marks: the host has nothing newer.
+      } else if (seedNow) {
         queue(key, current[key])
+        seeding = true
+        held = true
+      } else if (!seeded) {
+        // A seed send that didn't land this run: kept here until a later run sends it.
         held = true
       } else {
         patch[key] = null
       }
+    }
+    if (seeding) {
+      seedingBots.add(botKey)
+    } else if (seedNow) {
+      useAppStore.getState().addActivityMarkSeed(activityMarkSeedKey('bot', botKey))
     }
     if (held) {
       settledBots.delete(botKey)
@@ -228,6 +258,12 @@ function adoptHostMarks(): void {
     adopting = false
   }
   synced = useAppStore.getState().botItemActivityMarks
+  // Settled against the map as applied: the store's cap may evict, which must not unsettle every bot.
+  for (const entry of settledBots.values()) {
+    if (entry.local === current) {
+      entry.local = synced
+    }
+  }
 }
 
 /** Starts syncing bot-item marks with each bot's host; returns the stop. */
@@ -279,6 +315,7 @@ export function startBotItemMarkHostSync(): () => void {
     inFlight.clear()
     sendingBots.clear()
     adoptedBots.clear()
+    seedingBots.clear()
     settledBots.clear()
     retryDelayMs = 0
     if (sendTimer !== null) {

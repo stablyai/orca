@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import {
+  ACTIVITY_MARK_EVICT_TO,
   ACTIVITY_MARK_FIELDS,
   applyActivityMarkPatch,
   capActivityReadMarks,
@@ -14,7 +15,10 @@ import {
   type ActivityMarks
 } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { AgentActivityMarksResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
-import { capPaneKeyTimestampRecord } from '../../../../shared/agent-session/view/pane-key-timestamp-record'
+import {
+  PANE_KEY_TIMESTAMP_MAX_ENTRIES,
+  capPaneKeyTimestampRecord
+} from '../../../../shared/agent-session/view/pane-key-timestamp-record'
 
 type MarkStore = {
   getUI: () => PersistedUIState
@@ -57,6 +61,8 @@ export class ActivityMarkRegistry {
   /** The store's records as last read, so an unchanged store is not diffed again. */
   private seen: Partial<Record<ActivityMarkField, unknown>> = {}
   private readonly listeners = new Set<() => void>()
+  /** The panes the window last reported open. */
+  private live: ReadonlySet<string> = new Set()
 
   constructor(private readonly store: MarkStore) {
     const ui = store.getUI()
@@ -99,8 +105,14 @@ export class ActivityMarkRegistry {
     return this.current
   }
 
-  /** Applies a device's per-key changes; values are capped at this host's clock. */
-  apply(patch: ActivityMarkPatch): { epoch: string; revision: number } {
+  /**
+   * Applies a device's per-key changes; values are capped at this host's clock. `live`: the panes this host's
+   * window has open, sent near the cap; eviction never picks one (nor a key just written).
+   */
+  apply(patch: ActivityMarkPatch, live?: readonly string[]): { epoch: string; revision: number } {
+    if (live) {
+      this.live = new Set(live)
+    }
     // Main's pane remaps write state.ui directly, without a change notice.
     this.refresh(this.store.getUI())
     const { marks, applied } = applyActivityMarkPatch(this.current, patch, Date.now())
@@ -111,10 +123,16 @@ export class ActivityMarkRegistry {
         if (!changes) {
           continue
         }
-        // Bounded as a window bounds its own; a host without one would otherwise keep every closed pane's mark.
-        const retain: Record<string, number> = {}
-        Object.keys(changes).forEach((key) => (retain[key] = 1))
-        const capped = capPaneKeyTimestampRecord(marks[field], retain)
+        // A last resort: a window sends its closed panes' deletions, so only marks no window clears pile up.
+        const capped =
+          Object.keys(marks[field]).length > PANE_KEY_TIMESTAMP_MAX_ENTRIES
+            ? capPaneKeyTimestampRecord(
+                marks[field],
+                this.evictionRetain(changes),
+                undefined,
+                ACTIVITY_MARK_EVICT_TO
+              )
+            : marks[field]
         if (capped !== marks[field]) {
           for (const key of Object.keys(marks[field])) {
             if (!Object.hasOwn(capped, key)) {
@@ -128,8 +146,10 @@ export class ActivityMarkRegistry {
       }
       this.current = marks
       this.store.updateUI(updates)
-      // A store without change notifications (headless tests) still reads back what it holds.
-      this.refresh(this.store.getUI())
+      if (!this.store.onUIChanged) {
+        // A store without change notifications (headless tests) still reads back what it holds.
+        this.refresh(this.store.getUI())
+      }
       this.record(applied)
     }
     return { epoch: this.epoch, revision: this.revision }
@@ -164,6 +184,17 @@ export class ActivityMarkRegistry {
       ;(marks[field] ??= {})[key] = this.current[field][key] ?? null
     }
     return { ...base, reset: false, marks }
+  }
+
+  private evictionRetain(changes: Readonly<Record<string, unknown>>): Record<string, number> {
+    const retain: Record<string, number> = {}
+    for (const key of this.live) {
+      retain[key] = 1
+    }
+    for (const key of Object.keys(changes)) {
+      retain[key] = 1
+    }
+    return retain
   }
 
   private refresh(ui: Readonly<PersistedUIState>): void {

@@ -12,6 +12,7 @@ import {
   type ActivityMarks
 } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import { startActivityMarkHostSync } from './activity-mark-host-sync'
+import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import {
   noteRemoteActivityMarksChanged,
   readHostActivityMarks,
@@ -41,6 +42,8 @@ it('keeps the newest local pane edit through a failed send and stale host snapsh
   }
   useAppStore.setState({
     persistedUIReady: true,
+    // This device once sent the host its own marks, so the host's full read answers restored ones.
+    activityMarkSeeds: [activityMarkSeedKey('host', host)],
     acknowledgedAgentsByPaneKey: {},
     activityClearedAtByPaneKey: { [pane]: 10, [restoredChat]: 15, 'other-host:leaf': 20 },
     manuallyUnreadTurnsByPaneKey: {},

@@ -13,7 +13,12 @@ import {
   type BotReadSettled,
   type BotSettledWaiter
 } from './bot-read-settled'
-import type { BotReadEntry } from './bot-host-read-entry'
+import {
+  botReadPendingApi,
+  isBotReadPending,
+  tellBotReadPending,
+  type BotReadEntry
+} from './bot-host-read-entry'
 
 export type { BotReadSettled } from './bot-read-settled'
 
@@ -45,6 +50,12 @@ export type BotHostRead<T> = {
   landed: (key: string) => boolean
   /** A read of the bot is scheduled or in flight. */
   reading: (key: string) => boolean
+  /** Reading, or owed a read a hidden window deferred: the value may be behind. */
+  pending: (key: string) => boolean
+  /** Told whenever some bot's `pending` flips; a value's listeners are not. */
+  subscribePending: (listener: () => void) => () => void
+  /** A notice the window deferred while hidden; pending until the next read starts. */
+  noteMissed: (bot: BotRef) => void
 }
 
 export type BotHostReadState = 'loading' | 'ready' | 'failed'
@@ -63,6 +74,7 @@ export function createBotHostRead<T>(
   options?: BotHostReadOptions<T>
 ): BotHostRead<T> {
   const entries = new Map<string, BotReadEntry<T>>()
+  const pendingListeners = new Set<() => void>()
   const readDefault = (bot: BotRef): Promise<{ result: never; authority: BotReadAuthority }> =>
     callBotRpcWithAuthority<never>(bot, method, { botId: bot.id })
   // One value per bot, replaced by each read that lands.
@@ -83,6 +95,7 @@ export function createBotHostRead<T>(
         timer: null,
         inFlight: false,
         landed: false,
+        missed: false,
         again: false,
         startedAt: 0,
         parts: null,
@@ -103,6 +116,7 @@ export function createBotHostRead<T>(
   const read = async (key: string, entry: BotReadEntry<T>, whole: boolean): Promise<void> => {
     const current = ++entry.latest
     entry.inFlight = true
+    entry.missed = false
     entry.startedAt = Date.now()
     // Parts only onto a good value: after a failed read, what it missed is unknown.
     const previous = entry.value
@@ -195,11 +209,13 @@ export function createBotHostRead<T>(
       }
     } finally {
       waiters.forEach((tell) => tell(landed))
-      entry.inFlight = false
-      if (entry.again && entries.get(key) === entry) {
-        entry.again = false
-        schedule(key, entry, entry.more.length > 0)
-      }
+      tellBotReadPending(entry, pendingListeners, () => {
+        entry.inFlight = false
+        if (entry.again && entries.get(key) === entry) {
+          entry.again = false
+          schedule(key, entry, entry.more.length > 0)
+        }
+      })
     }
   }
 
@@ -262,7 +278,7 @@ export function createBotHostRead<T>(
     if (entry.timer) {
       clearTimeout(entry.timer)
     }
-    entry.scheduled = true
+    tellBotReadPending(entry, pendingListeners, () => (entry.scheduled = true))
     const start = (): void => {
       entry.scheduled = false
       entry.timer = null
@@ -273,6 +289,8 @@ export function createBotHostRead<T>(
       const whole = qualifyBotSettledWaiters(entry.settled)
       if (whole || entry.parts || entry.more.length > 0) {
         void read(key, entry, whole)
+      } else if (!isBotReadPending(entry)) {
+        pendingListeners.forEach((listener) => listener())
       }
     }
     const wait = now ? 0 : entry.startedAt + minIntervalMs - Date.now()
@@ -322,6 +340,7 @@ export function createBotHostRead<T>(
     },
     landed: (key) => entries.get(key)?.landed ?? false,
     reading: (key) => Boolean(entries.get(key)?.inFlight || entries.get(key)?.scheduled),
+    ...botReadPendingApi(entries, pendingListeners),
     refreshFailed: (key) => {
       const entry = entries.get(key)
       return Boolean(entry?.value) && entry?.failure === 'failed'

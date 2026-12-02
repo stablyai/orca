@@ -96,6 +96,8 @@ export function useBotItems(
   refreshFailed: boolean
   /** A read landed since this tab opened; until then `read` may be the bot's kept list. */
   landed: boolean
+  /** A re-read is due, running, or deferred while hidden: `read` may be behind. */
+  pending: boolean
   retry: () => void
 } {
   const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)

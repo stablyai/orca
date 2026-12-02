@@ -90,7 +90,8 @@ export type UiCommandEventApi = {
   /** Unlike web set, rejects transport failures so the diff writer retries unacknowledged patches. */
   setWithAck?: (args: Partial<PersistedUIState>) => Promise<void>
   /** Activity marks per key, so another device's change to a different key is never overwritten. Desktop only. */
-  patchActivityMarks?: (patch: ActivityMarkPatch) => Promise<void>
+  /** `live`: the panes open in this window, sent near the cap so eviction keeps their marks. */
+  patchActivityMarks?: (patch: ActivityMarkPatch, live?: readonly string[]) => Promise<void>
   recordFeatureInteraction: (id: FeatureInteractionId) => Promise<PersistedUIState>
   onStateChanged: (callback: (ui: PersistedUIState) => void) => () => void
   onOpenSettings: (callback: () => void) => () => void

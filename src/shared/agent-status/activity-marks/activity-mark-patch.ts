@@ -7,6 +7,9 @@ export const ACTIVITY_MARK_FIELDS = [
   'manuallyUnreadTurnsByPaneKey'
 ] as const
 
+/** Past a window's own cap a host evicts the oldest marks (never an open pane's) down to this, not one at a time. */
+export const ACTIVITY_MARK_EVICT_TO = 450
+
 export type ActivityMarkField = (typeof ACTIVITY_MARK_FIELDS)[number]
 export type ActivityMarks = Record<ActivityMarkField, Readonly<Record<string, number>>>
 /** Per-key changes: a number sets the mark, null deletes it. */
@@ -90,6 +93,31 @@ export function applyActivityMarkPatch(
     }
   }
   return { marks: next ?? marks, applied }
+}
+
+/** `patch` split into parts of at most `maxKeys` keys each, for a method that bounds its batch. */
+export function chunkActivityMarkPatch(
+  patch: ActivityMarkPatch,
+  maxKeys: number
+): ActivityMarkPatch[] {
+  const parts: ActivityMarkPatch[] = []
+  let part: ActivityMarkPatch = {}
+  let size = 0
+  for (const field of ACTIVITY_MARK_FIELDS) {
+    for (const [key, value] of Object.entries(patch[field] ?? {})) {
+      if (size === maxKeys) {
+        parts.push(part)
+        part = {}
+        size = 0
+      }
+      ;(part[field] ??= {})[key] = value
+      size += 1
+    }
+  }
+  if (size > 0) {
+    parts.push(part)
+  }
+  return parts
 }
 
 /** The per-key changes that turn `previous` into `next`, for a writer that only holds whole records. */

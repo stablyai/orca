@@ -15,8 +15,12 @@ import {
   type AgentActivityMarksResult
 } from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import { toClientPaneKey } from './activity-mark-client-pane-key'
+import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
+import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
 import {
   applyReceivedActivityMarks,
+  flushHeldActivityMarks,
+  seedHostActivityMarks,
   hasQueuedActivityMark,
   hostSupportsActivityMarks
 } from './activity-mark-host-sync'
@@ -85,6 +89,7 @@ export function readHostActivityMarks(environmentId: string): void {
   if (!hostSupportsActivityMarks(environmentId)) {
     return
   }
+  flushHeldActivityMarks(environmentId)
   if (read.reading) {
     read.queued = true
     return
@@ -116,7 +121,17 @@ function toClientPatch(raw: unknown): ActivityMarkPatch {
         hostKey.length <= MAX_PANE_KEY_LENGTH &&
         (value === null || (typeof value === 'number' && Number.isFinite(value) && value > 0))
       ) {
-        ;(patch[field] ??= {})[toClientPaneKey(hostKey)] = value
+        const changes = (patch[field] ??= {})
+        const key = toClientPaneKey(hostKey)
+        const previous = changes[key]
+        // A legacy mirror key and its host key name one pane: the later read stands over the other or its absence.
+        if (
+          field !== 'acknowledgedAgentsByPaneKey' ||
+          typeof previous !== 'number' ||
+          (value !== null && value > previous)
+        ) {
+          changes[key] = value
+        }
       }
     }
   }
@@ -160,8 +175,11 @@ function applyResult(
     }
     // Marks restored from this device's last run that belong to the host's panes are answered by this read too,
     // so an undo made elsewhere while this device was closed lands. Changes still queued for the host stay.
+    // Until this device has once sent the host its own marks, the host lacking one may never have had it: sent.
     const state = useAppStore.getState()
     const hostId = toRuntimeExecutionHostId(environmentId)
+    const seeded = state.activityMarkSeeds.includes(activityMarkSeedKey('host', environmentId))
+    const seed: ActivityMarkPatch = {}
     for (const field of ACTIVITY_MARK_FIELDS) {
       for (const key of Object.keys(state[field])) {
         if (
@@ -171,9 +189,16 @@ function applyResult(
               hostId) &&
           !hasQueuedActivityMark(environmentId, field, key)
         ) {
-          ;(patch[field] ??= {})[key] = null
+          if (seeded) {
+            ;(patch[field] ??= {})[key] = null
+          } else {
+            ;(seed[field] ??= {})[toHostSessionPaneKey(key)] = state[field][key]
+          }
         }
       }
+    }
+    if (!seeded) {
+      seedHostActivityMarks(environmentId, seed)
     }
     read.received = reported
   } else {

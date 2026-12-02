@@ -32,16 +32,19 @@ export function withClientReadMarkKeys<
   if (
     !reads ||
     environmentId === undefined ||
+    // Unknown counts as older: its keys must survive a whole-record ui.set back to it.
     readCachedRuntimeEnvironmentCapability(
       environmentId,
       AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY
-    ) === false
+    ) !== true
   ) {
     return ui
   }
   const translated: Record<string, number> = {}
   for (const [hostKey, at] of Object.entries(reads)) {
-    translated[toClientPaneKey(hostKey)] = at
+    const key = toClientPaneKey(hostKey)
+    // A legacy mirror key and its host key name one pane: the later read stands.
+    translated[key] = Math.max(translated[key] ?? 0, at)
   }
   return { ...ui, acknowledgedAgentsByPaneKey: translated }
 }

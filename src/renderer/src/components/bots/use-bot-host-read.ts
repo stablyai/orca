@@ -140,6 +140,7 @@ export function useBotHostRead<T, S = T>(
         read.request(ref, read.partsOf(scope, ref))
       } else {
         missed = true
+        read.noteMissed(ref)
       }
     }
     const onVisible = (): void => {

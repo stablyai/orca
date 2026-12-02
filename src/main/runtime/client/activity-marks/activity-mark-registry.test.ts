@@ -67,4 +67,19 @@ describe('ActivityMarkRegistry', () => {
       marks: { acknowledgedAgentsByPaneKey: { 'tab:old': null, 'tab:new': 10, other: 20 } }
     })
   })
+
+  it('evicts past the cap down to the low mark, oldest first, never an open pane or the key just written', () => {
+    const store = fakeStore()
+    const registry = new ActivityMarkRegistry(store)
+    const reads: Record<string, number> = { open: 1 }
+    for (let index = 0; index < 499; index += 1) {
+      reads[`closed-${index}`] = 100 + index
+    }
+    registry.apply({ acknowledgedAgentsByPaneKey: reads })
+    registry.apply({ acknowledgedAgentsByPaneKey: { added: 50 } }, ['open'])
+    const kept = store.getUI().acknowledgedAgentsByPaneKey ?? {}
+    expect(Object.keys(kept)).toHaveLength(450)
+    expect(kept).toMatchObject({ open: 1, added: 50, 'closed-498': 598 })
+    expect(kept).not.toHaveProperty('closed-0')
+  })
 })

@@ -31,6 +31,7 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'botSidebarView',
   'botChatFolds',
   'botItemActivityMarks',
+  'activityMarkSeeds',
   'agentsShowChildAgents',
   'agentsCompactMode',
   'agentsShowSearch',
