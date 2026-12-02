@@ -3,6 +3,7 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
+import { CodexAppServerUnsupportedError } from '../codex-app-server-request-error'
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
@@ -537,5 +538,37 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(secondChat.exits).toHaveLength(0)
 
     await expect(second.close()).resolves.toBe(true)
+  })
+
+  it('fails closed when thread/loaded/list is unsupported so unclaimed subagents cannot keep running', async () => {
+    const reads: Pick<CodexAppServerConnection, 'request'> = {
+      request: async (method) => {
+        if (method === 'thread/loaded/list') {
+          throw new CodexAppServerUnsupportedError('thread/loaded/list unsupported')
+        }
+        return { data: [], nextCursor: null }
+      }
+    }
+    const discovered = await discoverCodexLoadedSubtree({
+      reads,
+      roots: ['root'],
+      timeoutMs: 2_000
+    })
+    expect(discovered.ok).toBe(false)
+    expect(discovered.loadedSubtree).toEqual(['root'])
+
+    const turns = new CodexSharedServerTurns()
+    const lease = new CodexSharedServerLease(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stopCodexLeaseWriter only reads lease sets on this test lease.
+      {} as unknown as CodexSharedServer,
+      {},
+      'chat-unsupported-list',
+      {},
+      'w-unsupported-list',
+      true
+    )
+    lease.threads.add('root')
+    const stopped = await stopCodexLeaseWriter(reads, lease, turns, 2_000)
+    expect(stopped).toBe(false)
   })
 })

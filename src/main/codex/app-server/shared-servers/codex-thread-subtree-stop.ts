@@ -63,7 +63,7 @@ export async function discoverCodexLoadedSubtree(input: {
     loaded = await listCodexLoadedThreads(input.reads)
   } catch (error) {
     if (isCodexAppServerUnsupportedError(error)) {
-      return { ok: true, loaded: new Set(subtree), subtree, loadedSubtree: [...subtree] }
+      return { ok: false, loaded: new Set(subtree), subtree, loadedSubtree: [...subtree] }
     }
     return { ok: false, loaded: new Set(), subtree, loadedSubtree: [] }
   }
