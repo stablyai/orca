@@ -180,8 +180,9 @@ describe('runOpenOnHost', () => {
 
   it('toasts when the host copy is not loaded', async () => {
     useAppStore.setState({ repos: [] })
-    expect(await runOpenOnHost(workspaceRequest)).toBeNull()
+    expect(await runOpenOnHost(pushRequest)).toBeNull()
     expect(toastError).toHaveBeenCalledOnce()
+    expect(pushBranch).not.toHaveBeenCalled()
     expect(createWorktree).not.toHaveBeenCalled()
   })
 

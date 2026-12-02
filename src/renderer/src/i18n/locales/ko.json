@@ -31543,7 +31543,8 @@
     "missingRemote": "{{host}}의 클론에 원격 {{remote}}이(가) 없습니다",
     "headMismatch": "{{host}}의 {{branch}} 복사본은 {{source}}와(과) 다른 커밋에 있습니다",
     "hostCopyNotLoaded": "{{host}}의 이 프로젝트 복사본이 아직 로드되지 않았습니다",
-    "localCommitsStay_other": "로컬 커밋 {{count}}개는 {{source}}에 남습니다"
+    "localCommitsStay_other": "로컬 커밋 {{count}}개는 {{source}}에 남습니다",
+    "branchChanged": "이 워크스페이스는 더 이상 {{branch}}에 있지 않습니다. 이 대화상자를 다시 여세요"
   },
   "activityInbox": {
     "accessRequest": "{{name}} 님이 액세스를 요청했습니다",

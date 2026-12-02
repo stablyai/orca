@@ -32195,7 +32195,8 @@
     "hostCopyNotLoaded": "Копия этого проекта на {{host}} ещё не загружена",
     "localCommitsStay_one": "Ваш {{count}} локальный коммит остаётся на {{source}}",
     "localCommitsStay_few": "Ваши {{count}} локальных коммита остаются на {{source}}",
-    "localCommitsStay_many": "Ваши {{count}} локальных коммитов остаются на {{source}}"
+    "localCommitsStay_many": "Ваши {{count}} локальных коммитов остаются на {{source}}",
+    "branchChanged": "Это рабочее пространство больше не на {{branch}}. Откройте этот диалог заново"
   },
   "activityInbox": {
     "accessRequest": "{{name}} запрашивает доступ",

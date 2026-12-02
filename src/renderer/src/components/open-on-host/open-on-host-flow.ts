@@ -85,50 +85,53 @@ export async function runOpenOnHost(
   request: OpenOnHostRequest
 ): Promise<OpenOnHostResult | 'failed-after-clone' | null> {
   const { projectId, displayName, target, location, workspace } = request
+  const state = useAppStore.getState()
+  const existingRepoId = location.kind === 'existing' ? location.repoId : null
+  const loadedRepo =
+    existingRepoId !== null
+      ? state.repos.find((repo) => repoMatchesHostIdentity(repo, existingRepoId, target.hostId))
+      : undefined
+  if (existingRepoId !== null && !loadedRepo) {
+    toast.error(
+      translate(
+        'openOnHost.hostCopyNotLoaded',
+        "{{host}}'s copy of this project isn't loaded yet",
+        {
+          host: target.label
+        }
+      ),
+      { duration: ERROR_TOAST_DURATION }
+    )
+    return null
+  }
   // Why: a refused push or branch check must not leave a new clone on the host, so the source side runs first.
   const remoteBranch = workspace ? await prepareSourceBranch(workspace, target) : null
   if (workspace && !remoteBranch) {
     return null
   }
-  const state = useAppStore.getState()
   // setupProjectExistingFolder and setupProjectClone toast their own failures.
-  const existingRepoId = location.kind === 'existing' ? location.repoId : null
   const hostRepo: Repo | null | undefined =
-    existingRepoId !== null
-      ? (state.repos.find((repo) => repoMatchesHostIdentity(repo, existingRepoId, target.hostId)) ??
-        null)
-      : location.kind === 'existing'
-        ? (
-            await state.setupProjectExistingFolder({
-              projectId,
-              hostId: target.hostId,
-              path: location.path,
-              displayName
-            })
-          )?.repo
-        : (
-            await state.setupProjectClone({
-              projectId,
-              hostId: target.hostId,
-              url: location.url,
-              destination: location.destination,
-              ...(location.folderName ? { folderName: location.folderName } : {}),
-              displayName
-            })
-          )?.repo
+    loadedRepo ??
+    (location.kind === 'existing'
+      ? (
+          await state.setupProjectExistingFolder({
+            projectId,
+            hostId: target.hostId,
+            path: location.path,
+            displayName
+          })
+        )?.repo
+      : (
+          await state.setupProjectClone({
+            projectId,
+            hostId: target.hostId,
+            url: location.url,
+            destination: location.destination,
+            ...(location.folderName ? { folderName: location.folderName } : {}),
+            displayName
+          })
+        )?.repo)
   if (!hostRepo) {
-    if (existingRepoId !== null) {
-      toast.error(
-        translate(
-          'openOnHost.hostCopyNotLoaded',
-          "{{host}}'s copy of this project isn't loaded yet",
-          {
-            host: target.label
-          }
-        ),
-        { duration: ERROR_TOAST_DURATION }
-      )
-    }
     return null
   }
   const failed = location.kind === 'clone' ? 'failed-after-clone' : null

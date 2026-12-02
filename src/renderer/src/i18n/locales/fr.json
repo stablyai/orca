@@ -31680,7 +31680,8 @@
     "hostCopyNotLoaded": "La copie de ce projet sur {{host}} n'est pas encore chargée",
     "localCommitsStay_one": "Votre {{count}} commit local reste sur {{source}}",
     "localCommitsStay_other": "Vos {{count}} commits locaux restent sur {{source}}",
-    "localCommitsStay_many": "Vos {{count}} commits locaux restent sur {{source}}"
+    "localCommitsStay_many": "Vos {{count}} commits locaux restent sur {{source}}",
+    "branchChanged": "Cet espace de travail n'est plus sur {{branch}}. Rouvrez cette boîte de dialogue"
   },
   "activityInbox": {
     "accessRequest": "{{name}} a demandé l’accès",

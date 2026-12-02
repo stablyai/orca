@@ -32112,7 +32112,8 @@
     "hostCopyNotLoaded": "A cópia deste projeto em {{host}} ainda não foi carregada",
     "localCommitsStay_one": "Seu {{count}} commit local fica em {{source}}",
     "localCommitsStay_other": "Seus {{count}} commits locais ficam em {{source}}",
-    "localCommitsStay_many": "Seus {{count}} commits locais ficam em {{source}}"
+    "localCommitsStay_many": "Seus {{count}} commits locais ficam em {{source}}",
+    "branchChanged": "Este workspace não está mais em {{branch}}. Reabra esta caixa de diálogo"
   },
   "activityInbox": {
     "accessRequest": "{{name}} pediu acesso",
