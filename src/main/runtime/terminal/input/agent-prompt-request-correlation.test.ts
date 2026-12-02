@@ -101,8 +101,22 @@ it('reserves no working sequence for a turn that opened without one', () => {
   // The agent is already working when a's turn begins, so the rows alone report it.
   correlation.settleHookTurnStart(PTY, 200)
   expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
-  // The rows are idle again when b's turn opens its own working edge.
+  // The rows go idle with no working edge produced; b's turn then opens its own.
+  correlation.settleHookTurnEnd(PTY, 1, 0)
   expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1))).toBe(true)
+})
+
+it('keeps a late working edge for the hook-settled turn that produced it', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  correlation.register(PTY, request('a', null))
+  correlation.register(PTY, request('b', null))
+  correlation.settleHookTurnStart(PTY, 200)
+  expect(correlation.acceptTurnStart(PTY, 1, 'a', 0, null, hook(200))).toBe(true)
+  // a's working edge lands after its hook row, and the row is idle again before b polls.
+  correlation.settleHookTurnEnd(PTY, 1, 1)
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, lifecycle(1))).toBe(false)
+  correlation.settleHookTurnStart(PTY, 300)
+  expect(correlation.acceptTurnStart(PTY, 1, 'b', 0, null, hook(300))).toBe(true)
 })
 
 it('keeps a request a later turn settled, however many turns follow', () => {

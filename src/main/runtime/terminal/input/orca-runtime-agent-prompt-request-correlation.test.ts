@@ -34,6 +34,8 @@ function paneWithRows() {
       },
       getTerminalHandleForPaneKey: (paneKey: string) => (paneKey === PANE ? HANDLE : null),
       getLivePtyForHandle: (handle: string) => (handle === HANDLE ? { pty: { ptyId: PTY } } : null),
+      agentPromptLifecycleByPtyId: new Map(),
+      getPtyLifecycleGeneration: () => 1,
       getFreshExplicitAgentStatusForPty: () => ({
         status: status.startedAt === null ? 'done' : 'working',
         updatedAt: 1,

@@ -147,7 +147,10 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     this.subscribeAgentStatusRowChanges((paneKey) => this.settlePaneHookTurnStart(paneKey))
   }
 
-  /** Hook rows changed for a pane: hand over the turn start its live terminal reports, read as an observer reads it. */
+  /**
+   * Hook rows changed for a pane: hand over the turn start its live terminal reports, read as an observer reads it,
+   * or the working sequence when no turn is working, so an edge the settled turn produced late stays its own.
+   */
   protected settlePaneHookTurnStart(paneKey: string): void {
     const handle = this.getTerminalHandleForPaneKey(paneKey)
     const ptyId = handle ? this.getLivePtyForHandle(handle)?.pty.ptyId : undefined
@@ -157,6 +160,12 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
     if (explicit?.status === 'working' && explicit.mainAgentWorkingStartedAt !== null) {
       this.agentPromptCorrelation.settleHookTurnStart(ptyId, explicit.mainAgentWorkingStartedAt)
+    } else {
+      this.agentPromptCorrelation.settleHookTurnEnd(
+        ptyId,
+        this.getPtyLifecycleGeneration(ptyId),
+        this.agentPromptLifecycleByPtyId.get(ptyId)?.workingSequence ?? 0
+      )
     }
   }
 

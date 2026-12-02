@@ -22,7 +22,7 @@ type HookTurnClaim = { generation: number; kind: 'hook'; value: number | null; r
 
 type TurnStartClaim = SettledTurnClaim | HookTurnClaim
 
-/** The last turn a hook start settled; while its row is what the pane shows, a working edge is that turn's. */
+/** The last turn a hook start settled; a working edge is its own until a later turn's row shows. */
 type HookSettledTurn = {
   generation: number
   requestId: string
@@ -115,6 +115,14 @@ export class AgentPromptRequestCorrelation {
     }
   }
 
+  /** The rows left the turn a hook start settled: a working edge produced by then is that turn's, polled or not. */
+  settleHookTurnEnd(ptyId: string, generation: number, workingSequence: number): void {
+    const hookTurn = this.hookSettledTurnByPty.get(ptyId)
+    if (hookTurn && hookTurn.generation === generation) {
+      this.reserveEdgeForHookTurn(ptyId, hookTurn, workingSequence)
+    }
+  }
+
   acceptTurnStart(
     ptyId: string,
     generation: number,
@@ -167,7 +175,15 @@ export class AgentPromptRequestCorrelation {
     generation: number,
     evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>
   ): void {
-    this.reserveEdgeForHookSettledTurn(ptyId, generation, evidence)
+    // A working edge seen while a hook-settled turn's row is what the pane shows opens that turn, not a later request's.
+    const hookTurn = this.hookSettledTurnByPty.get(ptyId)
+    if (
+      hookTurn &&
+      hookTurn.generation === generation &&
+      hookTurn.workingStartedAt === evidence.hookWorkingStartedAt
+    ) {
+      this.reserveEdgeForHookTurn(ptyId, hookTurn, evidence.workingSequence)
+    }
     for (const candidate of this.requestsByPty.get(ptyId) ?? []) {
       if (
         candidate.generation !== generation ||
@@ -198,35 +214,32 @@ export class AgentPromptRequestCorrelation {
         }
       }
       claims.push({ generation, kind: 'hook', value: null, requestId: candidate.requestId })
+      this.pruneClaims(ptyId, claims)
     }
   }
 
-  /** A working edge seen while a hook-settled turn's row is what the pane shows opens that turn, not a later request's. */
-  private reserveEdgeForHookSettledTurn(
+  /** The edge belongs to the turn a hook start settled while no later turn's row has shown. */
+  private reserveEdgeForHookTurn(
     ptyId: string,
-    generation: number,
-    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>
+    hookTurn: HookSettledTurn,
+    workingSequence: number
   ): void {
-    const hookTurn = this.hookSettledTurnByPty.get(ptyId)
     const claims = this.claimsByPty.get(ptyId) ?? []
     if (
-      !hookTurn ||
-      hookTurn.generation !== generation ||
-      hookTurn.workingStartedAt !== evidence.hookWorkingStartedAt ||
-      hookTurn.baselineWorkingSequence >= evidence.workingSequence ||
+      hookTurn.baselineWorkingSequence >= workingSequence ||
       claims.some(
         (claim) =>
           claim.kind === 'lifecycle' &&
-          claim.generation === generation &&
-          (claim.requestId === hookTurn.requestId || claim.value === evidence.workingSequence)
+          claim.generation === hookTurn.generation &&
+          (claim.requestId === hookTurn.requestId || claim.value === workingSequence)
       )
     ) {
       return
     }
     this.recordClaim(ptyId, {
-      generation,
+      generation: hookTurn.generation,
       kind: 'lifecycle',
-      value: evidence.workingSequence,
+      value: workingSequence,
       requestId: hookTurn.requestId
     })
   }
@@ -265,17 +278,22 @@ export class AgentPromptRequestCorrelation {
     )
     if (existing === -1) {
       claims.push(claim)
-      // A registered request's claim is what keeps it settled once its own observer is gone.
-      if (claims.length > REQUESTS_PER_PTY_LIMIT) {
-        const index = claims.findIndex((candidate) => !this.isRegistered(ptyId, candidate))
-        if (index !== -1) {
-          claims.splice(index, 1)
-        }
-      }
     } else {
       claims[existing] = claim
     }
+    this.pruneClaims(ptyId, claims)
     this.claimsByPty.set(ptyId, claims)
+  }
+
+  /** A registered request's claim is what keeps it settled once its own observer is gone; the rest is history. */
+  private pruneClaims(ptyId: string, claims: TurnStartClaim[]): void {
+    for (
+      let index = claims.findIndex((candidate) => !this.isRegistered(ptyId, candidate));
+      claims.length > REQUESTS_PER_PTY_LIMIT && index !== -1;
+      index = claims.findIndex((candidate) => !this.isRegistered(ptyId, candidate))
+    ) {
+      claims.splice(index, 1)
+    }
   }
 
   private isRegistered(ptyId: string, claim: TurnStartClaim): boolean {
