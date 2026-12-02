@@ -75,12 +75,17 @@ async function withSettledBotChat(
   }
 }
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selection store is protected; the tests write a client selection through it as a paired client's navigation would.
-const selectionsOf = (runtime: object) =>
-  (runtime as unknown as { clientSessionTabSelections: ClientSessionTabSelectionStore })
-    .clientSessionTabSelections
+type ChatCloseRuntime = ReturnType<
+  ReturnType<typeof createOrchestrationRpcHarness>['setup']
+>['runtime']
+
+// The store is protected; the tests write a client selection through it as a paired client's navigation would.
+const selectionsOf = (runtime: ChatCloseRuntime): ClientSessionTabSelectionStore =>
+  runtime['clientSessionTabSelections']
 
 const options = { olderThanMs: 60 * 60_000 }
+
+type SavedTabExtra = { lastFocusedAt?: number; isPinned?: boolean }
 
 it('retires an old non-Worker bot tab while its conversation still accepts mail', () =>
   withSettledBotChat(async ({ rig, ctx, runtime, bot, sessionId }) => {
@@ -195,11 +200,21 @@ it('drops the journal hide when the desktop window selects the tab before the wr
               worktree: workspaceId,
               publicationEpoch: 'desktop',
               snapshotVersion: 1,
+              activeGroupId: null,
               activeTabId: tabId,
+              activeTabType: 'agent-session',
               tabGroups: [],
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard facts read only the id, type, session and active flag of a row.
-              tabs: [{ id: tabId, type: 'agent-session', sessionId, isActive: true }] as never
-            } as never)
+              tabs: [
+                {
+                  type: 'agent-session',
+                  id: tabId,
+                  title: 'Bot chat',
+                  sessionId,
+                  agent: 'claude',
+                  isActive: true
+                }
+              ]
+            })
           }
         }
       })
@@ -259,6 +274,35 @@ it('does not count a phone’s drafts as covered by the window’s answer', () =
     // First projection only, no session.tabs.activate: the phone can already type into what it shows.
     selectionsOf(runtime).project(frame, 'phone')
     expect(read()).toBe('paired_client')
+  }))
+
+it('keeps every workspace protected while a phone paired before the upgrade stays paired', () =>
+  withSettledBotChat(async ({ runtime, sessionId }) => {
+    vi.mocked(runtime.readChatCloseProtection).mockRestore()
+    const workspaceId = folderWorkspaceKey('w1')
+    vi.spyOn(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
+      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
+      'getWorkspaceSessionForWorktree'
+    ).mockReturnValue({
+      unifiedTabs: {
+        [workspaceId]: [
+          {
+            id: 'tab-1',
+            entityId: sessionId,
+            contentType: 'agent-session',
+            worktreeId: workspaceId
+          }
+        ]
+      }
+    })
+    let unrecordedPhonePaired = true
+    runtime.setUnrecordedPhoneExposureSource(() => unrecordedPhonePaired)
+    const read = () => runtime.readChatCloseProtection(sessionId, workspaceId, new Set(['tab-1']))
+    // No projection ever reached this host's store, yet the phone may hold a draft from the older host.
+    expect(read()).toBe('paired_client')
+    unrecordedPhonePaired = false
+    expect(read()).toBeNull()
   }))
 
 it('answers clean for a host with no desktop and unavailable for a desktop without a window', async () => {
@@ -376,7 +420,7 @@ it('moves the revision when the chat is focused or pinned', () =>
   withSettledBotChat(async ({ runtime, sessionId }) => {
     vi.mocked(runtime.readChatCloseRevision).mockRestore()
     const workspaceId = folderWorkspaceKey('w1')
-    const saved = (extra: object = {}) => ({
+    const saved = (extra: SavedTabExtra = {}) => ({
       unifiedTabs: {
         [workspaceId]: [
           {
@@ -394,7 +438,7 @@ it('moves the revision when the chat is focused or pinned', () =>
       runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
       'getWorkspaceSessionForWorktree'
     )
-    const revision = (extra?: object) => {
+    const revision = (extra?: SavedTabExtra) => {
       stub.mockReturnValue(saved(extra))
       return runtime.readChatCloseRevision(sessionId, workspaceId)
     }
