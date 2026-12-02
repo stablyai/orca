@@ -5702,7 +5702,10 @@
       "unreachableSingle": "Couldn’t reach {{name}}. Make sure Orca is running there, then try again.",
       "workspaceUnavailable": "This chat’s workspace is no longer available on {{name}}.",
       "workspaceUnavailableUnnamed": "This chat’s workspace is no longer available on your computer.",
-      "needsNewerOrca": "Opening this link needs a newer version."
+      "needsNewerOrca": "Opening this link needs a newer version.",
+      "itemNotOpened": "Can’t open this",
+      "itemNotOwner": "This work is tracked in its owner’s Orca. Only the agent’s owner can open it.",
+      "itemMissing": "That item isn’t on this computer."
     },
     "activity": {
       "loading": "Loading activity…",
@@ -6454,11 +6457,15 @@
       "never": "Not yet",
       "tidying": "Tidying…",
       "now": "Tidy now",
-      "merged": "Merged {{count}} repeated lines",
+      "merged_one": "Merged {{count}} repeated line",
+      "merged_other": "Merged {{count}} repeated lines",
       "replaced": "Marked replaced: {{fact}}",
-      "filed": "Filed {{count}} lines into memory/{{topic}}.md",
-      "moved": "Moved {{count}} old lines to the archive",
-      "readChats": "read {{count}} chats",
+      "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
+      "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+      "moved_one": "Moved {{count}} old line to the archive",
+      "moved_other": "Moved {{count}} old lines to the archive",
+      "readChats_one": "read {{count}} chat",
+      "readChats_other": "read {{count}} chats",
       "took": "took {{value}} min",
       "learned": "Learned from chats",
       "tidied": "Tidied",
@@ -6713,7 +6720,8 @@
         "showMore": "Show more",
         "placeOf": "{{index}} of {{total}}",
         "previous": "Previous item",
-        "next": "Next item"
+        "next": "Next item",
+        "numberLabel": "Item {{number}}"
       },
       "readFailedShort": "Couldn’t load items.",
       "lastRead": "Showing the last items read.",
@@ -6819,7 +6827,11 @@
       "connectorFix": "Sign in or fix it",
       "questions": "{{count}} questions",
       "signInApps": "Sign in to {{count}} apps",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "Sent “{{answer}}”",
+      "answer": "Answer…",
+      "changed": "It changed before your answer went. Check it again.",
+      "alreadySent": "It was already sent."
     },
     "chat": {
       "nothingToReport": "Nothing to report",
@@ -8068,6 +8080,7 @@
       }
     },
     "failures": {
+      "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookUnfinished": "The last look didn't finish.",
       "lookTimedOut": "The last look was stopped after {{minutes}} min.",
       "lookInterrupted": "Orca stopped during the last look.",
@@ -8599,7 +8612,9 @@
           "kimiCredentialsMissingToken": "Kimi credentials file is missing an access token",
           "kimiQuotaWindowsMissing": "Kimi usage response did not include quota windows",
           "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}",
-          "kimiSessionExpired": "Kimi session expired — run kimi {{where}}, then retry usage.",
+          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Orca, then retry usage.",
+          "kimiSessionExpiredWsl": "Kimi session expired — run kimi inside WSL ({{distro}}), then retry usage.",
+          "kimiSessionExpiredWslDefault": "Kimi session expired — run kimi in the default WSL distro, then retry usage.",
           "kimiUsageUnauthorizedHttp": "Kimi usage request unauthorized (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi usage request failed (HTTP {{status}})",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",

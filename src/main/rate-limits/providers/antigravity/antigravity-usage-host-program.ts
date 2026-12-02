@@ -49,16 +49,22 @@ function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return defined
 }
 
+export function resolveAntigravityHostHome(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform
+): string {
+  return platform === 'win32'
+    ? (readEnvCaseInsensitive(env, 'USERPROFILE') ??
+        readEnvCaseInsensitive(env, 'HOME') ??
+        homedir())
+    : (env.HOME ?? env.USERPROFILE ?? homedir())
+}
+
 function antigravityInstallDirectories(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
 ): string[] {
-  const homePath =
-    platform === 'win32'
-      ? (readEnvCaseInsensitive(env, 'USERPROFILE') ??
-        readEnvCaseInsensitive(env, 'HOME') ??
-        homedir())
-      : (env.HOME ?? env.USERPROFILE ?? homedir())
+  const homePath = resolveAntigravityHostHome(env, platform)
   const directories = [
     ...(platform === 'win32'
       ? windowsLocalAppDataBinDirectories(definedEnv(env), homePath, 'agy')
@@ -198,6 +204,9 @@ export async function verifyHostAntigravityVersion(
 }
 
 export type HostAntigravityRunner = {
+  homePath: string
+  env: NodeJS.ProcessEnv
+  platform: NodeJS.Platform
   run: (args: readonly string[], timeoutMs: number) => Promise<AntigravityVersionProbeResult>
   verifyVersion: () => Promise<
     { supported: true; version: string } | { supported: false; version: string | null }
@@ -227,6 +236,7 @@ export async function prepareHostAntigravityRunner(
   if (!program) {
     return null
   }
+  const homePath = resolveAntigravityHostHome(env, platform)
   // agy is a Go CLI that reads only proxy env vars; WSL runs keep the guest's own proxy env.
   const probeEnv = withConfiguredProxyEnv(env, options.networkProxySettings) ?? env
   const runCommand = options.runCommand ?? runProcess
@@ -240,6 +250,9 @@ export async function prepareHostAntigravityRunner(
       signal: options.signal
     })
   return {
+    homePath,
+    env: probeEnv,
+    platform,
     run,
     verifyVersion: () =>
       verifyHostAntigravityVersion(program, runCommand, () =>

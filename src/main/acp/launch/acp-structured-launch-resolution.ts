@@ -8,14 +8,11 @@ import { acpSpecRelays } from '../process/acp-relay-work-markers'
 
 import {
   resolveAgainAfterRefreshOnMissingProgram,
-  type StructuredAgentCommand,
-  type StructuredAgentCommandSettings,
-  type StructuredAgentResolutionOperation
+  type StructuredAgentCommand
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 // Launch from durable record values for the working directory, pinned account and resume session.
 
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -28,7 +25,7 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   withNativeChatVisualsEnv
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
-import type { AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
+import type { AcpKeptLaunch, AcpLaunchSpec, AcpPreparedAccount } from './acp-launch-contract'
 import { readAcpLaunchInvocation } from './acp-read-launch-invocation'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import type { SavedProviderTurnReads } from '../../native-chat/agent-session-journal/journal-provider-turn-saved'
@@ -80,6 +77,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   toolsKey?: string
   /** The saved model the launch line carries. */
   launchModel?: string
+  /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
+  kept?: AcpKeptLaunch
   /** Set by the account's preparation (`prepareAcpLaunch`). */
   preparedAccount?: AcpPreparedAccount
   /** The launched program's version, when its check or managed release names it. */
@@ -110,34 +109,12 @@ export type AcpStructuredLaunchPartDeps = {
   preTrustWorkspace?: (location: AgentSessionRecord['location']) => boolean | Promise<boolean>
 } & Pick<AcpLaunchVisualsDeps, 'logger'>
 
-export type AcpLaunchSettings = StructuredAgentCommandSettings &
-  Partial<Pick<GlobalSettings, 'antigravityChatAuth'>>
-
-export type AcpLaunchInvocationDeps = {
-  operation?: StructuredAgentResolutionOperation
-  /** Reread per acquisition. */
-  resolveEnvironment: () => Promise<Record<string, string>>
-  resolveLaunchEnv?: (agent: string) => Record<string, string>
-  /** Reread per acquisition; absent uses the stock command. */
-  resolveCommandSettings?: () => AcpLaunchSettings
-  /** Optional environment refresh after a missing-program lookup. */
-  refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
-  /** Resolves relative PATH entries against the launch directory. */
-  resolveWorkingDirectory?: () => Promise<string> | string
-} & Pick<
-  AcpStructuredLaunchPartDeps,
-  'resolveCommand' | 'homePath' | 'inheritedEnv' | 'dataDirectory'
->
-
-/** What a launch runs, and the spec of the backend the account home pins. */
-export type AcpLaunchInvocation = StructuredAgentCommand & {
-  /** The managed release's version, when the launch runs one. */
-  version?: string
-  env: Record<string, string>
-  envToDelete: string[]
-  spec: AcpLaunchSpec
-  antigravityChatAuth?: AntigravityChatAuthConfig
-}
+export type {
+  AcpLaunchInvocation,
+  AcpLaunchInvocationDeps,
+  AcpLaunchSettings
+} from './acp-launch-invocation'
+import type { AcpLaunchInvocation, AcpLaunchInvocationDeps } from './acp-launch-invocation'
 
 /** Resolve chats and probes consistently; optionally refresh once after a missing-program lookup. */
 export function resolveAcpLaunchInvocation(
@@ -160,18 +137,20 @@ export function acpStructuredLaunchPart(
   return withAcpToolFreeFolder(deps, async (basis, identity) => {
     const { record } = basis
     const movedHome = await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)
-    const { env, envToDelete, command, prefixArgs, spec, antigravityChatAuth, version } =
-      await resolveAcpLaunchInvocation(agentSpec, movedHome ?? record.accountHome, {
-        resolveEnvironment: basis.baseEnvironment,
-        resolveLaunchEnv: () => basis.launchEnv(),
-        resolveCommandSettings: basis.commandSettings,
-        refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
-        resolveWorkingDirectory: basis.launchDirectory,
-        ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
-        ...(deps.homePath ? { homePath: deps.homePath } : {}),
-        ...(deps.inheritedEnv ? { inheritedEnv: deps.inheritedEnv } : {}),
-        dataDirectory: deps.dataDirectory
-      })
+    const accountHome = movedHome ?? record.accountHome
+    const invocation = await resolveAcpLaunchInvocation(agentSpec, accountHome, {
+      chat: identity.sessionId,
+      resolveEnvironment: basis.baseEnvironment,
+      resolveLaunchEnv: () => basis.launchEnv(),
+      resolveCommandSettings: basis.commandSettings,
+      refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
+      resolveWorkingDirectory: basis.launchDirectory,
+      ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
+      ...(deps.homePath ? { homePath: deps.homePath } : {}),
+      ...(deps.inheritedEnv ? { inheritedEnv: deps.inheritedEnv } : {}),
+      dataDirectory: deps.dataDirectory
+    })
+    const { env, envToDelete, command, prefixArgs, spec, antigravityChatAuth, version } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
     const cwd = await basis.launchDirectory()
     const visuals = spec.skillRoots || visualsByInstructions(spec) ? await basis.visuals() : null
@@ -179,13 +158,16 @@ export function acpStructuredLaunchPart(
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
     const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
-    // PATH may have changed since chat creation.
-    const launchVersion = await checkAcpLaunchVersion(
-      spec,
-      { command, prefixArgs, cwd, env, chat: identity.sessionId },
-      roots.length > 0,
-      deps.probeVersion
-    )
+    // PATH may have changed since chat creation; a kept-only reattach never runs the program.
+    const launchVersion =
+      invocation.kept === 'only'
+        ? { status: 'unknown' as const, version: null }
+        : await checkAcpLaunchVersion(
+            spec,
+            { command, prefixArgs, cwd, env, chat: identity.sessionId },
+            roots.length > 0,
+            deps.probeVersion
+          )
     if (launchVersion.status === 'tooOld') {
       throw AgentCliInstallationError.tooOld(spec.agent, launchVersion)
     }
@@ -276,6 +258,7 @@ export function acpStructuredLaunchPart(
         ...(model ? { launchModel: model } : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),
+        ...(invocation.kept ? { kept: invocation.kept } : {}),
         resume: await resolveAcpLaunchResume({
           agent: spec.agent,
           sessionId: identity.sessionId,

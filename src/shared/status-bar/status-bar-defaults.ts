@@ -4,6 +4,7 @@ import type { StatusBarItem } from '../ui-chrome/ui-chrome-types'
 export const DEFAULT_STATUS_BAR_ITEMS: StatusBarItem[] = [
   'claude',
   'codex',
+  'antigravity',
   'opencode-go',
   'kimi',
   'kimchi',
@@ -24,6 +25,7 @@ const DEFAULT_ON_STATUS_BAR_ITEMS = [
   ['_kimiStatusBarDefaultAdded', 'kimi'],
   ['_kimchiStatusBarDefaultAdded', 'kimchi'],
   ['_minimaxStatusBarDefaultAdded', 'minimax'],
+  ['_antigravityStatusBarDefaultRestored', 'antigravity'],
   ['_grokStatusBarDefaultAdded', 'grok'],
   ['_cursorStatusBarDefaultAdded', 'cursor'],
   ['_zcodeStatusBarDefaultAdded', 'zcode'],

@@ -10,7 +10,6 @@ import { isStatusBarItemAvailable } from './status-bar-agent-gating'
 import { collectStatusRosterProviders } from './status-bar-provider-roster'
 import {
   getVisibleUsageProvider,
-  isAntigravityStatusBarToggleChecked,
   isAnyUsageProviderFetching,
   isUsageEmptyState,
   withConfiguredUsageFlags
@@ -25,10 +24,6 @@ import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
-import {
-  disableAntigravityUsageMeter,
-  enableAntigravityUsageMeter
-} from '../usage/AntigravityUsageDisclaimerDialog'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function useStatusBarController(floatingTerminalOpen: boolean) {
@@ -71,7 +66,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
-  const [antigravityDisclaimerOpen, setAntigravityDisclaimerOpen] = useState(false)
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -86,12 +80,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])
-  useEffect(() => {
-    // Why: a consent prompt opened on a local workspace must not reappear after visiting a remote one.
-    if (remoteOwned) {
-      setAntigravityDisclaimerOpen(false)
-    }
-  }, [remoteOwned])
 
   const refreshDetectedAgents = useAppStore((s) => s.refreshDetectedAgents)
 
@@ -100,20 +88,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }
 
   const { claude, codex, opencodeGo, kimi, kimchi, minimax, grok, cursor } = rateLimits
-  const antigravityUsageEnabled = settings?.antigravityUsageEnabled === true
-
-  // Opt-in Antigravity usage requires explicit consent plus the status-bar toggle and detected CLI.
-  const antigravityUsageConfigured =
-    !remoteOwned &&
-    antigravityUsageEnabled &&
-    statusBarItems.includes('antigravity') &&
-    isStatusBarItemAvailable('antigravity', detectedAgentIds)
   // Use owner-specific durable setup flags; viewer credentials cannot establish remote configuration.
-  const usageSettings = withConfiguredUsageFlags(
-    remoteOwned ? null : settings,
-    rateLimits,
-    antigravityUsageConfigured
-  )
+  const usageSettings = withConfiguredUsageFlags(remoteOwned ? null : settings, rateLimits)
   const visibleClaude = getVisibleUsageProvider('claude', claude, usageSettings)
   const visibleCodex = getVisibleUsageProvider('codex', codex, usageSettings)
   const visibleKimi = getVisibleUsageProvider('kimi', kimi, usageSettings)
@@ -129,7 +105,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
   const showCliProvider = (
-    id: 'claude' | 'codex' | 'kimi' | 'grok' | 'muse',
+    id: 'claude' | 'codex' | 'antigravity' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
   ): boolean =>
     visible !== null &&
@@ -138,14 +114,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showClaude = showCliProvider('claude', visibleClaude)
   const showCodex = showCliProvider('codex', visibleCodex)
   const showKimi = showCliProvider('kimi', visibleKimi)
-  const showAntigravity =
-    visibleAntigravity !== null &&
-    isAntigravityStatusBarToggleChecked({
-      remoteOwned,
-      antigravityUsageEnabled,
-      itemVisible: statusBarItems.includes('antigravity')
-    }) &&
-    isStatusBarItemAvailable('antigravity', detectedAgentIds)
+  const showAntigravity = showCliProvider('antigravity', visibleAntigravity)
   // Kimchi's saved API key can provide usage independently of CLI detection.
   const showKimchi = visibleKimchi !== null && statusBarItems.includes('kimchi')
   // MiniMax supports cookie/API-key usage without an installed CLI.
@@ -162,9 +131,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // OpenCode Go usage can use web credentials independently of CLI detection.
   const visibleOpencodeGo = getVisibleUsageProvider('opencode-go', opencodeGo, usageSettings)
   const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
-  // Show the off-by-default notice row whenever local agy is detected and opt-in usage is off.
-  const showAntigravityUsageNotice =
-    !remoteOwned && !antigravityUsageEnabled && detectedAgentIds?.includes('antigravity') === true
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
@@ -255,41 +221,16 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     setUsageMenuOpen(nextOpen)
   }
 
-  const handleRequestEnableAntigravityUsage = (): void => {
-    if (remoteOwned) {
-      return
-    }
-    setUsageMenuOpen(false)
-    setMenuOpen(false)
-    setAntigravityDisclaimerOpen(true)
-  }
-  const handleConfirmEnableAntigravityUsage = (): void => {
-    if (remoteOwned) {
-      return
-    }
-    enableAntigravityUsageMeter(t)
-  }
-  const handleDisableAntigravityUsage = (): void => {
-    setUsageMenuOpen(false)
-    setMenuOpen(false)
-    disableAntigravityUsageMeter(t)
-  }
-
   return {
-    antigravityDisclaimerOpen: antigravityDisclaimerOpen && !remoteOwned,
-    antigravityUsageEnabled,
     anyFetching,
     anyVisible,
     canSignInFromUsageRow,
     detectedAgentIds,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
-    handleConfirmEnableAntigravityUsage,
-    handleDisableAntigravityUsage,
     handleManageAccounts: () => handleOpenProviderAccounts(null),
     handleOpenProviderAccounts,
     handleRefresh,
-    handleRequestEnableAntigravityUsage,
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
@@ -302,11 +243,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     recordFeatureInteraction,
     remoteOwner,
     rosterProviders,
-    setAntigravityDisclaimerOpen,
     setMenuOpen,
     setMenuPoint,
     setStatusBarUsageMode,
-    showAntigravityUsageNotice,
     showEmptyUsageCta,
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,

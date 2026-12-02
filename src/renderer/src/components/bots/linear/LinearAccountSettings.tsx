@@ -12,6 +12,7 @@ import { SettingsSubsectionHeader } from '@/components/settings/form-controls/Se
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
+import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-connect-state'
@@ -92,6 +93,7 @@ export function LinearAccountSettings({
   const t = useTranslate()
   const view = useBotLinear(hostId)
   const connect = useConnectorConnect(hostId, 'linear')
+  const pagesOpen = useBotHostPagesOpen(hostId)
 
   const unlink = async (workspaceId: string): Promise<void> => {
     const result = await botLinearCalls(hostId).unlink({ workspaceId })
@@ -161,7 +163,7 @@ export function LinearAccountSettings({
                 </p>
               </div>
               <DefaultBotPicker hostId={hostId} workspace={workspace} />
-              {isPairedWebClientWindow() ? null : (
+              {isPairedWebClientWindow() || !pagesOpen ? null : (
                 <Button
                   size="sm"
                   variant="outline"

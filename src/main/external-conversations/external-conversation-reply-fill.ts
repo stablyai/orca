@@ -27,6 +27,8 @@ export type EndedTurnReplies = {
   /** The turn's opening message: a continuation fills only the rows its admission claimed. */
   openerItemId?: string
   outcome: AgentJournalTurnOutcome
+  /** The cancellation only took a newer message (AgentJournalTurnLifecycle.steered). */
+  steered?: true
   prose: string
   /** A bot's newest root prose in the turn: before its last tool call, its answer when no retry asks
    *  again; after it, its last message, all an older build's row read for the quiet marker. */

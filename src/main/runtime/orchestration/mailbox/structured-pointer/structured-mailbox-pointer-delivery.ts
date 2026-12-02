@@ -3,17 +3,13 @@
 import { StructuredMailPasses } from './structured-mail-passes'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
-import type {
-  StructuredMailFollowUp,
-  StructuredPointerDeliveryDependencies
-} from './structured-mailbox-pointer-host-contract'
+import type { StructuredPointerDeliveryDependencies } from './structured-mailbox-pointer-host-contract'
 import { completionReportFollowUp } from '../../workers/reports/report-follow-up-action'
 import { StructuredMailBurstWait } from '../structured-mail/structured-mail-coalesce'
-import {
-  admitStructuredMailBatch,
-  resendStructuredMailCards,
-  type StructuredMailCardAdmission
-} from './structured-mail-card-admission'
+import type { StructuredMailCardAdmission } from './structured-mail-card-admission'
+import { admitStructuredMailBatch } from './structured-mail-card-batch'
+import { retryStructuredEscalation } from './structured-mail-escalation-retry'
+import { resendStructuredMailCards } from './structured-mail-card-resend'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import {
   orchestrationMailNotice,
@@ -47,25 +43,29 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     this.settledState.invalidate(mailboxHandle)
     this.deliverForHandle(mailboxHandle)
   })
-  private readonly replyFollowUp: StructuredMailFollowUp
   private readonly admission: StructuredMailCardAdmission<TWaiter>
   private readonly burst = new StructuredMailBurstWait({
     idle: (sessionId) => this.deps.host.idle?.(sessionId) ?? Promise.resolve(false),
     redrive: (mailboxHandle) => this.deliverForHandle(mailboxHandle)
   })
+  readonly retryEscalation = retryStructuredEscalation({
+    getAdmission: () => this.admission,
+    passes: this.passes,
+    parking: this.parking,
+    failed: (mailbox) => this.forgetSettled(mailbox)
+  })
+  readonly afterPass = this.passes.afterPass
 
   constructor(private readonly deps: StructuredPointerDeliveryDependencies<TWaiter>) {
     this.authority = new mailCustody.StructuredMailAuthority({
       ...deps,
       resolve: deps.resolveStructuredTarget
     })
-    // Without the runtime's own answer, a finished report still offers its follow-up.
-    this.replyFollowUp = (db, message, sessionId) =>
-      deps.replyFollowUp?.(db, message, sessionId) ?? completionReportFollowUp(db, message)
     this.admission = {
       deps,
       authority: this.authority,
-      replyFollowUp: this.replyFollowUp,
+      replyFollowUp: (db, message, sessionId) =>
+        deps.replyFollowUp?.(db, message, sessionId) ?? completionReportFollowUp(db, message),
       redeliver: (mailboxHandle) => this.redeliver(mailboxHandle)
     }
   }
