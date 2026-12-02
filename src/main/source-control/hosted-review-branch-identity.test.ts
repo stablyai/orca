@@ -3,7 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { createHostedReview } from './hosted-review-creation'
+import { _resetGiteaPullRequestScanCache } from '../gitea/pull-request-scan-cache'
+import { invalidateHostedReviewBranchCache } from './hosted-review-branch-cache'
+import { createHostedReview, getHostedReviewCreationEligibility } from './hosted-review-creation'
 import { getPullRequestDraftContext } from '../text-generation/pull-request-context/pull-request-context'
 
 const forgeRemoteUrl = 'https://codeberg.org/fixture/repo.git'
@@ -85,6 +87,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  _resetGiteaPullRequestScanCache()
+  invalidateHostedReviewBranchCache(repoPath, 'local')
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
@@ -122,6 +126,121 @@ it.each([
   expect(await submitReview(base)).toMatchObject({ ok: false, reason })
   expect(submissions).toEqual([])
 })
+
+function forgeReview(number: number, branch: string, state = 'open') {
+  return {
+    number,
+    html_url: `https://codeberg.org/fixture/repo/pulls/${number}`,
+    title: 'Existing review',
+    state,
+    head: { label: branch, ref: `refs/pull/${number}/head` }
+  }
+}
+
+it.each([
+  ['found', { ok: false, reason: 'existing_review' }],
+  ['absent', { ok: true, number: 17 }],
+  ['failed', { ok: false, reason: 'review_lookup_unavailable' }]
+] as const)('uses a head-filtered lookup when the branch is %s', async (lookup, expected) => {
+  let headLookups = 0
+  vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      submissions.push(JSON.parse(String(init.body)))
+      return Response.json(forgeReview(17, 'Feature'))
+    }
+    if (url.searchParams.get('head') !== 'Feature' || url.searchParams.get('state') !== 'all') {
+      throw new Error(`Unexpected lookup ${url}`)
+    }
+    headLookups++
+    if (lookup === 'failed') {
+      return new Response(null, { status: 503 })
+    }
+    return Response.json(lookup === 'found' ? [forgeReview(700, 'Feature', 'closed')] : [])
+  })
+
+  expect(await submitReview('origin/main')).toMatchObject(expected)
+  expect(headLookups).toBe(1)
+  expect(submissions).toEqual(
+    lookup === 'absent' ? [expect.objectContaining({ base: 'main', head: 'Feature' })] : []
+  )
+})
+
+it.each([
+  ['scan match', { ok: false, reason: 'existing_review' }],
+  ['exact match', { ok: false, reason: 'existing_review' }],
+  ['exact miss', { ok: true, number: 17 }],
+  ['unsupported exact lookup', { ok: false, reason: 'review_lookup_unavailable' }],
+  ['failed exact lookup', { ok: false, reason: 'review_lookup_unavailable' }]
+] as const)(
+  'uses a capped scan when the server ignores head filtering (%s)',
+  async (lookup, expected) => {
+    let exactLookups = 0
+    vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        submissions.push(JSON.parse(String(init.body)))
+        return Response.json(forgeReview(17, 'Feature'))
+      }
+      if (url.pathname === '/api/v1/repos/fixture/repo/pulls') {
+        // The older server ignores the head parameter and returns an unrelated PR first.
+        const page = Number(url.searchParams.get('page') ?? '1')
+        const limit = Number(url.searchParams.get('limit'))
+        return Response.json(
+          Array.from({ length: limit }, (_, index) =>
+            forgeReview(
+              (page - 1) * 50 + index + 1,
+              lookup === 'scan match' && page === 5 ? 'Feature' : 'other'
+            )
+          )
+        )
+      }
+      if (
+        lookup === 'exact match' &&
+        url.pathname === '/api/v1/repos/fixture/repo/pulls/main/fixture%3AFeature'
+      ) {
+        return Response.json(
+          { message: 'not found', url: 'https://codeberg.org/api/swagger' },
+          { status: 404 }
+        )
+      }
+      if (url.pathname !== '/api/v1/repos/fixture/repo/pulls/origin%2Ftopic/fixture%3AFeature') {
+        throw new Error(`Unexpected lookup ${url}`)
+      }
+      exactLookups++
+      switch (lookup) {
+        case 'exact match':
+          return Response.json(forgeReview(700, 'Feature'))
+        case 'exact miss':
+          return Response.json(
+            { message: 'not found', url: 'https://codeberg.org/api/swagger' },
+            { status: 404 }
+          )
+        case 'unsupported exact lookup':
+          return new Response('404 page not found\n', { status: 404 })
+        default:
+          return new Response(null, { status: 503 })
+      }
+    })
+
+    if (lookup === 'exact match') {
+      await expect(
+        getHostedReviewCreationEligibility({
+          repoPath,
+          branch: 'Feature',
+          base: 'origin/main',
+          hasUpstream: true,
+          executionHostId: 'local'
+        })
+      ).resolves.toMatchObject({ canCreate: true, reviewLookupOutcome: 'not_found' })
+    }
+    expect(await submitReview('refs/heads/origin/topic')).toMatchObject(expected)
+    expect(exactLookups).toBe(lookup === 'scan match' ? 0 : 1)
+    expect(submissions).toEqual(
+      lookup === 'exact miss'
+        ? [expect.objectContaining({ base: 'origin/topic', head: 'Feature' })]
+        : []
+    )
+  }
+)
 
 it.each(['refs/heads/origin/topic', 'refs/remotes/origin/origin/topic'])(
   'generates review context against published base %s without a local branch',
