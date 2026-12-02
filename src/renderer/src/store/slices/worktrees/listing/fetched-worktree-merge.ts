@@ -16,12 +16,12 @@ import {
 import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import { mergeDetectedWorktreesForHost } from './detected-worktree-host-merge'
 import {
-  getRemovedWorktreeIdsAfterAuthoritativeScan,
   mergeWorktreesForHost,
   toVisibleWorktrees,
   worktreeHostMatchOptions,
   worktreeMatchesHost
 } from './worktree-host-ownership'
+import { getRemovedWorktreeIdsAfterAuthoritativeScan } from './worktree-purge-ids'
 import {
   hasBranchScopedHostedReviewContext,
   sanitizeHostedReviewLinksForBranchClears
@@ -34,119 +34,16 @@ import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'
 import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
-import { isDisplayNamePersistencePending } from '../metadata/worktree-meta-persist'
-import { branchName } from '@/lib/source-control/branches/branch-name'
 import {
   forgetAuthoritativelyRemovedWorktrees,
   forgetPersistedWorktreeMetaForRemovals,
   rememberAuthoritativelyRemovedWorktrees
 } from './authoritative-worktree-removal-memory'
 import type { FencedWorktreeMergeArgs } from './worktree-slice-types'
-
-function indexHostWorktreesById(
-  worktrees: readonly Worktree[],
-  matchesRefreshHost: (worktree: Worktree) => boolean
-): Map<string, Worktree> {
-  const byId = new Map<string, Worktree>()
-  for (const worktree of worktrees) {
-    if (matchesRefreshHost(worktree)) {
-      byId.set(worktree.id, worktree)
-    }
-  }
-  return byId
-}
-
-export function preserveConcurrentManualOrder<T extends Worktree>(
-  incoming: readonly T[],
-  requestStarted: readonly Worktree[] | undefined,
-  current: readonly Worktree[] | undefined,
-  matchesRefreshHost: (worktree: Worktree) => boolean
-): T[] {
-  if (!requestStarted || !current || requestStarted === current) {
-    return [...incoming]
-  }
-  const startedById = indexHostWorktreesById(requestStarted, matchesRefreshHost)
-  const currentById = indexHostWorktreesById(current, matchesRefreshHost)
-  return incoming.map((worktree) => {
-    const started = startedById.get(worktree.id)
-    const latest = currentById.get(worktree.id)
-    if (!started || !latest || started.manualOrder === latest.manualOrder) {
-      return worktree
-    }
-    // Why: a refresh response may predate a completed drag; the renderer's optimistic rank is newer.
-    return { ...worktree, manualOrder: latest.manualOrder }
-  })
-}
-
-export function preserveConcurrentDisplayName<T extends Worktree>(
-  incoming: readonly T[],
-  requestStarted: readonly Worktree[] | undefined,
-  current: readonly Worktree[] | undefined,
-  matchesRefreshHost: (worktree: Worktree) => boolean
-): T[] {
-  if (!requestStarted || !current) {
-    return [...incoming]
-  }
-  const startedById = indexHostWorktreesById(requestStarted, matchesRefreshHost)
-  const currentById =
-    requestStarted === current ? startedById : indexHostWorktreesById(current, matchesRefreshHost)
-  return incoming.map((worktree) => {
-    const started = startedById.get(worktree.id)
-    const latest = currentById.get(worktree.id)
-    if (!started || !latest) {
-      return worktree
-    }
-    if (isDisplayNamePersistencePending(worktree.id, latest.hostId)) {
-      return {
-        ...worktree,
-        displayName: latest.displayName,
-        ...(latest.displayNameMode !== undefined
-          ? { displayNameMode: latest.displayNameMode }
-          : { displayNameMode: undefined })
-      }
-    }
-    const latestChanged =
-      latest.displayName !== started.displayName ||
-      latest.displayNameMode !== started.displayNameMode
-    // The label is the stable stale-response marker; mode may be absent on an
-    // older host or newly projected by a newer one.
-    const incomingIsStale = worktree.displayName === started.displayName
-    const latestDisplayNameIsPinned =
-      latest.displayNameMode === 'fixed' ||
-      (latest.displayNameMode === undefined && latest.cliProvenance?.kind === 'created-by-cli')
-    const incomingBranchShort = branchName(worktree.branch)
-    // Old hosts re-derive automatic labels from branch (or path basename when detached);
-    // any other label in their response is explicit meta a peer wrote there.
-    const incomingLooksAutomatic =
-      worktree.displayName === incomingBranchShort ||
-      (incomingBranchShort === '' &&
-        worktree.displayName === (worktree.path.split(/[\\/]/).pop() ?? ''))
-    if (
-      worktree.displayNameMode === undefined &&
-      latestDisplayNameIsPinned &&
-      incomingLooksAutomatic
-    ) {
-      // Older hosts omit provenance; never let their re-derived label replace a pinned one.
-      return {
-        ...worktree,
-        displayName: latest.displayName,
-        ...(latest.displayNameMode !== undefined
-          ? { displayNameMode: latest.displayNameMode }
-          : { displayNameMode: undefined })
-      }
-    }
-    if (!latestChanged || !incomingIsStale) {
-      return worktree
-    }
-    return {
-      ...worktree,
-      displayName: latest.displayName,
-      ...(latest.displayNameMode !== undefined
-        ? { displayNameMode: latest.displayNameMode }
-        : { displayNameMode: undefined })
-    }
-  })
-}
+import {
+  preserveConcurrentDisplayName,
+  preserveConcurrentManualOrder
+} from './worktree-concurrent-field-preservation'
 
 export function mergeFetchedWorktrees(
   _set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
@@ -154,6 +51,7 @@ export function mergeFetchedWorktrees(
   args: FencedWorktreeMergeArgs
 ): WorktreeListingMergeOutcome {
   let retireNotices: ((after: AppState) => void) | undefined
+  let precomputedRemoved: { state: AppState; ids: string[] } | undefined
   if (args.purgeRemovedWorktrees !== false) {
     // Why before the updater: delayed views must commit text the purge may offer back.
     const state = get()
@@ -163,6 +61,7 @@ export function mergeFetchedWorktrees(
       args.refresh.result,
       args.hostId
     )
+    precomputedRemoved = { state, ids: removedIds }
     flushPurgedWorkspaceEdits(
       state,
       removedIds.map((id) => hostWorktreeTarget({ id, hostId: args.hostId }))
@@ -192,20 +91,21 @@ export function mergeFetchedWorktrees(
     const matchesRefreshHost = (worktree: Worktree): boolean =>
       worktreeMatchesHost(worktree, args.hostId, matchOptions)
     const currentWorktrees = s.worktreesByRepo[args.repoId]
-    const refreshResult = {
-      ...args.refresh.result,
-      worktrees: preserveConcurrentDisplayName(
-        preserveConcurrentManualOrder(
-          args.refresh.result.worktrees,
-          args.requestStartedWorktrees,
-          currentWorktrees,
-          matchesRefreshHost
-        ),
+    const preservedWorktrees = preserveConcurrentDisplayName(
+      preserveConcurrentManualOrder(
+        args.refresh.result.worktrees,
         args.requestStartedWorktrees,
         currentWorktrees,
         matchesRefreshHost
-      )
-    }
+      ),
+      args.requestStartedWorktrees,
+      currentWorktrees,
+      matchesRefreshHost
+    )
+    const refreshResult =
+      preservedWorktrees === args.refresh.result.worktrees
+        ? args.refresh.result
+        : { ...args.refresh.result, worktrees: preservedWorktrees }
     const useCachedIdentity = usesCachedWorktreeIdentity(refreshResult, args.hostId)
     const incoming = routeListingBranchSwitchesThroughGitIdentity({
       requestStarted: args.requestStartedWorktrees,
@@ -253,12 +153,14 @@ export function mergeFetchedWorktrees(
     const removedIds =
       args.purgeRemovedWorktrees === false
         ? []
-        : getRemovedWorktreeIdsAfterAuthoritativeScan(
-            s,
-            args.repoId,
-            args.refresh.result,
-            args.hostId
-          )
+        : precomputedRemoved?.state === s
+          ? precomputedRemoved.ids
+          : getRemovedWorktreeIdsAfterAuthoritativeScan(
+              s,
+              args.repoId,
+              args.refresh.result,
+              args.hostId
+            )
     authoritativelyRemovedIds = removedIds
     if (args.refresh.result.authoritative) {
       authoritativelySeenIds = args.refresh.result.worktrees.map((worktree) => worktree.id)

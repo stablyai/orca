@@ -14,11 +14,11 @@ import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { mergeDetectedWorktreesForHost } from './detected-worktree-host-merge'
 import { areDetectedWorktreeResultsEqual } from './worktree-catalog-visibility'
 import {
-  getKnownWorktreeIdsForPurge,
   getProjectHostSetupForRepoHost,
   repoHostId,
   worktreeHostMatchOptions
 } from './worktree-host-ownership'
+import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
 
