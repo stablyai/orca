@@ -31,6 +31,11 @@ const {
   verifyMacTerminalHost
 } = require('./scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
 const {
+  buildMacRustTerminalHost,
+  macRustTerminalHostSignIgnore,
+  verifyMacRustTerminalHost
+} = require('./scripts/macos/terminal-host-bundle/macos-rust-terminal-host-bundle.cjs')
+const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
   createPackagedRuntimeNodeModuleResources,
@@ -839,7 +844,8 @@ module.exports = {
       '/Contents/Resources/agent-browser-darwin-[^/]+$',
       // afterPack signs this permission-free nested app before sealing the outer bundle.
       '/Contents/Resources/Orca Menu Bar\\.app(?:/|$)',
-      ...macTerminalHostSignIgnore
+      ...macTerminalHostSignIgnore,
+      ...macRustTerminalHostSignIgnore
     ],
     extendInfo: macUsageDescriptions,
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
@@ -1120,6 +1126,23 @@ async function packageMacTerminalHost(appPath, context) {
     usageDescriptions: macUsageDescriptions,
     expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
   })
+  const rustHostPaths = await buildMacRustTerminalHost({
+    appPath,
+    iconPath: resolve(__dirname, '../resources/build/icon.icns'),
+    entitlementsPath: resolve(__dirname, '../resources/build/entitlements.mac.plist'),
+    usageDescriptions: macUsageDescriptions,
+    signCode: (path, { entitlements }) =>
+      signMacStandaloneHelper(path, 'rust terminal host', context.packager, entitlements),
+    required: isMacRelease
+  })
+  if (rustHostPaths) {
+    verifyMacRustTerminalHost({
+      appPath,
+      arch,
+      usageDescriptions: macUsageDescriptions,
+      expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
+    })
+  }
 }
 
 async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements) {
