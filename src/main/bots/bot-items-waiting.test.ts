@@ -144,4 +144,24 @@ describe('Waiting items', () => {
       /^Say what it waits on\.$/
     )
   })
+
+  it('keeps the structured wait beside the sentence', () => {
+    const store = open()
+    const uid = addWorking(store)
+    store.set(
+      uid,
+      {
+        status: 'waiting',
+        note: 'worker KG-W2: ECDH/HKDF static',
+        waitingOn: { type: 'worker', ref: 'KG-W2' },
+        waitingRole: 'Arch'
+      },
+      BOT
+    )
+    const item = store.get(uid)!
+    const event = store.events(uid, item.waitEvent! - 1, 1)[0]
+    expect(event.data.note).toBe('worker KG-W2: ECDH/HKDF static')
+    expect(event.data.waitingOn).toEqual({ type: 'worker', ref: 'KG-W2' })
+    expect(event.data.waitingRole).toBe('Arch')
+  })
 })

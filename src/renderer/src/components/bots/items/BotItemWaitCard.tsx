@@ -3,9 +3,20 @@
 // that move reads as a plain line again.
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import type { BotItemWaitOn } from '../../../../../shared/bots/bot-items'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 
-export function BotItemWaitCard({ text, at }: { text: string; at: number }): React.JSX.Element {
+export function BotItemWaitCard({
+  text,
+  at,
+  role,
+  on
+}: {
+  text: string
+  at: number
+  role?: string
+  on?: BotItemWaitOn
+}): React.JSX.Element {
   const t = useTranslate()
   const title = t('bots.items.activity.waitingOn', 'Waiting on')
   return (
@@ -31,6 +42,18 @@ export function BotItemWaitCard({ text, at }: { text: string; at: number }): Rea
         <p className="min-w-0 pl-7 text-[13px] leading-[19px] text-foreground [overflow-wrap:anywhere]">
           {text}
         </p>
+        {role || on ? (
+          <p className="mt-1 min-w-0 pl-7 text-[11px] text-muted-foreground">
+            {t(
+              'bots.items.activity.waitStructured',
+              'Doing: {{role}} · Waiting on: {{on}} · Needs you: no',
+              {
+                role: role ?? '—',
+                on: on ? `${on.type}${on.ref ? ` ${on.ref}` : ''}` : '—'
+              }
+            )}
+          </p>
+        ) : null}
       </div>
     </div>
   )

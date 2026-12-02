@@ -1,7 +1,11 @@
 // Making an item and changing its fields or status. A status move can carry a comment (Needs you
 // must: it is the question); any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
-import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-items'
+import {
+  BOT_ITEM_LIMITS,
+  BOT_ITEM_WAIT_ON_TYPES,
+  isOpenBotItemStatus
+} from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
 import {
   assertBotItemAddable,
@@ -102,6 +106,7 @@ export class BotItemsEdits extends BotItemsReads {
     assertBotItemVersion(item, changes.expectedVersion)
     const waitNote =
       changes.status === 'waiting' ? botItemWaitText(changes.note, WAIT_WORDS) : undefined
+    const waitMeta = changes.waitingOn !== undefined || changes.waitingRole !== undefined
     // The owner's open question never hides behind a quieter status.
     if (waitNote !== undefined && item.status === 'needs_you') {
       throw new BotItemError(
@@ -138,7 +143,8 @@ export class BotItemsEdits extends BotItemsReads {
       changes.status !== undefined &&
       (changes.status !== item.status ||
         (changes.status === 'needs_you' && commentData !== undefined) ||
-        (waitNote !== undefined && waitNote !== this.waitText(item)))
+        (waitNote !== undefined && waitNote !== this.waitText(item)) ||
+        (waitMeta && changes.status === 'waiting'))
         ? changes.status
         : undefined
     if (!edited && status === undefined && commentData === undefined) {
@@ -149,7 +155,15 @@ export class BotItemsEdits extends BotItemsReads {
     const moveNote = closing ? closeNote : edited ? null : (changes.note ?? null)
     const move = (question: number | null) => {
       if (waitNote !== undefined) {
-        return this.moveToWait(item, waitNote, actor, mail, now)
+        return this.moveToWait(
+          item,
+          waitNote,
+          actor,
+          mail,
+          now,
+          changes.waitingOn,
+          changes.waitingRole
+        )
       }
       this.writeStatus(uid, status!, question, actor, now, closing ? closeNote : null)
       const data = {
@@ -219,6 +233,29 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   }
   if (changes.status === 'waiting') {
     botItemWaitText(changes.note, WAIT_WORDS)
+  }
+  if (changes.waitingOn !== undefined || changes.waitingRole !== undefined) {
+    if (changes.status !== 'waiting') {
+      throw new BotItemError(
+        'invalid_argument',
+        '--waiting-on-type and --waiting-role go with --status waiting.'
+      )
+    }
+    const type = changes.waitingOn?.type
+    if (type !== undefined && !BOT_ITEM_WAIT_ON_TYPES.includes(type)) {
+      throw new BotItemError(
+        'invalid_argument',
+        `--waiting-on-type takes ${BOT_ITEM_WAIT_ON_TYPES.join('|')}.`
+      )
+    }
+    const ref = changes.waitingOn?.ref
+    if (ref !== undefined && (ref.length > 80 || /[\r\n]/.test(ref))) {
+      throw new BotItemError('invalid_argument', 'Keep --waiting-on-ref to one line, up to 80.')
+    }
+    const role = changes.waitingRole
+    if (role !== undefined && (role.length > 40 || /[\r\n]/.test(role))) {
+      throw new BotItemError('invalid_argument', 'Keep --waiting-role to one line, up to 40.')
+    }
   }
   if (changes.ask !== undefined && changes.status !== 'needs_you') {
     throw new BotItemError('invalid_argument', '--ask goes with --status needs-you.')

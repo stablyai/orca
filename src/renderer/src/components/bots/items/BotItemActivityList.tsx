@@ -362,7 +362,12 @@ export function BotItemActivityList({
           )
         })}
         {item.status === 'waiting' && item.wait ? (
-          <BotItemWaitCard text={item.wait.text} at={item.wait.at} />
+          <BotItemWaitCard
+            text={item.wait.text}
+            at={item.wait.at}
+            role={item.wait.role}
+            on={item.wait.on}
+          />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
         {pending?.shown.map((sending) => {

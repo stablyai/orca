@@ -6,7 +6,8 @@ import {
   type BotItemActor,
   type BotItemCommentImage,
   type BotItemLinkKind,
-  type BotItemStatus
+  type BotItemStatus,
+  type BotItemWaitOn
 } from '../../shared/bots/bot-items'
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
@@ -46,6 +47,10 @@ export type BotItemSetInput = {
   doneMeans?: string
   status?: BotItemStatus
   note?: string
+  /** With Waiting: what the wait is on and which role does the work, so the panel can show
+   *  执行 / 等待 / 需要你 without parsing `note`. */
+  waitingOn?: BotItemWaitOn
+  waitingRole?: string
   /** With Canceled, which needs it: the reason. */
   reason?: string
   /** With a status move, written as the agent's comment. With `ask`, only the readable copy a

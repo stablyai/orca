@@ -180,6 +180,18 @@ function BotItemRowView({
             <>
               <p className="font-medium text-foreground">{item.title}</p>
               <p className="mt-1 text-muted-foreground">{wait.text}</p>
+              {wait.on || wait.role ? (
+                <p className="mt-1 text-[11px] text-muted-foreground/80">
+                  {t(
+                    'bots.items.row.waitStructured',
+                    'Doing: {{role}} · Waiting on: {{on}} · Needs you: no',
+                    {
+                      role: wait.role ?? '—',
+                      on: wait.on ? `${wait.on.type}${wait.on.ref ? ` ${wait.on.ref}` : ''}` : '—'
+                    }
+                  )}
+                </p>
+              ) : null}
             </>
           ) : null
         }
