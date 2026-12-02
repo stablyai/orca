@@ -3744,7 +3744,7 @@ const ORCA_PLUGIN_AUTHORING_HOST_API_REFERENCE_MARKDOWN = [
   "  `(params: { workspaceId: string; title?: string; command?: string }) => { terminalId: string }`",
   "- `terminal.read` (capability `terminal:read`; worker; since 1.3): Reads a terminal's newest output as plain text, at most 2000 lines.",
   "  `(params: { terminalId: string; maxLines?: number }) => { lines: string[]; truncated: boolean }`",
-  "- `agent.launch` (capability `agent:launch`; worker; since 1.3): Starts an agent in the background using the user's Chat or CLI preference unless `surface` is specified. Returns `sessionId` for chat or `terminalId` for CLI. Pass `surface: 'terminal'` to use terminal methods on the result. A `prompt` is sent once the agent is ready. A chat launch without a prompt creates an idle session without opening a tab.",
+  "- `agent.launch` (capability `agent:launch`; worker; since 1.3): Starts an agent in the background using the user's Chat or CLI preference unless `surface` is specified. Returns `sessionId` for chat or `terminalId` for CLI. On Host API 1.11 or newer, pass `surface: 'terminal'` to use terminal methods on the result. A `prompt` is sent once the agent is ready. A chat launch without a prompt creates an idle session without opening a tab.",
   "  `(params: { workspaceId: string; agent: string; prompt?: string; surface?: \"chat\" | \"terminal\" }) => { terminalId: string } | { sessionId: string }`",
   "- `editor.open` (capability `workspace:write`; worker; since 1.3): Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace.",
   "  `(params: { workspaceId: string; path: string }) => { opened: true }`",
