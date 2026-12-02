@@ -3190,7 +3190,8 @@
             "totalTooLarge": "{{fileName}}, eklerin toplam boyutunun {{maxSize}} sınırını aşmasına neden olur.",
             "dimensionsTooLarge": "{{fileName}}, güvenli önizleme için boyutları çok büyük.",
             "invalidImage": "{{fileName}} geçerli, desteklenen bir görsel değil.",
-            "additionalErrors": "{{count}} ek görsel eklenemedi.",
+            "additionalErrors_one": "{{count}} ek görsel eklenemedi.",
+            "additionalErrors_other": "{{count}} ek görsel eklenemedi.",
             "compressed": "{{fileName}}, ek boyutu sınırına uyması için {{originalSize}} boyutundan {{size}} boyutuna sıkıştırıldı."
           }
         }
@@ -4186,7 +4187,8 @@
         "runCommandsNow": "Komutları şimdi çalıştır",
         "skipForNow": "Şimdilik atla",
         "skipCommands": "Komutları atla",
-        "connectProject": "{{name}} bağlantısını kur"
+        "connectProject": "{{name}} bağlantısını kur",
+        "manageHosts": "Sunucuları yönet"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Worktree oluştur",
@@ -13551,6 +13553,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Sürüm kullanılamıyor",
+          "offlineHelp": "Orca bu sunucuya ulaşamadı.",
+          "showDetails": "Ayrıntıları göster",
+          "hideDetails": "Ayrıntıları gizle",
           "restartingHelp": "Yeni sürümde yeniden bağlanacak yedek sunucu bekleniyor.",
           "retry": "Yeniden dene",
           "update": "Sunucuyu güncelle",
@@ -17174,7 +17179,8 @@
             "browse": "Projelere göz at",
             "listLabel": "Projeler",
             "noProjects": "Henüz proje yok.",
-            "projectDetail": "Proje"
+            "projectDetail": "Proje",
+            "manageProjects": "Projeleri yönet"
           },
           "RunTargetCombobox": {
             "listLabel": "Çalıştırma hedefleri",

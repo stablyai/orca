@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { formatDocsRead } from './google-files-format'
+import { formatDocsRead, formatDriveList } from './google-files-format'
 
 const view = {
   account: 'ada@acme.dev',
@@ -20,4 +20,18 @@ it('marks a comment count Orca stopped paging as a lower bound', () => {
   const empty = formatDocsRead({ ...view, comments: [], openComments: 0, moreComments: true })
   expect(empty).toContain('[Orca: 0+ open comments]')
   expect(empty).not.toContain('more not shown')
+})
+
+it('lists a file just under a megabyte in MB, not as 1024 KB', () => {
+  const sizeOf = (size: number) =>
+    formatDriveList(
+      {
+        account: 'ada@acme.dev',
+        files: [{ id: 'file-1', name: 'export.bin', mimeType: 'application/pdf', size }]
+      },
+      'orca drive list'
+    )
+  expect(sizeOf(1023 * 1024)).toContain(' · 1023 KB')
+  expect(sizeOf(1024 * 1024 - 1)).toContain(' · 1.0 MB')
+  expect(sizeOf(1024 * 1024)).toContain(' · 1.0 MB')
 })

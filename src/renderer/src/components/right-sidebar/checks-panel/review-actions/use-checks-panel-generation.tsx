@@ -135,6 +135,7 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
               // Route by the workspace owner captured at click time.
               target: context.runtimeTarget,
               prefs: useAppStore.getState().settings,
+              repo,
               worktreeId: context.worktreeId,
               worktreePath: context.worktreePath,
               connectionId: context.connectionId

@@ -9,7 +9,6 @@ type MainOwnedUIState =
   | 'jiraSavedFilterState'
   | 'jiraQuickFilterState'
   | '_explorerDisplayRootMigrated'
-  | '_defaultBranchHiddenByDefaultMigrated'
   | 'trayMinimizeNoticeShown'
   | 'dashboardPopoutBounds'
   | 'windowFullScreen'

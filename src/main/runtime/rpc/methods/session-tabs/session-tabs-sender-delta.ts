@@ -18,8 +18,9 @@ type SenderCarrier = {
 }
 
 type WorktreeSenderState =
-  | { key: string; status: 'delivered' | 'oversized' }
-  | { key: string; status: 'deferred'; senderBytes: number }
+  | { key: string; status: 'delivered' }
+  | { key: string; status: 'oversized'; omissionSent: boolean }
+  | { key: string; status: 'deferred'; senderBytes: number; omissionSent: boolean }
 
 export type SessionTabsSenderDelta = {
   applyFrame: <TFrame extends SenderCarrier>(frame: TFrame) => TFrame
@@ -53,8 +54,18 @@ export function createSessionTabsSenderDelta(maxFrameBytes?: number): SessionTab
     const key = `${revision.epoch}\0${revision.revision}`
     const previous = stateByWorktree.get(frame.worktree)
     if (previous?.key === key) {
-      if (previous.status !== 'deferred' || maxFrameBytes === undefined) {
+      if (maxFrameBytes === undefined || previous.status === 'delivered') {
         return stripAgentSenderAssociations(frame)
+      }
+      if (previous.status === 'oversized') {
+        if (previous.omissionSent) {
+          return stripAgentSenderAssociations(frame)
+        }
+        const omitted = omitAgentSenderAssociations(frame, revision, maxFrameBytes)
+        if (omitted.agentSenderAssociationsOmitted !== undefined) {
+          stateByWorktree.set(frame.worktree, { key, status: 'oversized', omissionSent: true })
+        }
+        return omitted
       }
       const base = stripAgentSenderAssociations(frame)
       const remaining =
@@ -63,7 +74,19 @@ export function createSessionTabsSenderDelta(maxFrameBytes?: number): SessionTab
         stateByWorktree.set(frame.worktree, { key, status: 'delivered' })
         return frame
       }
-      return base
+      if (previous.omissionSent) {
+        return base
+      }
+      const omitted = omitAgentSenderAssociations(base, revision, maxFrameBytes)
+      if (omitted.agentSenderAssociationsOmitted !== undefined) {
+        stateByWorktree.set(frame.worktree, {
+          key,
+          status: 'deferred',
+          senderBytes: previous.senderBytes,
+          omissionSent: true
+        })
+      }
+      return omitted
     }
 
     if (maxFrameBytes === undefined) {
@@ -76,15 +99,26 @@ export function createSessionTabsSenderDelta(maxFrameBytes?: number): SessionTab
       maxFrameBytes - SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES
     )
     if (senderBytes === null) {
-      stateByWorktree.set(frame.worktree, { key, status: 'oversized' })
-      return omitAgentSenderAssociations(frame, revision, maxFrameBytes)
+      const omitted = omitAgentSenderAssociations(frame, revision, maxFrameBytes)
+      stateByWorktree.set(frame.worktree, {
+        key,
+        status: 'oversized',
+        omissionSent: omitted.agentSenderAssociationsOmitted !== undefined
+      })
+      return omitted
     }
 
     const base = stripAgentSenderAssociations(frame)
     const remaining = maxFrameBytes - SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES - senderBytes
     if (measureJsonWithinByteLimit(base, remaining) === null) {
-      stateByWorktree.set(frame.worktree, { key, status: 'deferred', senderBytes })
-      return omitAgentSenderAssociations(base, revision, maxFrameBytes)
+      const omitted = omitAgentSenderAssociations(base, revision, maxFrameBytes)
+      stateByWorktree.set(frame.worktree, {
+        key,
+        status: 'deferred',
+        senderBytes,
+        omissionSent: omitted.agentSenderAssociationsOmitted !== undefined
+      })
+      return omitted
     }
 
     stateByWorktree.set(frame.worktree, { key, status: 'delivered' })
