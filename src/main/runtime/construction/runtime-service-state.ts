@@ -297,6 +297,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       deliverForHandle: (...mail) => this.deliverPendingMessagesForHandle(...mail),
       notifyMessageArrived: (...mail) => this.notifyMessageArrived(...mail),
       resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters),
+      cancelRestoredRedrive: (handle) =>
+        (
+          this as unknown as { cancelRestoredMailRedrive(handle: string): void }
+        ).cancelRestoredMailRedrive(handle),
       repointScheduler: this.mailPointerRepointScheduler
     })
 
@@ -337,12 +341,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly skillCommands!: RuntimeSkillCommandOwner
 
   protected readonly terminalStreamConsumers = new RuntimeTerminalStreamConsumers()
-
-  // Replay bounded startup bytes when draft paste subscribes after the ready marker.
   protected recentPtyOutputById = new Map<string, RecentPtyOutputBuffer>()
-
-  // A fresh launch's pending composer watch; submits await it, and it is dropped once settled.
   protected launchComposerReadyByPtyId = new Map<string, Promise<boolean>>()
-
   protected setupCompletionTokenByPtyId = new Map<string, string>()
 }

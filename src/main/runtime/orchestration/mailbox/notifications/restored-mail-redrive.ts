@@ -19,39 +19,40 @@ type Entry = { handle: string; dueAt: number }
 /** Mailboxes waiting for one recheck stage, oldest first: one stage adds a fixed delay, so each stays in
  *  due order and a tick reads only its heads. */
 class StageQueue {
-  private entries: Entry[] = []
-  private head = 0
+  private readonly entries = new Map<string, Entry>()
 
   push(entry: Entry): void {
-    this.entries.push(entry)
+    this.entries.set(entry.handle, entry)
   }
 
   peek(): Entry | undefined {
-    return this.entries[this.head]
+    return this.entries.values().next().value
   }
 
   shift(): Entry | undefined {
-    const entry = this.entries[this.head++]
-    if (this.head === this.entries.length) {
-      this.entries = []
-      this.head = 0
+    const entry = this.peek()
+    if (entry) {
+      this.entries.delete(entry.handle)
     }
     return entry
   }
 
+  remove(handle: string): void {
+    this.entries.delete(handle)
+  }
+
   clear(): void {
-    this.entries = []
-    this.head = 0
+    this.entries.clear()
   }
 
   get size(): number {
-    return this.entries.length - this.head
+    return this.entries.size
   }
 }
 
 export class RestoredMailRedrive {
   private readonly stages = RESTORED_MAIL_RECHECK_MS.map(() => new StageQueue())
-  private readonly queued = new Set<string>()
+  private readonly queued = new Map<string, Entry>()
   private readonly inFlight = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private ticking = false
@@ -76,8 +77,9 @@ export class RestoredMailRedrive {
     const dueAt = this.now() + RESTORED_MAIL_RECHECK_MS[0]
     for (const handle of handles) {
       if (!this.queued.has(handle) && !this.inFlight.has(handle)) {
-        this.queued.add(handle)
-        this.stages[0].push({ handle, dueAt })
+        const entry = { handle, dueAt }
+        this.queued.set(handle, entry)
+        this.stages[0].push(entry)
       }
     }
     this.arm()
@@ -85,6 +87,12 @@ export class RestoredMailRedrive {
 
   stop(): void {
     this.clearPending()
+  }
+
+  cancel(handle: string): void {
+    if (this.queued.delete(handle)) {
+      this.stages.forEach((queue) => queue.remove(handle))
+    }
   }
 
   get pending(): number {
@@ -246,7 +254,9 @@ export class RestoredMailRedrive {
           return
         }
         if (agent === 'error') {
-          this.queued.delete(entry.handle)
+          if (this.queued.get(entry.handle) === entry) {
+            this.queued.delete(entry.handle)
+          }
           if (this.consecutiveProbeErrors >= RESTORED_MAIL_MAX_CONSECUTIVE_PROBE_ERRORS) {
             this.clearPending()
             return
@@ -254,11 +264,16 @@ export class RestoredMailRedrive {
           // Yield after a synchronous probe fault so a locked DB cannot block a full batch on main.
           break
         }
+        if (this.queued.get(entry.handle) !== entry) {
+          continue
+        }
         if (agent === 'unknown' && stage + 1 < this.stages.length) {
-          this.stages[stage + 1].push({
+          const nextEntry = {
             handle: entry.handle,
             dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1]
-          })
+          }
+          this.queued.set(entry.handle, nextEntry)
+          this.stages[stage + 1].push(nextEntry)
           continue
         }
         this.queued.delete(entry.handle)
@@ -297,16 +312,13 @@ export function createRuntimeRestoredMailRedrive(deps: {
         return 'none'
       }
       if (host.agentRunning(sessionId)) {
-        return 'running'
+        return host.reads?.agentStarting?.(sessionId) ? 'unknown' : 'running'
       }
       const lease = host.deps.store.getRecord(sessionId)?.lease
       if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
         return 'none'
       }
-      // A saved process identity proves nothing until reconciliation has checked it.
-      return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'
-        ? 'unknown'
-        : 'running'
+      return 'unknown'
     },
     deliver: deps.deliver,
     stopped: () => deps.closedForQuit() || !deps.hasDb() || isHostShuttingDown(),
