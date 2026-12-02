@@ -67,7 +67,9 @@ function daemonFixture() {
       stderrTail: opts?.stderrTail ?? (() => ''),
       close: async () => {
         await opts?.onClose?.(stdout, emitExit)
-        return { root: 'exited', tree: null }
+        // A host-spawned relay always closes through a tree reaper; a close without tree proof
+        // keeps the relay (fail closed), so the stub reports the proven tree exit.
+        return { root: 'exited', tree: 'exited' }
       }
     } as unknown as ManagedProviderProcess
     const relay = new ProviderRelay({
