@@ -115,6 +115,10 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     if ([...raw, ...saved].some((tab) => tab.isPinned)) {
       return 'pinned'
     }
+    // A phone keeps its drafts on the phone, where no host probe reaches them, so its history here is no coverage.
+    if (this.clientSessionTabSelections.hasClientSelection(worktreeId)) {
+      return 'paired_client'
+    }
     // A recorded focus is a user claim, and the only main-side trace of a composer draft the renderer has not saved.
     if (saved.some((tab) => tab.lastFocusedAt !== undefined)) {
       return 'focused'

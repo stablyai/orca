@@ -10,6 +10,7 @@ export type ChatCloseSkipReason =
   | 'home'
   | 'kept_open'
   | 'not_done'
+  | 'paired_client'
   | 'pinned'
   | 'provider_running'
   | 'too_recent'

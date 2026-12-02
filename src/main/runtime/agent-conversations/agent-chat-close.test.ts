@@ -17,6 +17,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { botChatTakingMailNow } from '../rpc/methods/bots-chats'
 import { botToolRelay } from '../../bots/tool-relay/bot-tool-relay'
+import type { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
 import { closeFinishedAgentChats, closeFinishedBotChat } from './agent-chat-close'
 
 async function withSettledBotChat(
@@ -74,6 +75,11 @@ async function withSettledBotChat(
   }
 }
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selection store is protected; the tests write a client selection through it as a paired client's navigation would.
+const selectionsOf = (runtime: object) =>
+  (runtime as unknown as { clientSessionTabSelections: ClientSessionTabSelectionStore })
+    .clientSessionTabSelections
+
 const options = { olderThanMs: 60 * 60_000 }
 
 it('retires an old non-Worker bot tab while its conversation still accepts mail', () =>
@@ -123,17 +129,92 @@ it('keeps a chat whose window reports an unsent draft, or cannot say, however lo
     expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
   }))
 
-it('keeps the tab when a draft appears while the journal write is pending', () =>
+it('hides the tab at the journal write, then restores it under its own id when a draft appears after', () =>
   withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
     let probes = 0
-    // The first look is the one before the write; the second follows it.
+    // A mutating call asks once before the write (probe 1) and once after it (probe 2).
     vi.spyOn(runtime, 'probeChatCloseDraft').mockImplementation(async () =>
       ++probes >= 2 ? 'draft' : 'clean'
     )
+    const visibility = vi.spyOn(rig.host, 'setSessionTabVisibility')
     expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
     expect(probes).toBe(2)
+    // The first call is the journal write that hides it; the second brings it back under the captured id.
+    expect(visibility.mock.calls.map(([, visible, tabId]) => [visible, tabId])).toEqual([
+      [false, undefined],
+      [true, expect.any(String)]
+    ])
     expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
   }))
+
+it('keeps the exact tab when a client selection lands while the window’s reply is still held', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
+    vi.mocked(runtime.readChatCloseRevision).mockRestore()
+    let probes = 0
+    let release: (verdict: 'clean') => void = () => {}
+    vi.spyOn(runtime, 'probeChatCloseDraft').mockImplementation(() => {
+      if (++probes === 1) {
+        return Promise.resolve('clean')
+      }
+      // The post-write reply is held; a paired client selects while it is outstanding.
+      return new Promise((resolve) => {
+        release = resolve
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the write counter matters here; an empty frame is the smallest snapshot the store accepts.
+        const frame = { worktree: 'w', tabs: [], tabGroups: [] } as never
+        selectionsOf(runtime).activate(frame, 'phone', 'tab-1')
+      })
+    })
+    const closing = closeFinishedAgentChats(ctx, options)
+    await vi.waitFor(() => expect(probes).toBe(2))
+    release('clean')
+    expect(await closing).toMatchObject({ candidates: 1, closed: 0 })
+    expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+  }))
+
+it('does not count a phone’s drafts as covered by the window’s answer', () =>
+  withSettledBotChat(async ({ runtime, sessionId }) => {
+    vi.mocked(runtime.readChatCloseProtection).mockRestore()
+    const workspaceId = folderWorkspaceKey('w1')
+    vi.spyOn(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
+      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
+      'getWorkspaceSessionForWorktree'
+    ).mockReturnValue({
+      unifiedTabs: {
+        [workspaceId]: [
+          {
+            id: 'tab-1',
+            entityId: sessionId,
+            contentType: 'agent-session',
+            worktreeId: workspaceId
+          }
+        ]
+      }
+    })
+    const read = () => runtime.readChatCloseProtection(sessionId, workspaceId, new Set(['tab-1']))
+    expect(read()).toBeNull()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty frame is the smallest snapshot the store accepts; only the worktree id matters.
+    const frame = { worktree: workspaceId, tabs: [], tabGroups: [] } as never
+    selectionsOf(runtime).activate(frame, 'phone', 'other-tab')
+    expect(read()).toBe('paired_client')
+  }))
+
+it('answers clean for a host with no desktop and unavailable for a desktop without a window', async () => {
+  const { getRuntimeDesktopSurface, setRuntimeDesktopSurface } =
+    await import('../construction/runtime-desktop-surface')
+  const h = createOrchestrationRpcHarness()
+  const { runtime } = h.setup(false)
+  const surface = getRuntimeDesktopSurface()
+  try {
+    setRuntimeDesktopSurface(null)
+    expect(await runtime.probeChatCloseDraft('s', ['t'])).toBe('clean')
+    setRuntimeDesktopSurface({ ...surface, sendToRenderers: () => {} })
+    expect(await runtime.probeChatCloseDraft('s', ['t'])).toBe('unavailable')
+  } finally {
+    setRuntimeDesktopSurface(surface)
+    h.cleanup()
+  }
+})
 
 it('keeps the tab when anything that guards it was written during the close, even if it reads clean again', () =>
   withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {

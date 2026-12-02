@@ -23,6 +23,7 @@ import type {
   AgentListVerdictUpdate,
   AgentPaneActivityChange
 } from '../../../shared/agent-status/presentation/agent-list-status'
+import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 import type { ChatDraftVerdict } from '../../../shared/agent-conversations/agent-chat-draft-probe'
 import { AgentListVerdictMirror, type AgentListChangeListener } from './agent-list-verdict-mirror'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
@@ -243,7 +244,8 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     tabIds: readonly string[]
   ): Promise<ChatDraftVerdict> {
     if (!this.notifier?.probeChatDraft) {
-      return 'unavailable'
+      // A host with no desktop (orca serve) has no composer to hold a draft; with a desktop, no window means unknown.
+      return getRuntimeDesktopSurface().sendToRenderers ? 'unavailable' : 'clean'
     }
     try {
       return await this.notifier.probeChatDraft(sessionId, tabIds)

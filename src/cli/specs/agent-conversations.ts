@@ -13,7 +13,8 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       'Checks only structured bot and worker chats. Home, pinned, kept-open, and selected tabs are protected.',
       '--probe counts candidates and skip reasons without closing tabs. --exclude-home is accepted explicitly and is always in effect.',
       'Chat history stays available for resume.',
-      'Through a paired runtime it acts as the owner of that host and sends no caller chat or bot token. Chats that were ever focused stay open.'
+      'Through a paired runtime it acts as the owner of that host and sends no caller chat or bot token. Chats that were ever focused stay open.',
+      'A chat with an unsent desktop draft stays open: the window is asked right before the write and again after it, and no answer keeps the tab. A host with no desktop (orca serve) has no composer to ask. A workspace where a paired phone ever picked a tab stays open (paired_client), since phone drafts are invisible to the host.'
     ],
     examples: ['orca agent close --state done --older-than 60m --probe --json']
   },

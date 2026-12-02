@@ -20,7 +20,8 @@ export async function closeFinishedAgentChats(
       result.skippedByReason[current.reason] = (result.skippedByReason[current.reason] ?? 0) + 1
       continue
     }
-    const draft = await closer.draftSkip(id, current)
+    // A mutating call asks inside `close`, right before the write; only a probe asks here.
+    const draft = params.probe ? await closer.draftSkip(id, current) : null
     if (draft) {
       result.skipped++
       result.skippedByReason[draft] = (result.skippedByReason[draft] ?? 0) + 1
@@ -51,7 +52,7 @@ export async function closeFinishedBotChat(
   if ('reason' in current) {
     return { sessionId, ...current }
   }
-  const draft = await closer.draftSkip(id, current)
+  const draft = params.probe ? await closer.draftSkip(id, current) : null
   if (draft) {
     return { sessionId, paneId: current.expected.tabId, reason: draft }
   }

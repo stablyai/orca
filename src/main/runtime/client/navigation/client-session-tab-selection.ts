@@ -152,6 +152,16 @@ export class ClientSessionTabSelectionStore {
     return this.writes
   }
 
+  /** A paired client that ever picked a tab here may hold an unsent draft only its own device can see. */
+  hasClientSelection(worktreeId: string): boolean {
+    for (const worktrees of this.statesByClient.values()) {
+      if (worktrees.get(worktreeId)?.shouldPersist) {
+        return true
+      }
+    }
+    return false
+  }
+
   hasSelectedTab(worktreeId: string, ids: ReadonlySet<string>): boolean {
     for (const worktrees of this.statesByClient.values()) {
       const state = worktrees.get(worktreeId)

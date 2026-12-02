@@ -222,10 +222,16 @@ export function chatCloser(
       candidate.background,
       {
         expected,
-        reprotect: async () =>
-          candidate.protection() !== null ||
-          candidate.revision() !== candidate.revisionAtInspection ||
-          (await draftSkip(id, candidate)) !== null,
+        // The window's answer comes first: every guard is read after the last await, so a selection that
+        // landed while the reply was pending is seen, and nothing can land between that read and the verdict.
+        reprotect: async () => {
+          const draft = await draftSkip(id, candidate)
+          return (
+            draft !== null ||
+            candidate.protection() !== null ||
+            candidate.revision() !== candidate.revisionAtInspection
+          )
+        },
         admit: () => {
           const now = inspect(id, {
             expectPane: expected.tabId,

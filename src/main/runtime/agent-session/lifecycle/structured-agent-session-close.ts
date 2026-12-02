@@ -233,8 +233,9 @@ export async function retireCapturedStructuredSessionSurface(
       }
     })
     committed = true
-    if (await guard?.reprotect()) {
-      await host.setSessionTabVisibility(sessionId, true)
+    if (guard && (await guard.reprotect())) {
+      // The captured id, so a tab hidden under its restored name returns under it.
+      await host.setSessionTabVisibility(sessionId, true, guard.expected.tabId)
       return { committed: false }
     }
   } catch (error) {

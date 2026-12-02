@@ -7,7 +7,7 @@ import {
 } from './native-chat-draft-scope'
 
 /**
- * Whether closing a chat's tab could lose input. Only a loaded store with every change saved can say
+ * Whether closing a chat's tab could lose input. Only a store whose saved drafts were read (not one whose load gave up) with every change saved can say
  * 'clean'; anything not yet known (still loading, a refused save, an unsaved edit) is 'unavailable'.
  */
 export function probeNativeChatCloseDraft(
@@ -20,7 +20,7 @@ export function probeNativeChatCloseDraft(
     const session = structuredAgentSessionIdOfDraftScope(scope)
     return session !== null ? session === sessionId : tabs.has(nativeChatDraftScopeTabId(scope))
   })
-  if (!load.hydrated || scopes.some((scope) => refusedScopes.has(scope) || hasLocalChange(scope))) {
+  if (!load.read || scopes.some((scope) => refusedScopes.has(scope) || hasLocalChange(scope))) {
     return 'unavailable'
   }
   return scopes.some((scope) => {

@@ -14,24 +14,28 @@ afterEach(() => {
   records.clear()
   dirtyScopes.clear()
   refusedScopes.clear()
-  load.hydrated = false
+  load.read = false
 })
 
 describe('probeNativeChatCloseDraft', () => {
   it('cannot call a chat clean before the saved drafts have loaded', () => {
-    load.hydrated = false
+    load.read = false
     expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('unavailable')
+    // A load that exhausted its retries is hydrated for waiting writers, but it read nothing.
+    load.hydrated = true
+    expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('unavailable')
+    load.hydrated = false
   })
 
   it('reports clean only for a loaded store with no input for the chat', () => {
-    load.hydrated = true
+    load.read = true
     expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('clean')
     seed('someone else wrote this', structuredAgentSessionDraftScopeKey('other-session'))
     expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('clean')
   })
 
   it('reports a draft that is typed, even one storage refused to save', () => {
-    load.hydrated = true
+    load.read = true
     seed('unsent words')
     expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('draft')
     refusedScopes.add(scope)
@@ -39,14 +43,14 @@ describe('probeNativeChatCloseDraft', () => {
   })
 
   it('finds a pane-scoped draft of one of the chat’s tabs', () => {
-    load.hydrated = true
+    load.read = true
     seed('typed in the pane', 'tab-1:leaf-1')
     expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('draft')
     expect(probeNativeChatCloseDraft(SESSION, ['tab-9'])).toBe('clean')
   })
 
   it('treats an edit not yet written as unavailable', () => {
-    load.hydrated = true
+    load.read = true
     dirtyScopes.add(scope)
     expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('unavailable')
   })
