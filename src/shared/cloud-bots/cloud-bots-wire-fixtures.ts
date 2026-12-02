@@ -6,6 +6,7 @@
 import { CLOUD_BOTS_MEMORY_EXPORT_FIXTURES } from './cloud-bots-memory-export-fixtures'
 import { CLOUD_BOTS_RUN_WIRE_FIXTURES } from './cloud-bots-run-wire-fixtures'
 import { CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES } from './cloud-bots-schedule-wire-fixtures'
+import { CLOUD_BOTS_SLACK_WIRE_FIXTURES } from './cloud-bots-slack-wire-fixtures'
 import {
   BOT,
   CONV,
@@ -288,5 +289,6 @@ export const CLOUD_BOTS_WIRE_FIXTURES: Readonly<Record<string, readonly unknown[
   ],
   ...CLOUD_BOTS_RUN_WIRE_FIXTURES,
   ...CLOUD_BOTS_MEMORY_EXPORT_FIXTURES,
-  ...CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES
+  ...CLOUD_BOTS_SCHEDULE_WIRE_FIXTURES,
+  ...CLOUD_BOTS_SLACK_WIRE_FIXTURES
 }
