@@ -8,14 +8,13 @@ import {
   toRemoteRuntimeClientErrorLike
 } from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { UNFINISHED_WORKTREE_REMOVAL_ERROR } from '../../../../../../shared/worktree/removal/removal'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
-
-export const UNFINISHED_WORKTREE_REMOVAL_ERROR = 'The delete did not finish. Try again.'
 
 type RemovalRow = Pick<Worktree, 'id' | 'hostId' | 'removing' | 'removalError'>
 

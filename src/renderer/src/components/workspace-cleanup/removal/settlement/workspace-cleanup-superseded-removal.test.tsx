@@ -18,6 +18,8 @@ vi.mock('sonner', () => ({ toast: toastMock }))
 const TIMEOUT_MS = 10
 const GRACE_MS = 5
 const UNRESOLVED_AFTER_MS = TIMEOUT_MS + GRACE_MS
+// Two rows held to this deadline keep a batch open past the provisional ceiling.
+const SLOW_TIMEOUT_MS = 3 * 60_000
 const NOW = 1_700_000_000_000
 
 type RemoveWorktree = ReturnType<typeof useAppStore.getState>['removeWorktree']
@@ -45,7 +47,10 @@ const runRow = (candidate: WorkspaceCleanupCandidate) =>
     .run?.rows.find((entry) => entry.identity === getWorkspaceCleanupCandidateIdentity(candidate))
 
 /** Runs the real cleanup chain: slice removal → batch runner → run reporter → run store. Only removeWorktree is held. */
-function startRemoval(rows: WorkspaceCleanupCandidate[]) {
+function startRemoval(
+  rows: WorkspaceCleanupCandidate[],
+  { removalTimeoutMs = TIMEOUT_MS }: { removalTimeoutMs?: number } = {}
+) {
   const pending = new Map<string, PromiseWithResolvers<RemoveWorktreeReply>>()
   const dispatched: string[] = []
   useAppStore.setState({
@@ -80,7 +85,7 @@ function startRemoval(rows: WorkspaceCleanupCandidate[]) {
     removeCandidates: (ids, options) =>
       useAppStore.getState().removeWorkspaceCleanupCandidates(ids, options),
     onProgress: () => {},
-    removalTimeoutMs: TIMEOUT_MS,
+    removalTimeoutMs,
     removalSettlementGraceMs: GRACE_MS
   })
   const settle = async (
@@ -130,18 +135,33 @@ describe('workspace cleanup: a superseded row is not removal evidence', () => {
   })
 
   it('settles a child that resolves superseded after timing out inside the batch', async () => {
-    // A shorter path runs after the parent skip and keeps the batch open while the child settles.
-    const sibling = row('/s')
-    const removal = startRemoval([child, parent, sibling])
-    await vi.advanceTimersByTimeAsync(UNRESOLVED_AFTER_MS)
+    // Shorter paths run after the parent skip and hold the batch open past the provisional ceiling.
+    const first = row('/a')
+    const second = row('/b')
+    const removal = startRemoval([child, parent, first, second], {
+      removalTimeoutMs: SLOW_TIMEOUT_MS
+    })
+    await vi.advanceTimersByTimeAsync(SLOW_TIMEOUT_MS + GRACE_MS)
     expect(runRow(child)?.status).toBe('provisional')
     expect(runRow(parent)?.status).toBe('provisional')
 
     await removal.settle(child, SUPERSEDED)
-    await removal.settle(sibling, REMOVED)
+    // Settled when the reply lands, not when the batch reports.
+    expect(runRow(child)).toMatchObject({ status: 'failed', failure: null })
 
-    expect(removal.dispatched).toEqual([child.worktreeId, sibling.worktreeId])
-    expect(removal.removedRows).toEqual([sibling.worktreeId])
+    // The child's ceiling passes while `first` has timed out and `second` is still deleting.
+    await vi.advanceTimersByTimeAsync(WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS + GRACE_MS)
+    expect(removal.dispatched).toEqual([child.worktreeId, first.worktreeId, second.worktreeId])
+    expect(runRow(first)?.status).toBe('provisional')
+    expect(runRow(second)?.status).toBe('deleting')
+    expect(runRow(child)).toMatchObject({ status: 'failed', failure: null })
+
+    await removal.settle(second, REMOVED)
+    await removal.settle(first, REMOVED)
+
+    expect(removal.removedRows).toEqual([second.worktreeId])
+    expect(runRow(first)?.status).toBe('deleted')
+    expect(runRow(second)?.status).toBe('deleted')
     expect(runRow(parent)?.status).toBe('failed')
     await expectSilentlySettled(child)
   })

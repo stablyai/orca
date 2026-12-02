@@ -1,6 +1,6 @@
 import { isSafeGitRefName } from '../../git/status/git-status-upstream-ref'
 import { worktreeIdsEqual } from '../id'
-import { RUNNING_AGENT_SESSION_REMOVAL_PREFIX, WORKTREE_TEARDOWN_FORCE_HINT } from './removal'
+import { UNFINISHED_WORKTREE_REMOVAL_ERROR, WORKTREE_TEARDOWN_FORCE_HINT } from './removal'
 import { readUnknownField } from './unknown-field'
 
 export const WORKTREE_SESSION_TEARDOWN_REFUSAL = 'worktree-session-teardown-refusal' as const
@@ -128,8 +128,8 @@ export function fromWorktreeRemovalIpcReply<T>(reply: T | WorktreeSessionTeardow
     if (data && typeof message === 'string') {
       throw new WorktreeSessionTeardownRefusal(message, data)
     }
-    // A malformed tag must never read as a successful removal; the existing untyped refusal text grants no waiver.
-    throw new Error(RUNNING_AGENT_SESSION_REMOVAL_PREFIX)
+    // A malformed tag must never read as a successful removal; the neutral untyped error grants no waiver.
+    throw new Error(UNFINISHED_WORKTREE_REMOVAL_ERROR)
   }
   return reply
 }

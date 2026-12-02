@@ -25,7 +25,8 @@ import {
 import { showWorkspaceCleanupRemovalResultToasts } from './workspace-cleanup-removal-toasts'
 import {
   removeArrayEntry,
-  reportLateWorkspaceCleanupResult
+  reportLateWorkspaceCleanupResult,
+  reportLateWorkspaceCleanupSupersession
 } from './workspace-cleanup-late-result-report'
 import { notifyWorkspaceCleanupRowObserver } from './workspace-cleanup-row-observer'
 import { reclassifySkippedWorkspaceCleanupAncestors } from './workspace-cleanup-skipped-ancestor-reclassification'
@@ -233,6 +234,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
                   blockerIndex.remove(candidate)
                   notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
                 }
+                reportLateWorkspaceCleanupSupersession(lateResult, onLateResult)
                 resettleSkippedAncestors()
                 emitProgress()
               })

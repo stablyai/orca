@@ -2,10 +2,8 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { useAppStore } from '../../../store/index'
-import {
-  UNFINISHED_WORKTREE_REMOVAL_ERROR,
-  settleHostWorktreeRemovals
-} from '../../../store/slices/worktrees/teardown/host-worktree-removal-state'
+import { UNFINISHED_WORKTREE_REMOVAL_ERROR } from '../../../../../shared/worktree/removal/removal'
+import { settleHostWorktreeRemovals } from '../../../store/slices/worktrees/teardown/host-worktree-removal-state'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo

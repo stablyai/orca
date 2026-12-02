@@ -5,7 +5,7 @@ import {
   isArchiveHookRefusal,
   leadsWithArchiveHookRefusal
 } from './archive-hook-removal-gate'
-import { RUNNING_AGENT_SESSION_REMOVAL_PREFIX, WORKTREE_TEARDOWN_FORCE_HINT } from './removal'
+import { UNFINISHED_WORKTREE_REMOVAL_ERROR, WORKTREE_TEARDOWN_FORCE_HINT } from './removal'
 import {
   echoesOwnRefusal,
   fromWorktreeRemovalIpcReply,
@@ -163,8 +163,8 @@ describe('IPC tagged reply', () => {
       }
       expect(thrown).not.toBeInstanceOf(WorktreeSessionTeardownRefusal)
       expect(thrown).toBeInstanceOf(Error)
-      // Existing refusal copy without typed data: no session waiver and no new English text.
-      expect(thrown).toHaveProperty('message', RUNNING_AGENT_SESSION_REMOVAL_PREFIX)
+      // Existing neutral unfinished-delete copy without typed data: no session waiver and no new English text.
+      expect(thrown).toHaveProperty('message', UNFINISHED_WORKTREE_REMOVAL_ERROR)
       expect(readWorktreeSessionTeardownRefusal(thrown, ID)).toBeNull()
     }
   })

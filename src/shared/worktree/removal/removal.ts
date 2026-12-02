@@ -50,6 +50,9 @@ export const WORKTREE_TEARDOWN_TIMEOUT_PREFIX = 'Timed out waiting for physical 
 export const UNSAVED_DRAFTS_REMOVAL_REFUSAL =
   'Unsaved editor changes. Save or close them in Orca, then delete again.'
 
+// A delete whose outcome never arrived in a readable form; it claims neither removal nor a reason.
+export const UNFINISHED_WORKTREE_REMOVAL_ERROR = 'The delete did not finish. Try again.'
+
 // Running agent sessions also block removal. The text stays stable for older clients; newer ones classify the typed refusal.
 export const RUNNING_AGENT_SESSION_REMOVAL_PREFIX =
   'Refusing to remove worktree with running agent sessions:'
