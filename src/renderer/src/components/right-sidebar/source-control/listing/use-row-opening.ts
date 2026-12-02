@@ -3,7 +3,7 @@ import {
   sourceControlScopeRuntimeEnvironmentId,
   useSourceControlScope
 } from '../panel/worktree-scope'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openUncommittedEntry } from './open-uncommitted-entry'
 import { useAppStore } from '@/store'
@@ -41,6 +41,7 @@ export function useSourceControlRowOpening({
   const placementWorkspaceId = scope?.placementWorkspaceId
   const placementId = placementWorkspaceId ?? activeWorktreeId
   const runtimeEnvironmentId = sourceControlScopeRuntimeEnvironmentId(scope)
+  const rowOpenSequence = useRef(0)
 
   // Modifier-click opens a right split to preserve the current pane.
   const resolveSplitTargetGroupId = useCallback(
@@ -104,13 +105,21 @@ export function useSourceControlRowOpening({
       }
       const targetGroupId = resolveSplitTargetGroupId(event)
       const openAsPreview = shouldOpenSourceControlRowAsPreview(event, targetGroupId)
-      openUncommittedEntry(useAppStore.getState(), activeWorktreeId, worktreePath, entry, {
-        targetGroupId,
-        preview: openAsPreview,
-        placementWorkspaceId,
-        executionHostId,
-        runtimeEnvironmentId
-      })
+      const sequence = ++rowOpenSequence.current
+      void openUncommittedEntry(
+        useAppStore.getState(),
+        activeWorktreeId,
+        worktreePath,
+        entry,
+        {
+          targetGroupId,
+          preview: openAsPreview,
+          placementWorkspaceId,
+          executionHostId,
+          runtimeEnvironmentId
+        },
+        () => !openAsPreview || rowOpenSequence.current === sequence
+      )
     },
     [
       placementWorkspaceId,
@@ -132,6 +141,7 @@ export function useSourceControlRowOpening({
       ) {
         return
       }
+      rowOpenSequence.current++
       const targetGroupId = resolveSplitTargetGroupId(event)
       useAppStore
         .getState()
