@@ -15,7 +15,6 @@ import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selecto
 
 /** A paired host enriches `--since`; it must never hold the local listing open. */
 export const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
-export const WORKTREE_PS_UNBUDGETED_READ_TIMEOUT_MS = 15_000
 
 type PsParams = { limit?: number; includeAgentWait?: true }
 
@@ -36,7 +35,7 @@ export type PairedWorktreePsClient = {
 
 export type ServerRowsDependencies = {
   findEnvironmentId: (environmentId: string) => Promise<string | null>
-  createClient: (timeoutMs: number, environmentId: string) => PairedWorktreePsClient
+  createClient: (timeoutMs: number | undefined, environmentId: string) => PairedWorktreePsClient
 }
 
 const serverRowsDependencies: ServerRowsDependencies = {
@@ -63,7 +62,7 @@ export async function serverRows(
     return null
   }
   const server = dependencies.createClient(
-    signal ? WORKTREE_PS_PAIRED_READ_TIMEOUT_MS : WORKTREE_PS_UNBUDGETED_READ_TIMEOUT_MS,
+    signal ? WORKTREE_PS_PAIRED_READ_TIMEOUT_MS : undefined,
     environmentId
   )
   // An unreachable server stays listed as not covered.

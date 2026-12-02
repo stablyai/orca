@@ -8,8 +8,7 @@ import {
   serverRows,
   type PairedWorktreePsClient,
   type ServerRowsDependencies,
-  WORKTREE_PS_PAIRED_READ_TIMEOUT_MS,
-  WORKTREE_PS_UNBUDGETED_READ_TIMEOUT_MS
+  WORKTREE_PS_PAIRED_READ_TIMEOUT_MS
 } from './worktree-ps-fleet'
 
 type FleetResult = WithAnnotatedHostScope<RuntimeWorktreePsResult>
@@ -105,21 +104,6 @@ it('keeps an explicit paired selector read unbounded through a slow peer', async
   release({ worktrees: [], totalCount: 0, truncated: false })
 
   expect((await pending).result.hostScope?.omittedHostIds).toEqual([])
-})
-
-it('keeps explicit paired reads on the former 15 second client timeout', async () => {
-  let timeoutMs: number | undefined
-  const dependencies: ServerRowsDependencies = {
-    findEnvironmentId: async () => 'environment-1',
-    createClient: (timeout) => {
-      timeoutMs = timeout
-      return pairedClient()
-    }
-  }
-
-  await serverRows('runtime:00000000-0000-4000-8000-000000000002', {}, undefined, dependencies)
-
-  expect(timeoutMs).toBe(WORKTREE_PS_UNBUDGETED_READ_TIMEOUT_MS)
 })
 
 it('covers a slow paired environment lookup with the listing budget', async () => {
