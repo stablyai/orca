@@ -3,23 +3,14 @@
 import { resolve } from 'node:path'
 import type { McpServer } from '../../shared/mcp-servers/mcp-servers'
 import { botToolSignInUnreadable } from '../../shared/bot-tool-sign-in'
-import {
-  botToolCredentialsReader,
-  botToolCredentialsTransaction,
-  commitBotToolOAuth
-} from '../bots/bot-tool-credentials'
+import { readBotToolCredentialsReader } from '../bots/bot-tool-credentials-async'
 import { onBotToolSignInChanged } from '../bots/bot-tool-sign-in-changed'
-import {
-  BotToolSignInError,
-  discoveryOptions,
-  type BotToolOAuthKey
-} from '../bots/tool-oauth/bot-tool-oauth'
-import { discoverBotToolAuth } from '../bots/tool-oauth/bot-tool-oauth-discovery'
+import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
+import { adoptLostBotToolSignIn } from '../bots/tool-oauth/bot-tool-lost-login'
 import { signOutBotTool } from '../bots/tool-oauth/bot-tool-oauth-revoke'
 import { entryById, storedView } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { McpServersError } from './mcp-servers-error'
-import { isMcpServersFeatureEnabled } from './mcp-servers-feature'
 
 export const noSignIn = (): McpServersError =>
   new McpServersError('mcp_server_no_sign_in', 'Orca doesn’t sign in to this server.')
@@ -41,22 +32,19 @@ export async function mcpServerSignInKey(
     return null
   }
   const key = { folder, credentialId }
-  const stored = botToolCredentialsReader(folder)
+  const stored = await readBotToolCredentialsReader(folder)
   if (stored.oauth(credentialId)) {
     return key
   }
   if (!starting || !stored.unreadable(credentialId)) {
     return null
   }
-  const need = await discoverBotToolAuth(server.url, discoveryOptions(starting.signal))
-  if (need.kind !== 'oauth') {
-    throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
-  }
-  const url = server.url
-  const replaced = await botToolCredentialsTransaction(folder, () =>
-    commitBotToolOAuth(folder, credentialId, () => ({ url, grant: 0, record: { resource: url } }), {
-      replaceUnreadable: true
-    })
+  const replaced = await adoptLostBotToolSignIn(
+    folder,
+    credentialId,
+    server.url,
+    'unreadable',
+    starting.signal
   )
   // Not replaced: it opens again, or went, since it was read; the next press reads it afresh.
   return replaced ? key : null
@@ -67,22 +55,23 @@ export async function signOutMcpServer(
   id: string,
   folder = mcpHostListFolder()
 ): Promise<McpServer> {
+  const before = await storedView(folder, id)
   const key = await mcpServerSignInKey(id, folder)
-  if (key) {
+  if (key && (before.signIn?.state === 'signed-in' || before.signIn?.state === 'lost')) {
     await signOutBotTool(key)
+    return storedView(folder, id)
   }
-  const view = await storedView(folder, id)
   // One whose saved entry doesn't open here has no sign-in to end; an older phone still offers it.
-  if (!key && !botToolSignInUnreadable(view.signIn)) {
+  if (!key && !botToolSignInUnreadable(before.signIn)) {
     throw noSignIn()
   }
-  return view
+  return before
 }
 
-/** Calls `changed` when a sign-in in the host's list changes what its row shows, while the switch is on. */
+/** Calls `changed` when a sign-in in the host's list changes what its row shows. */
 export function onMcpHostListSignInChanged(changed: () => void): () => void {
   return onBotToolSignInChanged((folder) => {
-    if (isMcpServersFeatureEnabled() && folder === resolve(mcpHostListFolder())) {
+    if (folder === resolve(mcpHostListFolder())) {
       changed()
     }
   })

@@ -1,7 +1,12 @@
-import React, { useMemo } from 'react'
+import React, { useContext, useMemo } from 'react'
 import type { Components } from 'react-markdown'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import CodeBlockCopyButton from './CodeBlockCopyButton'
+import {
+  MarkdownPreviewImage,
+  MarkdownPreviewImageContext,
+  type MarkdownPreviewImageContextValue
+} from './MarkdownPreviewImage'
 import MermaidBlock from '../../diagrams/MermaidBlock'
 import { useMermaidDiagramExpand } from '../../diagrams/use-mermaid-diagram-expand'
 import {
@@ -26,8 +31,12 @@ import type { MarkdownPreviewPositionNode } from './markdown-preview-types'
 import { useMarkdownPreviewAnnotations } from '../review/markdown-preview-annotation-context'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import type { MarkdownPreviewViewport } from '../viewport/use-markdown-preview-viewport'
-import { useLocalImageSrc } from '../../document-images/useLocalImageSrc'
-import { documentResourceAccess } from '@/lib/files/access/local-file-access'
+import { DocumentMarkdownImageCarousel } from '../../document-images/MarkdownImageCarousel'
+import {
+  hasMarkdownCarouselCodeClass,
+  parseMarkdownImageCarousel
+} from '../../../../../../shared/markdown/markdown-carousel'
+import { getMarkdownPreviewTreeText } from './markdown-preview-tree-content'
 import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-github-callout'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { readGitHubCalloutKind } from '../../../../../../shared/github/markdown/github-callouts'
@@ -65,21 +74,33 @@ function annotatedHeading(
 const annotatedBlockComponents = {
   pre: function MarkdownPreviewPre({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
-    const isMermaid = node?.children.some(
-      (child) =>
-        child.type === 'element' &&
-        child.tagName === 'code' &&
-        Array.isArray(child.properties.className) &&
-        child.properties.className.some(hasMermaidCodeClass)
-    )
+    const { imageContext, onModifierClick } = useContext(MarkdownPreviewImageContext)
+    const code = node?.children.find((c) => c.type === 'element' && c.tagName === 'code')
+    const classes =
+      code?.type === 'element' && Array.isArray(code.properties.className)
+        ? code.properties.className
+        : []
+    const images =
+      code && classes.some(hasMarkdownCarouselCodeClass)
+        ? parseMarkdownImageCarousel(getMarkdownPreviewTreeText(code))
+        : null
     return wrapAnnotatedBlock(
       'pre',
       node,
-      <CodeBlockCopyButton {...props} wrapInPre={!isMermaid}>
-        {children}
-      </CodeBlockCopyButton>
+      images ? (
+        <DocumentMarkdownImageCarousel
+          images={images}
+          imageContext={imageContext}
+          onModifierClick={onModifierClick}
+        />
+      ) : (
+        <CodeBlockCopyButton {...props} wrapInPre={!classes.some(hasMermaidCodeClass)}>
+          {children}
+        </CodeBlockCopyButton>
+      )
     )
   },
+  img: MarkdownPreviewImage,
   p: function MarkdownPreviewParagraph({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     return wrapAnnotatedBlock(
@@ -177,7 +198,7 @@ export function useMarkdownPreviewComponents({
     document: MarkdownDocument,
     options?: { anchor?: string | null }
   ) => void | Promise<void>
-}): Components {
+}): { components: Components; previewImageContext: MarkdownPreviewImageContextValue } {
   const {
     markdownDocumentIndex,
     activateMarkdownLink,
@@ -201,9 +222,34 @@ export function useMarkdownPreviewComponents({
   // write cannot rebuild components and remount images and Mermaid diagrams.
   const readWorktreeRouting = useLatestHandler(() => ({ worktreesByRepo, sourceWorktree }))
 
-  return useMemo(() => {
-    // Why: preview images come from document text, so main limits them to the document's roots.
-    const imageAccess = documentResourceAccess(filePath)
+  const onModifierClick = useLatestHandler(
+    (event: React.MouseEvent<HTMLImageElement>, src?: string) => {
+      if (
+        !isMarkdownPreviewOpenModifier(event, isMac) ||
+        !src ||
+        !sourceRoutingWorktreeId ||
+        !worktreeRoot
+      ) {
+        return false
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      void activateMarkdownLink(src, {
+        sourceFilePath: filePath,
+        worktreeId: sourceRoutingWorktreeId,
+        worktreeRoot,
+        runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
+        sourceOwner
+      })
+      return true
+    }
+  )
+  const previewImageContext = useMemo<MarkdownPreviewImageContextValue>(
+    () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext }, onModifierClick }),
+    [filePath, imageRuntimeContext, onModifierClick]
+  )
+
+  const components = useMemo<Components>(() => {
     const linkContext = {
       isMac,
       sourceOwner,
@@ -291,36 +337,6 @@ export function useMarkdownPreviewComponents({
           </a>
         )
       },
-      img: function MarkdownImg({ src, alt, ...props }) {
-        const resolvedSrc = useLocalImageSrc(
-          src,
-          filePath,
-          undefined,
-          imageRuntimeContext,
-          imageAccess
-        )
-        const handleImageClick = (event: React.MouseEvent<HTMLImageElement>): void => {
-          if (!isMarkdownPreviewOpenModifier(event, isMac)) {
-            return
-          }
-
-          if (!src || !sourceRoutingWorktreeId || !worktreeRoot) {
-            return
-          }
-
-          event.preventDefault()
-          event.stopPropagation()
-          void activateMarkdownLink(src, {
-            sourceFilePath: filePath,
-            worktreeId: sourceRoutingWorktreeId,
-            worktreeRoot,
-            runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
-            sourceOwner
-          })
-        }
-
-        return <img {...props} src={resolvedSrc} alt={alt ?? ''} onClick={handleImageClick} />
-      },
       code: ({ className, children, ...props }) => {
         if (hasMermaidCodeClass(className)) {
           return (
@@ -360,7 +376,6 @@ export function useMarkdownPreviewComponents({
     expandMermaidDiagram,
     isDark,
     isMac,
-    imageRuntimeContext,
     markdownDocumentIndex,
     onOpenDocument,
     openFile,
@@ -374,4 +389,6 @@ export function useMarkdownPreviewComponents({
     t,
     worktreeRoot
   ])
+
+  return { components, previewImageContext }
 }

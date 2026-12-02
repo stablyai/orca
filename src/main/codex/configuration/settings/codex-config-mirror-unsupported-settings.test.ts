@@ -3,9 +3,14 @@ import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
 import { prepareSystemConfigForRuntimeMirror } from './codex-config-mirror-source'
 
 const SOURCE_DIR = '/Users/example/.codex'
+const SOURCE_HOME = { path: SOURCE_DIR, realPath: SOURCE_DIR }
+const MIRROR_HOMES = {
+  system: SOURCE_HOME,
+  runtime: { path: '/orca/home', realPath: '/orca/home' }
+}
 
 function mirror(config: string): string {
-  return prepareSystemConfigForRuntimeMirror(config, SOURCE_DIR)
+  return prepareSystemConfigForRuntimeMirror(config, SOURCE_HOME)
 }
 
 describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
@@ -117,7 +122,7 @@ describe('prepareSystemConfigForRuntimeMirror desktop-only keys', () => {
       ''
     ].join('\n')
 
-    expect(mergeSystemCodexConfigIntoRuntime(runtime, mirror(system), SOURCE_DIR)).toBe(managed)
-    expect(mergeSystemCodexConfigIntoRuntime(system, mirror(system), SOURCE_DIR)).toBe(managed)
+    expect(mergeSystemCodexConfigIntoRuntime(runtime, mirror(system), MIRROR_HOMES)).toBe(managed)
+    expect(mergeSystemCodexConfigIntoRuntime(system, mirror(system), MIRROR_HOMES)).toBe(managed)
   })
 })

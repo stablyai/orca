@@ -41,7 +41,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
   async restartAgentPaneInPlace(
     ptyId: string,
     session: { agent: TuiAgent; providerSession: AgentProviderSessionMetadata | null },
-    stillCurrent: () => boolean | Promise<boolean> = () => true
+    stillCurrent: () => boolean | Promise<boolean> = () => true,
+    beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
     const pty = this.ptysById.get(ptyId)
     const recorded = this.paneOfPty(pty)
@@ -144,6 +145,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       const refusalBeforeStop = this.restartRefusalBeforeStop(current)
       if (refusalBeforeStop) {
         return refuse(refusalBeforeStop)
+      }
+      if (!beforeStop(current)) {
+        return refuse('busy')
       }
       let stopped = false
       // Left as a slept pane is: its next view starts it afresh and resumes the conversation.

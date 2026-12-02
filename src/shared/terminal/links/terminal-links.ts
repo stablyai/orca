@@ -6,6 +6,8 @@ import {
   mergeTerminalFileLinkRanges,
   readParenthesizedTerminalPathRange,
   toParsedTerminalFileLink,
+  trimGluedNonAsciiProse,
+  trimLeadingGluedCjkProse,
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
@@ -78,6 +80,16 @@ function detectLocalPathLinks(lineText: string): {
     if (link) {
       paths.push(link)
     }
+    // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
+    const unglued = trimGluedNonAsciiProse(range)
+    // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
+    const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
+    for (const reading of [unglued, proseCut]) {
+      const readingLink = reading ? toParsedTerminalFileLink(reading) : null
+      if (readingLink) {
+        spacedPaths.push(readingLink)
+      }
+    }
     // A closer followed by prose may also be a literal filename; let the host settle that reading.
     if (parenthesizedRange && literalRange && literalRange.endIndex > range.endIndex) {
       const literalLink = toParsedTerminalFileLink(literalRange)
@@ -104,7 +116,7 @@ function detectLocalPathLinks(lineText: string): {
 export type TerminalFileLinkReadings = {
   /** Paths as written: markdown destinations, file URIs, unspaced paths, bare filenames. */
   links: ParsedTerminalFileLink[]
-  /** A path continued across the following words; act on one only after the host finds it exists. */
+  /** A path continued across the following words or cut before glued prose; act on one only after the host finds it exists. */
   guesses: ParsedTerminalFileLink[]
 }
 
@@ -116,11 +128,10 @@ export function extractTerminalFileLinkReadings(lineText: string): TerminalFileL
   const claimed = mergeTerminalFileLinkRanges(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
+  const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
   return {
-    links: [...claimingLinks, ...detectBareFilenameLinks(markdown.remainingText, claimed)].sort(
-      byStart
-    ),
-    guesses: spacedPaths
+    links: [...claimingLinks, ...bare.links].sort(byStart),
+    guesses: [...spacedPaths, ...bare.guesses]
   }
 }
 

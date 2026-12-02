@@ -9,7 +9,7 @@ import {
   withSpring,
   withTiming
 } from 'react-native-reanimated'
-import { useDrawerReducedMotion } from '../../components/bottom-drawer/bottom-drawer-constants'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { REDUCED_MOTION_FADE_MS, SETTLE_SPRING } from '../../components/motion/sheet-motion-values'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SESSION_DOCK_MIN_MAIN_WIDTH } from '../session-panel-host'
@@ -52,7 +52,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   const progress = useSharedValue(0)
   const width = useSharedValue(0)
   const dragStart = useSharedValue(0)
-  const reducedMotion = useDrawerReducedMotion()
+  const reducedMotion = useReduceMotion()
   const dragEndedAtRef = useRef(0)
   const openRef = useRef(open)
   useEffect(() => {
@@ -154,6 +154,10 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   return {
     docked,
     onStageLayout: (stage: number) => {
+      // Ignore display: none zero widths while another stack screen covers this one, so docked stays true.
+      if (stage <= 0) {
+        return
+      }
       width.value = stage
       setStageWidth(stage)
     },

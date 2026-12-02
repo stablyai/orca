@@ -19,7 +19,7 @@ const OWNER: BotCreateHost[] = [
   server('g16', 'g16', { platform: 'win32', windows: true }),
   server('linux-box', 'linux-box', { platform: 'linux' }),
   server('linux-1', 'linux 1', { blocked: 'offline' }),
-  server('m4', 'm4 air', { blocked: 'offline' }),
+  server('m4', 'Work Mac', { blocked: 'offline' }),
   server('windows-2', 'windows 2', { platform: 'win32', windows: true, blocked: 'no-bots' }),
   server('lab', 'lab-pc', { platform: 'linux', blocked: 'no-bots' })
 ]

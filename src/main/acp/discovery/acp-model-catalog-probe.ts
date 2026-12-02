@@ -12,7 +12,7 @@ import type {
   AgentModelCatalogProbe,
   AgentModelCatalogLookup
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { acpModelCatalogInputStamp } from './acp-model-catalog-input-stamp'
 import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
@@ -73,15 +73,15 @@ export function createAcpModelCatalogProbe(
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
     // A host install can list differently from Orca's managed one, so the account picks the spec.
-    const spec = acpLaunchSpecForAccount(agentSpec, accountHome)
-    const discovery = spec.modelDiscovery
+    const accountSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
+    const discovery = accountSpec.modelDiscovery
     if (discovery.kind === 'unavailable') {
       throw new Error(discovery.reason)
     }
     // Start in home; only explicit chat-folder discovery reads project config.
     const cwd = deps.homePath ?? homedir()
-    const { command, prefixArgs, env, envToDelete, antigravityChatAuth } =
-      await resolveAcpLaunchInvocation(spec, accountHome, {
+    const { command, prefixArgs, env, envToDelete, antigravityChatAuth, spec } =
+      await resolveAcpLaunchInvocation(accountSpec, accountHome, {
         ...deps,
         ...(lookup !== 'recover'
           ? {
@@ -96,15 +96,13 @@ export function createAcpModelCatalogProbe(
     return {
       answerSignIn: spec.signIn?.answered,
       identity: { command, prefixArgs, cwd, workspace },
-      inputStamp: JSON.stringify(
-        await Promise.all(
-          [
-            ...new Set([cwd, ...(discovery.kind === 'command' && workspace ? [workspace] : [])])
-          ].map((directory) =>
-            agentModelCatalogInputStamp({ command, prefixArgs, cwd: directory, env })
-          )
-        )
-      ),
+      inputStamp: await acpModelCatalogInputStamp(accountSpec, {
+        command,
+        prefixArgs,
+        env,
+        homePath: cwd,
+        workspace
+      }),
       run: async (
         signal?: AbortSignal,
         runOperation = operation,
@@ -226,7 +224,8 @@ export function createAcpModelCatalogProbe(
                             demanded: publish.demanded
                           }
                         : undefined,
-                      (sessionId) => started.push(sessionId)
+                      (sessionId) => started.push(sessionId),
+                      { env, antigravityChatAuth }
                     ),
                   run
                 )

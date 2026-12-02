@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import { AcpAgentError } from '../transport/acp-errors'
 import { ANTIGRAVITY_ACP_DIALECT } from './antigravity-dialect'
-import { antigravityExecutorErrorWords } from './antigravity-executor-error'
+import {
+  ANTIGRAVITY_POISONED_MODEL_MESSAGE,
+  antigravityExecutorErrorWords
+} from './antigravity-executor-error'
 
 const KEY_DETAILS =
   '[map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:googleapis.com metadata:map[service:generativelanguage.googleapis.com] reason:API_KEY_INVALID] map[@type:type.googleapis.com/google.rpc.LocalizedMessage locale:en-US message:API key not valid. Please pass a valid API key.]]'
@@ -86,14 +90,14 @@ describe('antigravityExecutorErrorWords', () => {
 })
 
 describe('Antigravity failed-turn row for a Google API error', () => {
-  const failedRow = (text: string) => {
+  const translateNotice = (text: string) => {
     const lane = new AcpTimelineTranslator({
       sessionId: 'root',
       dialect: ANTIGRAVITY_ACP_DIALECT,
       agentName: 'Antigravity'
     })
     lane.openPrompt('prompt-1', 1)
-    return lane
+    const rows = lane
       .notification(
         'session/update',
         {
@@ -105,7 +109,9 @@ describe('Antigravity failed-turn row for a Google API error', () => {
       .flatMap((event) =>
         event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
       )
+    return { rows, lost: lane.failures.takeSessionLoss() }
   }
+  const failedRow = (text: string) => translateNotice(text).rows
 
   it("shows Google's sentence with the agent's whole line under Details", () => {
     const [row] = failedRow(`${KEY_REJECTED}\n`)
@@ -129,5 +135,38 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     const [row] = failedRow(notice)
     expect(row?.text).toBe(notice)
     expect(row && 'providerFrame' in row && row.providerFrame).toBeFalsy()
+  })
+
+  it.each([
+    '⚠ agent executor error: generating and executing: unknown model key MODEL_PLACEHOLDER_M532: model not found',
+    '⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found'
+  ])('fails and retires the session on poisoned placeholder model notice: %s', (notice) => {
+    const {
+      rows: [row],
+      lost
+    } = translateNotice(notice)
+    expect(row).toMatchObject({
+      tone: 'error',
+      text: ANTIGRAVITY_POISONED_MODEL_MESSAGE,
+      providerFrame: { payload: { head: notice } }
+    })
+    expect(lost?.message).toBe(notice)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(true)
+  })
+
+  it.each([
+    new AcpAgentError(-32603, 'Internal error', {
+      details:
+        'failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found'
+    }),
+    new AcpAgentError(-32603, 'unknown model key MODEL_PLACEHOLDER_M532: model not found', {
+      details: 'Internal error'
+    })
+  ])('recognizes poisoned placeholder model RPC errors in data or message', (err) => {
+    expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(err, 'root')).toBe(true)
+    expect(ANTIGRAVITY_ACP_DIALECT.promptErrorDetail?.(err)).toBe(
+      ANTIGRAVITY_POISONED_MODEL_MESSAGE
+    )
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(err)).toBe(true)
   })
 })
