@@ -157,21 +157,15 @@ export class OrcaAccountService {
     return result
   }
 
-  openConsole(
-    section: OrcaCloudConsoleSection,
-    orgId?: string
-  ): Promise<OrcaCloudConsoleOpenResult> {
-    return openOrcaCloudConsole(this.userDataPath(), section, this.openBrowser, undefined, orgId)
+  openConsole(section: OrcaCloudConsoleSection): Promise<OrcaCloudConsoleOpenResult> {
+    return openOrcaCloudConsole(this.userDataPath(), section, this.openBrowser)
   }
 
   accountDeletionPreview(): Promise<AccountDeletionPreviewResult> {
     return previewCurrentOrcaAccountDeletion(this.userDataPath())
   }
 
-  accountDeletionStart(
-    email: string,
-    expectedUserId?: string
-  ): Promise<AccountDeletionStartResult> {
+  accountDeletionStart(email: string, expectedUserId: string): Promise<AccountDeletionStartResult> {
     return startCurrentOrcaAccountDeletion(this.userDataPath(), email, expectedUserId)
   }
 

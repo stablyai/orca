@@ -62,7 +62,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
   let getAuthStatus: ReturnType<typeof vi.fn<() => OrcaProfileAuthStatus>>
   let accountDeletionPreview: ReturnType<typeof vi.fn<() => Promise<AccountDeletionPreviewResult>>>
   let accountDeletionStart: ReturnType<
-    typeof vi.fn<(email: string, expectedUserId?: string) => Promise<AccountDeletionStartResult>>
+    typeof vi.fn<(email: string, expectedUserId: string) => Promise<AccountDeletionStartResult>>
   >
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only event.sender passed to BrowserWindow.fromWebContents.
   const fakeEvent = { sender: {} } as unknown as IpcMainInvokeEvent
@@ -72,7 +72,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
     getAuthStatus = vi.fn<() => OrcaProfileAuthStatus>(() => SIGNED_IN_AUTH_STATUS)
     accountDeletionPreview = vi.fn<() => Promise<AccountDeletionPreviewResult>>()
     accountDeletionStart =
-      vi.fn<(email: string, expectedUserId?: string) => Promise<AccountDeletionStartResult>>()
+      vi.fn<(email: string, expectedUserId: string) => Promise<AccountDeletionStartResult>>()
     mockState.senderWindow = createFakeWindow()
     mockState.showMessageBox.mockReset()
     registerOrcaProfileAccountDeletionHandlers(

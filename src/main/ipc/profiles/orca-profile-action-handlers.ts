@@ -271,12 +271,7 @@ export function registerOrcaProfileActionHandlers(
       if (!isOrcaCloudConsoleSection(section)) {
         return { status: 'failed', error: 'invalid_orca_cloud_console_section' }
       }
-      const rawOrgId =
-        typeof rawArgs === 'object' && rawArgs !== null && 'orgId' in rawArgs
-          ? rawArgs.orgId
-          : undefined
-      const orgId = typeof rawOrgId === 'string' && rawOrgId.trim() ? rawOrgId.trim() : undefined
-      return orcaAccount.openConsole(section, orgId)
+      return orcaAccount.openConsole(section)
     }
   )
 }

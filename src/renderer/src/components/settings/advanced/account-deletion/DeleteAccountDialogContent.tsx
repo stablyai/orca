@@ -14,15 +14,13 @@ import {
   Smartphone,
   Users
 } from 'lucide-react'
-import { Trans } from 'react-i18next'
 import type {
   AccountDeletionDeletesSummary,
   AccountDeletionTeamBlocker
 } from '../../../../../../shared/orca-profiles/account-deletion'
 import { Button } from '@/components/ui/button'
-import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { ACCOUNT_DELETION_SUPPORT_MAILTO, SupportEmailLink } from './DeleteAccountErrorNotices'
+import { ACCOUNT_DELETION_SUPPORT_MAILTO } from './DeleteAccountErrorNotices'
 
 export function AccountDeletionCheckingBox(): React.JSX.Element {
   const t = useTranslate()
@@ -38,12 +36,12 @@ export function AccountDeletionCheckingBox(): React.JSX.Element {
 
 export function AccountDeletionBlockersBox({
   teams,
-  openingTeamId,
+  openingTeam,
   onOpenTeam
 }: {
   teams: readonly AccountDeletionTeamBlocker[]
-  openingTeamId: string | null
-  onOpenTeam: (orgId: string) => void
+  openingTeam: boolean
+  onOpenTeam: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   if (teams.length === 0) {
@@ -59,17 +57,15 @@ export function AccountDeletionBlockersBox({
               )}
             </p>
             <p className="mt-0.5 text-xs leading-[18px] text-muted-foreground">
-              <Trans
-                i18n={i18n}
-                i18nKey="settings.deleteAccount.blocker.manualDetail"
-                defaults="Email <mail>help@stably.ai</mail> and we’ll help you delete it."
-                components={{ mail: <SupportEmailLink /> }}
-              />
+              {t(
+                'settings.deleteAccount.blocker.manualSupportDetail',
+                'We’ll help you delete it by email.'
+              )}
             </p>
           </div>
           <Button asChild variant="outline" size="xs" className="self-center shrink-0">
             <a href={ACCOUNT_DELETION_SUPPORT_MAILTO}>
-              {t('settings.deleteAccount.blocker.emailSupport', 'Email help@')}
+              {t('settings.deleteAccount.blocker.emailSupport', 'Email help@stably.ai')}
             </a>
           </Button>
         </div>
@@ -77,22 +73,34 @@ export function AccountDeletionBlockersBox({
     )
   }
 
+  const seenKeys = new Map<string, number>()
+  const teamRows = teams.map((team) => {
+    const baseKey = `${team.role}:${team.name ?? ''}`
+    const occurrence = seenKeys.get(baseKey) ?? 0
+    seenKeys.set(baseKey, occurrence + 1)
+    return { team, key: `${baseKey}:${occurrence}` }
+  })
+
   return (
     <div className="divide-y divide-border rounded-lg border border-border bg-muted/20">
-      {teams.map((team) => {
+      {teamRows.map(({ team, key }) => {
         const isOwner = team.role === 'owner'
         return (
-          <div key={team.orgId} className="flex items-start gap-3 px-3.5 py-3">
+          <div key={key} className="flex items-start gap-3 px-3.5 py-3">
             <Users aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-medium leading-5">
                 {isOwner
-                  ? t('settings.deleteAccount.blocker.ownerTitle', 'You own {{name}}', {
-                      name: team.name
-                    })
-                  : t('settings.deleteAccount.blocker.memberTitle', 'You’re in {{name}}', {
-                      name: team.name
-                    })}
+                  ? team.name
+                    ? t('settings.deleteAccount.blocker.ownerTitle', 'You own {{name}}', {
+                        name: team.name
+                      })
+                    : t('settings.deleteAccount.blocker.ownerTitleGeneric', 'You own a team')
+                  : team.name
+                    ? t('settings.deleteAccount.blocker.memberTitle', 'You’re in {{name}}', {
+                        name: team.name
+                      })
+                    : t('settings.deleteAccount.blocker.memberTitleGeneric', 'You’re in a team')}
               </p>
               <p className="mt-0.5 text-xs leading-[18px] text-muted-foreground">
                 {isOwner
@@ -100,11 +108,16 @@ export function AccountDeletionBlockersBox({
                       'settings.deleteAccount.blocker.ownerDetail',
                       'Make someone else the owner and ask them to remove you, or delete the team.'
                     )
-                  : t(
-                      'settings.deleteAccount.blocker.memberDetail',
-                      'Ask an admin at {{name}} to remove you from the team, then delete your account.',
-                      { name: team.name }
-                    )}
+                  : team.name
+                    ? t(
+                        'settings.deleteAccount.blocker.memberDetail',
+                        'Ask an admin at {{name}} to remove you from the team, then delete your account.',
+                        { name: team.name }
+                      )
+                    : t(
+                        'settings.deleteAccount.blocker.memberDetailGeneric',
+                        'Ask a team admin to remove you from the team, then delete your account.'
+                      )}
               </p>
             </div>
             {isOwner ? (
@@ -113,8 +126,8 @@ export function AccountDeletionBlockersBox({
                 variant="outline"
                 size="xs"
                 className="self-center shrink-0"
-                disabled={openingTeamId === team.orgId}
-                onClick={() => onOpenTeam(team.orgId)}
+                disabled={openingTeam}
+                onClick={onOpenTeam}
               >
                 {t('settings.deleteAccount.blocker.openTeam', 'Open team')}
                 <ExternalLink aria-hidden="true" />

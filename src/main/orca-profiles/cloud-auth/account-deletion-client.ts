@@ -59,27 +59,25 @@ function normalizeBlockerReason(
   value: unknown,
   blocked: boolean
 ): AccountDeletionBlockerReason | null {
-  if (value === 'team_membership' || value === 'manual_review') {
+  if (value === 'team' || value === 'catch_all') {
     return value
   }
   if (value === null || value === undefined) {
-    return blocked ? 'manual_review' : null
+    return blocked ? 'catch_all' : null
   }
-  return 'manual_review'
+  return 'catch_all'
 }
 
 function normalizeTeamBlocker(value: unknown): AccountDeletionTeamBlocker | null {
   if (!isPlainRecord(value)) {
     return null
   }
-  const orgId = typeof value.orgId === 'string' ? value.orgId.trim() : ''
-  const name = typeof value.name === 'string' ? value.name.trim() : ''
-  if (!orgId || !name) {
+  if (value.name !== null && value.name !== undefined && typeof value.name !== 'string') {
     return null
   }
+  const trimmedName = typeof value.name === 'string' ? value.name.trim() : ''
   return {
-    orgId,
-    name,
+    name: trimmedName || null,
     role: value.role === 'owner' ? 'owner' : 'member'
   }
 }
@@ -111,7 +109,7 @@ export function normalizeAccountDeletionPreview(value: unknown): AccountDeletion
   // Any returned team blocks self-serve deletion even if the server omitted blocked=true.
   const blocked = value.blocked || teams.length > 0
   const blockerReason =
-    teams.length > 0 ? 'team_membership' : normalizeBlockerReason(value.blockerReason, blocked)
+    teams.length > 0 ? 'team' : normalizeBlockerReason(value.blockerReason, blocked)
   return {
     email,
     blocked,
@@ -136,7 +134,7 @@ async function readAccountDeletionError(
     const errorCode =
       typeof body.error === 'string' && body.error.trim() ? body.error.trim() : undefined
     const blockerReason =
-      body.blockerReason === 'team_membership' || body.blockerReason === 'manual_review'
+      body.blockerReason === 'team' || body.blockerReason === 'catch_all'
         ? body.blockerReason
         : body.blockerReason === null
           ? null

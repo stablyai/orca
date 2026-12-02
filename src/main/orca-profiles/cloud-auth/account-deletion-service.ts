@@ -17,7 +17,8 @@ import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-st
 import {
   AccountDeletionRequestError,
   fetchOrcaAccountDeletionPreview,
-  startOrcaAccountDeletion
+  startOrcaAccountDeletion,
+  type AccountDeletionStartResponse
 } from './account-deletion-client'
 
 function shouldRetryAfterAccessTokenRefresh(error: unknown): boolean {
@@ -107,6 +108,14 @@ function mapStartRequestError(error: OrcaCloudRequestError): AccountDeletionStar
   if (error.statusCode === 429) {
     return { status: 'failed', error: 'rate_limited', errorCode: 'rate_limited' }
   }
+  // Only auth's own 502 { error: 'upstream_error' } guarantees not-frozen; infra 5xx is ambiguous.
+  if (error.statusCode >= 500 && error.errorCode !== 'upstream_error') {
+    return {
+      status: 'failed',
+      error: error.errorCode ?? error.message,
+      errorCode: 'unknown_outcome'
+    }
+  }
   const errorCode = error.errorCode
   return {
     status: 'failed',
@@ -115,35 +124,38 @@ function mapStartRequestError(error: OrcaCloudRequestError): AccountDeletionStar
   }
 }
 
+type StartAttemptOutcome = AccountDeletionStartResponse | { status: 'account_changed' }
+
 export async function startCurrentOrcaAccountDeletion(
   userDataPath: string,
   email: string,
-  expectedUserId?: string,
+  expectedUserId: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<AccountDeletionStartResult> {
   const trimmedEmail = email.trim()
   if (!trimmedEmail) {
     return { status: 'failed', error: 'email_mismatch', errorCode: 'email_mismatch' }
   }
+  const trimmedUserId = expectedUserId.trim()
+  if (!trimmedUserId) {
+    return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
+  }
   let startSent = false
-  let accountChanged = false
   try {
-    const result = await runAccountDeletionSessionCall(userDataPath, (config, session, active) => {
-      // If another window switched accounts while the native confirmation was open, refuse to send.
-      if (
-        expectedUserId &&
-        (active.profile.cloud?.userId !== expectedUserId ||
-          (session.identity !== undefined && session.identity.userId !== expectedUserId))
-      ) {
-        accountChanged = true
-        return Promise.resolve({ status: 'deleting' as const })
+    const result = await runAccountDeletionSessionCall<StartAttemptOutcome>(
+      userDataPath,
+      (config, session, active) => {
+        // If another window switched accounts while the native confirmation was open, refuse to send.
+        if (
+          active.profile.cloud?.userId !== trimmedUserId ||
+          (session.identity !== undefined && session.identity.userId !== trimmedUserId)
+        ) {
+          return Promise.resolve({ status: 'account_changed' })
+        }
+        startSent = true
+        return startOrcaAccountDeletion(config, session, trimmedEmail, fetchImpl)
       }
-      startSent = true
-      return startOrcaAccountDeletion(config, session, trimmedEmail, fetchImpl)
-    })
-    if (accountChanged) {
-      return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
-    }
+    )
     if (result.status === 'unconfigured') {
       return { status: 'failed', error: 'unconfigured', errorCode: 'unconfigured' }
     }
@@ -151,6 +163,9 @@ export async function startCurrentOrcaAccountDeletion(
       return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
     }
     if (result.status === 'ok') {
+      if (result.value.status === 'account_changed') {
+        return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
+      }
       return { status: result.value.status }
     }
     return mapStartRequestError(result.error)

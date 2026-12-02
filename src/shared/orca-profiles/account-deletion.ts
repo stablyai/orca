@@ -3,12 +3,11 @@ import type { OrcaProfileAuthStatus } from './orca-profiles'
 export const ORCA_CLOUD_ACCOUNT_SELF_DELETE_CAPABILITY = 'account.selfDelete'
 
 export type AccountDeletionTeamBlocker = {
-  orgId: string
-  name: string
+  name: string | null
   role: 'owner' | 'member'
 }
 
-export type AccountDeletionBlockerReason = 'team_membership' | 'manual_review'
+export type AccountDeletionBlockerReason = 'team' | 'catch_all'
 
 export type AccountDeletionDeletesSummary = {
   sharedArtifacts: number

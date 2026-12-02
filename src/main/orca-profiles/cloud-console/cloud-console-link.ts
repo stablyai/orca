@@ -80,13 +80,12 @@ async function mintTicket(
   active: ActiveOrcaProfileState,
   userDataPath: string,
   section: OrcaCloudConsoleSection,
-  fetchImpl: typeof fetch,
-  requestedOrgId?: string
+  fetchImpl: typeof fetch
 ): Promise<MintedTicket> {
   if (isOrcaCloudDevAuthEnabled() || !active.profile.cloud) {
     return { url: null, consoleOrigin: null, attempted: false }
   }
-  const orgId = requestedOrgId ?? active.profile.cloud.activeOrgId
+  const orgId = active.profile.cloud.activeOrgId
   let consoleOrigin: string | null = null
   const result = await runWithFreshOrcaCloudSession(config, active, userDataPath, (session) => {
     consoleOrigin = cleanCloudServiceOrigin(session.capabilities.consoleOrigin, false)
@@ -104,8 +103,7 @@ export async function openOrcaCloudConsole(
   userDataPath: string,
   section: OrcaCloudConsoleSection,
   openBrowser: (url: string) => Promise<void>,
-  fetchImpl: typeof fetch = fetch,
-  orgId?: string
+  fetchImpl: typeof fetch = fetch
 ): Promise<OrcaCloudConsoleOpenResult> {
   const configState = getOrcaCloudAuthConfig()
   if (!configState.configured) {
@@ -115,7 +113,7 @@ export async function openOrcaCloudConsole(
   const configured = cloudConsoleOrigin(config, process.env, !isPackagedOrcaBuild())
   // One profile index read per click, like the other account actions.
   const active = ensureActiveOrcaProfile(userDataPath)
-  const minted = await mintTicket(config, active, userDataPath, section, fetchImpl, orgId)
+  const minted = await mintTicket(config, active, userDataPath, section, fetchImpl)
   // Auth's advertised console host is trusted beside the configured one, exact origins only.
   const allowed = [configured, new URL(config.apiBaseUrl).origin]
   if (minted.consoleOrigin) {

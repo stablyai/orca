@@ -10,6 +10,7 @@ export const ACCOUNT_DELETION_SUPPORT_MAILTO = `mailto:${ACCOUNT_DELETION_SUPPOR
 export type AccountDeletionPreviewErrorReason = 'rate-limited' | 'reconnect-required' | 'failed'
 export type AccountDeletionSubmitFailure =
   | 'rate-limited'
+  | 'already-frozen'
   | 'before-freeze'
   | 'after-freeze'
   | 'unknown-outcome'
@@ -62,7 +63,10 @@ export function AccountDeletionPreviewErrorNotice({
     reason === 'rate-limited' ? (
       t('settings.deleteAccount.error.rateLimitedDetail', 'Wait a minute and try again.')
     ) : reason === 'reconnect-required' ? (
-      t('settings.deleteAccount.error.expiredDetail', 'Sign in again to delete your account.')
+      t(
+        'settings.deleteAccount.error.expiredDetail',
+        'Sign in again to check your account status. If you already started a deletion, check your email.'
+      )
     ) : (
       <Trans
         i18n={i18n}
@@ -91,6 +95,24 @@ export function AccountDeletionSubmitFailureNotice({
       />
     )
   }
+  if (failure === 'already-frozen') {
+    return (
+      <AccountDeletionErrorNotice
+        title={t(
+          'settings.deleteAccount.error.alreadyFrozenTitle',
+          'This account is already locked'
+        )}
+        detail={
+          <Trans
+            i18n={i18n}
+            i18nKey="settings.deleteAccount.error.alreadyFrozenDetail"
+            defaults="We can’t start a new deletion right now. Email <mail>help@stably.ai</mail> for help."
+            components={{ mail: <SupportEmailLink /> }}
+          />
+        }
+      />
+    )
+  }
   if (failure === 'after-freeze') {
     return (
       <AccountDeletionErrorNotice
@@ -102,7 +124,7 @@ export function AccountDeletionSubmitFailureNotice({
           <Trans
             i18n={i18n}
             i18nKey="settings.deleteAccount.error.afterFreezeDetail"
-            defaults="Your account is locked. We’ve been notified and will finish it. Questions: <mail>help@stably.ai</mail>."
+            defaults="We’ve been notified. Check your email, or email <mail>help@stably.ai</mail> with questions."
             components={{ mail: <SupportEmailLink /> }}
           />
         }

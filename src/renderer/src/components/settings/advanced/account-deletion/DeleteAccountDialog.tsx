@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { openCloudConsoleHome } from '@/components/settings/accounts/orca/OrcaConsoleRow'
 import { useAppStore } from '@/store/index'
 import {
   AccountDeletionBlockersBox,
@@ -41,42 +41,6 @@ function emailsMatch(typed: string, accountEmail: string): boolean {
   const normalizedTyped = typed.trim().toLowerCase()
   const normalizedAccount = accountEmail.trim().toLowerCase()
   return normalizedAccount.length > 0 && normalizedTyped === normalizedAccount
-}
-
-async function openBlockingTeamConsole(
-  orgId: string,
-  consoleOrigin: string | undefined,
-  t: Translate
-): Promise<void> {
-  const openFailed = (): void => {
-    toast.error(t('settings.cloudConsole.openFailed', 'Couldn’t open the browser. Try again.'))
-  }
-  try {
-    const result = await window.api.orcaProfiles.openCloudConsole({ section: 'home', orgId })
-    if (result.status === 'opened') {
-      if (result.ticketError) {
-        toast.warning(
-          t('settings.cloudConsole.signInFailed', 'Couldn’t sign you in to the console'),
-          {
-            description: t(
-              'settings.cloudConsole.signInFailedDetail',
-              'Your browser opened it anyway. Sign in there to continue.'
-            )
-          }
-        )
-      }
-      return
-    }
-    if (consoleOrigin && openAppHttpLink(consoleOrigin, { destination: 'system' }) !== 'none') {
-      return
-    }
-    openFailed()
-  } catch {
-    if (consoleOrigin && openAppHttpLink(consoleOrigin, { destination: 'system' }) !== 'none') {
-      return
-    }
-    openFailed()
-  }
 }
 
 function previewAnnouncementText(phase: PreviewPhase, t: Translate): string {
@@ -116,7 +80,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
   const [typedEmail, setTypedEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitFailure, setSubmitFailure] = useState<AccountDeletionSubmitFailure | null>(null)
-  const [openingTeamId, setOpeningTeamId] = useState<string | null>(null)
+  const [openingTeam, setOpeningTeam] = useState(false)
   const previewRequestIdRef = useRef(0)
   // After a post-freeze failure, keep the dialog open to read, then sign out on dismiss/unmount.
   const signOutOnDismissRef = useRef(false)
@@ -175,14 +139,14 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
     onClose()
   }
 
-  const handleOpenTeam = (orgId: string): void => {
-    if (openingTeamId) {
+  const handleOpenTeam = (): void => {
+    if (openingTeam) {
       return
     }
-    setOpeningTeamId(orgId)
-    void openBlockingTeamConsole(orgId, consoleOrigin, t).finally(() => {
+    setOpeningTeam(true)
+    void openCloudConsoleHome(t, consoleOrigin).finally(() => {
       if (mountedRef.current) {
-        setOpeningTeamId(null)
+        setOpeningTeam(false)
       }
     })
   }
@@ -191,7 +155,8 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
   const displayEmail = activePreview?.email || fallbackEmail
   const isPostFreezeFailure = submitFailure === 'after-freeze'
   const isUnknownOutcome = submitFailure === 'unknown-outcome'
-  const deleteLocked = isPostFreezeFailure || isUnknownOutcome
+  const isAlreadyFrozen = submitFailure === 'already-frozen'
+  const deleteLocked = isPostFreezeFailure || isUnknownOutcome || isAlreadyFrozen
   const canDelete =
     phase.kind === 'ready' &&
     !submitting &&
@@ -212,13 +177,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
       const result = await window.api.orcaProfiles.accountDeletionStart({
         email: typedEmail.trim()
       })
-      if (!mountedRef.current) {
-        return
-      }
-      if (result.status === 'cancelled') {
-        setSubmitting(false)
-        return
-      }
+      // Handle terminal outcomes even if the dialog unmounted mid-POST (e.g. session invalidation).
       if (result.status === 'deleting') {
         const signOutResult = await signOutCurrentOrcaProfile({ suppressSuccessToast: true })
         if (mountedRef.current) {
@@ -241,10 +200,33 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         })
         return
       }
-      setSubmitting(false)
       if (result.status === 'started_with_problem') {
-        setSubmitFailure('after-freeze')
-        signOutOnDismissRef.current = true
+        if (mountedRef.current) {
+          setSubmitting(false)
+          setSubmitFailure('after-freeze')
+          signOutOnDismissRef.current = true
+        } else {
+          void signOutCurrentOrcaProfile({ suppressSuccessToast: true })
+          toast.error(
+            t(
+              'settings.deleteAccount.error.afterFreezeTitle',
+              'Deletion started, but something went wrong'
+            ),
+            {
+              description: t(
+                'settings.deleteAccount.error.afterFreezeToast',
+                'We’ve been notified. Check your email, or email help@stably.ai with questions.'
+              )
+            }
+          )
+        }
+        return
+      }
+      if (!mountedRef.current) {
+        return
+      }
+      setSubmitting(false)
+      if (result.status === 'cancelled') {
         return
       }
       if (result.status === 'blocked') {
@@ -253,6 +235,10 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
       }
       if (result.errorCode === 'unknown_outcome') {
         setSubmitFailure('unknown-outcome')
+        return
+      }
+      if (result.errorCode === 'already_frozen') {
+        setSubmitFailure('already-frozen')
         return
       }
       setSubmitFailure(result.errorCode === 'rate_limited' ? 'rate-limited' : 'before-freeze')
@@ -265,6 +251,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
   }
 
   const isTeamBlocked = phase.kind === 'blocked' && phase.preview.teams.length > 0
+  const isCatchAllBlocked = phase.kind === 'blocked' && phase.preview.teams.length === 0
   const statusAnnouncement = previewAnnouncementText(phase, t)
 
   return (
@@ -282,6 +269,11 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
               t(
                 'settings.deleteAccount.teamBlockedDescription',
                 'Self-serve deletion is for accounts that aren’t in a team.'
+              )
+            ) : isCatchAllBlocked ? (
+              t(
+                'settings.deleteAccount.catchAllBlockedDescription',
+                'This account needs support to delete.'
               )
             ) : displayEmail ? (
               <Trans
@@ -304,7 +296,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         {phase.kind === 'blocked' ? (
           <AccountDeletionBlockersBox
             teams={phase.preview.teams}
-            openingTeamId={openingTeamId}
+            openingTeam={openingTeam}
             onOpenTeam={handleOpenTeam}
           />
         ) : null}

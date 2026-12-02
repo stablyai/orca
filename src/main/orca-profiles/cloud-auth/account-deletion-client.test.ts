@@ -18,7 +18,7 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 describe('account-deletion-client', () => {
-  it('fetches preview with bearer auth and no redirects, and normalizes team blockers and delete counts', async () => {
+  it('fetches preview with bearer auth and no redirects, matching the auth server schema', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>
       jsonResponse(200, {
         email: 'jane@example.com',
@@ -58,17 +58,58 @@ describe('account-deletion-client', () => {
     })
   })
 
+  it('parses server team blockers without orgId, including nullable team names', async () => {
+    // Matches orca-cloud apps/auth/src/http/account-deletion-routes.ts preview schema.
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      jsonResponse(200, {
+        email: 'jane@example.com',
+        blocked: true,
+        blockerReason: 'team',
+        teams: [
+          { name: 'Acme', role: 'member' },
+          { name: null, role: 'owner' }
+        ],
+        deletes: {
+          sharedArtifacts: 0,
+          personalSkillsAndBots: 0,
+          botCloudConnections: false,
+          relayPairings: false,
+          cloudLoginsAndSettings: false
+        }
+      })
+    )
+
+    const preview = await fetchOrcaAccountDeletionPreview(CONFIG, SESSION, fetchMock)
+
+    expect(preview).toEqual({
+      email: 'jane@example.com',
+      blocked: true,
+      blockerReason: 'team',
+      teams: [
+        { name: 'Acme', role: 'member' },
+        { name: null, role: 'owner' }
+      ],
+      deletes: {
+        sharedArtifacts: 0,
+        personalSkillsAndBots: 0,
+        botCloudConnections: false,
+        relayPairings: false,
+        cloudLoginsAndSettings: false
+      }
+    })
+  })
+
   it('fails closed on non-empty teams, unknown blocker reasons, and unknown team roles', () => {
     const teamBlocked = normalizeAccountDeletionPreview({
       email: 'jane@example.com',
       blocked: false,
       blockerReason: null,
-      teams: [{ orgId: 'org_1', name: 'Acme', role: 'admin' }],
+      teams: [{ name: 'Acme', role: 'admin' }],
       deletes: {}
     })
     expect(teamBlocked.blocked).toBe(true)
-    expect(teamBlocked.blockerReason).toBe('team_membership')
-    expect(teamBlocked.teams).toEqual([{ orgId: 'org_1', name: 'Acme', role: 'member' }])
+    expect(teamBlocked.blockerReason).toBe('team')
+    expect(teamBlocked.teams).toEqual([{ name: 'Acme', role: 'member' }])
 
     const unknownBlocker = normalizeAccountDeletionPreview({
       email: 'jane@example.com',
@@ -78,7 +119,7 @@ describe('account-deletion-client', () => {
       deletes: {}
     })
     expect(unknownBlocker.blocked).toBe(true)
-    expect(unknownBlocker.blockerReason).toBe('manual_review')
+    expect(unknownBlocker.blockerReason).toBe('catch_all')
   })
 
   it('posts trimmed email with the main-process refreshToken and parses deleting and started_with_problem', async () => {
@@ -115,14 +156,14 @@ describe('account-deletion-client', () => {
 
   it('preserves 409 blocked errorCode and blockerReason without treating non-JSON errors as typed codes', async () => {
     const blockedFetch = vi.fn<typeof fetch>(async () =>
-      jsonResponse(409, { error: 'blocked', blockerReason: 'team_membership' })
+      jsonResponse(409, { error: 'blocked', blockerReason: 'team' })
     )
     await expect(
       startOrcaAccountDeletion(CONFIG, SESSION, 'jane@example.com', blockedFetch)
     ).rejects.toMatchObject({
       statusCode: 409,
       errorCode: 'blocked',
-      blockerReason: 'team_membership'
+      blockerReason: 'team'
     })
 
     const htmlErrorFetch = vi.fn<typeof fetch>(

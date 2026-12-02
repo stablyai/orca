@@ -3771,13 +3771,11 @@
       }
     },
     "deleteAccount": {
-      "blocker": {
-        "manualDetail": "Email <mail>help@stably.ai</mail> and we’ll help you delete it."
-      },
       "confirmEmailLabel": "Type <email>{{email}}</email> to confirm",
       "dialogDescription": "This permanently deletes <email>{{email}}</email>. You can’t undo it.",
       "error": {
-        "afterFreezeDetail": "Your account is locked. We’ve been notified and will finish it. Questions: <mail>help@stably.ai</mail>.",
+        "afterFreezeDetail": "We’ve been notified. Check your email, or email <mail>help@stably.ai</mail> with questions.",
+        "alreadyFrozenDetail": "We can’t start a new deletion right now. Email <mail>help@stably.ai</mail> for help.",
         "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
         "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>.",
         "unknownOutcomeDetail": "The connection dropped before Orca got an answer. Check your email or check your account status before trying again. Questions: <mail>help@stably.ai</mail>."
