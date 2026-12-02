@@ -8386,11 +8386,8 @@
       "composioKeyMissingPermission": "이 Composio 키에 Orca에 필요한 권한이 빠져 있습니다."
     },
     "pairedServers": {
-      "heading": "페어링된 서버",
       "remove": "제거",
-      "removeServer": "{{server}} 제거",
-      "unnamed": "페어링된 서버",
-      "footer": "목록에 있는 서버의 에이전트는 내 승인 없이 요청할 수 있습니다."
+      "removeServer": "{{server}} 제거"
     },
     "automations": {
       "couldNotFinish": "완료하지 못함",
@@ -8413,7 +8410,8 @@
       "waitingCount": "대기 중인 이벤트: {{count}}개",
       "waitingFor": "{{label}} 대기 중",
       "waitingForUntil": "{{label}} 대기 중 · {{time}}까지",
-      "idle": "유휴 상태"
+      "idle": "유휴 상태",
+      "permissionNeeded": "권한 필요"
     },
     "apps": {
       "line": {

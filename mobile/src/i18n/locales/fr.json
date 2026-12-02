@@ -7659,11 +7659,8 @@
       "composioKeyMissingPermission": "Il manque à cette clé Composio une autorisation dont Orca a besoin."
     },
     "pairedServers": {
-      "heading": "Serveurs appairés",
       "remove": "Retirer",
-      "removeServer": "Retirer {{server}}",
-      "unnamed": "Serveur appairé",
-      "footer": "Leurs agents peuvent faire des demandes sans votre approbation."
+      "removeServer": "Retirer {{server}}"
     },
     "automations": {
       "couldNotFinish": "Échec de la tâche",
@@ -7686,7 +7683,8 @@
       "waitingCount": "Événements en attente : {{count}}",
       "waitingFor": "Attend {{label}}",
       "waitingForUntil": "Attend {{label}} · jusqu’à {{time}}",
-      "idle": "Inactif"
+      "idle": "Inactif",
+      "permissionNeeded": "Autorisation requise"
     },
     "apps": {
       "line": {

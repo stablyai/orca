@@ -15,6 +15,7 @@ import {
   sharedHostKey,
   sharedHostsReady
 } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
+import { onRemoteRuntimeConnectionReady } from '../connections/runtime-environment-connection-ready'
 import { onRuntimeEnvironmentRemoved } from '../catalog/runtime-environment-removal-hooks'
 
 /** Dials this host's paired servers for cross-server orchestration, and the hosts of agents shared
@@ -28,6 +29,7 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
     return [...(await listEnvironments(registryRoot())), ...listSharedHostEnvironments()]
   }
   return {
+    onEnvironmentReady: onRemoteRuntimeConnectionReady,
     resolve: async (selector) => {
       await sharedHostsReady()
       // A shared host by id first, then a paired server by id or name, then a shared host by name.

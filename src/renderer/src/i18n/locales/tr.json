@@ -2287,6 +2287,13 @@
         "open": "{{file}} dosyasını aç"
       }
     },
+    "pairedServerAccess": {
+      "thisServer": "bu sunucu",
+      "sectionTitle": "Diğer bilgisayarlardan gelen mesajlar",
+      "tooltip": "İzin verilen bilgisayarlardaki ajanlar buradaki botlara mesaj ve istek gönderebilir.",
+      "switchLabel": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin ver",
+      "updateServer": "{{server}} üzerindeki Orca’yı güncelleyin"
+    },
     "about": {
       "star": {
         "starred": "Yıldızlandı"
@@ -23013,7 +23020,10 @@
         "once": "Bir kez izin ver",
         "thisServer": "bu sunucu",
         "title": "{{from}}, bu bilgisayarda {{to}} ile iletişim kurmak istiyor",
-        "titlePills": "<from>{{from}}</from>, bu bilgisayarda <to>{{to}}</to> ile iletişim kurmak istiyor"
+        "allow": "İzin ver",
+        "notNow": "Şimdi değil",
+        "serverTitle": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
+        "serverTitlePills": "<server>{{server}}</server> üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?"
       },
       "clientAsk": {
         "declined": "Reddedildi",
@@ -28629,7 +28639,8 @@
       "markUnread": "Okunmadı Olarak İşaretle",
       "delete": "Botu sil",
       "settings": "Bot ayarları…",
-      "share": "Paylaş…"
+      "share": "Paylaş…",
+      "permissionNeeded": "İzin gerekiyor"
     },
     "items": {
       "view": {
@@ -28965,7 +28976,8 @@
       "permissionTool": "İzin · {{tool}}",
       "whereItRuns": "{{need}} · çalıştığı yerde açın",
       "pairedAsk": "{{from}}, {{name}} ile iletişim kurmak istiyor",
-      "pairedAskDetail": "İzin · {{name}} ile iletişim kurma"
+      "pairedAskThisServer": "bu sunucu",
+      "pairedServerAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?"
     },
     "panel": {
       "needYou_one": "{{count}} sizi bekliyor",
@@ -31018,17 +31030,6 @@
       "copyHowToAsk": "{{text}} metnini kopyala",
       "forOnHost": "{{host}} üzerindeki {{name}} için",
       "for": "{{name}} için"
-    },
-    "pairedServers": {
-      "add": "Eşleştirilmiş sunucu ekle",
-      "allAdded": "Eşleştirilmiş tüm sunucular eklendi",
-      "heading": "Eşleştirilmiş sunucular",
-      "info": "Eşleştirilmiş sunucular hakkında",
-      "none": "Eşleştirilmiş sunucu yok",
-      "remove": "Kaldır",
-      "search": "Eşleştirilmiş sunucularda ara",
-      "tooltip": "Bu sunuculardaki botlar ve ajanlar, her seferinde sizden izin almadan {{name}} botuna istekte bulunabilir.",
-      "removeServer": "{{server}} sunucusunu kaldır"
     },
     "lookAroundEvery": {
       "every4h": "08.00–20.00 arasında dört saatte bir",

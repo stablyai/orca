@@ -31,6 +31,7 @@ import {
   readBotThreadReplies,
   readBotItemsNeedingOwner,
   readBotWaits,
+  readBotPairedServerAsk,
   readBotWebhooks,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
@@ -81,6 +82,10 @@ function subscribe(listener: () => void): () => void {
   return unsubscribe
 }
 
+function useCatalogRead<T>(read: () => T): T {
+  return useSyncExternalStore(subscribe, read, read)
+}
+
 const subscribeToNothing = (): (() => void) => () => {}
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
@@ -121,8 +126,7 @@ function createBotHomesSelector(
 
 /** One host's bots, for what belongs to that computer, such as its own accounts in Settings › Bots. */
 export function useHostBots(hostId: ExecutionHostId): readonly Bot[] {
-  const read = (): readonly Bot[] => readHostBots(hostId)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): readonly Bot[] => readHostBots(hostId))
 }
 
 const readNoBot = (): null => null
@@ -151,41 +155,42 @@ export function useHasBot(enabled: boolean): boolean | null {
 
 /** The bot's waits still waiting, from the last list read; none from an older host. */
 export function useBotWaits(bot: BotRef): readonly BotListWait[] {
-  const read = (): readonly BotListWait[] => readBotWaits(bot)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): readonly BotListWait[] => readBotWaits(bot))
+}
+
+/** Whether the agent shows a paired server's prompt, from its host's last list read. */
+export function useBotPairedServerAsk(bot: BotRef): boolean {
+  return useCatalogRead((): boolean => readBotPairedServerAsk(bot))
 }
 
 /** The bot's Needs you items that aren't stale, from its host's last list read or items notice; null
  *  until one lands, or with no bot. */
 export function useListedBotItemsNeedingOwner(bot: BotRef | null): number | null {
-  const read = (): number | null => (bot ? readBotItemsNeedingOwner(bot) : null)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): number | null => (bot ? readBotItemsNeedingOwner(bot) : null))
 }
 
 /** Whether results can go to an event's thread: the host's Orca Cloud binds it; false for no host. */
 export function useBotThreadReplies(hostId: ExecutionHostId | null): boolean {
-  const read = (): boolean => (hostId ? readBotThreadReplies(hostId) : false)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): boolean => (hostId ? readBotThreadReplies(hostId) : false))
 }
 
 /** Whether the host's Orca Cloud takes webhooks; undefined from an older host, which doesn't say, or for no host. */
 export function useBotWebhooks(hostId: ExecutionHostId | null): boolean | undefined {
-  const read = (): boolean | undefined => (hostId ? readBotWebhooks(hostId) : undefined)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): boolean | undefined => (hostId ? readBotWebhooks(hostId) : undefined))
 }
 
 /** Whether the host must sign in to Orca again before its bots hear anything; re-read on its bots change. */
 export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
-  const read = (): boolean => readConnectorNeedsSignIn(hostId)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): boolean => readConnectorNeedsSignIn(hostId))
 }
 
 /** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
 export function useBotHostConnectorStatus(
   hostId: ExecutionHostId
 ): BotHostConnectorStatus | undefined {
-  const read = (): BotHostConnectorStatus | undefined => readBotHostConnectorStatus(hostId)
-  return useSyncExternalStore(subscribe, read, read)
+  return useCatalogRead((): BotHostConnectorStatus | undefined =>
+    readBotHostConnectorStatus(hostId)
+  )
 }
 
 /** Settings › Bots › Enable bots, on unless turned off. Off hides every bot surface; the bots and their folders stay. */

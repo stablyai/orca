@@ -2410,6 +2410,13 @@
         "files": "From this folder’s files"
       }
     },
+    "pairedServerAccess": {
+      "thisServer": "this server",
+      "sectionTitle": "Messages from other computers",
+      "tooltip": "Agents on allowed computers can send messages and requests to bots here.",
+      "switchLabel": "Let agents on {{server}} message bots here",
+      "updateServer": "Update Orca on {{server}}"
+    },
     "about": {
       "star": {
         "starred": "Starred"
@@ -23439,7 +23446,10 @@
         "once": "Allow once",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "titlePills": "<from>{{from}}</from> wants to message <to>{{to}}</to> on this computer"
+        "allow": "Allow",
+        "notNow": "Not now",
+        "serverTitle": "Let agents on {{server}} message bots here?",
+        "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"
       },
       "clientAsk": {
         "declined": "Declined",
@@ -28293,7 +28303,8 @@
       "share": "Share…",
       "disconnected": "Disconnected",
       "connecting": "Connecting…",
-      "runsOn": "Runs on {{host}}"
+      "runsOn": "Runs on {{host}}",
+      "permissionNeeded": "Permission needed"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -30793,7 +30804,8 @@
       "permissionTool": "Permission · {{tool}}",
       "whereItRuns": "{{need}} · open it where it runs",
       "pairedAsk": "{{from}} wants to message {{name}}",
-      "pairedAskDetail": "Permission · Message {{name}}"
+      "pairedAskThisServer": "this server",
+      "pairedServerAccess": "Let agents on {{server}} message bots here?"
     },
     "upcoming": {
       "empty": "Ask {{name}} in chat to run something on a schedule or when something happens.",
@@ -31390,17 +31402,6 @@
       "itemsNeedYou_other": "{{count}} items it flagged for you",
       "review": "Review",
       "openHome": "Open {{name}}’s Home"
-    },
-    "pairedServers": {
-      "add": "Add a paired server",
-      "allAdded": "Every paired server is added",
-      "heading": "Paired servers",
-      "info": "About paired servers",
-      "none": "No paired servers",
-      "remove": "Remove",
-      "search": "Search paired servers",
-      "tooltip": "Bots and agents on these servers can ask {{name}} without asking you each time.",
-      "removeServer": "Remove {{server}}"
     },
     "failures": {
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",

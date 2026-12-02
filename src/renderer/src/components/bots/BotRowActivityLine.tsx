@@ -7,7 +7,11 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotHostDown } from '@/lib/bot-host-views'
-import { useBotWaits, useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
+import {
+  useBotPairedServerAsk,
+  useBotWaits,
+  useListedBotItemsNeedingOwner
+} from '@/lib/bot-catalog'
 import { usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
@@ -86,6 +90,7 @@ export function useBotRowLine(
   )
   const startingSessionIds = useStructuredAgentSessionsStarting(sessionIds, botTarget(bot))
   const waits = useBotWaits(bot)
+  const pairedServerAsk = useBotPairedServerAsk(bot)
   const { childWorktrees } = useBotWorkerWorkspaces(home)
   const workerIds = useMemo(
     () => (bot.paused ? [] : childWorktrees.map((worktree) => worktree.id)),
@@ -123,16 +128,18 @@ export function useBotRowLine(
   const hasNeedsYou = useMemo(
     () =>
       !bot.paused &&
-      (workers.permission > 0 ||
+      (pairedServerAsk ||
+        workers.permission > 0 ||
         rows.some(
           (row) =>
             row.rowSource !== 'subagent' && (row.state === 'blocked' || row.state === 'waiting')
         )),
-    [bot.paused, rows, workers.permission]
+    [bot.paused, pairedServerAsk, rows, workers.permission]
   )
   const line = selectBotRowLine(
     {
       paused: bot.paused,
+      pairedServerAsk,
       startingSessionIds,
       rows,
       chatSessionId: bot.chatSessionId,

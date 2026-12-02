@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../../../../bots/bot.test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { allowServer } from '../../db/federation/paired-server-asks-store'
+import { setPairedServerAccess } from '../../db/federation/paired-server-asks-store'
 import { pairedServerPullParams } from '../paired-server-asks/paired-server-asks-loop'
 import type { PairedServerAsks } from '../paired-server-asks/paired-server-asks-pull'
 import { PAIRED_CLIENT_BOTS_MAX } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -45,9 +45,7 @@ describe("the computers a server's bot list names", () => {
 
   function askable(bots: ReturnType<typeof makeTestBot>[], enabled = true) {
     db = new OrchestrationDb(':memory:')
-    for (const bot of bots) {
-      allowServer(db, { serverKey: 'server_key', botId: bot.id, environmentId: 'env_s' })
-    }
+    setPairedServerAccess(db, { serverKey: 'server_key', environmentId: 'env_s', state: 'allowed' })
     const asks: PairedServerAsks = {
       environmentId: 'env_s',
       serverName: 'Build Box',

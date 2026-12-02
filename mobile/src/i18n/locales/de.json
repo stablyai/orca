@@ -7477,11 +7477,8 @@
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt."
     },
     "pairedServers": {
-      "heading": "Gekoppelte Server",
       "remove": "Entfernen",
-      "removeServer": "{{server}} entfernen",
-      "unnamed": "Gekoppelter Server",
-      "footer": "Agenten dieser Server können ohne deine Genehmigung fragen."
+      "removeServer": "{{server}} entfernen"
     },
     "automations": {
       "couldNotFinish": "Fehlgeschlagen",
@@ -7504,7 +7501,8 @@
       "waitingCount": "Ausstehende Ereignisse: {{count}}",
       "waitingFor": "Wartet auf {{label}}",
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
-      "idle": "Inaktiv"
+      "idle": "Inaktiv",
+      "permissionNeeded": "Berechtigung erforderlich"
     },
     "apps": {
       "line": {

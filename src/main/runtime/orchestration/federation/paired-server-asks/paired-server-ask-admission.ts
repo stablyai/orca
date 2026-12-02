@@ -7,6 +7,8 @@ import { deliverPeerMailToBot } from '../../../rpc/methods/orchestration/federat
 import { peerMailSenderSnapshot } from '../peer-mail/peer-mail-sender-snapshot'
 import {
   dropPairedServerAsk,
+  getPairedServerAccess,
+  getPairedServerAsk,
   listPairedServerAsks,
   type PairedServerAskRow
 } from '../../db/federation/paired-server-asks-store'
@@ -15,6 +17,11 @@ import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safet
 
 // Admissions running now, by message id, so two answers or two passes never admit one ask twice.
 const admitting = new Set<string>()
+
+/** Whether a pass is delivering this ask now; turning a server off leaves it to that pass. */
+export function isPairedServerAskAdmitting(messageId: string): boolean {
+  return admitting.has(messageId)
+}
 
 async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Promise<void> {
   const db = runtime.getOrchestrationDb()
@@ -38,6 +45,18 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
     .resolveOrchestrationWorkerServer(row.environment_id)
     .then((server) => toSafeDisplayLine(server.name))
     .catch(() => '')
+  // Settled while the name was read (declined, or delivered by another pass): nothing to deliver.
+  if (getPairedServerAsk(db, row.message_id)?.state !== 'admit') {
+    return
+  }
+  // Turned off since it was admitted: checked after the last await, so nothing lands after a revoke.
+  if (getPairedServerAccess(db, row.server_key)?.state === 'dismissed') {
+    declineHeldPairedServerAsk(runtime, row, {
+      kind: 'server_blocked',
+      serverName: serverName || 'this server'
+    })
+    return
+  }
   try {
     const routed = await deliverPeerMailToBot(
       runtime,

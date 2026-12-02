@@ -34,6 +34,7 @@ import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-i
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
 import * as relayLink from './runtime-environment-relay-link'
 import { noteOneLinkHostCapabilities } from './runtime-environment-one-link'
+import { noteRemoteRuntimeConnectionReady } from './runtime-environment-connection-ready'
 
 type CachedRuntimeConnection = {
   pairingKey: string
@@ -98,12 +99,14 @@ export function sendRemoteRuntimeConnectionRequest<TResult>(
       pairingKey,
       connection: new RemoteRuntimeRequestConnection(
         pairedConnection,
-        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+        // Work that waits on a ready connection starts when the socket is, whatever opened it.
+        () => noteRemoteRuntimeConnectionReady(environmentId)
       )
     }
     requestConnections.set(environmentId, cached)
   }
-  return cached.connection.request(method, params, timeoutMs, signal)
+  return cached.connection.request<TResult>(method, params, timeoutMs, signal)
 }
 
 export function closeRemoteRuntimeRequestConnection(environmentId: string): void {
@@ -289,6 +292,7 @@ function getSharedControlConnection(
           const request = (method: string, params: unknown, timeoutMs: number) =>
             connection.request(method, params, timeoutMs)
           declarePairedDesktopAccount(request)
+          noteRemoteRuntimeConnectionReady(environmentId)
           await declareWslHostClient(environmentId, request)
         },
         // Wall-clock time includes suspend, expiring pre-sleep answers.

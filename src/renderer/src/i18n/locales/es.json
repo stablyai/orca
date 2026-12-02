@@ -1566,6 +1566,13 @@
         "open": "Abrir {{file}}"
       }
     },
+    "pairedServerAccess": {
+      "thisServer": "este servidor",
+      "sectionTitle": "Mensajes de otros equipos",
+      "tooltip": "Los agentes de los equipos permitidos pueden enviar mensajes y solicitudes a los bots de aquí.",
+      "switchLabel": "Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí",
+      "updateServer": "Actualiza Orca en {{server}}"
+    },
     "about": {
       "star": {
         "starred": "Con estrella"
@@ -22492,7 +22499,10 @@
         "once": "Permitir una vez",
         "thisServer": "este servidor",
         "title": "{{from}} quiere enviar un mensaje a {{to}} en este equipo",
-        "titlePills": "<from>{{from}}</from> quiere enviar un mensaje a <to>{{to}}</to> en este equipo"
+        "allow": "Permitir",
+        "notNow": "Ahora no",
+        "serverTitle": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
+        "serverTitlePills": "¿Permitir que los agentes de <server>{{server}}</server> envíen mensajes a los bots de aquí?"
       },
       "clientAsk": {
         "declined": "Rechazada",
@@ -29384,7 +29394,8 @@
       "waitingFor": "Esperando {{label}}",
       "waitingForUntil": "Esperando {{label}} · hasta {{time}}",
       "connecting": "Conectando…",
-      "share": "Compartir…"
+      "share": "Compartir…",
+      "permissionNeeded": "Se necesita permiso"
     },
     "items": {
       "view": {
@@ -29666,17 +29677,6 @@
       "itemsNeedYou_many": "{{count}} elementos que marcó para ti",
       "itemsNeedYou_other": "{{count}} elementos que marcó para ti"
     },
-    "pairedServers": {
-      "add": "Agregar un servidor emparejado",
-      "allAdded": "Todos los servidores emparejados están agregados",
-      "heading": "Servidores emparejados",
-      "info": "Acerca de los servidores emparejados",
-      "none": "No hay servidores emparejados",
-      "remove": "Quitar",
-      "search": "Buscar servidores emparejados",
-      "tooltip": "Los bots y agentes de estos servidores pueden preguntarle a {{name}} sin pedirte permiso cada vez.",
-      "removeServer": "Quitar {{server}}"
-    },
     "chats": {
       "replying": "Respondiendo…",
       "replyingState": "Respondiendo",
@@ -29759,7 +29759,8 @@
       "permissionTool": "Permiso · {{tool}}",
       "whereItRuns": "{{need}} · ábrelo donde se ejecuta",
       "pairedAsk": "{{from}} quiere enviar un mensaje a {{name}}",
-      "pairedAskDetail": "Permiso · Enviar mensaje a {{name}}"
+      "pairedAskThisServer": "este servidor",
+      "pairedServerAccess": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?"
     },
     "panel": {
       "idle": "Inactivo",
