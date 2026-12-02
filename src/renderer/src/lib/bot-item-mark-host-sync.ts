@@ -4,6 +4,7 @@
 import { useAppStore } from '@/store'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
 import {
@@ -30,6 +31,8 @@ const sendingBots = new Set<string>()
 /** True while host marks are being adopted, so the store change they cause is not sent back. */
 let adopting = false
 let retryDelayMs = 0
+/** Bumped on stop: a send answered after it must not requeue or reschedule anything. */
+let generation = 0
 const pending = new Map<
   string,
   { bot: BotOnHost; marks: Record<string, BotItemActivityMark | null> }
@@ -114,6 +117,10 @@ function flush(): void {
       continue
     }
     sendingBots.add(botKey)
+    const sentIn = generation
+    // Bot list reads begun before this send are dropped, and the host is read again once it lands, so a
+    // mark another device moved meanwhile is adopted from fresh state rather than a list older than the send.
+    const endUpdate = beginBotHostUpdate(bot.hostId)
     const uids = Object.keys(marks)
     const keys = uids.map((uid) => botItemActivityMarkKey(bot.hostId, bot.id, uid))
     keys.forEach((key) => inFlight.set(key, (inFlight.get(key) ?? 0) + 1))
@@ -125,9 +132,14 @@ function flush(): void {
       sends.push(
         callBotRpc(bot, MARK_METHOD, { botId: bot.id, marks: part }, { background: true })
           .then(() => {
-            retryDelayMs = 0
+            if (sentIn === generation) {
+              retryDelayMs = 0
+            }
           })
           .catch((error: unknown) => {
+            if (sentIn !== generation) {
+              return
+            }
             if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
               unsupportedHosts.add(bot.hostId)
             } else {
@@ -141,11 +153,14 @@ function flush(): void {
       )
     }
     void Promise.all(sends).finally(() => {
-      keys.forEach(release)
-      sendingBots.delete(botKey)
-      if (pending.size > 0 && sendTimer === null) {
-        sendTimer = setTimeout(flush, SEND_DEBOUNCE_MS)
+      if (sentIn === generation) {
+        keys.forEach(release)
+        sendingBots.delete(botKey)
+        if (pending.size > 0 && sendTimer === null) {
+          sendTimer = setTimeout(flush, SEND_DEBOUNCE_MS)
+        }
       }
+      void endUpdate()
     })
   }
 }
@@ -259,7 +274,10 @@ export function startBotItemMarkHostSync(): () => void {
     stopStore()
     stopBots()
     synced = null
+    generation += 1
     pending.clear()
+    inFlight.clear()
+    sendingBots.clear()
     adoptedBots.clear()
     settledBots.clear()
     retryDelayMs = 0

@@ -32,8 +32,11 @@ const RETRY_MAX_MS = 60_000
 let synced: ActivityMarks | null = null
 const pendingByHost = new Map<string, ActivityMarkPatch>()
 const inFlightByHost = new Map<string, ActivityMarkPatch>()
-let sendTimer: ReturnType<typeof setTimeout> | null = null
-let retryDelayMs = 0
+// Per host, so one unreachable host's backoff never delays another's changes.
+const sendTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const retryDelayByHost = new Map<string, number>()
+/** Bumped on stop: a send answered after it must not requeue or reschedule anything. */
+let generation = 0
 let onMarksSent: ((environmentId: string) => void) | null = null
 
 export function readStoreActivityMarks(state: AppState): ActivityMarks {
@@ -82,9 +85,22 @@ function route(changes: ActivityMarkPatch, state: AppState): void {
       ;(patch[field] ??= {})[toHostSessionPaneKey(paneKey)] = value
     }
   }
-  if (pendingByHost.size > 0 && sendTimer === null) {
-    sendTimer = setTimeout(flush, SEND_DEBOUNCE_MS)
+  for (const host of pendingByHost.keys()) {
+    schedule(host, SEND_DEBOUNCE_MS)
   }
+}
+
+function schedule(environmentId: string, delayMs: number): void {
+  if (sendTimers.has(environmentId)) {
+    return
+  }
+  sendTimers.set(
+    environmentId,
+    setTimeout(() => {
+      sendTimers.delete(environmentId)
+      flushHost(environmentId)
+    }, delayMs)
+  )
 }
 
 function chunks(patch: ActivityMarkPatch): ActivityMarkPatch[] {
@@ -123,50 +139,60 @@ function requeue(environmentId: string, part: ActivityMarkPatch): void {
       }
     }
   }
-  retryDelayMs = Math.min(RETRY_MAX_MS, Math.max(1_000, retryDelayMs * 2))
-  if (sendTimer === null) {
-    sendTimer = setTimeout(flush, retryDelayMs)
-  }
+  const delayMs = Math.min(
+    RETRY_MAX_MS,
+    Math.max(1_000, (retryDelayByHost.get(environmentId) ?? 0) * 2)
+  )
+  retryDelayByHost.set(environmentId, delayMs)
+  schedule(environmentId, delayMs)
 }
 
-function flush(): void {
-  sendTimer = null
-  for (const [environmentId, patch] of pendingByHost) {
-    if (inFlightByHost.has(environmentId)) {
-      continue
-    }
-    pendingByHost.delete(environmentId)
-    if (!hostSupportsActivityMarks(environmentId)) {
-      continue
-    }
-    inFlightByHost.set(environmentId, patch)
-    void Promise.all(
-      chunks(patch).map((part) =>
-        callRuntimeRpc(
-          { kind: 'environment', environmentId },
-          AGENT_ACTIVITY_MARK_METHOD,
-          { patch: part },
-          { suppressFeatureInteraction: true, background: true }
-        )
-          .then(() => {
-            retryDelayMs = 0
-            onMarksSent?.(environmentId)
-          })
-          .catch((error: unknown) => {
-            // An older host keeps its marks as before; anything else is resent with backoff.
-            if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
-              console.warn('[activity-marks] sending marks to the host failed; retrying', error)
-              requeue(environmentId, part)
-            }
-          })
-      )
-    ).finally(() => {
-      inFlightByHost.delete(environmentId)
-      if (pendingByHost.size > 0 && sendTimer === null) {
-        sendTimer = setTimeout(flush, SEND_DEBOUNCE_MS)
-      }
-    })
+function flushHost(environmentId: string): void {
+  const patch = pendingByHost.get(environmentId)
+  // One send per host at a time; the running one schedules what queued behind it.
+  if (!patch || inFlightByHost.has(environmentId)) {
+    return
   }
+  pendingByHost.delete(environmentId)
+  if (!hostSupportsActivityMarks(environmentId)) {
+    return
+  }
+  const sentIn = generation
+  inFlightByHost.set(environmentId, patch)
+  void Promise.all(
+    chunks(patch).map((part) =>
+      callRuntimeRpc(
+        { kind: 'environment', environmentId },
+        AGENT_ACTIVITY_MARK_METHOD,
+        { patch: part },
+        { suppressFeatureInteraction: true, background: true }
+      )
+        .then(() => {
+          if (sentIn === generation) {
+            retryDelayByHost.delete(environmentId)
+            onMarksSent?.(environmentId)
+          }
+        })
+        .catch((error: unknown) => {
+          // An older host keeps its marks as before; anything else is resent with backoff.
+          if (
+            sentIn === generation &&
+            !(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')
+          ) {
+            console.warn('[activity-marks] sending marks to the host failed; retrying', error)
+            requeue(environmentId, part)
+          }
+        })
+    )
+  ).finally(() => {
+    if (sentIn !== generation) {
+      return
+    }
+    inFlightByHost.delete(environmentId)
+    if (pendingByHost.has(environmentId)) {
+      schedule(environmentId, SEND_DEBOUNCE_MS)
+    }
+  })
 }
 
 /** A host snapshot must not replace a local change until its send finishes. */
@@ -229,8 +255,15 @@ function applyExact(marks: ActivityMarks, patch: ActivityMarkPatch): ActivityMar
 export function startActivityMarkHostSync(onSent: (environmentId: string) => void): () => void {
   onMarksSent = onSent
   synced = readStoreActivityMarks(useAppStore.getState())
+  let ready = useAppStore.getState().persistedUIReady
   const stop = useAppStore.subscribe((state) => {
     const current = readStoreActivityMarks(state)
+    if (!ready) {
+      // Marks restored at startup are not edits; they become the baseline the host's reads reconcile.
+      synced = current
+      ready = state.persistedUIReady
+      return
+    }
     if (synced && ACTIVITY_MARK_FIELDS.every((field) => current[field] === synced?.[field])) {
       return
     }
@@ -244,11 +277,11 @@ export function startActivityMarkHostSync(onSent: (environmentId: string) => voi
     stop()
     synced = null
     onMarksSent = null
+    generation += 1
     pendingByHost.clear()
-    retryDelayMs = 0
-    if (sendTimer !== null) {
-      clearTimeout(sendTimer)
-      sendTimer = null
-    }
+    inFlightByHost.clear()
+    retryDelayByHost.clear()
+    sendTimers.forEach((timer) => clearTimeout(timer))
+    sendTimers.clear()
   }
 }

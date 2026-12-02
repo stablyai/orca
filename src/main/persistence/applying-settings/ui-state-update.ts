@@ -71,9 +71,17 @@ export function updatePersistedUI(
   }
   const sanitizedUpdates = stripMainOwnedTelemetryMarkerFromUI(updates)
   const { activeView, ...durableUpdates } = sanitizedUpdates
+  // Read and clear stamps live in the host's clock; a whole-record write from a fast device is bounded too.
+  // Lower values pass, so Undo can still lower a clear.
   if (durableUpdates.acknowledgedAgentsByPaneKey !== undefined) {
     durableUpdates.acknowledgedAgentsByPaneKey = capActivityReadMarks(
       durableUpdates.acknowledgedAgentsByPaneKey,
+      Date.now()
+    )
+  }
+  if (durableUpdates.activityClearedAtByPaneKey !== undefined) {
+    durableUpdates.activityClearedAtByPaneKey = capActivityReadMarks(
+      durableUpdates.activityClearedAtByPaneKey,
       Date.now()
     )
   }

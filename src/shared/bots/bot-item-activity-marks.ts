@@ -105,11 +105,18 @@ export function mergeBotItemActivityMarks(
 ): Record<string, BotItemActivityMark> {
   const next: Record<string, BotItemActivityMark> = { ...current }
   for (const [uid, mark] of Object.entries(changes)) {
+    const previous = next[uid]
     delete next[uid]
     const normalized = mark === null ? null : normalizeMark(mark)
-    if (normalized) {
-      next[uid] = normalized
+    if (!normalized) {
+      continue
     }
+    // Read is forward-only, as for agent rows: a device with a stale item can't lower it. A mark without
+    // `seen` (pruned once the bot's cursor covers it) drops it; clear and unread take the last write; null deletes.
+    next[uid] =
+      normalized.seen !== undefined && previous?.seen !== undefined
+        ? { ...normalized, seen: Math.max(previous.seen, normalized.seen) }
+        : normalized
   }
   const uids = Object.keys(next)
   for (let index = 0; index < uids.length - BOT_ITEM_ACTIVITY_MARKS_PER_BOT; index++) {

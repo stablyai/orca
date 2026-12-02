@@ -61,10 +61,27 @@ export class ActivityMarkRegistry {
   constructor(private readonly store: MarkStore) {
     const ui = store.getUI()
     this.current = readMarks(ui)
-    const reads = capActivityReadMarks(this.current.acknowledgedAgentsByPaneKey, Date.now())
-    if (reads !== this.current.acknowledgedAgentsByPaneKey) {
-      this.current = { ...this.current, acknowledgedAgentsByPaneKey: reads }
-      store.updateUI({ acknowledgedAgentsByPaneKey: { ...reads } })
+    // Restored read and clear stamps past the host clock are bounded before the first snapshot goes out.
+    const now = Date.now()
+    const reads = capActivityReadMarks(this.current.acknowledgedAgentsByPaneKey, now)
+    const clears = capActivityReadMarks(this.current.activityClearedAtByPaneKey, now)
+    if (
+      reads !== this.current.acknowledgedAgentsByPaneKey ||
+      clears !== this.current.activityClearedAtByPaneKey
+    ) {
+      this.current = {
+        ...this.current,
+        acknowledgedAgentsByPaneKey: reads,
+        activityClearedAtByPaneKey: clears
+      }
+      store.updateUI({
+        ...(reads !== ui.acknowledgedAgentsByPaneKey
+          ? { acknowledgedAgentsByPaneKey: { ...reads } }
+          : {}),
+        ...(clears !== ui.activityClearedAtByPaneKey
+          ? { activityClearedAtByPaneKey: { ...clears } }
+          : {})
+      })
     }
     // Every writer counts, including whole-record ui.set from older clients and main-side pane remaps.
     this.seen = storedRecords(store.getUI())

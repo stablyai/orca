@@ -40,6 +40,7 @@ it('keeps the newest local pane edit through a failed send and stale host snapsh
     stateHistory: []
   }
   useAppStore.setState({
+    persistedUIReady: true,
     acknowledgedAgentsByPaneKey: {},
     activityClearedAtByPaneKey: { [pane]: 10, [restoredChat]: 15, 'other-host:leaf': 20 },
     manuallyUnreadTurnsByPaneKey: {},
