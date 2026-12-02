@@ -74,7 +74,7 @@ export function withoutKeptClaudeUsage<
     ...handlers,
     onReattach() {
       // Replay has no proof that the kept process used this launch's credentials.
-      delete launch.reportUsage
+      delete launch?.reportUsage
       return handlers.onReattach?.()
     }
   }
