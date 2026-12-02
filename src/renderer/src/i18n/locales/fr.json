@@ -29214,7 +29214,7 @@
         "notSent": "Non envoyé.",
         "retry": "Réessayer",
         "discard": "Abandonner",
-        "reopened": "· réouverture de cet élément",
+        "reopenedTo": "· réouverture de cet élément au statut",
         "workerFailed": "Worker arrêté :",
         "workerFinished": "Worker terminé :",
         "you": "Vous",

@@ -117,6 +117,10 @@ import {
   UsageCredentialSessionCookieParams
 } from './accounts/usage-credentials-params'
 import {
+  AgentActivityMarkParams,
+  AgentActivityMarksParams
+} from './agent-activity/agent-activity-marks-params'
+import {
   AgentActivityClearParams,
   AgentActivityOrchestrationParams,
   AgentActivitySetReadParams
@@ -202,6 +206,7 @@ import {
   BotItemsList,
   BotItemsOwnerComment,
   BotItemsOwnerList,
+  BotItemsOwnerMark,
   BotItemsOwnerOpened,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
@@ -288,6 +293,7 @@ import {
   GrabAwait,
   GrabCancel,
   GrabCaptureSelection,
+  GrabNavigate,
   GrabPickedPresent,
   GrabSetMode,
   GrabViewportBridge
@@ -840,6 +846,8 @@ import {
   ProjectGroupUpdate,
   ProjectGroupUpdateMany,
   RepoClone,
+  RepoCloneCancel,
+  RepoCloneCancellable,
   RepoCreate,
   RepoHooksCheck,
   RepoHooksRead,
@@ -1231,6 +1239,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.show': AgentShowParams,
   'agent.wait': AgentWaitParams,
   'agentActivity.clear': AgentActivityClearParams,
+  'agentActivity.mark': AgentActivityMarkParams,
+  'agentActivity.marks': AgentActivityMarksParams,
   'agentActivity.orchestration': AgentActivityOrchestrationParams,
   'agentActivity.setRead': AgentActivitySetReadParams,
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
@@ -1409,6 +1419,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.list': BotItemsList,
   'bots.items.owner.comment': BotItemsOwnerComment,
   'bots.items.owner.list': BotItemsOwnerList,
+  'bots.items.owner.mark': BotItemsOwnerMark,
   'bots.items.owner.opened': BotItemsOwnerOpened,
   'bots.items.owner.show': BotItemsOwnerShow,
   'bots.items.owner.snooze': BotItemsOwnerSnooze,
@@ -1526,6 +1537,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.grab.cancel': GrabCancel,
   'browser.grab.captureSelection': GrabCaptureSelection,
   'browser.grab.extractHover': BrowserTarget,
+  'browser.grab.navigate': GrabNavigate,
   'browser.grab.pickedPresent': GrabPickedPresent,
   'browser.grab.setMode': GrabSetMode,
   'browser.grab.viewportBridge': GrabViewportBridge,
@@ -2185,6 +2197,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.baseRefDefault': RepoSelector,
   'repo.checkCloneTarget': RepoClone,
   'repo.clone': RepoClone,
+  'repo.cloneCancel': RepoCloneCancel,
+  'repo.cloneCancellable': RepoCloneCancellable,
   'repo.create': RepoCreate,
   'repo.defaultCreateParent': null,
   'repo.gitAvailable': null,

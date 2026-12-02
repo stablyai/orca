@@ -6,6 +6,7 @@ import type {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 import type { AcpStructuredLaunchPartDeps } from './acp-structured-launch-resolution'
 
@@ -39,4 +40,33 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   envToDelete: string[]
   spec: AcpLaunchSpec
   antigravityChatAuth?: AntigravityChatAuthConfig
+}
+
+/** Resolves user launch overrides (filtered user args and fullAccess under `own`), gated off for read-only/tool-free runs. */
+export async function resolveAcpLaunchUserOverrides(
+  invocation: Pick<AcpLaunchInvocation, 'spec' | 'env' | 'kept'>,
+  basis: Pick<StructuredAgentLaunchBasis, 'permissionMode' | 'readOnly' | 'toolFree' | 'record'>,
+  resolveLaunchArgs?: () => Promise<string[]> | string[]
+): Promise<{ userArgs: string[]; kept: AcpKeptLaunch | undefined; fullAccess: boolean }> {
+  const { spec, env } = invocation
+  const allowUserOverrides = !basis.readOnly && !basis.toolFree
+  let { kept } = invocation
+  let userArgs: string[] = []
+  if (allowUserOverrides && kept !== 'only' && spec.userLaunchArgs) {
+    try {
+      const raw = resolveLaunchArgs ? await resolveLaunchArgs() : (basis.record.launchArgs ?? [])
+      userArgs = spec.userLaunchArgs(raw, env)
+    } catch (error) {
+      if (!kept) {
+        throw error
+      }
+      kept = 'only'
+    }
+  }
+  const fullAccess =
+    allowUserOverrides &&
+    (basis.permissionMode === 'full-access' ||
+      (basis.permissionMode === 'own' &&
+        (await spec.ownPermissionGrantsFullAccess?.(env)) === true))
+  return { userArgs, kept, fullAccess }
 }

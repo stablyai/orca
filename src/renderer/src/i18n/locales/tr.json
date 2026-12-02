@@ -28696,7 +28696,7 @@
         "notSent": "Gönderilmedi.",
         "retry": "Yeniden dene",
         "discard": "Vazgeç",
-        "reopened": "bunu yeniden açtı",
+        "reopenedTo": "bunu yeniden açıp şuraya taşıdı",
         "workerFailed": "Alt ajan durdu:",
         "workerFinished": "Alt ajan bitirdi:",
         "anotherAgent": "Başka bir ajan",

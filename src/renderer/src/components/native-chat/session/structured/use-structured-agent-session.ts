@@ -167,7 +167,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: providerVisible
   })
 
-  const commandWrite = useStructuredAgentSessionCommandWrite(sessionId, write)
   const agentName = structuredAgentLabel(agent)
   const sending = sends.pending.some((entry) => entry.phase === 'sending')
   // What the host refuses a rewind behind; a command's own hold is the runner's below.
@@ -210,7 +209,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     journalEpoch: state.epoch,
     support: threadGoalSupport,
     reported: reportedThreadGoal,
-    mutate,
+    write,
+    capturePresentation,
     send,
     agent
   })
@@ -252,7 +252,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       sends: sends.pending,
       items: () => stateRef.current.items,
       onClearSent: transcript.contextClear.onClearSent,
-      send: commandWrite
+      send: useStructuredAgentSessionCommandWrite(sessionId, write)
     }),
     journalItems: transcript.transcriptItems,
     /** The live tail's rows, while an older window may show instead. */

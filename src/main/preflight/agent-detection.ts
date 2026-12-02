@@ -19,6 +19,7 @@ import {
   type PreflightRuntimeContext
 } from '../ipc/preflight/preflight-runtime-target'
 import { defaultWslCliDistroAsync } from '../git/command-runner/host-routing/wsl-command-resolution'
+import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
 import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
@@ -26,7 +27,6 @@ import {
   findRunnableLocalCommand,
   isCommandAvailable
 } from '../ipc/preflight/preflight-command-exec'
-import { isGhAuthenticated, isGlabAuthenticated } from './provider-cli-auth'
 import {
   _resetGlabOnlyCache,
   readDefaultDistroGlab,
@@ -307,10 +307,19 @@ async function executePreflightCheck(
     _resetKnownHostsCache()
   }
 
+  const previousGhAuthenticated = wslTarget
+    ? cachedByWslDistro.get(preflightCacheKey(wslTarget))?.result.gh.authenticated
+    : cachedLocal?.result.gh.authenticated
+
   // Retrying a missing CLI should not recheck unrelated integrations or a ready CLI.
   const [git, gh, glab, bitbucket, azureDevOps, gitea] = await Promise.all([
     previousLocalStatus?.git ?? detectCommandRuntime('git', context),
-    readProviderCliStatus('gh', isGhAuthenticated, context, previousLocalStatus?.gh),
+    readProviderCliStatus(
+      'gh',
+      (probe) => isGhAuthenticated(probe, previousGhAuthenticated),
+      context,
+      previousLocalStatus?.gh
+    ),
     readProviderCliStatus('glab', isGlabAuthenticated, context, previousLocalStatus?.glab),
     previousLocalStatus ? previousLocalStatus.bitbucket : getBitbucketAuthStatus(),
     previousLocalStatus ? previousLocalStatus.azureDevOps : getAzureDevOpsAuthStatus(),
