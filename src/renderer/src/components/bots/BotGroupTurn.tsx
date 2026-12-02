@@ -21,6 +21,10 @@ import {
 import { useBotAvatarLook } from './bot-avatar-image'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import {
+  botGroupQuietTurnHasReceipts,
+  botGroupTurnWithoutQuietSuffix
+} from '../../../../shared/bots/bot-group-turn-presentation'
+import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
@@ -118,8 +122,12 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const projection = useMemo(() => desktopStructuredTranscript.transcript(items), [items])
   const project = useMemo(() => createNativeChatMessageListProjection(), [])
   const projected = useMemo(
-    () => project(projection.messages, { items, submissions }),
-    [project, projection.messages, items, submissions]
+    () =>
+      project(botGroupTurnWithoutQuietSuffix(items, projection.messages, projection.receipts), {
+        items,
+        submissions
+      }),
+    [project, projection, items, submissions]
   )
   const messages = useMemo(
     () =>
@@ -153,6 +161,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     isWorking: working
   })
   const subagentOpen = scope.agentId !== null
+  const keepQuietTurns = !subagentOpen && botGroupQuietTurnHasReceipts(items)
   const scopeMessages = scope.messages
   const subagentHeads = scope.heads
   const expandedKeys = useMemo(
@@ -176,7 +185,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
         isWorking: scope.working,
         lifecycleWorking: scope.working,
         subagentHeads,
-        botAnswers: true
+        botAnswers: true,
+        keepQuietTurns
       }),
     [
       scopeMessages,
@@ -187,7 +197,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       status,
       expandedKeys,
       scope.working,
-      subagentHeads
+      subagentHeads,
+      keepQuietTurns
     ]
   )
   // The turn's own header line draws its status; its rows must not draw it again.

@@ -25,7 +25,11 @@ function row(itemId: string, sequence: number, body: AgentJournalItemBody): Agen
 }
 
 /** A member's turn in a group room: the mail that opened it, then the member's final words. */
-function renderMemberTurn(state: 'running' | 'completed', words: string): HTMLElement {
+function renderMemberTurn(
+  state: 'running' | 'completed',
+  words: string,
+  ...precedingAnswer: AgentJournalItemBody[]
+): HTMLElement {
   const turn: Turn = {
     operationId: 'mail-op',
     botId: 'bot-1',
@@ -49,7 +53,8 @@ function renderMemberTurn(state: 'running' | 'completed', words: string): HTMLEl
         role: 'user',
         blocks: [{ type: 'text', text: 'Item ITEM-1 changed.' }]
       }),
-      row('answer', 2, {
+      ...precedingAnswer.map((body, index) => row(`work-${index}`, index + 2, body)),
+      row('answer', precedingAnswer.length + 2, {
         kind: 'message',
         role: 'assistant',
         blocks: [{ type: 'text', text: words }]
@@ -86,4 +91,21 @@ it("draws a member's quiet result as its bot chat does, never its marker", () =>
   expect(renderMemberTurn('completed', 'Done, see ITEM-1.').textContent).toContain(
     'Done, see ITEM-1.'
   )
+  cleanup()
+  const completed = renderMemberTurn(
+    'completed',
+    'NO_REPLY',
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'I will look.' }] },
+    { kind: 'tool-call', name: 'Read', input: { file_path: 'README.md' }, state: 'completed' },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Docs are current.' }] }
+  )
+  expect(completed.textContent).toContain('Docs are current.')
+  expect(completed.textContent).not.toContain('Nothing to report')
+  cleanup()
+  const warning = renderMemberTurn('completed', 'NO_REPLY', {
+    kind: 'status',
+    tone: 'error',
+    text: 'The item service failed.'
+  })
+  expect(warning.textContent).toContain('The item service failed.')
 })

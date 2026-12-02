@@ -41,10 +41,9 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     () =>
       indexJournal(
         { items: controller.journalItems, submissions: controller.submissions },
-        turn.operationIds,
         turnAnchors
       ),
-    [indexJournal, controller.journalItems, controller.submissions, turn.operationIds, turnAnchors]
+    [indexJournal, controller.journalItems, controller.submissions, turnAnchors]
   )
   useBotGroupSessionHistoryPaging({
     target,

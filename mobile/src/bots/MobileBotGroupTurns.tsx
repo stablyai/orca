@@ -16,6 +16,10 @@ import {
   type BotGroupTurn,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
+import {
+  botGroupQuietTurnHasReceipts,
+  botGroupTurnWithoutQuietSuffix
+} from '../../../src/shared/bots/bot-group-turn-presentation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
@@ -36,14 +40,14 @@ import { createStructuredQuestionProjection } from '../../../src/shared/native-c
 import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
-import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
+import { projectStructuredOrcaCardItem } from '../../../src/shared/structured-automation-saved-projection'
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
 import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
 }
-const transcript = createStructuredQuestionProjection(projectStructuredAgentStartItem)
+const transcript = createStructuredQuestionProjection(projectStructuredOrcaCardItem)
 
 export const MobileBotGroupReader = memo(function Reader({
   turn,
@@ -74,8 +78,8 @@ export const MobileBotGroupReader = memo(function Reader({
   })
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
   const groupTurnItems = useMemo(
-    () => indexJournal(session.journal, turn.operationIds),
-    [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds]
+    () => indexJournal(session.journal),
+    [indexJournal, session.journal.items, session.journal.submissions]
   )
   const { hasMore, loadingEarlier, loadEarlier, status } = session.session
   useEffect(() => {
@@ -142,9 +146,13 @@ export function MobileBotGroupTurn({
   const queued = session?.queued.holds(turn.operationId)
   const working = clock?.state === 'running' && !turn.revoked
   const source = useMemo(() => ({ client, sessionId: turn.sessionId }), [client, turn.sessionId])
+  const projection = useMemo(() => transcript.transcript(items), [items])
   const rawMessages = useMemo(
-    () => transcript.messages(items).filter((message) => message.role !== 'user'),
-    [items]
+    () =>
+      botGroupTurnWithoutQuietSuffix(items, projection.messages, projection.receipts).filter(
+        (message) => message.role !== 'user'
+      ),
+    [items, projection]
   )
   const fullContent = useMobileNativeChatMessageDetail(rawMessages, source)
   const messages = useMemo(
@@ -179,6 +187,7 @@ export function MobileBotGroupTurn({
     [turn.botId, turn.botName, turn.avatar, turn.avatarColor, turn.avatarOutfit]
   )
   const settled = clock !== null && !working
+  const keepQuietOutput = botGroupQuietTurnHasReceipts(items)
   const undrawn = useMemo(() => {
     const turnKeys = messages.map(() => turn.operationId)
     return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
@@ -191,22 +200,31 @@ export function MobileBotGroupTurn({
     () =>
       nativeChatTurnFold({
         rows: messages.map((message) =>
-          nativeChatTurnFoldRow(message, turn.operationId, undefined)
+          nativeChatTurnFoldRow(
+            message,
+            turn.operationId,
+            projection.receipts.get(message.id),
+            keepQuietOutput
+          )
         ),
         settledTurnKeys: new Set(settled ? [turn.operationId] : []),
         expandedTurnKeys: new Set(expanded ? [turn.operationId] : [])
       }),
-    [messages, turn.operationId, settled, expanded]
+    [messages, turn.operationId, settled, expanded, projection.receipts, keepQuietOutput]
   )
   // The answer a member asked for closes what shows, unless the shown words already said it: folding
   // may hide the prose that held it.
   const shown = useMemo(
     () =>
       withBotGroupTurnAnswer(
-        messages.filter((_, index) => !fold.foldedRows.has(index) && !undrawn.has(index)),
+        messages.filter(
+          (message, index) =>
+            projection.receipts.has(message.id) ||
+            (!fold.foldedRows.has(index) && !undrawn.has(index))
+        ),
         { operationId: turn.operationId, answer: turn.answer }
       ),
-    [messages, fold, undrawn, turn.operationId, turn.answer]
+    [messages, fold, undrawn, turn.operationId, turn.answer, projection.receipts]
   )
   return (
     // Group turns keep the action sheet for every link; the phone's link setting isn't read here.
@@ -271,6 +289,7 @@ export function MobileBotGroupTurn({
                 <MobileNativeChatMessage
                   key={message.id}
                   message={message}
+                  receipt={projection.receipts.get(message.id)}
                   activeTurnIsWorking={working}
                   mayStillGrow={working}
                   withoutMeta

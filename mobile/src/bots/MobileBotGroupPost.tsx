@@ -1,6 +1,9 @@
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
+import { useMemo } from 'react'
 import { View } from 'react-native'
+import { botGroupRoomOrder } from '../../../src/shared/bots/bot-group-room-order'
+import { botGroupVisibleMessages } from '../../../src/shared/bots/bot-group-turn-presentation'
 import {
   botGroupOwnerMessageBlocks,
   type BotGroupMessage
@@ -17,21 +20,34 @@ import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
 
-export function MobileBotGroupPost({
+type RoomPostsProps = {
+  client: RpcClient
+  bots: readonly PhoneBot[]
+  sessions: ReadonlyMap<string, MobileBotGroupSession>
+  onStop: (botId: string) => void
+  onReply: (botId: string) => void
+}
+
+export function MobileBotGroupPosts({
+  messages,
+  sessions,
+  ...props
+}: RoomPostsProps & { messages?: readonly BotGroupMessage[] }) {
+  const ordered = useMemo(() => botGroupRoomOrder(messages ?? []), [messages])
+  const visible = useMemo(() => botGroupVisibleMessages(ordered, sessions), [ordered, sessions])
+  return visible.map((message) => (
+    <MobileBotGroupPost key={message.id} message={message} sessions={sessions} {...props} />
+  ))
+}
+
+function MobileBotGroupPost({
   message,
   client,
   bots,
   sessions,
   onStop,
   onReply
-}: {
-  message: BotGroupMessage
-  client: RpcClient
-  bots: readonly PhoneBot[]
-  sessions: ReadonlyMap<string, MobileBotGroupSession>
-  onStop: (botId: string) => void
-  onReply: (botId: string) => void
-}) {
+}: RoomPostsProps & { message: BotGroupMessage }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   return (

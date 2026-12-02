@@ -23,7 +23,6 @@ import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
-import { botGroupRoomOrder } from '../../../src/shared/bots/bot-group-room-order'
 import { groupNewThread, groupSend, groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
@@ -31,7 +30,7 @@ import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
-import { MobileBotGroupPost } from './MobileBotGroupPost'
+import { MobileBotGroupPosts } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
@@ -247,17 +246,14 @@ export function MobileBotGroupRoom({
               </Text>
             </Pressable>
           ) : null}
-          {botGroupRoomOrder(data?.messages ?? []).map((message) => (
-            <MobileBotGroupPost
-              key={message.id}
-              message={message}
-              client={client}
-              bots={bots}
-              sessions={sessions}
-              onStop={(botId) => void stop(botId)}
-              onReply={(botId) => group && setDraft(botGroupReplyDraft(botId, draft, group, bots))}
-            />
-          ))}
+          <MobileBotGroupPosts
+            messages={data?.messages}
+            client={client}
+            bots={bots}
+            sessions={sessions}
+            onStop={(botId) => void stop(botId)}
+            onReply={(botId) => group && setDraft(botGroupReplyDraft(botId, draft, group, bots))}
+          />
         </MobileBotGroupTranscript>
         {group ? (
           <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />

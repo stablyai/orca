@@ -19,6 +19,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn as Turn
 } from '../../../../shared/bots/bot-group'
+import { botGroupVisibleMessages } from '../../../../shared/bots/bot-group-turn-presentation'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom } from './use-bot-group-composer-room'
@@ -107,6 +108,10 @@ export function BotGroupChat({
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(() => botGroupRoomOrder(loaded), [loaded])
+  const visibleMessages = useMemo(
+    () => botGroupVisibleMessages(messages, sessions),
+    [messages, sessions]
+  )
   const readers = useMemo(() => {
     if (!group) {
       return []
@@ -309,7 +314,7 @@ export function BotGroupChat({
                   <p className="text-sm text-chat-foreground-faint">
                     {t('bots.groups.loadingGroup', 'Loading group…')}
                   </p>
-                ) : messages.length === 0 ? (
+                ) : visibleMessages.length === 0 ? (
                   <div className="py-12 text-center">
                     <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
                     <p className="mt-2 text-sm text-chat-foreground-faint">
@@ -320,7 +325,7 @@ export function BotGroupChat({
                     </p>
                   </div>
                 ) : (
-                  messages.map((message) => (
+                  visibleMessages.map((message) => (
                     <div key={message.id} className="space-y-5">
                       {ownerRows.has(message.id) ? (
                         <MessageRow

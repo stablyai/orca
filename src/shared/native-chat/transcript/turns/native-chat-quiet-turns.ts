@@ -114,7 +114,7 @@ function deriveDrawsOnlyQuietMarker(message: NativeChatMessage): boolean {
 
 const markerOnlyRows = new WeakMap<NativeChatMessage, boolean>()
 
-function drawsOnlyQuietMarker(message: NativeChatMessage): boolean {
+export function nativeChatDrawsOnlyQuietMarker(message: NativeChatMessage): boolean {
   let markerOnly = markerOnlyRows.get(message)
   if (markerOnly === undefined) {
     markerOnly = deriveDrawsOnlyQuietMarker(message)
@@ -137,7 +137,7 @@ export function nativeChatUndrawnQuietAnswers(
   }
 ): ReadonlySet<number> {
   const markerOnly = rows.flatMap((message, index) =>
-    drawsOnlyQuietMarker(message) ? [index] : []
+    nativeChatDrawsOnlyQuietMarker(message) ? [index] : []
   )
   if (markerOnly.length === 0) {
     return NO_ROWS
