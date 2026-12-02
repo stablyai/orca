@@ -222,13 +222,18 @@ export function useFileExplorerHandlers({
         openFile: (file, options) => {
           const isCurrent = currentOpen.current === request
           if (isCurrent || request.keep) {
+            const selection = isCurrent ? options?.selection : 'none'
             request.fileId =
               openFile(file, {
                 ...options,
                 preview: !request.keep,
-                selection: isCurrent ? options?.selection : 'none',
+                selection,
                 focusEditor: isCurrent ? options?.focusEditor : false
               }) ?? file.filePath
+            // Reusing an existing tab without selecting it skips promotion on activation.
+            if (request.keep && selection === 'none') {
+              makePreviewFilePermanent(request.fileId)
+            }
           }
         },
         shouldKeepOpen: () => request.keep,
@@ -245,6 +250,7 @@ export function useFileExplorerHandlers({
       runtimeEnvironmentId,
       canToggleDirectories,
       loadDir,
+      makePreviewFilePermanent,
       markPathAsDirectory,
       openFile,
       statPath,
