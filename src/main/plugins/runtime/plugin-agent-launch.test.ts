@@ -3,6 +3,7 @@ import type { AgentLaunchSurface } from '../../../shared/agent-launch/contracts/
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { createStructuredAgentSessionForWorktree } from '../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
+import { pluginHostCallRevoked } from '../workers/host-api/plugin-host-call-scope'
 import { clearPluginOpenedTerminals } from '../workers/host-api/plugin-opened-terminals'
 import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-bindings'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
@@ -26,6 +27,7 @@ afterEach(() => {
 
 function setup() {
   let preferChat = false
+  let approved = true
   const delivered = Promise.withResolvers<boolean>()
   const deliverStartupFollowup = vi.fn(() => delivered.promise)
   const createTerminal = vi.fn(
@@ -104,7 +106,14 @@ function setup() {
   const hostCall = createPluginServiceHostCall(() => ({
     grantedCapabilities: ['agent:launch'],
     services,
-    audit: { record: async () => undefined }
+    audit: { record: async () => undefined },
+    scope: {
+      assertActive() {
+        if (!approved) {
+          throw pluginHostCallRevoked()
+        }
+      }
+    }
   }))
   return {
     launch: (chatPreference: boolean, surface?: AgentLaunchSurface, firstPrompt?: string) => {
@@ -120,6 +129,9 @@ function setup() {
         },
         'worker'
       )
+    },
+    revoke: () => {
+      approved = false
     },
     createChat,
     createTerminal,
@@ -169,6 +181,24 @@ it('honors explicit surfaces and returns the CLI handle while its prompt waits f
       { agent: 'codex', prompt },
       expect.anything()
     )
+  } finally {
+    delivered.resolve(true)
+  }
+})
+
+it('withholds the CLI prompt when approval is revoked during terminal creation', async () => {
+  const { launch, revoke, createTerminal, deliverStartupFollowup, delivered } = setup()
+  createTerminal.mockImplementationOnce(async () => {
+    revoke()
+    return { handle: terminalId }
+  })
+
+  try {
+    await expect(launch(false, undefined, prompt)).resolves.toMatchObject({
+      ok: false,
+      code: 'consent_required'
+    })
+    expect(deliverStartupFollowup).not.toHaveBeenCalled()
   } finally {
     delivered.resolve(true)
   }

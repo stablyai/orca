@@ -8,14 +8,21 @@ export type HostLaunchContext = RpcContext & {
     onSurfacePublished?: (surface: AgentLaunchResult) => void
     signal?: AbortSignal
     deliverTerminalPromptAfterStart?: true
+    assertActive?: () => void
   }
 }
 
 export function pluginAgentLaunchPolicy(
   context: RpcContext
 ): HostLaunchContext['agentLaunchPolicy'] {
-  const onSurfacePublished = context.plugin?.onAgentLaunchPublished
+  const plugin = context.plugin
+  const onSurfacePublished = plugin?.onAgentLaunchPublished
   return onSurfacePublished
-    ? { onSurfacePublished, signal: context.signal, deliverTerminalPromptAfterStart: true }
+    ? {
+        onSurfacePublished,
+        signal: context.signal,
+        deliverTerminalPromptAfterStart: true,
+        assertActive: plugin?.assertActive
+      }
     : undefined
 }

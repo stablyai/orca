@@ -51,6 +51,7 @@ export function agentLaunchSurfaceFactory(
 ): AgentLaunchSurfaceFactory {
   const movesHostWindow = agentLaunchMovesHostWindow(context)
   const { early: earlyTab, presentation } = view
+  const assertActive = context.agentLaunchPolicy?.assertActive
   return {
     createStructuredSession: async ({
       worktreeId,
@@ -112,6 +113,15 @@ export function agentLaunchSurfaceFactory(
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
+        ...(firstMessage && assertActive
+          ? {
+              beforeFirstMessage: assertActive,
+              beforeDelivery: () => {
+                assertActive()
+                return true
+              }
+            }
+          : {}),
         ...(signal ? { signal } : {}),
         activate:
           !callerPresentsSurface &&
@@ -227,13 +237,19 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const { runtime } = context
+      assertActive?.()
       const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
       if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {
         return runtime.deliverStartupFollowup(
           handle,
           { agent, prompt: prompt.text },
-          { agentLaunch: true, terminalCreation, ...(signal ? { signal } : {}) }
+          {
+            agentLaunch: true,
+            terminalCreation,
+            ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),
+            ...(signal ? { signal } : {})
+          }
         )
       }
       return deliverTerminalAgentLaunchPrompt({
@@ -243,6 +259,7 @@ export function agentLaunchSurfaceFactory(
         freshLaunch,
         terminalCreation,
         text: prompt.text,
+        ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),
         ...(signal ? { signal } : {})
       })
     }
