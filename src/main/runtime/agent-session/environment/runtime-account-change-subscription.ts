@@ -19,15 +19,14 @@ export function subscribeRuntimeAccountChanges(
 ): () => void {
   let active = true
   let revision = 0
-  let running = false
-  const usageDuringRead = new Map<string, AccountUsageUpdate>()
-  let pending:
-    | {
-        revision: number
-        generations: readonly [number, number]
-        usage?: AccountsSnapshot['rateLimits']
-      }
-    | undefined
+  type SnapshotRead = {
+    revision: number
+    generations: readonly [number, number]
+    usage?: AccountsSnapshot['rateLimits']
+    laterUsage: Map<string, AccountUsageUpdate>
+  }
+  let reading: SnapshotRead | undefined
+  let pending: SnapshotRead | undefined
   const publish = (usage?: AccountsSnapshot['rateLimits']) => {
     if (!active) {
       return
@@ -36,17 +35,21 @@ export function subscribeRuntimeAccountChanges(
     if (!usage) {
       revision++
     }
-    pending = { revision, generations: services.rateLimits.getAccountRefreshGenerations(), usage }
-    if (running) {
+    pending = {
+      revision,
+      generations: services.rateLimits.getAccountRefreshGenerations(),
+      usage,
+      laterUsage: new Map()
+    }
+    if (reading) {
       return
     }
-    running = true
     void (async () => {
       try {
         while (active && pending) {
           const change = pending
           pending = undefined
-          usageDuringRead.clear()
+          reading = change
           try {
             const snapshot = change.usage
               ? {
@@ -65,11 +68,11 @@ export function subscribeRuntimeAccountChanges(
               )
             ) {
               listener(
-                usageDuringRead.size > 0
+                change.laterUsage.size > 0
                   ? {
                       ...snapshot,
                       rateLimits: applyAccountUsageUpdates(snapshot.rateLimits, [
-                        ...usageDuringRead.values()
+                        ...change.laterUsage.values()
                       ])
                     }
                   : snapshot
@@ -80,8 +83,7 @@ export function subscribeRuntimeAccountChanges(
           }
         }
       } finally {
-        usageDuringRead.clear()
-        running = false
+        reading = undefined
       }
     })()
   }
@@ -91,9 +93,12 @@ export function subscribeRuntimeAccountChanges(
   const unsubscribeUsage = services.rateLimits.onStateChange(publish)
   const unsubscribeLiveUsage = onUsage
     ? services.rateLimits.onUsageChange((updates, legacy) => {
-        if (running) {
-          for (const update of updates) {
-            setAccountUsageUpdate(usageDuringRead, update)
+        for (const update of updates) {
+          if (reading?.usage) {
+            setAccountUsageUpdate(reading.laterUsage, update)
+          }
+          if (pending?.usage) {
+            setAccountUsageUpdate(pending.laterUsage, update)
           }
         }
         onUsage(updates, legacy)

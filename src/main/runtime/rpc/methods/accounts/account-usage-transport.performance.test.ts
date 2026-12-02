@@ -102,12 +102,12 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
       claudeAccounts: {
         listAccounts: listClaude,
         onAccountRenamed: () => () => {}
-      } as Parameters<typeof controller.setServices>[0]['claudeAccounts'],
+      } as unknown as Parameters<typeof controller.setServices>[0]['claudeAccounts'],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshots use only listAccounts and onAccountRenamed.
       codexAccounts: {
         listAccounts: listCodex,
         onAccountRenamed: () => () => {}
-      } as Parameters<typeof controller.setServices>[0]['codexAccounts']
+      } as unknown as Parameters<typeof controller.setServices>[0]['codexAccounts']
     })
     const cleanups = new Map<string, () => void>()
     const runtime = {
@@ -176,7 +176,8 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
       accountId: null,
       rateLimits: expect.objectContaining({ session: expect.objectContaining({ usedPercent: 71 }) })
     })
-    expect(desktop.mock.calls).toEqual([['rateLimits:usageUpdate', [update]]])
+    expect(desktop.mock.calls.map(([channel]) => channel)).toEqual(['rateLimits:usageUpdate'])
+    expect(desktop.mock.calls[0]?.[1]).toEqual([update])
     expect(paired.mock.calls).toEqual([
       [{ type: 'usageDelta', rosterRevision: 1, updates: [update] }]
     ])
@@ -187,6 +188,20 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
     expect(listCodex).not.toHaveBeenCalled()
     expect(hasMiniMaxSessionCookie).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(timers)
+
+    const legacy = subscribe()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(legacy.mock.calls[0]?.[0]).toMatchObject({ type: 'ready' })
+    service.ingestLiveClaudeRateLimits({
+      configDir,
+      fiveHour: { used_percentage: 73, resets_at: resetsAt / 1_000 },
+      sevenDay: null
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(legacy.mock.calls[1]?.[0]).toMatchObject({
+      type: 'snapshot',
+      snapshot: { rateLimits: { claude: { session: { usedPercent: 73 } } } }
+    })
   } finally {
     abort.abort()
     await Promise.all(streams)

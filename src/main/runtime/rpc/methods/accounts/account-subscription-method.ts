@@ -25,11 +25,16 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     let rosterRevision = 0
     let latest: AccountsSnapshot | undefined
     const startupUpdates = new Map<string, AccountUsageUpdate>()
+    const rateLimits = runtime.getUsageRateLimits()
+    let startupGeneration: string | undefined
+    const selectionGeneration = () => rateLimits?.getAccountRefreshGenerations().join(':')
+    let latestGeneration: string | undefined
     const sendsUpdates = clientCapabilities?.includes(ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY)
     const rosterVersion = () => (sendsUpdates ? { rosterRevision: ++rosterRevision } : {})
     const unsubscribe = runtime.onAccountsChanged(
       (snapshot) => {
         startupUpdates.clear()
+        latestGeneration = selectionGeneration()
         if (!ready || !sendsUpdates) {
           latest = snapshot
         }
@@ -42,10 +47,18 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
         if (!delivered.length) {
           return
         }
+        const generation = selectionGeneration()
         if (!ready) {
+          if (startupGeneration !== generation) {
+            startupGeneration = generation
+            startupUpdates.clear()
+          }
           for (const update of delivered) {
             setAccountUsageUpdate(startupUpdates, update)
           }
+        } else if (generation !== latestGeneration) {
+          // The pending full snapshot publishes the new selection before its deltas.
+          return
         } else if (sendsUpdates) {
           emit({ type: 'usageDelta', rosterRevision, updates: delivered })
         } else if (latest) {
@@ -56,7 +69,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     )
     // A paired client watching keeps polls running without a window; the host's own renderer follows window focus.
     const releaseUsageViewer =
-      caller?.kind === 'paired-device' ? runtime.getUsageRateLimits()?.addUsageViewer() : undefined
+      caller?.kind === 'paired-device' ? rateLimits?.addUsageViewer() : undefined
 
     // Key cleanup by socket plus sequence so sibling sockets and concurrent subscribes cannot evict each other.
     const seq = ++accountsSubscriptionSeq
@@ -82,14 +95,18 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
         // Publish a snapshot immediately, then refresh stale data; reconnect must not force repeated provider fetches.
         const snapshot = await runtime.getAccountsStreamSnapshot()
         if (active && !signal?.aborted) {
-          latest ??= snapshot
-          if (startupUpdates.size > 0) {
+          const generation = selectionGeneration()
+          if (!latest || latestGeneration !== generation) {
+            latest = snapshot
+          }
+          latestGeneration = generation
+          if (startupUpdates.size > 0 && startupGeneration === generation) {
             latest = {
               ...latest,
               rateLimits: applyAccountUsageUpdates(latest.rateLimits, [...startupUpdates.values()])
             }
-            startupUpdates.clear()
           }
+          startupUpdates.clear()
           emit({ type: 'ready', subscriptionId, snapshot: latest, ...rosterVersion() })
           ready = true
           if (sendsUpdates) {

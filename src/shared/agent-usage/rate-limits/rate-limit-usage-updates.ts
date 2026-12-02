@@ -72,20 +72,20 @@ export type AccountUsageStreamDelta<T = ProviderRateLimits> = {
   updates: AccountUsageUpdate<T>[]
 }
 
+function isAccountUsageDelta(value: unknown): value is AccountUsageStreamDelta {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'type' in value &&
+    value.type === 'usageDelta' &&
+    readAccountsRosterRevision(value) !== undefined &&
+    'updates' in value &&
+    Array.isArray(value.updates)
+  )
+}
+
 export function readAccountUsageDelta(value: unknown): AccountUsageStreamDelta | null {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('type' in value) ||
-    value.type !== 'usageDelta' ||
-    !('rosterRevision' in value) ||
-    typeof value.rosterRevision !== 'number' ||
-    !('updates' in value) ||
-    !Array.isArray(value.updates)
-  ) {
-    return null
-  }
-  return value as AccountUsageStreamDelta
+  return isAccountUsageDelta(value) ? value : null
 }
 
 export function readAccountsRosterRevision(value: unknown): number | undefined {
