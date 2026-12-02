@@ -1,5 +1,6 @@
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { chatAgentHistoryRestartPrompt } from '../../../../../src/shared/native-chat/agent-presence/chat-agent-history-restart-prompt'
+import { chatAgentSavedHistoryRestartPrompt } from '../../../../../src/shared/native-chat/agent-presence/chat-agent-history-excerpt'
 import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/terminal-reply-schema'
 import type { MobileNativeChatAgentRestart } from './use-mobile-native-chat-agent-restart'
 import type { MobileNativeChatAgentNoticeAction } from './mobile-native-chat-agent-presence-copy'
@@ -42,13 +43,23 @@ export function mobileNativeChatAgentExitActions(args: {
     disabled: restarting || blocked
   }
   const history: MobileNativeChatAgentNoticeAction | null =
-    transcriptPath && holdFirst
+    holdFirst && (transcriptPath || watchdog?.savedHistory)
       ? {
           label: t('chat.agentWatchdog.restartWithHistory', 'Restart with history'),
           onPress: () => {
-            holdFirst(chatAgentHistoryRestartPrompt(transcriptPath))
-            restart.stopRetrying()
-            restart.restart('fresh')
+            if (transcriptPath) {
+              holdFirst(chatAgentHistoryRestartPrompt(transcriptPath))
+              restart.stopRetrying()
+              restart.restart('fresh')
+              return
+            }
+            // The session file is gone: the new session gets Orca's own saved copy of the chat.
+            void restart.fetchSavedHistory().then((saved) => {
+              if (saved) {
+                holdFirst(chatAgentSavedHistoryRestartPrompt(saved))
+              }
+              restart.restart('fresh')
+            })
           },
           disabled: restarting
         }
