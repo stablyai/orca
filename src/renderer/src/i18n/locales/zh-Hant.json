@@ -1528,7 +1528,7 @@
         "bot": "忘記 · 來自 {{chat}}",
         "undo": "復原",
         "tidyUp": "整理 · 復原會還原它對 MEMORY.md 的所有變更",
-        "tidied": "已整理 {{count}} 行",
+        "tidied_other": "已整理 {{count}} 行",
         "today": "今天",
         "yesterday": "昨天",
         "secret": "{{author}} · 無法復原：其中包含機密",
@@ -1659,7 +1659,7 @@
         "firstLook": "首次檢視：{{time}}",
         "notArmed": "首次檢視會在你第一次對話後幾小時進行。",
         "took": "耗時 {{value}} 分鐘",
-        "suggestions": "{{value}} 項建議",
+        "suggestions_other": "{{count}} 項建議",
         "title": "四處檢視",
         "onDescription": "讀取已連接的應用程式與專案，以建議後續步驟。唯讀；無法發布內容或變更檔案。",
         "every": "頻率",
@@ -3140,7 +3140,7 @@
             "totalTooLarge": "{{fileName}} 將使附件總大小超過 {{maxSize}}。",
             "dimensionsTooLarge": "{{fileName}} 的尺寸過大，無法安全預覽。",
             "invalidImage": "{{fileName}} 不是有效的受支援圖片。",
-            "additionalErrors": "還有 {{count}} 張圖片無法附加。",
+            "additionalErrors_other": "還有 {{count}} 張圖片無法附加。",
             "compressed": "已將 {{fileName}} 從 {{originalSize}} 壓縮到 {{size}}，以符合附件大小限制。"
           }
         }
@@ -4132,7 +4132,8 @@
         "runCommandsNow": "立即執行指令",
         "skipForNow": "暫時略過",
         "skipCommands": "略過指令",
-        "connectProject": "連線至 {{name}}"
+        "connectProject": "連線至 {{name}}",
+        "manageHosts": "管理主機"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "建立工作樹",
@@ -13385,6 +13386,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "無法取得版本資訊",
+          "offlineHelp": "Orca 無法連線到這台伺服器。",
+          "showDetails": "顯示詳情",
+          "hideDetails": "隱藏詳情",
           "restartingHelp": "正在等待替代伺服器在新版本上重新連線。",
           "retry": "重試",
           "update": "更新伺服器",
@@ -16974,7 +16978,8 @@
             "browse": "瀏覽專案",
             "listLabel": "專案",
             "noProjects": "尚無專案。",
-            "projectDetail": "專案"
+            "projectDetail": "專案",
+            "manageProjects": "管理專案"
           },
           "RunTargetCombobox": {
             "listLabel": "執行目標",
@@ -26198,13 +26203,15 @@
     "killFailed": "無法結束終端機。將保留上次觀察到的工作階段。",
     "owner": {
       "orca": "Orca",
+      "browser": "瀏覽器",
       "agents": "代理程式",
       "otherTerminals": "其他終端機",
-      "privateBytes": "Orca、代理程式與終端機的認可記憶體"
+      "privateBytes": "Orca、瀏覽器、代理程式與終端機的認可記憶體"
     },
     "chatRow": {
       "tooltip": "{{agent}} 聊天，包括在其下執行的行程"
     },
+    "browserProcesses": "瀏覽器分頁",
     "sharedAgentProcesses": "共用代理程式行程"
   },
   "browserExtensions": {
@@ -30677,7 +30684,7 @@
       "failed": "無法刪除聊天",
       "undone": "此操作無法復原。",
       "title": "要刪除此聊天嗎？",
-      "descriptionHost": "它會從 {{host}} 永久刪除。此操作無法復原。",
+      "descriptionHost": "將從 {{host}} 移除此聊天。此操作無法復原。",
       "action": "刪除",
       "groupRoom": "無法刪除群組聊天室的聊天",
       "workerOwed": "仍有編排工作在等待此聊天",

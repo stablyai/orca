@@ -5,7 +5,10 @@ import {
 } from './browser-screencast-debugger-command'
 import { changeOffscreenPageViewport } from '../../backends/offscreen-page-viewport-capture-gate'
 import { readGuestDeviceMetricsEpoch, sendGuestCdpCommand } from '../debugger/guest-cdp-command'
-import type { BrowserScreencastOptions } from './browser-screencast-stream-types'
+import type {
+  BrowserScreencastOptions,
+  BrowserScreencastViewport
+} from './browser-screencast-stream-types'
 import { positiveInteger, positiveNumber } from './browser-screencast-viewport-fit'
 
 export type BrowserScreencastDeviceMetrics = {
@@ -15,6 +18,8 @@ export type BrowserScreencastDeviceMetrics = {
   invalidate: () => void
   dispose: () => void
   isOverridden: () => boolean
+  /** True when `viewport` matches the last metrics applied at the current guest device-metrics epoch. */
+  isApplied: (viewport: BrowserScreencastViewport) => boolean
   /** Chromium's mobile emulation cancels page zoom, so frames must not report it. */
   emulatesMobile: () => boolean
 }
@@ -89,6 +94,25 @@ export function createBrowserScreencastDeviceMetrics(
     mobileEmulated = false
   }
 
+  const isApplied = (viewport: BrowserScreencastViewport): boolean => {
+    const viewportWidth = positiveInteger(viewport.viewportWidth)
+    const viewportHeight = positiveInteger(viewport.viewportHeight)
+    if (!viewportWidth || !viewportHeight) {
+      return false
+    }
+    const deviceScaleFactor = positiveNumber(viewport.deviceScaleFactor) ?? 1
+    const mobile = viewport.mobile === true
+    return (
+      deviceMetricsOverridden &&
+      appliedMetrics !== null &&
+      appliedEpoch === readGuestDeviceMetricsEpoch(webContents) &&
+      appliedMetrics.width === viewportWidth &&
+      appliedMetrics.height === viewportHeight &&
+      appliedMetrics.deviceScaleFactor === deviceScaleFactor &&
+      appliedMetrics.mobile === mobile
+    )
+  }
+
   const applyDeviceMetricsOverride = async (): Promise<void> => {
     const viewportWidth = positiveInteger(options.viewportWidth)
     const viewportHeight = positiveInteger(options.viewportHeight)
@@ -98,19 +122,11 @@ export function createBrowserScreencastDeviceMetrics(
       }
       return
     }
-    const deviceScaleFactor = positiveNumber(options.deviceScaleFactor) ?? 1
-    const mobile = options.mobile === true
-    if (
-      deviceMetricsOverridden &&
-      appliedMetrics &&
-      appliedEpoch === readGuestDeviceMetricsEpoch(webContents) &&
-      appliedMetrics.width === viewportWidth &&
-      appliedMetrics.height === viewportHeight &&
-      appliedMetrics.deviceScaleFactor === deviceScaleFactor &&
-      appliedMetrics.mobile === mobile
-    ) {
+    if (isApplied(options)) {
       return
     }
+    const deviceScaleFactor = positiveNumber(options.deviceScaleFactor) ?? 1
+    const mobile = options.mobile === true
     const localGeneration = metricsGeneration
     const epochBefore = readGuestDeviceMetricsEpoch(webContents)
     // Navigation can drop emulation; restore client viewport metrics before fallback captures.
@@ -160,6 +176,7 @@ export function createBrowserScreencastDeviceMetrics(
     invalidate,
     dispose,
     isOverridden: () => deviceMetricsOverridden,
+    isApplied,
     emulatesMobile: () => mobileEmulated
   }
 }

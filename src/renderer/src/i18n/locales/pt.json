@@ -2770,7 +2770,9 @@
         "firstLook": "Primeira olhada: {{time}}",
         "notArmed": "A primeira olhada vem algumas horas após sua primeira conversa.",
         "took": "levou {{value}} min",
-        "suggestions": "{{value}} sugestões",
+        "suggestions_one": "{{count}} sugestão",
+        "suggestions_many": "{{count}} sugestões",
+        "suggestions_other": "{{count}} sugestões",
         "onDescription": "Lê apps e projetos conectados para sugerir próximos passos. Somente leitura; não pode postar nem alterar arquivos.",
         "every": "Com que frequência",
         "everyDescription": "Cada olhada usa seu plano do {{agent}}, como um chat curto.",
@@ -2913,7 +2915,9 @@
         "bot": "Esquecer, de {{chat}}",
         "undo": "Desfazer",
         "tidyUp": "Arrumação · Desfazer restaura todas as alterações dela no MEMORY.md",
-        "tidied": "Arrumou {{count}} linhas",
+        "tidied_one": "Arrumou {{count}} linha",
+        "tidied_many": "Arrumou {{count}} linhas",
+        "tidied_other": "Arrumou {{count}} linhas",
         "today": "Hoje",
         "yesterday": "Ontem",
         "secret": "{{author}} · Não pode ser desfeito: continha um segredo",
@@ -4294,7 +4298,9 @@
             "tooMany": "Você pode anexar até {{maxCount}} imagens.",
             "dimensionsTooLarge": "{{fileName}} tem dimensões grandes demais para pré-visualizar com segurança.",
             "invalidImage": "{{fileName}} não é uma imagem válida suportada.",
-            "additionalErrors": "{{count}} imagens adicionais não puderam ser anexadas.",
+            "additionalErrors_one": "{{count}} imagem adicional não pôde ser anexada.",
+            "additionalErrors_many": "{{count}} imagens adicionais não puderam ser anexadas.",
+            "additionalErrors_other": "{{count}} imagens adicionais não puderam ser anexadas.",
             "totalTooLarge": "{{fileName}} faria os anexos ultrapassarem {{maxSize}} no total.",
             "compressed": "{{fileName}} foi compactado de {{originalSize}} para {{size}} para caber no limite de anexos."
           }
@@ -9019,6 +9025,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Versão indisponível",
+          "offlineHelp": "O Orca não conseguiu se conectar a este servidor.",
+          "showDetails": "Mostrar detalhes",
+          "hideDetails": "Ocultar detalhes",
           "restartingHelp": "Esperando o servidor substituto se reconectar na nova versão.",
           "retry": "Tentar novamente",
           "update": "Atualizar servidor",
@@ -19939,7 +19948,8 @@
         "runCommandsNow": "Executar comandos agora",
         "skipForNow": "Pular por enquanto",
         "skipCommands": "Pular comandos",
-        "connectProject": "Conectar {{name}}"
+        "connectProject": "Conectar {{name}}",
+        "manageHosts": "Gerenciar hosts"
       },
       "new": {
         "workspace": {
@@ -20016,7 +20026,8 @@
             "browse": "Navegar pelos projetos",
             "listLabel": "Projetos",
             "noProjects": "Ainda sem projetos.",
-            "projectDetail": "Projeto"
+            "projectDetail": "Projeto",
+            "manageProjects": "Gerenciar projetos"
           },
           "RunTargetCombobox": {
             "listLabel": "Destinos de execução",
@@ -26990,13 +27001,15 @@
     "killFailed": "Não foi possível encerrar o terminal. As últimas sessões observadas são mantidas.",
     "owner": {
       "orca": "Orca",
+      "browser": "Navegador",
       "agents": "Agentes",
       "otherTerminals": "Outros terminais",
-      "privateBytes": "Memória alocada pelo Orca, agentes e terminais"
+      "privateBytes": "Memória alocada pelo Orca, navegador, agentes e terminais"
     },
     "chatRow": {
       "tooltip": "Chat do {{agent}}, incluindo os processos em execução nele"
     },
+    "browserProcesses": "Abas do navegador",
     "sharedAgentProcesses": "Processos de agentes compartilhados",
     "countUnavailable": "contagem de terminais indisponível",
     "openToObserve": "Abra Recursos para observar as sessões de terminal.",
@@ -32001,7 +32014,7 @@
       "failed": "Não foi possível excluir o chat",
       "undone": "Isso não pode ser desfeito.",
       "title": "Excluir este chat?",
-      "descriptionHost": "Ele é excluído permanentemente de {{host}}. Isso não pode ser desfeito.",
+      "descriptionHost": "Esta conversa será removida de {{host}}. Isso não pode ser desfeito.",
       "action": "Excluir",
       "groupRoom": "O chat de uma sala de grupo não pode ser excluído",
       "workerOwed": "Uma orquestração ainda aguarda este chat",
