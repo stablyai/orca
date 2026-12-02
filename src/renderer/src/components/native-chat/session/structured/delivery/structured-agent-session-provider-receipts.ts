@@ -1,8 +1,10 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-// Per local chat, the client message ids the provider confirmed it holds. Memory only: a lost or
-// evicted receipt keeps "Sending…" until the echo. Claude has at most 64 sends in flight.
+// Per local chat, the client message ids the provider confirmed it holds, kept across tab switches
+// for the most recent chats. Memory only: a lost or evicted receipt keeps "Sending…" until the echo.
+// Claude has at most 64 sends in flight per chat.
 const MAX_RECEIPTS_PER_SESSION = 64
+const MAX_SESSIONS = 32
 const NONE: ReadonlySet<string> = new Set()
 const bySession = new Map<string, ReadonlySet<string>>()
 const listeners = new Map<string, Set<() => void>>()
@@ -19,15 +21,14 @@ export function noteStructuredAgentSessionProviderReceived(
   if (held.has(clientMessageId)) {
     return
   }
+  bySession.delete(sessionId)
   bySession.set(sessionId, new Set([...held, clientMessageId].slice(-MAX_RECEIPTS_PER_SESSION)))
-  notify(sessionId)
-}
-
-/** The chat's reader stopped; rows left pending show "Sending…" again until their echo. */
-export function forgetStructuredAgentSessionProviderReceipts(sessionId: string): void {
-  if (bySession.delete(sessionId)) {
-    notify(sessionId)
+  const oldest = bySession.size > MAX_SESSIONS ? bySession.keys().next().value : undefined
+  if (oldest !== undefined) {
+    bySession.delete(oldest)
+    notify(oldest)
   }
+  notify(sessionId)
 }
 
 function subscribe(sessionId: string, listener: () => void): () => void {

@@ -1,9 +1,6 @@
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
-import {
-  forgetStructuredAgentSessionProviderReceipts,
-  noteStructuredAgentSessionProviderReceived
-} from '../delivery/structured-agent-session-provider-receipts'
+import { noteStructuredAgentSessionProviderReceived } from '../delivery/structured-agent-session-provider-receipts'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionAction } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
@@ -98,9 +95,6 @@ export function createReadOwnerTransport(
     stopActiveRun = () => {
       captureActiveHistoryReadGuard = () => retiredHistoryRead
       transport.dispose()
-      if (target.kind === 'local') {
-        forgetStructuredAgentSessionProviderReceipts(sessionId)
-      }
       stopActiveRun = null
       commandCredit.lost()
     }
