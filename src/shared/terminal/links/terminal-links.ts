@@ -151,6 +151,11 @@ export function resolveTerminalFileLink(
   return resolveExplicitFileLinkTarget(parsed, cwd, homePath)
 }
 
+// Why: a drive root normalizes to `d:/` and the POSIX root to `/`, which already end in the separator.
+function descendantPrefix(normalizedPath: string): string {
+  return normalizedPath.endsWith('/') ? normalizedPath : `${normalizedPath}/`
+}
+
 export function isPathInsideWorktree(filePath: string, worktreePath: string): boolean {
   const normalizedFile = normalizeAbsolutePath(filePath)
   const normalizedWorktree = normalizeAbsolutePath(worktreePath)
@@ -164,7 +169,7 @@ export function isPathInsideWorktree(filePath: string, worktreePath: string): bo
   if (normalizedFile.comparisonKey === normalizedWorktree.comparisonKey) {
     return true
   }
-  return normalizedFile.comparisonKey.startsWith(`${normalizedWorktree.comparisonKey}/`)
+  return normalizedFile.comparisonKey.startsWith(descendantPrefix(normalizedWorktree.comparisonKey))
 }
 
 export function toWorktreeRelativePath(filePath: string, worktreePath: string): string | null {
@@ -180,8 +185,10 @@ export function toWorktreeRelativePath(filePath: string, worktreePath: string): 
   if (normalizedFile.comparisonKey === normalizedWorktree.comparisonKey) {
     return ''
   }
-  if (!normalizedFile.comparisonKey.startsWith(`${normalizedWorktree.comparisonKey}/`)) {
+  if (
+    !normalizedFile.comparisonKey.startsWith(descendantPrefix(normalizedWorktree.comparisonKey))
+  ) {
     return null
   }
-  return normalizedFile.normalized.slice(normalizedWorktree.normalized.length + 1)
+  return normalizedFile.normalized.slice(descendantPrefix(normalizedWorktree.normalized).length)
 }
