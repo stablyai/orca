@@ -523,10 +523,11 @@ import {
   UpdatePrTitle
 } from './github/github-pull-request-update-params'
 import {
+  GitHubRepoIssueSource,
   RepoIssueCommandRead,
   RepoSelector,
-  RepoShow,
   RepoWithGitHubAccountExpectation,
+  RepoWithHost,
   SlugRepo
 } from './github/github-repo-target-params'
 import {
@@ -1814,6 +1815,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.project.workItemDetailsBySlug': ProjectWorkItemDetailsBySlug,
   'github.rateLimit': RateLimit,
   'github.removePRReviewers': RemovePrReviewers,
+  'github.repoIssueSource': GitHubRepoIssueSource,
   'github.repoSlug': RepoSelector,
   'github.repoUpstream': RepoSelector,
   'github.requestPRReviewers': RequestPrReviewers,
@@ -2215,7 +2217,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.setBaseRef': RepoSetBaseRef,
   'repo.setHidden': RepoSetHidden,
   'repo.setupScriptImports': RepoSelector,
-  'repo.show': RepoShow,
+  'repo.show': RepoWithHost,
   'repo.sparsePresets': RepoSelector,
   'repo.update': RepoUpdate,
   'runtime.automaticWork.resume': null,

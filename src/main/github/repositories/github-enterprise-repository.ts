@@ -8,6 +8,8 @@ import {
   ghRepoExecOptions,
   getRemoteUrlForRepo,
   githubRepoContext,
+  requiresVerifiedGitHubRemote,
+  type GitHubRemoteIdentityProbeOptions,
   type LocalGitExecOptions
 } from './github-repository-identity'
 import {
@@ -182,23 +184,24 @@ export async function getEnterpriseGitHubRepoSlugForRemote(
   remoteName: string,
   connectionId?: string | null,
   options: HostedReviewExecutionOptions = {},
-  requireVerifiedSshProbe = false
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubEnterpriseRepoSlug | null | undefined> {
   const localGitOptions = getHostedReviewLocalGitOptions(options)
   const context = githubRepoContext(repoPath, connectionId, localGitOptions)
-  if (requireVerifiedSshProbe) {
+  const requireVerifiedProbe = requiresVerifiedGitHubRemote(probeOptions, connectionId)
+  if (requireVerifiedProbe) {
     requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
   }
   let remoteUrl: string | null
   try {
     remoteUrl = await getRemoteUrlForRepo(context, remoteName)
   } catch (error) {
-    if (requireVerifiedSshProbe && connectionId && !isStableMissingGitRemoteError(error)) {
+    if (requireVerifiedProbe && !isStableMissingGitRemoteError(error)) {
       throw error
     }
     return null
   }
-  if (requireVerifiedSshProbe && !remoteUrl) {
+  if (requireVerifiedProbe && !remoteUrl) {
     requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
   }
   return remoteUrl
@@ -207,7 +210,7 @@ export async function getEnterpriseGitHubRepoSlugForRemote(
         remoteUrl,
         connectionId,
         localGitOptions,
-        requireVerifiedSshProbe
+        probeOptions
       )
     : null
 }
@@ -218,7 +221,7 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
   remoteUrl: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  requireVerifiedSshProbe = false
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubEnterpriseRepoSlug | null | undefined> {
   const context = githubRepoContext(repoPath, connectionId, localGitOptions)
   const identity = parseGitHubRemoteIdentity(remoteUrl)
@@ -230,7 +233,7 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
   if (aliasHost) {
     const { hostname, resolved } = await resolveSshConfigHostname(aliasHost, context)
     if (!resolved || !hostname) {
-      if (requireVerifiedSshProbe && connectionId) {
+      if (requiresVerifiedGitHubRemote(probeOptions, connectionId)) {
         throw new Error('Remote repository identity is unverifiable.')
       }
       const authenticatedLiteralHost = await resolveAuthenticatedGitHubHost(
@@ -266,13 +269,13 @@ export async function getEnterpriseGitHubRepoSlug(
   repoPath: string,
   connectionId?: string | null,
   options: HostedReviewExecutionOptions = {},
-  requireVerifiedSshProbe = false
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubEnterpriseRepoSlug | null | undefined> {
   return getEnterpriseGitHubRepoSlugForRemote(
     repoPath,
     'origin',
     connectionId,
     options,
-    requireVerifiedSshProbe
+    probeOptions
   )
 }
