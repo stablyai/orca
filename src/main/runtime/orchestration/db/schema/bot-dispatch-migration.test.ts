@@ -19,7 +19,7 @@ const NEW_INDEXES = [
   'idx_peer_questions_out_awaiting',
   'idx_bot_request_delegations_parent',
   'idx_bot_request_delegations_open',
-  'idx_bot_requests_awaiting_handoff'
+  'idx_bot_requests_awaiting_purpose'
 ]
 const TAKE_COLUMNS = [
   ['bot_requests', 'taken_by'],

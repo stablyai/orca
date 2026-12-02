@@ -1,4 +1,5 @@
 import { CrewChanges } from '../crew/crew-changes'
+import { installBotRequestDelegationCleanup } from './bot-requests/bot-request-delegations'
 import Database from '../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
@@ -134,6 +135,7 @@ class OrchestrationDbCore {
     backfillFederatedStubHomeRuns(this.db)
     // After every open step that creates Runs, before any step that deletes work.
     installRemovedWorkCapture(this.db, removedWorkCaptureWasIntact)
+    installBotRequestDelegationCleanup(this.db)
     backfillStructuredWorkerOrcaSessionIds(this.db)
     this.db.exec(`
       DROP INDEX IF EXISTS idx_dispatch_creator_account_work;

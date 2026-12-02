@@ -182,6 +182,8 @@ async function admitBotRequestMail(
   assertGroupRequestChat(groupScope, args, target.name)
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
+  const { delegates: parent, ...answers } = answersRequest(db, acting, params.threadId)
+  const delegates = purpose === 'status' ? undefined : parent
   const record = createBotRequestRecord({
     acting,
     target,
@@ -191,16 +193,14 @@ async function admitBotRequestMail(
     itemId: item?.uid,
     pairedSender: args.pairedSender,
     asked,
-    answers: purpose !== 'status' ? answersRequest(db, acting, params.threadId) : {}
+    answers
   })
   // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
   const key = {
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
     // Only this same send again is a duplicate; a new request to a bot the chain reached is delivered.
-    ...(sendTurn
-      ? { sendKey: botRequestSendKey(sendTurn, target.id, purpose, params, params.threadId) }
-      : {}),
+    ...(sendTurn ? { sendKey: botRequestSendKey(sendTurn, target.id, purpose, params) } : {}),
     toBotId: target.id,
     purpose
   }
@@ -232,9 +232,9 @@ async function admitBotRequestMail(
     record: JSON.stringify(record)
   }
   const onAdmitted = () => {
-    if (record.answersRequest && acting.sessionId) {
+    if (delegates && acting.sessionId) {
       linkBotRequestDelegation(db, messageId, {
-        id: record.answersRequest,
+        id: delegates,
         taker: mailTakerKey(sessionMailTaker(acting.sessionId))
       })
     }

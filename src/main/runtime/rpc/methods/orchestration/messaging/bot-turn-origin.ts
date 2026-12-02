@@ -11,6 +11,7 @@ import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
 import { botRequestActsFor } from './bot-request-record'
+import { botRequestOfMail } from '../../../../orchestration/db/bot-requests/bot-request-delegations'
 import { workspaceOf } from './bot-recipient'
 
 /** The thread, issue or pull request the running turn's work started in; null when none, or when
@@ -40,6 +41,7 @@ export async function readBotTurnStart(
     await host.journalReads(sessionId),
     {
       isBotRequest: (messageId) => db.getBotRequest(messageId) !== undefined,
+      requestOfMail: (messageId) => botRequestOfMail(db, messageId),
       botRequestActsFor: (messageId) => botRequestActsFor(db, messageId),
       conversationActsFor: recorded ?? [],
       automationPlace: () => null,

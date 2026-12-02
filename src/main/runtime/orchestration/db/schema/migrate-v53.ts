@@ -19,7 +19,9 @@ export function migrateV53(this: OrchestrationDb, current: number): void {
       message_id TEXT PRIMARY KEY,
       parent_id TEXT NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS idx_bot_requests_awaiting_handoff
-      ON bot_requests(taken_by) WHERE purpose = 'handoff' AND awaiting = 1;
+    CREATE INDEX IF NOT EXISTS idx_bot_request_delegation_wakes_parent
+      ON bot_request_delegation_wakes(parent_id);
+    CREATE INDEX IF NOT EXISTS idx_bot_requests_awaiting_purpose
+      ON bot_requests(taken_by, purpose) WHERE awaiting = 1;
   `)
 }

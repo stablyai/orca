@@ -39,11 +39,10 @@ export function botRequestSendKey(
   turnKey: string,
   toBotId: string,
   purpose: string,
-  text: { subject: string; body?: string | null },
-  threadId?: string
+  text: { subject: string; body?: string | null }
 ): string {
   const digest = createHash('sha256')
     .update(JSON.stringify([text.subject, text.body ?? '']))
     .digest('hex')
-  return JSON.stringify([turnKey, toBotId, purpose, digest, ...(threadId ? [threadId] : [])])
+  return JSON.stringify([turnKey, toBotId, purpose, digest])
 }

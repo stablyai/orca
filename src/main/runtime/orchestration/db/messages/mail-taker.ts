@@ -4,7 +4,6 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { noteQuestionEdge } from './question-edges'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
-import { dropDelegatedHandoffs } from '../bot-requests/bot-request-delegations'
 
 export type MailTaker =
   /** A chat, by its /clear lineage root. */
@@ -95,9 +94,6 @@ export function stampQuestionTakes(
   }
   if (taken) {
     noteQuestionEdge({ kind: 'take', taker: key })
-  }
-  if (taker.kind === 'dropped' && taker.why === 'withdrawn') {
-    dropDelegatedHandoffs(db, ids)
   }
 }
 

@@ -79,7 +79,8 @@ let records: Record<string, BotRequestAsker[]>
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add and close read only these of the DB's methods.
 const db = {
   getBotConversationActsFor: (id: string) => (records[id] ? { actsFor: records[id] } : undefined),
-  getBotRequest: () => undefined
+  getBotRequest: () => undefined,
+  db: { prepare: () => ({ get: () => undefined }) }
 } as unknown as OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add-time read reads only the seam and its host.
 const runtime = { getExternalConversationSeam: () => null } as unknown as OrcaRuntimeService

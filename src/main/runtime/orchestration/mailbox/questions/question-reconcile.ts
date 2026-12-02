@@ -87,10 +87,15 @@ export function awaitingQuestions(
   db: OrchestrationDb,
   taker: string
 ): { messageId: string; kind: QuestionKind; handoff: boolean }[] {
+  // Handoffs its workers hold are left out, so an edge revisits none; a worker's end decides again.
+  const sessionId = taker.startsWith('session:') ? taker.slice('session:'.length) : null
+  const working = sessionId !== null && botRequestHasActiveWorkers(db, sessionId)
+  const held = working ? "AND purpose = 'question'" : ''
   return QUESTION_KINDS.flatMap((kind) =>
     db.db
       .prepare(`SELECT message_id, ${kind === 'bot' ? 'purpose' : 'NULL AS purpose'}
-                FROM ${QUESTION_TABLE[kind]} WHERE awaiting = 1 AND taken_by = ?`)
+                FROM ${QUESTION_TABLE[kind]} WHERE awaiting = 1 AND taken_by = ?
+                ${kind === 'bot' ? held : ''}`)
       .all(taker)
       .flatMap(({ message_id, purpose }) =>
         typeof message_id === 'string'

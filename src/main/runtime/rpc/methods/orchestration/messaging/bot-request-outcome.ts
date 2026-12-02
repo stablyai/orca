@@ -34,6 +34,7 @@ import type { AgentJournalSubmission } from '../../../../../../shared/agent-sess
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 import {
+  completeBotRequestDelegation,
   hasBotRequestDelegation,
   parentBotRequestOf
 } from '../../../../orchestration/db/bot-requests/bot-request-delegations'
@@ -270,6 +271,12 @@ async function settleBotRequests(
     (messageId) => db.getBotRequest(messageId) !== undefined,
     { reportFallback: !refusedSend }
   )
+  // A child that only posted in a thread ends with its turn.
+  for (const id of requestIds) {
+    if (db.getBotRequestOutcome(id) === 'posted') {
+      completeBotRequestDelegation(db, id)
+    }
+  }
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
   const open = requestIds.filter(
     (id) => db.getBotRequest(id)?.purpose === 'handoff' && db.getBotRequestOutcome(id) === null

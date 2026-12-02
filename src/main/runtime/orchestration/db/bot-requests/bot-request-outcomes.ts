@@ -29,17 +29,20 @@ export function recordBotRequestOutcome(
       this.db
         .prepare('INSERT OR IGNORE INTO bot_request_outcomes (message_id, outcome) VALUES (?, ?)')
         .run(messageId, outcome).changes > 0
-    settleBotRequest(this, messageId)
+    // A post in a thread is not the child's end; its reply or turn end releases the parent.
+    settleBotRequest(this, messageId, outcome !== 'posted')
     return recorded
   })
 }
 
 /** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
-function settleBotRequest(db: OrchestrationDb, messageId: string): void {
+function settleBotRequest(db: OrchestrationDb, messageId: string, ended = true): void {
   db.db
     .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
     .run(messageId)
-  completeBotRequestDelegation(db, messageId)
+  if (ended) {
+    completeBotRequestDelegation(db, messageId)
+  }
   closeBotRequestDelegations(db, messageId)
 }
 

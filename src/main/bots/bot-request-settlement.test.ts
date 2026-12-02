@@ -328,33 +328,32 @@ it('records passive outcome on the card when a handoff turn ends without a reply
   expect(db.getBotRequestOutcome(r3)).toBe('unanswered')
 })
 
-it.each(['withdrawn', 'failed', 'ended'] as const)(
+/** Parent and an unrelated request taken in one turn, and a child the turn delegated the parent to. */
+async function heldParent(): Promise<{ parent: string; child: string }> {
+  const parent = request('original handoff')
+  const other = request('unrelated handoff')
+  const child = request('delegated handoff', 'handoff', 'msg_shared_thread')
+  linkBotRequestDelegation(db, child, { id: parent, taker: `session:${CHAT_SESSION}` })
+  send('parent', parent, null, { turn: TURN_A, via: 'start' })
+  turn('turn-a', 'parent', 'running')
+  send('other', other, TURN_A, { turn: TURN_A, via: 'steer' })
+  turn('turn-a', 'parent', 'success')
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(other)).toBe('unanswered')
+  return { parent, child }
+}
+
+it.each(['failed', 'ended'] as const)(
   'a held parent can settle after its child is %s even after reopening the database',
   async (ending) => {
-    const parent = request('original handoff')
-    const other = request('unrelated handoff')
-    const child = request('delegated handoff', 'handoff', 'msg_shared_thread')
-    linkBotRequestDelegation(db, child, { id: parent, taker: `session:${CHAT_SESSION}` })
-    send('parent', parent, null, { turn: TURN_A, via: 'start' })
-    turn('turn-a', 'parent', 'running')
-    send('other', other, TURN_A, { turn: TURN_A, via: 'steer' })
-    turn('turn-a', 'parent', 'success')
-
-    await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
-    expect(db.getBotRequestOutcome(parent)).toBeNull()
-    expect(db.getBotRequestOutcome(other)).toBe('unanswered')
-
-    if (ending === 'withdrawn') {
-      db.markAsReadAndDelivered([child], { kind: 'dropped', why: 'withdrawn' })
-    } else {
-      send('child', child, null, { turn: TURN_B, via: 'start' })
-      turn('turn-b', 'child', ending === 'failed' ? 'failure' : 'success')
-      await (ending === 'failed'
-        ? settleBotRequestFailure(runtime(), failedTurn(agentJournalItemKey(TURN_B)))
-        : settleBotRequestTurn(runtime(), 'chat', 'turn-b', { outcome: 'success' }))
-    }
+    const { parent, child } = await heldParent()
+    send('child', child, null, { turn: TURN_B, via: 'start' })
+    turn('turn-b', 'child', ending === 'failed' ? 'failure' : 'success')
+    await (ending === 'failed'
+      ? settleBotRequestFailure(runtime(), failedTurn(agentJournalItemKey(TURN_B)))
+      : settleBotRequestTurn(runtime(), 'chat', 'turn-b', { outcome: 'success' }))
     expect(hasOpenBotRequestDelegation(db, parent)).toBe(false)
-    expect(db.getBotRequestOutcome(child)).toBe(ending === 'withdrawn' ? 'dropped' : 'unanswered')
+    expect(db.getBotRequestOutcome(child)).toBe('unanswered')
     expect(db.getBotRequestOutcome(parent)).toBeNull()
 
     // The wake can be gone before Orca records the outcome, even when the parent chat is deleted.

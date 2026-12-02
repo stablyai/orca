@@ -39,6 +39,7 @@ import { replySubject } from '../../../../../../shared/orchestration/mailbox/rep
 import { isLegacyAttachmentRefusal } from './legacy-attachment-recipient-refusal'
 import {
   isBotRequestDelegatedChild,
+  parentBotRequestOf,
   recordBotRequestDelegationWake
 } from '../../../../orchestration/db/bot-requests/bot-request-delegations'
 
@@ -61,12 +62,18 @@ export function tellSender(
   outcome: BotRequestOutcome,
   why: Parameters<typeof botRequestUnansweredText>[1],
   reason?: string,
-  settled: () => void = () => {}
+  settled: () => void = () => {},
+  /** The delegated bot whose turn failed, when this request is told on its behalf. */
+  failedBot?: string
 ): boolean {
-  const record = botRequestRecord(db, request.id)
+  const stored = botRequestRecord(db, request.id)
+  const record = stored && failedBot ? { ...stored, toBotName: failedBot } : stored
   if (!record || !awaitsAnswer(record.purpose)) {
     settled()
     return true
+  }
+  if (why === 'failed-continues') {
+    tellContinuingParent(runtime, db, request.id, reason, failedBot ?? record.toBotName)
   }
   const upstreamWaiting = why === 'ended' && isBotRequestDelegatedChild(db, request.id)
   return (
@@ -85,6 +92,23 @@ export function tellSender(
         !upstreamWaiting
     }) !== 'unverified'
   )
+}
+
+/** A child that resumes on its own is not done: its parent's asker hears so now, instead of being
+ *  told to redo the work once the delegating bot goes idle. */
+function tellContinuingParent(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  childId: string,
+  reason: string | undefined,
+  failedBot: string
+): void {
+  const parentId = isBotRequestDelegatedChild(db, childId) ? parentBotRequestOf(db, childId) : null
+  const parent =
+    parentId && db.getBotRequestOutcome(parentId) === null ? db.getMessageById(parentId) : undefined
+  if (parent) {
+    tellSender(runtime, db, parent, 'unanswered', 'failed-continues', reason, undefined, failedBot)
+  }
 }
 
 /** Tells a request's sender, once, that its request is still open but its chat's agent never

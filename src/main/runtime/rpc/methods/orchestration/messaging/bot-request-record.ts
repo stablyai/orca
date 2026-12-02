@@ -103,33 +103,33 @@ export function askedInConversation(
   return asked ? { askedInConversation: sessionId } : {}
 }
 
-/** A send can name a request with --thread-id. Otherwise only an unambiguous open request owns it. */
+/** The request a send answers: the one `--thread-id` names, else the turn's first that wants an
+ *  answer (not status). `delegates` is the open request the send is held for, only when unambiguous. */
 export function answersRequest(
   db: OrchestrationDb,
   acting: Pick<ActingSender, 'worker' | 'turn'>,
   threadId?: string
-): Pick<BotRequestRecord, 'answersRequest'> {
+): Pick<BotRequestRecord, 'answersRequest'> & { delegates?: string } {
   if (acting.worker) {
     return {}
   }
-  const open = db.db.prepare(
-    `SELECT 1 FROM bot_requests r WHERE r.message_id = ? AND r.purpose <> 'status'
-     AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = r.message_id)`
-  )
-  const ids = new Set(acting.turn.requestIds)
-  if (threadId && ids.has(threadId) && open.get(threadId)) {
-    return { answersRequest: threadId }
+  const rows = db.db
+    .prepare(
+      `SELECT r.message_id AS id,
+         EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = r.message_id) AS settled
+       FROM bot_requests r
+       WHERE r.message_id IN (SELECT value FROM json_each(?)) AND r.purpose <> 'status'`
+    )
+    .all(JSON.stringify(acting.turn.requestIds))
+  const settled = new Map(rows.map((row) => [String(row.id), row.settled === 1]))
+  const named = threadId !== undefined && settled.has(threadId) ? threadId : undefined
+  const id = named ?? acting.turn.requestIds.find((requestId) => settled.has(requestId))
+  if (!id) {
+    return {}
   }
-  let id: string | undefined
-  for (const candidate of ids) {
-    if (open.get(candidate)) {
-      if (id) {
-        return {}
-      }
-      id = candidate
-    }
-  }
-  return id ? { answersRequest: id } : {}
+  const open = [...settled].filter(([, done]) => !done).map(([requestId]) => requestId)
+  const delegates = named ? !settled.get(named) : open.length === 1 && open[0] === id
+  return { answersRequest: id, ...(delegates ? { delegates: id } : {}) }
 }
 
 /** Who sent a request: this Orca's own bot, or a sender on a paired computer (either side of the

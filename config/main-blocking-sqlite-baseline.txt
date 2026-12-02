@@ -62,6 +62,7 @@
 2 src/main/runtime/agent-session/records/agent-session-record-lineage.ts
 23 src/main/runtime/orchestration/db/dispatch-context/presentation-completion-source.ts
 6 src/main/runtime/orchestration/db/dispatch-row-writer.ts
+1 src/main/runtime/orchestration/db/bot-requests/bot-request-delegations.ts # one-shot TEMP trigger and its wake function installed when orchestration.sqlite opens; the trigger runs inside existing synchronous message deletes
 1 src/main/runtime/orchestration/db/federation/federated-stub-home-run-backfill.ts
 9 src/main/runtime/orchestration/db/lifecycle-transition.ts
 2 src/main/runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
