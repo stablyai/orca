@@ -148,6 +148,7 @@ export async function tryLiveHandoverToRustDaemon(
     return {
       child: staged.child,
       client: canonicalClient,
+      shutdown: staged.shutdown,
       ownsTransferredSessions: exportedCount > 0
     }
   } catch (error) {
@@ -174,7 +175,11 @@ export async function tryLiveHandoverToRustDaemon(
         '[daemon] live PTY handover to orca-terminal-host failed; preserving incumbent:',
         error
       )
-      await terminateLaunchedDaemonChild(staged.child)
+      if (staged.shutdown) {
+        await staged.shutdown()
+      } else if (staged.child) {
+        await terminateLaunchedDaemonChild(staged.child)
+      }
       await cleanupStagingFiles()
     } else {
       // The staged daemon owns (or may own) transferred PTYs — never kill it.
