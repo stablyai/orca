@@ -1217,7 +1217,7 @@
         "firstLook": "最初の見回り: {{time}}",
         "notArmed": "最初の見回りは、最初の会話の数時間後に行われます。",
         "took": "{{value}} 分かかりました",
-        "suggestions": "提案 {{value}} 件",
+        "suggestions_other": "提案 {{count}} 件",
         "title": "見回り",
         "onDescription": "接続済みのアプリとプロジェクトを読み取り、次のステップを提案します。読み取り専用で、投稿やファイルの変更はできません。",
         "every": "頻度",

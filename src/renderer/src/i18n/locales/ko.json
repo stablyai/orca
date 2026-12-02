@@ -1054,7 +1054,7 @@
         "firstLook": "첫 둘러보기: {{time}}",
         "notArmed": "첫 둘러보기는 첫 대화 후 몇 시간 뒤에 진행됩니다.",
         "took": "{{value}}분 소요",
-        "suggestions": "제안 {{value}}개",
+        "suggestions_other": "제안 {{count}}개",
         "title": "둘러보기",
         "onDescription": "연결된 앱과 프로젝트를 읽고 다음 단계를 제안합니다. 읽기 전용이므로 게시하거나 파일을 변경할 수 없습니다.",
         "every": "빈도",

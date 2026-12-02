@@ -1659,7 +1659,7 @@
         "firstLook": "首次檢視：{{time}}",
         "notArmed": "首次檢視會在你第一次對話後幾小時進行。",
         "took": "耗時 {{value}} 分鐘",
-        "suggestions": "{{value}} 項建議",
+        "suggestions_other": "{{count}} 項建議",
         "title": "四處檢視",
         "onDescription": "讀取已連接的應用程式與專案，以建議後續步驟。唯讀；無法發布內容或變更檔案。",
         "every": "頻率",
