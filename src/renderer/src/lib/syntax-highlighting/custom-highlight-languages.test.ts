@@ -58,8 +58,7 @@ it('colors an ets fence inside markdown once its grammar loads', async () => {
     langs: [import('shiki/langs/markdown.mjs')],
     engine: createOnigurumaEngine(import('shiki/wasm'))
   })
-  const markdown = '```ets\nstruct Index {\n  x: number = 1\n}\n```\n'
-  const scopeOfStruct = () =>
+  const scopeOf = (markdown: string, needle: string) =>
     core
       .codeToTokensBase(markdown, {
         lang: 'markdown',
@@ -67,11 +66,12 @@ it('colors an ets fence inside markdown once its grammar loads', async () => {
         includeExplanation: true
       })
       .flat()
-      .find((token) => token.content.includes('struct'))
+      .find((token) => token.content.includes(needle))
       ?.explanation?.at(-1)
       ?.scopes.at(-1)?.scopeName
 
-  expect(scopeOfStruct()).not.toBe('storage.type.class.ts')
+  const fence = '```ets\nstruct Index {\n  x: number = 1\n}\n```\n'
+  expect(scopeOf(fence, 'struct')).not.toBe('storage.type.class.ts')
 
   const arkts = customHighlightLanguage('ets')
   if (!arkts) {
@@ -79,5 +79,15 @@ it('colors an ets fence inside markdown once its grammar loads', async () => {
   }
   await core.loadLanguage(...(await arkts.load()), ARKTS_MARKDOWN_FENCE_GRAMMAR)
 
-  expect(scopeOfStruct()).toBe('storage.type.class.ts')
+  expect(scopeOf(fence, 'struct')).toBe('storage.type.class.ts')
+
+  // CommonMark: a closing fence may be longer than its opening fence.
+  const longerClose = '```ets\nstruct Longer {\n}\n````\n\n# After\n'
+  expect(scopeOf(longerClose, 'struct')).toBe('storage.type.class.ts')
+  expect(scopeOf(longerClose, 'After')).toBe('entity.name.section.markdown')
+
+  // A fence inside another fenced block must not start an ArkTS region.
+  const nested = '~~~~text\n```ets\nstruct Nested {\n}\n~~~~\n\n# After\n'
+  expect(scopeOf(nested, 'struct')).not.toBe('storage.type.class.ts')
+  expect(scopeOf(nested, 'After')).toBe('entity.name.section.markdown')
 })
