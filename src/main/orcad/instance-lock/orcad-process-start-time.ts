@@ -1,6 +1,10 @@
 // Linux ticks/boot ID avoid drifting wall time; Windows uses kernel creation time. Unknown never proves exit.
 import { readFileSync, statSync } from 'node:fs'
-import { parseLinuxStartTicks } from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
+import { readFile } from 'node:fs/promises'
+import {
+  parseLinuxStartTicks,
+  readBootIdentity
+} from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
 import {
   getProcessStartedAtMs,
   START_TIME_TOLERANCE_MS,
@@ -41,14 +45,40 @@ export function readOrcadProcessIncarnation(pid: number): OrcadProcessIncarnatio
     return null
   }
   try {
-    const linuxStartTicks = parseLinuxStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf8'))
-    const bootId = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()
-    return linuxStartTicks && /^\d+$/.test(linuxStartTicks) && bootId
-      ? { linuxStartTicks, bootId }
-      : null
+    return parseOrcadProcessIncarnation(
+      readFileSync(`/proc/${pid}/stat`, 'utf8'),
+      readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()
+    )
   } catch {
     return null
   }
+}
+
+export async function readOrcadProcessIncarnationAsync(
+  pid: number
+): Promise<OrcadProcessIncarnation | null> {
+  if (process.platform !== 'linux') {
+    return null
+  }
+  try {
+    const [stat, bootId] = await Promise.all([
+      readFile(`/proc/${pid}/stat`, 'utf8'),
+      readBootIdentity()
+    ])
+    return parseOrcadProcessIncarnation(stat, bootId)
+  } catch {
+    return null
+  }
+}
+
+function parseOrcadProcessIncarnation(
+  stat: string,
+  bootId: string | undefined
+): OrcadProcessIncarnation | null {
+  const linuxStartTicks = parseLinuxStartTicks(stat)
+  return linuxStartTicks && /^\d+$/.test(linuxStartTicks) && bootId
+    ? { linuxStartTicks, bootId }
+    : null
 }
 
 /** Non-dumpable Linux processes may appear owned by root. */

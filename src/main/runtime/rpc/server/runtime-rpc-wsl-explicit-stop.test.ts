@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -23,10 +23,10 @@ import {
 import { WslProviderCloseProofs } from '../../../provider-process/wsl-provider-close-proof'
 import { providerCloseWorkloadScope } from '../../../provider-process/provider-workload-exit'
 
-const scope = vi.hoisted(() => ({ proofs: null as WslProviderCloseProofs | null }))
+const scope = vi.hoisted((): { proofs: WslProviderCloseProofs | null } => ({ proofs: null }))
 vi.mock(import('../../../provider-process/wsl-provider-close-proof'), async (original) => ({
   ...(await original()),
-  wslProviderCloseProofs: () => scope.proofs
+  wslProviderCloseProofs: async () => scope.proofs
 }))
 
 it('limits chat settlement to the exact last paired desktop and cancels its fence when a peer joins', async () => {
@@ -169,22 +169,32 @@ it('reports unproven direct work across ordinary, managed and explicit stop cens
     const ordinary = () => client.request(ORCAD_TERMINAL_CENSUS_METHOD, { activatedAt: 0 }, 5_000)
     expect(await ordinary()).toMatchObject({ ok: true, result: { chatSessions: null } })
     setStructuredAgentSessionHost(null)
-    scope.proofs = createProofs()
-    for (const wslExplicitStop of [undefined, identity]) {
-      const fence = { activatedAt: 0, admissionFenceId: randomUUID(), wslExplicitStop }
-      expect(
+    const expectReplacementPending = async () => {
+      scope.proofs = createProofs()
+      expect(await ordinary()).toMatchObject({ ok: true, result: { chatSessions: null } })
+      for (const wslExplicitStop of [undefined, identity]) {
+        const fence = { activatedAt: 0, admissionFenceId: randomUUID(), wslExplicitStop }
+        expect(
+          await client.request(
+            ORCAD_TERMINAL_CENSUS_METHOD,
+            { ...fence, closeAdmissionForMs: 60_000 },
+            5_000
+          )
+        ).toMatchObject({ ok: true, result: { chatSessions: null } })
         await client.request(
           ORCAD_TERMINAL_CENSUS_METHOD,
-          { ...fence, closeAdmissionForMs: 60_000 },
+          { ...fence, closeAdmissionForMs: 0 },
           5_000
         )
-      ).toMatchObject({ ok: true, result: { chatSessions: null } })
-      await client.request(
-        ORCAD_TERMINAL_CENSUS_METHOD,
-        { ...fence, closeAdmissionForMs: 0 },
-        5_000
-      )
+      }
     }
+    await expectReplacementPending()
+    const [receipt] = await readdir(path)
+    await rename(join(path, receipt), join(rig.root, 'lost-receipt'))
+    await expectReplacementPending()
+    await rename(path, join(rig.root, 'swapped-receipts'))
+    await mkdir(path, { mode: 0o700 })
+    await expectReplacementPending()
     scope.proofs = ownerProofs
     affirm = true
     expect(await ordinary()).toMatchObject({ ok: true, result: { chatSessions: 0 } })

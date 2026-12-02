@@ -80,7 +80,7 @@ export async function settleStructuredAgentSessionWslStop(
   signal: AbortSignal | undefined,
   lastDesktop: () => boolean,
   runtimeId = '',
-  proofs = wslProviderCloseProofs()
+  proofs?: WslProviderCloseProofs | null
 ): Promise<number | null> {
   const deadline = AbortSignal.timeout(WSL_CHAT_SETTLE_MS)
   const host = getStructuredAgentSessionHost()
@@ -90,7 +90,9 @@ export async function settleStructuredAgentSessionWslStop(
     lastDesktop() &&
     getStructuredAgentSessionHost() === host
   return withTimeout(
-    settle(host, current, { runtimeId, proofs }).catch(() => null),
+    Promise.resolve(proofs === undefined ? wslProviderCloseProofs() : proofs)
+      .then((resolved) => settle(host, current, { runtimeId, proofs: resolved }))
+      .catch(() => null),
     WSL_CHAT_SETTLE_MS,
     null
   )

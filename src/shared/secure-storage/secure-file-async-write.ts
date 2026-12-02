@@ -25,19 +25,8 @@ export async function writeSecureFileAsync(
   const dir = dirname(targetPath)
   await mkdir(dir, { recursive: true, mode: 0o700 })
   await chmod(dir, 0o700)
-  const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
+  const tmpFile = await stageSecurePosixFile(targetPath, contents, options.durable)
   try {
-    const handle = await open(tmpFile, 'wx', 0o600)
-    try {
-      await handle.writeFile(contents, 'utf8')
-      // The umask can strip bits from the mode but never add them; chmod sets exactly 0o600.
-      await handle.chmod(0o600)
-      if (options.durable) {
-        await handle.sync()
-      }
-    } finally {
-      await handle.close()
-    }
     if (options.shouldPublish && !options.shouldPublish()) {
       await rm(tmpFile, { force: true })
       return false
@@ -53,6 +42,31 @@ export async function writeSecureFileAsync(
     await bestEffortFsyncDirectory(dir)
   }
   return true
+}
+
+/** The caller owns the directory and publishes or discards the private staged file. */
+export async function stageSecurePosixFile(
+  targetPath: string,
+  contents: string,
+  durable = false
+): Promise<string> {
+  const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
+  const handle = await open(tmpFile, 'wx', 0o600)
+  try {
+    try {
+      await handle.writeFile(contents, 'utf8')
+      await handle.chmod(0o600)
+      if (durable) {
+        await handle.sync()
+      }
+    } finally {
+      await handle.close()
+    }
+    return tmpFile
+  } catch (error) {
+    await rm(tmpFile, { force: true })
+    throw error
+  }
 }
 
 /** Flushes a directory entry off the thread; filesystems without directory fsync are skipped. */

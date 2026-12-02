@@ -12,6 +12,8 @@ import { structuredAgentSessionTabId } from '../../../../shared/agent-session/vi
 import { seedTestAgentSessionRecordStore } from '../records/agent-session-record-store-persistence.test-fixture'
 import { settleStructuredAgentSessionWslStop } from './structured-agent-session-wsl-stop'
 
+const FIXTURE_TIMESTAMP = 1_700_000_000_000
+
 it.each([
   [10, 100],
   [10, 1_000],
@@ -31,7 +33,11 @@ it.each([
       )
       await seedTestAgentSessionRecordStore(root, {
         records: existing.map((sessionId) =>
-          agentSessionRecordFixture({ sessionId, createdAt: Date.now(), updatedAt: Date.now() })
+          agentSessionRecordFixture({
+            sessionId,
+            createdAt: FIXTURE_TIMESTAMP,
+            updatedAt: FIXTURE_TIMESTAMP
+          })
         ),
         sessionTabs: existing.map((sessionId) => ({
           tabId: structuredAgentSessionTabId(sessionId),

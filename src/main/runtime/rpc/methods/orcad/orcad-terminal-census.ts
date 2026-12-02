@@ -116,9 +116,9 @@ async function withChatSessions(census: OrcadTerminalCensus): Promise<OrcadTermi
   try {
     const { wslProviderCloseProofs } =
       await import('../../../../provider-process/wsl-provider-close-proof')
-    chatSessions = (await wslProviderCloseProofs()?.hasPending())
-      ? null
-      : (getStructuredAgentSessionHost()?.chatSessionCount() ?? 0)
+    const proofs = await wslProviderCloseProofs()
+    const liveChats = getStructuredAgentSessionHost()?.chatSessionCount() ?? 0
+    chatSessions = (await proofs?.hasPending()) ? null : liveChats
   } catch {
     chatSessions = null
   }
