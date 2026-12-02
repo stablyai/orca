@@ -19,21 +19,16 @@ import {
 import { TERMINAL_HOST_CAP_DESCRIBED, TerminalHostCapError } from './terminal-host-cap-refusal'
 import { formatTerminalStartFailure, readTerminalStartFailure } from './terminal-start-failure'
 import { sanitizeCreateWarningDetail } from './create-warning-detail-redaction'
+import { readSpawnWrapper } from './terminal-spawn-wrapper'
 
 const UNCERTAIN_START = 'agent_session_operation_unknown'
-// The wrappers hosts put before a hint on its line: an Error's own name, the local shell spawn
-// (local-pty-executable-spawn), and the daemon's (formatPtySpawnError). Paths may hold quotes.
 const ERROR_PREFIX = 'Error: '
-const LOCAL_SHELL_WRAPPER = 'Failed to spawn shell "'
-const DAEMON_SHELL_WRAPPER = 'Daemon failed to spawn shell "'
-const DAEMON_CWD = '" with cwd "'
-const WRAPPER_END = '": '
 // The counts TerminalHostCapError and describeTerminalHostCapRefusal put right after a claim.
 const HOST_CAP_COUNTS = / \((\d+) of (\d+) terminals in use\)/y
-// describeTerminalHostCapRefusal's sentence, read only up to its fixed "Free terminals" advice.
+// describeTerminalHostCapRefusal's sentence through its fixed advice, which its colon or a boundary ends.
 const DESCRIBED_CAP_START = 'Orca refused '
 const DESCRIBED_CAP = new RegExp(
-  `${DESCRIBED_CAP_START}[^"\`\\r\\n]{1,120}? ${TERMINAL_HOST_CAP_DESCRIBED}(?: \\((\\d+) of (\\d+) terminals in use\\))?\\. Free terminals, then try again`,
+  `${DESCRIBED_CAP_START}[^"\`\\r\\n]{1,120}? ${TERMINAL_HOST_CAP_DESCRIBED}(?: \\((\\d+) of (\\d+) terminals in use\\))?\\. Free terminals, then try again(?=:|[ \\r\\n]|$)`,
   'y'
 )
 const DISTRO_TOKEN = /\S*/y
@@ -58,23 +53,14 @@ function hostCapCause(inUse: unknown, limit: unknown): CreateWarningTerminalCaus
     : { kind: 'terminal_host_cap' }
 }
 
-/** Whether a claim's line starts with nothing, or with only a known wrapper, before it. */
-function isHintPrefix(prefix: string): boolean {
-  const rest = prefix.startsWith(ERROR_PREFIX) ? prefix.slice(ERROR_PREFIX.length) : prefix
-  if (rest === '') {
-    return true
-  }
-  if (!rest.endsWith(WRAPPER_END)) {
-    return false
-  }
-  if (rest.startsWith(DAEMON_SHELL_WRAPPER)) {
-    const cwd = rest.indexOf(DAEMON_CWD, DAEMON_SHELL_WRAPPER.length)
-    return cwd !== -1 && cwd + DAEMON_CWD.length <= rest.length - WRAPPER_END.length
-  }
-  return (
-    rest.startsWith(LOCAL_SHELL_WRAPPER) &&
-    rest.length >= LOCAL_SHELL_WRAPPER.length + WRAPPER_END.length
-  )
+/**
+ * Where a claim may start on a line: right after nothing, an Error's own name, or a spawn wrapper
+ * closed at its first terminator; -1 when a wrapper never closes. Hosts put hints nowhere else.
+ */
+function claimStart(line: string): number {
+  const lead = line.startsWith(ERROR_PREFIX) ? ERROR_PREFIX.length : 0
+  const wrapper = readSpawnWrapper(line, lead)
+  return wrapper === undefined ? lead : wrapper === null ? -1 : wrapper.end
 }
 
 function endsAtBoundary(text: string, end: number): boolean {
@@ -101,18 +87,15 @@ function wslHold(distro: string, state: 'stopped' | 'unverifiable'): Claim {
   return CREATE_WARNING_DISTRO.test(distro) ? { kind: 'wsl_distro_hold', distro, state } : null
 }
 
-/**
- * The claims on one line, text[start, end): each marker's first occurrence there, and only where
- * the line holds nothing or a known wrapper before it. A multi-line legacy hint starts on its line.
- */
+/** The claims on one line, text[start, end), read only at its claim start. */
 function lineClaims(text: string, start: number, end: number): Claim[] {
   const line = text.slice(start, end)
-  const at = (marker: string): number => {
-    const index = line.indexOf(marker)
-    return index !== -1 && isHintPrefix(line.slice(0, index)) ? start + index : -1
-  }
+  const offset = claimStart(line)
+  const at = (marker: string): number =>
+    offset !== -1 && line.startsWith(marker, offset) ? start + offset : -1
   const claims: Claim[] = []
   for (const [hint, cause] of HINT_CLAIMS) {
+    // A multi-line legacy hint starts on this line and runs on into the text.
     const index = at(hint.split('\n')[0])
     if (index !== -1 && text.startsWith(hint, index) && endsAtBoundary(text, index + hint.length)) {
       claims.push(cause)
@@ -147,11 +130,13 @@ function lineClaims(text: string, start: number, end: number): Claim[] {
       DISTRO_TOKEN.lastIndex = coded + code.length
       claims.push(wslHold(DISTRO_TOKEN.exec(text)?.[0] ?? '', state))
     }
-    const told = at(before)
-    const afterIndex = told === -1 ? -1 : line.indexOf(after, told - start + before.length)
-    if (afterIndex !== -1 && endsAtBoundary(text, start + afterIndex + after.length)) {
-      const distro = line.slice(told - start + before.length, afterIndex)
-      claims.push(/\s/.test(distro) ? null : wslHold(distro, state))
+    if (at(before) !== -1) {
+      const distroStart = offset + before.length
+      const afterIndex = line.indexOf(after, distroStart)
+      if (afterIndex !== -1 && endsAtBoundary(text, start + afterIndex + after.length)) {
+        const distro = line.slice(distroStart, afterIndex)
+        claims.push(/\s/.test(distro) ? null : wslHold(distro, state))
+      }
     }
   }
   return claims
@@ -192,7 +177,8 @@ export function classifyTerminalStartFailure(
     unconfirmed: error instanceof Error && error.message === UNCERTAIN_START,
     // A recognized cause is the whole story, and raw host text could carry paths.
     detail:
-      cause.kind === 'unknown' && message !== UNCERTAIN_START
+      // The uncertain-start code, padded or not, names no cause to explain.
+      cause.kind === 'unknown' && message.trim() !== UNCERTAIN_START
         ? sanitizeCreateWarningDetail(legacyMessage, context.worktreePath)
         : '',
     legacyMessage

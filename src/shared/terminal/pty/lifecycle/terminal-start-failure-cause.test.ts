@@ -190,4 +190,73 @@ describe('classifyTerminalStartFailure', () => {
         .detail
     ).toBe('')
   })
+
+  it("reads a hint only right after a wrapper's first terminator, wherever else its text appears", () => {
+    // The wrapper closed at "/bin/zsh"; what follows is the child's prose, not the hint's place.
+    expect(
+      causeOf(
+        new Error(`Failed to spawn shell "/bin/zsh": child logged "note": ${PTY_ALLOCATION_HINT}`)
+      )
+    ).toEqual({ kind: 'unknown' })
+    // The hint's text inside the shell path neither counts nor hides the real one after the wrapper.
+    expect(
+      causeOf(
+        new Error(`Failed to spawn shell "/tmp/${PTY_ALLOCATION_HINT}/zsh": ${PTY_ALLOCATION_HINT}`)
+      )
+    ).toEqual({ kind: 'pty_allocation_limit' })
+    expect(
+      causeOf(new Error(`Failed to spawn shell "/tmp/${TERMINAL_HOST_CAP_HINT}/zsh": spawn EACCES`))
+    ).toEqual({ kind: 'unknown' })
+    // A daemon cwd holding the terminator cuts the wrapper short, so its hint is not read.
+    expect(
+      causeOf(
+        new Error(
+          `Daemon failed to spawn shell "/bin/zsh" with cwd "/a": b": ${PTY_ALLOCATION_HINT}`
+        )
+      )
+    ).toEqual({ kind: 'unknown' })
+    // The same claim on two lines agrees; a different one on a later line conflicts.
+    expect(causeOf(new Error(`${PTY_ALLOCATION_HINT}\nError: ${PTY_ALLOCATION_HINT}`))).toEqual({
+      kind: 'pty_allocation_limit'
+    })
+    expect(
+      causeOf(
+        new Error(
+          `${PTY_ALLOCATION_HINT}\nFailed to spawn shell "/bin/zsh": ${TERMINAL_PROCESS_LIMIT_HINT}`
+        )
+      )
+    ).toEqual({ kind: 'unknown' })
+    expect(
+      causeOf(new Error(`${holdCode('Ubuntu', 'stopped')}\n${TERMINAL_HOST_CAP_HINT}`))
+    ).toEqual({ kind: 'unknown' })
+  })
+
+  it('reads a worded refusal only where its advice ends at its colon or a boundary', () => {
+    for (const refusal of [
+      { code: 'terminal_host_cap', inUse: 3, limit: 4 } as const,
+      { code: 'terminal_host_cap' } as const
+    ]) {
+      const worded = describeTerminalHostCapRefusal(refusal)
+      expect(causeOf(new Error(worded))).toEqual(
+        refusal.inUse === undefined
+          ? { kind: 'terminal_host_cap' }
+          : { kind: 'terminal_host_cap', inUse: 3, limit: 4 }
+      )
+    }
+    const advice =
+      'Orca refused a new terminal because this host is at its terminal limit. Free terminals, then try again'
+    expect(causeOf(new Error(advice))).toEqual({ kind: 'terminal_host_cap' })
+    expect(causeOf(new Error(`${advice}\nmore`))).toEqual({ kind: 'terminal_host_cap' })
+    expect(causeOf(new Error(`${advice}XYZ`))).toEqual({ kind: 'unknown' })
+    expect(causeOf(new Error(`${advice}.`))).toEqual({ kind: 'unknown' })
+  })
+
+  it('never explains the uncertain-start code, padded or not, as a detail', () => {
+    const padded = classifyTerminalStartFailure(new Error(' agent_session_operation_unknown \n'), {
+      worktreePath
+    })
+    expect(padded.detail).toBe('')
+    // Only the exact code marks a start as unconfirmed.
+    expect(padded.unconfirmed).toBe(false)
+  })
 })

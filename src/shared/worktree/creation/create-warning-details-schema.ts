@@ -7,7 +7,7 @@ import {
   CREATE_WARNING_MAX_UTF8_BYTES,
   NO_CREATE_WARNING,
   codePointLength,
-  receivedJsonBytes,
+  receivedJsonSnapshot,
   type CreateWarning,
   type CreateWarningItem,
   type CreateWarningTerminalCause
@@ -88,23 +88,40 @@ function readItem(value: unknown): CreateWarningItem | null {
   }
 }
 
-/** Typed parts bound to exactly this `warning`, or null for the legacy path. Never throws. */
-export function readCreateWarningItems(result: unknown): CreateWarningItem[] | null {
+/** The received `warning`, read once; undefined when absent, empty, or unreadable. Never throws. */
+function receivedWarning(result: unknown): string | undefined {
   if (typeof result !== 'object' || result === null) {
+    return undefined
+  }
+  try {
+    const warning = 'warning' in result ? result.warning : undefined
+    return typeof warning === 'string' && warning !== '' ? warning : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A create result as received, whose add-on is not yet read. */
+type ReceivedWarningDetails = { readonly warningDetails?: unknown }
+
+/** The items of `result`'s add-on when it is bound to `warning`, already read. Never throws. */
+function boundItems(result: ReceivedWarningDetails, warning: string): CreateWarningItem[] | null {
+  let snapshot: { json: unknown } | null = null
+  try {
+    // The whole received add-on, unknown fields included, before any is dropped: an oversized one
+    // must not pass as a short valid note that a later hop re-sends.
+    snapshot =
+      'warningDetails' in result
+        ? receivedJsonSnapshot(result.warningDetails, CREATE_WARNING_MAX_UTF8_BYTES)
+        : null
+  } catch {
     return null
   }
-  const warning = 'warning' in result ? result.warning : undefined
-  if (typeof warning !== 'string' || warning === '' || !('warningDetails' in result)) {
+  if (!snapshot) {
     return null
   }
-  const details = detailsShell.safeParse(result.warningDetails)
+  const details = detailsShell.safeParse(snapshot.json)
   if (!details.success || details.data.boundWarning !== warning) {
-    return null
-  }
-  // The whole received addon, unknown fields included, before they are dropped: an oversized one
-  // must not pass as a short valid note that a later hop re-sends.
-  const bytes = receivedJsonBytes(result.warningDetails)
-  if (bytes === null || bytes > CREATE_WARNING_MAX_UTF8_BYTES) {
     return null
   }
   const items: CreateWarningItem[] = []
@@ -118,16 +135,24 @@ export function readCreateWarningItems(result: unknown): CreateWarningItem[] | n
   return items
 }
 
+/** Typed parts bound to exactly this `warning`, or null for the legacy path. Never throws. */
+export function readCreateWarningItems(result: unknown): CreateWarningItem[] | null {
+  const warning = receivedWarning(result)
+  return warning === undefined || typeof result !== 'object' || result === null
+    ? null
+    : boundItems(result, warning)
+}
+
 /** Lifts a received pair: its items when bound and valid, else incomplete so no details travel on. */
 export function createWarningOf(result: {
   warning?: string
   warningDetails?: unknown
 }): CreateWarning {
-  if (!result.warning) {
+  // One read of `warning`, so the items and the text they are bound to cannot drift apart.
+  const warning = receivedWarning(result)
+  if (warning === undefined) {
     return NO_CREATE_WARNING
   }
-  const items = readCreateWarningItems(result)
-  return items
-    ? { warning: result.warning, items, complete: true }
-    : { warning: result.warning, items: [], complete: false }
+  const items = boundItems(result, warning)
+  return items ? { warning, items, complete: true } : { warning, items: [], complete: false }
 }
