@@ -1,9 +1,4 @@
-import type {
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { BotGroupJournalLookup } from '../../../../shared/bots/bot-group'
 import {
   MAX_EARLIER_OPERATIONS_QUERY,
   type EarlierOperationsResult
@@ -22,9 +17,8 @@ export type BotGroupHistoryPagingOptions = {
   hasOlder: boolean
   loadingOlder: boolean
   olderHistoryGeneration: number
-  journalItems: readonly AgentJournalRenderItem[]
-  submissions: readonly AgentJournalSubmission[]
-  turnAnchors: ReadonlyMap<string, string>
+  journal: BotGroupJournalLookup
+  oldestSequence: number | null
   holdsQueuedMessage: (operationId: string) => boolean
   loadOlder: StructuredAgentSessionLoadOlder
   retainHistory: () => () => void
@@ -83,56 +77,19 @@ export function resetBotGroupPagingTracker(
 
 export function classifyMissingBotGroupOperations(
   operationIds: readonly string[],
-  journalItems: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[],
-  turnAnchors: ReadonlyMap<string, string>,
+  journal: BotGroupJournalLookup,
   holdsQueuedMessage: (operationId: string) => boolean,
   oldestSequence: number | null
 ): BotGroupMissingOperations {
   if (operationIds.length === 0) {
     return EMPTY_BOT_GROUP_MISSING_OPERATIONS
   }
-  const openedTurnByAnchor = new Map<string, string>()
-  for (const [turnId, anchor] of turnAnchors) {
-    openedTurnByAnchor.set(anchor, turnId)
-  }
-  const submissionById = new Map<string, AgentJournalSubmission>()
-  for (const submission of submissions) {
-    submissionById.set(submission.clientMessageId, submission)
-    if (submission.queuedMessageId) {
-      submissionById.set(submission.queuedMessageId, submission)
-    }
-  }
-  const itemById = new Map<string, AgentJournalRenderItem>()
-  const loadedTurnIds = new Set<string>()
-  let clearFloor = 0
-  for (const item of journalItems) {
-    itemById.set(item.itemId, item)
-    if (item.body.kind === 'status' && item.body.contextClear !== undefined) {
-      clearFloor = Math.max(clearFloor, item.sequence)
-    }
-    if (readAgentJournalTurn(item.body) !== null) {
-      loadedTurnIds.add(item.itemId)
-      if (item.turnScope?.kind === 'turn') {
-        loadedTurnIds.add(item.turnScope.turnItemId)
-      }
-    }
-  }
   const candidates: string[] = []
   const seen = new Set<string>()
   let admittedOnPage = false
-  for (let index = 0; index < operationIds.length; index += 1) {
-    const id = operationIds[index]
-    const submission = submissionById.get(id)
-    const providerId = submission?.providerItemId
-    const promptKey = agentJournalSubmissionKey(submission?.clientMessageId ?? id)
-    const prompt = itemById.get(promptKey) ?? (providerId ? itemById.get(providerId) : undefined)
-    const turnId =
-      (prompt?.turnScope?.kind === 'turn' ? prompt.turnScope.turnItemId : undefined) ??
-      openedTurnByAnchor.get(promptKey) ??
-      (providerId ? openedTurnByAnchor.get(providerId) : undefined) ??
-      submission?.answeredInTurn?.turnItemId
-    if (turnId !== undefined && loadedTurnIds.has(turnId)) {
+  for (const id of operationIds) {
+    const { submission, prompt, turnId } = journal.readOperation(id)
+    if (turnId !== undefined && journal.hasTurnRecord(turnId)) {
       continue
     }
     if (seen.has(id) || holdsQueuedMessage(id)) {
@@ -145,7 +102,8 @@ export function classifyMissingBotGroupOperations(
     candidates.push(id)
     if (submission?.dispatchState === 'accepted') {
       const openerSeq = prompt?.sequence
-      const aboveClear = clearFloor === 0 || (openerSeq !== undefined && openerSeq > clearFloor)
+      const aboveClear =
+        journal.clearFloor === 0 || (openerSeq !== undefined && openerSeq > journal.clearFloor)
       if (
         aboveClear &&
         (openerSeq === undefined || (oldestSequence !== null && openerSeq <= oldestSequence))

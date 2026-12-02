@@ -24,15 +24,13 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     hasOlder,
     loadingOlder,
     olderHistoryGeneration,
-    journalItems,
-    submissions,
-    turnAnchors,
+    journal,
+    oldestSequence,
     holdsQueuedMessage,
     loadOlder,
     retainHistory,
     trimHistory
   } = opts
-  const oldestSequence = journalItems[0]?.sequence ?? null
 
   useEffect(() => {
     if (!visible) {
@@ -57,23 +55,11 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     }
     return classifyMissingBotGroupOperations(
       operationIds,
-      journalItems,
-      submissions,
-      turnAnchors,
+      journal,
       holdsQueuedMessage,
       oldestSequence
     )
-  }, [
-    visible,
-    readCurrent,
-    hasOlder,
-    oldestSequence,
-    operationIds,
-    journalItems,
-    submissions,
-    turnAnchors,
-    holdsQueuedMessage
-  ])
+  }, [visible, readCurrent, hasOlder, oldestSequence, operationIds, journal, holdsQueuedMessage])
   const missingIds = useMemo(
     () => (missingState.missingKey ? missingState.missingKey.split('\n') : []),
     [missingState.missingKey]
