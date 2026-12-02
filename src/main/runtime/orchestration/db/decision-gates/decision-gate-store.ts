@@ -4,7 +4,7 @@ import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
-import { remoteHoldOnTask } from '../remote-owned/remote-placements'
+import { remoteHoldOnTask } from '../remote-owned/remote-placement-hold'
 
 export function createGate(
   this: OrchestrationDb,

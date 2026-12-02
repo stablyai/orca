@@ -20,8 +20,8 @@ import {
   recordRemoteDispatchState
 } from './remote-dispatch-records'
 import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
-import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
-import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
+import { adoptRemoteAttempt } from './remote-placements'
+import { currentRemoteAttempt, noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
 import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
 import {

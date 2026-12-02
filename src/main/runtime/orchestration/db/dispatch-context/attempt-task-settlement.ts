@@ -6,7 +6,7 @@ import {
   rollbackLifecycleWriteTransaction,
   transitionLifecycleWithDb
 } from '../lifecycle-transition'
-import { currentRemoteAttempt, remoteHoldOnTask } from '../remote-owned/remote-placements'
+import { currentRemoteAttempt, remoteHoldOnTask } from '../remote-owned/remote-placement-hold'
 
 /**
  * The Task half of settlement, shared by every attempt wherever it ran: the Task takes the
