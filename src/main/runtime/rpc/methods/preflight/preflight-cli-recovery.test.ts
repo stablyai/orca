@@ -3,8 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
+import { resolveSelectedLocalCommand } from '../../../../ipc/command-path/command-path-resolver'
 import { _resetPreflightCache, runPreflightCheck } from '../../../../preflight/agent-detection'
-import { _resetHydrateShellPathCache } from '../../../../startup/shell-environment/hydrate-shell-path'
+import {
+  _resetHydrateShellPathCache,
+  hydrateShellPath,
+  type HydrationResult
+} from '../../../../startup/shell-environment/hydrate-shell-path'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { PREFLIGHT_METHODS } from './preflight'
@@ -100,6 +105,50 @@ it('recovers a missing gh and signed-out glab on a later check on the same serve
     }
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'joins an ongoing shell refresh and revalidates the ready CLI against the new PATH',
+  async () => {
+    const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-cli-'))
+    onTestFinished(() => rm(binPath, { recursive: true, force: true }))
+    const healthyBin = join(binPath, 'healthy-bin')
+    const newBin = join(binPath, 'new-bin')
+    await Promise.all([mkdir(healthyBin), mkdir(newBin)])
+    vi.stubEnv('PATH', binPath)
+    await useFixtureShell(binPath)
+    await Promise.all([
+      writeFile(
+        join(binPath, 'fixture-shell.profile'),
+        `export PATH="$PATH":${quotePosixShell(healthyBin)}\n`
+      ),
+      writeFile(join(binPath, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o700 }),
+      writeCli(binPath, 'git', true),
+      writeCli(healthyBin, 'gh', true)
+    ])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(0)
+    const ready = { installed: true, authenticated: true }
+    await expect(runPreflightCheck()).resolves.toMatchObject({
+      gh: ready,
+      glab: { installed: false, authenticated: false }
+    })
+    await expect(resolveSelectedLocalCommand('gh')).resolves.toBe(join(healthyBin, 'gh'))
+
+    await writeCli(newBin, 'glab', true)
+    vi.setSystemTime(30_000)
+    const shellResult = Promise.withResolvers<HydrationResult>()
+    const refresh = hydrateShellPath({ force: true, spawner: () => shellResult.promise })
+    const retry = runPreflightCheck()
+    shellResult.resolve({
+      ok: true,
+      failureReason: 'none',
+      segments: [newBin, binPath, healthyBin]
+    })
+    await refresh
+    await expect(retry).resolves.toMatchObject({ gh: ready, glab: ready })
+    await expect(resolveSelectedLocalCommand('gh')).resolves.toBe(join(healthyBin, 'gh'))
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'terminates timed-out native CLI probes before publishing unavailability',
