@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { AutomaticAccountSwitchingSchema } from './automatic-account-switching'
 import {
   ProviderAccountOrderSchema,
   ProviderAccountOrderUpdateSchema
@@ -21,6 +22,7 @@ const HostOwnedSettingsSchema = z.object({
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
+  automaticAccountSwitching: AutomaticAccountSwitchingSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
@@ -52,6 +54,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
   providerAccountOrder: {},
+  automaticAccountSwitching: {},
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,

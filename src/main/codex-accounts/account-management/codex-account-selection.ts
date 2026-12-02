@@ -152,7 +152,8 @@ export class CodexAccountSelection {
 
   async select(
     accountId: string | null,
-    target?: CodexAccountSelectionTarget
+    target?: CodexAccountSelectionTarget,
+    beforeCommit?: () => void
   ): Promise<CodexRateLimitAccountsState> {
     let effectiveTarget = target
     if (accountId !== null) {
@@ -169,6 +170,7 @@ export class CodexAccountSelection {
       effectiveTarget = accountTarget
     }
 
+    beforeCommit?.()
     const previousSettings = this.dependencies.store.getSettings()
     const outgoingAccountId = getSelectedCodexAccountIdForTarget(previousSettings, effectiveTarget)
     const nextSelection = setSelectedCodexAccountIdForTarget(

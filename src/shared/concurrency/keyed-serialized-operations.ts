@@ -27,3 +27,25 @@ export function getKeyedSerializedQueueTail(
 ): Promise<void> {
   return queues.get(key) ?? Promise.resolve()
 }
+
+/** Background work yields to pending user operations and can check for newer ones before writing. */
+export function createGuardedOperationQueue(): {
+  run: <T>(operation: () => Promise<T>) => Promise<T>
+  runIfIdle: <T>(operation: (stillIdle: () => boolean) => Promise<T>) => Promise<T | undefined>
+} {
+  const queues = new Map<string, Promise<void>>()
+  const key = 'operations'
+  const run = <T>(operation: () => Promise<T>) =>
+    runKeyedSerializedOperation(queues, key, operation)
+  return {
+    run,
+    runIfIdle: (operation) => {
+      if (queues.has(key)) {
+        return Promise.resolve(undefined)
+      }
+      const result = run(() => operation(() => queues.get(key) === tail))
+      const tail = queues.get(key)
+      return result
+    }
+  }
+}

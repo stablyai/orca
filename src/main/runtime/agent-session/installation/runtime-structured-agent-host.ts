@@ -22,10 +22,14 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
+  createStructuredAgentEnvironmentResolvers,
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
 import { usageLimitAccountSources } from './usage-limit-account-usage'
+import { automaticAccountSwitchAfter } from '../../../../shared/settings/automatic-account-switching'
+import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 function withSavedAccounts(
@@ -86,11 +90,74 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
+    const settings = () => this.requireStore().getSettings()
+    const sources = usageLimitAccountSources({
+      rateLimits: () => this.accounts.usageRateLimits(),
+      settings,
+      // The last capture: this runs every sweep pass and must not start a login shell.
+      shellEnvironment: () => hostShellEnvironment(true),
+      shellEnvironmentRevision: hostShellEnvironmentRevision,
+      claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
+    })
     return {
       isEnabled: () =>
         this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
+      automaticSwitchAfter: (provider) => {
+        const after = automaticAccountSwitchAfter(settings(), provider)
+        if (!Number.isFinite(after)) {
+          return after
+        }
+        const reading = this.accounts.usageRateLimits()?.usageReading(provider) ?? null
+        const now = Date.now()
+        return reading?.usageMetadata?.readingAccount?.runtime === 'host' &&
+          now - reading.updatedAt <= STALE_THRESHOLD_MS &&
+          subscriptionSpentUntil(reading, undefined, now) !== undefined
+          ? after
+          : Number.POSITIVE_INFINITY
+      },
+      switchAccountAfterLimit: async (input) => {
+        const rateLimits = this.accounts.usageRateLimits()
+        if (!rateLimits) {
+          return
+        }
+        const { provider } = input
+        const [{ switchAccountAfterLimit }, { structuredSessionRecoveryOptions }] =
+          await Promise.all([
+            import('../../../providers/accounts/automatic-account-switch'),
+            import('../lifecycle/structured-session-recovery-options')
+          ])
+        return switchAccountAfterLimit(input, {
+          settings,
+          saveHistory: (automaticAccountSwitchHistory) =>
+            this.requireStore().updateSettings?.({ automaticAccountSwitchHistory }),
+          rateLimits,
+          now: Date.now,
+          launchEnv: () => {
+            const value = settings()
+            return createStructuredAgentEnvironmentResolvers({
+              prewarm: false,
+              resolveEnvironment: () => hostShellEnvironment(true),
+              resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(value),
+              resolveAgentLaunchEnv: () => this.structuredAgentLaunchEnv(provider, value)
+            }).resolveAgentEnvironment(provider)
+          },
+          launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
+          accountUsage: (home) => sources.accountUsage(provider, home),
+          transcript: async (record, env) =>
+            (
+              await structuredSessionRecoveryOptions(record, env, {
+                cache: {},
+                resolveWorkspacePath: async (id) =>
+                  (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
+                transcriptOnly: true
+              })
+            ).transcriptPath,
+          select: (id, beforeCommit) =>
+            this.accounts.selectHostAccountIfIdle(provider, id, beforeCommit)
+        })
+      },
       readAccountRecovery: async (input) => {
         if (input.record.provider !== 'claude' && input.record.provider !== 'codex') {
           return undefined
@@ -103,17 +170,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           now: Date.now()
         })
       },
-      ...withSavedAccounts(
-        usageLimitAccountSources({
-          rateLimits: () => this.accounts.usageRateLimits(),
-          settings: () => this.requireStore().getSettings(),
-          // The last capture: this runs every sweep pass and must not start a login shell.
-          shellEnvironment: () => hostShellEnvironment(true),
-          shellEnvironmentRevision: hostShellEnvironmentRevision,
-          claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
-        }),
-        () => this.requireStore().getSettings().antigravityChatAuth
-      )
+      ...withSavedAccounts(sources, () => this.requireStore().getSettings().antigravityChatAuth)
     }
   }
 

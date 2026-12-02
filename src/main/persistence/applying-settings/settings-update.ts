@@ -45,6 +45,7 @@ import {
 } from './terminal-settings-migrations'
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
+import { AutomaticAccountSwitchingSchema } from '../../../shared/settings/automatic-account-switching'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -61,6 +62,19 @@ export function updateSettings(
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
+  if (sanitizedUpdates.automaticAccountSwitching !== undefined) {
+    // Each write owns only the provider the user acted on, including across windows.
+    const patch = AutomaticAccountSwitchingSchema.parse(sanitizedUpdates.automaticAccountSwitching)
+    for (const provider of ['claude', 'codex'] as const) {
+      if (patch[provider]) {
+        patch[provider] = { acceptedAt: Date.now() }
+      }
+    }
+    sanitizedUpdates.automaticAccountSwitching = {
+      ...operations.state.settings.automaticAccountSwitching,
+      ...patch
+    }
+  }
   if (
     'providerAccountOrder' in updates &&
     sanitizedUpdates.providerAccountOrder === undefined &&

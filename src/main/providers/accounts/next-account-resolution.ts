@@ -111,6 +111,7 @@ async function readAccountCandidates(input: {
   currentId?: string | null
   chats: readonly LimitedChat[]
   holds?: ReadonlyMap<string | null, number | null>
+  subscriptionOnly?: boolean
   signal?: AbortSignal
 }) {
   const { provider, launchEnv, settings, observations, now, currentHome, currentId, chats } = input
@@ -179,6 +180,9 @@ async function readAccountCandidates(input: {
         currentHome === (await resolveHome(home)))
     ) {
       current ??= { id: account.id, label, spentUntil }
+      continue
+    }
+    if (input.subscriptionOnly && reading?.extraUsage?.enabled) {
       continue
     }
     const failure = reading?.usageMetadata?.failureKind
@@ -256,9 +260,10 @@ export async function resolveNextAccountForHost(
     activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
     affectedChats: readonly LimitedChat[]
     advances: readonly AccountOrderAdvance[]
+    subscriptionOnly?: boolean
   },
   deps: RecoveryDeps
-): Promise<HostNextAccount | undefined> {
+): Promise<(HostNextAccount & { destinationQuotaId?: string | null }) | undefined> {
   const { provider, launchEnv, affectedChats, advances, activeAccount } = input
   const settings = deps.settings()
   const { id, home } = activeAccount
@@ -286,7 +291,8 @@ export async function resolveNextAccountForHost(
     currentHome: await canonicalPath(home),
     currentId: id,
     chats: affectedChats,
-    holds
+    holds,
+    subscriptionOnly: input.subscriptionOnly
   })
   const latest = deps.rateLimits?.cachedAccountUsage(provider)
   if (deps.settings() !== settings || freshAccountReading(latest, usageId, deps.now) !== reading) {
@@ -296,6 +302,10 @@ export async function resolveNextAccountForHost(
   const result = nextAccountInOrder({ accounts, current: { id, label, spentUntil }, holds })
   // The switch owner records this only when it applies the selected account.
   return result.kind === 'account'
-    ? { ...result, advance: { accountId: usageId, spentUntil } }
+    ? {
+        ...result,
+        advance: { accountId: usageId, spentUntil },
+        destinationQuotaId: accounts.find((account) => account.id === result.id)?.quotaId
+      }
     : result
 }

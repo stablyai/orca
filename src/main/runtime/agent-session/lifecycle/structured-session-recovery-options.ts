@@ -58,6 +58,7 @@ export async function structuredSessionRecoveryOptions(
   input: {
     cache: RecoveryContextCache
     resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+    transcriptOnly?: true
   }
 ): Promise<{ canSwitchAccount: boolean; transcriptPath?: string }> {
   const metadata = record && structuredAgentRuntimeMetadata(record.provider)
@@ -90,6 +91,9 @@ export async function structuredSessionRecoveryOptions(
     )
     if (!transcriptPath) {
       return { canSwitchAccount: false }
+    }
+    if (input.transcriptOnly) {
+      return { canSwitchAccount: false, transcriptPath }
     }
     const router = getClaudeProfileRouter()
     let canSwitchAccount = false

@@ -24,6 +24,7 @@ import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
+import { AutomaticAccountSwitchingSetting } from '../providers/AutomaticAccountSwitchingSetting'
 
 export function renderCodexAccountsSection(
   model: AccountsPaneSectionModel,
@@ -272,6 +273,13 @@ export function renderCodexAccountsSection(
             />
           </div>
         </SearchableSetting>
+        {accountRuntime.runtime === 'host' && (
+          <AutomaticAccountSwitchingSetting
+            key={accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}
+            provider="codex"
+            model={model}
+          />
+        )}
       </SettingsGroup>
     </div>
   )

@@ -37,6 +37,7 @@ import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
+import { AutomaticAccountSwitchingSetting } from '../providers/AutomaticAccountSwitchingSetting'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -299,6 +300,13 @@ export function renderClaudeAccountsSection(
             />
           </div>
         </SearchableSetting>
+        {accountRuntime.runtime === 'host' && (
+          <AutomaticAccountSwitchingSetting
+            key={accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}
+            provider="claude"
+            model={model}
+          />
+        )}
         {isRemoteAccountScope ? null : (
           <ClaudeOAuthUsageSetting
             settings={settings}

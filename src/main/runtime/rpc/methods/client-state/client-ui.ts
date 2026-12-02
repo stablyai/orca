@@ -16,6 +16,7 @@ import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import {
   NativeChatSessionOptionsMutation,
   PRBotAuthorOverrideUpdate,
@@ -108,7 +109,13 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.update',
     permission: 'settings-write',
     params: SettingsUpdate,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, clientKind, caller, plugin }) => {
+      if (
+        params.automaticAccountSwitching !== undefined &&
+        (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))
+      ) {
+        throw new Error('Change automatic account switching from Orca Settings on desktop.')
+      }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
       }
