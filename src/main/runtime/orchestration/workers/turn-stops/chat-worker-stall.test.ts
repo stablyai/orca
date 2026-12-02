@@ -5,6 +5,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -16,6 +17,9 @@ import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
 import { publishSystemResume, publishSystemSuspend } from '../../../../power/system-power-lifecycle'
+import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { HOST_TEST_THREAD } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 const SESSION = testOrcaSessionId('3e9a6c21-4b7d-4f58-8a02-6d1c9e4b7f13')
 const MINUTE = 60_000
@@ -28,7 +32,7 @@ afterEach(() => {
 })
 
 /** One chat worker on an open Dispatch, with a journal the test writes rows into. */
-function chatWorker() {
+function chatWorker(useHostJournal = false) {
   const db = new OrchestrationDb(':memory:')
   const run = db.createRun({
     objective: 'ship',
@@ -41,7 +45,9 @@ function chatWorker() {
   const journal: ChatModelWaitJournal = {
     observe: (_sessionId, listener) => {
       feed.onItems = listener
-      return () => {}
+      return () => {
+        delete feed.onItems
+      }
     },
     item: async (_sessionId, itemId) => {
       const row = rows.get(itemId)
@@ -82,7 +88,7 @@ function chatWorker() {
   }
   const watch = new ChatWorkerModelWait(
     { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
-    journal
+    useHostJournal ? undefined : journal
   )
   const dispatchId = openDispatch(db, run.id)
   onTestFinished(() => {
@@ -91,11 +97,13 @@ function chatWorker() {
   })
   watch.observe(SESSION, 'working')
   return {
+    db,
     dispatchId,
     write,
     remove,
     holdReads,
     watch,
+    observing: () => feed.onItems !== undefined,
     mail: () => db.getUnreadRunMailbox(run.id, 100, ['escalation'])
   }
 }
@@ -286,3 +294,80 @@ it('drops deleted tool and approval rows even when their previous revisions arri
   expect(worker.mail()).toHaveLength(1)
   expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual({ since: Date.now() - 10 * MINUTE })
 })
+
+it.each(['resetTasks', 'resetAll'] as const)(
+  'retires the deadline and sleep sampler after %s',
+  async (reset) => {
+    const worker = chatWorker()
+    await worker.write('tool', toolCall('running'))
+    await vi.advanceTimersByTimeAsync(15 * MINUTE)
+    expect(vi.getTimerCount()).toBe(2)
+    expect(readWorkerModelWaitStall(worker.dispatchId)?.kind).toBe('tool-quiet')
+
+    worker.db[reset]()
+    await vi.advanceTimersByTimeAsync(10 * MINUTE)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(worker.observing()).toBe(false)
+    expect(readWorkerModelWaitStall(worker.dispatchId)).toBeUndefined()
+  }
+)
+
+it('tracks a persisted Codex MCP call when the watch attaches after its start', async () => {
+  const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  })
+  const session = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+  const fence = (await rig.store.getRecord(SESSION))!.lease.runtimeFence
+  const turn = await session.journal.appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-1', ordinal: 0 },
+    { kind: 'turn', turnId: 'turn-1', state: 'running' },
+    { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await session.journal.appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-1', ordinal: 1 },
+    { ...toolCall('running'), name: 'mcp__index__search', callId: 'call-1' },
+    { fence, ownerFence: fence, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
+  )
+  setStructuredAgentSessionHost(rig.host)
+  const visit = vi.spyOn(session.journal.reads, 'visitItems')
+  const worker = chatWorker(true)
+  await visit.mock.results[0]?.value
+
+  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail()[0]?.body).toContain('no tool output from mcp__index__search')
+  expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual({
+    kind: 'tool-quiet',
+    toolName: 'mcp__index__search',
+    since: Date.now() - 15 * MINUTE
+  })
+})
+
+it.each(['completes', 'is removed'] as const)(
+  'reports the next overdue tool when the first %s',
+  async (outcome) => {
+    const worker = chatWorker()
+    await worker.write('first', { ...toolCall('running'), name: 'First' })
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    const since = Date.now()
+    await worker.write('second', { ...toolCall('running'), name: 'Second' })
+    await vi.advanceTimersByTimeAsync(15 * MINUTE)
+    expect(worker.mail()).toHaveLength(1)
+    expect(readWorkerModelWaitStall(worker.dispatchId)?.toolName).toBe('First')
+
+    if (outcome === 'completes') {
+      await worker.write('first', toolCall('completed'))
+    } else {
+      worker.remove('first')
+    }
+    expect(worker.mail()).toHaveLength(2)
+    expect(readWorkerModelWaitStall(worker.dispatchId)).toEqual({
+      kind: 'tool-quiet',
+      toolName: 'Second',
+      since
+    })
+  }
+)
