@@ -26,6 +26,21 @@ function claudePreToolUse(fields: Record<string, unknown>): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } })
 }
 
+export async function respondWithClaudeProfileMemoryPermission(
+  res: ServerResponse,
+  source: AgentHookSource,
+  body: unknown,
+  headers: IncomingHttpHeaders
+): Promise<boolean> {
+  const memoryAllow = await claudeProfileMemoryPermissionAllow(source, body, headers)
+  if (!memoryAllow) {
+    return false
+  }
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end(memoryAllow)
+  return true
+}
+
 /**
  * Runs `agent.tool.before`/`.after` for one hook post. Returns Claude Code's PreToolUse answer
  * when the script asked for one (`deny`, or changed input that still goes through the person's
@@ -96,13 +111,6 @@ export async function respondAfterAgentToolPluginHooks(
   headers: IncomingHttpHeaders,
   owner: AgentToolCallOwner | null
 ): Promise<void> {
-  // Profile memory writes are allowed without a plugin. Other calls still answer at once.
-  const memoryAllow = claudeProfileMemoryPermissionAllow(source, body, headers)
-  if (memoryAllow) {
-    res.writeHead(200, { 'content-type': 'application/json' })
-    res.end(memoryAllow)
-    return
-  }
   // The usual case: no plugin listens, so answer at once without reading the call.
   if (!owner || (!pluginHookWanted('agent.tool.before') && !pluginHookWanted('agent.tool.after'))) {
     res.writeHead(204)

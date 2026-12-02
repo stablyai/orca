@@ -10,7 +10,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { EnrichedAgentHookEventPayload } from './server-types'
-import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
+import {
+  respondAfterAgentToolPluginHooks,
+  respondWithClaudeProfileMemoryPermission
+} from '../tool-events/agent-tool-plugin-hooks'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
 
 export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerRuntimeEnv {
@@ -36,8 +39,13 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     body: unknown,
     accepted: AgentHookEventPayload | null
   ): Promise<void> {
-    if (accepted && source === 'claude' && this.claudePermissionHooks.hold(req, res, accepted)) {
-      return
+    if (accepted && source === 'claude' && accepted.hookEventName === 'PermissionRequest') {
+      if (await respondWithClaudeProfileMemoryPermission(res, source, body, req.headers)) {
+        return
+      }
+      if (this.claudePermissionHooks.hold(req, res, accepted)) {
+        return
+      }
     }
     await respondAfterAgentToolPluginHooks(res, source, body, req.headers, accepted)
   }
