@@ -139,12 +139,8 @@ export function recoverInterruptedGuardedFileOperation(
   targetPath: string,
   options?: GuardedFileOptions
 ): void {
-  restoreMovedFileWithoutOverwrite(
-    getGuardedOperationHeldPath(targetPath),
-    targetPath,
-    true,
-    options
-  )
+  const heldPath = getGuardedOperationHeldPath(targetPath)
+  restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, options)
 }
 
 /**
@@ -160,8 +156,6 @@ function restoreMovedFileWithoutOverwrite(
   restore: boolean,
   options?: GuardedFileOptions
 ): void {
-  const keep = !options?.credential
-  const publish = options?.requireHardLinks ? publishFileWithoutOverwrite : publishHeldFile
   let held: Buffer | null = null
   try {
     held = readFileSync(sourcePath)
@@ -176,7 +170,7 @@ function restoreMovedFileWithoutOverwrite(
   // Named by content, so a repeated conflict finds its copy already kept; a name holding other
   // bytes (a kept copy edited since) moves on to the next. The target comes first.
   const name = held ? createHash('sha256').update(held).digest('hex').slice(0, 16) : null
-  for (let attempt = 0; attempt <= (keep ? KEPT_NAME_ATTEMPTS : 0); attempt++) {
+  for (let attempt = 0; attempt <= (options?.credential ? 0 : KEPT_NAME_ATTEMPTS); attempt++) {
     if (attempt > 0 && name === null) {
       break
     }
@@ -197,7 +191,7 @@ function restoreMovedFileWithoutOverwrite(
     try {
       // A link refuses a name another program took meanwhile and keeps the file's permissions. A
       // crash before the held name goes leaves two equal files, and the next try drops the held one.
-      if (publish(sourcePath, path)) {
+      if (publishHeldFile(sourcePath, path, options)) {
         drop()
         if (attempt > 0) {
           console.warn('[atomic-file] Kept an earlier version beside', targetPath, path)
@@ -212,7 +206,7 @@ function restoreMovedFileWithoutOverwrite(
       throw error
     }
   }
-  if (!keep) {
+  if (options?.credential) {
     drop()
     return
   }
@@ -240,14 +234,13 @@ function attemptGuardedAtomicWrite(
   const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
   const heldPath = getGuardedOperationHeldPath(targetPath)
   restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, options)
-  const publish = options?.requireHardLinks ? publishFileWithoutOverwrite : publishHeldFile
   let superseded = false
   // How the held file goes back once this attempt ends; null when nothing was held.
   let restoreHeld: boolean | null = null
   try {
     writeFileSync(tmpPath, contents, { encoding: 'utf-8', mode: options?.mode })
     if (expectedContents === null) {
-      return publish(tmpPath, targetPath)
+      return publishHeldFile(tmpPath, targetPath, options)
     }
     try {
       assertHardLinkPublicationSupported(tmpPath, targetPath)
@@ -269,7 +262,7 @@ function attemptGuardedAtomicWrite(
       restoreHeld = true
       return false
     }
-    if (!publish(tmpPath, targetPath)) {
+    if (!publishHeldFile(tmpPath, targetPath, options)) {
       // Another writer's file supersedes the held one, even if it is deleted again meanwhile.
       superseded = true
       restoreHeld = false
@@ -303,23 +296,23 @@ function assertHardLinkPublicationSupported(sourcePath: string, targetPath: stri
 }
 
 // No hard links and no no-replace rename in Node: a save landing between this lstat and the rename is still replaced; the window is only that pair.
-function publishHeldFile(sourcePath: string, targetPath: string): boolean {
+function publishHeldFile(source: string, target: string, opts?: GuardedFileOptions): boolean {
   try {
-    return publishFileWithoutOverwrite(sourcePath, targetPath)
+    return publishFileWithoutOverwrite(source, target)
   } catch (error) {
-    if (!isHardLinkUnsupported(error)) {
+    if (opts?.requireHardLinks || !isHardLinkUnsupported(error)) {
       throw error
     }
   }
   try {
-    lstatSync(targetPath)
+    lstatSync(target)
     return false
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       throw error
     }
   }
-  renameSync(sourcePath, targetPath)
+  renameSync(source, target)
   return true
 }
 
