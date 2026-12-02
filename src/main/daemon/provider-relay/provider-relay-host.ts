@@ -9,6 +9,7 @@ import {
   TOOL_RELAY_FRONT_REQUIREMENT
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
+import { closeRelayForRemoval, type RelayCloseGuard } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
@@ -250,12 +251,9 @@ export class ProviderRelayHost {
   }
 
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
-  async close(relayId: unknown, grace: unknown): Promise<boolean> {
+  async close(relayId: unknown, grace: unknown, guard?: RelayCloseGuard): Promise<boolean> {
     const relay = this.requireRelay(relayId)
-    const wasLive = relay.live
-    const result = await relay.close(grace === 'brief' ? 'brief' : undefined)
-    const removable = (): boolean => !relay.live && relay.closeState.canRemove(wasLive, result)
-    if (!removable() || !(await relay.drainExitForClose()) || !removable()) {
+    if (!(await closeRelayForRemoval(relay, grace, guard))) {
       return false
     }
     this.remove(relay)

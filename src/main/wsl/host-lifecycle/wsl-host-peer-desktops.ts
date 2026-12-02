@@ -24,10 +24,12 @@ const StatusCapabilitiesSchema = lazyZodSchema(() =>
  */
 export async function readWslHostPeerDesktops(
   call: (method: string, params: unknown) => Promise<unknown>,
-  clientInstanceId = wslHostClientInstanceId()
+  clientInstanceId = wslHostClientInstanceId(),
+  capabilities?: readonly string[]
 ): Promise<WslHostPeerDesktops> {
-  const status = StatusCapabilitiesSchema.parse(await call('status.get', undefined))
-  if (!status.capabilities?.includes(ORCAD_PEER_DESKTOPS_RUNTIME_CAPABILITY)) {
+  const supported =
+    capabilities ?? StatusCapabilitiesSchema.parse(await call('status.get', undefined)).capabilities
+  if (!supported?.includes(ORCAD_PEER_DESKTOPS_RUNTIME_CAPABILITY)) {
     return { kind: 'unsupported' }
   }
   const { peers } = OrcadPeerDesktopsResultSchema.parse(

@@ -109,6 +109,7 @@ export type ProviderRelayRequest =
   /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
   | { id: string; type: 'relayClose'; payload: { relayId: string; grace?: 'brief' } }
+  | { id: string; type: 'relayCloseDrained'; payload: { relayId: string; daemonInstance: string } }
   /** `relayIds`, else `chatKeys`, lists only those relays; an older daemon lists all. */
   | { id: string; type: 'relayList'; payload?: { relayIds?: string[]; chatKeys?: string[] } }
   | {
@@ -126,6 +127,7 @@ export const PROVIDER_RELAY_REQUEST_TYPES: ReadonlySet<string> = new Set<
   'relayAck',
   'relayAcks',
   'relayClose',
+  'relayCloseDrained',
   'relayList',
   'relayDetach'
 ])

@@ -77,7 +77,7 @@ async function recountThenStop(
         counts.refuseOtherWork?.(census) ??
         ((census.chatSessions ?? 0) > 0
           ? 'Chats are running on this server. Close them before restarting it.'
-          : target.fencedManagedStop && census.chatSessions !== 0
+          : census.chatSessions === null || (target.fencedManagedStop && census.chatSessions !== 0)
             ? 'Orca could not verify that the server has no running chats. Retry when the host answers.'
             : null)
       return otherWork === null ? null : { state: 'kept', reason: otherWork }

@@ -42,6 +42,7 @@ import {
   type WorkspaceSleepCloseResult
 } from './structured-agent-session-workspace-sleep-stop'
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
+import type { PrepareWslProviderClose } from '../../../provider-process/wsl-provider-close-proof'
 import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
 import {
   oldestQueuedSubmission,
@@ -69,11 +70,7 @@ export function createStructuredAgentSessionConversationLifetime(
     return closeStructuredAgentSessionConversationUnderSerialize(
       {
         sessions,
-        closeStatus: (id) => {
-          const tabs = deps().store.getVisibleSessionTabIndex()
-          // Legacy stores cannot enumerate tabs; retain the row until restart.
-          host.closeStatus(id, { listed: !tabs.present || tabs.sessionIds.includes(id) })
-        }
+        closeStatus: (id) => host.closeStatus(id, { listed: !deps().store.isSessionTabRetired(id) })
       },
       sessionId,
       atRest
@@ -86,8 +83,6 @@ export function createStructuredAgentSessionConversationLifetime(
     const record = deps().store.getConversation(sessionId)
     return record !== null && deps().hasOpenDispatch?.(record) === true
   }
-  const providerHoldsDispatch = (sessionId: string): boolean =>
-    deps().adapter.holdsDispatch?.(sessionId) === true
 
   const holdStopClose = async <T>(
     sessionId: string,
@@ -192,7 +187,7 @@ export function createStructuredAgentSessionConversationLifetime(
       replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)
     },
     hasOpenDispatch,
-    providerHoldsDispatch,
+    providerHoldsDispatch: (sessionId) => deps().adapter.holdsDispatch?.(sessionId) === true,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
     // Host eviction is reportable interruption, not personal cancellation.
     stopAgent: (sessionId) => stopAgent(sessionId, { cause: 'evict', resting: true }),
@@ -306,7 +301,8 @@ export function createStructuredAgentSessionConversationLifetime(
     close: (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
-      admit?: (work: StructuredAgentSessionCloseWork) => boolean
+      admit?: (work: StructuredAgentSessionCloseWork) => boolean,
+      prepareWslProviderClose?: PrepareWslProviderClose
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
@@ -319,7 +315,9 @@ export function createStructuredAgentSessionConversationLifetime(
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
-        await holdStopClose(sessionId, () => stopClosedChat(host.context(), sessionId, cause))
+        await holdStopClose(sessionId, () =>
+          stopClosedChat(host.context(), sessionId, cause, prepareWslProviderClose)
+        )
       })
     }
   }

@@ -38,7 +38,10 @@ export type ProviderProcessCloseInput = {
 }
 
 /** 'brief' is for a stop the user is waiting on; providers without a SIGTERM ladder may ignore it. */
-export type ProviderProcessCloseOptions = { grace?: 'brief' }
+export type ProviderProcessCloseOptions = {
+  grace?: 'brief'
+  onUnprovenWorkload?: () => void
+}
 
 export type ProviderProcessCloseResult = {
   root: DescendantTreeVerdict

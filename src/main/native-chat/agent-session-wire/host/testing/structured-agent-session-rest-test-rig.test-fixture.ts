@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { expect, vi, type Mock } from 'vitest'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -92,18 +93,19 @@ export function acceptedDispatch(): AgentSessionDispatchOutcome {
 
 export function restTestSend(
   text: string,
-  fence = 1
+  fence = 1,
+  sessionId = SESSION
 ): { envelope: AgentSessionMutationEnvelope; body: AgentJournalMessageItem } {
   const body = hostTestMessage(text)
   return {
     body,
     envelope: {
-      sessionId: SESSION,
+      sessionId,
       clientOperationId: hostTestOperationId(),
       expectedRuntimeFence: fence,
       payloadFingerprint: computeAgentSessionPayloadFingerprint({
         method: 'agentSession.send',
-        sessionId: SESSION,
+        sessionId,
         fields: { body }
       })
     }
@@ -136,11 +138,13 @@ export function collectSubscriber(): {
 }
 
 export async function createRestTestRig(
-  deps: Partial<StructuredAgentSessionHostDeps> = {}
+  deps: Partial<StructuredAgentSessionHostDeps> = {},
+  seed?: (root: string) => Promise<void>
 ): Promise<RestTestRig> {
   resetHostTestOperationIds()
   ordinal = 0
   const root = await mkdtemp(join(tmpdir(), 'orca-rest-'))
+  await seed?.(root)
   const clock = { now: HOST_TEST_NOW }
   const statusEvents: AgentSessionStatusEvent[] = []
   const sink: RestTestRig['sink'] = {
@@ -154,13 +158,13 @@ export async function createRestTestRig(
     open: async () => ({
       reportedOptions: { model: '' }
     }),
-    acquire: vi.fn(async ({ fence, spawnToken }) => ({
+    acquire: vi.fn(async ({ fence, spawnToken, identity: { sessionId } }) => ({
       acquisitionGeneration: `generation-${++generations}`,
       process: { hostId: 'local', pid: 4242, processStartTimeMs: 1_700_000_000_000, spawnToken },
       link: {
         linkId: `link-${fence}`,
-        handle: codexProviderHandle(THREAD),
-        origin: store.getRecord(SESSION)?.providerHandleChain.length
+        handle: codexProviderHandle(sessionId === SESSION ? THREAD : randomUUID()),
+        origin: store.getRecord(sessionId)?.providerHandleChain.length
           ? ('resumed' as const)
           : ('created' as const),
         mintedAtFence: fence,
@@ -225,17 +229,38 @@ export async function createRestTestRig(
   return rig
 }
 
-export async function foundRestTestChat(rig: RestTestRig): Promise<void> {
-  const attached = await rig.host.attach(REST_TEST_CALLER, hostTestAttachParams(null))
+export async function foundRestTestChat(
+  rig: RestTestRig,
+  { sessionId = SESSION, visible = true }: { sessionId?: string; visible?: boolean | null } = {}
+): Promise<void> {
+  const params = hostTestAttachParams(null)
+  const attached = await rig.host.attach(
+    REST_TEST_CALLER,
+    sessionId === SESSION
+      ? params
+      : hostTestAttachParams(null, {
+          envelope: { ...params.envelope, sessionId },
+          providerHandle: { kind: 'codex', threadId: randomUUID() }
+        })
+  )
   if (!attached.ok) {
     throw new Error(`attach refused: ${attached.refusal.code}`)
   }
-  await rig.store.setSessionTabVisibility(SESSION, true)
-  const sent = await rig.host.send(REST_TEST_CALLER, restTestSend('hello', attached.fence))
+  if (visible !== null) {
+    await rig.store.setSessionTabVisibility(sessionId, visible)
+  }
+  const sent = await rig.host.send(
+    REST_TEST_CALLER,
+    restTestSend('hello', attached.fence, sessionId)
+  )
   if (!sent.ok) {
     throw new Error(`send refused: ${sent.refusal.code}`)
   }
-  await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalled())
+  await vi.waitFor(() =>
+    expect(rig.adapter.dispatch.mock.calls.some(([input]) => input.sessionId === sessionId)).toBe(
+      true
+    )
+  )
 }
 
 export function sweepOnce(host: StructuredAgentSessionHost): Promise<void> {

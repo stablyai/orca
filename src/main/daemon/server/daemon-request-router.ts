@@ -63,6 +63,7 @@ export class DaemonRequestRouter {
       case 'relayAck':
       case 'relayAcks':
       case 'relayClose':
+      case 'relayCloseDrained':
       case 'relayList':
       case 'relayDetach':
         throw new Error('Relay requests are answered before routing')

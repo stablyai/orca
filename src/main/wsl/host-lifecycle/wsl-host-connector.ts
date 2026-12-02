@@ -28,7 +28,7 @@ import type { WslOrcadHostTarget } from '../orcad/wsl-orcad-host-target'
 import {
   decommissionWslHostOrcad,
   stopWslHostServer,
-  wslHostRuntimeStopSteps,
+  wslHostExplicitStopSteps,
   type WslHostRuntimeAccess
 } from './wsl-host-server-stop'
 import { createWslOrcadLivenessSupervisor } from '../orcad/wsl-orcad-liveness-wiring'
@@ -37,6 +37,18 @@ import { confirmsRunning } from '../orcad/wsl-orcad-liveness-evidence'
 import { requireConfirmedRunning } from '../orcad/wsl-orcad-connection-errors'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
+import {
+  fenceTransportOnStop,
+  openWslConnectStopFence
+} from '../orcad/wsl-orcad-connect-stop-fence'
+
+const STOP_IN_PROGRESS = {
+  stopped: false,
+  verdict: 'unverifiable',
+  reason: 'This WSL host is already stopping.',
+  kept: true
+} as const
 
 function targetFor(distro: string): WslOrcadHostTarget {
   return { kind: 'wsl', id: defaultWslOrcadEnvironmentId(distro), distro, label: distro }
@@ -75,12 +87,15 @@ export function createWslHostConnector(options: {
   const pairingRecovery = createWslOrcadPairingRecovery(options.userDataPath)
   // The desktop's own bridged sockets double as the liveness watch; no bridge is held for it.
   const bridgeActivity = new WslOrcadBridgeActivity()
+  const stoppingServers = new Set<string>()
   const manager = new WslOrcadConnectionManager({
     holder,
     listen: (transport, listenOptions) =>
       listenWslOrcadStdioBridge(transport, {
         ...listenOptions,
-        events: wslHostBridgeEvents(bridgeActivity, listenOptions)
+        events: wslHostBridgeEvents(bridgeActivity, listenOptions, () =>
+          stoppingServers.has(listenOptions.environmentId)
+        )
       }),
     pairingRecovery,
     getPairingOffer: async (environmentId) =>
@@ -217,6 +232,9 @@ export function createWslHostConnector(options: {
         : coldReachability(distro, environmentId),
     disconnect: (distro) => liveness.stop(distro),
     stopServer: async (distro, environmentId) => {
+      if (stoppingServers.has(environmentId)) {
+        return STOP_IN_PROGRESS
+      }
       const reachability = await coldReachability(distro, environmentId)
       if (reachability === 'unavailable') {
         return {
@@ -229,14 +247,62 @@ export function createWslHostConnector(options: {
         return { stopped: true }
       }
       if (reachability === 'unreachable') {
-        await liveness.connect(distro)
+        await liveness.connect(distro, { requireRunning })
       }
       const target = targetFor(distro)
-      return stopWslHostServer({
-        ...wslHostRuntimeStopSteps(options.runtime, environmentId),
-        closeBridge: () => liveness.stop(distro),
-        decommission: decommissionWslHostOrcad(target, createWslOrcadHostTransport({ target }))
-      })
+      const bridge = manager.get(distro)
+      if (stoppingServers.has(environmentId)) {
+        return STOP_IN_PROGRESS
+      }
+      stoppingServers.add(environmentId)
+      await liveness.stop(distro, false)
+      const fence = openWslConnectStopFence(distro)
+      const transport = createWslOrcadHostTransport({ target })
+      const current = () => manager.get(distro) === bridge && !manager.isConnecting(distro)
+      let keepBridge = false
+      try {
+        if (!bridge || !current()) {
+          throw new Error('Orca could not verify the active WSL bridge.')
+        }
+        const paired = await options.runtime.openStop(environmentId, bridge.localPort, current)
+        try {
+          const steps = wslHostExplicitStopSteps(paired, environmentId)
+          const result = await stopWslHostServer({
+            ...steps,
+            closeBridge: async () => {},
+            keepBridgeThroughStop: true,
+            decommission: decommissionWslHostOrcad(
+              target,
+              fenceTransportOnStop(transport, fence),
+              paired
+            )
+          })
+          if (result.stopped) {
+            return result
+          }
+          keepBridge = true
+          return { ...result, kept: true }
+        } finally {
+          paired.close()
+        }
+      } catch (error) {
+        keepBridge = true
+        return { stopped: false, verdict: 'unverifiable', reason: errorMessage(error), kept: true }
+      } finally {
+        try {
+          transport.dispose()
+          if (bridge && current()) {
+            await (keepBridge
+              ? liveness
+                  .resumeAfterRefusedStop(bridge, current, fence.assertNotStopped)
+                  .catch(() => {})
+              : liveness.stop(distro))
+          }
+        } finally {
+          fence.dispose()
+          stoppingServers.delete(environmentId)
+        }
+      }
     },
     resolveDistroName: (distro, distroId) => resolveWslDistroName(distro, distroId),
     releaseHolder: async (distro) => {

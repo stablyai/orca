@@ -6,7 +6,9 @@ export const ORCAD_PEER_DESKTOPS_METHOD = 'host.peerDesktops'
 // A desktop names its installation on its long-lived control socket, so peers tell installations apart.
 export const ORCAD_DECLARE_CLIENT_METHOD = 'host.declareClient'
 
-const ClientInstanceIdSchema = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{8,128}$/))
+export const ClientInstanceIdSchema = lazyZodSchema(() =>
+  z.string().regex(/^[A-Za-z0-9_-]{8,128}$/)
+)
 
 export const OrcadDeclareClientParamsSchema = lazyZodSchema(() =>
   z.object({ clientInstanceId: ClientInstanceIdSchema }).strict()

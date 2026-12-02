@@ -8614,7 +8614,7 @@
           "keptForOthers": "Retiré de cet Orca. L'hôte reste actif pour {{value0}}.",
           "forgotten": "L'hôte a été retiré d'Orca sans arrêter son serveur, qui est peut-être encore en cours d'exécution dans la distro : {{value0}}",
           "partial": "L'hôte a été retiré, mais quelque chose dans la distro est encore en cours d'exécution : {{value0}}",
-          "pending": "Orca n'a pas encore retiré l'hôte : {{value0}} Retirez-le à nouveau pour réessayer ; si Orca ne peut toujours pas arrêter son serveur, il retire quand même l'hôte. Vous pouvez aussi le connecter pour le conserver.",
+          "pending": "Orca n’a pas encore retiré l’hôte. {{value0}} Retirez-le à nouveau pour réessayer ou connectez-vous pour le conserver. Si le serveur reste injoignable, l’action Retirer supprime l’hôte de ce poste.",
           "unavailable": "Les hôtes WSL ne sont pas disponibles sur cet ordinateur."
         },
         "addRepoWslHostFolderPicker": {

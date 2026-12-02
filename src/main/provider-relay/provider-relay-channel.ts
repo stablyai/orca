@@ -194,6 +194,14 @@ export class ProviderRelayChannel {
     )
   }
 
+  closeDrained(relayId: string, daemonInstance: string): Promise<unknown> {
+    return this.client.request(
+      'relayCloseDrained',
+      { relayId, daemonInstance },
+      RELAY_SPAWN_TIMEOUT_MS
+    )
+  }
+
   /** Older relay daemons ignore `policy`; the agent then simply keeps running until it ends. */
   detach(relayId: string, policy?: ProviderRelayDetachPolicy): Promise<unknown> {
     return this.client.request(

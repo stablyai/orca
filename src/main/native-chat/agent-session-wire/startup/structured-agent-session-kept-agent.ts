@@ -15,10 +15,11 @@ export type KeptAgentRebind = 'attached' | 'unresolved' | 'gone'
 export async function rebindKeptStructuredAgentSessionAgent(
   open: (sessionId: string) => Promise<unknown>,
   context: StructuredAgentSessionAttachContext,
-  sessionId: string
+  sessionId: string,
+  current?: () => boolean
 ): Promise<KeptAgentRebind> {
   try {
-    return await rebind(open, context, sessionId)
+    return await rebind(open, context, sessionId, current)
   } finally {
     // A chat that never opened has no retry or close to clear its undecided run; its next open asks.
     if (!context.sessions.has(sessionId)) {
@@ -30,12 +31,23 @@ export async function rebindKeptStructuredAgentSessionAgent(
 async function rebind(
   open: (sessionId: string) => Promise<unknown>,
   context: StructuredAgentSessionAttachContext,
-  sessionId: string
+  sessionId: string,
+  current?: () => boolean
 ): Promise<KeptAgentRebind> {
-  const outcome = await withProviderRelayRebind(sessionId, async () => {
-    await open(sessionId)
-    return startStructuredAgentSessionAgentForOperation(context, sessionId)
-  })
+  const outcome = await withProviderRelayRebind(
+    sessionId,
+    async () => {
+      await open(sessionId)
+      if (current && !current()) {
+        return null
+      }
+      return startStructuredAgentSessionAgentForOperation(context, sessionId)
+    },
+    current
+  )
+  if (!outcome || (current && !current())) {
+    return 'unresolved'
+  }
   if (hasAttachedProviderRelay(sessionId)) {
     return 'attached'
   }

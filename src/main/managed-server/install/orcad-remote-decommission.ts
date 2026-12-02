@@ -35,6 +35,9 @@ type OrcadDecommissionOptions = OrcadSlotOptions & {
   /** Fresh census must prove no live or uncounted terminals. */
   census: OrcadTerminalCensus
   fencedCensus?: (options: OrcadTerminalCensusRequestOptions) => Promise<OrcadTerminalCensus>
+  /** An explicit WSL stop must stop only the instance authenticated over its bridge. */
+  expectedRuntimeId?: string
+  requireFencedStop?: boolean
   now?: () => Date
 }
 
@@ -45,6 +48,13 @@ function refuse(verdict: Refusal['verdict'], code: string, reason: string): Refu
 }
 
 function censusRefusal(census: OrcadTerminalCensus): Refusal | null {
+  if (census.chatSessions === null) {
+    return refuse(
+      'unverifiable',
+      'orcad_decommission_census_unavailable',
+      'Orca could not verify that the server has no running chats.'
+    )
+  }
   if (census.liveSessions === null) {
     return refuse(
       'unverifiable',
@@ -95,6 +105,13 @@ export async function decommissionRemoteOrcad(
       if (target.state === 'refused') {
         return refuse(target.verdict, target.code, target.reason)
       }
+      if (options.expectedRuntimeId && options.expectedRuntimeId !== target.context.runtimeId) {
+        return refuse(
+          'unverifiable',
+          'orcad_wsl_host_serving_instance_unproven',
+          'The serving Orca server changed before it could be stopped.'
+        )
+      }
 
       let transaction = createOrcadDecommissionTransaction({
         transactionId: randomUUID(),
@@ -127,6 +144,13 @@ export async function decommissionRemoteOrcad(
       }
       let settlement: Awaited<ReturnType<typeof dispatch>>
       const count = options.fencedCensus
+      if (options.requireFencedStop && (!target.fencedManagedStop || !count)) {
+        return refuse(
+          'unverifiable',
+          'orcad_decommission_fence_unavailable',
+          'The serving Orca server could not fence work for this stop.'
+        )
+      }
       if (target.fencedManagedStop && count) {
         const fenced = await runFencedStop({
           admissionFenceId: transaction.transactionId,

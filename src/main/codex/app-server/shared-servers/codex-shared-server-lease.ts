@@ -255,6 +255,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   close(): Promise<boolean> {
+    providerCloseWorkloadScope.getStore()?.(() => this.closeResult?.tree === 'exited')
     if (this.handedOff) {
       this.endQuietly()
       return Promise.resolve(true)
@@ -367,3 +368,4 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.handlers.onExit?.(error, { expected })
   }
 }
+import { providerCloseWorkloadScope } from '../../../provider-process/provider-workload-exit'

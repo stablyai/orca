@@ -7957,7 +7957,7 @@
           "keptForOthers": "已从此 Orca 中移除。该主机将继续为 {{value0}} 运行",
           "forgotten": "已从 Orca 中移除此主机，但未停止其服务器，服务器可能仍在发行版中运行：{{value0}}",
           "partial": "主机已被移除，但发行版中仍有内容在运行：{{value0}}",
-          "pending": "Orca 尚未移除该主机：{{value0}} 可再次移除以重试；如果 Orca 仍无法停止其服务器，也会移除该主机。或者连接以保留它",
+          "pending": "Orca 尚未移除该主机。{{value0}} 请再次移除以重试，或连接以保留该主机。如果仍无法连接服务器，移除操作会从此桌面移除该主机。",
           "unavailable": "此电脑上无法使用 WSL 主机"
         },
         "addRepoWslHostFolderPicker": {

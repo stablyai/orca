@@ -12,6 +12,12 @@ import { stopAgentSessionProviderRoot } from './structured-agent-session-provide
 import { releaseStoredStructuredAgentSessionOwnerAfterExit } from '../host/structured-agent-session-lease-release'
 import { isSurfaceReleasableAgentSessionRecord } from '../../../runtime/agent-session/ownership/agent-session-surface-release-transition'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
+import { agentSessionRuntimeIncarnation } from '../../../runtime/agent-session/records/agent-session-runtime-attribution'
+import type { PrepareWslProviderClose } from '../../../provider-process/wsl-provider-close-proof'
+import {
+  providerCloseWorkloadScope,
+  type ObserveProviderWorkloadExit
+} from '../../../provider-process/provider-workload-exit'
 
 /** A writer without exit or delivered-kill evidence remains unverifiable. */
 export type StructuredAgentSessionChildCloseVerdict = 'exited' | 'unverifiable'
@@ -20,11 +26,37 @@ export async function joinStructuredAgentSessionChildClose(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   child: StructuredAgentSessionProviderChild,
-  observeClose?: AgentSessionCloseObserver
+  observeClose?: AgentSessionCloseObserver,
+  prepareWslProviderClose?: PrepareWslProviderClose
 ): Promise<StructuredAgentSessionChildCloseVerdict> {
   // Capture startup state before provider release loses that evidence.
   const unanswered = child.phase === 'starting'
-  const closed = await closeProviderRoot(context, sessionId, child, observeClose)
+  const lease = prepareWslProviderClose ? context.deps.store.getRecord(sessionId)?.lease : null
+  const owner = lease?.ownerProcess
+  const proof =
+    prepareWslProviderClose &&
+    owner &&
+    lease.runtimeFence === child.fence &&
+    (!owner.runtime || owner.runtime === agentSessionRuntimeIncarnation())
+      ? await prepareWslProviderClose(owner, child, () => {
+          const latest = context.deps.store.getRecord(sessionId)?.lease
+          const currentOwner = latest?.ownerProcess
+          return (
+            context.sessions.get(sessionId)?.child === child &&
+            latest?.runtimeFence === child.fence &&
+            currentOwner?.spawnToken === owner.spawnToken &&
+            currentOwner.pid === owner.pid &&
+            currentOwner.processStartTimeMs === owner.processStartTimeMs &&
+            currentOwner.hostId === owner.hostId &&
+            currentOwner.runtime === owner.runtime
+          )
+        })
+      : null
+  if (prepareWslProviderClose && !proof) {
+    return 'unverifiable'
+  }
+  const closed = await closeProviderRoot(context, sessionId, child, observeClose, proof?.observe)
+  await proof?.settle()
   if (!closed) {
     return 'unverifiable'
   }
@@ -97,7 +129,8 @@ function closeProviderRoot(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   child: StructuredAgentSessionProviderChild,
-  observeClose?: AgentSessionCloseObserver
+  observeClose?: AgentSessionCloseObserver,
+  observeWorkloadExit?: ObserveProviderWorkloadExit
 ): Promise<boolean | 'kill-delivered'> {
   const { adapter, logger } = context.deps
   // Missing close means no owned process; implemented closes must prove exit.
@@ -105,23 +138,26 @@ function closeProviderRoot(
     return Promise.resolve(true)
   }
   context.deps.store.requireWritableRecord(sessionId)
+  const stop = async () => {
+    const close = adapter.disposeSession ?? adapter.closeSession
+    // The clear's divider waits on this stop, so the old agent gets only a brief grace.
+    const closing =
+      child.close?.cause === 'context-clear'
+        ? close?.call(adapter, sessionId, observeClose, { grace: 'brief' })
+        : close?.call(adapter, sessionId, observeClose)
+    return (await closing) === true
+  }
   return stopAgentSessionProviderRoot(
-    async () => {
-      const close = adapter.disposeSession ?? adapter.closeSession
-      // The clear's divider waits on this stop, so the old agent gets only a brief grace.
-      const closing =
-        child.close?.cause === 'context-clear'
-          ? close?.call(adapter, sessionId, observeClose, { grace: 'brief' })
-          : close?.call(adapter, sessionId, observeClose)
-      return (await closing) === true
-    },
+    () =>
+      observeWorkloadExit ? providerCloseWorkloadScope.run(observeWorkloadExit, stop) : stop(),
     // Proven exit stands; descendant/follow-up failures are log-only.
-    (error) =>
+    (error) => {
       logger.warn("the agent's process exited, but its close did not finish cleanly", {
         scope: 'provider-close-after-exit',
         sessionId,
         error
       })
+    }
   ).catch((error: unknown) => {
     logger.warn("closing the agent's process did not prove it exited", {
       scope: 'provider-close',

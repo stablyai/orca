@@ -282,6 +282,13 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
                     { connectionId: authenticatedSocket.connectionId, clientInstanceId },
                     (deviceId) => this.deviceRegistry?.getDevice(deviceId) ?? null
                   ),
+                isDeclared: (clientInstanceId) =>
+                  !device.ephemeral &&
+                  device.parentDeviceId === undefined &&
+                  this.declaredDesktopClients.isDeclared(
+                    authenticatedSocket.connectionId,
+                    clientInstanceId
+                  ),
                 declare: (clientInstanceId) =>
                   this.declaredDesktopClients.declare(
                     authenticatedSocket.connectionId,

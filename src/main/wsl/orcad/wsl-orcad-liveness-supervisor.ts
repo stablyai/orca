@@ -7,11 +7,14 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { recoverWslOrcad, type WslOrcadRecoveryReason } from './wsl-orcad-liveness-recovery'
 import { confirmsRunning, gatherWslLivenessEvidence, revives } from './wsl-orcad-liveness-evidence'
 import {
+  armSupervisedRecovery,
   attachSupervisedWatch,
   cancellableWait,
   defaultSchedule,
   ensureHolderQuietly,
+  getSupervisedConnection,
   probeOrcadPort,
+  refusedStopRunningProbe,
   scheduleSupervisedHeartbeat,
   scheduleSupervisedVerify,
   subscribeWake
@@ -21,7 +24,6 @@ import {
   isSupervisedSettling,
   isWatchOrHolderExit,
   noteSupervisedExit,
-  newSupervised,
   WSL_ORCAD_HEARTBEAT_MS,
   type Supervised,
   type Trigger,
@@ -33,7 +35,6 @@ import {
   type WslLivenessEvidence,
   type WslLivenessVerdict
 } from './wsl-orcad-liveness-verdict'
-import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 
 export class WslOrcadLivenessSupervisor {
   private readonly supervised = new Map<string, Supervised>()
@@ -60,6 +61,10 @@ export class WslOrcadLivenessSupervisor {
   /** User-initiated, so it may boot the distro. Resolves once the watch is armed. */
   async connect(distro: string, options: WslOrcadConnectIntent = {}): Promise<WslOrcadConnection> {
     const entry = this.entryFor(distro)
+    const requireRunning = options.requireRunning
+    const mayProbe = requireRunning
+      ? () => requireRunning(entry.distro).catch(() => false)
+      : undefined
     // Clear prior failures even if the bridge offer is unchanged.
     const reportReady = entry.busy || (entry.state !== null && entry.state !== 'ready')
     // Explicit connect supersedes pending recovery/rechecks and owns rearming.
@@ -75,13 +80,13 @@ export class WslOrcadLivenessSupervisor {
         // Arming would dial into the distro; liveness, not the refused poll, gives the verdict.
         this.trigger(entry, { source: 'verify' })
       } else if (incumbent && entry.generation === generation) {
-        await this.arm(entry, incumbent)
+        await this.armRecovery(incumbent, entry, mayProbe)
       }
       throw error
     }
     if (entry.generation === generation) {
       entry.backoff.reset()
-      await this.arm(entry, connection)
+      await this.armRecovery(connection, entry, mayProbe)
       if (reportReady && entry.generation === generation) {
         this.publish(entry, { state: 'ready', census: null })
       }
@@ -96,7 +101,7 @@ export class WslOrcadLivenessSupervisor {
     }
   }
 
-  async stop(distro: string): Promise<void> {
+  async stop(distro: string, closeBridge = true): Promise<void> {
     const key = wslDistroHolderKey(distro)
     const entry = this.supervised.get(key)
     if (entry) {
@@ -104,7 +109,7 @@ export class WslOrcadLivenessSupervisor {
       disarmSupervised(entry)
       this.supervised.delete(key)
     }
-    await this.deps.manager.close(distro)
+    return closeBridge ? this.deps.manager.close(distro) : undefined
   }
 
   async dispose(): Promise<void> {
@@ -118,15 +123,7 @@ export class WslOrcadLivenessSupervisor {
   }
 
   private entryFor(distro: string): Supervised {
-    const key = wslDistroHolderKey(distro)
-    const existing = this.supervised.get(key)
-    if (existing) {
-      return existing
-    }
-    const backoff = new WslOrcadReconnectBackoff(this.deps.random)
-    const entry = newSupervised(distro, key, this.now(), backoff)
-    this.supervised.set(key, entry)
-    return entry
+    return getSupervisedConnection(this.supervised, distro, this.now, this.deps.random)
   }
 
   private publish(entry: Supervised, status: WslOrcadConnectionStatus): void {
@@ -134,32 +131,32 @@ export class WslOrcadLivenessSupervisor {
     this.deps.manager.publish(entry.distro, status)
   }
 
+  async resumeAfterRefusedStop(
+    connection: WslOrcadConnection,
+    current: () => boolean,
+    assertNotStopped?: () => void
+  ): Promise<void> {
+    const entry = this.entryFor(connection.distro)
+    await this.armRecovery(
+      connection,
+      entry,
+      refusedStopRunningProbe(entry, this.deps.readRunning, this.now, current, assertNotStopped)
+    )
+  }
+
   /** Records who this orcad is and holds the watch; that identity anchors every later verdict. */
-  private async arm(entry: Supervised, connection: WslOrcadConnection): Promise<void> {
-    const generation = entry.generation
-    const identity = await this.deps.readIdentity(entry.distro, connection.pid)
-    if (entry.generation !== generation) {
-      return
-    }
-    entry.expected = {
-      distroInstance: identity?.distroInstance ?? null,
-      orcad: identity?.orcad ?? null
-    }
-    entry.state = 'ready'
-    entry.verifyStreak = 0
-    entry.backoff.noteReady(this.now())
-    if (!entry.watch && (await this.attachWatch(entry, connection)) !== 'ready') {
-      if (entry.generation === generation) {
-        this.scheduleVerify(entry)
-      }
-      return
-    }
-    // A holder that took the previous orcad's idle release just before this launch is gone now.
-    await ensureHolderQuietly(this.deps.ensureHolder, entry.distro)
-    // Do not overwrite the timer owned by a superseding connect.
-    if (entry.generation === generation) {
-      this.scheduleHeartbeat(entry)
-    }
+  private armRecovery(
+    connection: WslOrcadConnection,
+    entry: Supervised,
+    mayProbe?: () => Promise<boolean>
+  ): Promise<void> {
+    return armSupervisedRecovery(entry, connection, this.deps, {
+      now: this.now,
+      mayProbe,
+      watch: () => this.attachWatch(entry, connection),
+      verify: () => this.scheduleVerify(entry),
+      heartbeat: () => this.scheduleHeartbeat(entry)
+    })
   }
 
   private attachWatch(entry: Supervised, connection: WslOrcadConnection) {
@@ -325,7 +322,7 @@ export class WslOrcadLivenessSupervisor {
         publish: (status) => this.publish(entry, status),
         ensure: (options) => this.deps.manager.ensure(entry.distro, { ...options, requireRunning }),
         collectCensus: this.deps.collectCensus,
-        arm: (connection) => this.arm(entry, connection),
+        arm: (connection) => this.armRecovery(connection, entry),
         readRunning: () => this.deps.readRunning({ distro: entry.distro })
       },
       reason

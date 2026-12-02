@@ -1,4 +1,5 @@
 import type { AgentSessionCloseObserver } from '../providers/structured-agent-session-adapter-stop'
+import type { PrepareWslProviderClose } from '../../../provider-process/wsl-provider-close-proof'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { heldStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -24,6 +25,7 @@ export type StructuredAgentSessionStopEnding =
       /** Decided at the instant the child would be marked closing: false, or provider work still
        *  entering the journal, leaves it running. */
       onlyIf?: () => boolean
+      prepareWslProviderClose?: PrepareWslProviderClose
     }
 
 const STOP_EVENT_DRAIN_TIMEOUT_MS = 1_000
