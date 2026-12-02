@@ -1,7 +1,14 @@
 import { expect, it, vi } from 'vitest'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  hostTestAttachParams,
+  hostTestOperationId
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { savedStructuredAgentSessionStatus } from '../../native-chat/agent-session-wire/observations/structured-agent-session-saved-status'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { makeStructuredAgentStatusSubject } from '../../../shared/agent-status/contracts/agent-status-subject'
@@ -9,7 +16,8 @@ import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { botChatTakingMailNow } from '../rpc/methods/bots-chats'
-import { closeFinishedAgentChats } from './agent-chat-close'
+import { botToolRelay } from '../../bots/tool-relay/bot-tool-relay'
+import { closeFinishedAgentChats, closeFinishedBotChat } from './agent-chat-close'
 
 async function withSettledBotChat(
   run: (ctx: {
@@ -90,4 +98,87 @@ it('keeps the tab when a selection lands while the journal write is pending', ()
     )
     expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
     expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+  }))
+
+async function attachChat(
+  rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>>,
+  sessionId: ReturnType<typeof testOrcaSessionId>,
+  bot: ReturnType<typeof makeTestBot>
+) {
+  const attach = await rig.host.attach(
+    QUEUED_RIG_CALLER,
+    hostTestAttachParams(null, {
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+        workspaceKind: 'folder'
+      },
+      envelope: {
+        sessionId,
+        clientOperationId: hostTestOperationId(),
+        expectedRuntimeFence: null,
+        payloadFingerprint: ''
+      }
+    })
+  )
+  expect(attach).toMatchObject({ ok: true })
+  await rig.host.setSessionTabVisibility(sessionId, true)
+}
+
+it('refuses a settled chat of another bot to a valid bot caller', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, bot, sessionId }) => {
+    const botA = makeTestBot({ id: 'bot-a', folderWorkspaceId: 'wa' })
+    const callerId = testOrcaSessionId('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d')
+    await attachChat(rig, callerId, botA)
+    vi.spyOn(runtime.bots, 'list').mockReturnValue([bot, botA])
+    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+    vi.spyOn(botToolRelay, 'botOf').mockReturnValue(botA.id)
+    const caller = { callerSessionId: callerId, botToken: 'bot-a-token' }
+
+    expect(await closeFinishedBotChat(ctx, { ...caller, sessionId, probe: true })).toMatchObject({
+      reason: 'foreign_bot'
+    })
+    expect(await closeFinishedBotChat(ctx, { ...caller, sessionId })).toMatchObject({
+      reason: 'foreign_bot'
+    })
+    expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
+  }))
+
+it('keeps the Home Chat and the session it continued into after /clear', () =>
+  withSettledBotChat(async ({ rig, ctx, runtime, bot, sessionId: homeId }) => {
+    const successorId = testOrcaSessionId('5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a')
+    await attachChat(rig, successorId, bot)
+    vi.spyOn(runtime.bots, 'list').mockReturnValue([{ ...bot, chatSessionId: homeId }])
+    vi.spyOn(rig.store, 'latestClearedFrom').mockImplementation((id) =>
+      id === successorId ? homeId : null
+    )
+    expect(await closeFinishedAgentChats(ctx, { ...options, probe: true })).toEqual({
+      candidates: 0,
+      closed: 0,
+      skipped: 2,
+      skippedByReason: { home: 2 }
+    })
+  }))
+
+it('protects a chat the user once focused, since its composer draft leaves no other trace on the host', () =>
+  withSettledBotChat(async ({ runtime, sessionId }) => {
+    vi.mocked(runtime.readChatCloseProtection).mockRestore()
+    const workspaceId = folderWorkspaceKey('w1')
+    const tab = (lastFocusedAt?: number) => ({
+      id: 'tab-1',
+      entityId: sessionId,
+      contentType: 'agent-session',
+      worktreeId: workspaceId,
+      ...(lastFocusedAt === undefined ? {} : { lastFocusedAt })
+    })
+    const protection = (lastFocusedAt?: number) => {
+      vi.spyOn(
+        runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
+        'getWorkspaceSessionForWorktree'
+      ).mockReturnValue({ unifiedTabs: { [workspaceId]: [tab(lastFocusedAt)] } })
+      return runtime.readChatCloseProtection(sessionId, workspaceId, new Set(['tab-1']))
+    }
+    expect(protection(1_700_000_000_000)).toBe('focused')
+    expect(protection(undefined)).toBeNull()
   }))
