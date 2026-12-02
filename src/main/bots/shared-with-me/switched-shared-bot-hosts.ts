@@ -3,6 +3,7 @@
 import type { SharedBotHostsState } from '../../../shared/bots/shared-bot-hosts'
 import type { SharedBotHostEntry } from './shared-bot-host-store'
 import { SharedBotHosts, type SharedBotHostsDeps } from './shared-bot-hosts'
+import { teamSharingForcedForRigs } from '../team-share/team-sharing-switch'
 
 const SHARING_OFF: SharedBotHostsState = { hosts: [], sharing: false, requests: [] }
 
@@ -25,13 +26,13 @@ export class SwitchedSharedBotHosts extends SharedBotHosts {
   }
 
   /** On, the account's cloud takes shares (its switch says so) until it answers otherwise, so
-   *  sharing shows at launch from the saved session, never late. */
+   *  sharing shows at launch from the saved session, never late; a rig's forced switch, always. */
   override state(): SharedBotHostsState {
     if (!this.switchedOn()) {
       return SHARING_OFF
     }
     const state = super.state()
-    return { ...state, sharing: state.sharing ?? true }
+    return { ...state, sharing: teamSharingForcedForRigs() || (state.sharing ?? true) }
   }
 
   override listed(): SharedBotHostEntry[] {
