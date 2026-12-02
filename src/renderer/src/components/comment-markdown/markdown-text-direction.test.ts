@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Element } from 'hast'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import CommentMarkdown from './CommentMarkdown'
 import { detectMarkdownTextDirection, markdownNodeDirection } from './markdown-text-direction'
 
 const el = (
@@ -48,5 +51,32 @@ describe('markdown-text-direction', () => {
       el('ul', [el('li', [txt('Run pnpm test to verify everything passes')])])
     ])
     expect(markdownNodeDirection(rtlItemWithEnglishSublist, { skipNestedLists: true })).toBe('rtl')
+  })
+
+  // Mark per rendered <li>, or null; plaintext alone takes the first strong letter, so a mixed tight item needs it.
+  const itemMarks = (content: string): (string | null)[] =>
+    [
+      ...renderToStaticMarkup(createElement(CommentMarkdown, { content })).matchAll(/<li([^>]*)>/g)
+    ].map(([, attrs]) => /data-bidi-mark="([^"]*)"/.exec(attrs)?.[1] ?? null)
+
+  it('marks opposite-direction tight items with their own direction, and nothing else', () => {
+    const ltrList = [
+      '- React هو إطار عمل لبناء واجهات المستخدم.',
+      '- `pnpm test` يشغل جميع الاختبارات في المشروع.',
+      '- Run pnpm test to verify everything passes',
+      '- Install dependencies before building the app',
+      '- Then open the pull request for review'
+    ].join('\n')
+    expect(itemMarks(ltrList)).toEqual(['\u200F', '\u200F', null, null, null])
+
+    const rtlList = [
+      '1. افتح الإعدادات ثم اختر اللغة العربية من القائمة.',
+      '2. مرحبا is the Arabic greeting used in many examples.',
+      '3. أعد تشغيل التطبيق بعد الحفظ.'
+    ].join('\n')
+    expect(itemMarks(rtlList)).toEqual([null, '\u200E', null])
+
+    // A loose item's <p> carries dir itself; a mark before that block would only add an empty line.
+    expect(itemMarks(ltrList.replaceAll('\n', '\n\n'))).toEqual([null, null, null, null, null])
   })
 })

@@ -164,6 +164,33 @@ export function markdownNodeDirection(
 
 const MarkdownListDirectionContext = createContext<MarkdownTextDirection | undefined>(undefined)
 
+const LEADING_BLOCK_TAGS = new Set([
+  'p',
+  'pre',
+  'ul',
+  'ol',
+  'blockquote',
+  'table',
+  'hr',
+  'div',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6'
+])
+
+// Why: a block child sets its own direction (a loose item's <p> gets dir), and a mark before it would add an empty line.
+function startsWithInlineContent(node?: Element): boolean {
+  const first = node?.children.find(
+    (child) => child.type === 'element' || (child.type === 'text' && child.value.trim() !== '')
+  )
+  return (
+    first?.type === 'text' || (first?.type === 'element' && !LEADING_BLOCK_TAGS.has(first.tagName))
+  )
+}
+
 export function MarkdownList({
   tag,
   node,
@@ -209,14 +236,16 @@ export function MarkdownListItem({
   const itemDir = markdownNodeDirection(node, { skipNestedLists: true })
   // Keep markers on the list's edge while letting opposite-direction items order their own runs.
   const mixedInList = itemDir !== undefined && listDir !== undefined && itemDir !== listDir
+  // Why: plaintext picks "React" in "React هو…" as first strong; a generated, uncopyable mark applies itemDir.
+  const leadingMark = mixedInList && startsWithInlineContent(node)
   return (
     <li
       value={value}
-      // Why: plaintext picks "React" in "React هو…" as first strong; a generated, uncopyable mark applies itemDir.
-      data-bidi-mark={mixedInList ? (itemDir === 'rtl' ? '\u200F' : '\u200E') : undefined}
+      data-bidi-mark={leadingMark ? (itemDir === 'rtl' ? '\u200F' : '\u200E') : undefined}
       className={cn(
         className,
-        mixedInList && '[unicode-bidi:plaintext] before:content-[attr(data-bidi-mark)]',
+        mixedInList && '[unicode-bidi:plaintext]',
+        leadingMark && 'before:content-[attr(data-bidi-mark)]',
         mixedInList && (listDir === 'rtl' ? 'text-right' : 'text-left')
       )}
     >
