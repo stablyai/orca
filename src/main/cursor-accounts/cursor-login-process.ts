@@ -64,6 +64,7 @@ export async function runCursorAgentLogin(options: {
     const seen = new Set<string>()
     const buffers = { stdout: '', stderr: '' }
     let settled = false
+    let cancelled = false
     let forceKill: ReturnType<typeof setTimeout> | null = null
     const finish = (error?: Error): void => {
       if (settled) {
@@ -84,7 +85,7 @@ export async function runCursorAgentLogin(options: {
       }
     }
     const open = (url: string): void => {
-      if (seen.has(url)) {
+      if (cancelled || settled || seen.has(url)) {
         return
       }
       seen.add(url)
@@ -94,6 +95,9 @@ export async function runCursorAgentLogin(options: {
       )
     }
     const take = (which: 'stdout' | 'stderr', chunk: string, ended: boolean): void => {
+      if (cancelled || settled) {
+        return
+      }
       const source = ended ? `${buffers[which]}${chunk}\n` : `${buffers[which]}${chunk}`
       const taken = completeLoginUrls(source)
       buffers[which] = ended ? '' : taken.rest
@@ -102,6 +106,7 @@ export async function runCursorAgentLogin(options: {
       }
     }
     const cancel = (): void => {
+      cancelled = true
       forceKill ??= setTimeout(() => {
         child.kill('SIGKILL')
         finish(new Error(SIGN_IN_DID_NOT_FINISH))
@@ -116,8 +121,10 @@ export async function runCursorAgentLogin(options: {
     child.stderr?.on('data', (chunk) => take('stderr', chunk.toString('utf8'), false))
     child.on('error', () => finish(new Error(SIGN_IN_DID_NOT_FINISH)))
     child.on('close', (code) => {
-      take('stdout', '', true)
-      take('stderr', '', true)
+      if (!cancelled) {
+        take('stdout', '', true)
+        take('stderr', '', true)
+      }
       finish(code === 0 ? undefined : new Error(SIGN_IN_DID_NOT_FINISH))
     })
   })

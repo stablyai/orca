@@ -3,8 +3,16 @@ import { createCursorAccountPool, type CursorAccountPoolDeps } from './cursor-ac
 import { cursorLoginSubject, type CursorLoginSnapshot } from './cursor-credential'
 import type { CursorStoredVault } from './cursor-account-vault'
 import type { CursorUsageInput } from '../../shared/cursor-accounts/cursor-consumption'
-import { resetCursorLoginSelectionForTests } from './cursor-login-selection'
-import { noteCursorSessionLogin, resetCursorSessionLoginsForTests } from './cursor-session-login'
+import {
+  armCursorLoginSpawnHoldForTests,
+  releaseCursorLoginAcrossSpawn,
+  resetCursorLoginSelectionForTests
+} from './cursor-login-selection'
+import {
+  cursorSessionLogin,
+  noteCursorSessionLogin,
+  resetCursorSessionLoginsForTests
+} from './cursor-session-login'
 
 function token(subject: string): string {
   const header = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url')
@@ -53,10 +61,16 @@ function harness(options: {
   failLogin?: boolean
   unreadable?: boolean
   failUsage?: Set<string>
+  errorUsage?: Set<string>
+  failWrite?: () => boolean
+  onLogin?: () => void
+  waitForLogin?: () => Promise<void>
+  pauseUsage?: () => Promise<void>
 }) {
   let vault: CursorStoredVault = { version: 1, accounts: options.accounts }
   let current: CursorLoginSnapshot | null = options.accounts[0]?.session ?? null
   let writes = 0
+  let loginWrites = 0
   const usage = options.usage ?? new Map<string, CursorUsageInput>()
   const deps: CursorAccountPoolDeps = {
     supported: true,
@@ -67,6 +81,9 @@ function harness(options: {
       return vault
     },
     writeVault: async (next) => {
+      if (options.failWrite?.()) {
+        throw new Error('Could not update the Cursor accounts.')
+      }
       writes += 1
       vault = next
     },
@@ -75,6 +92,7 @@ function harness(options: {
       if ((current?.accessToken ?? null) !== expected) {
         throw new Error('The Cursor login changed before it could be updated.')
       }
+      loginWrites += 1
       current = snapshot
     },
     clearLogin: async (expected) => {
@@ -85,12 +103,20 @@ function harness(options: {
     },
     fetchUsage: async (session) => {
       const id = cursorLoginSubject(session.accessToken)
+      if (options.pauseUsage) {
+        await options.pauseUsage()
+      }
       if (options.failUsage?.has(id)) {
         throw new Error('offline')
+      }
+      if (options.errorUsage?.has(id)) {
+        return { status: 'error', error: 'HTTP 401' }
       }
       return usage.get(id) ?? remaining
     },
     login: async () => {
+      options.onLogin?.()
+      await options.waitForLogin?.()
       if (options.failLogin) {
         throw new Error('Cursor sign-in did not finish.')
       }
@@ -104,7 +130,8 @@ function harness(options: {
     vault: () => vault,
     token: () => current?.accessToken ?? null,
     subject: () => (current ? cursorLoginSubject(current.accessToken) : null),
-    writes: () => writes
+    writes: () => writes,
+    loginWrites: () => loginWrites
   }
 }
 
@@ -307,4 +334,104 @@ it('keeps a known shared pool when a later usage read fails', async () => {
   noteCursorSessionLogin('chat-1', 'user-a')
   expect(await rig.pool.onQuotaFailure('chat-1')).toEqual({ retry: false, nextId: 'user-a' })
   expect(rig.subject()).toBe('user-a')
+})
+
+it('keeps a known shared pool when a usage read returns an error', async () => {
+  const shared: CursorUsageInput = { ...remaining, sharedPool: true }
+  const errorUsage = new Set<string>()
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    usage: new Map<string, CursorUsageInput>([
+      ['user-a', shared],
+      ['user-b', remaining]
+    ]),
+    errorUsage
+  })
+  expect((await rig.pool.list()).sharedPool).toBe(true)
+  errorUsage.add('user-a')
+  expect((await rig.pool.refresh('user-a')).sharedPool).toBe(true)
+  noteCursorSessionLogin('chat-1', 'user-a')
+  expect(await rig.pool.onQuotaFailure('chat-1')).toEqual({ retry: false, nextId: 'user-a' })
+  expect(rig.subject()).toBe('user-a')
+})
+
+it('keeps the launch login when the switch cannot be saved', async () => {
+  let failWrite = false
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    failWrite: () => failWrite
+  })
+  await rig.pool.list()
+  noteCursorSessionLogin('chat-1', 'user-a')
+  failWrite = true
+  expect(await rig.pool.onQuotaFailure('chat-1')).toEqual({ retry: false, nextId: null })
+  expect(cursorSessionLogin('chat-1')).toBe('user-a')
+  expect(rig.subject()).toBe('user-a')
+  failWrite = false
+  expect(await rig.pool.onQuotaFailure('chat-1')).toEqual({ retry: true, nextId: 'user-b' })
+  expect(rig.subject()).toBe('user-b')
+})
+
+it('does not restore a login that was logged out while sign-in was open', async () => {
+  let releaseLogin: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => {
+    releaseLogin = resolve
+  })
+  let opened: () => void = () => undefined
+  const started = new Promise<void>((resolve) => {
+    opened = resolve
+  })
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    failLogin: true,
+    onLogin: () => opened(),
+    waitForLogin: () => gate
+  })
+  const pending = rig.pool.add()
+  await started
+  await rig.pool.logout('user-a')
+  expect(rig.subject()).toBe('user-b')
+  releaseLogin()
+  await pending
+  expect(rig.vault().accounts.find((item) => item.id === 'user-a')?.session).toBeNull()
+  expect(rig.subject()).toBe('user-b')
+})
+
+it('does not write the keychain while a spawn hold is active', async () => {
+  let releasePause: () => void = () => undefined
+  const paused = new Promise<void>((resolve) => {
+    releasePause = resolve
+  })
+  let entered: () => void = () => undefined
+  const waiting = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  let used = false
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    usage: new Map<string, CursorUsageInput>([
+      ['user-a', exhausted],
+      ['user-b', remaining]
+    ]),
+    pauseUsage: async () => {
+      if (used) {
+        return
+      }
+      used = true
+      entered()
+      await paused
+    }
+  })
+  const pending = rig.pool.list()
+  await waiting
+  armCursorLoginSpawnHoldForTests('chat-1')
+  releasePause()
+  for (let step = 0; step < 8; step += 1) {
+    await Promise.resolve()
+  }
+  expect(rig.loginWrites()).toBe(0)
+  expect(rig.subject()).toBe('user-a')
+  releaseCursorLoginAcrossSpawn('chat-1')
+  await pending
+  expect(rig.subject()).toBe('user-b')
 })

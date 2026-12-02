@@ -13,7 +13,7 @@ import type {
 } from '../../shared/cursor-accounts/cursor-account-pool-state'
 import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { cursorAuthText, cursorLoginSubject, type CursorLoginSnapshot } from './cursor-credential'
-import { noteCursorLoginSelection } from './cursor-login-selection'
+import { cursorLoginSpawnGate, noteCursorLoginSelection } from './cursor-login-selection'
 import type { CursorStoredAccount, CursorStoredVault } from './cursor-account-vault'
 import type { CursorAccountPoolDeps } from './cursor-account-pool'
 
@@ -53,6 +53,8 @@ export function createCursorAccountBook(
   const readings = new Map<string, Reading>()
   // The login we kept when every personal allowance was already gone.
   let keptWhenExhausted: string | null = null
+  // Bumps only when a keychain write is attempted, so a failed sign-in can see one.
+  let loginRevision = 0
 
   const entries = (vault: CursorStoredVault): CursorConsumptionAccount[] =>
     vault.accounts.map((account) => {
@@ -93,7 +95,25 @@ export function createCursorAccountBook(
     }
   }
 
+  const keepReading = (accountId: string, error: string): void => {
+    const previous = readings.get(accountId)
+    readings.set(accountId, {
+      includedExhausted: false,
+      sharedPool: previous?.sharedPool === true,
+      view: {
+        buckets: previous?.view.buckets ?? [],
+        monthlyPercent: previous?.view.monthlyPercent ?? null,
+        resetsAtMs: previous?.view.resetsAtMs ?? null,
+        error
+      }
+    })
+  }
+
   const applyReading = (account: CursorStoredAccount, input: CursorUsageInput): void => {
+    if (input.status !== 'ok') {
+      keepReading(account.id, input.error ?? 'Could not read Cursor usage.')
+      return
+    }
     const sharedPool = input.sharedPool === true
     const includedExhausted = isIncludedQuotaExhausted({ ...input, sharedPool })
     const reported = includedPercents({ ...input, sharedPool })
@@ -132,17 +152,7 @@ export function createCursorAccountBook(
         try {
           applyReading(account, await deps.fetchUsage(account.session))
         } catch {
-          const previous = readings.get(account.id)
-          readings.set(account.id, {
-            includedExhausted: false,
-            sharedPool: previous?.sharedPool === true,
-            view: {
-              buckets: previous?.view.buckets ?? [],
-              monthlyPercent: previous?.view.monthlyPercent ?? null,
-              resetsAtMs: previous?.view.resetsAtMs ?? null,
-              error: 'Could not read Cursor usage.'
-            }
-          })
+          keepReading(account.id, 'Could not read Cursor usage.')
         }
       })
     )
@@ -196,6 +206,9 @@ export function createCursorAccountBook(
           : (saved[0]?.id ?? null))
     keptWhenExhausted = selected === null ? kept : null
     if (loginId !== kept) {
+      // A task that passed the gate at entry can still arrive here after a launch holds.
+      await cursorLoginSpawnGate()
+      loginRevision += 1
       if (kept === null) {
         if (login) {
           await deps.clearLogin(login.accessToken)
@@ -218,6 +231,7 @@ export function createCursorAccountBook(
   return {
     entries,
     view,
+    loginRevision: () => loginRevision,
     absorb,
     install,
     forget: (id: string) => readings.delete(id),
@@ -244,6 +258,8 @@ export function createCursorAccountBook(
       return view(vault)
     },
     async restore(before: CursorLoginSnapshot | null): Promise<void> {
+      await cursorLoginSpawnGate()
+      loginRevision += 1
       const now = await deps.readLogin()
       if (!before) {
         if (now) {

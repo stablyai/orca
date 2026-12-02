@@ -155,14 +155,18 @@ export async function acquireAcpStructuredSession(input: {
       }
     })
   } catch (error) {
-    releaseCursorLoginAcrossSpawn()
+    releaseCursorLoginAcrossSpawn(sessionId)
     throw error
   }
   if (!spec.permissionModeConfig) {
     options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
   }
   // From here, cancellation closes this connection even before exit is proven.
-  input.track(connection, spawning, relayed?.child.relayId)
+  try {
+    input.track(connection, spawning, relayed?.child.relayId)
+  } finally {
+    releaseCursorLoginAcrossSpawn(sessionId)
+  }
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {

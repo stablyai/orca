@@ -1,7 +1,10 @@
 import type { AcpLaunchAccount } from '../acp/launch/acp-launch-contract'
 import { forgetCursorSessionLogin, noteCursorSessionLogin } from './cursor-session-login'
 
-let spawnHolds = 0
+type SpawnHold = { timer: ReturnType<typeof setTimeout> }
+
+// One hold per chat. A launch that never took one cannot release another chat's hold.
+const holds = new Map<string, SpawnHold>()
 const spawnWaiters: (() => void)[] = []
 
 type SelectionChangedListener = (committed: () => boolean) => void
@@ -13,11 +16,6 @@ let noted = false
 let consumerId: string | null = null
 let emails = new Map<string, string | null>()
 const listeners = new Set<SelectionChangedListener>()
-
-export type CursorLoginSelection = AcpLaunchAccount & {
-  email(key: string): string | null
-  onChanged(listener: SelectionChangedListener): () => void
-}
 
 function knownId(): string | null {
   return noted ? (consumerId ?? NONE) : null
@@ -36,7 +34,6 @@ export const CURSOR_LOGIN_SELECTION: CursorLoginSelection = {
   launchedId: (_launch, accountKey) => (accountKey ? accountKey : undefined),
   spawned: (child, chat) => {
     noteCursorSessionLogin(chat.sessionId, chat.key ?? null)
-    releaseCursorLoginAcrossSpawn()
     child.onExit(() => forgetCursorSessionLogin(chat.sessionId))
   },
   email: (key) => emails.get(key) ?? null,
@@ -44,6 +41,11 @@ export const CURSOR_LOGIN_SELECTION: CursorLoginSelection = {
     listeners.add(listener)
     return () => listeners.delete(listener)
   }
+}
+
+export type CursorLoginSelection = AcpLaunchAccount & {
+  email(key: string): string | null
+  onChanged(listener: SelectionChangedListener): () => void
 }
 
 /** `notify` restarts idle Orca-owned cursor-agent processes. The first note can opt out. */
@@ -63,52 +65,65 @@ export function noteCursorLoginSelection(
   listeners.forEach((listener) => listener(() => consumerId === seen))
 }
 
-function releaseSpawnWaiters(): void {
+function wakeSpawnWaiters(): void {
+  if (holds.size > 0) {
+    return
+  }
   const pending = spawnWaiters.splice(0)
   for (const resume of pending) {
     resume()
   }
 }
 
-/** Later keychain writes wait until the child has started reading this login. */
-export function holdCursorLoginAcrossSpawn(): void {
+function armSpawnHold(sessionId: string): void {
+  if (holds.has(sessionId)) {
+    return
+  }
+  const timer = setTimeout(() => {
+    releaseCursorLoginAcrossSpawn(sessionId)
+  }, 15_000)
+  timer.unref()
+  holds.set(sessionId, { timer })
+}
+
+/** Later keychain writes wait until this chat's child has started reading its login. */
+export function holdCursorLoginAcrossSpawn(sessionId: string): void {
   if (process.platform !== 'darwin' || process.env.VITEST === 'true') {
     return
   }
-  spawnHolds += 1
+  armSpawnHold(sessionId)
 }
 
-export function releaseCursorLoginAcrossSpawn(): void {
-  if (spawnHolds === 0) {
+/** Arms a hold under Vitest. Production launches use `holdCursorLoginAcrossSpawn`. */
+export function armCursorLoginSpawnHoldForTests(sessionId: string): void {
+  armSpawnHold(sessionId)
+}
+
+export function releaseCursorLoginAcrossSpawn(sessionId: string): void {
+  const hold = holds.get(sessionId)
+  if (!hold) {
     return
   }
-  spawnHolds -= 1
-  if (spawnHolds === 0) {
-    releaseSpawnWaiters()
-  }
+  holds.delete(sessionId)
+  clearTimeout(hold.timer)
+  wakeSpawnWaiters()
 }
 
-/** Pool writes wait here while a Cursor child is between its last prepare and spawn. */
-export function cursorLoginSpawnGate(): Promise<void> {
-  if (spawnHolds === 0) {
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      spawnHolds = 0
-      releaseSpawnWaiters()
-    }, 15_000)
-    timer.unref()
-    spawnWaiters.push(() => {
-      clearTimeout(timer)
-      resolve()
+/** Pool writes wait here while any Cursor child is between its last prepare and spawn. */
+export async function cursorLoginSpawnGate(): Promise<void> {
+  while (holds.size > 0) {
+    await new Promise<void>((resolve) => {
+      spawnWaiters.push(resolve)
     })
-  })
+  }
 }
 
 export function resetCursorLoginSelectionForTests(): void {
-  spawnHolds = 0
-  releaseSpawnWaiters()
+  for (const hold of holds.values()) {
+    clearTimeout(hold.timer)
+  }
+  holds.clear()
+  wakeSpawnWaiters()
   noted = false
   consumerId = null
   emails = new Map()

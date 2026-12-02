@@ -183,14 +183,14 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
                   account.quotaHeld = true
                 }
               }
+              await deps.writeVault(vault)
+              await book.install(vault, login, false)
               if (decision.retry) {
                 retried.add(sessionId)
                 if (decision.nextId) {
                   noteCursorSessionLogin(sessionId, decision.nextId)
                 }
               }
-              await deps.writeVault(vault)
-              await book.install(vault, login, false)
               return { retry: decision.retry, nextId: decision.nextId }
             } catch {
               return { retry: false, nextId: null }
@@ -205,35 +205,44 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
 
   async function performAdd(): Promise<CursorAccountPoolState> {
     let before: CursorLoginSnapshot | null
+    let revision = 0
     try {
-      before = await exclusive(async () => {
+      const snap = await exclusive(async () => {
         const vault = await load()
         const prior = await deps.readLogin()
         book.absorb(vault, prior)
         await deps.writeVault(vault)
-        return prior
+        return { prior, revision: book.loginRevision() }
       })
+      before = snap.prior
+      revision = snap.revision
     } catch (error) {
       return failed(error)
     }
-    try {
-      await deps.login()
-    } catch (error) {
-      return exclusive(async () => {
+    const rollback = (error: unknown): Promise<CursorAccountPoolState> =>
+      exclusive(async () => {
         try {
-          await book.restore(before)
+          if (book.loginRevision() === revision) {
+            await book.restore(before)
+          }
           return book.view(await load(), cursorAccountError(error))
         } catch (restoreError) {
           return failed(restoreError)
         }
       })
+    try {
+      await deps.login()
+    } catch (error) {
+      return rollback(error)
     }
     return exclusive(async () => {
       try {
         const vault = await load()
         const after = await deps.readLogin()
         if (!after) {
-          await book.restore(before)
+          if (book.loginRevision() === revision) {
+            await book.restore(before)
+          }
           return book.view(vault, 'Cursor sign-in did not finish.')
         }
         book.absorb(vault, after)

@@ -58,7 +58,7 @@ async function resend(
     clientOperationId: `cursor-quota-retry:${turnKey}`,
     expectedRuntimeFence: fence,
     delivery: 'queue-if-active',
-    body: { kind: 'message', role: 'user', blocks: cursorQuotaRetryBlocks(prompt) }
+    body: { kind: 'message', role: 'user', blocks: await cursorQuotaRetryBlocks(prompt) }
   })
   const sent = await host.send(
     { callerKey: 'cursor-account-pool' },

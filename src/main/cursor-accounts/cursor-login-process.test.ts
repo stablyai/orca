@@ -28,6 +28,21 @@ it('releases a sign-in that is still waiting when cancelled', async () => {
   expect(child.killed).toBe(true)
 })
 
+it('does not open a buffered sign-in URL after cancellation', async () => {
+  const child = new FakeLogin()
+  const urls: string[] = []
+  const pending = runCursorAgentLogin({
+    openUrl: async (url) => {
+      urls.push(url)
+    },
+    spawn: () => child
+  })
+  child.stdout.emit('data', Buffer.from('https://cursor.com/login?token=abc'))
+  cancelCursorAgentLogin()
+  await expect(pending).rejects.toThrow('Cursor sign-in did not finish.')
+  expect(urls).toEqual([])
+})
+
 it('opens a sign-in URL only after the chunk that finishes it', async () => {
   const child = new FakeLogin()
   const urls: string[] = []

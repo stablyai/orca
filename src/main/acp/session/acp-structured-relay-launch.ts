@@ -48,7 +48,7 @@ export async function relayAcpStructuredLaunch(
       if (spec.launchAccount) {
         accountReady = await currentAcpLaunchAccount(accountReady, closedBeforeSpawn)
         if (spec.agent === 'cursor') {
-          holdCursorLoginAcrossSpawn()
+          holdCursorLoginAcrossSpawn(sessionId)
         }
       }
       return accountReady.preparedAccount
@@ -69,7 +69,7 @@ export async function relayAcpStructuredLaunch(
       ? accountReady
       : await shared.beforeSpawn(currentAcpLaunchAccount(accountReady, closedBeforeSpawn))
     if (!relayed && spec.agent === 'cursor') {
-      holdCursorLoginAcrossSpawn()
+      holdCursorLoginAcrossSpawn(sessionId)
     }
     // A kept agent runs on the login it was spawned on, which its note names.
     const spawning =
@@ -78,7 +78,7 @@ export async function relayAcpStructuredLaunch(
         : ready
     return { connect, processLaunch, shared, relayed, spawning, discardTemp }
   } catch (error) {
-    releaseCursorLoginAcrossSpawn()
+    releaseCursorLoginAcrossSpawn(sessionId)
     discardTemp()
     throw error
   }

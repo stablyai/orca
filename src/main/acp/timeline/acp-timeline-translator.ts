@@ -180,7 +180,7 @@ export class AcpTimelineTranslator {
     if (this.elicitations.completes(method, this.dialect)) {
       return this.elicitations.complete(params, at)
     }
-    const extension = withCursorReplySession(this.options.sessionId, () =>
+    const extension = withCursorReplySession(this.loading ? null : this.options.sessionId, () =>
       this.dialect.notification?.(method, params, at)
     )
     const open = this.prompts.current?.opened ? this.prompts.current.turn : this.activeTurn
