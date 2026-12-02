@@ -7,7 +7,6 @@ import { Writable } from 'node:stream'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  assertVerifiedReleaseUrl,
   fetchWithVerifiedRedirects,
   ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV,
   parseOrcadSha256Sums,
@@ -19,6 +18,7 @@ import { streamAndHashDownload } from './orcad-release-stream'
 const digest = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
 const asset = 'orca-server-linux-x64.tar.gz'
 const manifest = 'orca-server-sha256sums.txt'
+const publishedReleaseUrl = 'https://github.com/stablyai/orca/releases'
 const servers: Server[] = []
 const tempDirs: string[] = []
 
@@ -29,6 +29,7 @@ async function makeTempDir(): Promise<string> {
 }
 
 async function startServer(handler: RequestListener): Promise<string> {
+  vi.stubEnv('ORCA_E2E_USER_DATA_DIR', await makeTempDir())
   const server = createServer(handler)
   servers.push(server)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -54,27 +55,92 @@ afterEach(async () => {
 })
 
 describe('orcad release source', () => {
-  it('requires HTTPS for release traffic and confines the HTTP override to loopback fixtures', () => {
-    expect(() => assertVerifiedReleaseUrl('http://example.com/file', false)).toThrow(/HTTPS/)
-    expect(() => assertVerifiedReleaseUrl('http://127.0.0.1:8080/file', false)).toThrow(/HTTPS/)
-    expect(() => assertVerifiedReleaseUrl('http://192.0.2.1:8080/file', true)).toThrow(/HTTPS/)
-    vi.stubEnv('NODE_ENV', 'production')
+  it('requires the isolated profile even in test mode before honoring a fixture URL', async () => {
+    vi.stubEnv('NODE_ENV', 'test')
     vi.stubEnv('ORCA_E2E_USER_DATA_DIR', undefined)
     vi.stubEnv(ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV, 'http://127.0.0.1:8080/')
-    expect(resolveOrcadReleaseBaseUrl()).toEqual({
-      baseUrl: 'https://github.com/stablyai/orca/releases',
-      allowLoopbackHttp: false
-    })
-    expect(resolveOrcadReleaseBaseUrl('http://127.0.0.1:8081').allowLoopbackHttp).toBe(false)
-    vi.stubEnv('NODE_ENV', 'test')
+    expect(resolveOrcadReleaseBaseUrl().baseUrl).toBe(publishedReleaseUrl)
+    expect(resolveOrcadReleaseBaseUrl('http://127.0.0.1:8081').baseUrl).toBe(publishedReleaseUrl)
+    await expect(
+      fetchWithVerifiedRedirects('http://127.0.0.1:8080/asset', {
+        fixtureOrigin: 'http://127.0.0.1:8080',
+        fetcher: async () => new Response('unexpected download')
+      })
+    ).rejects.toThrow(/isolated loopback fixture origin/)
+
+    vi.stubEnv('ORCA_E2E_USER_DATA_DIR', await makeTempDir())
     expect(resolveOrcadReleaseBaseUrl()).toEqual({
       baseUrl: 'http://127.0.0.1:8080',
-      allowLoopbackHttp: true
+      fixtureOrigin: 'http://127.0.0.1:8080'
     })
-    vi.stubEnv('NODE_ENV', 'production')
-    vi.stubEnv('ORCA_E2E_USER_DATA_DIR', 'isolated-fixture-profile')
-    expect(resolveOrcadReleaseBaseUrl().allowLoopbackHttp).toBe(true)
     expect(() => resolveOrcadReleaseBaseUrl('https://example.com/releases')).toThrow(/loopback/)
+  })
+
+  it.each([
+    'https://127.0.0.1:8443/private',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://example.com/releases/asset',
+    'https://release-assets.githubusercontent.com.example.com/asset',
+    'https://github.com:8443/asset',
+    'https://user@github.com/asset'
+  ])('refuses the untrusted production URL %s before fetching it', async (url) => {
+    const fetcher: typeof fetch = async (input) =>
+      String(input) === `${publishedReleaseUrl}/latest`
+        ? new Response(null, { status: 302, headers: { location: url } })
+        : new Response('unexpected download')
+    await expect(fetchWithVerifiedRedirects(url, { fetcher })).rejects.toThrow(/trusted GitHub/)
+    await expect(
+      fetchWithVerifiedRedirects(`${publishedReleaseUrl}/latest`, { fetcher })
+    ).rejects.toThrow(/trusted GitHub/)
+  })
+
+  it.each(['release-assets.githubusercontent.com', 'objects.githubusercontent.com'])(
+    'follows a release asset redirect to %s',
+    async (host) => {
+      const finalUrl = `https://${host}/asset`
+      const { response, finalUrl: resolved } = await fetchWithVerifiedRedirects(
+        `${publishedReleaseUrl}/download/v1.4.300/${asset}`,
+        {
+          fetcher: async (input) =>
+            String(input) === finalUrl
+              ? new Response('archive')
+              : new Response(null, { status: 302, headers: { location: finalUrl } })
+        }
+      )
+      expect(resolved).toBe(finalUrl)
+      expect(await response.text()).toBe('archive')
+    }
+  )
+
+  it.each(['http://127.0.0.1:8081/private', 'https://github.com/asset'])(
+    'refuses fixture redirects outside the configured origin to %s',
+    async (location) => {
+      vi.stubEnv('ORCA_E2E_USER_DATA_DIR', await makeTempDir())
+      await expect(
+        fetchWithVerifiedRedirects('http://127.0.0.1:8080/asset', {
+          fixtureOrigin: 'http://127.0.0.1:8080',
+          fetcher: async (url) =>
+            String(url) === 'http://127.0.0.1:8080/asset'
+              ? new Response(null, { status: 302, headers: { location } })
+              : new Response('unexpected download')
+        })
+      ).rejects.toThrow(/isolated loopback fixture origin/)
+    }
+  )
+
+  it('selects the latest tag only from the configured release page', async () => {
+    await expect(
+      resolveOrcadReleaseTarget({
+        arch: 'x64',
+        fetcher: async (url) =>
+          String(url) === `${publishedReleaseUrl}/latest`
+            ? new Response(null, {
+                status: 302,
+                headers: { location: 'https://github.com/other/repo/releases/tag/v1.4.300' }
+              })
+            : new Response()
+      })
+    ).rejects.toThrow(/did not name a tag/)
   })
 
   it.each([
@@ -91,8 +157,7 @@ describe('orcad release source', () => {
     })
     let cancelled = false
     await expect(
-      fetchWithVerifiedRedirects('https://example.com/releases/latest', {
-        allowLoopbackHttp: false,
+      fetchWithVerifiedRedirects(`${publishedReleaseUrl}/latest`, {
         fetcher: async () => new Response(body, { status: 302, headers })
       })
     ).rejects.toThrow(error)
@@ -149,7 +214,7 @@ describe('orcad release source', () => {
     }
     const archivePath = join(await makeTempDir(), asset)
     const { response } = await fetchWithVerifiedRedirects(pinned.release.tarballUrl, {
-      allowLoopbackHttp: true,
+      fixtureOrigin: baseUrl,
       headersTimeoutOnly: true
     })
     expect(await streamAndHashDownload(response, archivePath)).toBe(pinned.release.expectedSha256)
@@ -205,7 +270,7 @@ describe('orcad release source', () => {
     const baseUrl = await startServer(() => undefined)
     await expect(
       fetchWithVerifiedRedirects(`${baseUrl}/manifest`, {
-        allowLoopbackHttp: true,
+        fixtureOrigin: baseUrl,
         signal: new AbortController().signal,
         timeoutMs: 75
       })
@@ -281,7 +346,7 @@ describe('orcad release stream', () => {
     const host = new AbortController()
     const path = join(await makeTempDir(), asset)
     const { response } = await fetchWithVerifiedRedirects(`${baseUrl}/blocked`, {
-      allowLoopbackHttp: true,
+      fixtureOrigin: baseUrl,
       headersTimeoutOnly: true,
       signal: host.signal
     })
@@ -295,7 +360,7 @@ describe('orcad release stream', () => {
     host.abort(new Error('Host stopped'))
     await failure
     await closed.promise
-    const retry = await fetchWithVerifiedRedirects(`${baseUrl}/retry`, { allowLoopbackHttp: true })
+    const retry = await fetchWithVerifiedRedirects(`${baseUrl}/retry`, { fixtureOrigin: baseUrl })
     expect(await streamAndHashDownload(retry.response, path)).toBe(digest)
     expect(await readFile(path, 'utf8')).toBe('hello')
   })

@@ -12,7 +12,12 @@ const MAX_REDIRECT_HOPS = 10
 const FETCH_TIMEOUT_MS = 60_000
 
 const SAFE_TAG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+const GITHUB_RELEASE_HOSTS = new Set([
+  'github.com',
+  'release-assets.githubusercontent.com',
+  'objects.githubusercontent.com'
+])
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 export type LinuxServerArch = 'x64' | 'arm64'
 
@@ -32,50 +37,47 @@ function orcadLinuxServerAssetName(arch: LinuxServerArch): string {
   return `orca-server-linux-${arch}.tar.gz`
 }
 
-export function assertVerifiedReleaseUrl(rawUrl: string, allowLoopbackHttp: boolean): URL {
-  let parsed: URL
-  try {
-    parsed = new URL(rawUrl)
-  } catch {
-    throw new Error(`Invalid release URL: ${rawUrl}`)
+function hasIsolatedProfile(): boolean {
+  return Boolean(process.env.ORCA_E2E_USER_DATA_DIR?.trim())
+}
+
+function assertVerifiedReleaseUrl(url: URL, fixtureOrigin?: string): void {
+  const allowed = fixtureOrigin
+    ? hasIsolatedProfile() &&
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      LOOPBACK_HOSTS.has(url.hostname) &&
+      url.origin === fixtureOrigin
+    : url.protocol === 'https:' && !url.port && GITHUB_RELEASE_HOSTS.has(url.hostname)
+  if (!allowed || url.username || url.password) {
+    throw new Error(
+      `Refusing release URL (${url.protocol}//${url.host}): expected ${fixtureOrigin ? 'the isolated loopback fixture origin' : 'a trusted GitHub HTTPS release host'}.`
+    )
   }
-  if (parsed.protocol === 'https:') {
-    return parsed
-  }
-  if (allowLoopbackHttp && parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname)) {
-    return parsed
-  }
-  throw new Error(
-    `Refusing non-HTTPS release URL (${parsed.protocol}//${parsed.host}): release downloads require HTTPS.`
-  )
 }
 
 export function resolveOrcadReleaseBaseUrl(override?: string): {
   baseUrl: string
-  allowLoopbackHttp: boolean
+  fixtureOrigin?: string
 } {
-  const fixtureMode = process.env.NODE_ENV === 'test' || Boolean(process.env.ORCA_E2E_USER_DATA_DIR)
-  const trimmed = fixtureMode
+  const trimmed = hasIsolatedProfile()
     ? (override ?? process.env[ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV])?.trim()
     : undefined
   if (trimmed) {
-    const parsed = assertVerifiedReleaseUrl(trimmed, true)
-    if (!LOOPBACK_HOSTS.has(parsed.hostname)) {
-      throw new Error('Release test fixtures must use a loopback URL.')
-    }
+    const parsed = new URL(trimmed)
+    assertVerifiedReleaseUrl(parsed, parsed.origin)
     return {
       baseUrl: parsed.toString().replace(/\/+$/, ''),
-      allowLoopbackHttp: parsed.protocol === 'http:'
+      fixtureOrigin: parsed.origin
     }
   }
-  return { baseUrl: DEFAULT_RELEASES_BASE_URL, allowLoopbackHttp: false }
+  return { baseUrl: DEFAULT_RELEASES_BASE_URL }
 }
 
 export async function fetchWithVerifiedRedirects(
   initialUrl: string,
   options: {
     method?: 'GET' | 'HEAD'
-    allowLoopbackHttp: boolean
+    fixtureOrigin?: string
     signal?: AbortSignal
     headersTimeoutOnly?: boolean
     timeoutMs?: number
@@ -85,9 +87,10 @@ export async function fetchWithVerifiedRedirects(
   const fetcher = options.fetcher ?? fetch
   const method = options.method ?? 'GET'
   const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS
-  let current = assertVerifiedReleaseUrl(initialUrl, options.allowLoopbackHttp).toString()
+  let current = new URL(initialUrl)
 
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+    assertVerifiedReleaseUrl(current, options.fixtureOrigin)
     const hopController = options.headersTimeoutOnly ? new AbortController() : null
     const timeoutSignal = hopController?.signal ?? AbortSignal.timeout(timeoutMs)
     const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal
@@ -100,7 +103,7 @@ export async function fetchWithVerifiedRedirects(
       : null
     let response: Response
     try {
-      response = await fetcher(current, {
+      response = await fetcher(current.toString(), {
         method,
         redirect: 'manual',
         signal
@@ -120,13 +123,10 @@ export async function fetchWithVerifiedRedirects(
       if (hop === MAX_REDIRECT_HOPS) {
         throw new Error(`Release request exceeded ${MAX_REDIRECT_HOPS} redirects.`)
       }
-      current = assertVerifiedReleaseUrl(
-        new URL(location, current).toString(),
-        options.allowLoopbackHttp
-      ).toString()
+      current = new URL(location, current)
       continue
     }
-    return { response, finalUrl: current }
+    return { response, finalUrl: current.toString() }
   }
   throw new Error(`Release request exceeded ${MAX_REDIRECT_HOPS} redirects.`)
 }
@@ -171,13 +171,13 @@ function releaseTagVersion(tag: string): string {
 
 async function resolveLatestStableTag(
   baseUrl: string,
-  allowLoopbackHttp: boolean,
+  fixtureOrigin: string | undefined,
   signal: AbortSignal | undefined,
   fetcher?: typeof fetch
 ): Promise<{ tag: string; version: string } | null> {
   const { response, finalUrl } = await fetchWithVerifiedRedirects(`${baseUrl}/latest`, {
     method: 'HEAD',
-    allowLoopbackHttp,
+    fixtureOrigin,
     signal,
     fetcher
   })
@@ -189,11 +189,18 @@ async function resolveLatestStableTag(
   if (!response.ok) {
     throw new Error(`Failed to resolve latest release (HTTP ${response.status}).`)
   }
-  const match = /\/tag\/([^/?#]+)$/.exec(new URL(finalUrl).pathname)
-  if (!match?.[1]) {
+  const tagRoot = new URL(`${baseUrl}/tag/`)
+  const final = new URL(finalUrl)
+  const encodedTag = final.pathname.slice(tagRoot.pathname.length)
+  if (
+    final.origin !== tagRoot.origin ||
+    !final.pathname.startsWith(tagRoot.pathname) ||
+    !encodedTag ||
+    encodedTag.includes('/')
+  ) {
     throw new Error(`Latest release redirect did not name a tag (${finalUrl}).`)
   }
-  const tag = decodeURIComponent(match[1])
+  const tag = decodeURIComponent(encodedTag)
   return { tag, version: releaseTagVersion(tag) }
 }
 
@@ -205,7 +212,7 @@ export async function resolveOrcadReleaseTarget(options: {
   fetcher?: typeof fetch
 }): Promise<OrcadReleaseResolution> {
   options.signal?.throwIfAborted()
-  const { baseUrl, allowLoopbackHttp } = resolveOrcadReleaseBaseUrl(options.baseUrlOverride)
+  const { baseUrl, fixtureOrigin } = resolveOrcadReleaseBaseUrl(options.baseUrlOverride)
   let tag: string
   let version: string
   if (options.targetTag) {
@@ -214,7 +221,7 @@ export async function resolveOrcadReleaseTarget(options: {
   } else {
     const latest = await resolveLatestStableTag(
       baseUrl,
-      allowLoopbackHttp,
+      fixtureOrigin,
       options.signal,
       options.fetcher
     )
@@ -233,7 +240,7 @@ export async function resolveOrcadReleaseTarget(options: {
   const checksumsUrl = `${downloadBase}/${CHECKSUMS_FILENAME}`
   const { response } = await fetchWithVerifiedRedirects(checksumsUrl, {
     method: 'GET',
-    allowLoopbackHttp,
+    fixtureOrigin,
     signal: options.signal,
     fetcher: options.fetcher
   })
