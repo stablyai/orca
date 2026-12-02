@@ -312,6 +312,8 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  /** Its agent's output has all reached the spool; an older daemon never says so. */
+  outputEnded?: true
   /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
   treeCloseUnproven?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
@@ -349,6 +351,8 @@ export type ProviderRelayListResult = {
   daemonInstance?: string
   /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */
   listsChats?: true
+  /** Its relays carry `outputEnded`; an older daemon's exited relays may still be draining. */
+  reportsOutputEnded?: true
 }
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */

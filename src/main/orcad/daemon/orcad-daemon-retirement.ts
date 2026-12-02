@@ -1,13 +1,13 @@
 // Daemons outlive orcad; retire only after their atomic cross-generation census proves no live sessions.
 // Busy/unresponsive daemons stay up, and orcad shutdown does not wait indefinitely.
 import {
-  countLiveDaemonSessionsAndRelays,
   releaseDaemonRetirementFence,
   requestIdleDaemonRetirement
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { DaemonIdleRetirementResult } from '../../daemon/providers/adapter/daemon-pty-runtime-state'
 import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
+import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 
 export type OrcadDaemonRetirement = {
   retirement: OrcadDaemonRetirementVerdict
@@ -17,18 +17,41 @@ export type OrcadDaemonRetirement = {
   lateRetirement?: Promise<boolean>
 }
 
+/** Daemon terminals and the kept chats still running or holding output (ended records aren't). */
 export async function countLiveOrcadDaemonSessions(): Promise<number | null> {
   try {
-    return await countLiveDaemonSessionsAndRelays()
+    const { countLiveOrcadDaemonWork } = await import('../diagnostics/orcad-terminal-census')
+    return await countLiveOrcadDaemonWork()
   } catch {
     return null
   }
+}
+
+/** Reclaims ended records only when a fresh authoritative check shows nothing left to keep. */
+async function closeFinishedRelaysWhenIdle(): Promise<void> {
+  const { listDaemonGenerations } = await import('../diagnostics/orcad-terminal-census')
+  const generations = await listDaemonGenerations()
+  if (!generations) {
+    return
+  }
+  const sessions = generations.reduce((sum, generation) => sum + generation.sessions.length, 0)
+  const recorded = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
+  const endedOnlyRecords = generations.every(
+    (generation) => generation.liveRelays === 0 || generation.runningRelays === 0
+  )
+  if (sessions > 0 || recorded === 0 || !endedOnlyRecords) {
+    return
+  }
+  const { closeFinishedRelays } = await import('./orcad-finished-relays')
+  await closeFinishedRelays(generations)
 }
 
 type RetirementPorts = {
   request: typeof requestIdleDaemonRetirement
   releaseFence: typeof releaseDaemonRetirementFence
   countLiveSessions: typeof countLiveOrcadDaemonSessions
+  /** Before asking: ended agents' records would otherwise keep the daemon busy for a day. */
+  closeFinished: () => Promise<void>
   timeoutMs: number
   signal?: AbortSignal
 }
@@ -37,6 +60,7 @@ const DEFAULT_PORTS: RetirementPorts = {
   request: requestIdleDaemonRetirement,
   releaseFence: releaseDaemonRetirementFence,
   countLiveSessions: countLiveOrcadDaemonSessions,
+  closeFinished: closeFinishedRelaysWhenIdle,
   timeoutMs: ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS
 }
 
@@ -75,7 +99,7 @@ function raceWithTimeoutOrAbort<T, F>(
 export async function retireOrcadDaemonIfIdle(
   ports: Partial<RetirementPorts> = {}
 ): Promise<OrcadDaemonRetirement> {
-  const { request, releaseFence, countLiveSessions, timeoutMs, signal } = {
+  const { request, releaseFence, countLiveSessions, closeFinished, timeoutMs, signal } = {
     ...DEFAULT_PORTS,
     ...ports
   }
@@ -88,7 +112,22 @@ export async function retireOrcadDaemonIfIdle(
   }
   const attemptId = ++latestRetirementAttempt
   const ownsFence = (): boolean => !signal?.aborted && attemptId === latestRetirementAttempt
-  const attempt = request().catch(() => ({ state: 'unverifiable' as const }))
+  const shouldCloseFinished = ports.closeFinished !== undefined || providerRelayRoute() !== null
+  const attempt = shouldCloseFinished
+    ? raceWithTimeoutOrAbort(
+        closeFinished().catch(() => {}),
+        timeoutMs,
+        signal,
+        undefined
+      )
+        .then(() => {
+          if (signal?.aborted) {
+            return { state: 'unverifiable' as const }
+          }
+          return request()
+        })
+        .catch(() => ({ state: 'unverifiable' as const }))
+    : request().catch(() => ({ state: 'unverifiable' as const }))
   const result = await raceWithTimeoutOrAbort<DaemonIdleRetirementResult, { state: 'timed-out' }>(
     attempt,
     timeoutMs,
