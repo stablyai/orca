@@ -5,6 +5,7 @@ import {
   JournalVacuumCompactionPass,
   type JournalVacuumCompactionPassOptions
 } from './journal-vacuum-compaction-pass'
+import { removeRetiredCompactionFilesAsync } from './journal-vacuum-worker-runner'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalBackgroundConversions } from './journal-sql-conversions'
@@ -34,7 +35,6 @@ export async function runJournalPeriodicMaintenance(
   await maintenance.pages({ kind: 'page-reclaim' }, maintenance.reclaim)
   await maintenance.storedOutput.tick(maintenance)
   await maintenance.derivedJsonCleanup.tick((page, limit) => maintenance.pages(page, limit))
-  await maintenance.vacuumCompaction?.checkEligibility()
 }
 
 /**
@@ -100,8 +100,9 @@ export function createJournalSqlMaintenance(
         }
       }
     )
-    writer.onWriterMutation = (reopensEligibility) => vacuum.noteWriterMutation(reopensEligibility)
+    writer.onWriterMutation = (reopen) => vacuum.noteWriterMutation(reopen)
     maintenance.vacuumCompaction = vacuum
+    void removeRetiredCompactionFilesAsync(legacySource)
   }
   return maintenance
 }

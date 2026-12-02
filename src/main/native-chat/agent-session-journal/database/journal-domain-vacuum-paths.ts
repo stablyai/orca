@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 export const JOURNAL_COMPACTION_V1_DONE = 'journal.compaction.v1_done'
 export const JOURNAL_PENDING_COMPACT_FILE = '.journal-domain-compact-pending.db'
 export const JOURNAL_PENDING_MANIFEST_FILE = '.journal-domain-compact-pending.json'
+export const JOURNAL_RETIRED_COMPACT_PREFIX = '.journal-domain-compact-retired-'
 
 export type JournalDatabaseStatRevision = {
   dev: string
@@ -56,7 +57,8 @@ export type JournalVacuumSnapshotPrepareResult =
   | {
       status: 'prepared'
       commitRevision: number
-      fileRevision: JournalDatabaseFileRevision
+      dataVersion: number
+      statRevision: JournalDatabaseStatRevision
       beforeBytes: number
     }
 
@@ -66,6 +68,7 @@ export type JournalVacuumSnapshotStageRequest = {
   compactSize: number
   beforeBytes: number
   commitRevision: number
+  dataVersion: number
   fileRevision: JournalDatabaseFileRevision
   logicalRevision: JournalDatabaseLogicalRevision
 }
@@ -94,4 +97,8 @@ export function journalDomainPendingManifestPath(dbPath: string): string {
 
 export function journalDomainCompactionBackupPath(dbPath: string): string {
   return `${dbPath}.bak`
+}
+
+export function journalDomainRetiredCompactPath(dbPath: string, tag: string): string {
+  return join(dirname(dbPath), `${JOURNAL_RETIRED_COMPACT_PREFIX}${tag}.db`)
 }

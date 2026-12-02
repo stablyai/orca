@@ -27,7 +27,7 @@ const {
   doneKey,
   doneStamp,
   expectedSchemaVersion,
-  expectedFileRevision
+  expectedStatRevision
 } = data;
 
 const compactPath = join(
@@ -92,16 +92,16 @@ function readFileRevision(p) {
   };
 }
 
-function revMatches(rev) {
+function statRevMatches(rev) {
   return (
     rev.walSize === 0 &&
     !rev.hasRollbackJournal &&
-    rev.dev === expectedFileRevision.dev &&
-    rev.ino === expectedFileRevision.ino &&
-    rev.size === expectedFileRevision.size &&
-    rev.mtimeNs === expectedFileRevision.mtimeNs &&
-    rev.ctimeNs === expectedFileRevision.ctimeNs &&
-    rev.changeCounter === expectedFileRevision.changeCounter
+    rev.changeCounter >= 0 &&
+    rev.dev === expectedStatRevision.dev &&
+    rev.ino === expectedStatRevision.ino &&
+    rev.size === expectedStatRevision.size &&
+    rev.mtimeNs === expectedStatRevision.mtimeNs &&
+    rev.ctimeNs === expectedStatRevision.ctimeNs
   );
 }
 
@@ -152,7 +152,8 @@ function readLogicalRevision(db) {
 const startedAt = performance.now();
 (function run() {
   try {
-    if (!revMatches(readFileRevision(sourcePath))) {
+    const beforeRev = readFileRevision(sourcePath);
+    if (!statRevMatches(beforeRev)) {
       sendAndExit({ type: 'stale', reason: 'source-changed-before-vacuum' });
       return;
     }
@@ -174,7 +175,8 @@ const startedAt = performance.now();
       source.close();
     }
 
-    if (!revMatches(readFileRevision(sourcePath))) {
+    const afterRev = readFileRevision(sourcePath);
+    if (!statRevMatches(afterRev) || afterRev.changeCounter !== beforeRev.changeCounter) {
       cleanupCompact();
       sendAndExit({ type: 'stale', reason: 'source-changed-during-vacuum' });
       return;
@@ -228,6 +230,7 @@ const startedAt = performance.now();
       type: 'done',
       compactPath,
       compactSize: statSync(compactPath).size,
+      changeCounter: beforeRev.changeCounter,
       logicalRevision,
       durationMs: performance.now() - startedAt
     });

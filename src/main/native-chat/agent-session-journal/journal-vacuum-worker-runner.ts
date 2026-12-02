@@ -4,8 +4,9 @@ import { runProcess } from '@orca/process-host'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION } from './database/journal-domain-migrations'
 import {
   JOURNAL_COMPACTION_V1_DONE,
-  type JournalDatabaseFileRevision,
-  type JournalDatabaseLogicalRevision
+  JOURNAL_RETIRED_COMPACT_PREFIX,
+  type JournalDatabaseLogicalRevision,
+  type JournalDatabaseStatRevision
 } from './database/journal-domain-vacuum-paths'
 import { journalVacuumWorkerSource } from './database/journal-vacuum-worker-source'
 
@@ -14,6 +15,7 @@ export type JournalVacuumWorkerOutcome =
       status: 'done'
       compactPath: string
       compactSize: number
+      changeCounter: number
       logicalRevision: JournalDatabaseLogicalRevision
       durationMs: number
     }
@@ -73,6 +75,20 @@ async function removeCompactionRunArtifactsAsync(
   }
 }
 
+/** Asynchronously unlinks retired pre-swap database copies off the startup critical path. */
+export async function removeRetiredCompactionFilesAsync(directory: string): Promise<void> {
+  try {
+    const entries = await readdir(directory)
+    await Promise.allSettled(
+      entries
+        .filter((name) => name.startsWith(JOURNAL_RETIRED_COMPACT_PREFIX) && name.endsWith('.db'))
+        .map((name) => rm(join(directory, name), { force: true }))
+    )
+  } catch {
+    /* Best-effort post-open cleanup; retried on the next launch if directory is busy. */
+  }
+}
+
 /**
  * Runs a read-only `VACUUM INTO` + verification in a low-priority killable child process via
  * `@orca/process-host`. Aborting terminates the child immediately and deletes its temp files
@@ -82,7 +98,7 @@ export async function runBackgroundJournalVacuumWorker(params: {
   sourcePath: string
   runId: number
   doneStamp: string
-  expectedFileRevision: JournalDatabaseFileRevision
+  expectedStatRevision: JournalDatabaseStatRevision
   signal: AbortSignal
   program?: string
 }): Promise<JournalVacuumWorkerOutcome> {
@@ -105,10 +121,11 @@ export async function runBackgroundJournalVacuumWorker(params: {
         doneKey: JOURNAL_COMPACTION_V1_DONE,
         doneStamp: params.doneStamp,
         expectedSchemaVersion: JOURNAL_DOMAIN_SCHEMA_VERSION,
-        expectedFileRevision: params.expectedFileRevision
+        expectedStatRevision: params.expectedStatRevision
       }),
       timeoutMs: null,
       maxOutputBytes: 64 * 1024,
+      terminationBarrier: true,
       signal: params.signal
     })
   } catch (error) {
@@ -128,6 +145,7 @@ export async function runBackgroundJournalVacuumWorker(params: {
         parsed.type === 'done' &&
         typeof parsed.compactPath === 'string' &&
         typeof parsed.compactSize === 'number' &&
+        typeof parsed.changeCounter === 'number' &&
         typeof parsed.durationMs === 'number'
       ) {
         const logicalRevision = parseLogicalRevision(parsed.logicalRevision)
@@ -136,6 +154,7 @@ export async function runBackgroundJournalVacuumWorker(params: {
             status: 'done',
             compactPath: parsed.compactPath,
             compactSize: parsed.compactSize,
+            changeCounter: parsed.changeCounter,
             logicalRevision,
             durationMs: parsed.durationMs
           }

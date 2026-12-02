@@ -6,10 +6,11 @@ import {
 } from '../../worker-threads/worker-thread-entry-path'
 import {
   isMutatingJournalSqlCommand,
-  reopensJournalVacuumEligibility,
+  journalVacuumEligibilityReopen,
   type JournalSqlRequest,
   type JournalSqlResponse,
-  type JournalSqlTiming
+  type JournalSqlTiming,
+  type JournalVacuumEligibilityReopen
 } from './journal-sql-protocol'
 import { JournalSqlWriterStallReport } from './journal-sql-writer-stall-report'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
@@ -62,8 +63,7 @@ export class JournalSqlOwner {
   onFault: (error: Error) => void = () => {}
   /** Each mid-run change of compressed tool-output writes, after the writer has it. */
   onStoredOutputWrites: (enabled: boolean) => void = () => {}
-  /** Fired synchronously when a mutating request is submitted to the writer. */
-  onWriterMutation: (reopensEligibility: boolean) => void = () => {}
+  onWriterMutation: (reopen: JournalVacuumEligibilityReopen) => void = () => {}
   private readonly stalls = new JournalSqlWriterStallReport()
   /** Every acknowledged request's round trip, for benchmarks. */
   onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
@@ -238,7 +238,7 @@ export class JournalSqlOwner {
     }
     const mutating = isMutatingJournalSqlCommand(command)
     if (mutating) {
-      this.onWriterMutation(reopensJournalVacuumEligibility(command))
+      this.onWriterMutation(journalVacuumEligibilityReopen(command))
     }
     const id = ++this.nextId
     return new Promise((resolve, reject) => {

@@ -74,13 +74,13 @@ export const READ_ONLY_JOURNAL_MAINTENANCE_KINDS = new Set([
   'vacuum-compaction-state'
 ])
 
-const VACUUM_ELIGIBILITY_MAINTENANCE_KINDS = new Set([
+const VACUUM_BACKFILL_MAINTENANCE_KINDS = new Set([
   'stored-output-compaction',
   'stored-output-commit-prepared',
-  'derived-json-cleanup',
-  'import-page',
-  'import-finish'
+  'derived-json-cleanup'
 ])
+
+export type JournalVacuumEligibilityReopen = 'none' | 'write' | 'backfill'
 
 export function isMutatingJournalSqlCommand(command: JournalSqlRequest['command']): boolean {
   if (
@@ -99,11 +99,18 @@ export function isMutatingJournalSqlCommand(command: JournalSqlRequest['command'
   )
 }
 
-/** True only for commands that can add items or advance backfill cursors, reopening settled eligibility. */
-export function reopensJournalVacuumEligibility(command: JournalSqlRequest['command']): boolean {
-  return (
-    command.type === 'write' ||
-    (command.type === 'maintenance' &&
-      VACUUM_ELIGIBILITY_MAINTENANCE_KINDS.has(command.operation.kind))
-  )
+/** Classifies whether a mutation adds rows (`write`) or advances backfill cursors (`backfill`). */
+export function journalVacuumEligibilityReopen(
+  command: JournalSqlRequest['command']
+): JournalVacuumEligibilityReopen {
+  if (command.type === 'maintenance') {
+    if (VACUUM_BACKFILL_MAINTENANCE_KINDS.has(command.operation.kind)) {
+      return 'backfill'
+    }
+    if (command.operation.kind === 'import-page' || command.operation.kind === 'import-finish') {
+      return 'write'
+    }
+    return 'none'
+  }
+  return command.type === 'write' ? 'write' : 'none'
 }

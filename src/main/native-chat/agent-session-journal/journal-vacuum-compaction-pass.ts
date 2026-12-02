@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises'
 import type { JournalSqlActivity } from './journal-sql-activity'
 import type { JournalSqlOwner } from './journal-sql-owner'
+import type { JournalVacuumEligibilityReopen } from './journal-sql-protocol'
 import {
   journalDomainPendingCompactPath,
   journalDomainPendingManifestPath
@@ -50,6 +51,7 @@ export class JournalVacuumCompactionPass {
   private done = false
   private ready = false
   private emptySettled = false
+  private waitingSettled = false
   private missingCursorChecks = 0
   private lowDiskSkipped = false
   private attemptsThisLaunch = 0
@@ -88,10 +90,13 @@ export class JournalVacuumCompactionPass {
   }
 
   /** Called synchronously on any mutating writer request: aborts in-flight work and drops staged swaps. */
-  noteWriterMutation(reopensEligibility = true): void {
+  noteWriterMutation(reopen: JournalVacuumEligibilityReopen = 'write'): void {
     this.mutationEpoch++
-    if (reopensEligibility) {
+    if (reopen === 'write') {
       this.emptySettled = false
+    } else if (reopen === 'backfill') {
+      this.emptySettled = false
+      this.waitingSettled = false
       this.missingCursorChecks = 0
     }
     if (this.inFlightAbort) {
@@ -110,19 +115,23 @@ export class JournalVacuumCompactionPass {
     this.inFlightAbort?.abort()
   }
 
-  /** Cheap O(1) meta/rowid eligibility check; stops polling once done, empty, or cursors absent. */
-  async checkEligibility(): Promise<boolean> {
-    if (
+  private isSettledOrBlocked(): boolean {
+    return (
       this.done ||
       this.emptySettled ||
+      this.waitingSettled ||
       this.lowDiskSkipped ||
       this.pendingSwap ||
       this.inFlightAbort !== undefined ||
       this.stopped.aborted ||
-      this.missingCursorChecks >= 2 ||
       this.attemptsThisLaunch >= this.maxAttemptsPerLaunch ||
       performance.now() < this.retryAt
-    ) {
+    )
+  }
+
+  /** Cheap O(1) meta/rowid eligibility check; settles once done, empty, waiting, or cursors absent. */
+  async checkEligibility(): Promise<boolean> {
+    if (this.isSettledOrBlocked() || this.missingCursorChecks >= 2) {
       return false
     }
     if (this.ready) {
@@ -150,6 +159,10 @@ export class JournalVacuumCompactionPass {
       return false
     }
     this.missingCursorChecks = 0
+    if (state.eligibility.status === 'waiting') {
+      this.waitingSettled = true
+      return false
+    }
     if (state.eligibility.status === 'ready') {
       this.ready = true
       return true
@@ -159,17 +172,7 @@ export class JournalVacuumCompactionPass {
 
   /** Runs background read-only compaction once the store stays uninterruptedly idle. */
   async runWhenIdle(): Promise<void> {
-    if (
-      this.done ||
-      this.emptySettled ||
-      this.lowDiskSkipped ||
-      this.pendingSwap ||
-      this.inFlightAbort !== undefined ||
-      this.stopped.aborted ||
-      this.attemptsThisLaunch >= this.maxAttemptsPerLaunch ||
-      performance.now() < this.retryAt ||
-      this.activity.isActive
-    ) {
+    if (this.isSettledOrBlocked() || this.activity.isActive) {
       return
     }
     if (!this.ready) {
@@ -224,7 +227,7 @@ export class JournalVacuumCompactionPass {
         sourcePath: this.dbPath,
         runId: ++this.runCounter,
         doneStamp,
-        expectedFileRevision: prepared.fileRevision,
+        expectedStatRevision: prepared.statRevision,
         signal
       })
 
@@ -250,7 +253,8 @@ export class JournalVacuumCompactionPass {
         compactSize: outcome.compactSize,
         beforeBytes: prepared.beforeBytes,
         commitRevision: prepared.commitRevision,
-        fileRevision: prepared.fileRevision,
+        dataVersion: prepared.dataVersion,
+        fileRevision: { ...prepared.statRevision, changeCounter: outcome.changeCounter },
         logicalRevision: outcome.logicalRevision
       })
       compactPath = undefined

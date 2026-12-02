@@ -6,17 +6,17 @@ import { journalSqlFailure } from '../journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from '../journal-sql-protocol'
 import { JOURNAL_STORED_OUTPUT_CURSOR } from '../journal-stored-output-rewrite'
 import { tryFoldJournalTextTails } from '../journal-text-tail'
-import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database'
+import { JOURNAL_BUSY_TIMEOUT_MS, journalPragmaNumber } from './journal-database'
 import {
   checkJournalVacuumDiskSpace,
   fsyncDirectory,
   removeDatabaseWithSidecars
 } from './journal-domain-vacuum-files'
 import {
-  fileRevisionsEqual,
   journalDomainPendingCompactPath,
-  readDatabaseFileRevision,
+  readDatabaseStatRevision,
   removePendingSwapArtifacts,
+  statRevisionsEqual,
   writePendingSwapManifest
 } from './journal-domain-vacuum-manifest'
 import {
@@ -142,32 +142,38 @@ export function prepareJournalVacuumSnapshot(params: {
     }
   }
 
-  const current = readDatabaseFileRevision(dbPath)
+  // Use lstat-only metadata + SQLite's own connection here: opening/closing any raw fd to dbPath
+  // on POSIX would release the process's fcntl locks held by this live SQLite writer connection.
+  const current = readDatabaseStatRevision(dbPath)
   if (!current || current.walSize !== 0 || current.hasRollbackJournal) {
     return { status: 'busy', reason: 'wal-not-empty' }
   }
+  const dataVersion = journalPragmaNumber(db, 'data_version')
   return {
     status: 'prepared',
     commitRevision,
-    fileRevision: current.revision,
+    dataVersion,
+    statRevision: current.revision,
     beforeBytes: Number(current.revision.size)
   }
 }
 
 /** Atomically verifies no commit occurred and publishes the pending swap inside the writer worker. */
 export function stageJournalVacuumSnapshot(params: {
+  db: Database.Database
   dbPath: string
   currentCommitRevision: number
   stage: JournalVacuumSnapshotStageRequest
 }): boolean {
-  const { dbPath, currentCommitRevision, stage } = params
-  const current = readDatabaseFileRevision(dbPath)
+  const { db, dbPath, currentCommitRevision, stage } = params
+  const current = readDatabaseStatRevision(dbPath)
   const unchanged =
     currentCommitRevision === stage.commitRevision &&
+    journalPragmaNumber(db, 'data_version') === stage.dataVersion &&
     current !== null &&
     current.walSize === 0 &&
     !current.hasRollbackJournal &&
-    fileRevisionsEqual(current.revision, stage.fileRevision)
+    statRevisionsEqual(current.revision, stage.fileRevision)
   if (!unchanged) {
     removeDatabaseWithSidecars(stage.compactPath)
     return false
@@ -241,6 +247,7 @@ export function runJournalVacuumSnapshotControl(
         return { type: 'vacuum-snapshot-staged', id: request.id, staged: false }
       }
       const staged = stageJournalVacuumSnapshot({
+        db: state.db,
         dbPath: state.dbPath,
         currentCommitRevision: state.commitRevision,
         stage: request.command.stage

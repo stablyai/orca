@@ -34,13 +34,14 @@ import {
 import {
   journalDomainPendingCompactPath,
   journalDomainPendingManifestPath,
-  readDatabaseFileRevision,
+  readDatabaseStatRevision,
   readPendingSwapManifest,
   writePendingSwapManifest
 } from './journal-domain-vacuum-manifest'
+import { JOURNAL_RETIRED_COMPACT_PREFIX } from './journal-domain-vacuum-paths'
 import { hasCompactedDatabaseMarker } from './journal-domain-vacuum-verify'
 import { JournalSqlActivity } from '../journal-sql-activity'
-import { reopensJournalVacuumEligibility } from '../journal-sql-protocol'
+import { journalVacuumEligibilityReopen } from '../journal-sql-protocol'
 import { JournalVacuumCompactionPass } from '../journal-vacuum-compaction-pass'
 import { runBackgroundJournalVacuumWorker } from '../journal-vacuum-worker-runner'
 import { writeJournalDomainCurrentItem } from '../journal-domain-current-item'
@@ -160,7 +161,7 @@ async function stageVerifiedPendingSwap(dbPath: string): Promise<{
     sourcePath: dbPath,
     runId: 99,
     doneStamp,
-    expectedFileRevision: prepared.fileRevision,
+    expectedStatRevision: prepared.statRevision,
     signal: new AbortController().signal
   })
   if (outcome.status !== 'done') {
@@ -173,7 +174,7 @@ async function stageVerifiedPendingSwap(dbPath: string): Promise<{
     doneStamp,
     compactSize: outcome.compactSize,
     beforeBytes: prepared.beforeBytes,
-    fileRevision: prepared.fileRevision,
+    fileRevision: { ...prepared.statRevision, changeCounter: outcome.changeCounter },
     logicalRevision: outcome.logicalRevision
   })
   return { beforeBytes: prepared.beforeBytes, beforeRows }
@@ -230,23 +231,23 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     expect(await missingPass.checkEligibility()).toBe(false)
     expect(missingQueries).toBe(2)
     // Periodic page-reclaim must NOT defeat missing-cursors settlement across 100 ticks.
-    const pageReclaimReopens = reopensJournalVacuumEligibility({
+    const pageReclaimReopen = journalVacuumEligibilityReopen({
       type: 'maintenance',
       operation: { kind: 'page-reclaim' }
     })
-    expect(pageReclaimReopens).toBe(false)
+    expect(pageReclaimReopen).toBe('none')
     for (let tick = 0; tick < 100; tick++) {
-      missingPass.noteWriterMutation(pageReclaimReopens)
+      missingPass.noteWriterMutation(pageReclaimReopen)
       expect(await missingPass.checkEligibility()).toBe(false)
     }
     expect(missingQueries).toBe(2)
-    // A real backfill/write mutation reopens eligibility.
-    missingPass.noteWriterMutation(
-      reopensJournalVacuumEligibility({
-        type: 'maintenance',
-        operation: { kind: 'derived-json-cleanup' }
-      })
-    )
+    // A real backfill cursor mutation reopens missing-cursors eligibility.
+    const backfillReopen = journalVacuumEligibilityReopen({
+      type: 'maintenance',
+      operation: { kind: 'derived-json-cleanup' }
+    })
+    expect(backfillReopen).toBe('backfill')
+    missingPass.noteWriterMutation(backfillReopen)
     expect(await missingPass.checkEligibility()).toBe(false)
     expect(missingQueries).toBe(3)
 
@@ -268,13 +269,46 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     )
     expect(await emptyPass.checkEligibility()).toBe(false)
     for (let tick = 0; tick < 100; tick++) {
-      emptyPass.noteWriterMutation(pageReclaimReopens)
+      emptyPass.noteWriterMutation(pageReclaimReopen)
       expect(await emptyPass.checkEligibility()).toBe(false)
     }
     expect(emptyQueries).toBe(1)
-    emptyPass.noteWriterMutation(true)
+    emptyPass.noteWriterMutation('write')
     expect(await emptyPass.checkEligibility()).toBe(false)
     expect(emptyQueries).toBe(2)
+
+    // Waiting after finished backfills + new append settles (0 steady-idle RPCs) and recovers on backfill.
+    let waitingQueries = 0
+    let waitingStatus: 'waiting' | 'ready' = 'waiting'
+    const waitingPass = new JournalVacuumCompactionPass(
+      dbPath,
+      {
+        maintain: async () => {
+          waitingQueries++
+          return {
+            kind: 'vacuum-compaction-state',
+            eligibility:
+              waitingStatus === 'ready' ? { status: 'ready', maxRowId: 11 } : { status: 'waiting' }
+          }
+        },
+        prepareVacuumSnapshot: async () => ({ status: 'not-ready' }),
+        stageVacuumSnapshot: async () => false
+      },
+      new JournalSqlActivity(),
+      new AbortController().signal,
+      () => {}
+    )
+    expect(await waitingPass.checkEligibility()).toBe(false)
+    for (let tick = 0; tick < 100; tick++) {
+      waitingPass.noteWriterMutation('none')
+      waitingPass.noteWriterMutation('write')
+      expect(await waitingPass.checkEligibility()).toBe(false)
+    }
+    expect(waitingQueries).toBe(1)
+    waitingStatus = 'ready'
+    waitingPass.noteWriterMutation('backfill')
+    expect(await waitingPass.checkEligibility()).toBe(true)
+    expect(waitingQueries).toBe(2)
   })
 
   it('enforces the 1.25x free-disk gate on DB and separate temp volumes (fail-closed)', async () => {
@@ -431,13 +465,20 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       v14265.close()
     }
 
-    // Runs at most once: a subsequent launch does not re-stage any pending swap.
+    // Runs at most once, and post-open async cleanup reaps the retired pre-swap hardlink.
     const secondLaunch = await JournalSqlDatabase.open(dir, {
       writerPath: journalSqlWorkerPath(),
       readerPath: journalSqlReaderPath(),
       onMaintenanceError: (error) => errors.push(error),
       vacuumCompaction: { idleQuiesceMs: 0 }
     })
+    await vi.waitFor(
+      () =>
+        expect(
+          readdirSync(dir).filter((name) => name.startsWith(JOURNAL_RETIRED_COMPACT_PREFIX))
+        ).toEqual([]),
+      { timeout: 10_000 }
+    )
     await secondLaunch.startMaintenance()
     await secondLaunch.close()
     expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false)
@@ -455,7 +496,7 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     } finally {
       db.close()
     }
-    const rev = readDatabaseFileRevision(dbPath)!.revision
+    const rev = readDatabaseStatRevision(dbPath)!.revision
 
     // Spawn failure (ENOENT) must settle immediately without hanging maintenance or shutdown.
     const spawnErrors: unknown[] = []
@@ -470,7 +511,8 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
         prepareVacuumSnapshot: async () => ({
           status: 'prepared',
           commitRevision: 1,
-          fileRevision: rev,
+          dataVersion: 1,
+          statRevision: rev,
           beforeBytes: Number(rev.size)
         }),
         stageVacuumSnapshot: async () => false
@@ -509,7 +551,8 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
         prepareVacuumSnapshot: async () => ({
           status: 'prepared',
           commitRevision: workerCalls,
-          fileRevision: rev,
+          dataVersion: 1,
+          statRevision: rev,
           beforeBytes: Number(rev.size)
         }),
         stageVacuumSnapshot: async () => false
@@ -553,7 +596,7 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     // Real child abort cleans up this run's temp DB + sidecars after child exit without touching others.
     const realAbortDir = tempStateDir()
     const realAbortDb = await initializeJournalDomainDatabase(realAbortDir)
-    const realRev = readDatabaseFileRevision(realAbortDb)!.revision
+    const realRev = readDatabaseStatRevision(realAbortDb)!.revision
     const runArtifactPrefix = `.journal-domain-compact-999999-${process.pid}-777.db`
     const unrelatedArtifact = `.journal-domain-compact-999999-${process.pid}-888.db`
     for (const suffix of ['', '-wal', '-shm', '-journal']) {
@@ -566,7 +609,7 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       sourcePath: realAbortDb,
       runId: 777,
       doneStamp: '2026-01-01T00:00:00.000Z',
-      expectedFileRevision: realRev,
+      expectedStatRevision: realRev,
       signal: realAbort.signal
     })
     queueMicrotask(() => realAbort.abort())
@@ -719,7 +762,7 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       }
     }
 
-    // 3. Windows single-step replace failure (EBUSY or EEXIST) never moves dbPath away.
+    // 3. Windows isolation failure (EBUSY) never moves dbPath away.
     await stageVerifiedPendingSwap(dbPath)
     const bakPath = journalDomainCompactionBackupPath(dbPath)
     const directBusyResult = applyPendingJournalVacuumSwap(dbPath, {
