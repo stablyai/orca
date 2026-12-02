@@ -35,6 +35,9 @@ export function isRemoteHeadRef(
     return false
   }
   const shortRef = ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref
+  if (shortRef === 'HEAD') {
+    return false
+  }
   const remote = shortRef.slice(0, -'/HEAD'.length)
   // An unconfigured remote is unambiguous only when its name is one segment.
   return (
