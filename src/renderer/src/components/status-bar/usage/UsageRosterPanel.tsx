@@ -136,10 +136,12 @@ export function UsageRow({
   state,
   showSignInAction,
   now,
-  mode = 'verbose'
+  mode = 'verbose',
+  noteId
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
+  noteId?: string
   state: UsageRosterRowState
   showSignInAction: boolean
   now: number
@@ -183,7 +185,14 @@ export function UsageRow({
             <span className="min-w-0 text-[11px] break-words text-muted-foreground">
               {state.statusLabel}
             </span>
-            {state.note ? <UsageNoteInfo note={state.note} /> : null}
+            {state.note ? (
+              <>
+                <UsageNoteInfo note={state.note} />
+                <span id={noteId} className="sr-only">
+                  {state.note}
+                </span>
+              </>
+            ) : null}
             {showSignInAction ? (
               <span className="ml-auto shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground">
                 {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
@@ -334,8 +343,10 @@ export function UsageRosterPanel({
         const state = getUsageRosterRowState(p, hasAnyWindow, t)
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
+        const noteId = state.note ? `usage-note-${p.provider}` : undefined
         const rowNode = (
           <UsageRow
+            noteId={noteId}
             p={p}
             display={display}
             state={state}
@@ -362,6 +373,7 @@ export function UsageRosterPanel({
         return (
           <DropdownMenuItem
             key={p.provider}
+            aria-describedby={noteId}
             disabled={!actionsAvailable}
             onSelect={() => onOpenProvider(p.provider)}
             className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
