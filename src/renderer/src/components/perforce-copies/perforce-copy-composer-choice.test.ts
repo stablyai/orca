@@ -60,9 +60,10 @@ describe('resolvePerforceCopyComposerChoice', () => {
     readiness.ready = false
     usePerforceCopyComposerChoiceStore.setState({ byRepo: {} })
     await expect(resolvePerforceCopyComposerChoice('p4')).resolves.toBeUndefined()
+    // A host that does not answer must not get a shared-folder workspace in place of a copy.
     readiness.ok = false
     usePerforceCopyComposerChoiceStore.setState({ byRepo: {} })
-    await expect(resolvePerforceCopyComposerChoice('p4')).resolves.toBeUndefined()
+    await expect(resolvePerforceCopyComposerChoice('p4')).rejects.toThrow('host unreachable')
   })
 
   it('shares one check between the composer and a create', async () => {

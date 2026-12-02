@@ -52,7 +52,8 @@ const readinessChecks = new Map<string, Promise<WorkspaceCopyIpcResult<Workspace
 /** Asks the project's host whether it can make a copy; the composer and a create share a check in flight. */
 export function checkPerforceCopyReadiness(
   repoId: string,
-  hostId: ExecutionHostId | null | undefined
+  hostId: ExecutionHostId | null | undefined,
+  options: { wake?: boolean } = {}
 ): Promise<WorkspaceCopyIpcResult<WorkspaceCopyReadiness>> {
   const key = perforceCopyChoiceKey(repoId, hostId)
   const inFlight = readinessChecks.get(key)
@@ -62,7 +63,8 @@ export function checkPerforceCopyReadiness(
   const check = runPerforceCopyOperation(
     perforceProjectTarget(repoId, hostId ?? null),
     'copyReadiness',
-    {}
+    {},
+    options
   )
     .then((result) => {
       // Why null on failure: only the host's answer says it cannot copy, so a create checks again.
@@ -78,8 +80,9 @@ export function checkPerforceCopyReadiness(
 
 /**
  * The copy to make for a create in `repoId`: a Perforce project's workspaces are copies, as Git
- * projects' are worktrees. Undefined for other projects, and when the host cannot make a copy (the
- * workspace then shares the project folder, which the composer says).
+ * projects' are worktrees. Undefined for other projects, and when the host answers that it cannot
+ * make a copy (the workspace then shares the project folder, which the composer says). Throws when
+ * the host does not answer: a create the user meant to isolate must not share the folder silently.
  */
 export async function resolvePerforceCopyComposerChoice(
   repoId: string,
@@ -91,14 +94,18 @@ export async function resolvePerforceCopyComposerChoice(
     return undefined
   }
   const key = perforceCopyChoiceKey(repoId, hostId)
+  const choiceNow = () => usePerforceCopyComposerChoiceStore.getState().byRepo[key]
   // Why: a create submitted before the host answered, or while it re-checks, waits for it, so a host
   // that cannot copy gets a shared-folder workspace instead of a create that fails.
-  if (
-    readinessChecks.has(key) ||
-    (usePerforceCopyComposerChoiceStore.getState().byRepo[key]?.ready ?? null) === null
-  ) {
-    await checkPerforceCopyReadiness(repoId, hostId)
+  await readinessChecks.get(key)
+  if ((choiceNow()?.ready ?? null) === null) {
+    const recheck = await checkPerforceCopyReadiness(repoId, hostId, { wake: true })
+    if (!recheck.ok) {
+      throw new Error(
+        `Could not check this host for Perforce copies, so nothing was created: ${recheck.error}`
+      )
+    }
   }
-  const choice = usePerforceCopyComposerChoiceStore.getState().byRepo[key]
+  const choice = choiceNow()
   return choice?.ready ? { stream: choice.stream } : undefined
 }

@@ -26560,6 +26560,7 @@
       "refresh": "Refresh",
       "close": "Close",
       "checkingDrive": "Checking the drive and Perforce…",
+      "checkFailed": "Could not check the drive and Perforce: {{error}}",
       "sharesFolderInstead": "This workspace will share the project folder instead of getting its own copy.",
       "blockCloningVerified": "Block cloning verified",
       "freeOnDrive": "{{size}} free",

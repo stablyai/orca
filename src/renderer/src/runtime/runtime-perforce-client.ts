@@ -151,11 +151,15 @@ export type PerforceProjectTarget = {
   hostId?: ExecutionHostId
 }
 
-/** One copy operation of a Perforce folder project; failures come back as `{ ok: false }` on every route. */
+/**
+ * One copy operation of a Perforce folder project; failures come back as `{ ok: false }` on every
+ * route. `wake` is for the user's own act, which may wake an idle-stopped host.
+ */
 export async function runPerforceCopyOperation<K extends PerforceCopyOperationName>(
   target: PerforceProjectTarget,
   operation: K,
-  params: PerforceCopyOperationParams<K>
+  params: PerforceCopyOperationParams<K>,
+  options: { wake?: boolean } = {}
 ): Promise<WorkspaceCopyIpcResult<PerforceCopyOperationResult<K>>> {
   const runtimeTarget = target.target
   try {
@@ -166,12 +170,12 @@ export async function runPerforceCopyOperation<K extends PerforceCopyOperationNa
         ...(target.hostId ? { hostId: target.hostId } : {})
       })
     }
-    await assertPerforceRuntime(runtimeTarget)
+    await assertPerforceRuntime(runtimeTarget, options)
     const value = await callRuntimeRpc<PerforceCopyOperationResult<K>>(
       runtimeTarget,
       `perforce.${operation}`,
       { ...params, repo: `id:${target.repoId}`, settings: remotePerforceSettings(target.settings) },
-      { timeoutMs: PERFORCE_COPY_REQUEST_TIMEOUT_MS }
+      { timeoutMs: PERFORCE_COPY_REQUEST_TIMEOUT_MS, ...(options.wake ? { wake: true } : {}) }
     )
     return { ok: true, value }
   } catch (error) {

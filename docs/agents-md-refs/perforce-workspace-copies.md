@@ -48,6 +48,9 @@ any stream in the depot (a searchable list), or **Work directly on** the workspa
 new stream. A line under it reports the readiness check (block cloning, free space, warnings). When the
 drive cannot hold a copy, the line says so and the workspace shares the project folder instead. A create
 submitted before the check answers waits for it, so it never asks a host that cannot copy for a copy.
+When the check fails (the host or the Perforce server does not answer), the line shows the error with
+**Check again**, and a create checks once more, waking an idle host, and fails rather than share the
+project folder unasked.
 Progress shows in the pending workspace row; a toast reports the disk the copy used and offers the
 Unity binding line. The sidebar card shows the copy's stream where a Git card shows its branch.
 
