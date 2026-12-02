@@ -185,11 +185,12 @@ function signInOverrideHead(options: {
     : null
   const head = plan ? [plan.program, ...plan.prefixArgs] : null
   const posix = shell !== 'cmd' && shell !== 'powershell'
-  // Why: shells expand only a POSIX `~/` as chat does, and Windows PowerShell drops native args' quotes and empties.
+  // Why: shells expand only a POSIX `~/` as chat does; Windows PowerShell drops native args' quotes and empties,
+  // and stops parsing at `--%` even quoted.
   const typeable = head?.every(
     (word) =>
       (!word.startsWith('~') || (posix && word.startsWith('~/'))) &&
-      (shell !== 'powershell' || (word !== '' && !word.includes('"')))
+      (shell !== 'powershell' || (word !== '' && !word.includes('"') && word !== '--%'))
   )
   return typeable ? head : null
 }
@@ -208,16 +209,13 @@ function isSafeSignInWord(word: string, shell: AgentStartupShell | null | undefi
   return (shell === 'powershell' || !word.includes('/')) && (shell === 'cmd' || word !== '--')
 }
 
-// Shell syntax words a POSIX shell won't run as the program, e.g. zsh's `time`.
+// Shell syntax a POSIX shell won't run as the program even quoted, e.g. zsh's and fish's `time`.
 const POSIX_RESERVED_WORDS = new Set(
   'time if then else elif fi case esac for while until do done function select coproc in'.split(' ')
 )
 
-function quoteSignInWord(word: string, shell: AgentStartupShell, program = false): string {
-  if (
-    isSafeSignInWord(word, shell) &&
-    !(program && shell === 'posix' && POSIX_RESERVED_WORDS.has(word))
-  ) {
+function quoteSignInWord(word: string, shell: AgentStartupShell): string {
+  if (isSafeSignInWord(word, shell)) {
     return word
   }
   // Why: a quoted `~` is literal, so keep it bare for the shell to expand to home.
@@ -226,18 +224,23 @@ function quoteSignInWord(word: string, shell: AgentStartupShell, program = false
     : quoteStartupArg(word, shell)
 }
 
+/** `afterExec`: the line follows `exec`, which already runs a keyword-named program. */
 function renderSignInArgv(
   argv: readonly string[],
-  shell: AgentStartupShell | null | undefined
+  shell: AgentStartupShell | null | undefined,
+  afterExec = false
 ): string | null {
   if (shell === null) {
     return argv.every((word) => isSafeSignInWord(word, shell)) ? argv.join(' ') : null
   }
-  const line = argv
-    .map((word, index) => quoteSignInWord(word, shell ?? 'posix', index === 0))
-    .join(' ')
+  const line = argv.map((word) => quoteSignInWord(word, shell ?? 'posix')).join(' ')
   // PowerShell runs a quoted program only through the call operator.
-  return shell === 'powershell' && line.startsWith("'") ? `& ${line}` : line
+  if (shell === 'powershell') {
+    return line.startsWith("'") ? `& ${line}` : line
+  }
+  return shell !== 'cmd' && !afterExec && POSIX_RESERVED_WORDS.has(argv[0])
+    ? `command ${line}`
+    : line
 }
 
 /** What the sign-in terminal adds to its environment, e.g. so a self-updating CLI doesn't update. */
@@ -254,7 +257,9 @@ function claudeSystemSignInCommand(
   head: readonly string[] | null
 ): string {
   const login =
-    head && head.join(' ') !== 'claude' ? renderSignInArgv([...head, 'auth', 'login'], shell) : null
+    head && head.join(' ') !== 'claude'
+      ? renderSignInArgv([...head, 'auth', 'login'], shell, true)
+      : null
   if (shell === 'powershell') {
     return [
       "& { $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'ORCA_CLAUDE_PROFILE_POINTER'); $saved = @{};",

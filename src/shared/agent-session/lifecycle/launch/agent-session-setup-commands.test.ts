@@ -37,8 +37,8 @@ describe('sign-in honors the Command setting', () => {
     expect(signIn('codex', '"C:\\My Tools\\codex.exe"', null)).toBeNull()
     expect(signIn('codex', 'C:/tools/codex.exe', 'cmd')).toBe('"C:/tools/codex.exe" login')
     expect(signIn('codex', 'mise exec -- codex', 'powershell')).toBe("mise exec '--' codex login")
-    // zsh reads a bare `time` as syntax, not the program chat runs.
-    expect(signIn('codex', 'time -p codex', 'posix')).toBe("'time' -p codex login")
+    // zsh and fish read `time` as syntax, even quoted, not the program chat runs.
+    expect(signIn('codex', 'time -p codex', 'posix')).toBe('command time -p codex login')
   })
 
   it('falls back to the stock line where a Windows shell would change the Command', () => {
@@ -46,6 +46,7 @@ describe('sign-in honors the Command setting', () => {
     expect(signIn('codex', 'node ~/codex.js', 'powershell')).toBe('codex login')
     expect(signIn('codex', `codex.exe -c 'a="b"'`, 'powershell')).toBe('codex login')
     expect(signIn('codex', '~\\bin\\codex.exe', 'posix')).toBe('codex login')
+    expect(signIn('codex', 'node C:\\w.js "--%" "a b"', 'powershell')).toBe('codex login')
   })
 
   it('parses a Windows Command on Windows even in Git Bash', () => {
