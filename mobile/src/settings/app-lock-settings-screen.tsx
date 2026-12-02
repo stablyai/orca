@@ -98,7 +98,7 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
           hasCredential === false
             ? t(
                 'settings.appLock.noCredential',
-                'Set a PIN, pattern, or passcode on this phone first. Without one there is nothing to unlock with.'
+                'Set a PIN, pattern, or passcode on this phone first.'
               )
             : t(
                 'settings.appLock.footer',

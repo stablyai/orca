@@ -69,7 +69,7 @@
       "delay5Minutes": "After 5 minutes",
       "delay15Minutes": "After 15 minutes",
       "footer": "Asks for Face ID, a fingerprint, or your phoneΓÇÖs PIN when Orca opens or comes back from the background.",
-      "noCredential": "Set a PIN, pattern, or passcode on this phone first. Without one there is nothing to unlock with.",
+      "noCredential": "Set a PIN, pattern, or passcode on this phone first.",
       "saveFailed": "Could not save. Try again."
     },
     "browserSettingsScreen": {
