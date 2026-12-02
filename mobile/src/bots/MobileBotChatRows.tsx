@@ -193,8 +193,8 @@ function PagingRowComponent({
         <MobileBotTextButton
           label={
             facts.expanded
-              ? t('bots.workspaces.showFewer', 'Show fewer')
-              : t('bots.workspaces.showMore', 'Show {{count}} more', {
+              ? t('bots.chats.showFewer', 'Show fewer')
+              : t('bots.list.showMore', 'Show {{count}} more', {
                   count: facts.hiddenWorkspaces
                 })
           }
