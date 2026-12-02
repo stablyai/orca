@@ -1,5 +1,5 @@
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
-import { composeQuickOpenText } from '../quick-open/quick-open-path-search'
+import { composeQuickOpenText, NON_ASCII } from '../quick-open/quick-open-path-search'
 
 /** Explorer name-filter matching, shared so the host can filter a scan exactly like the renderer. */
 
@@ -61,7 +61,7 @@ export function prepareFileNameFilterPaths(paths: readonly string[]): {
 
 export function createFileNameFilterMatcher(tokens: readonly string[]) {
   const composedTokens = tokens.map(composeQuickOpenText)
-  const unicodeTokens = tokens.map((token) => /[^\x00-\x7f]/.test(token))
+  const unicodeTokens = tokens.map((token) => NON_ASCII.test(token))
   const matches = (lowerPath: string, composedPath?: string): boolean => {
     for (let index = 0; index < tokens.length; index++) {
       if (lowerPath.includes(tokens[index])) {

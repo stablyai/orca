@@ -102,7 +102,11 @@ export async function listQuickOpenFiles(
       let processErrorObserved = false
       let unavailableExitObserved = false
 
-      const processLine = (rawLine: string, chunkIsComposed = false): boolean => {
+      const processLine = (
+        rawLine: string,
+        chunkIsLowercase = false,
+        chunkIsComposed = false
+      ): boolean => {
         const translated =
           wslDistroForOutput && rawLine.startsWith('/')
             ? toWindowsWslPath(rawLine, wslDistroForOutput)
@@ -119,7 +123,7 @@ export async function listQuickOpenFiles(
           return false
         }
         if (nameMatcher) {
-          const lowerPath = relPath.toLowerCase()
+          const lowerPath = chunkIsLowercase ? relPath : relPath.toLowerCase()
           if (!nameMatcher.matches(lowerPath, chunkIsComposed ? lowerPath : undefined)) {
             return false
           }
@@ -177,10 +181,11 @@ export async function listQuickOpenFiles(
         // A composed chunk proves every NUL-delimited name in it is composed, without normalizing per file.
         const loweredChunk =
           nameMatcher?.usesUnicode && delimiterIdx !== -1 ? buf.toLowerCase() : ''
+        const chunkIsLowercase = loweredChunk === buf
         const chunkIsComposed =
           loweredChunk !== '' && loweredChunk.normalize('NFC') === loweredChunk
         while (delimiterIdx !== -1) {
-          if (processLine(buf.substring(start, delimiterIdx), chunkIsComposed)) {
+          if (processLine(buf.substring(start, delimiterIdx), chunkIsLowercase, chunkIsComposed)) {
             buf = ''
             finishFilesystemListingProcesses(children)
             return
