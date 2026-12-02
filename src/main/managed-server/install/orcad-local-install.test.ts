@@ -312,6 +312,26 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
   )
 
   it.skipIf(process.platform !== 'linux')(
+    'does not take over a direct writer with a foreign boot identity',
+    async () => {
+      const { slot } = await stagedSources()
+      const conn = createLocalOrcadHostTransport()
+      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
+      const owner = { fileName: '.orca-fence-owner', token: 'ssh-writer' }
+      const contender = { ...owner, token: 'local-install-contender' }
+      await fenceLocalInstall(conn, host, slot, contender)
+      await mkdir(slot)
+      await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))
+      await writeFile(join(lock, '.boot-id'), 'linux:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1')
+
+      expect(
+        (await execCommand(conn, tryStealInstallLockCommand(host, lock, 1_200, contender))).trim()
+      ).toBe('BUSY')
+      expect(await readFile(join(lock, owner.fileName), 'utf8')).toBe(owner.token)
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
     'refuses publication by a stale installer after its successor completes',
     async () => {
       const { root, slot, options } = await stagedSources()

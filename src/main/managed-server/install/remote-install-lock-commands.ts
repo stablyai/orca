@@ -141,7 +141,7 @@ function posixStealInstallLockCommand(
   const holder = posixHolderStealParts(lockDir, owner, exitedHolder)
   const escapedStealLockPrefix = quotePosixShell(`${lockDir}.steal`)
   const localOwnership = owner?.token.startsWith(LOCAL_INSTALL_OWNER_PREFIX)
-    ? `if [ "$rebooted" != 1 ]; then case "$(cat ${quotePosixShell(`${lockDir}/${owner.fileName}`)} 2>/dev/null)" in ${LOCAL_INSTALL_OWNER_PREFIX}*) ;; *) echo BUSY; exit 0;; esac; fi;`
+    ? `case "$(cat ${quotePosixShell(`${lockDir}/${owner.fileName}`)} 2>/dev/null)" in ${LOCAL_INSTALL_OWNER_PREFIX}*) ;; *) echo BUSY; exit 0;; esac;`
     : ''
   return [
     localInstallGateStatement(host, lockDir, 'echo BUSY; exit 0'),
