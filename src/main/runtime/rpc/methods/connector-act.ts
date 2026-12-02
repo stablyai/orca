@@ -251,6 +251,12 @@ export async function actAsBot(
       "Orca Cloud can't post later yet; nothing was scheduled. Post it now, or try again after Orca Cloud updates."
     )
   }
+  if (args.card && !cloud.cloudFeatures()?.has(CONNECTOR_CLOUD_REPLY_CARD_FEATURE)) {
+    throw new ConnectorActError(
+      'cloud_lacks_reply_card',
+      "Orca Cloud can't post cards yet; nothing was posted. Put it in --text instead."
+    )
+  }
   const toSlack = actionGoesToSlack({ verb, ref, title: args.title, conversation })
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.

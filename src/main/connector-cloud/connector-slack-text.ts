@@ -26,7 +26,7 @@ export function slackReview(review: ConnectorReview): ConnectorReview {
 }
 
 const WSL_UNC_PATH =
-  /(?:\\\\|\/\/)wsl(?:\$|\.localhost)(?:[\\/][^\s()<>[\]{}`"'|*]+(?:\s+[^\s()<>[\]{}`"'|*]+(?=[\\/]))*)+/gi
+  /(?:\\\\|\/\/)wsl(?:\$|\.localhost)(?:[\\/][^\s<>[\]{}`"'|*]+(?:\s+(?![A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s<>[\]{}`"'|*]+(?=[\\/]))*)+/gi
 
 /** Redacts local paths, including Windows WSL UNC paths (`\\wsl$\...`, `\\wsl.localhost\...`). */
 function redactCardText(text: string): string {

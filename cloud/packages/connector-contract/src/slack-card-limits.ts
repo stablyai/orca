@@ -84,7 +84,10 @@ const NON_PUBLIC_EXACT_HOSTS = new Set([
   'home.arpa',
   'invalid',
   'test',
-  'example'
+  'example',
+  'example.com',
+  'example.net',
+  'example.org'
 ])
 
 const NON_PUBLIC_HOST_SUFFIXES = [
@@ -96,6 +99,9 @@ const NON_PUBLIC_HOST_SUFFIXES = [
   '.invalid',
   '.test',
   '.example',
+  '.example.com',
+  '.example.net',
+  '.example.org',
   '.lan',
   '.corp'
 ] as const

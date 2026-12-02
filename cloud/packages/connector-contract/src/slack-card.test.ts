@@ -60,7 +60,7 @@ describe('validateSlackCard', () => {
         },
         {
           type: 'image',
-          url: 'https://example.com/chart.png',
+          url: 'https://assets.stably.ai/chart.png',
           alt: 'Release architecture diagram'
         },
         { type: 'divider' },
@@ -404,132 +404,14 @@ describe('validateSlackCard', () => {
     [
       'image with https URL and 2000-char alt',
       minimalCard({
-        blocks: [{ type: 'image', url: 'https://example.com/a.png', alt: 'a'.repeat(2_000) }]
+        blocks: [{ type: 'image', url: 'https://assets.stably.ai/a.png', alt: 'a'.repeat(2_000) }]
       }),
       true
     ],
     [
-      'image with http URL rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'http://example.com/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with loopback IP rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://127.0.0.1/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with localhost rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://localhost/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with trailing-dot localhost rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://localhost./a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with IPv4-mapped loopback IPv6 rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://[::ffff:127.0.0.1]/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with IPv4-mapped link-local IPv6 rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://[::ffff:169.254.169.254]/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with .internal metadata host rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://metadata.google.internal/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with benchmark 198.18.0.0/15 IP rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://198.18.0.1/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with site-local IPv6 fec0::1 rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://[fec0::1]/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with home.arpa rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://home.arpa/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with reserved IPv6 [::2] rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://[::2]/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with deprecated IPv4-compatible [::127.0.0.1] rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://[::127.0.0.1]/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with RFC 9637 documentation [3fff::1] rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://[3fff::1]/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with reserved .invalid host rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://asset.invalid/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with special-purpose IPv6 [2001:100::1] rejected',
-      minimalCard({
-        blocks: [{ type: 'image', url: 'https://[2001:100::1]/a.png', alt: 'Diagram' }]
-      }),
-      false
-    ],
-    [
-      'image with uncompressed Teredo IPv6 rejected',
-      minimalCard({
-        blocks: [
-          {
-            type: 'image',
-            url: 'https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/a.png',
-            alt: 'Diagram'
-          }
-        ]
-      }),
-      false
-    ],
-    [
       'image with 2001-char alt rejected',
       minimalCard({
-        blocks: [{ type: 'image', url: 'https://example.com/a.png', alt: 'a'.repeat(2_001) }]
+        blocks: [{ type: 'image', url: 'https://assets.stably.ai/a.png', alt: 'a'.repeat(2_001) }]
       }),
       false
     ],
@@ -651,6 +533,34 @@ describe('validateSlackCard', () => {
     ]
   ])('boundary check: %s', (_name, input, expectedOk) => {
     expect(validateSlackCard(input).ok).toBe(expectedOk)
+  })
+
+  it('rejects non-public and reserved image URLs', () => {
+    for (const url of [
+      'http://assets.stably.ai/a.png',
+      'https://127.0.0.1/a.png',
+      'https://localhost/a.png',
+      'https://localhost./a.png',
+      'https://[::ffff:127.0.0.1]/a.png',
+      'https://[::ffff:169.254.169.254]/a.png',
+      'https://metadata.google.internal/a.png',
+      'https://198.18.0.1/a.png',
+      'https://[fec0::1]/a.png',
+      'https://home.arpa/a.png',
+      'https://[::2]/a.png',
+      'https://[::127.0.0.1]/a.png',
+      'https://[3fff::1]/a.png',
+      'https://asset.invalid/a.png',
+      'https://[2001:100::1]/a.png',
+      'https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/a.png',
+      'https://example.com/a.png',
+      'https://sub.example.org/a.png'
+    ]) {
+      expect(
+        validateSlackCard(minimalCard({ blocks: [{ type: 'image', url, alt: 'Diagram' }] })).ok,
+        url
+      ).toBe(false)
+    }
   })
 
   it('rejects interactive button blocks, unknown block types, and unknown keys with actionable messages', () => {

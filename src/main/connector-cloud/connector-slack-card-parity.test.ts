@@ -47,7 +47,8 @@ describe('slack reply card contract parity', () => {
 
   it('redacts local paths including WSL UNC paths in chart labels while keeping them unique and valid', () => {
     const card = {
-      title: 'Paths \\\\wsl$\\Ubuntu\\home\\Alice Smith\\private\\report.txt and //wsl$/U/home/a/x',
+      title:
+        'Paths \\\\wsl$\\Ubuntu\\home\\Alice (Work)\\private\\report.txt https://cdn.orca.dev/docs and //wsl$/U/home/a/x',
       blocks: [
         {
           type: 'chart' as const,
@@ -74,9 +75,9 @@ describe('slack reply card contract parity', () => {
     const redacted = slackActionArgs({ card }).card
     expect(redacted).toBeDefined()
     expect(validateSlackCard(redacted).ok).toBe(true)
-    expect(redacted?.title).toBe('Paths report.txt and x')
+    expect(redacted?.title).toBe('Paths report.txt https://cdn.orca.dev/docs and x')
     expect(JSON.stringify(redacted)).not.toContain('/Users/')
     expect(JSON.stringify(redacted)).not.toContain('wsl$')
-    expect(JSON.stringify(redacted)).not.toContain('Alice Smith')
+    expect(JSON.stringify(redacted)).not.toContain('Alice (Work)')
   })
 })
