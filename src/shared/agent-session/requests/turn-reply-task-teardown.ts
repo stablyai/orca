@@ -5,14 +5,15 @@ type TaskTeardownStep =
   | { family: 'task'; kind: 'lookup'; taskId?: string }
   | { family: 'subagent' | 'stop'; kind: 'kill' | 'lookup'; taskId?: never }
 
-type TaskTeardown = {
-  family: 'task'
+export type TaskTeardownSuffix = {
   kind: 'kill' | 'lookup'
-  killed: Set<string>
-  awaitingKill: Set<string>
+  taskKilled: Set<string>
+  taskAwaitingKill: Set<string>
+  taskLookup: boolean
+  subagentKill: boolean
+  subagentLookup: boolean
+  stopKill: boolean
 }
-
-export type TaskTeardownSuffix = TaskTeardown | Exclude<TaskTeardownStep, { family: 'task' }>
 
 const TASK_STOP = /^(?:task_?stop|kill_?shell)$/
 const MANAGE_TASK = /^(?:manage[ _-]?task|list tasks|task status(?:[: ].+)?|kill task(?:[: ].+)?)$/
@@ -85,35 +86,52 @@ function taskTeardownStep(body: AgentJournalToolCallItem): TaskTeardownStep | un
   return undefined
 }
 
-/** Extends a trailing teardown suffix backward; lookups only count when paired with a kill. */
+/** Extends a trailing teardown suffix backward; lookups only count when paired with a kill in their family. */
 export function extendTaskTeardown(
   suffix: TaskTeardownSuffix | undefined,
   body: AgentJournalToolCallItem
 ): TaskTeardownSuffix | undefined {
   const step = taskTeardownStep(body)
-  if (!step || (suffix?.kind === 'lookup' && suffix.family !== step.family)) {
+  if (!step) {
     return undefined
   }
+  const state: TaskTeardownSuffix = suffix ?? {
+    kind: 'lookup',
+    taskKilled: new Set(),
+    taskAwaitingKill: new Set(),
+    taskLookup: false,
+    subagentKill: false,
+    subagentLookup: false,
+    stopKill: false
+  }
   if (step.family === 'task') {
-    const tasks: TaskTeardown =
-      suffix?.family === 'task'
-        ? suffix
-        : { family: 'task', kind: 'lookup', killed: new Set(), awaitingKill: new Set() }
     if (step.kind === 'kill') {
-      tasks.killed.add(step.taskId)
-      tasks.awaitingKill.delete(step.taskId)
-    } else if (step.taskId && !tasks.killed.has(step.taskId)) {
-      tasks.awaitingKill.add(step.taskId)
+      state.taskKilled.add(step.taskId)
+      state.taskAwaitingKill.delete(step.taskId)
+    } else if (step.taskId) {
+      if (!state.taskKilled.has(step.taskId)) {
+        state.taskAwaitingKill.add(step.taskId)
+      }
+    } else {
+      state.taskLookup = true
     }
-    tasks.kind = tasks.killed.size > 0 && tasks.awaitingKill.size === 0 ? 'kill' : 'lookup'
-    return tasks
+  } else if (step.family === 'subagent') {
+    if (step.kind === 'kill') {
+      state.subagentKill = true
+    } else {
+      state.subagentLookup = true
+    }
+  } else if (step.kind === 'kill') {
+    state.stopKill = true
+  } else if (!state.stopKill) {
+    // ToolSearch only prepares a later TaskStop/KillShell, never trails one.
+    return undefined
   }
-  if (step.kind === 'kill') {
-    return step
-  }
-  if (suffix?.family === step.family) {
-    return suffix
-  }
-  // ToolSearch only prepares a later stop; list/status may also verify a kill after it.
-  return step.family === 'stop' ? undefined : step
+  const hasKill = state.taskKilled.size > 0 || state.subagentKill || state.stopKill
+  const lookupsPaired =
+    state.taskAwaitingKill.size === 0 &&
+    (!state.taskLookup || state.taskKilled.size > 0) &&
+    (!state.subagentLookup || state.subagentKill)
+  state.kind = hasKill && lookupsPaired ? 'kill' : 'lookup'
+  return state
 }

@@ -107,6 +107,10 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       [tool('manage_subagents', { Action: 'kill_all' }), tool('List subagents', { Action: 'list' })]
     ],
     [
+      'interleaved task and subagent teardown',
+      [killA, tool('manage_subagents', { Action: 'kill_all' }), statusA]
+    ],
+    [
       'TaskStop with ToolSearch',
       [tool('ToolSearch', { query: 'select:TaskStop' }), tool('TaskStop', { task_id: 'task-a' })]
     ],
@@ -167,6 +171,15 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       [say('Checking...'), killA, statusA, statusB, say('NO_REPLY')]
     ],
     ['unpaired leading status lookup', [say('Checking...'), statusB, killA, say('NO_REPLY')]],
+    [
+      'status lookup paired only with subagent kill',
+      [
+        say('Checking...'),
+        tool('manage_subagents', { Action: 'kill_all' }),
+        statusA,
+        say('NO_REPLY')
+      ]
+    ],
     [
       'MCP tool named like manage_task',
       [
