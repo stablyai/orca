@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import { isCodexBrowserCompletionItem } from '../journal/codex-browser-completion-item'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-call-lifecycle'
 import { connectorMessageShown } from '../../connector-asker-prompt'
@@ -29,6 +30,9 @@ export function itemBlocks(item: AgentJournalRenderItem): {
 } | null {
   const body = item.body
   if (body.kind === 'message') {
+    if (isCodexBrowserCompletionItem(item)) {
+      return null
+    }
     return { role: body.role, ...connectorMessageShown(body) }
   }
   if (isStructuredAgentSessionToolAction(body)) {
