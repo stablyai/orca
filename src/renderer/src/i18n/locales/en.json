@@ -10056,7 +10056,9 @@
           "prAutoRefreshDescription": "How often Orca checks GitHub for pull request and CI changes.",
           "prAutoRefreshHintOff": "Updates when you push or click Refresh.",
           "prAutoRefreshUnsupportedHost": "Update Orca on {{host}} to change this",
-          "prAutoRefreshUnknownHost": "the selected server"
+          "prAutoRefreshUnknownHost": "the selected server",
+          "resolveReviewThreadsOnAiSendTitle": "Resolve review threads when sent to an agent",
+          "resolveReviewThreadsOnAiSendDescription": "When an agent accepts the review comments you send it, resolve their threads on the PR or MR. Turn this off to leave the threads open until you resolve them yourself."
         },
         "HiddenExperimentalGroup": {
           "7c4e18d2f6": "Arms the bold-glitch capture gestures on this machine: {{samplingShortcut}} starts a sampling burst; {{captureShortcut}} captures pane evidence to disk.",
@@ -12298,7 +12300,11 @@
             "410e821889": "Keep local main up to date",
             "f760fc929e": "Jira key casing",
             "52d52b099d": "GitHub API budget",
-            "25eac7e904": "Branch prefix"
+            "25eac7e904": "Branch prefix",
+            "resolveReviewThreadsOnAiSend": "Resolve review threads when sent to an agent",
+            "resolveReviewThreadsOnAiSendDescription": "When an agent accepts the review comments you send it, resolve their threads on the PR or MR. Turn this off to leave the threads open until you resolve them yourself.",
+            "reviewThread": "review thread",
+            "resolveWithAi": "resolve with ai"
           }
         },
         "input": {

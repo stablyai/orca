@@ -85,6 +85,26 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    title: translate(
+      'auto.components.settings.git.search.resolveReviewThreadsOnAiSend',
+      'Resolve review threads when sent to an agent'
+    ),
+    description: translate(
+      'auto.components.settings.git.search.resolveReviewThreadsOnAiSendDescription',
+      'When an agent accepts the review comments you send it, resolve their threads on the PR or MR. Turn this off to leave the threads open until you resolve them yourself.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.git.search.reviewThread',
+        'review thread'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.git.search.resolveWithAi',
+        'resolve with ai'
+      )
+    ]
+  },
+  {
     title: translate('auto.components.settings.git.search.1ad8060ddc', 'Default compare base'),
     description: translate(
       'auto.components.settings.git.search.compareAgainstUpstreamDescription',
