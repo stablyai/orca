@@ -19,11 +19,10 @@ export function chatCloseOwnership(
   if (!db) {
     return 'unverified'
   }
-  const resource = db.getWorkerTerminalResourceByProcessIncarnation(
-    structuredWorkerProcessIncarnation(root)
-  )
+  const incarnation = structuredWorkerProcessIncarnation(root)
+  const resource = db.getWorkerTerminalResourceByProcessIncarnation(incarnation)
   if (!resource) {
-    if (db.hasRecordedStructuredWorkerSession(root, structuredWorkerProcessIncarnation(root))) {
+    if (db.hasRecordedStructuredWorkerSession(root, incarnation)) {
       return 'unverified'
     }
     const bot = botOfSession(runtime.bots, record.sessionId, host)
@@ -32,11 +31,12 @@ export function chatCloseOwnership(
     }
     return botId && botId !== bot.id ? 'foreign_bot' : 'bot_chat'
   }
-  if (workerKeepOpenReason(resource) || resource.ownership_state === 'user_owned') {
-    return 'kept_open'
-  }
   // An owned worker still receives direct mail through its tab, so only a released one is retired.
-  if (resource.release_state !== 'released') {
+  if (
+    workerKeepOpenReason(resource) ||
+    resource.ownership_state === 'user_owned' ||
+    resource.release_state !== 'released'
+  ) {
     return 'kept_open'
   }
   const owner = db.getDispatchContextById(resource.owner_dispatch_id)

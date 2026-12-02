@@ -1,20 +1,20 @@
 import type { ChatCloseSkipReason } from '../../../../shared/agent-conversations/agent-chat-close-result'
 import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { OrcaRuntimeWithCloseMobileSessionTab } from '../../session-lifecycle/close/close-mobile-session-tab'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { resolveLocalStructuredSessionSnapshotKey } from '../restoration/mobile-session-structured-alias-merge'
 import { retireStructuredAgentSessionTabFrom } from './structured-agent-session-tab-retirement'
 import { chatTabChangesMatchingIndex } from './structured-agent-session-tab-index-seed'
 import { chatTabId, type ChatTabChange } from './agent-session-tab-layout'
 import { structuredSessionTabRetired } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 
-// Rows saved under every spelling of the worktree: a guard that misses an alias would fail open.
+// Every spelling of the worktree: a guard that misses an alias would fail open.
 function underWorktree<T>(byWorktree: Record<string, T[]> | undefined, worktreeId: string): T[] {
   return Object.entries(byWorktree ?? {}).flatMap(([key, rows]) =>
-    key === worktreeId || worktreeIdsEqual(key, worktreeId) ? rows : []
+    worktreeIdsEqual(key, worktreeId) ? rows : []
   )
 }
 
@@ -168,10 +168,7 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     return null
   }
 
-  /**
-   * Moves whenever something that protects a chat changes after a look, even if it changes back:
-   * any client selection, a recorded focus, or a pin. A close commits only against the value it looked at.
-   */
+  /** Moves on any client selection, focus or pin, even one undone since; a close commits only against what it read. */
   readChatCloseRevision(sessionId: string, worktreeId: string): string {
     const saved = underWorktree(
       this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs,

@@ -1,6 +1,7 @@
 import type {
   AgentCloseResult,
-  BotChatCloseResult
+  BotChatCloseResult,
+  ChatCloseSkipReason
 } from '../../../shared/agent-conversations/agent-chat-close-result'
 import type { OrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import type { RpcContext } from '../rpc/core'
@@ -13,29 +14,28 @@ export async function closeFinishedAgentChats(
   const closer = chatCloser(context, params, false)
   const before = Date.now() - params.olderThanMs
   const result: AgentCloseResult = { candidates: 0, closed: 0, skipped: 0, skippedByReason: {} }
+  const skip = (reason: ChatCloseSkipReason) => {
+    result.skipped++
+    result.skippedByReason[reason] = (result.skippedByReason[reason] ?? 0) + 1
+  }
   for (const id of closer.visibleIds()) {
     const current = closer.inspect(id, { before })
     if ('reason' in current) {
-      result.skipped++
-      result.skippedByReason[current.reason] = (result.skippedByReason[current.reason] ?? 0) + 1
+      skip(current.reason)
       continue
     }
     // A mutating call asks inside `close`, right before the write; only a probe asks here.
     const draft = params.probe ? await closer.draftSkip(id, current) : null
     if (draft) {
-      result.skipped++
-      result.skippedByReason[draft] = (result.skippedByReason[draft] ?? 0) + 1
+      skip(draft)
       continue
     }
     result.candidates++
-    if (!params.probe) {
-      const reason = await closer.close(id, current, before)
-      if (reason === 'closed') {
-        result.closed++
-      } else {
-        result.skipped++
-        result.skippedByReason[reason] = (result.skippedByReason[reason] ?? 0) + 1
-      }
+    const reason = params.probe ? null : await closer.close(id, current, before)
+    if (reason === 'closed') {
+      result.closed++
+    } else if (reason) {
+      skip(reason)
     }
   }
   return result
