@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isBlankFileContent } from '../../shared/file-content/blank-file-content'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isZCodeHooksEnabled, readZCodeEventMap, type ZCodeConfig } from './hook-settings'
 
@@ -46,6 +47,10 @@ export function readZCodeConfigSource(configPath: string): ZCodeConfigSource | n
     // Only definitive absence is a fresh install; unreadable files must never be replaced by stub configs.
     return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
   }
+  if (isBlankFileContent(text)) {
+    // Keep non-null text so withExistingSettingsFile continues editing an existing blank setting.json.
+    return { text: '', config: {} }
+  }
   return toZCodeConfigSource(text, `ZCode ${basename(configPath)}`)
 }
 
@@ -58,7 +63,7 @@ function editJsonPath(text: string, path: readonly string[], value: unknown): st
 
 /** Edit original JSON text so user key order/indentation survive. ZCode uses strict JSON.parse, so JSONC comments are unsupported. */
 export function serializeZCodeConfig(originalText: string | null, nextConfig: ZCodeConfig): string {
-  if (originalText === null) {
+  if (originalText === null || isBlankFileContent(originalText)) {
     return `${JSON.stringify(nextConfig, null, 2)}\n`
   }
 
