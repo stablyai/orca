@@ -132,20 +132,31 @@ export function useWorkerDockHoverIntent({
       dockDialog.current = null
       return
     }
-    // Opened by the pointer while focus stays elsewhere: Escape closes it first, before the message
-    // box takes Escape (to stop a turn), unless a dialog or menu is open to take it.
+    // Opened or pinned by the pointer while focus stays elsewhere: Escape closes it first, before the
+    // message box takes Escape (to stop a turn), unless a dialog or menu is open to take it. A pinned
+    // one yields Escape to another pane's focus; a hovered one is under the pointer.
     const key = (event: KeyboardEvent) => {
+      const element = root.current
       if (
-        event.key === 'Escape' &&
-        opener.current === 'hover' &&
-        root.current &&
-        !root.current.contains(document.activeElement) &&
-        !heldOpen(root.current)
+        event.key !== 'Escape' ||
+        (opener.current !== 'hover' && opener.current !== 'press') ||
+        !element ||
+        element.contains(document.activeElement) ||
+        heldOpen(element)
       ) {
-        event.preventDefault()
-        event.stopPropagation()
-        dismiss()
+        return
       }
+      const focusPane = document.activeElement?.closest('[data-native-chat-root]')
+      if (
+        opener.current === 'press' &&
+        focusPane &&
+        focusPane !== element.closest('[data-native-chat-root]')
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      dismiss()
     }
     // A keyboard-opened panel follows focus: into the dock, into a dialog opened from it, or away
     // (a dialog closing moves focus too).
