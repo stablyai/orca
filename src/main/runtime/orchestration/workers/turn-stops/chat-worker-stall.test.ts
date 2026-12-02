@@ -224,6 +224,21 @@ it('rearms for the remaining quiet time when a person answers', async () => {
   expect(worker.mail()[0]?.body).toContain('for 15 min.')
 })
 
+it('excludes the minute asleep between minutes two and three from tool silence', async () => {
+  const worker = chatWorker()
+  await worker.write('tool', toolCall('running'))
+  const start = Date.now()
+  await vi.advanceTimersByTimeAsync(2 * MINUTE)
+  publishSystemSuspend()
+  vi.setSystemTime(start + 3 * MINUTE)
+  publishSystemResume()
+  await vi.advanceTimersByTimeAsync(13 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(Date.now() - start).toBe(16 * MINUTE)
+  expect(worker.mail()[0]?.body).toContain('for 15 min.')
+})
+
 it('releases sleep sampling while a running tool awaits approval and retains sleep evidence', async () => {
   const worker = chatWorker()
   await worker.write('tool', toolCall('running'))
@@ -249,7 +264,7 @@ it('releases sleep sampling while a running tool awaits approval and retains sle
     }
   })
   expect(vi.getTimerCount()).toBe(2)
-  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  await vi.advanceTimersByTimeAsync(MINUTE - 1)
   expect(worker.mail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
   expect(worker.mail()).toHaveLength(1)

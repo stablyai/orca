@@ -24,6 +24,7 @@ export function runResetTransaction(
     }
     this.db.exec(statements)
     this.db.exec('COMMIT')
+    this.remoteQuietReports.clear()
     notifyPeerMailQueued(this.db)
     return watermark
   } catch (error) {

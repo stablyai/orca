@@ -47,7 +47,8 @@ export function projectSessionWorker(
   resourcesByHandle: BatchedDispatchWorkerRows['resourcesByHandle'],
   worker: OrchestrationFleetWorker,
   durable: FleetDurableWorker,
-  chatStatusRows: ReadonlyMap<string, AgentStatusIpcPayload>
+  chatStatusRows: ReadonlyMap<string, AgentStatusIpcPayload>,
+  includeModelWait?: boolean
 ): OrchestrationSessionWorker {
   const dispatch = batch.dispatches.get(worker.dispatchId)
   const workerDispatch = batch.workerDispatches.get(worker.dispatchId)
@@ -76,7 +77,9 @@ export function projectSessionWorker(
     state,
     activity: sessionWorkerActivity(worker, chatSessionId, chatStatusRows),
     ...sessionWorkerBackgroundWait(worker, state, chatSessionId, chatStatusRows),
-    ...(state === 'working' && worker.stage.modelWait ? { modelWait: worker.stage.modelWait } : {}),
+    ...(includeModelWait && state === 'working' && worker.stage.modelWait
+      ? { modelWait: worker.stage.modelWait }
+      : {}),
     pendingQuestion: hasPendingQuestion(worker),
     liveness: worker.liveness.verdict,
     host: worker.host.kind,

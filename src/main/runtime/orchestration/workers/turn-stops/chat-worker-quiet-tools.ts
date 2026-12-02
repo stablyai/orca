@@ -1,5 +1,6 @@
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { quietToolAwakeNow } from '../../../../power/host-sleep-gap'
 
 export type RunningChatTool = {
   itemId: string
@@ -56,7 +57,12 @@ export class ChatWorkerQuietTools {
     if (tool) {
       tool.name = body.name
     } else {
-      this.running.set(itemId, { itemId, name: body.name, lastOutputAt: now, quietFrom: now })
+      this.running.set(itemId, {
+        itemId,
+        name: body.name,
+        lastOutputAt: now,
+        quietFrom: quietToolAwakeNow(now)
+      })
     }
   }
 

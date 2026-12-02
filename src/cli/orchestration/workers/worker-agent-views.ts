@@ -246,8 +246,9 @@ export function modelWaitText(projection: WorkerProjection | null | undefined): 
   if (!wait) {
     return undefined
   }
-  if (wait.kind === 'tool-quiet') {
-    const name = wait.toolName ? ` from ${wait.toolName}` : ''
+  if ('kind' in wait && wait.kind === 'tool-quiet') {
+    const name =
+      'toolName' in wait && typeof wait.toolName === 'string' ? ` from ${wait.toolName}` : ''
     return `no tool output${name}${sinceIso(wait.since)}`
   }
   const after = wait.toolReturnedAt === undefined ? '' : ' after its last tool call returned'

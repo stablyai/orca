@@ -1,27 +1,51 @@
 import { AWAKE_CLOCK_HEARTBEAT_MS, AWAKE_CLOCK_SLEEP_GAP_MS } from './awake-clock'
-import { systemPowerGeneration } from './system-power-lifecycle'
-
-/** Taken when a timer is armed; read when it fires, it tells whether the host slept meanwhile. */
-export type HostSleepMark = { dueAt: number; power: number; sleeps: number }
+import {
+  finishSystemSleepSample,
+  hasOpenSystemSleepSample,
+  systemPowerGeneration,
+  systemSleepMs
+} from './system-power-lifecycle'
 
 let holds = 0
-let sleeps = 0
+let inferredSleepMs = 0
 let tick: ReturnType<typeof setTimeout> | null = null
-let heartbeatDueAt: number | undefined
+let heartbeat: { dueAt: number; sleepMs: number } | undefined
+let running: { since: number; power: number } | undefined
 
 function sampleSleepGap(now: number): void {
-  if (heartbeatDueAt !== undefined && now - heartbeatDueAt > AWAKE_CLOCK_SLEEP_GAP_MS) {
-    heartbeatDueAt = undefined
-    sleeps += 1
+  if (heartbeat && now - heartbeat.dueAt > AWAKE_CLOCK_SLEEP_GAP_MS) {
+    const announcedSleep = systemSleepMs(now) - heartbeat.sleepMs
+    inferredSleepMs += Math.max(0, now - heartbeat.dueAt - announcedSleep)
+    heartbeat = undefined
+    running = undefined
+  }
+}
+
+function observeHeartbeat(now: number): void {
+  sampleSleepGap(now)
+  if (!hasOpenSystemSleepSample()) {
+    running = undefined
+    return
+  }
+  const power = systemPowerGeneration()
+  if (running?.power !== power) {
+    running = { since: now, power }
+  } else if (now - running.since >= 2 * 60_000) {
+    // Sustained heartbeats outlast a dark wake even if the native resume event was lost.
+    finishSystemSleepSample(running.since)
   }
 }
 
 // Timers never fire during sleep, so a tick far past its due time saw one, whatever the OS clock
 // counts; this covers sleeps a power event never announced (orcad) and on-time deadline timers.
 function schedule(): void {
-  heartbeatDueAt = Date.now() + AWAKE_CLOCK_HEARTBEAT_MS
+  const now = Date.now()
+  heartbeat = {
+    dueAt: now + AWAKE_CLOCK_HEARTBEAT_MS,
+    sleepMs: systemSleepMs(now)
+  }
   tick = setTimeout(() => {
-    sampleSleepGap(Date.now())
+    observeHeartbeat(Date.now())
     schedule()
   }, AWAKE_CLOCK_HEARTBEAT_MS)
   tick.unref?.()
@@ -44,24 +68,15 @@ export function holdHostSleepWatch(): () => void {
       sampleSleepGap(Date.now())
       clearTimeout(tick)
       tick = null
-      heartbeatDueAt = undefined
+      heartbeat = undefined
+      running = undefined
     }
   }
 }
 
-export function markHostSleep(delayMs: number, now: number = Date.now()): HostSleepMark {
-  sampleSleepGap(now)
-  return { dueAt: now + Math.max(0, delayMs), power: systemPowerGeneration(), sleeps }
-}
-
-/** Why: sleep is not silence. A timer firing a sleep gap late, a held tick that did, or a suspend
- *  or resume event since the mark means the process did not run for part of the stretch. */
-export function hostSleptSince(mark: HostSleepMark, now: number = Date.now()): boolean {
+/** An anchored clock that excludes announced sleep and overdue heartbeat gaps. */
+export function quietToolAwakeNow(now: number): number {
   // The deadline can run before the overdue heartbeat on wake.
   sampleSleepGap(now)
-  return (
-    now - mark.dueAt > AWAKE_CLOCK_SLEEP_GAP_MS ||
-    systemPowerGeneration() !== mark.power ||
-    sleeps !== mark.sleeps
-  )
+  return now - systemSleepMs(now) - inferredSleepMs
 }

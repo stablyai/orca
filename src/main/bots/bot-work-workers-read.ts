@@ -5,7 +5,8 @@ import {
   batchResolveWorkerLineages
 } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
-import { projectServerOwnedQuietTools, readServerOwnedWorker } from './bot-work-server-owned-worker'
+import { readServerOwnedWorker } from './bot-work-server-owned-worker'
+import { cleanBotWorkText } from './bot-work-turn-note'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 
@@ -15,7 +16,8 @@ export async function readWorkers(
   runtime: BotWorkRuntime,
   dispatchIds: readonly string[],
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
-  lineageOf?: Map<string, WorkerLineage>
+  lineageOf?: Map<string, WorkerLineage>,
+  { includeModelWait = true }: { includeModelWait?: boolean } = {}
 ): Promise<Map<string, BotWorkWorker | null>> {
   const db = runtime.getOrchestrationDb()
   // Batch-resolve every lineage and its Tasks/WorkerDispatches/FederatedDispatches up front to avoid
@@ -45,11 +47,11 @@ export async function readWorkers(
     await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
   const workerReads = await readDispatchWorkers(runtime, readable, {
     lostTerminalsEnded: true,
-    prefetched
+    prefetched,
+    includeModelWait
   })
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
   const workers = new Map<string, BotWorkWorker | null>()
-  const serverOwned = new Map<string, BotWorkWorker>()
   for (const [dispatchId, latest] of latestOf) {
     if (!latest) {
       const owned =
@@ -58,8 +60,17 @@ export async function readWorkers(
           : await readServerOwnedWorker(runtime, dispatchId).catch(() => undefined)
       if (owned !== undefined) {
         workers.set(dispatchId, owned)
-        if (owned?.state === 'working') {
-          serverOwned.set(dispatchId, owned)
+        if (includeModelWait && owned?.state === 'working') {
+          const report = db.remoteQuietReports.get(dispatchId)
+          if (report) {
+            const toolName = report.toolName ? cleanBotWorkText(report.toolName) : ''
+            owned.modelWait = {
+              since: report.since,
+              kind: 'tool-quiet',
+              lastReported: true,
+              ...(toolName ? { toolName } : {})
+            }
+          }
         }
       }
       continue
@@ -91,6 +102,5 @@ export async function readWorkers(
       settledAt: read?.settledAt ?? null
     })
   }
-  projectServerOwnedQuietTools(db, serverOwned)
   return workers
 }

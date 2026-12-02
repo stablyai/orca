@@ -8,12 +8,7 @@ import {
   type ChatModelWaitJournal
 } from './chat-model-wait-journal'
 import { ChatWorkerQuietTools, type RunningChatTool } from './chat-worker-quiet-tools'
-import {
-  holdHostSleepWatch,
-  hostSleptSince,
-  markHostSleep,
-  type HostSleepMark
-} from '../../../../power/host-sleep-gap'
+import { holdHostSleepWatch, quietToolAwakeNow } from '../../../../power/host-sleep-gap'
 import {
   reportWorkerModelWait,
   WORKER_QUIET_TOOL_WAIT_MS,
@@ -30,7 +25,7 @@ type Watch = {
   turnId?: string
   /** Host clock at the last journal change that was not a retry row. */
   activityAt: number
-  /** Root tool calls are quiet only until their next streamed output; a host sleep moves `quietFrom`. */
+  /** Root tool silence is timed on the awake clock. */
   tools: ChatWorkerQuietTools
   /** Prompts wait on a person and are covered by the approval watch. */
   paused: Set<string>
@@ -44,8 +39,6 @@ type Watch = {
   /** Disposers for recorded stall entries owned by this watch. */
   clearStalls: Set<() => void>
   stalledTool?: RunningChatTool
-  /** Taken when the timer was armed: a host sleep since then is no tool silence. */
-  sleepMark?: HostSleepMark
   /** Held only while a tool runs without a pending approval or question. */
   releaseSleepWatch?: () => void
   reportedStretchKey?: string
@@ -139,7 +132,8 @@ export class ChatWorkerModelWait {
     watch.activityAt = this.now()
     watch.lastRetry = undefined
     if (tool) {
-      tool.quietFrom = tool.lastOutputAt = watch.activityAt
+      tool.lastOutputAt = watch.activityAt
+      tool.quietFrom = quietToolAwakeNow(watch.activityAt)
     }
     if (!watch.stalledTool || watch.stalledTool === tool) {
       this.clearWatchStalls(watch)
@@ -252,7 +246,6 @@ export class ChatWorkerModelWait {
   }
 
   private arm(sessionId: string, watch: Watch, delayMs: number): void {
-    watch.sleepMark = markHostSleep(delayMs, this.now())
     watch.cancelTimer = this.setTimer(() => this.elapsed(sessionId, watch), delayMs)
   }
 
@@ -261,20 +254,13 @@ export class ChatWorkerModelWait {
       return
     }
     const now = this.now()
-    // Check before the paused rearm overwrites the sleep evidence.
-    if (watch.tools.running.size > 0 && watch.sleepMark && hostSleptSince(watch.sleepMark, now)) {
-      for (const tool of watch.tools.running.values()) {
-        tool.quietFrom = now
-      }
-      this.clearWatchStalls(watch)
-    }
     // A prompt has a person to answer it, and its dedicated watch already escalates it.
     if (watch.paused.size > 0) {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
       return
     }
     const tool = watch.tools.quietest()
-    const waited = now - (tool?.quietFrom ?? watch.activityAt)
+    const waited = tool ? quietToolAwakeNow(now) - tool.quietFrom : now - watch.activityAt
     const limit = tool ? WORKER_QUIET_TOOL_WAIT_MS : WORKER_MODEL_WAIT_MS
     if (waited < limit) {
       this.arm(sessionId, watch, Math.min(limit - waited, WORKER_MODEL_WAIT_MS))
@@ -323,11 +309,12 @@ export class ChatWorkerModelWait {
 
 function syncSleepWatch(watch: Watch): void {
   if (watch.paused.size > 0) {
-    watch.pausedAt ??= watch.activityAt
+    watch.pausedAt ??= quietToolAwakeNow(watch.activityAt)
   } else if (watch.pausedAt !== undefined) {
     // The sampler is off during approval, so exclude the entire paused interval.
+    const awakeAt = quietToolAwakeNow(watch.activityAt)
     for (const tool of watch.tools.running.values()) {
-      tool.quietFrom += Math.max(0, watch.activityAt - Math.max(watch.pausedAt, tool.quietFrom))
+      tool.quietFrom += Math.max(0, awakeAt - Math.max(watch.pausedAt, tool.quietFrom))
     }
     watch.pausedAt = undefined
   }

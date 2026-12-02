@@ -11,10 +11,6 @@ import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { reportWorkerModelWait } from '../../../../orchestration/workers/turn-stops/worker-model-wait-report'
-import {
-  projectServerOwnedQuietTools,
-  readServerOwnedWorker
-} from '../../../../../bots/bot-work-server-owned-worker'
 
 const pairing = 'fingerprint_home'
 const paired = {
@@ -151,13 +147,10 @@ it('relays a paired worker status as progress at home and still wakes for action
     ).toBe(true)
     await vi.waitFor(() => expect(wakes).toHaveBeenCalledTimes(1))
     const quietMessage = wakes.mock.calls[0]?.[2]
-    const owned = (await readServerOwnedWorker(computer.runtime, dispatch.id))!
-    projectServerOwnedQuietTools(computer.db, new Map([[dispatch.id, owned]]))
-    expect(owned.modelWait).toEqual({
+    expect(computer.db.remoteQuietReports.get(dispatch.id)).toMatchObject({
       since: expect.any(Number),
-      kind: 'tool-quiet',
-      toolName: 'Bash',
-      lastReported: true
+      reportedAt: expect.any(Number),
+      toolName: 'Bash'
     })
     await send({ type: 'status', subject: 'Compiler is printing output' })
     await vi.waitFor(() =>
@@ -165,9 +158,7 @@ it('relays a paired worker status as progress at home and still wakes for action
         'Compiler is printing output'
       )
     )
-    const progressed = (await readServerOwnedWorker(computer.runtime, dispatch.id))!
-    projectServerOwnedQuietTools(computer.db, new Map([[dispatch.id, progressed]]))
-    expect(progressed.modelWait).toBeUndefined()
+    expect(computer.db.remoteQuietReports.get(dispatch.id)).toBeUndefined()
 
     await send({ type: 'question', subject: 'Keep the flag?' })
     await send({ type: 'status', threadId: 'msg_waiting', subject: 'Re: Question' })
