@@ -89,3 +89,27 @@ describe('Waiting for a client that predates it', () => {
     store.dispose()
   })
 })
+
+describe('a wait_ended event for a client that predates it', () => {
+  const ended: BotItemEvent = {
+    id: 'e6',
+    kind: 'wait_ended',
+    actor: { kind: 'orca', why: 'wait' },
+    data: { id: 'a1', name: 'PR o/r#1', ending: { kind: 'cancelled', at: 1 } },
+    at: 1
+  }
+
+  it('is left out for an older client, which would draw it blank, and kept for this build’s', () => {
+    expect(botItemEventsForClient([ended], older)).toEqual([])
+    const desktop = {
+      clientKind: 'runtime' as const,
+      clientCapabilities: [...DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES]
+    }
+    const phone = {
+      clientKind: 'mobile' as const,
+      clientCapabilities: remoteRuntimeClientCapabilities()
+    }
+    expect(botItemEventsForClient([ended], desktop)).toEqual([ended])
+    expect(botItemEventsForClient([ended], phone)).toEqual([ended])
+  })
+})

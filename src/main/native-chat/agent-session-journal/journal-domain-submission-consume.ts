@@ -53,7 +53,7 @@ export function nextJournalDomainQueueCard(
   let pastUnavailableMail = false
   for (;;) {
     const rows = db
-      .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,
+      .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
       EXISTS(SELECT 1 FROM journal_edit_leases AS lease
         WHERE lease.session_id=card.session_id AND lease.epoch=card.epoch
           AND lease.message_id=card.message_id AND lease.card_revision=card.revision

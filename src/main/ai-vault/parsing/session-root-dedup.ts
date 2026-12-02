@@ -1,5 +1,8 @@
 import { antigravitySessionOrigin } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import {
   codexSessionAliasKey,
   codexSessionAliasBeats
@@ -7,6 +10,9 @@ import {
 import { sessionSortTime } from './session-scanner-accumulator'
 
 function sessionAliasKey(session: AiVaultSession): string | null {
+  if (isOrcaJournalSessionPath(session.filePath)) {
+    return null
+  }
   if (session.agent === 'antigravity') {
     const root = session.filePath
       .split(/[\\/]+/)
@@ -14,12 +20,19 @@ function sessionAliasKey(session: AiVaultSession): string | null {
       .join('/')
     return `antigravity\0${session.executionHostId}\0${antigravitySessionOrigin(session.filePath) ?? 'cli'}\0${root}\0${session.sessionId}`
   }
+  if (session.agent === 'kiro') {
+    // Collapse duplicate copies of one session across KIRO_HOME and ~/.kiro on the same host/distro.
+    return `kiro\0${session.executionHostId}\0${sessionFileExecutionNamespace(session.filePath)}\0${session.sessionId}`
+  }
   if (session.agent !== 'devin') {
     const codexKey = codexSessionAliasKey(session)
     return codexKey ? `codex\0${codexKey}` : null
   }
-  // Sibling exports share an index; different installs and WSL distros do not.
-  const cliDir = session.filePath.split(/[\\/]/).slice(0, -2).join('/')
+  const sqlite = splitOpenCodeSqliteCandidate(session.filePath, 'devin')
+  const cliDir = (sqlite?.dbPath ?? session.filePath)
+    .split(/[\\/]/)
+    .slice(0, sqlite ? -1 : -2)
+    .join('/')
   return `devin\0${session.executionHostId}\0${cliDir}\0${session.sessionId}`
 }
 
@@ -34,8 +47,29 @@ function sessionAliasBeats(candidate: AiVaultSession, best: AiVaultSession): boo
     }
     return sessionSortTime(candidate) > sessionSortTime(best)
   }
+  if (candidate.agent === 'kiro') {
+    const candidateTime = sessionSortTime(candidate)
+    const bestTime = sessionSortTime(best)
+    if (candidateTime !== bestTime) {
+      return candidateTime > bestTime
+    }
+    if (candidate.messageCount !== best.messageCount) {
+      return candidate.messageCount > best.messageCount
+    }
+    return candidate.filePath < best.filePath
+  }
   if (candidate.agent !== 'devin') {
     return codexSessionAliasBeats(candidate, best)
+  }
+  const candidateHasMessages = candidate.messageCount > 0
+  const bestHasMessages = best.messageCount > 0
+  if (candidateHasMessages !== bestHasMessages) {
+    return candidateHasMessages
+  }
+  const candidateSqlite = splitOpenCodeSqliteCandidate(candidate.filePath, 'devin') !== null
+  const bestSqlite = splitOpenCodeSqliteCandidate(best.filePath, 'devin') !== null
+  if (candidateSqlite !== bestSqlite) {
+    return candidateSqlite
   }
   const candidateTime = sessionSortTime(candidate)
   const bestTime = sessionSortTime(best)

@@ -115,12 +115,13 @@ export async function acquireOwner(
     ) {
       noteAgentProcessChat(acquired.process.pid, record.sessionId)
     }
+    const launchedAccountId = acquired.launchedAccountId ?? acquired.accountKey
     const proved = await input.store.proveOwner({
       sessionId: record.sessionId,
       fence,
       ...(acquired.link ? { link: acquired.link } : {}),
       ...(acquired.accountHome ? { launchedAccountHome: acquired.accountHome } : {}),
-      ...(acquired.accountKey ? { launchedAccountId: acquired.accountKey } : {}),
+      ...(launchedAccountId ? { launchedAccountId } : {}),
       ...(acquired.movedAccountHome ? { movedAccountHome: acquired.movedAccountHome } : {}),
       ...(acquired.accountRecipe
         ? {

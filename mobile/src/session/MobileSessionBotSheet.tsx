@@ -1,4 +1,5 @@
 import { appendReturnedDraftText } from '../../../src/shared/native-chat/input/drafts/returned-draft-text'
+import { itemChatTarget } from '../bots/items/item-chat-target'
 import { openBotChatTab } from './bot-chat-tab-open'
 import { setMobileNativeChatDraftText } from './native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
@@ -263,12 +264,9 @@ export function MobileSessionBotSheet({ controller }: { controller: MobileSessio
               listNeedsYou={routeBot.needsYou}
               treeActions={treeActions}
               accessRequests={accessRequests}
-              onOpenItemChat={(item) => {
+              onOpenItemChat={(item, chatId) => {
                 closePanel()
-                openBotChatTab(
-                  { chatId: item.chat.id, home: item.chat.kind === 'home' },
-                  chatTabScope
-                )
+                openBotChatTab(itemChatTarget(item, chatId), chatTabScope)
               }}
               onOpenFile={(path, toast) =>
                 openBotItemFile({

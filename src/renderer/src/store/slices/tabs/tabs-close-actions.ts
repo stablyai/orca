@@ -104,6 +104,7 @@ export function createTabsCloseActions(
             target,
             worktreeId,
             sessionId: tab.entityId,
+            tabId: tab.id,
             provisional,
             layoutOwner: state,
             // Switch point: main's frames draw this machine's chats, so main opens it again.

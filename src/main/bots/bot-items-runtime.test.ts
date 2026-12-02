@@ -79,3 +79,62 @@ it('shows an item from a replaced Home Chat as a plain chat, under its own title
   })
   expect(host.owningChat({ chatId: 'home-2', ownerBotId: 'bo', source }).kind).toBe('home')
 })
+
+it('opens an unopened on-disk items store for waitEnded and startup recovery, and skips when absent', async () => {
+  state.directory = await mkdtemp(join(tmpdir(), 'orca-item-wait-ended-host-'))
+  directories.push(state.directory)
+
+  const ended = {
+    id: 'wait-1',
+    name: 'PR stablyai/orca#48061',
+    ending: { kind: 'cancelled' as const, at: 1_700_000_000_000 }
+  }
+  const waitEnded = vi.fn(async () => [{ uid: 'item-1', ownerBotId: 'owner-1' }])
+  const notify = vi.fn()
+  const itemsFactory = vi.fn(() => ({ waitEnded }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: waitEnded exercises only the store's waitEnded op.
+  const host = hostWith({ db: { items: itemsFactory, dispose: vi.fn() } as never, notify })
+
+  // No items file on disk yet: must not create or open a store.
+  await host.waitEnded(ended)
+  expect(itemsFactory).not.toHaveBeenCalled()
+  expect(waitEnded).not.toHaveBeenCalled()
+  expect(notify).not.toHaveBeenCalled()
+
+  // Once an items file exists on disk, waitEnded opens it even before any UI read.
+  await writeFile(botItemsStoreFile(state.directory), '')
+  await host.waitEnded(ended)
+  expect(itemsFactory).toHaveBeenCalledOnce()
+  expect(waitEnded).toHaveBeenCalledWith(ended)
+  expect(notify).toHaveBeenCalledOnce()
+
+  // Startup recovery on a fresh host also opens the unopened on-disk store to send owed mail.
+  const owedMail = vi.fn(async (after: number) =>
+    after === 0
+      ? {
+          mails: [{ item: { uid: 'item-1' }, changes: [{ event: { id: 1 } }] }],
+          through: 1
+        }
+      : { mails: [], through: null }
+  )
+  const markMailSent = vi.fn(async () => undefined)
+  let resolveMail!: () => void
+  const mailed = new Promise<void>((resolve) => {
+    resolveMail = resolve
+  })
+  const sendMail = vi.fn(async () => {
+    resolveMail()
+    return true
+  })
+  const recoveryHost = hostWith({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: startup recovery exercises only owedMail and markMailSent.
+    db: { items: vi.fn(() => ({ owedMail, markMailSent })), dispose: vi.fn() } as never,
+    sendMail
+  })
+  recoveryHost.startRecovery()
+  await mailed
+  expect(owedMail).toHaveBeenCalledWith(0)
+  expect(sendMail).toHaveBeenCalledOnce()
+  host.dispose()
+  recoveryHost.dispose()
+})

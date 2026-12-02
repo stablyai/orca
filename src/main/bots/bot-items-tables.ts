@@ -9,7 +9,7 @@ import {
 import { BotItemError } from './bot-item-error'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
-import { eventRecordOf, itemRecordOf, linkRecordOf } from './bot-items-rows'
+import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
@@ -55,6 +55,11 @@ export class BotItemsTables {
   get(uid: string): BotItemRecord | null {
     const row = this.db.prepare('SELECT * FROM items WHERE uid = ?').get(uid)
     return row ? itemRecordOf(row) : null
+  }
+
+  getStatus(uid: string): BotItemStatus | null {
+    const row = this.db.prepare('SELECT status FROM items WHERE uid = ?').get(uid)
+    return row ? statusOf(row.status) : null
   }
 
   byNumber(number: number): BotItemRecord | null {

@@ -1,5 +1,5 @@
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
-import { backgroundWaitReportDeps } from '../orchestration/workers/turn-stops/worker-background-wait-rows'
+import { hostWorkerTurnStopDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-host-deps'
 import { CrewChanges } from '../orchestration/crew/crew-changes'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 
@@ -255,10 +255,9 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       resolveStructuredTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
       redeliver: (handle) => this.deliverPendingMessagesForHandle(handle),
       getCliCommand: localOrchestrationCliCommand,
-      replyFollowUp: (db, message, sessionId) =>
-        this.structuredMailReplyFollowUp?.(db, message, sessionId),
-      reportItem: (db, message) =>
-        this.structuredMailReportItem?.(db, message) ?? Promise.resolve(null),
+      replyFollowUp: (db, m, s) => this.structuredMailReplyFollowUp?.(db, m, s),
+      reportItem: (db, m) => this.structuredMailReportItem?.(db, m) ?? Promise.resolve(null),
+      itemOwner: (m) => this.structuredMailItemOwner?.(m) ?? null,
       conversationPlace: (sessionId, from) => this.chatConversationPlace?.(sessionId, from) ?? null,
       senderSnapshotReader: () => this.orchestrationSenderNames.snapshotReader(),
       senderSnapshot: (party, reportedDispatchId, recorded) =>
@@ -309,7 +308,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     isChatMailbox: (mailbox) =>
       typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),
-    ...backgroundWaitReportDeps()
+    ...hostWorkerTurnStopDeps(() => this.workerTurnStopReportDeps)
   }
 
   /** This machine's own setting: it runs the worker, so it decides whether an agent may allow its prompts. */

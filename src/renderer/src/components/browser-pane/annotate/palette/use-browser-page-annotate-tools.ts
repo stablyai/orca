@@ -15,7 +15,13 @@ export function useBrowserPageAnnotateTools({
   isBlankTab,
   isActive,
   workspaceId,
-  chromeShortcutScope
+  chromeShortcutScope,
+  canPickElements,
+  toolTargetId,
+  documentKey,
+  documentReady,
+  shortcutsEnabled = true,
+  drawCapture
 }: {
   grab: ToolSwitchArgs['grab']
   grabAnnotations: {
@@ -31,25 +37,36 @@ export function useBrowserPageAnnotateTools({
   isActive: boolean
   workspaceId: ShortcutArgs['workspaceId']
   chromeShortcutScope: ShortcutArgs['chromeShortcutScope']
+  canPickElements?: boolean
+  toolTargetId?: string
+  documentKey?: string
+  documentReady?: boolean
+  shortcutsEnabled?: boolean
+  drawCapture?: ToolSwitchArgs['drawCapture']
 }): ReturnType<typeof useBrowserAnnotateToolSwitch> {
-  const canPickElements = !isBlankTab && !browserTab.loadError
+  const resolvedCanPickElements = canPickElements ?? (!isBlankTab && !browserTab.loadError)
+  const resolvedToolTargetId = toolTargetId ?? browserTab.id
+  const defaultIdentity = browserPageDocumentIdentity(browserTab, documentGeneration)
   const toolSwitch = useBrowserAnnotateToolSwitch({
     grab,
     grabIntent: grabAnnotations.grabIntent,
     startGrabIntent: grabAnnotations.startGrabIntent,
     cancelPendingBrowserCapture: grabAnnotations.cancelPendingBrowserCapture,
     markup,
-    canPickElements,
-    toolTargetId: browserTab.id,
-    ...browserPageDocumentIdentity(browserTab, documentGeneration)
+    canPickElements: resolvedCanPickElements,
+    toolTargetId: resolvedToolTargetId,
+    documentKey: documentKey ?? defaultIdentity.documentKey,
+    documentReady: documentReady ?? defaultIdentity.documentReady,
+    drawCapture
   })
   useBrowserGrabShortcuts({
+    enabled: shortcutsEnabled && resolvedToolTargetId !== '',
     transport: grab.transport,
-    browserTabId: browserTab.id,
+    browserTabId: resolvedToolTargetId,
     workspaceId,
     chromeShortcutScope,
     markupIsActive: markup.isActive,
-    toolsDisabled: !canPickElements,
+    toolsDisabled: !resolvedCanPickElements,
     startGrabIntent: toolSwitch.toggleTool,
     handleGrabActionShortcut: grabAnnotations.handleGrabActionShortcut,
     grabIsInteractive: grab.state !== 'idle' && grab.state !== 'error',

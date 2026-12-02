@@ -296,8 +296,18 @@ export async function createStructuredAgentSessionForWorktree(args: {
         payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args)
       }
     : args.envelope
+  const { signal, beforeDelivery } = args
+  // An aborted launch also withdraws the opening message once founding is under way.
+  const deliverable = signal
+    ? () => !signal.aborted && (beforeDelivery?.() ?? true)
+    : beforeDelivery
   const prepared = await resolveUncommittedStructuredCreate(
-    () => prepareStructuredAgentSessionCreateForWorktree({ ...args, envelope }),
+    () =>
+      prepareStructuredAgentSessionCreateForWorktree({
+        ...args,
+        envelope,
+        ...(deliverable ? { beforeDelivery: deliverable } : {})
+      }),
     args.agent
   )
   if ('refusal' in prepared) {

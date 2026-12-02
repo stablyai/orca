@@ -27,7 +27,9 @@ import {
   throwNoActiveSenderTerminal
 } from '../identity/terminal-identity'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
+import { buildSendCallOptions, resolveSendInterruptFlag } from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
 
@@ -70,6 +72,15 @@ type OrchestrationSendResult = { next?: string } & (
       warnings?: SendRecipientWarning[]
     }
   | { recorded: { item: number; bot: string }; warnings?: SendRecipientWarning[] }
+  | {
+      recorded: {
+        taskId: string
+        dispatchId: string
+        progressNote: string
+        progressUpdatedAt?: string
+      }
+      warnings?: SendRecipientWarning[]
+    }
 )
 
 function getLifecycleGroupRecipientError(type: 'worker_done' | 'heartbeat'): string {
@@ -93,7 +104,13 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
-    const to = getOptionalStringFlag(flags, 'to')
+    const toFlag = getOptionalStringFlag(flags, 'to')
+    // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
+    const to = toFlag
+      ? await resolveRecipientReference(client, toFlag, {
+          remote: Boolean(getOptionalStringFlag(flags, 'on'))
+        })
+      : toFlag
     if (to) {
       rejectLifecycleGroupRecipient(type, to)
     }
@@ -113,6 +130,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       // Focus cannot establish lifecycle ownership; never guess a worker for an identity-less subprocess.
       throwNoActiveSenderTerminal()
     }
+
+    const { interrupt, runtimeId: interruptRuntimeId } = await resolveSendInterruptFlag(
+      flags,
+      client
+    )
 
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
@@ -141,15 +163,22 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           ? undefined
           : process.env.ORCA_PANE_KEY || undefined,
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
+      ...(interrupt ? { interrupt: true } : {}),
       devMode: isDevCliInvocation()
     }
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
+    const sendOptions = buildSendCallOptions(
+      dispatchCapability,
+      interrupt,
+      interruptRuntimeId,
+      sendParams
+    )
     const result = await callOrchestrationMutation<OrchestrationSendResult>(
       client,
       flags,
       'orchestration.send',
       sendParams,
-      dispatchCapability ? { orchestrationCapability: dispatchCapability } : undefined,
+      sendOptions,
       // Workers report once before ending their turn; retry outages and timeouts so worker_done is not lost.
       // The 120 s budget bounds retry starts: a backoff must fit inside it, and a retry starts only if
       // it is still open after the backoff. Each attempt can then wait out the send's own inactivity
@@ -201,8 +230,13 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         )
       }
       if ('recorded' in value) {
+        if ('item' in value.recorded) {
+          return withWarnings(
+            `Status recorded on item ${value.recorded.item} of ${value.recorded.bot}`
+          )
+        }
         return withWarnings(
-          `Status recorded on item ${value.recorded.item} of ${value.recorded.bot}`
+          `Progress note recorded on task ${value.recorded.taskId} (${value.recorded.dispatchId})`
         )
       }
       if ('relay' in value) {
@@ -216,7 +250,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         )
       }
       return withWarnings(
-        `Sent ${value.messages.length} messages to ${value.recipients} recipients`
+        `Sent ${value.messages.length} message${value.messages.length === 1 ? '' : 's'} to ${value.recipients} recipient${value.recipients === 1 ? '' : 's'}`
       )
     })
   }
@@ -225,6 +259,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
 type SendFields = {
   messageId?: string
   recordedOnItem?: number
+  recordedOnTask?: string
   messageIds?: string[]
   recipients?: number
   dispatchId?: string
@@ -248,7 +283,14 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
     return { messageId: value.message.id, ...common }
   }
   if ('recorded' in value) {
-    return { recordedOnItem: value.recorded.item, ...common }
+    if ('item' in value.recorded) {
+      return { recordedOnItem: value.recorded.item, ...common }
+    }
+    return {
+      recordedOnTask: value.recorded.taskId,
+      dispatchId: value.recorded.dispatchId,
+      ...common
+    }
   }
   if ('relay' in value) {
     return {

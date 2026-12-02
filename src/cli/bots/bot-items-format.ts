@@ -1,4 +1,9 @@
 // `orca bot item`: one short line per write, one row per item, and an item with its activity.
+import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
+import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
+import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
+import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
+import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
 import {
   botItemCommentImages,
@@ -172,7 +177,7 @@ function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
   ]
 }
 
-function eventLine(event: BotItemEvent): string {
+function eventLine(event: BotItemEvent): string | null {
   const who = event.actor.kind === 'bot' ? '' : event.actor.kind === 'owner' ? 'Owner: ' : 'Orca: '
   const data = event.data
   const words = (() => {
@@ -187,17 +192,25 @@ function eventLine(event: BotItemEvent): string {
         const images = botItemCommentImages(data).map(({ path }) => path)
         return `${String(data.text ?? '')}${images.length > 0 ? `\n    images: ${images.join(', ')}` : ''}`
       }
-      case 'linked':
-        return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}`
+      case 'linked': {
+        const names = linkedWaitFacts(data).map((facts) => ` (${facts.name})`)
+        return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
+      }
       case 'snoozed':
         return typeof data.until === 'number'
           ? `snoozed until ${formatLocalTime(data.until)}`
           : 'snoozed'
       case 'unsnoozed':
         return data.early ? 'back from snooze early' : 'unsnoozed'
+      case 'wait_ended': {
+        const ended = itemWaitEnded(data)
+        return ended
+          ? `${itemWaitEndedText(ended, automationWaitLabel(ended, englishTranslate, 'activity'), englishTranslate, sayAutomationRunEnglish)}${ended.chatId ? ` · chat ${ended.chatId}` : ''}`
+          : null
+      }
     }
   })()
-  return `${event.id}  ${who}${words}`
+  return words === null ? null : `${event.id}  ${who}${words}`
 }
 
 export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {
@@ -214,7 +227,10 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
     ...(item.closeNote ? [`Closed: ${item.closeNote}`] : []),
     ...shownLinkLines(item.links),
     '',
-    ...view.events.map(eventLine),
+    ...view.events.flatMap((event) => {
+      const line = eventLine(event)
+      return line === null ? [] : [line]
+    }),
     ...(view.nextCursor ? [`More: --after ${view.nextCursor}`] : [])
   ]
   return lines.join('\n')

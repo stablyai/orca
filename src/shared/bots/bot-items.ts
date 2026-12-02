@@ -181,7 +181,9 @@ export const BOT_ITEM_EVENT_KINDS = [
   'commented',
   'linked',
   'snoozed',
-  'unsnoozed'
+  'unsnoozed',
+  /** A linked automation ended: ran on its event or deadline, expired, or was cancelled. */
+  'wait_ended'
 ] as const
 export type BotItemEventKind = (typeof BOT_ITEM_EVENT_KINDS)[number]
 

@@ -13,12 +13,15 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { AgentSessionJournalReads } from '../../../native-chat/agent-session-journal/journal-reads'
 import { createJournalHistoryItems } from '../../../native-chat/agent-session-journal/journal-history-items'
+import { codexHelperRowLinkage, type CodexHistoryHelper } from './codex-history-helper-import'
+import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { codexHistoryItemKeys } from './codex-history-item-keys'
 import {
   continuedOutsideRecordId,
   createHistoryCatchUpBatch
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createCodexHistoryObservations } from './codex-history-observations'
+import { withSavedTurnTiming } from './codex-history-workspace'
 import type { HistoryAnchor } from './codex-history-source-facts'
 import {
   CODEX_RESTORE_MAX_BYTES,
@@ -47,8 +50,13 @@ export function createCodexHistoryImportPlan(input: {
   outsideNotice?: AgentJournalItemBody
   /** The server kept running: a turn still in progress stays running. */
   liveTurns?: boolean
+  /** A helper's thread: its rows carry its linkage, and it writes no turn rows. */
+  helper?: CodexHistoryHelper
+  /** Each spawn a turn announces, with the thread that announced it (a helper's real parent). */
+  onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
   check: () => void
 }) {
+  const { helper } = input
   const batch = createHistoryCatchUpBatch()
   const journal = createJournalHistoryItems()
   const helpers = new CodexSubagentExecutions()
@@ -70,7 +78,8 @@ export function createCodexHistoryImportPlan(input: {
       return
     }
     const identity = codexTurnLifecycleIdentity(input.sessionId, turn.id)
-    const scope: AgentJournalTurnScope = { kind: 'turn', turnItemId: turn.key }
+    const helperScope = helper?.turnScope(turn.source.startedAt)
+    const scope: AgentJournalTurnScope = helperScope ?? { kind: 'turn', turnItemId: turn.key }
     const live = input.liveTurns === true && turn.reported === 'inProgress'
     const lifecycle = historicalTurnLifecycle(input.threadId, turn.source, live)
     if (!lifecycle) {
@@ -118,7 +127,10 @@ export function createCodexHistoryImportPlan(input: {
       }
       input.check()
       const mutation = journalLifecycleItemMutation(
-        { turnScope: saved?.turnScope ?? scope },
+        {
+          turnScope: saved?.turnScope ?? scope,
+          ...(helper ? codexHelperRowLinkage(helper, turn.id, saved) : {})
+        },
         identity,
         body
       )
@@ -138,6 +150,9 @@ export function createCodexHistoryImportPlan(input: {
     for (const { item, anchors } of turn.items.values()) {
       for (const announcement of readCodexSubagentAnnouncements(item, input.threadId)) {
         input.check()
+        if (announcement.spawned) {
+          input.onSpawn?.(announcement.agentThreadId, turn.id, item)
+        }
         const old = helpers.label(announcement.agentThreadId)
         helpers.register(announcement.agentThreadId, announcement.label)
         const label = helpers.label(announcement.agentThreadId)
@@ -159,42 +174,28 @@ export function createCodexHistoryImportPlan(input: {
         }
       }
     }
-    const prompt = [...turn.items.values()].find(({ item }) => item.type === 'userMessage')
-    if (prompt) {
-      lifecycle.userItemId =
-        prompt.native ?? journal.canonicalItemId(agentJournalItemKey(prompt.identity))
-    } else {
-      delete lifecycle.userItemId
-    }
-    const body = codexTurnLifecycleBody(lifecycle)
-    const savedTurn = turn.saved?.body
-    if (savedTurn?.kind === 'turn') {
-      for (const key of [
-        'startedAt',
-        'requestedAt',
-        'completedAt',
-        'durationMs',
-        'outcome',
-        'userItemId'
-      ] as const) {
-        if (savedTurn[key] !== undefined) {
-          Object.assign(body, { [key]: savedTurn[key] })
+    // A helper's turns have no rows of their own: only its items are written.
+    if (!helper) {
+      const prompt = [...turn.items.values()].find(({ item }) => item.type === 'userMessage')
+      if (prompt) {
+        lifecycle.userItemId =
+          prompt.native ?? journal.canonicalItemId(agentJournalItemKey(prompt.identity))
+      } else {
+        delete lifecycle.userItemId
+      }
+      const body = codexTurnLifecycleBody(lifecycle)
+      withSavedTurnTiming(body, turn.saved?.body)
+      const lifecycleChanged = append(
+        identity,
+        reviseCodexTurnRow(journal, identity, body),
+        AGENT_JOURNAL_THREAD_SCOPE,
+        turn.saved
+      )
+      if (lifecycleChanged && body.userItemId) {
+        const savedUser = journal.item(body.userItemId)
+        if (savedUser) {
+          require({ key: body.userItemId, saved: savedUser })
         }
-      }
-      if (savedTurn.state === 'interrupted') {
-        body.state = savedTurn.state
-      }
-    }
-    const lifecycleChanged = append(
-      identity,
-      reviseCodexTurnRow(journal, identity, body),
-      AGENT_JOURNAL_THREAD_SCOPE,
-      turn.saved
-    )
-    if (lifecycleChanged && body.userItemId) {
-      const savedUser = journal.item(body.userItemId)
-      if (savedUser) {
-        require({ key: body.userItemId, saved: savedUser })
       }
     }
     for (const observation of turn.items.values()) {
@@ -217,7 +218,8 @@ export function createCodexHistoryImportPlan(input: {
         }
         saved = journal.item(agentJournalItemKey(chosenIdentity))
         translated = { kind: 'status', text: 'Context compacted', presentation: 'compaction' }
-      } else if (item.type === 'subAgentActivity') {
+      } else if (item.type === 'subAgentActivity' || (helper && item.type === 'userMessage')) {
+        // A helper's prompt is its parent's message, never a row of its own (as live).
         continue
       } else {
         translated = projectCodexHistoryItem(
@@ -281,8 +283,11 @@ export function createCodexHistoryImportPlan(input: {
       if (!batch.size && !helperIds.size) {
         return null
       }
+      // A helper has no turn row to revise: its content names the commit, so later adds aren't skipped.
+      const digestOf = [input.epoch, input.threadId, turnIds]
+      const named = helper ? [...digestOf, batch.contentDigest()] : digestOf
       return {
-        ...batch.finish('codex-history-import', [input.epoch, input.threadId, turnIds]),
+        ...batch.finish('codex-history-import', named),
         turnIds
       }
     },

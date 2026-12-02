@@ -1,4 +1,5 @@
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
+import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { getDefaultWslDistro, listWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
@@ -110,7 +111,13 @@ export function resolveCommand(
   const wsl: WslPathInfo | null =
     cwdWsl ?? (wslDistroOverride ? { distro: wslDistroOverride, linuxPath: '' } : null)
   if (!wsl) {
-    return { binary: command, args, cwd, wsl: null, wslMode: null }
+    return {
+      binary: resolveWindowsPathExecutable(command, options.env),
+      args,
+      cwd,
+      wsl: null,
+      wslMode: null
+    }
   }
   const wslExe = windowsSystem32Binary('wsl.exe')
   // Every Git/gh/glab path into a distro resolves here, whichever spawn API then runs it.
