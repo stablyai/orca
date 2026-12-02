@@ -101,9 +101,17 @@ export const BotCreate = lazyZodSchema(() =>
 
 /** `orca bot create --offer`: a card in the calling bot's chat proposing a new bot; Orca picks its mascot. */
 export const BotCreateOfferRequest = lazyZodSchema(() =>
-  BotProposalSchema.omit({ mascot: true }).extend({
-    callerSessionId: requiredString("Run this from a bot's chat.")
-  })
+  BotProposalSchema.omit({ mascot: true, destination: true })
+    .extend({
+      callerSessionId: requiredString("Run this from a bot's chat."),
+      on: z
+        .string()
+        .refine((value) => value.trim().length > 0, 'Missing saved Orca server for --on.')
+        .optional()
+    })
+    .refine(({ on, worktrees }) => on === undefined || !worktrees?.length, {
+      message: '--on cannot be combined with --worktree.'
+    })
 )
 
 /** Sent to each paired server when a bot is deleted, so its links there go too. */

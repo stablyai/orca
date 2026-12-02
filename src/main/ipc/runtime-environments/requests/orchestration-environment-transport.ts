@@ -67,6 +67,7 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
           ...(send.expectedRuntimeId === undefined
             ? {}
             : { expectedEnvironmentRuntimeId: send.expectedRuntimeId }),
+          ...(send.observeOnly ? { observeOnly: true } : {}),
           ...(send.readyOnly
             ? { background: true, preparation: { wslStart: 'never' as const, background: true } }
             : {})

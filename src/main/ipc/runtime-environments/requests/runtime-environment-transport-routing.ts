@@ -47,6 +47,8 @@ export async function callRuntimeEnvironment(
     preparation?: ManagedRuntimeCallPreparation
     /** Support-routed reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
     responseTimeoutMs?: number
+    /** A preflight read that must not leave a control connection or status retries behind. */
+    observeOnly?: true
     /** A poll, not the user: it is no use of an idle host. */
     background?: boolean
     /** The user asked for it: it may wake a WSL host Orca stopped idle (#46567). */
@@ -120,13 +122,15 @@ export async function callRuntimeEnvironment(
             prepareRequest: options?.prepareRequest,
             idlePassive: options?.background
           }
-          if (envelope && !sharedControlEnvelope) {
+          if (options?.observeOnly || (envelope && !sharedControlEnvelope)) {
             const response = await sendEnvelopedOneShotCall(
               { environment: currentEnvironment, connection: pairedConnection },
               { ...call, envelope },
               expected.runtimeId
             )
-            markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
+            if (!options?.observeOnly) {
+              markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
+            }
             return response
           }
           if (
