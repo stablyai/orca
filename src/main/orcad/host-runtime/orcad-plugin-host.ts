@@ -41,7 +41,7 @@ export function startOrcadPluginHost(input: {
   agentHookServer: AgentHookServer
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-}): PluginService {
+}): { pluginService: PluginService; discovered: Promise<void> } {
   const { runtime, store, agentHookServer, userDataPath, registerCleanup } = input
   const app = getAppEnvironment()
   const hostVersion = pluginHostVersion(app.getVersion())
@@ -138,7 +138,7 @@ export function startOrcadPluginHost(input: {
   )
 
   // Cached revocations load before discovery, so a revoked resident plugin never starts.
-  void killList
+  const discovered = killList
     .initialize()
     .catch((error) => console.warn('[plugins] failed to load plugin safety list:', error))
     .then(() => service.initialize())
@@ -166,5 +166,5 @@ export function startOrcadPluginHost(input: {
     killList.dispose()
     await service.dispose()
   })
-  return service
+  return { pluginService: service, discovered }
 }
