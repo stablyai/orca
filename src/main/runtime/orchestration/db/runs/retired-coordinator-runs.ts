@@ -11,7 +11,7 @@ import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/or
 function retireCoordinatorRuns(
   db: OrchestrationDb,
   coordinator: OrchestrationCoordinatorKey
-): void {
+): string[] {
   const changed = runLifecycleWriteTransaction(db.db, 'retire_coordinator_runs', () =>
     db.unbindOtherRunsForCoordinator(coordinator, '')
   )
@@ -20,12 +20,13 @@ function retireCoordinatorRuns(
       Object.assign(new Set(['topology'] as const), { trafficAddresses: new Set(changed) })
     )
   }
+  return changed.filter((address) => address.startsWith('run:'))
 }
 
-export function retireCoordinatorChatRuns(db: OrchestrationDb, sessionId: string): void {
-  if (isOrcaSessionId(sessionId)) {
-    retireCoordinatorRuns(db, { orcaSessionId: sessionId, paneKey: null, terminalHandle: null })
-  }
+export function retireCoordinatorChatRuns(db: OrchestrationDb, sessionId: string): string[] {
+  return isOrcaSessionId(sessionId)
+    ? retireCoordinatorRuns(db, { orcaSessionId: sessionId, paneKey: null, terminalHandle: null })
+    : []
 }
 
 /** The Runs coordinated from a pane whose terminal ended with no successor in that pane. */
@@ -37,17 +38,18 @@ export function retireCoordinatorPaneRuns(db: OrchestrationDb, paneKey: string):
   retireCoordinatorRuns(db, { orcaSessionId: null, paneKey, terminalHandle: null })
 }
 
-/** A replaced or deleted chat; the replacement or delete stands even when its Runs can't be retired. */
+/** A replaced or deleted chat; returns the Run handles unbound from it (empty on failure). */
 export function retireChatRuns(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
   sessionId: string | null | undefined
-): void {
+): string[] {
   if (!sessionId) {
-    return
+    return []
   }
   try {
-    retireCoordinatorChatRuns(runtime.getOrchestrationDb(), sessionId)
+    return retireCoordinatorChatRuns(runtime.getOrchestrationDb(), sessionId)
   } catch (error) {
     console.warn('[orchestration] could not retire a closed chat from its Runs', error)
+    return []
   }
 }

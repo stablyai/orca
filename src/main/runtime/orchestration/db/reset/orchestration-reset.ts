@@ -63,6 +63,12 @@ export function resetAll(this: OrchestrationDb): void {
     DELETE FROM dispatch_contexts;
     DELETE FROM tasks;
     DELETE FROM messages;
+    UPDATE bot_requests
+       SET open_from_session = NULL, open_sequence = NULL, open_handoff_to_bot = NULL
+     WHERE open_from_session IS NOT NULL;
+    UPDATE bot_requests
+       SET open_handoff_to_bot = NULL
+     WHERE open_handoff_to_bot IS NOT NULL;
     DELETE FROM message_dispatch_provenance;
     DELETE FROM run_coordinator_handles;
     DELETE FROM runs;
@@ -115,6 +121,12 @@ export function resetMessages(this: OrchestrationDb): void {
     DELETE FROM question_threads;
     DELETE FROM deliveries;
     DELETE FROM messages;
+    UPDATE bot_requests
+       SET open_from_session = NULL, open_sequence = NULL, open_handoff_to_bot = NULL
+     WHERE open_from_session IS NOT NULL;
+    UPDATE bot_requests
+       SET open_handoff_to_bot = NULL
+     WHERE open_handoff_to_bot IS NOT NULL;
     DELETE FROM message_dispatch_provenance;
     DELETE FROM structured_pointer_operations;
     DELETE FROM worker_dock_delegations;

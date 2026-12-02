@@ -7,7 +7,9 @@ import {
 } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
 
-type Closed = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
+export type BotChatClose = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'> & {
+  retiredRuns?: string[]
+}
 
 export async function closeReplacedBotChat(
   runtime: OrcaRuntimeService,
@@ -15,25 +17,24 @@ export async function closeReplacedBotChat(
   close: (
     sessionId: string,
     options: { runtime: OrcaRuntimeService }
-  ) => Promise<Closed> = closeStructuredAgentSessionChild
-): Promise<Closed> {
+  ) => Promise<BotChatClose> = closeStructuredAgentSessionChild
+): Promise<BotChatClose> {
   const closed = await close(sessionId, { runtime })
-  if (closed.stopped) {
-    retireChatRuns(runtime, sessionId)
-  }
-  return closed
+  const retiredRuns = closed.stopped ? retireChatRuns(runtime, sessionId) : []
+  return { ...closed, retiredRuns }
 }
 
 /** `/new` and an agent change alike: nothing reads the replaced Chat's unread mail again. */
 export async function dropReplacedChatMail(
   runtime: OrcaRuntimeService,
   botId: string,
-  replaced: string | null
+  replaced: string | null,
+  retiredRuns?: readonly string[]
 ): Promise<void> {
   if (replaced) {
     // Loaded here: the request outcomes reach bot groups, which open Chats through this module.
     const { dropUnreadBotRequests } =
       await import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
-    await dropUnreadBotRequests(runtime, botId, 'new-chat', replaced)
+    await dropUnreadBotRequests(runtime, botId, 'new-chat', replaced, retiredRuns)
   }
 }

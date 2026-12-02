@@ -81,10 +81,14 @@ export function stampQuestionTakes(
   const placeholders = ids.map(() => '?').join(',')
   let taken = false
   for (const [table, scope, awaiting] of QUESTION_TAKE_TABLES) {
+    const effectiveScope =
+      table === 'bot_requests' && taker.kind === 'dropped' && taker.why === 'withdrawn'
+        ? "purpose IN ('question', 'handoff') AND "
+        : scope
     const changes = db.db
       .prepare(
         `UPDATE ${table} SET taken_by = ?, awaiting = ${awaiting}
-         WHERE ${scope}taken_by IS NULL AND message_id IN (
+         WHERE ${effectiveScope}taken_by IS NULL AND message_id IN (
            SELECT id FROM messages WHERE id IN (${placeholders}) AND read = 0)`
       )
       .run(key, ...ids).changes

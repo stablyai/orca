@@ -4,6 +4,7 @@
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestRow } from './bot-request-store'
+import { noteQuestionEdge } from '../messages/question-edges'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
 export type BotRequestOutcome = (typeof BOT_REQUEST_OUTCOMES)[number]
@@ -30,11 +31,39 @@ export function recordBotRequestOutcome(
   return recorded
 }
 
-/** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
+/** Any outcome ends what its asker may still be owed and releases open-hold markers. */
 function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: awaiting/open_sequence are INTEGER|NULL and open_from_session/open_handoff_to_bot are TEXT|NULL per schema.
+  const row = db.db
+    .prepare(
+      'SELECT awaiting, open_from_session, open_sequence, open_handoff_to_bot FROM bot_requests WHERE message_id = ?'
+    )
+    .get(messageId) as
+    | {
+        awaiting: number | null
+        open_from_session: string | null
+        open_sequence: number | null
+        open_handoff_to_bot: string | null
+      }
+    | undefined
+  if (
+    !row ||
+    (row.awaiting !== 1 && row.open_from_session === null && row.open_handoff_to_bot === null)
+  ) {
+    return
+  }
   db.db
-    .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
+    .prepare(
+      'UPDATE bot_requests SET awaiting = NULL, open_from_session = NULL, open_sequence = NULL, open_handoff_to_bot = NULL WHERE message_id = ?'
+    )
     .run(messageId)
+  if (row.open_from_session) {
+    noteQuestionEdge({
+      kind: 'bot-request-settled',
+      sessionId: row.open_from_session,
+      sequence: row.open_sequence
+    })
+  }
 }
 
 /** Records a bot's answer by mail: the first, or the one after its post in the thread (`posted`);
@@ -89,11 +118,34 @@ export function listUnreadBotRequests(
   })
 }
 
+/** Read handoffs to a bot (local or paired) that still have no outcome; indexed directly by bot. */
+export function listOpenReadBotHandoffs(
+  this: OrchestrationDb,
+  toBotId: string
+): { request: BotRequestRow; message: MessageRow }[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them.
+  const rows = this.db
+    .prepare(
+      `SELECT r.* FROM bot_requests r INDEXED BY idx_bot_requests_open_handoff_to_bot
+       CROSS JOIN messages m ON m.id = r.message_id
+       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+       WHERE r.open_handoff_to_bot = ?
+         AND m.read = 1
+         AND o.message_id IS NULL`
+    )
+    .all(toBotId) as BotRequestRow[]
+  return rows.flatMap((request) => {
+    const message = this.getMessageById(request.message_id)
+    return message ? [{ request, message }] : []
+  })
+}
+
 export type BotRequestOutcomeMethods = {
   recordBotRequestOutcome: typeof recordBotRequestOutcome
   recordBotAnswer: typeof recordBotAnswer
   getBotRequestOutcome: typeof getBotRequestOutcome
   listUnreadBotRequests: typeof listUnreadBotRequests
+  listOpenReadBotHandoffs: typeof listOpenReadBotHandoffs
 }
 
 export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
@@ -101,6 +153,7 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     recordBotRequestOutcome,
     recordBotAnswer,
     getBotRequestOutcome,
-    listUnreadBotRequests
+    listUnreadBotRequests,
+    listOpenReadBotHandoffs
   })
 }

@@ -80,17 +80,36 @@ function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId
   })
 }
 
+function openChildSequence(db: OrchestrationDb, taker: string): number | null {
+  return taker.startsWith('session:')
+    ? db.latestOpenOutgoingLocalBotRequestSequence(taker.slice('session:'.length))
+    : null
+}
+
 /** Questions this taker holds whose asker may still be owed a notice, worker asks first. */
 export function awaitingQuestions(
   db: OrchestrationDb,
   taker: string
-): { messageId: string; kind: QuestionKind }[] {
+): { messageId: string; kind: QuestionKind; sequence: number | null }[] {
   return QUESTION_KINDS.flatMap((kind) =>
     db.db
-      .prepare(`SELECT message_id FROM ${QUESTION_TABLE[kind]} WHERE awaiting = 1 AND taken_by = ?`)
+      .prepare(
+        `SELECT q.message_id, m.sequence
+           FROM ${QUESTION_TABLE[kind]} q
+           LEFT JOIN messages m ON m.id = q.message_id
+          WHERE q.awaiting = 1 AND q.taken_by = ?`
+      )
       .all(taker)
-      .flatMap(({ message_id }) =>
-        typeof message_id === 'string' ? [{ messageId: message_id, kind }] : []
+      .flatMap(({ message_id, sequence }) =>
+        typeof message_id === 'string'
+          ? [
+              {
+                messageId: message_id,
+                kind,
+                sequence: typeof sequence === 'number' ? sequence : null
+              }
+            ]
+          : []
       )
   )
 }
@@ -149,13 +168,22 @@ export function reconcileQuestions(
   if (candidates.length === 0 || busy(db, facts, taker)) {
     return []
   }
+  const openChildSeq = openChildSequence(db, taker)
   const told: QuestionNotice[] = []
-  for (const { messageId, kind } of candidates) {
+  for (const { messageId, kind, sequence } of candidates) {
+    if (openChildSeq !== null && sequence !== null && sequence < openChildSeq) {
+      continue
+    }
     const table = QUESTION_TABLE[kind]
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
-      if (busy(db, facts, taker) || linkedWorking(db, facts, messageId)) {
+      const currentChildSeq = sequence !== null ? openChildSequence(db, taker) : null
+      if (
+        busy(db, facts, taker) ||
+        linkedWorking(db, facts, messageId) ||
+        (currentChildSeq !== null && sequence !== null && sequence < currentChildSeq)
+      ) {
         return null
       }
       const still = db.db

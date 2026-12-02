@@ -32,6 +32,11 @@ export type QuestionReconcilerDeps = {
 export class QuestionReconciler {
   /** Takers holding a question whose asker may be owed a notice. */
   private readonly awaiting = new Set<string>()
+  /** Highest open child sequence and highest held question sequence for O(1) settlement skips. */
+  private readonly heldByChildSeq = new Map<
+    string,
+    { childSeq: number; maxHeldQuestionSeq: number }
+  >()
   /** Linked workers (and their helpers), to the takers whose questions they were started for. */
   private readonly linked = new Map<string, Set<string>>()
   /** Mailboxes whose mail held a taker at its last decision. */
@@ -145,6 +150,26 @@ export class QuestionReconciler {
         if (this.watched.size > 0 || this.changing.size > 0) {
           this.mailboxesOf(edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))
         }
+        return
+      case 'bot-request-settled': {
+        const taker = `session:${edge.sessionId}`
+        const held = this.heldByChildSeq.get(taker)
+        if (held && edge.sequence !== null) {
+          if (edge.sequence < held.childSeq) {
+            return
+          }
+          const nextSeq = this.db.latestOpenOutgoingLocalBotRequestSequence(edge.sessionId)
+          if (nextSeq !== null && nextSeq > held.maxHeldQuestionSeq) {
+            this.heldByChildSeq.set(taker, { ...held, childSeq: nextSeq })
+            return
+          }
+        }
+        this.heldByChildSeq.delete(taker)
+        this.changed(`party:${taker}`)
+        if (this.awaiting.has(taker)) {
+          this.request(taker)
+        }
+      }
     }
   }
 
@@ -175,6 +200,7 @@ export class QuestionReconciler {
 
   private forget(taker: string): void {
     this.awaiting.delete(taker)
+    this.heldByChildSeq.delete(taker)
     for (const map of [this.linked, this.watched]) {
       for (const [key, takers] of map) {
         takers.delete(taker)
@@ -186,12 +212,39 @@ export class QuestionReconciler {
   }
 
   private async decide(taker: string): Promise<void> {
-    const questions = awaitingQuestions(this.db, taker).map((question) => question.messageId)
-    if (questions.length === 0) {
+    const entries = awaitingQuestions(this.db, taker)
+    if (entries.length === 0) {
       this.forget(taker)
       this.unverified.delete(taker)
       return
     }
+    const openChildSeq = taker.startsWith('session:')
+      ? this.db.latestOpenOutgoingLocalBotRequestSequence(taker.slice('session:'.length))
+      : null
+    const unheld =
+      openChildSeq === null
+        ? entries
+        : entries.filter((q) => q.sequence === null || q.sequence >= openChildSeq)
+    const heldQuestions =
+      openChildSeq === null
+        ? []
+        : entries.filter((q) => q.sequence !== null && q.sequence < openChildSeq)
+    const heldState =
+      openChildSeq !== null && heldQuestions.length > 0
+        ? {
+            childSeq: openChildSeq,
+            maxHeldQuestionSeq: Math.max(...heldQuestions.map((q) => q.sequence!))
+          }
+        : null
+    if (unheld.length === 0) {
+      this.forget(taker)
+      this.awaiting.add(taker)
+      if (heldState) {
+        this.heldByChildSeq.set(taker, heldState)
+      }
+      return
+    }
+    const questions = unheld.map((question) => question.messageId)
     const dispatches = questions.flatMap((id) => linkedDispatches(this.db, id))
     const workers = dispatches.flatMap((id) => dispatchParty(this.db, id) ?? [])
     const parties = [taker, ...workers]
@@ -220,10 +273,16 @@ export class QuestionReconciler {
     if (changedWhileRead('party')) {
       this.request(taker)
     } else if (!changedWhileRead('running')) {
-      this.record(taker, parties, facts, this.tell(taker, facts, write))
+      this.record(taker, parties, facts, this.tell(taker, facts, write), heldState)
       return
     }
-    this.record(taker, parties, facts, questions)
+    this.record(
+      taker,
+      parties,
+      facts,
+      entries.map((q) => q.messageId),
+      heldState
+    )
   }
 
   /** Tells what is owed now; the ids still held. */
@@ -252,13 +311,17 @@ export class QuestionReconciler {
     taker: string,
     parties: readonly string[],
     facts: QuestionPartyFacts,
-    held: readonly string[]
+    held: readonly string[],
+    heldChild: { childSeq: number; maxHeldQuestionSeq: number } | null = null
   ): void {
     this.forget(taker)
     if (held.length === 0) {
       return
     }
     this.awaiting.add(taker)
+    if (heldChild) {
+      this.heldByChildSeq.set(taker, heldChild)
+    }
     for (const party of parties) {
       if (party !== taker) {
         this.add(this.linked, party, taker)
