@@ -105,8 +105,6 @@ export const AUTOMATION_RUN_COPY = {
   'what.gmail.new_email': 'New email',
   'what.calendar.starting_soon': 'Meeting starting soon',
   'what.item.needs_you': 'Needs you',
-  'what.item.status_changed': 'Status changed',
-  'what.item.commented': 'Comment',
   'what.other': 'Event'
 } as const
 

@@ -1,4 +1,4 @@
-// Item rules: a bot's write to one of its items starts the automations whose item rule takes it. Only
+// Item rules: a bot's ask on one of its items starts the automations whose item rule takes it. Only
 // bots' writes count; the owner's own changes start nothing.
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import { isItemTrigger, type AutomationItemTrigger } from '../../shared/automation-item-triggers'
@@ -10,35 +10,9 @@ import type { BotItemEventRecord } from './bot-items-schema'
 
 export type BotItemAutomationStart = { automationId: string; event: AutomationRunEvent }
 
-type ItemEvent = AutomationItemTrigger['event']
-
-function itemEventsOf(
-  record: BotItemEventRecord,
-  item: Pick<BotItem, 'question'>
-): { event: ItemEvent; to?: string; text?: string }[] {
-  const text = typeof record.data.text === 'string' ? record.data.text : undefined
-  if (record.kind === 'commented') {
-    return [{ event: 'commented', text }]
-  }
-  if (record.kind !== 'status' || typeof record.data.to !== 'string') {
-    return []
-  }
-  const to = record.data.to
-  const from = typeof record.data.from === 'string' ? record.data.from : undefined
-  const note = typeof record.data.note === 'string' ? record.data.note : undefined
-  return [
-    // Asking again while already Needs you is a new ask, not a status change.
-    ...(to === 'needs_you' ? [{ event: 'needs_you' as const, text: item.question?.text }] : []),
-    ...(from !== to
-      ? [
-          {
-            event: 'status_changed' as const,
-            to,
-            text: [from ? `${from} → ${to}` : `→ ${to}`, note].filter(Boolean).join('\n')
-          }
-        ]
-      : [])
-  ]
+/** The ask a write made: its move to Needs you, or a new ask while it already is. */
+function isAsk(record: BotItemEventRecord): boolean {
+  return record.kind === 'status' && record.data.to === 'needs_you'
 }
 
 function takesBot(rule: AutomationItemTrigger, bot: Pick<Bot, 'id' | 'name'> | undefined): boolean {
@@ -51,7 +25,7 @@ function takesBot(rule: AutomationItemTrigger, bot: Pick<Bot, 'id' | 'name'> | u
 }
 
 /**
- * The runs one bot write starts: each enabled bot automation's item rule that takes one of its events.
+ * The runs one bot write starts: each enabled bot automation's item rule that takes its ask.
  * A write made from one of the automation's own runs never starts it again, so an ask can't loop.
  */
 export function botItemAutomationStarts(input: {
@@ -81,13 +55,8 @@ export function botItemAutomationStarts(input: {
     const keys = new Set<string>()
     for (const rule of rules.filter((entry) => takesBot(entry, owner))) {
       for (const record of fromBot) {
-        const match = itemEventsOf(record, item).find(
-          (entry) =>
-            entry.event === rule.event &&
-            (!rule.to || (entry.to !== undefined && rule.to.some((status) => status === entry.to)))
-        )
         const key = `item:${item.uid}:${record.id}`
-        if (!match || keys.has(key)) {
+        if (!isAsk(record) || keys.has(key)) {
           continue
         }
         keys.add(key)
@@ -103,7 +72,7 @@ export function botItemAutomationStarts(input: {
             actor: botName,
             place: `${formatBotItemNumber(item.number)} ${item.title}`,
             url: formatBotDeepLink({ botId: item.owner.botId, botItem: item.number }),
-            ...(match.text ? { text: match.text } : {}),
+            ...(item.question?.text ? { text: item.question.text } : {}),
             item: { number: item.number, bot: botName }
           }
         })

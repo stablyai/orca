@@ -25,18 +25,11 @@ describe('--on trigger specs', () => {
   })
 
   it('reads item rules and formats them back to the same rule', () => {
-    const trigger = parseAutomationEventTrigger(
-      'item.status_changed to=done,needs_you bot="Ops Bot,nora"'
-    )
-    expect(trigger).toMatchObject({
-      source: 'item',
-      event: 'status_changed',
-      bots: ['Ops Bot', 'nora'],
-      to: ['done', 'needs_you']
-    })
+    const trigger = parseAutomationEventTrigger('item.needs_you bot="Ops Bot,nora"')
+    expect(trigger).toMatchObject({ source: 'item', event: 'needs_you', bots: ['Ops Bot', 'nora'] })
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(trigger))).toEqual(trigger)
     expect(() => parseAutomationEventTrigger('item.needs_you to=done')).toThrow('Unknown filter')
-    expect(() => parseAutomationEventTrigger('item.status_changed to=closed')).toThrow('to= takes')
+    expect(() => parseAutomationEventTrigger('item.commented')).toThrow('Unknown event')
   })
 
   it('formats a trigger back to the spec it was read from', () => {

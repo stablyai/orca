@@ -120,8 +120,6 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   'what.gmail.new_email': 'components.native-chat.automationRun.what.gmail.new_email',
   'what.calendar.starting_soon': 'components.native-chat.automationRun.what.calendar.starting_soon',
   'what.item.needs_you': 'components.native-chat.automationRun.what.item.needs_you',
-  'what.item.status_changed': 'components.native-chat.automationRun.what.item.status_changed',
-  'what.item.commented': 'components.native-chat.automationRun.what.item.commented',
   'what.other': 'components.native-chat.automationRun.what.other'
 }
 
