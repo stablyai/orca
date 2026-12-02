@@ -12,6 +12,7 @@ import { stopAgentSessionProviderRoot } from './structured-agent-session-provide
 import { releaseStoredStructuredAgentSessionOwnerAfterExit } from '../host/structured-agent-session-lease-release'
 import { isSurfaceReleasableAgentSessionRecord } from '../../../runtime/agent-session/ownership/agent-session-surface-release-transition'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
+import { AgentSessionAcquisitionRootExitObservedError } from '../acquisition/structured-agent-session-acquisition-errors'
 
 /** A writer without exit or delivered-kill evidence remains unverifiable. */
 export type StructuredAgentSessionChildCloseVerdict = 'exited' | 'unverifiable'
@@ -20,11 +21,18 @@ export async function joinStructuredAgentSessionChildClose(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   child: StructuredAgentSessionProviderChild,
-  observeClose?: AgentSessionCloseObserver
+  observeClose?: AgentSessionCloseObserver,
+  onUnprovenWorkload?: () => void
 ): Promise<StructuredAgentSessionChildCloseVerdict> {
   // Capture startup state before provider release loses that evidence.
   const unanswered = child.phase === 'starting'
-  const closed = await closeProviderRoot(context, sessionId, child, observeClose)
+  const closed = await closeProviderRoot(
+    context,
+    sessionId,
+    child,
+    observeClose,
+    onUnprovenWorkload
+  )
   if (!closed) {
     return 'unverifiable'
   }
@@ -97,7 +105,8 @@ function closeProviderRoot(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   child: StructuredAgentSessionProviderChild,
-  observeClose?: AgentSessionCloseObserver
+  observeClose?: AgentSessionCloseObserver,
+  onUnprovenWorkload?: () => void
 ): Promise<boolean | 'kill-delivered'> {
   const { adapter, logger } = context.deps
   // Missing close means no owned process; implemented closes must prove exit.
@@ -105,23 +114,30 @@ function closeProviderRoot(
     return Promise.resolve(true)
   }
   context.deps.store.requireWritableRecord(sessionId)
+  const options =
+    child.close?.cause === 'context-clear'
+      ? ({ grace: 'brief' } as const)
+      : onUnprovenWorkload && { onUnprovenWorkload }
   return stopAgentSessionProviderRoot(
     async () => {
       const close = adapter.disposeSession ?? adapter.closeSession
       // The clear's divider waits on this stop, so the old agent gets only a brief grace.
-      const closing =
-        child.close?.cause === 'context-clear'
-          ? close?.call(adapter, sessionId, observeClose, { grace: 'brief' })
-          : close?.call(adapter, sessionId, observeClose)
+      const closing = options
+        ? close?.call(adapter, sessionId, observeClose, options)
+        : close?.call(adapter, sessionId, observeClose)
       return (await closing) === true
     },
     // Proven exit stands; descendant/follow-up failures are log-only.
-    (error) =>
+    (error) => {
+      if (error instanceof AgentSessionAcquisitionRootExitObservedError) {
+        onUnprovenWorkload?.()
+      }
       logger.warn("the agent's process exited, but its close did not finish cleanly", {
         scope: 'provider-close-after-exit',
         sessionId,
         error
       })
+    }
   ).catch((error: unknown) => {
     logger.warn("closing the agent's process did not prove it exited", {
       scope: 'provider-close',

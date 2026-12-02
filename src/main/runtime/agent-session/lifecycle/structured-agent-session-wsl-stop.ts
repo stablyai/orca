@@ -18,6 +18,8 @@ const WSL_CHAT_SETTLE_MS = 40_000
 
 type ListedRelay = { instance: string; channel: ProviderRelayChannel; info: ProviderRelayInfo }
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+// Retries must remember unproven descendants after the direct writer releases its handle.
+const unprovenDirectCloses = new WeakSet<ChatHost>()
 
 async function listOutstandingRelays(): Promise<ListedRelay[] | null> {
   const route = providerRelayRoute()
@@ -80,6 +82,7 @@ export async function settleStructuredAgentSessionWslStop(
   const current = () =>
     !signal?.aborted &&
     !deadline.aborted &&
+    !(host && unprovenDirectCloses.has(host)) &&
     lastDesktop() &&
     getStructuredAgentSessionHost() === host
   return withTimeout(
@@ -151,18 +154,23 @@ async function settle(host: ChatHost | null | undefined, current: () => boolean)
           return true
         }
         return host
-          .close(id, 'user-close', (work) => {
-            const latest = host.deps.store.getRecord(id)
-            return (
-              current() &&
-              work.sessionId === id &&
-              latest?.lease.runtimeFence === record.lease.runtimeFence &&
-              (!row ||
-                (hasAttachedProviderRelay(id) &&
-                  sameRelay(latest, row) &&
-                  row.channel.client.getDaemonIdentity()?.launchNonce === row.instance))
-            )
-          })
+          .close(
+            id,
+            'user-close',
+            (work) => {
+              const latest = host.deps.store.getRecord(id)
+              return (
+                current() &&
+                work.sessionId === id &&
+                latest?.lease.runtimeFence === record.lease.runtimeFence &&
+                (!row ||
+                  (hasAttachedProviderRelay(id) &&
+                    sameRelay(latest, row) &&
+                    row.channel.client.getDaemonIdentity()?.launchNonce === row.instance))
+              )
+            },
+            row ? undefined : () => unprovenDirectCloses.add(host)
+          )
           .then(
             () => false,
             () => true

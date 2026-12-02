@@ -1,6 +1,12 @@
 import { afterEach, expect, it } from 'vitest'
 import type { ProviderRelayInfo } from '../../../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../../../daemon/transport/client/daemon-client'
+import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  createRestTestRig,
+  foundRestTestChat
+} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
 import { installProviderRelayRoute } from '../../../provider-relay/provider-relay-route'
 import { settleStructuredAgentSessionWslStop } from './structured-agent-session-wsl-stop'
 
@@ -32,6 +38,25 @@ function installDaemon(request: (method: string) => Promise<unknown>) {
 }
 
 afterEach(() => installProviderRelayRoute(null))
+
+it('keeps refusing stop after a direct writer releases without descendant exit proof', async () => {
+  const rig = await createRestTestRig()
+  rig.adapter.closeSession.mockRejectedValue(
+    new AgentSessionAcquisitionRootExitObservedError(new Error('descendant still live'))
+  )
+  setStructuredAgentSessionHost(rig.host)
+  try {
+    await foundRestTestChat(rig)
+    expect(rig.host.chatSessionCount()).toBe(1)
+
+    expect(await settleStructuredAgentSessionWslStop(undefined, () => true)).toBeNull()
+    expect(rig.host.chatSessionCount()).toBe(0)
+    expect(await settleStructuredAgentSessionWslStop(undefined, () => true)).toBeNull()
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  }
+})
 
 it.each(['daemon replaced', 'listing missing', 'unread output'] as const)(
   'leaves work in place when %s',
