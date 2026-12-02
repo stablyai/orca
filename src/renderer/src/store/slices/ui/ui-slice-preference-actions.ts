@@ -1,4 +1,3 @@
-import { DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE } from '../../../../../shared/workspace-view/default-branch-visibility'
 import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
@@ -102,7 +101,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     },
     manualRepoOrder: [],
 
-    hideDefaultBranchWorkspace: DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE,
+    hideDefaultBranchWorkspace: false,
     setHideDefaultBranchWorkspace: (v) => set({ hideDefaultBranchWorkspace: v }),
     hideAutomationGeneratedWorkspaces: false,
     setHideAutomationGeneratedWorkspaces: (v) => set({ hideAutomationGeneratedWorkspaces: v }),

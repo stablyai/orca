@@ -53,7 +53,7 @@ function parseLineFragment(hash: string): number | null {
   try {
     decoded = decodeURIComponent(hash)
   } catch {}
-  const match = /^(?:L|line-?)([1-9]\d*)\b/i.exec(decoded)
+  const match = /^(?:L|line-?)([1-9]\d*)(?:C\d+)?\b/i.exec(decoded)
   return match ? Number.parseInt(match[1]!, 10) : null
 }
 

@@ -85,3 +85,36 @@ it('drops a deleted chat from status readers subscribed, offline at the delete, 
   host.subscribeStatus({ id: 'phone', emit: (event) => reconnected.push(event) })
   expect(reconnected.reduce(foldAgentSessionStatusEvent, kept).has(SESSION)).toBe(false)
 })
+
+it('drops Orca queued follow-ups before stopping the provider when deleting a chat', async () => {
+  rig = await createQueuedMessageTestRig()
+  const { host, drafts, closeSession, dispatch, workingSend, send } = rig
+  setStructuredAgentSessionHost(host)
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await workingSend()
+  await send('follow-up that must never send after delete')
+  await eventually(async () => expect(await drafts()).toHaveLength(1))
+
+  const { journal } = await host.conversation(SESSION)
+  let waitingAtClose: number | null = null
+  const originalClose = closeSession.getMockImplementation()
+  closeSession.mockImplementation(async (...args) => {
+    waitingAtClose = journal.queuedMessages.waitingCount() ?? null
+    return originalClose ? originalClose(...args) : true
+  })
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
+  const runtime = {
+    ensureStructuredAgentSessionHost: async () => {},
+    bots: { list: () => [] },
+    getOrchestrationDb: () => {
+      throw new Error('no orchestration db in this test')
+    }
+  } as unknown as OrcaRuntimeService
+
+  expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
+  expect(waitingAtClose).toBe(0)
+  expect(dispatch).toHaveBeenCalledTimes(1)
+})

@@ -12,6 +12,7 @@ export const BOT_ITEMS_OPS = [
   'eventsBefore',
   'linksTo',
   'itemsLinking',
+  'activeCleanupHolds',
   'reportFact',
   'madeActsFor',
   'linkedDispatchRefs',
@@ -51,7 +52,11 @@ export type BotItemsRemote = {
 }
 
 /** Wraps each store call on the main side, as a caller that tracks writes needs. */
-export type BotItemsCallWrap = (op: BotItemsOp, run: () => Promise<unknown>) => Promise<unknown>
+export type BotItemsCallWrap = (
+  op: BotItemsOp,
+  run: () => Promise<unknown>,
+  args?: readonly unknown[]
+) => Promise<unknown>
 
 export function isBotItemsOp(op: string): op is BotItemsOp {
   return BOT_ITEMS_OPS.some((entry) => entry === op)

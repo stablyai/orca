@@ -35,7 +35,8 @@ export type RemoteBrowserStreamSubscription = {
   /** Sends an in-place viewport update over the stream's binary channel; null falls back immediately, false falls back async. */
   updateViewport?: (
     viewportSize: RemoteBrowserViewportSize,
-    deviceScaleFactor: number
+    deviceScaleFactor: number,
+    requestId?: number
   ) => Promise<boolean> | null
 }
 

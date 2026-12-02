@@ -25,7 +25,7 @@ export class AcpStructuredTurns {
   readonly steerCancel: AcpSteerCancel<Send>
   private readonly steers: AcpPendingSteers
   private readonly flight: AcpTurnFlight
-  /** Mail joins a running prompt via steering extension or concurrent prompt instead of cancelling. */
+  /** Mail and a person's Steer join a running prompt via steering extension or concurrent prompt instead of cancelling. */
   readonly steersMail: boolean
   private readonly idleWaiters = new AcpTurnIdleWaiters()
   private ended = false

@@ -97,7 +97,12 @@ function walkDaemonClosure(outMainDir) {
   const builtins = new Set(builtinModules)
   const specifiers = new Set()
   const visited = new Set()
-  const pending = [resolve(outMainDir, 'daemon-entry.js')]
+  const pending = [
+    resolve(outMainDir, 'daemon-entry.js'),
+    ...(existsSync(resolve(outMainDir, 'daemon-relay-entry.js'))
+      ? [resolve(outMainDir, 'daemon-relay-entry.js')]
+      : [])
+  ]
   while (pending.length > 0) {
     const file = pending.pop()
     if (visited.has(file)) {

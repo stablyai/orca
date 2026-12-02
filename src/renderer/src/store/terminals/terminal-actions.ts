@@ -163,7 +163,7 @@ export type TerminalActions = {
   clearTabPtyId: (
     tabId: string,
     ptyId?: string,
-    options?: { preserveSharedPtyState?: boolean }
+    options?: { preserveSharedPtyState?: boolean; skipActivityBump?: boolean }
   ) => void
   /** Protects a tab from orphan cleanup after an unverified PTY loss. */
   markUnverifiedPtyLoss: (tabId: string) => void
