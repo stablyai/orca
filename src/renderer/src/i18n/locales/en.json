@@ -2682,7 +2682,8 @@
             "f03ae7f27b": "Failed to transfer project",
             "signInDidNotFinish": "Sign-in didn’t finish. Try again.",
             "ssoRequired": "Your team requires single sign-on",
-            "ssoRequiredBody": "Sign in again and choose Sign in with SSO."
+            "ssoRequiredBody": "Sign in again and choose Sign in with SSO.",
+            "accountSwitchRefused": "Still signed in to your current account"
           }
         },
         "runtime": {
@@ -35162,7 +35163,10 @@
     "open": {
       "fencing": "Still stopping the bot’s writes. Try again in a moment.",
       "takeoverEnded2": "Your takeover ended. Take over this task again to open it.",
-      "unavailable": "This workspace can’t be opened."
+      "unavailable": "This workspace can’t be opened.",
+      "takeOverFirst": "Take over this task in the run to open its workspace.",
+      "confirmFromLink": "Open the workspace for {{task}}?",
+      "confirmAction": "Open workspace"
     },
     "org": {
       "blockMerges": "Block bot merges",
