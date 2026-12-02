@@ -2476,6 +2476,13 @@ html.native-shell .app-layout {
   --worktree-lineage-glyph-bottom: 3px;
 }
 
+[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
+    [data-worktree-card-status-slot] [data-status-glyph-ink='circle']
+  ) {
+  --worktree-lineage-glyph-left: 5.5px;
+  --worktree-lineage-glyph-bottom: 5.5px;
+}
+
 /* The unread dot sits on the 16px button's bottom-right corner, below any status glyph. */
 [data-worktree-lineage-row][data-worktree-lineage-compact]:has(
     [data-worktree-card-status-slot] [data-worktree-unread-alert]

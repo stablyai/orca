@@ -30,11 +30,12 @@ const AGENT_STATUS_TOOLTIP_STATUSES = new Set<Status>([
 ])
 
 // Glyphs whose ink isn't the default 8px dot; lineage connectors keep a fixed gap from the ink.
-const STATUS_GLYPH_INK: Partial<Record<Status, 'question' | 'activity' | 'small'>> = {
+const STATUS_GLYPH_INK: Partial<Record<Status, 'question' | 'activity' | 'small' | 'circle'>> = {
   monitoring: 'activity',
   permission: 'question',
   unconfirmed: 'question',
-  failed: 'small',
+  failed: 'circle',
+  done: 'circle',
   interrupted: 'small'
 }
 
