@@ -172,7 +172,7 @@ export function FixtureFileRows({
 const BASE_OPEN_REVIEW: HostedReviewInfo = {
   provider: 'github',
   number: 812,
-  title: 'Settings panel',
+  title: '',
   state: 'open',
   url: 'https://example.com/pr/812',
   status: 'pending',
@@ -251,9 +251,13 @@ export const PR_REVIEW_STATE_KEYS: HostedReviewFixtureKey[] = [
   'bitbucketOpenFailure'
 ]
 
+const FIXTURE_HOSTED_REVIEWS_BY_KEY = new Map<string, HostedReviewInfo>(
+  Object.entries(FIXTURE_HOSTED_REVIEWS)
+)
+
 export function hostedReviewFor(review: string | null | undefined): HostedReviewInfo | null {
-  if (!review || !(review in FIXTURE_HOSTED_REVIEWS)) {
+  if (!review) {
     return null
   }
-  return FIXTURE_HOSTED_REVIEWS[review as HostedReviewFixtureKey]
+  return FIXTURE_HOSTED_REVIEWS_BY_KEY.get(review) ?? null
 }

@@ -4,8 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { getReviewIconTone } from './review-state-presentation'
 import { formatHostedReviewHeaderLabel } from '../right-sidebar/source-control/review/hosted-review-header-chrome'
 
-const identityTranslate: Translate = ((_key: string, defaultValue?: string) =>
-  defaultValue ?? '') as Translate
+const identityTranslate: Translate = (_key, defaultValue) => defaultValue
 
 const BASE_REVIEW: HostedReviewInfo = {
   provider: 'github',
