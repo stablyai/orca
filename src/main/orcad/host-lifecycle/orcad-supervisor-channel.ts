@@ -112,11 +112,17 @@ export function orcadCandidateUncommitted(): boolean {
   return candidate !== null && !candidate.committed
 }
 
-/** Resolves at once for every launch but a candidate; rejects when the supervisor is lost or a stop arrives. */
-export function awaitOrcadCandidateCommit(
-  bound: () => Promise<OrcadCandidateBound>
-): Promise<void> {
-  return candidate?.commit(bound) ?? Promise.resolve()
+/** Holds a candidate until its commit and returns the health collector readiness must use: the verdict the supervisor judged is reused, so a launch collects health once either way. */
+export async function commitOrcadCandidateWithHealth(
+  collect: () => Promise<OrcadCandidateBound['health']>,
+  endpoint: () => Omit<OrcadCandidateBound, 'health'>
+): Promise<() => Promise<OrcadCandidateBound['health']>> {
+  if (!candidate) {
+    return collect
+  }
+  let health: OrcadCandidateBound['health'] | undefined
+  await candidate.commit(async () => ({ ...endpoint(), health: (health = await collect()) }))
+  return async () => health ?? collect()
 }
 
 /** A stop must not wait on a commit that will never come. */

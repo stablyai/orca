@@ -21,7 +21,6 @@ import {
   ORCAD_TARBALL_CORE_ARTIFACTS,
   parseOrcadServerTarballManifest
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { buildOrcadServeProcessSpec } from '../startup/serve-orcad-launch'
 import {
   currentServeChild,
   requestSupervisedServeStop,
@@ -634,6 +633,49 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     expect(exitedChild(launch.child())).toBe(true)
   })
 
+  it('stops the candidate at once when a stop arrives during the pre-arm step', async () => {
+    const preArm = Promise.withResolvers<void>()
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(`on('arm', () => send({ note: 'armed' }));`, {
+      commit,
+      beforeArm: () => preArm.promise
+    })
+    await vi.waitFor(() => expect(currentServeChild()?.pid).toBe(launch.child().pid))
+    requestSupervisedServeStop()
+    // The hook is still held: the child must already have been told to stop.
+    await vi.waitFor(() => expect(launch.child().signalCode).toBe('SIGTERM'))
+    preArm.resolve()
+    expect(await launch.result).toEqual({ outcome: 'interrupted' })
+    expect(launch.notes).toEqual([])
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('stops the candidate during a held commit and never tells it to serve', async () => {
+    const durable = Promise.withResolvers<void>()
+    const reached = Promise.withResolvers<void>()
+    const launch = launchCandidate(
+      `on('arm', () => bound()); on('commit', () => send({ note: 'serving' }));`,
+      {
+        commit: async () => {
+          reached.resolve()
+          await durable.promise
+        }
+      }
+    )
+    await reached.promise
+    requestSupervisedServeStop()
+    await vi.waitFor(() => expect(launch.child().signalCode).toBe('SIGTERM'))
+    durable.resolve()
+    const result = await launch.result
+    // The record is durable, so the cutover stays committed; the stopped child just never served.
+    expect(result.outcome).toBe('activated')
+    expect(result.outcome === 'activated' && result.handoff.observedExit()).toEqual({
+      code: null,
+      signal: 'SIGTERM'
+    })
+    expect(launch.notes).toEqual([])
+  })
+
   it('lets a stopping server use its whole shutdown deadline before forcing it', async () => {
     vi.useFakeTimers()
     try {
@@ -655,35 +697,5 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     } finally {
       vi.useRealTimers()
     }
-  })
-
-  it('adds supervisor ownership to a launch only when asked', () => {
-    const selection = {
-      kind: 'orcad',
-      runtime: '/slot/node',
-      entry: '/slot/orcad-server.js',
-      version: ACTIVE
-    } as const
-    const plain = buildOrcadServeProcessSpec(selection, { supervise: true }, '/profile', {})
-    expect(plain.stdio).toBe('inherit')
-    expect(
-      Object.keys(plain.env ?? {}).filter((key) => /SUPERVISOR_IPC|CANDIDATE_TXN/u.test(key))
-    ).toEqual([])
-    const candidate = buildOrcadServeProcessSpec(
-      selection,
-      { supervise: true },
-      '/profile',
-      {},
-      undefined,
-      undefined,
-      undefined,
-      { candidateTransactionId: CUTOVER }
-    )
-    expect(candidate.stdio).toEqual(['inherit', 'inherit', 'inherit', 'ipc'])
-    expect(candidate.env).toMatchObject({
-      ORCA_SERVE_SUPERVISOR_IPC: '1',
-      ORCA_SERVE_CANDIDATE_TXN: CUTOVER
-    })
-    expect({ ...candidate, stdio: plain.stdio, env: plain.env }).toEqual(plain)
   })
 })

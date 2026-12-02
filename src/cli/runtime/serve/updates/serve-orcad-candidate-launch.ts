@@ -85,7 +85,13 @@ export async function launchForegroundCandidate(options: {
     exited ??= { code, signal }
     ended.resolve({ kind: 'exit', exit: exited })
   }
-  const onStop = (): void => ended.resolve({ kind: 'stopped' })
+  let stopping: Promise<void> | undefined
+  const stopChild = (): Promise<void> => (stopping ??= stopServeChildAndWait(child))
+  // A stop reaches the child at once in every phase, including while a hook is still running.
+  const onStop = (): void => {
+    void stopChild()
+    ended.resolve({ kind: 'stopped' })
+  }
   child.once('exit', onExit)
   child.once('error', () => onExit(null, null))
   stopSignal.addEventListener('abort', onStop, { once: true })
@@ -96,7 +102,7 @@ export async function launchForegroundCandidate(options: {
     untrackServeChild(tracked)
   }
   const fail = async (result: ForegroundCandidateResult): Promise<ForegroundCandidateResult> => {
-    await stopServeChildAndWait(child)
+    await stopChild()
     release()
     return result
   }
@@ -126,6 +132,9 @@ export async function launchForegroundCandidate(options: {
     child.connected === true && child.send(orcadSupervisorMessage(txn, { kind }))
   try {
     await options.beforeArm?.(child)
+    if (stopSignal.aborted) {
+      return await fail({ outcome: 'interrupted' })
+    }
     send('arm')
     const waited = await Promise.race([bound, ended.promise, timedOut])
     if (waited.kind === 'stopped') {
@@ -150,8 +159,13 @@ export async function launchForegroundCandidate(options: {
       )
     }
     await options.commit(waited.bound)
-    // Durable from here: a lost acknowledgment or exit is the committed server's to recover from.
-    send('commit')
+    // Durable from here: a stop, lost acknowledgment or exit is the committed server's to recover from.
+    if (stopSignal.aborted) {
+      // Stopped mid-commit: the child is already ending and must never be told to serve.
+      await stopChild()
+    } else {
+      send('commit')
+    }
     stopSignal.removeEventListener('abort', onStop)
     return {
       outcome: 'activated',

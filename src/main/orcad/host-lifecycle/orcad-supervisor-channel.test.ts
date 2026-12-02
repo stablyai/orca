@@ -47,7 +47,13 @@ const bound: OrcadCandidateBound = {
     }
   }
 }
-const report = async (): Promise<OrcadCandidateBound> => bound
+const { health, ...endpoint } = bound
+type Channel = Awaited<ReturnType<typeof loadChannel>>
+/** Commits as startup does, counting how often the launcher hash and daemon probe would run. */
+function commit(channel: Channel) {
+  const collect = vi.fn(async () => health)
+  return { collect, readiness: channel.commitOrcadCandidateWithHealth(collect, () => endpoint) }
+}
 /** A turn of the event loop settles every already-resolvable promise without waiting on the clock. */
 async function settled(promise: Promise<unknown>): Promise<string> {
   let state = 'pending'
@@ -71,7 +77,11 @@ describe('supervised server channel', () => {
     expect(taken.owned).toBe(false)
     expect(channel.orcadCandidateUncommitted()).toBe(false)
     await taken.armed()
-    await channel.awaitOrcadCandidateCommit(report)
+    const { collect, readiness } = commit(channel)
+    const collectForReadiness = await readiness
+    expect(collect).not.toHaveBeenCalled()
+    await collectForReadiness()
+    expect(collect).toHaveBeenCalledTimes(1)
     expect(sent).toEqual([])
     expect(host.listenerCount('message') + host.listenerCount('disconnect')).toBe(0)
   })
@@ -94,7 +104,7 @@ describe('supervised server channel', () => {
     const second = await loadChannel()
     const next = supervisedHost({ ORCA_SERVE_SUPERVISOR_IPC: '1', ORCA_SERVE_CANDIDATE_TXN: TXN })
     second.takeOrcadSupervisorChannel(next.host)
-    const committed = second.awaitOrcadCandidateCommit(report)
+    const { collect, readiness: committed } = commit(second)
     expect(await settled(committed)).toBe('pending')
     expect(second.orcadCandidateUncommitted()).toBe(true)
     expect(next.sent).toEqual([orcadSupervisorMessage(TXN, { kind: 'bound', bound })])
@@ -103,6 +113,9 @@ describe('supervised server channel', () => {
     next.host.emit('message', orcadSupervisorMessage(TXN, { kind: 'commit' }))
     expect(await settled(committed)).toBe('resolved')
     expect(second.orcadCandidateUncommitted()).toBe(false)
+    // Readiness reuses the verdict the supervisor judged instead of probing the daemon again.
+    expect(await (await committed)()).toBe(health)
+    expect(collect).toHaveBeenCalledTimes(1)
     expect(sent).toEqual([])
   })
 
@@ -118,7 +131,7 @@ describe('supervised server channel', () => {
         await expect(taken.armed()).rejects.toBeInstanceOf(channel.OrcadSupervisorLostError)
         continue
       }
-      const committed = channel.awaitOrcadCandidateCommit(report)
+      const { readiness: committed } = commit(channel)
       if (lose === 'disconnect') {
         host.emit('disconnect')
       } else {
