@@ -209,7 +209,11 @@ export async function startCloudSetup(
     if (connected.status !== 'connected') {
       return connected.status === 'unconfigured'
         ? { status: 'unconfigured' }
-        : { status: 'failed', error: connected.error }
+        : {
+            status: 'failed',
+            error: connected.error,
+            ...(connected.accountSwitchRefused ? { accountSwitchRefused: true as const } : {})
+          }
     }
     const session = outcome.created
     if (!session) {

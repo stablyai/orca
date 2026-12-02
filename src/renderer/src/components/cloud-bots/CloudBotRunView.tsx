@@ -9,9 +9,11 @@ import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wir
 import { CloudBotPhaseBadge } from './CloudBotPhaseBadge'
 import { CloudBotRunTasks } from './CloudBotRunTasks'
 import { CloudBotWorkspaceBanner } from './CloudBotWorkspaceBanner'
-import { blockerText, cloudBotWaitCopy } from './cloud-bot-run-copy'
+import { blockerText } from './cloud-bot-run-copy'
+import { cloudBotWaitCopy } from './cloud-bot-wait-copy'
 import type { NeedsYouItem } from '../../../../shared/cloud-bots/cloud-bots-conversation-wire'
 import { isTerminalPhase, runCapabilities, type CloudBotRunActions } from './cloud-bot-run-actions'
+import { cloudBotLoginProvider } from './cloud-bot-login-provider'
 
 function sourceLabel(source: RunDetail['source'], t: Translate): string {
   switch (source) {
@@ -37,11 +39,15 @@ function payerLine(run: RunDetail, meUserId: string | null, t: Translate): strin
   if (payer.kind === 'bot_secret') {
     return t('cloudBots.payer.teamKey', 'Uses the team’s API key')
   }
+  const provider = cloudBotLoginProvider(payer.agent)
   if (payer.holderUserId && payer.holderUserId === meUserId) {
-    return t('cloudBots.payer.mine', 'Runs on your Claude login')
+    return t('cloudBots.payer.mineAgent', 'Runs on your {{provider}} login', { provider })
   }
   return payer.holderName
-    ? t('cloudBots.payer.holder', 'Runs on {{name}}’s Claude login', { name: payer.holderName })
+    ? t('cloudBots.payer.holderAgent', 'Runs on {{name}}’s {{provider}} login', {
+        name: payer.holderName,
+        provider
+      })
     : null
 }
 

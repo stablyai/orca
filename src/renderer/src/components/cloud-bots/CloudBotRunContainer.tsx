@@ -22,6 +22,7 @@ import { openCloudBotWorkspace } from './cloud-bot-workspace-open'
 import { useCloudBotRunActions } from './use-cloud-bot-run-actions'
 import { useCloudBotNeedsYou } from './use-cloud-bot-needs-you'
 import { useCloudBotsQuery } from './use-cloud-bots-query'
+import { cloudBotLoginProvider } from './cloud-bot-login-provider'
 
 const LIVE_POLL_MS = 3_000
 
@@ -171,6 +172,7 @@ export function CloudBotRunContainer({
           onOpenChange={(open) => (open ? undefined : setTakingOver(null))}
           taskTitle={takingOver.title}
           holderName={holder}
+          provider={cloudBotLoginProvider(run.value.payer?.agent)}
           onConfirm={() => {
             void cloudBotsCall('takeover', {
               runId,

@@ -207,7 +207,13 @@ export const NEEDS_YOU_KINDS = [
   'merge_head_changed',
   'merge_unverifiable',
   /** The diff changes CI workflows, which a bot never merges (DESIGN 7.7). */
-  'workflow_change_needs_human'
+  'workflow_change_needs_human',
+  /**
+   * A cloud bot's Slack app was made with a member's Slack grant that no longer serves this team
+   * (withdrawn, or the member left). Updates to the app stop; delivery through the installed app is
+   * unaffected. Bot-level, no runId; `slackTeamId` names the workspace (action `open_settings`).
+   */
+  'slack_grant_needed'
 ] as const
 
 export const NeedsYouItem = z.looseObject({
@@ -222,6 +228,8 @@ export const NeedsYouItem = z.looseObject({
   publication: PublicationView.optional(),
   /** `memory_proposal`: the note; its `approval` has kind `memory`. */
   memoryId: MemoryId.optional(),
+  /** `slack_grant_needed`: the Slack workspace whose app needs a current member's grant. */
+  slackTeamId: z.string().min(1).max(32).optional(),
   /** `handback_saved`: the workspace and the work kept on its local ref. */
   workspaceId: WorkspaceId.optional(),
   saved: z

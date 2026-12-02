@@ -1,5 +1,5 @@
 // A task's workspace while a person holds it (DESIGN 4.4.5): the bot is fenced first, then the
-// taker opens it through the normal relay path. Names whose Claude login the bot runs on, since a
+// taker opens it through the normal relay path. Names whose agent login the bot runs on, since a
 // taker who isn't the holder works there on their own agent.
 import React from 'react'
 import { Loader2, SquareTerminal } from 'lucide-react'
@@ -9,6 +9,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RunDetail, WorkspaceView } from '../../../../shared/cloud-bots/cloud-bots-run-wire'
 import type { CloudBotRunActions } from './cloud-bot-run-actions'
+import { cloudBotLoginProvider } from './cloud-bot-login-provider'
 
 export function CloudBotWorkspaceBanner({
   run,
@@ -74,8 +75,8 @@ export function CloudBotWorkspaceBanner({
           {mine && holder && !holderIsMe
             ? t(
                 'cloudBots.takeover.ownAgent',
-                'The bot is paused for this task. {{holder}}’s Claude login isn’t in this workspace; use your own agent there.',
-                { holder }
+                'The bot is paused for this task. {{holder}}’s {{provider}} login isn’t in this workspace; use your own agent there.',
+                { holder, provider: cloudBotLoginProvider(run.payer?.agent) }
               )
             : t(
                 'cloudBots.takeover.paused',
