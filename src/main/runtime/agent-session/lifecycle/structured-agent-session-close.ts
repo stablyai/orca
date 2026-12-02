@@ -242,7 +242,7 @@ export async function retireCapturedStructuredSessionSurface(
     if (
       error === obsolete ||
       (guard && error instanceof Error && error.message === 'chat_tab_changed') ||
-      !current()
+      (!committed && !current())
     ) {
       return { committed: false }
     }
