@@ -32,6 +32,10 @@ export type WorkerTerminalReleaseRuntime = StructuredSessionSurfaceRuntime &
   Partial<
     Pick<
       OrcaRuntimeService,
-      'sleepWorkspaces' | 'bots' | 'listMobileSessionTabs' | 'savedTabsForWorktree'
+      | 'sleepWorkspaces'
+      | 'bots'
+      | 'listMobileSessionTabs'
+      | 'savedTabsForWorktree'
+      | 'workerChatIsOnlyWorkspaceTab'
     >
   >

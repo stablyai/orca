@@ -11,6 +11,7 @@ import {
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import { structuredWorkerSessionForgotten } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-session-forgotten'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
+import { releaseStructuredWorkerSession } from '../../structured-workers/orchestration-structured-worker-session'
 import type { WorkerReleaseReceipt } from './worker-release-completion'
 import { receiptForUnchangedRelease } from './worker-terminal-resource-presentation'
 import { readWorkerTerminalReleaseAttempt } from '../../../../../orchestration/db/worker-terminal/worker-terminal-release-attempt'
@@ -65,6 +66,8 @@ export async function settleProvenExitedWorkerTerminal(args: {
   if (settled.disposition !== 'released') {
     return null
   }
+  // The database's release notification already tells the affected docks.
+  releaseStructuredWorkerSession(structuredWorker?.sessionId, runtime, { notify: false })
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return settled.resource
 }

@@ -59,7 +59,7 @@ vi.mock('../../../../../session-tabs/chat/background-chat-tab-publication', () =
   publishChatTabInBackground: vi.fn(async () => {})
 }))
 
-describe('releasing a chat worker in a workspace made for it', () => {
+describe('releasing a bot chat worker sleeps the workspace made for it', () => {
   let directory: string
   let db: OrchestrationDb
   let runId: string
@@ -211,12 +211,10 @@ describe('releasing a chat worker in a workspace made for it', () => {
     return { receipt, row: db.getWorkerTerminalResource(resource.id)! }
   }
 
-  it.each([
-    { coordinator: 'a bot', from: BOT_CHAT },
-    { coordinator: 'a normal chat', from: USER_CHAT }
-  ])('sleeps and settles on manual release from $coordinator', async ({ from }) => {
-    const dispatchId = startWorker({ from, worktreeId: 'wt-made', createdIt: true })
-    const { receipt, row } = await release(dispatchId)
+  it('sleeps instead of closing, settles the release, and drops the parked mail', async () => {
+    const { receipt, row } = await release(
+      startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
+    )
     expect(sleepWorkspaces).toHaveBeenCalledWith(
       {
         targets: [
@@ -375,20 +373,10 @@ describe('releasing a chat worker in a workspace made for it', () => {
     expect(mocks.close).not.toHaveBeenCalled()
   })
 
-  it('closes a worker a normal chat started when its workspace has another tab', async () => {
-    tabs.push({ type: 'terminal' })
+  it('closes as before for a worker a normal chat started', async () => {
     await release(startWorker({ from: USER_CHAT, worktreeId: 'wt-user', createdIt: true }))
     expect(sleepWorkspaces).not.toHaveBeenCalled()
     expect(mocks.close).toHaveBeenCalledTimes(1)
-  })
-
-  it('closes a temporary worker a normal chat started when its deadline comes', async () => {
-    const { receipt } = await release(
-      armAutoRelease(startWorker({ from: USER_CHAT, worktreeId: 'wt-user', createdIt: true }))
-    )
-    expect(sleepWorkspaces).not.toHaveBeenCalled()
-    expect(mocks.close).toHaveBeenCalledTimes(1)
-    expect(receipt.state).toBe('released')
   })
 
   it('neither closes nor settles the release when Sleep could not run at all', async () => {

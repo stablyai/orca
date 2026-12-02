@@ -37,7 +37,11 @@ export async function stopStructuredWorkerForRelease(args: {
   // Once Sleep has judged the admission, it is spent: a close now would skip the turn check.
   const stop =
     slept === 'not_applicable'
-      ? await stopStructuredWorker(structured, runtime, admitClose)
+      ? await stopStructuredWorker(structured, runtime, {
+          admitClose,
+          keepTab: (sessionId) =>
+            runtime.workerChatIsOnlyWorkspaceTab?.(structured.worktreeId, sessionId) === true
+        })
       : { stopped: false, closeAttempted: slept === 'unproven' }
   if (!stop.stopped) {
     const current = db.getWorkerTerminalResource(resource.id)

@@ -1,5 +1,8 @@
 import { retireMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  isNativeLocalLocation,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../restoration/mobile-session-publication-preservation'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSessionTabGroupLayoutMethods } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type { RuntimeHeadlessTabGroups as HeadlessTabGroupsMethods } from '../layout/headless-tab-group-moves'
@@ -22,6 +25,8 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
 import { chatTabId, withChatTabChanges, type ChatTabChange } from './agent-session-tab-layout'
 import { createChatTabLayoutQueue } from './agent-session-tab-layout-queue'
+import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type * as LayoutCommands from '../../terminal/layout/runtime-layout-apply'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -255,6 +260,41 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       return eligible
     })
     return attempted
+  }
+
+  workerChatIsOnlyWorkspaceTab(worktreeId: string, sessionId: string): boolean {
+    const host = getStructuredAgentSessionHost()
+    const location = host?.deps.store.getConversation(sessionId)?.location
+    if (
+      !location ||
+      !isNativeLocalLocation(location) ||
+      !worktreeIdsEqual(location.workspaceId, worktreeId) ||
+      !host
+    ) {
+      return false
+    }
+    const chats = host.deps.store.visibleLocalSessionsInWorkspace(worktreeId)
+    if (chats.size !== 1 || !chats.has(sessionId)) {
+      return false
+    }
+    const saved = this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs
+    const snapshots = this.mobileSessionTabsByWorktree
+    const keys = new Set([
+      worktreeId,
+      location.workspaceId,
+      ...snapshots.worktreeIdsForIdentity(worktreeId)
+    ])
+    for (const key of keys) {
+      if (
+        saved?.[key]?.some((tab) => savedSessionId(tab) !== sessionId) ||
+        snapshots
+          .get(key)
+          ?.tabs.some((tab) => tab.type !== 'agent-session' || tab.sessionId !== sessionId)
+      ) {
+        return false
+      }
+    }
+    return true
   }
 
   captureStructuredAgentSessionPresentation(sessionId: string) {

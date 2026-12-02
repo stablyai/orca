@@ -39,6 +39,7 @@ export type StructuredAgentSessionCloseOptions = {
   afterClose?: () => void
   // Last word in the session lane before Stop.
   admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
+  keepTab?: () => boolean
 }
 
 export async function closeStructuredAgentSessionChild(
@@ -53,10 +54,11 @@ export async function closeStructuredAgentSessionChild(
       reason: 'The structured agent-session host is not installed; no session was closed.'
     }
   }
-  const surface =
-    options.surface === undefined
+  const { keepTab } = options
+  let surface =
+    !keepTab && options.surface === undefined
       ? captureStructuredSessionSurface(host, sessionId, options.runtime)
-      : options.surface
+      : (options.surface ?? null)
   const admitClose = options.admitClose
   const startingOrWindingDown = () =>
     host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
@@ -71,6 +73,13 @@ export async function closeStructuredAgentSessionChild(
         ? (work) => {
             admitted = admitClose(work)
             return admitted
+          }
+        : undefined,
+      keepTab
+        ? () => {
+            if (!keepTab()) {
+              surface = captureStructuredSessionSurface(host, sessionId, options.runtime)
+            }
           }
         : undefined
     )

@@ -77,8 +77,7 @@ export async function sendUsageLimitContinue(args: {
       })),
       expectedContinuationLaunch: { runtimeFence, launchFence },
       beforeRun: async () => {
-        const read = await cold.read(id)
-        const current = read && holds.withSwitchReset(id, read)
+        const current = await cold.read(id)
         if (
           !current ||
           attemptIdentity(current) !== attemptIdentity(cut) ||
@@ -87,6 +86,14 @@ export async function sendUsageLimitContinue(args: {
           !holds.bindingHolds(id, deps.host, binding) ||
           !holds.ready(id, current, deps.now())
         ) {
+          throw new RestartContinuationSupersededError()
+        }
+        if (deps.host.usageLimitAutoContinue?.releasedAfterCut?.(id, current.turnEndedAt)) {
+          await deps.host.store.cancelUsageLimitContinue(id, {
+            turnItemId: current.turnItemId,
+            resetsAt: current.resetFromSwitch ? 0 : current.resetsAt
+          })
+          deps.publish(id)
           throw new RestartContinuationSupersededError()
         }
       }

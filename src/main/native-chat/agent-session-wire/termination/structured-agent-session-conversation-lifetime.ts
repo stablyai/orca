@@ -70,9 +70,8 @@ export function createStructuredAgentSessionConversationLifetime(
       {
         sessions,
         closeStatus: (id) => {
-          const tabs = deps().store.getVisibleSessionTabIndex()
           // Legacy stores cannot enumerate tabs; retain the row until restart.
-          host.closeStatus(id, { listed: !tabs.present || tabs.sessionIds.includes(id) })
+          host.closeStatus(id, { listed: !deps().store.isSessionTabRetired(id) })
         }
       },
       sessionId,
@@ -306,7 +305,8 @@ export function createStructuredAgentSessionConversationLifetime(
     close: (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
-      admit?: (work: StructuredAgentSessionCloseWork) => boolean
+      admit?: (work: StructuredAgentSessionCloseWork) => boolean,
+      beforeStop?: () => void
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
@@ -315,6 +315,7 @@ export function createStructuredAgentSessionConversationLifetime(
         if (admit) {
           await admitClosingStructuredAgentSession(host, sessionId, admit)
         }
+        beforeStop?.()
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')

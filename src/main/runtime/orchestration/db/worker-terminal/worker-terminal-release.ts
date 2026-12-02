@@ -277,7 +277,9 @@ export function releaseDeadWorkerTerminalInTransaction(
            auto_release_at = NULL, archive_source = COALESCE(?, archive_source),
            archive_status = COALESCE(?, archive_status),
            release_requested_at = COALESCE(release_requested_at, datetime('now')),
-           release_completed_at = datetime('now'), release_error = NULL,
+           release_completed_at = CASE WHEN process_incarnation LIKE 'structured:%'
+             THEN strftime('%Y-%m-%d %H:%M:%f', 'now') ELSE datetime('now') END,
+           release_error = NULL,
            updated_at = datetime('now')
        WHERE id = ? AND process_incarnation = ? AND ${WORKER_TERMINAL_RELEASABLE_ROW_SQL}`
     )
