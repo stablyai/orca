@@ -16,7 +16,7 @@ import {
 
 // Bound capture time so queued viewport updates and stop can proceed.
 const SNAPSHOT_CAPTURE_TIMEOUT_MS = 10_000
-const MAX_CLEAN_MARK_APPLY_RETRIES = 3
+const MAX_UNCONFIRMED_APPLY_RETRIES = 3
 
 type BrowserScreencastSnapshotCaptureDeps = {
   webContents: WebContents
@@ -61,26 +61,22 @@ export function createBrowserScreencastSnapshotCapture(
   let cleanMarkRetryTimer: ReturnType<typeof setTimeout> | null = null
   let cleanMarkRetryMark: number | undefined
   let cleanMarkRetryCount = 0
+  let navigationRetryCount = 0
   let navigationCaptureTimer: ReturnType<typeof setTimeout> | null = null
   let navigationCaptureGeneration: number | null = null
-
-  const clearCleanMarkRetryTimer = (): void => {
-    if (cleanMarkRetryTimer) {
-      clearTimeout(cleanMarkRetryTimer)
-      cleanMarkRetryTimer = null
-    }
-  }
 
   const scheduleCleanMarkRetry = (mark: number): void => {
     if (cleanMarkRetryMark !== mark) {
       cleanMarkRetryMark = mark
       cleanMarkRetryCount = 0
     }
-    if (isClosed() || isStopping() || cleanMarkRetryCount >= MAX_CLEAN_MARK_APPLY_RETRIES) {
+    if (isClosed() || isStopping() || cleanMarkRetryCount >= MAX_UNCONFIRMED_APPLY_RETRIES) {
       return
     }
     cleanMarkRetryCount += 1
-    clearCleanMarkRetryTimer()
+    if (cleanMarkRetryTimer) {
+      clearTimeout(cleanMarkRetryTimer)
+    }
     cleanMarkRetryTimer = setTimeout(() => {
       cleanMarkRetryTimer = null
       if (!isClosed() && !isStopping()) {
@@ -102,16 +98,26 @@ export function createBrowserScreencastSnapshotCapture(
       navigationCaptureTimer = null
       navigationCaptureGeneration = null
     }
-    if (isClosed() || isStopping()) {
-      clearCleanMarkRetryTimer()
+    if ((isClosed() || isStopping()) && cleanMarkRetryTimer) {
+      clearTimeout(cleanMarkRetryTimer)
+      cleanMarkRetryTimer = null
     }
   }
 
   const scheduleNavigationFrameCapture = (
-    reason: 'navigation' | 'viewport-recovery' = 'navigation'
+    reason: 'navigation' | 'viewport-recovery' = 'navigation',
+    isApplyRetry = false
   ): void => {
     if (isClosed() || isStopping()) {
       return
+    }
+    if (isApplyRetry) {
+      if (navigationRetryCount >= MAX_UNCONFIRMED_APPLY_RETRIES) {
+        return
+      }
+      navigationRetryCount += 1
+    } else {
+      navigationRetryCount = 0
     }
     if (reason === 'viewport-recovery' && navigationCaptureGeneration === snapshotGeneration) {
       return
@@ -167,15 +173,20 @@ export function createBrowserScreencastSnapshotCapture(
           deferredCleanMark === undefined ? cleanMark : Math.max(deferredCleanMark, cleanMark)
       }
     }
-    if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
+    const bailIfStale = (): boolean => {
+      if (!isSnapshotStale(initialOnly, generation, resizeSignal)) {
+        return false
+      }
       deferCleanMark()
+      return true
+    }
+    if (bailIfStale()) {
       return
     }
     try {
       let image: Uint8Array | null = null
       const applied = await applyDeviceMetricsOverride()
-      if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
-        deferCleanMark()
+      if (bailIfStale()) {
         return
       }
       if (!applied) {
@@ -184,10 +195,11 @@ export function createBrowserScreencastSnapshotCapture(
         if (cleanMark !== undefined) {
           scheduleCleanMarkRetry(cleanMark)
         } else {
-          scheduleNavigationFrameCapture('navigation')
+          scheduleNavigationFrameCapture('navigation', true)
         }
         return
       }
+      navigationRetryCount = 0
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
       const offscreen = webContents.isOffscreen?.() === true
@@ -220,33 +232,25 @@ export function createBrowserScreencastSnapshotCapture(
           image = null
         }
         // Recheck after capture/catch so a stop or superseding resize does not fall through into Page.captureScreenshot.
-        if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
-          deferCleanMark()
+        if (bailIfStale()) {
           return
         }
       }
       if (!image) {
-        // Never overlap Page.captureScreenshot with our own unsettled offscreen capturePage;
-        // a hung capture from another feature falls through once its bounded wait ends.
+        // Skip fallback while our own offscreen capturePage holds the lane; abandoned or foreign captures fall through.
         if (offscreen && hasActiveScreencastOffscreenCapture(webContents)) {
           deferCleanMark()
           return
         }
+        const clip =
+          viewportWidth && viewportHeight
+            ? { x: 0, y: 0, width: viewportWidth, height: viewportHeight, scale: 1 }
+            : undefined
         const screenshotParams = {
           format: options.format,
           ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
-          ...(viewportWidth && viewportHeight
-            ? {
-                // Keep fallback frames in the live viewport's coordinate space under mobile emulation and DPR.
-                clip: {
-                  x: 0,
-                  y: 0,
-                  width: viewportWidth,
-                  height: viewportHeight,
-                  scale: 1
-                }
-              }
-            : {}),
+          // Keep fallback frames in the live viewport's coordinate space under mobile emulation and DPR.
+          ...(clip ? { clip } : {}),
           captureBeyondViewport: false
         }
         // Not raced with stop: a clipped capture Chromium finishes late re-applies the phone metrics after the clear.
@@ -257,8 +261,7 @@ export function createBrowserScreencastSnapshotCapture(
             )
           )
         )
-        if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
-          deferCleanMark()
+        if (bailIfStale()) {
           return
         }
         const payload =
@@ -271,16 +274,13 @@ export function createBrowserScreencastSnapshotCapture(
         const decoded = Buffer.from(data, 'base64')
         image = decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
       }
-      if (isSnapshotStale(initialOnly, generation, resizeSignal)) {
-        deferCleanMark()
+      if (bailIfStale()) {
         return
       }
       const effectiveCleanMark =
-        cleanMark === undefined
-          ? deferredCleanMark
-          : deferredCleanMark === undefined
-            ? cleanMark
-            : Math.max(cleanMark, deferredCleanMark)
+        cleanMark !== undefined && deferredCleanMark !== undefined
+          ? Math.max(cleanMark, deferredCleanMark)
+          : (cleanMark ?? deferredCleanMark)
       const imageSize = readBrowserScreencastImageSize(image, options.format)
       const baseMetadata =
         viewportWidth && viewportHeight
@@ -307,7 +307,10 @@ export function createBrowserScreencastSnapshotCapture(
       if (effectiveCleanMark !== undefined) {
         cleanMarkRetryMark = undefined
         cleanMarkRetryCount = 0
-        clearCleanMarkRetryTimer()
+        if (cleanMarkRetryTimer) {
+          clearTimeout(cleanMarkRetryTimer)
+          cleanMarkRetryTimer = null
+        }
       }
     } catch {
       deferCleanMark()
@@ -318,10 +321,8 @@ export function createBrowserScreencastSnapshotCapture(
   return {
     emitSnapshotFrame,
     emitStillFrame: () => emitSnapshotFrame(false, advanceGeneration()),
-    scheduleNavigationFrameCapture,
+    scheduleNavigationFrameCapture: (reason) => scheduleNavigationFrameCapture(reason),
     clearNavigationCaptureTimer,
-    bumpGeneration: () => {
-      advanceGeneration()
-    }
+    bumpGeneration: () => void advanceGeneration()
   }
 }

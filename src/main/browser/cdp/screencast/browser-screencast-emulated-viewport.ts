@@ -15,12 +15,6 @@ import type { BrowserScreencastLaneController } from './browser-screencast-lane'
 
 const MAX_REEMULATE_APPLY_ATTEMPTS = 3
 
-class UnconfirmedViewportMetricsError extends Error {
-  constructor() {
-    super('Viewport update could not be confirmed due to a concurrent viewport change.')
-  }
-}
-
 export type BrowserScreencastReemulateScheduler = {
   reemulate: () => Promise<void>
   getResizeAbortSignal: () => AbortSignal
@@ -117,12 +111,8 @@ export function createBrowserScreencastReemulateScheduler(deps: {
           settled = true
           rejectMetrics(error)
         }
-        if (
-          error instanceof UnconfirmedViewportMetricsError &&
-          !deps.isInactive() &&
-          runEpoch === epoch
-        ) {
-          // Options rolled back while the unconfirmed write landed on the page; re-assert via recovery capture.
+        if (!deps.isInactive() && runEpoch === epoch) {
+          // Options rolled back after a failed or unconfirmed write; re-assert via recovery capture.
           for (const lane of deps.getActiveLanes()) {
             lane.scheduleNavigationFrameCapture()
           }
@@ -157,6 +147,7 @@ export type BrowserScreencastEmulatedViewport = {
   /** Last viewport actually applied to the page; lanes use this so unapplied resizes never relabel frames. */
   getAppliedViewport: () => BrowserScreencastViewport
   applyDeviceMetricsOverride: (opts?: BrowserScreencastApplyMetricsOptions) => Promise<boolean>
+  applyInitialDeviceMetrics: (isCancelled: () => boolean) => Promise<boolean>
   /** True when `viewport` matches the live applied metrics at the current guest device-metrics epoch. */
   isApplied: (viewport: BrowserScreencastViewport) => boolean
   /** True while guest frames must be dropped pending re-emulation. */
@@ -215,6 +206,53 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     return changed
   }
 
+  const applyDeviceMetricsOverride = async (
+    opts?: BrowserScreencastApplyMetricsOptions
+  ): Promise<boolean> => {
+    const version = requestVersion
+    const generation = emulationGeneration
+    const maxAttempts = opts?.maxAttempts ?? 1
+    try {
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        if (opts?.isCancelled?.() || version !== requestVersion) {
+          return false
+        }
+        opts?.invalidate?.()
+        const target: BrowserScreencastViewport = {
+          viewportWidth: options.viewportWidth,
+          viewportHeight: options.viewportHeight,
+          deviceScaleFactor: options.deviceScaleFactor,
+          mobile: options.mobile
+        }
+        const applied = await deviceMetrics.apply()
+        if (applied) {
+          rollbackViewport = target
+          if (!viewportsEqual(appliedViewport, target)) {
+            appliedViewport = target
+            deps.onViewport(target)
+          }
+          return true
+        }
+      }
+      if (opts?.throwIfUnconfirmed && !opts.isCancelled?.() && version === requestVersion) {
+        throw new Error(
+          'Viewport update could not be confirmed due to a concurrent viewport change.'
+        )
+      }
+      return false
+    } catch (error) {
+      // Roll back rejected metrics unless a newer request superseded this attempt, so later snapshots cannot apply it silently.
+      if (version === requestVersion) {
+        requestedViewport = { ...rollbackViewport }
+        Object.assign(options, rollbackViewport)
+      }
+      throw error
+    } finally {
+      // Advance even on failure so a rejected metrics write cannot suppress live frames forever.
+      appliedEmulationGeneration = Math.max(appliedEmulationGeneration, generation)
+    }
+  }
+
   return {
     request: (viewport) => {
       requestVersion += 1
@@ -222,48 +260,13 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       applyEffectiveViewport()
     },
     getAppliedViewport: () => ({ ...appliedViewport }),
-    applyDeviceMetricsOverride: async (opts) => {
-      const version = requestVersion
-      const generation = emulationGeneration
-      const maxAttempts = opts?.maxAttempts ?? 1
-      try {
-        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-          if (opts?.isCancelled?.() || version !== requestVersion) {
-            return false
-          }
-          opts?.invalidate?.()
-          const target: BrowserScreencastViewport = {
-            viewportWidth: options.viewportWidth,
-            viewportHeight: options.viewportHeight,
-            deviceScaleFactor: options.deviceScaleFactor,
-            mobile: options.mobile
-          }
-          const applied = await deviceMetrics.apply()
-          if (applied) {
-            rollbackViewport = target
-            if (!viewportsEqual(appliedViewport, target)) {
-              appliedViewport = target
-              deps.onViewport(target)
-            }
-            return true
-          }
-        }
-        if (opts?.throwIfUnconfirmed && !opts.isCancelled?.() && version === requestVersion) {
-          throw new UnconfirmedViewportMetricsError()
-        }
-        return false
-      } catch (error) {
-        // Roll back rejected metrics unless a newer request superseded this attempt, so later snapshots cannot apply it silently.
-        if (version === requestVersion) {
-          requestedViewport = { ...rollbackViewport }
-          Object.assign(options, rollbackViewport)
-        }
-        throw error
-      } finally {
-        // Advance even on failure so a rejected metrics write cannot suppress live frames forever.
-        appliedEmulationGeneration = Math.max(appliedEmulationGeneration, generation)
-      }
-    },
+    applyDeviceMetricsOverride,
+    applyInitialDeviceMetrics: (isCancelled) =>
+      applyDeviceMetricsOverride({
+        maxAttempts: MAX_REEMULATE_APPLY_ATTEMPTS,
+        isCancelled,
+        throwIfUnconfirmed: true
+      }),
     isApplied: (candidate) =>
       deviceMetrics.isApplied(clampScreencastViewportToGuestView(candidate, guestViewSize)),
     observeGuestViewSize: (metadata) => {

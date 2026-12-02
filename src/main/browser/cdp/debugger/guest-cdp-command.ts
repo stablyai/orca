@@ -116,7 +116,10 @@ export function sendGuestViewportMetricsCommands(
         VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS,
         undefined
       )
-      await Promise.all([setMetrics, setVisibleSize])
+      const [metricsResult] = await Promise.allSettled([setMetrics, setVisibleSize])
+      if (metricsResult.status === 'rejected') {
+        throw metricsResult.reason
+      }
     })
   )
 }

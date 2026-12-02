@@ -83,24 +83,29 @@ export function createBrowserScreencastDeviceMetrics(
     }
   }
 
-  const clearDeviceMetricsOverride = async (): Promise<void> => {
+  const clearDeviceMetricsOverride = async (): Promise<boolean> => {
     clearAppliedMetrics()
     if (webContents.isDestroyed() || !dbg.isAttached()) {
       deviceMetricsOverridden = false
       mobileEmulated = false
-      return
+      return true
     }
+    const epochBefore = readGuestDeviceMetricsEpoch(webContents)
     await waitForOffscreenCaptureBeforeViewportChange(webContents)
     if (webContents.isDestroyed() || !dbg.isAttached()) {
       deviceMetricsOverridden = false
       mobileEmulated = false
-      return
+      return true
     }
     await changeOffscreenPageViewport(webContents, () =>
       sendDebuggerCommand(dbg, 'Emulation.clearDeviceMetricsOverride')
     )
+    if (readGuestDeviceMetricsEpoch(webContents) !== epochBefore) {
+      return false
+    }
     deviceMetricsOverridden = false
     mobileEmulated = false
+    return true
   }
 
   const isApplied = (viewport: BrowserScreencastViewport): boolean => {
@@ -127,7 +132,7 @@ export function createBrowserScreencastDeviceMetrics(
     const viewportHeight = positiveInteger(options.viewportHeight)
     if (!viewportWidth || !viewportHeight) {
       if (deviceMetricsOverridden) {
-        await clearDeviceMetricsOverride()
+        return clearDeviceMetricsOverride()
       }
       return true
     }
@@ -189,7 +194,9 @@ export function createBrowserScreencastDeviceMetrics(
   return {
     apply: applyDeviceMetricsOverride,
     enablePageAndApply,
-    clear: clearDeviceMetricsOverride,
+    clear: async () => {
+      await clearDeviceMetricsOverride()
+    },
     invalidate,
     dispose,
     isOverridden: () => deviceMetricsOverridden,

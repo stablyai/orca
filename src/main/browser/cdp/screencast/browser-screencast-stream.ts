@@ -256,8 +256,11 @@ export async function startBrowserScreencast(
 
   try {
     await deviceMetrics.enablePageAndApply(() =>
-      viewport.applyDeviceMetricsOverride({ maxAttempts: 3, isCancelled: isClosed })
+      viewport.applyInitialDeviceMetrics(() => closed || stopping)
     )
+    if (closed || stopping) {
+      throw new BrowserError('browser_error', 'Browser stream ended.')
+    }
     await firstLane.start()
     // Hidden embedders may stop compositing without producing a frame.
     const noFrameTimer = setTimeout(() => {

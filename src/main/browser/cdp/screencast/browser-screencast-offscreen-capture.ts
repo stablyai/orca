@@ -9,8 +9,7 @@ import {
   whenNativeCaptureLaneFree
 } from '../../../window/visibility/native-capture-lane'
 
-// Measured from capture submit so slow offscreen captures share one page-wide settle budget across resizes and stop
-// (4s here + 1s in offscreen-page-viewport-capture-gate = 5s total, leaving headroom under the 10s confirm timeout).
+// Shared settle budget from capture submit across resizes and stop (4s + 1s gate = 5s total, under 10s confirm timeout).
 const OFFSCREEN_CAPTURE_SETTLE_DEADLINE_MS = 4_000
 
 type OffscreenCaptureEntry = {
@@ -242,6 +241,10 @@ export async function captureScreencastNativePageImage(args: {
         captureState.lostLaneRace = true
         return Promise.resolve(null)
       }
+      const laneRemainingMs = deadlineAt - Date.now()
+      if (offscreen && laneRemainingMs <= 0) {
+        return Promise.resolve(null)
+      }
       const nativeCapture = holdPaintUntilSettled(holdPaint, () =>
         webContents.capturePage({
           x: 0,
@@ -254,7 +257,7 @@ export async function captureScreencastNativePageImage(args: {
         captureState.abandon = registerOffscreenNativeCapture(
           webContents,
           nativeCapture,
-          submitRemainingMs
+          laneRemainingMs
         ).abandon
       }
       return nativeCapture

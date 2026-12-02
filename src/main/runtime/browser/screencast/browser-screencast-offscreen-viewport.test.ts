@@ -1,11 +1,15 @@
 import { Buffer } from 'node:buffer'
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { decodeBrowserScreencastFrame } from '../../../../shared/browser/screencast/browser-screencast-protocol'
 import { bumpGuestDeviceMetricsEpoch } from '../../../browser/cdp/debugger/guest-cdp-command'
+import { startBrowserScreencast } from '../../../browser/cdp/screencast/browser-screencast-stream'
 import { leaveScreencastPage } from './browser-screencast-page-lanes'
 import {
   createDeferred,
   createJpegBase64,
+  DESKTOP_BUDGET,
+  DESKTOP_VIEWPORT,
   SECOND_LANE_BUDGET,
   setupPageWithBinaryControl
 } from './browser-screencast-binary-control-test-harness'
@@ -219,23 +223,23 @@ describe('offscreen screencast capture and metrics commit invariants (STA-21638,
       expect(overlappingViewportCommand).toBe(false)
       expect(maxConcurrentCaptures).toBe(1)
 
-      // Settling capture #1 before the deadline lets stop clear metrics cleanly without overlap.
+      // Advancing past the shared 4s + 1s settle deadline lets stop complete without starting a second 4s/5s budget.
+      await vi.advanceTimersByTimeAsync(2_500)
+      await first.session.done
+      expect(maxConcurrentCaptures).toBe(1)
       slowCapture.resolve(makeNativeImage(800, 600))
       await vi.advanceTimersByTimeAsync(0)
-      await first.session.done
-      expect(overlappingViewportCommand).toBe(false)
       expect(activeCaptures).toBe(0)
 
-      // A truly hung capturePage must release lane occupancy at SNAPSHOT_CAPTURE_TIMEOUT_MS so fallback snapshots and later captures still land.
+      // A truly hung capturePage must release lane occupancy at SNAPSHOT_CAPTURE_TIMEOUT_MS so CDP fallback and later captures still land.
       const hungCapture = createDeferred<unknown>()
+      const secondCapture = createDeferred<unknown>()
       let secondSessionCaptures = 0
       const second = await setupPageWithBinaryControl({
         isOffscreen: true,
         onCapturePage: () => {
           secondSessionCaptures += 1
-          return secondSessionCaptures === 1
-            ? hungCapture.promise
-            : Promise.resolve(makeNativeImage(800, 600))
+          return secondSessionCaptures === 1 ? hungCapture.promise : secondCapture.promise
         }
       })
 
@@ -243,7 +247,13 @@ describe('offscreen screencast capture and metrics commit invariants (STA-21638,
       second.session.emitCleanFrame(88)
       await vi.advanceTimersByTimeAsync(10_500)
 
+      // Capture #1 fell back to Page.captureScreenshot before capture #2 settled, then capture #2 began cleanly.
+      expect(second.commands.some((cmd) => cmd.method === 'Page.captureScreenshot')).toBe(true)
+      expect(second.sentFrames.length).toBeGreaterThanOrEqual(1)
       expect(secondSessionCaptures).toBe(2)
+
+      secondCapture.resolve(makeNativeImage(800, 600))
+      await vi.advanceTimersByTimeAsync(0)
       const deliveredClean = second.sentFrames
         .map((bytes) => decodeBrowserScreencastFrame(bytes))
         .find((frame) => frame?.metadata.cleanMark === 88)
@@ -260,5 +270,51 @@ describe('offscreen screencast capture and metrics commit invariants (STA-21638,
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('fails startup and clears metrics when persistent concurrent epoch mismatch prevents confirming initial viewport (STA-21639)', async () => {
+    const commands: string[] = []
+    let attached = false
+    const emitter = new EventEmitter()
+    let webContents!: Parameters<typeof startBrowserScreencast>[0]
+    const dbg = Object.assign(emitter, {
+      attach: () => {
+        attached = true
+      },
+      detach: () => {
+        attached = false
+      },
+      isAttached: () => attached,
+      sendCommand: async (method: string): Promise<unknown> => {
+        commands.push(method)
+        if (method === 'Emulation.setDeviceMetricsOverride') {
+          bumpGuestDeviceMetricsEpoch(webContents)
+        }
+        return {}
+      }
+    })
+    const guest = {
+      id: 91,
+      debugger: dbg,
+      isDestroyed: () => false,
+      isCrashed: () => false,
+      isOffscreen: () => false,
+      getType: () => 'webview',
+      getZoomFactor: () => 1
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the WebContents subset read by startBrowserScreencast.
+    webContents = guest as unknown as Parameters<typeof startBrowserScreencast>[0]
+
+    await expect(
+      startBrowserScreencast(webContents, {
+        format: 'jpeg',
+        ...DESKTOP_BUDGET,
+        ...DESKTOP_VIEWPORT,
+        holdPaint: () => () => {},
+        onFrame: () => true
+      })
+    ).rejects.toThrow(/concurrent viewport change/i)
+    expect(commands).not.toContain('Page.startScreencast')
+    expect(commands).toContain('Emulation.clearDeviceMetricsOverride')
   })
 })
