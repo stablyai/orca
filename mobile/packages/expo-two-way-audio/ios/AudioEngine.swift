@@ -261,7 +261,9 @@ class AudioEngine {
             try setup()
         } catch {
             print("Could not rebuild input tap after configuration change: \(error)")
-            tearDown()
+            // Keep the engine recoverable after a transient route-change format failure instead of tearing it down.
+            needsTapRebuild = true
+            stopRecording()
             onAudioInterruptionCallback?("blocked")
             return
         }
