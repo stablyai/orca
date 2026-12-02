@@ -36,11 +36,12 @@ afterEach(() => {
   }
 })
 
-/** A standalone Bun bundle: a compiled `orcad` binary and `.version`, no `orcad.js` launcher. */
-function bunBundleDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'orcad-bun-bundle-'))
+/** A bundle with no launcher artifact at all (`.version` only): since #54890 a standalone Bun
+ * bundle's compiled `orcad` binary proves its identity, so only a bundle missing every launcher
+ * candidate is unreadable. */
+function launcherlessBundleDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'orcad-launcherless-bundle-'))
   dirs.push(dir)
-  writeFileSync(join(dir, 'orcad'), 'compiled-binary')
   writeFileSync(join(dir, '.version'), `${CANDIDATE}\n`)
   return dir
 }
@@ -93,7 +94,7 @@ describe('activating a bundle whose build identity is unreadable', () => {
         conn: {} as OrcadHostTransport,
         host: getRemoteHostPlatform('linux-x64'),
         remoteHome: '/home/u',
-        localOrcadDir: bunBundleDir(),
+        localOrcadDir: launcherlessBundleDir(),
         nodePath: '/usr/bin/node',
         userDataDir: '/home/u/.orca',
         bindHost: '127.0.0.1',

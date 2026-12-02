@@ -156,9 +156,6 @@ export async function activateInstalledOrcad(
     }
   }
 
-  // Hash the candidate artifact before stopping any serving incumbent so a missing file cannot strand it.
-  const candidateBuildHash = computeLocalOrcadBuildHash(options.localOrcadDir)
-
   // Scan snapshot room before recount so slow scans cannot outdate stop admission.
   const roomless = await orcadSnapshotRoomRefusal(options, record, fullVersion)
   if (roomless) {
