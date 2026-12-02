@@ -26,6 +26,7 @@ function utf16BomEncoding(bytes: Buffer): 'utf16le' | 'utf16be' | undefined {
   if (beginsWith(bytes, UTF16_BE_BOM)) {
     return 'utf16be'
   }
+  return undefined
 }
 
 export async function decodeGitDiffUtf16Text(

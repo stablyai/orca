@@ -44,7 +44,7 @@ it.each([10, 100])('shares one encoding read across %i status publications', asy
   vi.stubGlobal('api', { git: { diff: read } })
   const diffReadGenerationCounterRef = { current: 0 }
   const diffReadGenerationRef = { current: {} }
-  const outstandingDiffReadsRef = { current: {} as Record<string, OutstandingDiffRead> }
+  const outstandingDiffReadsRef: { current: Record<string, OutstandingDiffRead> } = { current: {} }
   const loadFileContent = vi.fn()
   const { rerender, result } = renderHook(
     ({ status }: { status: GitStatusEntry[] }) => {
