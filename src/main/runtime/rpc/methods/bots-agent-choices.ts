@@ -16,6 +16,7 @@ import {
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { getActivePolicyRefreshState } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   detectAgentsOnHost,
   HOST_DEFAULT_AGENT_DETECTION
@@ -116,9 +117,10 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
     const wanted = proposedName.toLowerCase()
     const offer = {
       botsEnabled: runtime.bots.enabled(),
-      nameTaken: runtime.bots.list().some((bot) => bot.name.toLowerCase() === wanted)
+      nameTaken: runtime.bots.list().some((bot) => bot.name.toLowerCase() === wanted),
+      accountReady: getActivePolicyRefreshState() !== undefined
     }
-    if (!offer.botsEnabled || offer.nameTaken) {
+    if (!offer.botsEnabled || offer.nameTaken || !offer.accountReady) {
       return { agents: [], offer }
     }
     return { ...(await hostBotAgentChoices(runtime)), offer }

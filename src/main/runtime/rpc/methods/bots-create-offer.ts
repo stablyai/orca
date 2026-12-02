@@ -47,10 +47,11 @@ const OfferDestinationAgents = lazyZodSchema(() =>
   z.object({
     agents: z.array(z.string()),
     unavailable: z.record(z.string(), z.string()).optional(),
-    offer: z.object({ botsEnabled: z.boolean(), nameTaken: z.boolean() }).optional()
+    offer: z
+      .object({ botsEnabled: z.boolean(), nameTaken: z.boolean(), accountReady: z.boolean() })
+      .optional()
   })
 )
-const OfferDestinationAccount = lazyZodSchema(() => z.object({ state: z.string() }))
 
 async function resolveOfferServer(runtime: OrcaRuntimeService, selector: string) {
   try {
@@ -157,13 +158,13 @@ async function readBotOfferDestination(
     throw new InvalidArgumentError(`Bots are turned off on ${server.name}.`)
   }
   if (!choices.offer.nameTaken) {
+    if (!choices.offer.accountReady) {
+      throw new InvalidArgumentError(`Ask your owner to sign in to Orca on ${server.name} first.`)
+    }
     if (!choices.agents.includes(agent) || choices.unavailable?.[agent]) {
       throw new InvalidArgumentError(
         `${server.name} cannot run ${tuiAgentDisplayName(agent) ?? agent}. Choose an agent available there with --agent.`
       )
-    }
-    if ((await read('orcaAccount.status', OfferDestinationAccount)).state !== 'signed-in') {
-      throw new InvalidArgumentError(`Ask your owner to sign in to Orca on ${server.name} first.`)
     }
   }
   const current = await resolveOfferServer(runtime, selector)

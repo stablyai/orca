@@ -104,7 +104,7 @@ function pairedFixture(
           }
         })
       }),
-      options.taken || options.off
+      options.taken || options.off || options.signedOut
         ? BOT_AGENT_CHOICES_METHOD
         : defineMethod({
             name: 'bots.agentChoices',
@@ -116,19 +116,14 @@ function pairedFixture(
                 ? {
                     offer: {
                       botsEnabled: true,
-                      nameTaken: false
+                      nameTaken: false,
+                      accountReady: true
                     }
                   }
                 : {}),
               unavailable: options.unavailableAgent ? { [proposer.agent]: 'not-installed' } : {}
             })
-          }),
-      defineMethod({
-        name: 'orcaAccount.status',
-        permission: 'workspace',
-        params: null,
-        handler: () => ({ state: options.signedOut ? 'signed-out' : 'signed-in' })
-      })
+          })
     ]
   })
   const transport: OrchestrationEnvironmentTransport = {
@@ -232,7 +227,7 @@ describe('a bot offering to create on a paired server', () => {
       text: expect.stringContaining(alias)
     })
     expect(structuredAgentSessionStatusBlock(body)).not.toHaveProperty('botCreateOffer')
-    expect(methods.toSorted()).toEqual(['bots.agentChoices', 'orcaAccount.status', 'status.get'])
+    expect(methods).toEqual(['status.get', 'bots.agentChoices'])
   })
 
   it.each<[string, Parameters<typeof pairedFixture>[0], string, RegExp]>([
