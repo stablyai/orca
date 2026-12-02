@@ -122,7 +122,7 @@ describe('catalog update', () => {
       data: { reason: 'plugin_catalog_registered_twice' }
     })
     const steps = failure instanceof PluginCliError ? failure.data.nextSteps.join(' ') : ''
-    expect(steps).toContain('remove the extra spelling')
+    expect(steps).toContain('check which spelling serves acme.notes before removing any')
     expect(steps).not.toMatch(/uninstall|`orca /)
   })
 

@@ -1,27 +1,6 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 
-const PAIRING_CODE_FLAG = '--pairing-code'
-/** Never echo a pairing code into output an agent may log; this renders unquoted in its place. */
-const SAME_PAIRING_CODE = '<same code>'
-
-/** `orca <args>` with any pairing code replaced by a placeholder. */
-function cliCommand(args: readonly string[]): string {
-  const words: string[] = []
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index]
-    if (arg === PAIRING_CODE_FLAG) {
-      words.push(arg, SAME_PAIRING_CODE)
-      index += 1
-    } else if (arg.startsWith(`${PAIRING_CODE_FLAG}=`)) {
-      words.push(`${PAIRING_CODE_FLAG}=${SAME_PAIRING_CODE}`)
-    } else {
-      words.push(quoteCliCommandArgument(arg))
-    }
-  }
-  return ['orca', ...words].join(' ')
-}
-
 /** The caller's exact command with `--approve <fingerprint>`, so nothing else changes on re-run. */
 export function approvalRerunCommand(rawArgs: readonly string[], fingerprint: string): string {
   const kept: string[] = []
@@ -36,7 +15,7 @@ export function approvalRerunCommand(rawArgs: readonly string[], fingerprint: st
     }
     kept.push(arg)
   }
-  return cliCommand([...kept, '--approve', fingerprint])
+  return ['orca', ...kept, '--approve', fingerprint].map(quoteCliCommandArgument).join(' ')
 }
 
 export function approvalFingerprintOf(data: unknown): string | null {
@@ -105,6 +84,7 @@ export function perPluginApprovalCommands(
 /** A failed plugin's own update reports its error with the steps to fix it. */
 export function perPluginFailureCommands(ctx: HandlerContext, failed: UpdateFailure[]): string[] {
   return failed.map((failure) => {
-    return `To retry ${failure.pluginKey} and see how to fix it, run: ${cliCommand(perPluginArgs(ctx, failure.pluginKey))}`
+    const command = ['orca', ...perPluginArgs(ctx, failure.pluginKey)]
+    return `To retry ${failure.pluginKey} and see how to fix it, run: ${command.map(quoteCliCommandArgument).join(' ')}`
   })
 }

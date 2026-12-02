@@ -236,7 +236,7 @@ function registeredTwiceError(
       catalog: installed.url,
       reason: 'plugin_catalog_registered_twice',
       nextSteps: [
-        "List the catalogs on this Orca host and remove the extra spelling you added. Orca's official catalog and team-managed catalogs can only be changed by your team admin."
+        `On this Orca host, list your catalogs and check which spelling serves ${pluginKey} before removing any; Orca's official catalog and team-managed catalogs can only be changed by your team admin.`
       ]
     }
   )

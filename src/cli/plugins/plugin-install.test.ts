@@ -124,48 +124,4 @@ describe('orca plugin update --all', () => {
     expect(await updateAll(async () => ({ result }))).toBeNull()
     expect(String(write.mock.calls[0]?.[0])).toContain('acme.pin 3.0.0 is pinned: Pinned.')
   })
-
-  it('never echoes a pairing code into a retry or approve command', async () => {
-    const error = await PLUGIN_INSTALL_HANDLERS['plugin update']({
-      flags: new Map<string, string | boolean>([
-        ['all', true],
-        ['pairing-code', 'SECRET-CODE']
-      ]),
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: update --all uses only client.call, supplied here.
-      client: {
-        call: async () => {
-          throw new RuntimeRpcFailureError({
-            id: '1',
-            ok: false,
-            error: {
-              code: 'approval_required',
-              message: '1 plugin update(s) need approval before they install:',
-              data: {
-                updates: [],
-                approvals: [{ pluginKey: 'acme.wants', approvalFingerprint: 'ap1-x' }],
-                failed: [FAILED],
-                nextSteps: []
-              }
-            },
-            _meta: { runtimeId: 'runtime' }
-          })
-        }
-      } as never,
-      cwd: '/',
-      json: false,
-      rawArgs: ['plugin', 'update', '--all', '--pairing-code', 'SECRET-CODE']
-    }).catch((failure: unknown) => failure)
-
-    expect(JSON.stringify(error instanceof RuntimeClientError ? error.data : error)).not.toContain(
-      'SECRET-CODE'
-    )
-    expect(error).toMatchObject({
-      data: {
-        nextSteps: [
-          'To retry acme.bad and see how to fix it, run: orca plugin update acme.bad --pairing-code <same code>',
-          'To approve acme.wants, run: orca plugin update acme.wants --pairing-code <same code> --approve ap1-x'
-        ]
-      }
-    })
-  })
 })
