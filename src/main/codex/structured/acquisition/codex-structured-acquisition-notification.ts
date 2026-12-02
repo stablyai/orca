@@ -3,7 +3,14 @@ import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-ap
 import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
-import { CODEX_RECEIPT_TIMED_METHODS } from '../session-lifecycle/codex-structured-session-state'
+import {
+  CODEX_RECEIPT_TIMED_METHODS,
+  type CodexAcquisitionAttempt,
+  type CodexStructuredLaunch,
+  type CodexStructuredSessionAdapterDeps
+} from '../session-lifecycle/codex-structured-session-state'
+import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { CODEX_ACCOUNT_RATE_LIMITS_UPDATED } from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import {
   codexThreadIsActive,
   readCodexThreadId
@@ -23,8 +30,36 @@ export function codexAcquisitionNotificationHandler(input: {
     retainedBytes?: number
   ) => void
   now: () => number
+  usage?: {
+    launch: CodexStructuredLaunch
+    acquireInput: StructuredAgentSessionAcquireInput
+    attempt: CodexAcquisitionAttempt
+    report: CodexStructuredSessionAdapterDeps['onAccountRateLimits']
+  }
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
+  const { usage } = input
+  const location = usage?.acquireInput.launch?.location
+  const launch = usage?.launch
+  const usageHome =
+    location?.executionHostId === 'local' &&
+    location.wslDistro === null &&
+    !launch?.customCommand &&
+    !launch?.env?.CODEX_API_KEY?.trim() &&
+    !launch?.env?.OPENAI_API_KEY?.trim() &&
+    !launch?.env?.OPENAI_BASE_URL?.trim()
+      ? launch?.codexHome
+      : undefined
   return (method, params) => {
+    if (
+      method === CODEX_ACCOUNT_RATE_LIMITS_UPDATED &&
+      usageHome &&
+      usage &&
+      !usage.attempt.cancelled &&
+      typeof params === 'object' &&
+      params !== null
+    ) {
+      usage.report?.(usageHome, params)
+    }
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
     const dispatchSequenceAtReceipt =
       method === 'turn/started' ? input.dispatchEchoes.latestSequence() : undefined

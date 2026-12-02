@@ -34,16 +34,16 @@ export type CodexAccountRateLimits = CodexRateLimitWindowsSnapshot & {
   rateLimitReachedType?: unknown
 }
 
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function readCodexAccountRateLimits(
   payload: unknown
 ): (Record<string, unknown> & CodexAccountRateLimits) | null {
-  const update = record(record(payload)?.rateLimits)
+  const update = isRecord(payload) ? payload.rateLimits : null
   // Model-specific buckets do not describe the account's session or weekly limits.
-  return update && (update.limitId == null || update.limitId === 'codex') ? update : null
+  return isRecord(update) && (update.limitId == null || update.limitId === 'codex') ? update : null
 }
 
 type MappableCodexRateWindowSnapshot = CodexRateWindowSnapshot & { usedPercent: number }

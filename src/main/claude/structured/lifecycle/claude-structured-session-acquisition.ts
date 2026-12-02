@@ -28,8 +28,7 @@ import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
-import { readClaudeRateLimitEventWindows } from '../journal/claude-usage-limits'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude-accounts/runtime-auth/environment'
+import { reportClaudeAcquisitionUsage } from './claude-structured-acquisition-usage'
 
 export async function acquireClaudeSession({
   input,
@@ -50,10 +49,9 @@ export async function acquireClaudeSession({
   let liveSession: sessionState.ClaudeSession | null = null
   let firstRootInit: sessionState.ClaudeSession['firstRootInit']
   let observedLeafUuid: string | null = null,
-    launched: { providerSessionId: string; resumesTranscript: boolean } | null = null
+    launched: Awaited<ReturnType<typeof resolveClaudeAcquisitionLaunch>> | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
   let childEnded: Error | null = null
-  let usageConfigDir: string | null | undefined
   const initProof = proof.createClaudeInitProof()
   // Owned by this acquisition alone, so a late frame cannot fail a replacement's open.
   const startup = outcome.createClaudeStartupOutcome()
@@ -81,6 +79,7 @@ export async function acquireClaudeSession({
     callbacks.deliver(attempt, sessionId, run, payload)
   const onMessage = (message: Record<string, unknown>): void => {
     if (
+      attempt.cancelled ||
       ui.ignoresClaudeRetiredConnection(liveSession, sessions.get(sessionId), exits.get(sessionId))
     ) {
       return
@@ -95,22 +94,7 @@ export async function acquireClaudeSession({
     if (handlePluginUi(message)) {
       return
     }
-    if (
-      message.type === 'rate_limit_event' &&
-      usageConfigDir !== undefined &&
-      deps.onAccountRateLimits &&
-      isRootClaudeFrame(message)
-    ) {
-      const windows = readClaudeRateLimitEventWindows(message)
-      if (windows) {
-        deps.onAccountRateLimits({
-          ...windows,
-          configDir: usageConfigDir,
-          paneKey: sessionId,
-          sessionId: proof.readClaudeFrameString(message, 'session_id')
-        })
-      }
-    }
+    reportClaudeAcquisitionUsage(input, deps.onAccountRateLimits, launched, message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
@@ -201,18 +185,6 @@ export async function acquireClaudeSession({
       attempt
     })
     launched = launch
-    if (
-      input.launch?.location.executionHostId === 'local' &&
-      input.launch.location.wslDistro === null &&
-      !launch.configuredProgram &&
-      !CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launch.env?.[name]?.trim())
-    ) {
-      usageConfigDir =
-        launch.accountRecipe?.route === 'managed'
-          ? launch.accountRecipe.home
-          : (launch.env?.CLAUDE_CONFIG_DIR ?? null)
-    }
-    // Granted from this final launch before the connection can deliver a request.
     const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch)
     naming?.launch(launch)
     attempt.launch = launch
@@ -227,7 +199,6 @@ export async function acquireClaudeSession({
           cwd: launch.cwd,
           env: {
             ...launch.env,
-            // The saved account directory must override a conflicting environment overlay.
             ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
           },
           ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})

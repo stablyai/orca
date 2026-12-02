@@ -36,7 +36,6 @@ import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
-import { CODEX_ACCOUNT_RATE_LIMITS_UPDATED } from '../../../rate-limits/providers/codex/codex-rate-limit-window-classification'
 import { codexStartFailure } from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 
@@ -142,24 +141,6 @@ export async function acquireCodexStructuredSession(input: {
     const open = codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
     sharedServer = () => opensSharedCodexServer(open)
-    const onNotification = codexAcquisitionNotificationHandler({
-      acquisition,
-      sessionId,
-      dispatchEchoes,
-      primaryThreadId: () => primaryThreadId,
-      notificationRetries,
-      deliver: input.deliver,
-      now: deps.now ?? Date.now
-    })
-    const usageHome =
-      acquireInput.launch?.location.executionHostId === 'local' &&
-      acquireInput.launch.location.wslDistro === null &&
-      !launch.customCommand &&
-      !launch.env?.CODEX_API_KEY?.trim() &&
-      !launch.env?.OPENAI_API_KEY?.trim() &&
-      !launch.env?.OPENAI_BASE_URL?.trim()
-        ? launch.codexHome
-        : undefined
     const connection = await open(
       {
         command: launch.command,
@@ -169,18 +150,16 @@ export async function acquireCodexStructuredSession(input: {
         ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
       },
       {
-        onNotification: (method, params) => {
-          if (
-            usageHome &&
-            !attempt.cancelled &&
-            method === CODEX_ACCOUNT_RATE_LIMITS_UPDATED &&
-            typeof params === 'object' &&
-            params !== null
-          ) {
-            deps.onAccountRateLimits?.(usageHome, params)
-          }
-          onNotification(method, params)
-        },
+        onNotification: codexAcquisitionNotificationHandler({
+          acquisition,
+          sessionId,
+          dispatchEchoes,
+          primaryThreadId: () => primaryThreadId,
+          notificationRetries,
+          deliver: input.deliver,
+          now: deps.now ?? Date.now,
+          usage: { launch, acquireInput, attempt, report: deps.onAccountRateLimits }
+        }),
         onServerRequest: (request) =>
           input.deliver(
             acquisition,
