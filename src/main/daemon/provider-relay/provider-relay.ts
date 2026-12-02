@@ -11,10 +11,15 @@ import { ProviderRelayPendingRequests } from './provider-relay-pending-requests'
 import { ProviderRelayCut, type ProviderRelayAckOptions } from './provider-relay-cut'
 import { providerRelayStopFlags, type ProviderRelayStop } from './provider-relay-detached-cap'
 import { ProviderRelaySpool } from './provider-relay-spool'
-import { ProviderRelayLineReader } from './provider-relay-line-reader'
 import { ProviderRelayAttachment, type ProviderRelayStream } from './provider-relay-attachment'
 import { ProviderRelayInput } from './provider-relay-input'
+import { ignoreProviderTransportError } from '../../provider-process/provider-child'
 import { ProviderRelayIdleStop } from './provider-relay-idle-stop'
+import {
+  ProviderRelayStdoutPipe,
+  RELAY_CLOSE_DRAIN_MAX_BYTES,
+  RELAY_CLOSE_DRAIN_WAIT_MS
+} from './provider-relay-stdout-pipe'
 
 const RELAY_TAKEN_OVER = 'Relay attach superseded by a detach or another attach'
 
@@ -26,17 +31,19 @@ export class ProviderRelay {
   readonly pending = new ProviderRelayPendingRequests(() => this.spool.ackedSeq)
   private readonly spool: ProviderRelaySpool
   private attachment: ProviderRelayAttachment | null = null
-  private readonly lines: ProviderRelayLineReader
-  private readerBusy = false
   private exitStatus: ProviderRelayExit | null = null
   /** Set by the idle stop or the detached cap before it closes the agent; its exit says which. */
   stoppedBy: ProviderRelayStop = null
   /** The client's own acks that gave up an open kept span (the daemon's ask at its file cap). */
   private readonly cut = new ProviderRelayCut()
-  private stdoutEnded = false
+  /** The agent's stdout finished draining (EOF or post-exit flush settled). */
+  stdoutEnded = false
+  /** Orca stopped this agent (a chat's close, idle stop, lost output, shutdown), not its own exit. */
+  closeRequested = false
+  private disposed = false
+  private readonly stdoutPipe: ProviderRelayStdoutPipe
   private exitAnnounced = false
   private spoolPaused = false
-  private readingPaused = false
   private failure: ProviderRelayFailure | null = null
   private readonly input: ProviderRelayInput
   /** The relay is kept until a client was actually sent its exit, so no outcome goes unseen. */
@@ -51,7 +58,6 @@ export class ProviderRelay {
     this.relayId = options.relayId
     this.chatKey = options.chatKey
     this.idleStop = ProviderRelayIdleStop.forRelay(this, options, () => this.spool.unacked())
-    const stdout = options.managed.child.stdout
     this.input = new ProviderRelayInput(options.managed.child.stdin)
     this.pending.toAgent = (line) => this.attachment === null && this.input.writeLine(line)
     this.spool = new ProviderRelaySpool({
@@ -60,7 +66,7 @@ export class ProviderRelay {
       onPressureChanged: (paused) => {
         this.spoolPaused = paused
         this.attachment?.whilePaused(paused, this.askedSeq)
-        this.updateReading()
+        this.stdoutPipe.setSpoolPaused(paused)
       },
       drained: () => this.attachment?.drained() ?? Promise.resolve(),
       onFileLost: () => this.fail('spool-unreadable'),
@@ -68,35 +74,16 @@ export class ProviderRelay {
       // Deferred, so the host's cleanup never runs inside a spool method.
       onDrained: () => queueMicrotask(() => options.onSettled())
     })
-    this.lines = new ProviderRelayLineReader({
-      spillPath: `${options.spoolPath}.line`,
+    this.stdoutPipe = ProviderRelayStdoutPipe.forRelay(options, {
+      isLive: () => this.live,
+      isPendingFull: () => this.live && this.pending.full,
+      isCloseDrainFull: () => this.spool.exceedsCapBy(RELAY_CLOSE_DRAIN_MAX_BYTES),
       onLine: (line, bytes) => void (this.idleStop.quiet(line) || this.appendLine(line, bytes)),
-      onBusy: (busy) => {
-        this.readerBusy = busy
-        this.updateReading()
-      },
-      ...(options.lineSpillBytes ? { spillBytes: options.lineSpillBytes } : {}),
-      onLargeLine: (bytes) =>
-        options.log?.('relay-large-line', { relayId: options.relayId, bytes }),
-      onFailed: (reason) => this.fail(reason)
+      onFailed: (reason) => this.fail(reason),
+      onEnded: () => this.stdoutDone(),
+      onBusyChanged: () => this.stdoutPipe.syncReading()
     })
-    stdout.on('data', (chunk: Buffer) => this.lines.push(chunk))
-    let ending = false
-    stdout.once('end', () => {
-      if (!ending) {
-        ending = true
-        void this.lines.end().then(() => this.stdoutDone())
-      }
-    })
-    // A read error loses output: no fragment is published, and the agent is ended with the reason.
-    stdout.on('error', () => {
-      if (!ending) {
-        ending = true
-        this.fail('line-unreadable')
-        void this.lines.dispose().then(() => this.stdoutDone())
-      }
-    })
-    options.managed.child.stdin.on('error', () => {})
+    options.managed.child.stdin.on('error', ignoreProviderTransportError)
     options.managed.onExit((exit) => {
       this.exitStatus = {
         code: exit.code,
@@ -106,11 +93,15 @@ export class ProviderRelay {
       }
       this.pending.clear()
       this.idleStop.disarm()
-      // Held requests no longer hold output back; the tail and stdout end must still drain.
-      this.updateReading()
       // A processless or lost-outcome exit may never end stdout; it has nothing more to say.
       if (exit.processless) {
+        this.stdoutPipe.detach()
         this.stdoutEnded = true
+      }
+      // Held requests no longer hold output back; the tail and stdout end must still drain.
+      this.stdoutPipe.syncReading()
+      if (this.stdoutEnded) {
+        this.options.managed.detachStderr?.()
       }
       this.announceExitIfDone()
       if (!this.attachment) {
@@ -208,6 +199,7 @@ export class ProviderRelay {
       return Promise.resolve()
     }
     this.release()
+    this.stdoutPipe.notifyState()
     // A dropped stream (app crash) arms the policy the app gave at spawn or attach.
     if (this.live) {
       this.idleStop.arm(policy ?? null)
@@ -227,7 +219,7 @@ export class ProviderRelay {
     this.input.write(data, (error) => {
       if (!error && answered.length > 0) {
         this.pending.releaseAnswered(answered)
-        this.updateReading()
+        this.stdoutPipe.syncReading()
       }
     })
   }
@@ -237,12 +229,28 @@ export class ProviderRelay {
   ack(seq: number, keepFrom?: number, options: ProviderRelayAckOptions = {}) {
     this.cut.record(seq, keepFrom, options)
     const ackedThrough = this.spool.ack(seq, keepFrom, options.held === true)
+    this.stdoutPipe.syncReading()
     return { ackedThrough, truncatedThrough: this.spool.truncatedThrough }
   }
 
   close(grace?: 'brief'): Promise<unknown> {
+    // A close of an agent that already exited (a chat reopened or deleted afterwards) stops nothing.
+    this.closeRequested ||= this.live
     this.input.flush()
     return this.options.managed.close(this.options.tree, grace === 'brief' ? { grace } : undefined)
+  }
+
+  /**
+   * After a close ends the agent, drains any paused unread stdout to the attached client and waits
+   * for `relayExit` delivery. Returns false if delivery is still pending so the host keeps the relay.
+   */
+  async drainExitForClose(waitMs = RELAY_CLOSE_DRAIN_WAIT_MS): Promise<boolean> {
+    const ready = (): boolean =>
+      this.live ||
+      this.disposed ||
+      this.attachment === null ||
+      (this.exitAnnounced && this.exitSentTo === this.attachment)
+    return this.stdoutPipe.drainForClose(ready, waitMs)
   }
 
   info(): ProviderRelayInfo {
@@ -261,13 +269,16 @@ export class ProviderRelay {
   }
 
   async dispose(): Promise<void> {
+    this.disposed = true
     this.idleStop.disarm()
     this.release()
+    this.stdoutPipe.notifyState()
     if (this.live) {
       // stdin end starts provider-exec's own close ladder; owner death would start the same one.
       void this.close().catch(() => {})
     }
-    await Promise.all([this.spool.dispose(), this.lines.dispose()])
+    this.options.managed.detachStderr?.()
+    await Promise.all([this.spool.dispose(), this.stdoutPipe.dispose()])
   }
 
   /** Output was lost, so the agent is ended with the reason rather than left to a chat that waits forever. */
@@ -283,13 +294,16 @@ export class ProviderRelay {
 
   private stdoutDone(): void {
     this.stdoutEnded = true
-    this.announceExitIfDone()
-    // A trailing line flushed after exit may have reopened the spool.
-    if (!this.live && !this.attachment) {
-      this.spool.closeHandle()
+    if (!this.live) {
+      this.options.managed.detachStderr?.()
     }
-    // Exit usually lands first; the ended relay is only settled once its output has ended too.
-    this.options.onSettled()
+    if (!this.disposed) {
+      this.announceExitIfDone()
+      if (!this.live && !this.attachment) {
+        this.spool.closeHandle()
+      }
+      this.options.onSettled()
+    }
   }
 
   private appendLine(line: string, bytes: number): void {
@@ -299,19 +313,8 @@ export class ProviderRelay {
       this.pending.observeAgentLine({ seq, line })
       this.idleStop.observeAgentLine(line)
     }
-    this.updateReading()
     this.spool.append(line, bytes)
-  }
-
-  /** Stdout pauses while the spool is at its cap or the agent is owed too many answers. */
-  private updateReading(): void {
-    // An exited agent answers nothing, so only the spool may still hold its output back.
-    const paused = this.spoolPaused || this.readerBusy || (this.live && this.pending.full)
-    if (paused !== this.readingPaused) {
-      this.readingPaused = paused
-      const { stdout } = this.options.managed.child
-      void (paused ? stdout.pause() : stdout.resume())
-    }
+    this.stdoutPipe.syncReading()
   }
 
   private release(): void {
@@ -319,7 +322,7 @@ export class ProviderRelay {
     this.attachment = null
     this.pending.answerHeld()
     // Answered held requests may free the table that paused stdout.
-    this.updateReading()
+    this.stdoutPipe.syncReading()
   }
 
   private deliver(record: ProviderRelayRecord): void {
@@ -348,5 +351,6 @@ export class ProviderRelay {
       payload: { ...this.exitStatus, stderrTail: this.options.managed.stderrTail() }
     })
     this.exitDelivered ||= sent === true
+    this.stdoutPipe.notifyState()
   }
 }
