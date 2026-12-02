@@ -26888,7 +26888,10 @@
       "notCheckedCount_few": "{{count}} не проверено",
       "notCheckedCount_many": "{{count}} не проверено",
       "lockedWithReason": "Заблокировано Git ({{reason}}). Выполните git worktree unlock <worktree-path> и повторите попытку.",
-      "lockedNoReason": "Заблокировано Git. Выполните git worktree unlock <worktree-path> и повторите попытку."
+      "lockedNoReason": "Заблокировано Git. Выполните git worktree unlock <worktree-path> и повторите попытку.",
+      "reason": {
+        "submodulesNoForce": "В этом рабочем пространстве есть подмодули."
+      }
     }
   },
   "projectBoard": {

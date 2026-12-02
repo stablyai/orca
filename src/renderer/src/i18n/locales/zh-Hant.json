@@ -25660,7 +25660,10 @@
       "notCheckedCount_one": "{{count}} 未檢查",
       "notCheckedCount_other": "{{count}} 未檢查",
       "lockedWithReason": "已被 Git 鎖定（{{reason}}）。請執行 git worktree unlock <worktree-path> 後重試。",
-      "lockedNoReason": "已被 Git 鎖定。請執行 git worktree unlock <worktree-path> 後重試。"
+      "lockedNoReason": "已被 Git 鎖定。請執行 git worktree unlock <worktree-path> 後重試。",
+      "reason": {
+        "submodulesNoForce": "此工作區包含子模組。"
+      }
     }
   },
   "projectBoard": {

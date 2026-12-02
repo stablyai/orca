@@ -25633,7 +25633,10 @@
       "notCheckedCount_one": "未確認 {{count}}",
       "notCheckedCount_other": "未確認 {{count}}",
       "lockedWithReason": "Git によりロックされています ({{reason}})。git worktree unlock <worktree-path> を実行して再試行してください。",
-      "lockedNoReason": "Git によりロックされています。git worktree unlock <worktree-path> を実行して再試行してください。"
+      "lockedNoReason": "Git によりロックされています。git worktree unlock <worktree-path> を実行して再試行してください。",
+      "reason": {
+        "submodulesNoForce": "このワークスペースにはサブモジュールがあります。"
+      }
     }
   },
   "mediaPreview": {

@@ -13,6 +13,7 @@ const DETACH_FAILED_EN_PREFIX = 'Could not detach all child workspaces. The pare
 
 function getForceDeleteSummary(
   reason: WorktreeForceDeleteReason | null,
+  canForceDelete: boolean,
   t: Translate
 ): string | null {
   if (!reason) {
@@ -35,10 +36,12 @@ function getForceDeleteSummary(
         "Couldn't delete because a terminal process is still running."
       )
     case 'submodules':
-      return t(
-        'worktree.delete.forceReason.submodules',
-        'Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.'
-      )
+      return canForceDelete
+        ? t(
+            'worktree.delete.forceReason.submodules',
+            'Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.'
+          )
+        : t('worktree.delete.reason.submodulesNoForce', 'This workspace has submodules.')
     case 'orphan-directory':
       return t(
         'worktree.delete.forceReason.orphanDirectory',
@@ -107,7 +110,7 @@ export function DeleteWorktreeError({
     : canForceDelete
       ? (classifyWorktreeForceDeleteReason(authoritativeError) ?? forceDeleteReason ?? null)
       : null
-  const reasonSummary = getForceDeleteSummary(resolvedReason, t)
+  const reasonSummary = getForceDeleteSummary(resolvedReason, canForceDelete, t)
   const lockedSummary = reasonSummary ? null : getLockedSummary(authoritativeError, t)
   const detachCause = reasonSummary || lockedSummary ? null : stripDetachPrefix(message, t)
   const summary = reasonSummary ?? lockedSummary ?? detachCause ?? message

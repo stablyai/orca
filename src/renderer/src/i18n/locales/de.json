@@ -26004,7 +26004,10 @@
       "notCheckedCount_one": "{{count}} nicht geprüft",
       "notCheckedCount_other": "{{count}} nicht geprüft",
       "lockedWithReason": "Von Git gesperrt ({{reason}}). Führen Sie git worktree unlock <worktree-path> aus und versuchen Sie es erneut.",
-      "lockedNoReason": "Von Git gesperrt. Führen Sie git worktree unlock <worktree-path> aus und versuchen Sie es erneut."
+      "lockedNoReason": "Von Git gesperrt. Führen Sie git worktree unlock <worktree-path> aus und versuchen Sie es erneut.",
+      "reason": {
+        "submodulesNoForce": "Dieser Arbeitsbereich enthält Submodule."
+      }
     }
   },
   "projectBoard": {

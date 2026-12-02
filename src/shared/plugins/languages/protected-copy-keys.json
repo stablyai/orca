@@ -1916,6 +1916,7 @@
     "worktree.delete.notCheckedCount",
     "worktree.delete.notCheckedShort",
     "worktree.delete.onHost",
+    "worktree.delete.reason.submodulesNoForce",
     "worktree.delete.showDetails",
     "worktree.delete.singleTitle",
     "worktree.delete.uncountedDirtyDetail",

@@ -26485,7 +26485,10 @@
       "notCheckedCount_other": "{{count}} non vérifié",
       "notCheckedCount_many": "{{count}} non vérifié",
       "lockedWithReason": "Verrouillé par Git ({{reason}}). Exécutez git worktree unlock <worktree-path>, puis réessayez.",
-      "lockedNoReason": "Verrouillé par Git. Exécutez git worktree unlock <worktree-path>, puis réessayez."
+      "lockedNoReason": "Verrouillé par Git. Exécutez git worktree unlock <worktree-path>, puis réessayez.",
+      "reason": {
+        "submodulesNoForce": "Cet espace de travail contient des sous-modules."
+      }
     }
   },
   "mediaPreview": {

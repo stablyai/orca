@@ -25963,7 +25963,10 @@
       "notCheckedCount_one": "확인 불가 {{count}}",
       "notCheckedCount_other": "확인 불가 {{count}}",
       "lockedWithReason": "Git에 의해 잠겨 있습니다({{reason}}). git worktree unlock <worktree-path>를 실행한 후 다시 시도하세요.",
-      "lockedNoReason": "Git에 의해 잠겨 있습니다. git worktree unlock <worktree-path>를 실행한 후 다시 시도하세요."
+      "lockedNoReason": "Git에 의해 잠겨 있습니다. git worktree unlock <worktree-path>를 실행한 후 다시 시도하세요.",
+      "reason": {
+        "submodulesNoForce": "이 작업 공간에는 서브모듈이 있습니다."
+      }
     }
   },
   "mediaPreview": {

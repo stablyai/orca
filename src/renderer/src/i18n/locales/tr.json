@@ -26004,7 +26004,10 @@
       "notCheckedCount_one": "{{count}} kontrol edilmedi",
       "notCheckedCount_other": "{{count}} kontrol edilmedi",
       "lockedWithReason": "Git tarafından kilitli ({{reason}}). git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin.",
-      "lockedNoReason": "Git tarafından kilitli. git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin."
+      "lockedNoReason": "Git tarafından kilitli. git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin.",
+      "reason": {
+        "submodulesNoForce": "Bu çalışma alanında alt modüller var."
+      }
     }
   },
   "projectBoard": {

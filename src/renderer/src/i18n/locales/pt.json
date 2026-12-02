@@ -26446,7 +26446,10 @@
       "notCheckedCount_other": "{{count}} não verificado",
       "notCheckedCount_many": "{{count}} não verificado",
       "lockedWithReason": "Bloqueado pelo Git ({{reason}}). Execute git worktree unlock <worktree-path> e tente novamente.",
-      "lockedNoReason": "Bloqueado pelo Git. Execute git worktree unlock <worktree-path> e tente novamente."
+      "lockedNoReason": "Bloqueado pelo Git. Execute git worktree unlock <worktree-path> e tente novamente.",
+      "reason": {
+        "submodulesNoForce": "Este espaço de trabalho tem submódulos."
+      }
     }
   },
   "projectBoard": {

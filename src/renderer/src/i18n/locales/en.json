@@ -26340,7 +26340,10 @@
       "notCheckedCount_other": "{{count}} not checked",
       "notCheckedCount": "{{count}} not checked",
       "lockedWithReason": "Locked by Git ({{reason}}). Run git worktree unlock <worktree-path>, then retry.",
-      "lockedNoReason": "Locked by Git. Run git worktree unlock <worktree-path>, then retry."
+      "lockedNoReason": "Locked by Git. Run git worktree unlock <worktree-path>, then retry.",
+      "reason": {
+        "submodulesNoForce": "This workspace has submodules."
+      }
     }
   },
   "projectBoard": {
