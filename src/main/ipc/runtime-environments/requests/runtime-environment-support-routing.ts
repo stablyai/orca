@@ -137,8 +137,9 @@ export function executeSupportRoutedCall(args: {
             args.prepareGuard,
             args.responseTimeoutMs
           ),
-    markUsed: (environmentId, { ok, _meta: { runtimeId } }) => {
-      if (ok && args.recordUsage !== false) {
+    markUsed: (environmentId, response) => {
+      if (response.ok && args.recordUsage !== false) {
+        const { runtimeId } = response._meta
         recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, { runtimeId })
       }
     }

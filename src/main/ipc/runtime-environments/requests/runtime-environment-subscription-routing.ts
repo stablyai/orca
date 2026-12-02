@@ -19,6 +19,7 @@ import { CLAIM_LEGACY_JOURNAL_RETIREMENT } from '../../../../shared/remote-runti
 import { isTelemetryEnabled } from '../../../telemetry/client'
 import { observeRemoteLegacyJournalRetirement } from '../subscriptions/remote-legacy-journal-retirement'
 import {
+  executeSupportRoutedCall,
   shouldRouteSubscriptionBySupport,
   subscribeSupportRoutedRuntimeEnvironment
 } from './runtime-environment-support-routing'

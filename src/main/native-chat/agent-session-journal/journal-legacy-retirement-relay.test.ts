@@ -62,13 +62,12 @@ it('relays a headless outcome through paired client events only with consent, on
       optedIn: false
     }
   }
-  initTelemetry(
-    {
-      getSettings: () => settings,
-      updateSettings: (changes: Partial<typeof settings>) => Object.assign(settings, changes)
-    } as unknown as Store,
-    (start) => start()
-  )
+  const store = {
+    getSettings: () => settings,
+    updateSettings: (changes: Partial<typeof settings>) => Object.assign(settings, changes)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this flow only reads and updates the desktop telemetry settings.
+  initTelemetry(store as unknown as Store, (start) => start())
 
   const subscriptions = new Map<string, () => void>()
   const runtime = {
@@ -77,8 +76,12 @@ it('relays a headless outcome through paired client events only with consent, on
     registerSubscriptionCleanup: (id: string, cleanup: () => void) =>
       subscriptions.set(id, cleanup),
     getClientSettings: () => ({})
-  } as unknown as OrcaRuntimeService
-  const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_EVENT_METHODS })
+  }
+  const dispatcher = new RpcDispatcher({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the client-events dispatcher uses only the runtime identity, settings and subscription callbacks here.
+    runtime: runtime as unknown as OrcaRuntimeService,
+    methods: CLIENT_EVENT_METHODS
+  })
   const stops: (() => void)[] = []
   let claims = 0
   let available = 0
