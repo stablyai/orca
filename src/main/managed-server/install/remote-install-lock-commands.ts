@@ -259,7 +259,7 @@ function windowsStealInstallLockCommand(
   )
 }
 
-function posixLockAgeSecondsAssignment(lockDir: string): string {
+export function posixLockAgeSecondsAssignment(lockDir: string): string {
   return `${posixLockMtimeSecondsAssignment(lockDir, 'mtime')} && now=$(date +%s) && age=$((now - mtime))`
 }
 

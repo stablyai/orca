@@ -2,9 +2,12 @@
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
-import { probeInstallLockExistsCommand } from './remote-install-lock-commands'
+import {
+  posixLockAgeSecondsAssignment,
+  probeInstallLockExistsCommand
+} from './remote-install-lock-commands'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
-import { isRelayInstallLockStale } from './remote-install-lock'
+import { INSTALL_LOCK_STALE_SECONDS, isRelayInstallLockStale } from './remote-install-lock'
 import { localInstallGateStatement } from './remote-install-local-gate'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
@@ -154,11 +157,12 @@ export async function removeRemoteInstallVersionDir(
     }
     const tombstone = `${dir}.gc-tombstone.${process.pid}.${Date.now()}`
     const lock = joinRemotePath(host, dir, RELAY_INSTALL_LOCK_NAME)
+    const complete = quotePosixShell(joinRemotePath(host, dir, model.installCompleteFilename))
     const guard = localInstallGateStatement(
       host,
       lock,
       'exit 0',
-      `[ ! -e ${quotePosixShell(lock)} ] || exit 0;`
+      `[ ! -e ${quotePosixShell(lock)} ] || { ${posixLockAgeSecondsAssignment(lock)} && [ "$age" -gt ${INSTALL_LOCK_STALE_SECONDS} ]; } || exit 0; [ -f ${complete} ] || exit 0;`
     )
     const moved = await execHostCommand(
       conn,

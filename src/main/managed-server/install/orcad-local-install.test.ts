@@ -32,6 +32,7 @@ import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
 import { fenceLocalInstall } from './orcad-local-install'
 import { installOrcadBundle } from './orcad-remote-install'
 import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
+import { removeRemoteInstallVersionDir } from './remote-install-gc'
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import {
   tryCreateInstallLockCommand,
@@ -121,6 +122,29 @@ async function stagedSources(standalone = true) {
 }
 
 describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
+  it.skipIf(process.platform !== 'linux')(
+    'collects a complete idle slot whose publication lock was abandoned',
+    async () => {
+      const { slot } = await stagedSources()
+      const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
+      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
+      const conn = createLocalOrcadHostTransport()
+      await fenceLocalInstall(conn, host, slot, owner)
+      await mkdir(slot)
+      expect(await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).toBe('OK')
+      await writeFile(join(slot, ORCAD_INSTALL_MODEL.installCompleteFilename), '')
+      const aged = new Date('2000-01-01T00:00:00Z')
+      await utimes(lock, aged, aged)
+
+      await expect(
+        removeRemoteInstallVersionDir(conn, ORCAD_INSTALL_MODEL, slot, host, {
+          isDirLive: async () => false
+        })
+      ).resolves.toBe(true)
+      await expect(lstat(slot)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+  )
+
   it.skipIf(process.platform !== 'linux')(
     'blocks a POSIX contender while an owner holds the publication gate',
     async () => {
