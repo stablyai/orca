@@ -29,7 +29,11 @@ describe('defaultGoogleHttp', () => {
     const seen: { url: string; method: string | undefined; body: string | undefined }[] = []
     setMainHttpClient({
       fetch: async (url, init) => {
-        const body = init?.body === undefined ? undefined : await new Response(init.body).text()
+        // Session fetch rebuilds a Request, which rejects a streamed body.
+        if (init?.body != null && !(init.body instanceof ArrayBuffer)) {
+          throw new TypeError('RequestInit: duplex option is required when sending a body.')
+        }
+        const body = init?.body == null ? undefined : new TextDecoder().decode(init.body)
         seen.push({ url, method: init?.method, body })
         return new Response(null, { status: 204 })
       },
