@@ -8926,6 +8926,8 @@
     "cloningName": "Cloning {{name}}",
     "cloneRepository": "Clone repository",
     "clone": "Clone",
+    "cancelClone": "Cancel clone",
+    "cancelCloneUnconfirmed": "Could not confirm cancellation. The clone may still be running.",
     "cloningElapsed": "Cloning… {{elapsed}}",
     "repositoryUrl": "Repository URL",
     "name": "Name",

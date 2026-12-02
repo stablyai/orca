@@ -12,6 +12,14 @@ export function isBlockStart(line: string): boolean {
   return /^(```|#{1,6}\s+|>\s?|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) || isThematicBreak(line)
 }
 
+// Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
+const withoutTrailingSpaces = (markdown: string) =>
+  markdown
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .trim()
+
 // Use quote blocks only when they save the source or what the literal paragraph saves; the list reader drops continuation and lazy lines.
 function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
   const literal = `<p>${renderInline(quote.join('\n').trim()).replace(/\n/g, '<br />')}</p>`
@@ -21,7 +29,10 @@ function quoteMarkup(probe: () => Element, quote: string[], structured: string):
   const element = probe()
   element.innerHTML = structured
   const structuredMarkdown = blockMarkdown(element)
-  if (structuredMarkdown.replace(/^> /gm, '').trim() === quote.join('\n').trim()) {
+  if (
+    withoutTrailingSpaces(structuredMarkdown.replace(/^> ?/gm, '')) ===
+    withoutTrailingSpaces(quote.join('\n'))
+  ) {
     return structured
   }
   element.innerHTML = literal

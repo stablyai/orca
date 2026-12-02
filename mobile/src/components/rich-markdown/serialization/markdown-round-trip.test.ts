@@ -240,4 +240,38 @@ describe('the editor document, from markdown and back', () => {
     )
     expect(currentMarkdown(scope)).toBe(markdown)
   })
+
+  it('ends a URL written in angle brackets before the closing bracket', () => {
+    const markdown = 'Docs: <https://example.com/guide?a=1#top>.'
+    const { scope, editor } = surface(markdown)
+
+    const link = editor.querySelector('a')
+    expect(link?.getAttribute('href')).toBe('https://example.com/guide?a=1#top')
+    expect(link?.textContent).toBe('https://example.com/guide?a=1#top')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it("writes a quote's blank lines as a bare marker and reads them back nested", () => {
+    const quote = ['> First paragraph', '>', '> Second paragraph'].join('\n')
+    const quoted = surface(quote)
+    expect(quoted.html).toBe(
+      '<blockquote><p>First paragraph</p>\n<p>Second paragraph</p></blockquote>'
+    )
+    expect(currentMarkdown(quoted.scope)).toBe(quote)
+
+    const quotedCode = ['> ```js', '> const a = 1', '>', '> const b = 2', '> ```'].join('\n')
+    expect(currentMarkdown(surface(quotedCode).scope)).toBe(quotedCode)
+
+    const nested = ['> > First paragraph', '> >', '> > Second paragraph'].join('\n')
+    const nestedHtml =
+      '<blockquote><blockquote><p>First paragraph</p>\n<p>Second paragraph</p></blockquote></blockquote>'
+    const read = surface(nested)
+    expect(read.html).toBe(nestedHtml)
+    expect(currentMarkdown(read.scope)).toBe(nested)
+
+    // Notes saved before carry a trailing space on the blank line; they still read nested and save clean.
+    const saved = surface(['> > First paragraph', '> > ', '> > Second paragraph'].join('\n'))
+    expect(saved.html).toBe(nestedHtml)
+    expect(currentMarkdown(saved.scope)).toBe(nested)
+  })
 })
