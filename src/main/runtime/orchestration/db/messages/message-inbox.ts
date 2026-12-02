@@ -9,7 +9,7 @@ import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { MESSAGE_ID_UPDATE_BATCH_SIZE, unreadMailboxesOf } from './message-read-mailboxes'
-import { TERMINAL_IDLE_MAIL_ELIGIBLE } from './terminal-idle-mail'
+import { readSteerableTerminalMail, terminalMailNeedsIdle } from './terminal-mail-steering'
 
 const MESSAGE_MUTATION_SAVEPOINT = 'message_id_mutation'
 
@@ -71,17 +71,17 @@ export function getUnreadMessages(
   const runOwnedSql = options?.excludeRunOwnedDirect
     ? ` AND NOT ${runOwnsDirectMessageSql('messages')}`
     : ''
-  const eligibleSql = options?.eligibleOnly ? ` AND ${TERMINAL_IDLE_MAIL_ELIGIBLE}` : ''
-  return exposeMessageListTimestamps(
+  const rows = exposeMessageListTimestamps(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the row shape its schema and MessageRow define, like every row cast in db/.
     this.db
       .prepare(
         `SELECT * FROM messages
-         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'${typeSql}${runOwnedSql}${eligibleSql}
+         WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'${typeSql}${runOwnedSql}
          ORDER BY sequence`
       )
       .all(toHandle, ...(types ?? [])) as MessageRow[]
   )
+  return options?.eligibleOnly ? rows.filter((row) => !terminalMailNeedsIdle(row, toHandle)) : rows
 }
 
 export function convertLifecycleMessageToRejection(
@@ -120,10 +120,20 @@ export function getUndeliveredUnreadMessages(
   types?: MessageType[],
   options?: UndeliveredInboxOptions
 ): MessageRow[] {
-  const query = undeliveredInboxQuery(toHandle, types, options)
-  return exposeMessageListTimestamps(
+  const read = (afterSequence?: number): MessageRow[] => {
+    const query = undeliveredInboxQuery(toHandle, types, options, afterSequence)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared predicate changes selection only; SELECT * still returns the messages schema.
-    this.db.prepare(`SELECT * ${query.sql}`).all(...query.params) as MessageRow[]
+    return this.db.prepare(`SELECT * ${query.sql}`).all(...query.params) as MessageRow[]
+  }
+  return exposeMessageListTimestamps(
+    options?.steerableOnly
+      ? readSteerableTerminalMail(
+          this.db,
+          toHandle,
+          () => JSON.stringify(['pointer', types, options]),
+          read
+        )
+      : read()
   )
 }
 

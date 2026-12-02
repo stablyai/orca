@@ -2,7 +2,7 @@ import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { AudienceBucket, CachedAudienceEntry } from './run-mailbox-audience-cache'
-import { TERMINAL_IDLE_MAIL_ELIGIBLE } from './terminal-idle-mail'
+import { readSteerableTerminalMail } from './terminal-mail-steering'
 
 export type AudienceDeliverySelection = {
   messageIds: string[]
@@ -49,31 +49,31 @@ export function selectUnfilteredMailboxMessageIds(
   params: { runId: string; mailboxHandle: string; wakeTypes?: MessageType[] },
   limit: number
 ): string[] {
-  if (params.wakeTypes?.length) {
-    const placeholders = params.wakeTypes.map(() => '?').join(',')
-    const matching = db.db
-      .prepare(
-        `SELECT 1 FROM messages
-         WHERE run_id = ? AND to_handle = ? AND read = 0
-           AND delivery_contract = 'current_delivery'
-           AND ${TERMINAL_IDLE_MAIL_ELIGIBLE}
-           AND type IN (${placeholders}) LIMIT 1`
-      )
-      .get(params.runId, params.mailboxHandle, ...params.wakeTypes)
-    if (!matching) {
-      return []
-    }
-  }
-  return db.db
-    .prepare(
-      `SELECT id FROM messages
-       WHERE run_id = ? AND to_handle = ? AND read = 0
-         AND delivery_contract = 'current_delivery'
-         AND ${TERMINAL_IDLE_MAIL_ELIGIBLE}
-       ORDER BY sequence ASC LIMIT ?`
+  const { runId, mailboxHandle } = params
+  const select = (count: number, type?: MessageType) => {
+    const index =
+      type === undefined
+        ? 'idx_messages_unread_current_inbox'
+        : 'idx_messages_unread_current_run_type'
+    const clause = type === undefined ? '' : ' AND type = ?'
+    const statement = db.db.prepare(`
+      SELECT id, sequence, terminal_idle_mailbox FROM messages INDEXED BY ${index}
+      WHERE run_id = ? AND to_handle = ? AND sequence > ? AND read = 0
+        AND delivery_contract = 'current_delivery'${clause}
+      ORDER BY sequence LIMIT ?
+    `)
+    return readSteerableTerminalMail(
+      db.db,
+      mailboxHandle,
+      () => JSON.stringify(['role', runId, type]),
+      (after) =>
+        statement.all(runId, mailboxHandle, after, ...(type === undefined ? [] : [type]), count)
     )
-    .all(params.runId, params.mailboxHandle, limit)
-    .flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))
+  }
+  if (params.wakeTypes?.length && !params.wakeTypes.some((type) => select(1, type).length > 0)) {
+    return []
+  }
+  return select(limit).flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))
 }
 
 export function* iterateTypedAudienceBucket(

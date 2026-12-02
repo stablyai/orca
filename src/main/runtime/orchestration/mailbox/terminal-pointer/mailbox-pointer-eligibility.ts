@@ -48,6 +48,7 @@ type PointerSelection = {
   /** A terminal's own mailbox leaves rows a Run owns undelivered for routing to move. */
   excludeRunOwnedDirect?: boolean
   newestFirst?: boolean
+  steerableOnly?: boolean
 }
 
 function pointerExclusions(input: PointerSelection, excludeIds?: readonly string[]) {
@@ -60,6 +61,7 @@ function pointerExclusions(input: PointerSelection, excludeIds?: readonly string
   return {
     excludeTypes: [...excludedTypes],
     excludeIds,
+    ...(input.steerableOnly ? { steerableOnly: true } : {}),
     excludeRunOwnedDirect: input.excludeRunOwnedDirect
   }
 }

@@ -5,7 +5,8 @@ import type { DispatchContextRow } from '../orchestration/db/orchestration-recor
 import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import { isTerminalForegroundObservation } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
-import { releaseTerminalIdleMail } from '../orchestration/db/messages/terminal-idle-mail'
+import { allowTerminalMailAfterIdle } from '../orchestration/db/messages/terminal-mail-steering'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../orchestration/db/messages/mailbox-routing-page'
 
 const TERMINAL_INTERRUPT_WRITE_TIMEOUT_MS = 2_000
 
@@ -57,7 +58,7 @@ export abstract class OrcaRuntimeWithTerminalWorkerInterrupt extends OrcaRuntime
       pty.lastAgentStatusObservedLive &&
       this.deliveryTuiVerdict(pty).verdict.kind === 'ready-strong'
     ) {
-      releaseTerminalIdleMail(db, mailbox)
+      allowTerminalMailAfterIdle(db.db, mailbox, ORCHESTRATION_DELIVERY_BATCH_LIMIT)
       nudge()
       return
     }

@@ -32,6 +32,7 @@ import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
+import { installTerminalMailSteering } from './messages/terminal-mail-steering'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -134,6 +135,7 @@ class OrchestrationDbCore {
         }
       }
     }
+    installTerminalMailSteering(this.db)
     createRunCoordinatorAddressTriggers(this.db)
     createPeerRunQueueTriggers(this.db)
     backfillFederatedStubHomeRuns(this.db)
@@ -141,9 +143,6 @@ class OrchestrationDbCore {
     installRemovedWorkCapture(this.db, removedWorkCaptureWasIntact)
     backfillStructuredWorkerOrcaSessionIds(this.db)
     this.db.exec(`
-      CREATE INDEX IF NOT EXISTS idx_messages_terminal_idle_mailbox
-        ON messages(terminal_idle_mailbox)
-        WHERE terminal_idle_mailbox IS NOT NULL AND read = 0 AND terminal_idle_mailbox = to_handle;
       DROP INDEX IF EXISTS idx_dispatch_creator_account_work;
       CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
       CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);

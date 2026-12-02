@@ -18,7 +18,7 @@ import {
 import { eventually } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { selectUnfilteredMailboxMessageIds } from '../../../../orchestration/db/messages/role-mailbox-filtered-selection'
-import { releaseTerminalIdleMail } from '../../../../orchestration/db/messages/terminal-idle-mail'
+import { allowTerminalMailAfterIdle } from '../../../../orchestration/db/messages/terminal-mail-steering'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import { createStructuredMailboxPointerHost } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
@@ -366,12 +366,14 @@ describe('orchestration.send --interrupt', () => {
     const reopened = harness.reopenDatabase()
     const select = () =>
       selectUnfilteredMailboxMessageIds(reopened, { mailboxHandle, runId: dispatch.run_id }, 25)
-    expect(reopened.getUndeliveredUnreadMessages(mailboxHandle).map(({ id }) => id)).toEqual([
-      ordinary.id
-    ])
+    expect(
+      reopened
+        .getUndeliveredUnreadMessages(mailboxHandle, undefined, { steerableOnly: true, limit: 25 })
+        .map(({ id }) => id)
+    ).toEqual([ordinary.id])
     expect(select()).toEqual([ordinary.id])
 
-    releaseTerminalIdleMail(reopened, mailboxHandle)
+    allowTerminalMailAfterIdle(reopened.db, mailboxHandle, 25)
 
     expect(select()).toHaveLength(2)
   })

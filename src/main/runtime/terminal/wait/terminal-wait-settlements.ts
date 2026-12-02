@@ -27,10 +27,8 @@ import {
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
-import {
-  hasTerminalIdleMail,
-  releaseTerminalIdleMail
-} from '../../orchestration/db/messages/terminal-idle-mail'
+import { allowTerminalMailAfterIdle } from '../../orchestration/db/messages/terminal-mail-steering'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../orchestration/db/messages/mailbox-routing-page'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
 const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
@@ -50,15 +48,14 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       db &&
       pty?.connected &&
       pty.lastAgentStatusObservedLive &&
-      hasTerminalIdleMail(db) &&
       this.deliveryTuiVerdict(pty).verdict.kind === 'ready-strong'
     ) {
       const release = (mailbox: string) => {
-        if (hasTerminalIdleMail(db, mailbox)) {
-          releaseTerminalIdleMail(db, mailbox)
-          if (this.messageWaiters.get(mailbox)?.size) {
-            this.orchestrationMailboxNotifications.notifyMessageArrived(mailbox)
-          }
+        if (
+          allowTerminalMailAfterIdle(db.db, mailbox, ORCHESTRATION_DELIVERY_BATCH_LIMIT) &&
+          this.messageWaiters.get(mailbox)?.size
+        ) {
+          this.orchestrationMailboxNotifications.notifyMessageArrived(mailbox)
         }
       }
       // A worker can start its own Run during the turn. Its earlier mail stays in the Dispatch.

@@ -2,7 +2,7 @@ import type { MessageType, MessageRow, RunRow, DeliveryRow } from '../orchestrat
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
-import { TERMINAL_IDLE_MAIL_ELIGIBLE } from '../messages/terminal-idle-mail'
+import { readSteerableTerminalMail } from '../messages/terminal-mail-steering'
 import type { MailboxDeliveryBatch } from '../messages/role-mailbox-delivery'
 import type { MailTaker } from '../messages/mail-taker'
 
@@ -111,23 +111,28 @@ export function getUnreadRunMailbox(
     'run_id = ?',
     'to_handle = ?',
     'read = 0',
-    TERMINAL_IDLE_MAIL_ELIGIBLE,
+    'sequence > ?',
     "delivery_contract = 'current_delivery'"
   ]
-  const params: (string | number)[] = [runId, address]
+  const params: (string | number)[] = []
   if (types?.length) {
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)
   }
   const indexClause = types?.length ? ' INDEXED BY idx_messages_unread_current_run_type' : ''
   params.push(Math.max(1, Math.floor(limit)))
+  const statement = this.db.prepare(
+    `SELECT * FROM messages${indexClause} WHERE ${conditions.join(' AND ')}
+     ORDER BY sequence ASC LIMIT ?`
+  )
   return exposeMessageListTimestamps(
-    this.db
-      .prepare(
-        `SELECT * FROM messages${indexClause} WHERE ${conditions.join(' AND ')}
-         ORDER BY sequence ASC LIMIT ?`
-      )
-      .all(...params) as MessageRow[]
+    readSteerableTerminalMail(
+      this.db,
+      address,
+      () => JSON.stringify(['run-peek', types]),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * returns the messages schema.
+      (after) => statement.all(runId, address, after, ...params) as MessageRow[]
+    )
   )
 }
 

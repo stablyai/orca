@@ -1,6 +1,5 @@
 import type { MessageType } from '../orchestration-records'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
-import { TERMINAL_IDLE_MAIL_ELIGIBLE } from './terminal-idle-mail'
 
 export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
@@ -8,19 +7,20 @@ export type UndeliveredInboxOptions = {
   excludeRunOwnedDirect?: boolean
   newestFirst?: boolean
   limit?: number
+  steerableOnly?: boolean
 }
 
 export function undeliveredInboxQuery(
   toHandle: string,
   types?: MessageType[],
-  options?: UndeliveredInboxOptions
+  options?: UndeliveredInboxOptions,
+  afterSequence?: number
 ) {
   const conditions = [
     'to_handle = ?',
     'read = 0',
     'delivered_at IS NULL',
     'pointer_enter_pending = 0',
-    TERMINAL_IDLE_MAIL_ELIGIBLE,
     "delivery_contract = 'current_delivery'",
     `(type <> 'escalation' OR NOT EXISTS (
       SELECT 1 FROM structured_mail_sends
@@ -29,6 +29,10 @@ export function undeliveredInboxQuery(
     ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : [])
   ]
   const params: (string | number)[] = [toHandle]
+  if (afterSequence !== undefined) {
+    conditions.push('sequence > ?')
+    params.push(afterSequence)
+  }
   if (types?.length) {
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)
@@ -46,7 +50,7 @@ export function undeliveredInboxQuery(
     params.push(Math.max(1, Math.floor(options.limit)))
   }
   return {
-    sql: `FROM messages WHERE ${conditions.join(' AND ')} ORDER BY sequence${options?.newestFirst ? ' DESC' : ''}${limitSql}`,
+    sql: `FROM messages${afterSequence === undefined ? '' : ' INDEXED BY idx_messages_undelivered_inbox'} WHERE ${conditions.join(' AND ')} ORDER BY sequence${options?.newestFirst ? ' DESC' : ''}${limitSql}`,
     params
   }
 }
