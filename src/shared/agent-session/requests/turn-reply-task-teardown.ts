@@ -28,18 +28,6 @@ function completedToolCall(body: AgentJournalToolCallItem): boolean {
   )
 }
 
-function readTaskId(input: object): string | undefined {
-  const raw =
-    'TaskId' in input
-      ? input.TaskId
-      : 'taskId' in input
-        ? input.taskId
-        : 'task_id' in input
-          ? input.task_id
-          : undefined
-  return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined
-}
-
 /** Recognizes completed background-task teardown calls across raw tool names and ACP titles. */
 function taskTeardownStep(body: AgentJournalToolCallItem): TaskTeardownStep | undefined {
   if (!completedToolCall(body)) {
@@ -70,7 +58,16 @@ function taskTeardownStep(body: AgentJournalToolCallItem): TaskTeardownStep | un
       return { family: 'task', kind: 'lookup' }
     }
     if (verb === 'kill' || verb === 'status') {
-      const taskId = readTaskId(input)
+      const rawTaskId =
+        'TaskId' in input
+          ? input.TaskId
+          : 'taskId' in input
+            ? input.taskId
+            : 'task_id' in input
+              ? input.task_id
+              : undefined
+      const taskId =
+        typeof rawTaskId === 'string' && rawTaskId.trim() ? rawTaskId.trim() : undefined
       return taskId
         ? { family: 'task', kind: verb === 'kill' ? 'kill' : 'lookup', taskId }
         : undefined
