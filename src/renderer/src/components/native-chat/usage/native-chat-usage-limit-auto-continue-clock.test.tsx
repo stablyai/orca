@@ -19,10 +19,10 @@ vi.mock('./native-chat-usage-limit-auto-continue-setting', async (importOriginal
 })
 
 const clockButton = (auto: NativeChatUsageLimitAutoContinueState) => {
-  const { container } = render(<UsageLimitAutoContinueTool auto={auto} autoTime="3:40 PM" />, {
+  const { getByRole } = render(<UsageLimitAutoContinueTool auto={auto} autoTime="3:40 PM" />, {
     wrapper: chrome
   })
-  return container.querySelector('button') as HTMLButtonElement
+  return getByRole('button')
 }
 
 it('turns a cancelled cut back on instead of opening Settings', () => {
@@ -41,7 +41,7 @@ it('says Orca stopped retrying a failed cut, not that Settings holds the answer'
 
 it('cancels a scheduled cut', () => {
   const cancel = vi.fn()
-  const button = clockButton({ kind: 'scheduled', resetsAt: Date.now(), cancel })
+  const button = clockButton({ kind: 'scheduled', resetsAt: 1_800_000_000_000, cancel })
   fireEvent.click(button)
   expect(cancel).toHaveBeenCalledTimes(1)
 })

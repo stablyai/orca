@@ -33,10 +33,12 @@ export type UsageLimitFixtureState = {
   limitedAccount?: { email: string; resetIn: number }
 }
 
+type UsageLimitFixtureBlock = NativeChatTextBlock & Required<Pick<NativeChatTextBlock, 'failure'>>
+
 export function usageLimitFixtureBlock(
   state: UsageLimitFixtureState,
   now: number
-): NativeChatTextBlock {
+): UsageLimitFixtureBlock {
   const resetsAt = state.resetIn === undefined ? undefined : now + state.resetIn * MINUTE + OFFSET
   return {
     type: 'text',
@@ -101,7 +103,7 @@ function autoState(
       cancel
     }
   }
-  return state.auto === 'cancelled' ? { kind: 'cancelled', resume } : { kind: 'failed' }
+  return state.auto === 'cancelled' ? { kind: 'cancelled', resume } : { kind: state.auto }
 }
 
 /** The host's stop view and the row's actions for one seeded stop; `children` gets its block. */
@@ -112,7 +114,7 @@ export function UsageLimitFixtureProviders({
 }: {
   state: UsageLimitFixtureState
   active: boolean
-  children: (block: NativeChatTextBlock) => ReactNode
+  children: (block: UsageLimitFixtureBlock) => ReactNode
 }): ReactNode {
   const [now] = useState(Date.now)
   // Continue ends the stop and a cancel clears the schedule, so the built fixture can be clicked through.

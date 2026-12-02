@@ -183,8 +183,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     )
   /** Withdraws that cancel, so the host schedules the same cut again where it still can. */
   resume = (input: ContinueCut): Promise<void> =>
-    recordCut(this.records, input, (id, cut) =>
-      this.deps.host.store.resumeUsageLimitContinue(id, cut)
+    recordCut(this.records, input, (id, cut, resetFromSwitch) =>
+      this.deps.host.store.resumeUsageLimitContinue(id, { ...cut, resetFromSwitch })
     )
 
   tick = async (): Promise<void> => {

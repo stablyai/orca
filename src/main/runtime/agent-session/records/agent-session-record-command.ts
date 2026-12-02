@@ -4,7 +4,8 @@ import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-sessio
 import {
   cancelAgentSessionUsageLimitContinue,
   resumeAgentSessionUsageLimitContinue,
-  type UsageLimitContinueIdentity
+  type UsageLimitContinueIdentity,
+  type UsageLimitResumeCut
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { withEndedPooledRunPart } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
@@ -90,7 +91,7 @@ export type AgentSessionRecordCommand =
       args: WithoutRecord<typeof releaseAgentSessionOwnerAfterSurfaceClose>
     }
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
-  | { kind: 'resume-continue'; cut: UsageLimitContinueIdentity }
+  | { kind: 'resume-continue'; cut: UsageLimitResumeCut }
   | { kind: 'skip-async-questions'; itemId: string }
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }

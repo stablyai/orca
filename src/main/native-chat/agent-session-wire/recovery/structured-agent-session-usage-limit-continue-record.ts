@@ -9,7 +9,7 @@ import type {
 export function recordUsageLimitContinueCut(
   records: UsageLimitCutRecords,
   input: ContinueCut,
-  apply: (id: string, cut: UsageLimitContinueIdentity) => Promise<unknown>
+  apply: (id: string, cut: UsageLimitContinueIdentity, resetFromSwitch?: true) => Promise<unknown>
 ): Promise<void> {
   return records.serialize(input.sessionId, async () => {
     // Read through the journal: a chat that isn't loaded has no cached cut, and a cancel or
@@ -19,7 +19,7 @@ export function recordUsageLimitContinueCut(
       return
     }
     const { sessionId, turnItemId, resetsAt } = input
-    await apply(sessionId, { turnItemId, resetsAt })
+    await apply(sessionId, { turnItemId, resetsAt }, cut.resetFromSwitch)
     records.publish(sessionId)
   })
 }

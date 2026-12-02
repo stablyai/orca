@@ -21,11 +21,7 @@ function renderCard(): void {
         active
       >
         {(block) => (
-          <NativeChatUsageLimitCard
-            block={block}
-            failure={block.failure as never}
-            onSummary={() => {}}
-          />
+          <NativeChatUsageLimitCard block={block} failure={block.failure} onSummary={() => {}} />
         )}
       </UsageLimitFixtureProviders>
     </TooltipProvider>
