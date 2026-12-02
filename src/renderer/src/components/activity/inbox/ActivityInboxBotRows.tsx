@@ -72,6 +72,8 @@ export type BotItemsNeedingYou = {
   /** Every item still in Needs you, snoozed and stale too, so their marks outlive the snooze; null with `items`. */
   open: BotItem[] | null
   seen: number | null
+  /** A read landed this visit; until then `items` may be a kept list that misses items added since. */
+  landed: boolean
 }
 
 /**
@@ -145,7 +147,7 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
       deadline = staleInMs === undefined ? null : now + staleInMs
       cachedItemsRef.current = { read, staleDays, deadlineTick, deadline, items, open }
     }
-    onItems(key, { items, open, seen })
+    onItems(key, { items, open, seen, landed })
     if (deadline === null) {
       return
     }
@@ -154,7 +156,7 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
       Math.min(Math.max(1, deadline - now), MAX_TIMER_MS)
     )
     return () => clearTimeout(timer)
-  }, [key, read, staleDays, bot.itemsStale, deadlineTick, seen, onItems])
+  }, [key, read, staleDays, bot.itemsStale, deadlineTick, seen, landed, onItems])
   useEffect(() => () => onItems(key, undefined), [key, onItems])
   return offerRetry && read === null && state === 'failed' ? (
     <BotItemsReadFailed onRetry={retry} />

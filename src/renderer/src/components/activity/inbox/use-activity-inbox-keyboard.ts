@@ -1,19 +1,24 @@
 // Keys on a focused inbox row: J/K or arrows move, Enter opens (the row is a button), U toggles read, E or
 // Backspace clears, X picks, Esc drops the picks, Shift+Esc marks all read. Only for focus inside the list
 // itself: a bot item's quick-reply popover is portaled but still bubbles React events through the row.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 
 const ROW_ATTRIBUTE = 'data-activity-inbox-key'
 
+// Compared raw, not through a selector: CSS.escape turns the NUL in a bot item's key into U+FFFD.
 function rowButton(list: HTMLElement, key: string): HTMLButtonElement | null {
-  return list.querySelector<HTMLButtonElement>(
-    `[${ROW_ATTRIBUTE}="${CSS.escape(key)}"] [data-activity-inbox-row-button]`
-  )
+  for (const row of list.querySelectorAll(`[${ROW_ATTRIBUTE}]`)) {
+    if (row.getAttribute(ROW_ATTRIBUTE) === key) {
+      return row.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
+    }
+  }
+  return null
 }
 
 export function useActivityInboxKeyboard({
   listRef,
+  fallbackFocusRef,
   orderedKeys,
   onToggleRead,
   onClear,
@@ -22,6 +27,8 @@ export function useActivityInboxKeyboard({
   onMarkAllRead
 }: {
   listRef: React.RefObject<HTMLElement | null>
+  /** Takes focus when a key clears the last row, so focus stays in Activity. */
+  fallbackFocusRef: React.RefObject<HTMLElement | null>
   orderedKeys: readonly string[]
   onToggleRead: (key: string) => void
   /** Clears the row; returns whether it left the list, so focus moves on. */
@@ -38,20 +45,21 @@ export function useActivityInboxKeyboard({
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
   // A row moved to by key may be outside the virtual window; it mounts in the same commit, since the
   // list always renders its active row, and takes focus right after.
-  const [pendingFocus, setPendingFocus] = useState<string | null>(null)
+  const pendingFocusRef = useRef<string | null>(null)
   useEffect(() => {
     const list = listRef.current
-    if (!list || pendingFocus === null) {
+    const pending = pendingFocusRef.current
+    if (!list || pending === null || pending !== focusedKey) {
       return
     }
-    rowButton(list, pendingFocus)?.focus({ preventScroll: false })
-    setPendingFocus(null)
-  }, [listRef, pendingFocus])
+    pendingFocusRef.current = null
+    rowButton(list, pending)?.focus({ preventScroll: false })
+  }, [listRef, focusedKey])
 
   const moveTo = useCallback((key: string | undefined) => {
     if (key !== undefined) {
+      pendingFocusRef.current = key
       setFocusedKey(key)
-      setPendingFocus(key)
     }
   }, [])
 
@@ -120,11 +128,26 @@ export function useActivityInboxKeyboard({
         case 'backspace':
           event.preventDefault()
           if (onClear(key)) {
-            moveTo(orderedKeys[index + 1] ?? orderedKeys[index - 1])
+            const next = orderedKeys[index + 1] ?? orderedKeys[index - 1]
+            if (next === undefined) {
+              fallbackFocusRef.current?.focus({ preventScroll: true })
+            } else {
+              moveTo(next)
+            }
           }
       }
     },
-    [listRef, orderedKeys, moveTo, onToggleRead, onClear, onPick, onDropPicks, onMarkAllRead]
+    [
+      listRef,
+      fallbackFocusRef,
+      orderedKeys,
+      moveTo,
+      onToggleRead,
+      onClear,
+      onPick,
+      onDropPicks,
+      onMarkAllRead
+    ]
   )
 
   return { focusedKey, onKeyDown, onFocus }

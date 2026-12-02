@@ -1,6 +1,6 @@
 // The inbox toolbar, after Slack's: a select checkbox with All / None / Read / Unread, and the Unreads toggle.
 // With rows picked it becomes the bulk bar: Mark read, Mark unread, Clear.
-import React from 'react'
+import React, { useRef } from 'react'
 import { Check, ChevronDown, CircleDot, MessageSquareDot, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -50,11 +50,18 @@ export function ActivityInboxToolbar({
   const checked =
     pickedCount === 0 ? false : pickedCount >= pickableCount ? true : ('indeterminate' as const)
   const selectLabel = t('activityInbox.selectRows', 'Select rows')
+  const selectRef = useRef<HTMLButtonElement>(null)
+  // A bulk action ends picking and unmounts the bar's buttons: hand focus to the checkbox, which stays.
+  const runBulk = (action: ActivityInboxBulkAction): void => {
+    onBulk(action)
+    selectRef.current?.focus()
+  }
   return (
     <div className="flex h-8 shrink-0 items-center gap-1.5 px-1.5 pb-1">
       <ButtonGroup className="h-6 shrink-0">
         <span className="inline-flex h-full items-center rounded-md border border-input px-1.5">
           <Checkbox
+            ref={selectRef}
             checked={checked}
             disabled={pickableCount === 0}
             aria-label={selectLabel}
@@ -108,14 +115,14 @@ export function ActivityInboxToolbar({
           <BulkIconButton
             label={t('activityInbox.markRead', 'Mark as read')}
             disabled={!pickedHasUnread}
-            onClick={() => onBulk('read')}
+            onClick={() => runBulk('read')}
           >
             <Check className="size-3.5" />
           </BulkIconButton>
           <BulkIconButton
             label={t('activityInbox.markUnread', 'Mark as unread')}
             disabled={!pickedHasRead}
-            onClick={() => onBulk('unread')}
+            onClick={() => runBulk('unread')}
           >
             <CircleDot className="size-3.5" />
           </BulkIconButton>
@@ -124,7 +131,7 @@ export function ActivityInboxToolbar({
             variant="outline"
             size="xs"
             disabled={!pickedHasClearable}
-            onClick={() => onBulk('clear')}
+            onClick={() => runBulk('clear')}
           >
             <X className="size-3" />
             {t('activityInbox.clear', 'Clear')}

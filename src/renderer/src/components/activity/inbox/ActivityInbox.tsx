@@ -203,7 +203,10 @@ export default function ActivityInbox({
     () =>
       unreadsOnly
         ? entries.filter(
-            (entry) => needsActivityInboxAttention(entry) || keptWhileUnreadsOnly.has(entry.key)
+            // A row kept only because you opened it (`gone`) holds its old read state: it needs nothing now.
+            (entry) =>
+              (!entry.gone && needsActivityInboxAttention(entry)) ||
+              keptWhileUnreadsOnly.has(entry.key)
           )
         : entries,
     [entries, unreadsOnly, keptWhileUnreadsOnly]
@@ -266,10 +269,16 @@ export default function ActivityInbox({
     opened && opened.kind !== 'agent' ? opened.key : (focusedKey ?? opened?.key ?? null)
 
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const attachScrollElement = useCallback((element: HTMLDivElement | null) => {
+    scrollRef.current = element
+    setScrollElement(element)
+  }, [])
   const listRef = useRef<HTMLDivElement | null>(null)
   const orderedKeys = useMemo(() => shownEntries.map((entry) => entry.key), [shownEntries])
   const keyboard = useActivityInboxKeyboard({
     listRef,
+    fallbackFocusRef: scrollRef,
     orderedKeys,
     onToggleRead: actions.toggleReadByKey,
     onClear: actions.clearByKey,
@@ -322,6 +331,18 @@ export default function ActivityInbox({
     ]
   )
 
+  const bulk = useCallback(
+    (action: Parameters<typeof actions.bulk>[0]) => {
+      actions.bulk(action)
+      // Clearing every row takes the toolbar with it: keep focus in Activity.
+      requestAnimationFrame(() => {
+        if (!document.activeElement || document.activeElement === document.body) {
+          scrollRef.current?.focus({ preventScroll: true })
+        }
+      })
+    },
+    [actions]
+  )
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
   return (
@@ -342,12 +363,13 @@ export default function ActivityInbox({
           onUnreadsOnlyChange={setUnreadsOnly}
           onPickAll={actions.pickAll}
           onPickPreset={actions.pickPreset}
-          onBulk={actions.bulk}
+          onBulk={bulk}
         />
       ) : null}
       <div
-        ref={setScrollElement}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-2 scrollbar-sleek"
+        ref={attachScrollElement}
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-2 outline-none scrollbar-sleek"
       >
         {shownEntries.length > 0 ? (
           <ActivityInboxRowHandlersContext.Provider value={actions.rowHandlers}>

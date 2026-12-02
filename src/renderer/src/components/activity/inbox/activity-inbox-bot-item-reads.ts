@@ -39,7 +39,8 @@ export function withBotItemsNeedingYou(
       value !== undefined &&
       current.items === value.items &&
       current.open === value.open &&
-      current.seen === value.seen)
+      current.seen === value.seen &&
+      current.landed === value.landed)
   ) {
     return previous
   }
@@ -167,7 +168,8 @@ export function pruneBotItemMarks(
   for (const [botKey, keys] of keysByBot) {
     const bot = countedBotsByKey.get(botKey)
     const state = bot && itemsByBot.get(botKey)
-    if (bot && state?.open && state.items) {
+    // Only a landed list decides: a kept one may miss an item another window has marked since.
+    if (bot && state?.open && state.items && state.landed) {
       // The older of the visit's cursor and the bot's: a row read only by its mark must not flip mid-visit.
       const seen = state.seen === null ? null : Math.min(state.seen, readBotItemsSeen(bot))
       const view = { listed: state.items, seen }
