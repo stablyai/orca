@@ -14,6 +14,7 @@ import { remoteDirname, type RemoteHostPlatform } from '../../ssh/remote-host/ss
 import {
   clearLocalInstallMarker,
   executablePermissionsCommand,
+  ORCAD_LOCAL_UPLOAD_DIR,
   verifyLocalInstallArtifacts
 } from './orcad-install-artifacts'
 import type { OrcadHostTransport } from './orcad-host-transport'
@@ -122,7 +123,7 @@ export async function publishLocalOrcadInstall(options: {
     options
   await clearLocalInstallMarker(conn, host, source, slot, model.installCompleteFilename, signal)
   // Keep private copies beside the slot so replacing a stale slot cannot redirect their writes.
-  const stage = join(dirname(slot), `.local-upload-${randomUUID()}`)
+  const stage = join(dirname(slot), ORCAD_LOCAL_UPLOAD_DIR, `.local-upload-${randomUUID()}`)
   const marker = `${stage}.owner`
   const lease = await open(marker, 'wx+', 0o600)
   let unconfirmed = false

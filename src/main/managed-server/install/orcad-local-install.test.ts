@@ -125,8 +125,8 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
     'reclaims a killed writer’s stage while another process owns a live stage',
     async () => {
       const { options, slot } = await stagedSources()
-      const store = join(slot, '..')
-      await mkdir(store)
+      const store = join(slot, '..', '.local-uploads')
+      await mkdir(store, { recursive: true })
       const startWriter = async (name: string) => {
         const stage = join(store, `.local-upload-${name}`)
         const child = spawnProcess({

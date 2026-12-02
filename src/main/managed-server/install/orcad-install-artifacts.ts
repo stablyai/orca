@@ -18,6 +18,8 @@ import type { RemoteInstallTransport } from './remote-install-transport'
 import type { RemoteInstallModel } from './remote-install-model'
 import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
 
+export const ORCAD_LOCAL_UPLOAD_DIR = '.local-uploads'
+
 export type OrcadLocalInstallOptions = {
   /** Verified-tarball identity and completeness can differ from the running build. */
   bundledNodeExecutablePath?: string
@@ -48,6 +50,9 @@ export async function clearLocalInstallMarker(
   }
   // A slot with missing artifacts may still have a marker from an earlier install.
   const staleMarker = joinRemotePath(host, destinationDir, marker)
+  const uploads = quotePosixShell(
+    joinRemotePath(host, remoteDirname(destinationDir, host), ORCAD_LOCAL_UPLOAD_DIR)
+  )
   // The publication gate has drained commands from the retired stages before this runs.
   await execCommand(
     conn,
@@ -56,7 +61,8 @@ export async function clearLocalInstallMarker(
       `for retired in ${quotePosixShell(destinationDir)}/.local-upload-*.retired; do`,
       '[ -f "$retired" ] || continue;',
       'rm -rf -- "${retired%.retired}" && rm -f -- "$retired" || exit 1; done;',
-      `for owner in ${quotePosixShell(remoteDirname(destinationDir, host))}/.local-upload-*.owner; do`,
+      `mkdir -p -m 700 -- ${uploads} && [ ! -L ${uploads} ] || exit 1;`,
+      `for owner in ${uploads}/.local-upload-*.owner; do`,
       '[ -f "$owner" ] && [ ! -L "$owner" ] || continue;',
       // A successful exclusive lock proves the writer is gone, even across hosts on shared storage.
       '( { command exec 9<>"$owner"; } 2>/dev/null && flock -xn 9 2>/dev/null || exit 0;',
