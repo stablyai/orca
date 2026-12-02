@@ -123,12 +123,12 @@ async function prepareEphemeralVmRecipeRequest(
   }
   const proceed =
     Boolean(useAppStore.getState().pendingWorktreeCreations[creationId]) &&
-    (!preparedTarget.environmentId ||
-      (await gateVmCreateOnEnvironmentCheck(
-        creationId,
-        preparedTarget.environmentId,
-        preparedTarget.setup.repo.path
-      )))
+    (await gateVmCreateOnEnvironmentCheck(
+      creationId,
+      preparedTarget.environmentId,
+      preparedTarget.setup.repo.path,
+      preparedTarget.gitAccess
+    ))
   if (!proceed) {
     await cleanupEphemeralVmRuntimeForFailedCreate(preparedRequest, creationId)
     return null

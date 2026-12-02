@@ -53,7 +53,7 @@ export const provisioning = frame(
   entry({ provisioningLog: LOG.split('\n').slice(0, 2).join('\n') })
 )
 
-export const checking = frame(entry({ environmentCheck: { status: 'running' } }))
+export const checking = frame(entry({ environmentCheck: { status: 'running', gitAccess: 'none' } }))
 
 const FAILED_CHECKS: NonNullable<PendingWorktreeCreation['environmentCheck']>['checks'] = [
   { id: 'tool.git', category: 'tools', status: 'pass', message: 'git is installed.' },

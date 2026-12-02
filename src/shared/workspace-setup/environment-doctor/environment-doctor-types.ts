@@ -2,6 +2,7 @@ import type {
   EphemeralVmRecipeDoctorCheck,
   EphemeralVmRecipeDoctorCheckStatus
 } from '../../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { GitAccess } from './git-access'
 
 export type EnvironmentDoctorCheckStatus = EphemeralVmRecipeDoctorCheckStatus
 
@@ -13,6 +14,7 @@ export type EnvironmentDoctorCheck = EphemeralVmRecipeDoctorCheck & {
 
 export type EnvironmentDoctorResult = {
   worktreePath: string
+  gitAccess: GitAccess
   /** False when any check failed; warnings keep it true, so read `checks` for a clean bill. */
   ok: boolean
   checks: EnvironmentDoctorCheck[]

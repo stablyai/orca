@@ -290,6 +290,22 @@ environmentRecipes:
 fresh recipe JSON because the pairing may have changed. `destroy` may be omitted only with
 `destroy: none`. The legacy keys `command` and `cleanup` still map to `create` and `destroy`.
 
+Set `gitAccess` in the recipe to match what the finished VM needs. The build sheet displays the
+effective mode. Plugin VM recipe artifacts use the same field. The create script can override the
+recipe with a top-level `gitAccess` in its JSON result when access depends on how the VM was
+provisioned.
+
+- `write` (default) checks reachability and a dry-run push against the push remote. Use it if agents
+  are expected to push from the VM. Scope any retained credential to the repository and permissions
+  the workflow needs.
+- `read` checks access to the branch's upstream remote, falling back to `origin` or another
+  configured remote. It works with public repositories and read-only credentials.
+- `none` skips Git network probes and still checks the local checkout. Use it for a bundled or
+  mounted checkout whose workflow runs Git network operations elsewhere. A private clone can use a
+  temporary clone credential that the script removes before returning.
+
+The `read` and `none` modes require an Orca server that supports the recipe's Git access policy.
+
 Steps have no time limit by default. Set `timeoutSeconds` on the recipe to give them one, either
 one number for every step or a map with any of `create`, `suspend`, `resume`, and `destroy`; values
 are whole seconds from 1 to 86400. When a step runs past its limit, Orca stops the whole process
@@ -387,7 +403,8 @@ Run it as a loop: read the `provisionTranscript` in the failed result, fix the s
 
 Once a workspace runs on the environment, check the environment itself from a terminal inside it:
 `ORCA vm env doctor --json` reports required CLIs (git plus what the repo manifests imply), agent
-CLIs and their sign-in, Git fetch and a dry-run push, the `orca.yaml` setup script, and free disk.
+CLIs and their sign-in, Git access, the `orca.yaml` setup script, and free disk. Pass
+`--git-access read` or `--git-access none` to match a recipe that declares either mode.
 Add `--run-setup` to re-run `scripts.setup` and gate on its exit code. Loop on it the same way: fix
 `orca.yaml` or the image, re-run, until no check fails and every `warn` is resolved or explained.
 

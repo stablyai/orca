@@ -1,3 +1,5 @@
+import type { GitAccess } from './environment-doctor/git-access'
+
 export type SetupRunPolicy = 'ask' | 'run-by-default' | 'skip-by-default'
 export type SetupAgentStartupPolicy = 'start-immediately' | 'wait-for-setup'
 export type HookCommandSourcePolicy = 'shared-only' | 'local-only' | 'run-both'
@@ -33,6 +35,7 @@ export type OrcaVmRecipe = {
   name: string
   create: string
   checkoutMode?: EphemeralVmCheckoutMode
+  gitAccess?: GitAccess
   description?: string
   suspend?: string
   resume?: string

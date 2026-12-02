@@ -14,6 +14,7 @@ import {
 } from './environment-doctor-check'
 import { checkGit, probeGitCheckout, type GitCheckoutProbe } from './environment-doctor-git'
 import { checkSetup } from './environment-doctor-setup'
+import type { GitAccess } from '../../shared/workspace-setup/environment-doctor/git-access'
 
 export type {
   EnvironmentDoctorCommandResult,
@@ -37,8 +38,9 @@ export async function runEnvironmentDoctor(
   options: EnvironmentDoctorOptions,
   deps: EnvironmentDoctorDeps
 ): Promise<EnvironmentDoctorResult> {
+  const gitAccess = options.gitAccess ?? 'write'
   if (!(await deps.isDirectory(options.worktreePath))) {
-    return buildResult(options.worktreePath, [
+    return buildResult(options.worktreePath, gitAccess, [
       check(
         'workspace',
         'workspace.path',
@@ -89,7 +91,7 @@ export async function runEnvironmentDoctor(
 
   const [agentChecks, gitChecks, diskChecks] = await Promise.all([
     checkAgents(root, deps),
-    hasGit ? checkGit(checkout, deps) : Promise.resolve([]),
+    hasGit ? checkGit(checkout, deps, gitAccess) : Promise.resolve([]),
     checkDisk(root, deps)
   ])
   const setupChecks = await checkSetup(deps, {
@@ -100,7 +102,7 @@ export async function runEnvironmentDoctor(
     readRepoFile
   })
 
-  return buildResult(root, [
+  return buildResult(root, gitAccess, [
     ...toolChecks,
     ...agentChecks,
     ...gitChecks,
@@ -181,7 +183,8 @@ async function checkDisk(
 
 function buildResult(
   worktreePath: string,
+  gitAccess: GitAccess,
   checks: EnvironmentDoctorCheck[]
 ): EnvironmentDoctorResult {
-  return { worktreePath, ok: checks.every((entry) => entry.status !== 'fail'), checks }
+  return { worktreePath, gitAccess, ok: checks.every((entry) => entry.status !== 'fail'), checks }
 }
