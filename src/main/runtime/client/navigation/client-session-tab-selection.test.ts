@@ -89,6 +89,16 @@ describe('closed chat tabs across clients', () => {
     expect(host.selections.hasSelectedTab(nfc, new Set([CHAT_ID]))).toBe(true)
   })
 
+  it('writes a first pick durably, since the pick itself shows the workspace', () => {
+    const host = hostWithSelections()
+    host.publishChat()
+    const durable: boolean[] = []
+    host.selections.setPersistListener((_, options) => durable.push(options.durable))
+    host.selections.activate(host.frame(), 'phone', CHAT_ID)
+    host.selections.activate(host.frame(), 'phone', CHAT_ID)
+    expect(durable).toEqual([true, false])
+  })
+
   it('keeps a projection-only exposure across a host restart without pinning the phone to a tab', () => {
     const host = hostWithSelections()
     host.publishChat()

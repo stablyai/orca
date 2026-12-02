@@ -204,7 +204,8 @@ export class ClientSessionTabSelectionStore {
     activeTabId: string
   ): RuntimeMobileSessionTabsResult {
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
-    const state = statesByWorktree.get(snapshot.worktree) ?? {
+    const existing = statesByWorktree.get(snapshot.worktree)
+    const state = existing ?? {
       selection: emptyClientSessionTabSelection(),
       revision: 0,
       shouldPersist: false,
@@ -219,7 +220,8 @@ export class ClientSessionTabSelectionStore {
       shouldPersist: true,
       closedTabIds: this.reopenedTabIds(snapshot, state.closedTabIds, activeTabId)
     })
-    this.persistNow()
+    // A first pick exposes the workspace just like a first projection.
+    this.persistNow(!existing)
     return this.project(snapshot, clientNavigationId)
   }
 
