@@ -6,6 +6,7 @@ import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activ
 import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
 import { watchAccessRequests } from '@/lib/bot-access-requests'
 import { openAccessRequestLink, openBotLinkHome } from '@/lib/bot-link-open'
+import { openBotLinkSession } from '@/lib/bot-session-link-open'
 import { openBotShareLink } from '@/components/bots/sharing/bot-share-receive-open'
 import { botGitHubErrorMessage } from '@/components/bots/github/bot-github-copy'
 import { botLinearErrorMessage } from '@/components/bots/linear/bot-linear-copy'
@@ -27,6 +28,8 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
     )
   } else if (outcome.kind === 'home') {
     void openBotLinkHome(outcome.botId, outcome.conversation ?? null)
+  } else if (outcome.kind === 'bot-session') {
+    void openBotLinkSession(outcome.botId, outcome.sessionId)
   } else if (outcome.kind === 'missing') {
     toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
   } else if (outcome.kind === 'bot-share') {

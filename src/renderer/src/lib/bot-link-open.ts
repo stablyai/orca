@@ -10,7 +10,8 @@ import {
   redeemOnFirstHost,
   resolveAccessRequestNotHere,
   resolveBotLink,
-  type BotLinkHostAnswer
+  type BotLinkHostAnswer,
+  type BotLinkMatch
 } from '../../../shared/bots/bot-link-resolution'
 import type { BotAccessRedeemOutcome } from '../../../shared/connector-bot-access-contract'
 import {
@@ -79,7 +80,7 @@ function hostNames(hostIds: readonly ExecutionHostId[]): string {
   return hostIds.map((hostId) => selectExecutionHostDisplayLabel(state, hostId)).join(', ')
 }
 
-function sayUnreachable(hostIds: readonly ExecutionHostId[]): void {
+export function sayBotHostUnreachable(hostIds: readonly ExecutionHostId[]): void {
   toast.info(
     translate(
       'bots.deepLink.unreachable',
@@ -87,6 +88,48 @@ function sayUnreachable(hostIds: readonly ExecutionHostId[]): void {
       { hosts: hostNames(hostIds) }
     )
   )
+}
+
+export function sayBotHostUpdateNeeded(hostIds: readonly ExecutionHostId[]): void {
+  toast.info(
+    translate('bots.deepLink.updateNeeded', 'Update Orca on {{hosts}} to open this bot here.', {
+      hosts: hostNames(hostIds)
+    })
+  )
+}
+
+export async function resolveBotForDeepLink(
+  botId: string,
+  options?: { signal?: AbortSignal; onMissing?: () => void }
+): Promise<BotLinkMatch<Bot, ExecutionHostId> | null> {
+  await refreshBots()
+  if (options?.signal?.aborted) {
+    return null
+  }
+  const resolution = resolveBotLink(botId, botLinkHostAnswers())
+  switch (resolution.kind) {
+    case 'open':
+      return resolution.match
+    case 'pick':
+      // Ids are random per computer, so two that match can't be told apart from the link.
+      toast.info(
+        translate(
+          'bots.deepLink.pick',
+          'More than one computer has a bot for this link: {{hosts}}. Open it from the sidebar.',
+          { hosts: hostNames(resolution.matches.map((match) => match.hostId)) }
+        )
+      )
+      return null
+    case 'unreachable':
+      sayBotHostUnreachable(resolution.hostIds)
+      return null
+    case 'update-needed':
+      sayBotHostUpdateNeeded(resolution.hostIds)
+      return null
+    case 'missing':
+      options?.onMissing?.()
+      return null
+  }
 }
 
 /** The chat a server bot's home linked to the thread, read fresh from the server's folders. */
@@ -133,106 +176,75 @@ async function resolveBotLinkHome(
   botId: string,
   link?: { conversation: LinkConversation; signal: AbortSignal; navigate: BotThreadNavigate }
 ): Promise<void> {
-  await refreshBots()
-  if (link?.signal.aborted) {
+  const match = await resolveBotForDeepLink(botId, {
+    signal: link?.signal,
+    // An unknown or deleted bot opens nothing, as before bare links were read.
+    onMissing: link ? sayThreadMissing : undefined
+  })
+  if (!match) {
     return
   }
-  const resolution = resolveBotLink(botId, botLinkHostAnswers())
-  switch (resolution.kind) {
-    case 'open': {
-      const { hostId, bot } = resolution.match
-      if (!link) {
-        await openBotHomeTab(bot)
-        return
-      }
-      const { conversation, signal, navigate } = link
-      const target = botTarget(bot)
-      const environmentId = runtimeTargetEnvironmentId(target)
-      const registration = environmentId
-        ? getRuntimeEnvironmentRegistration(environmentId)
-        : undefined
-      const currentPairing = (): boolean =>
-        !environmentId || getRuntimeEnvironmentRegistration(environmentId) === registration
-      if (environmentId) {
-        const connection = getRuntimeEnvironmentConnectionGeneration(environmentId)
-        bindPendingBotThreadHost(
-          signal,
-          () =>
-            currentPairing() &&
-            getRuntimeEnvironmentConnectionGeneration(environmentId) === connection
-        )
-      }
-      const sessionId =
-        hostId === LOCAL_EXECUTION_HOST_ID ? null : await serverThreadSession(bot, conversation)
-      if (signal.aborted || !currentPairing()) {
-        return
-      }
-      if (!sessionId) {
-        sayThreadMissing()
-        return
-      }
-      const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-      bindPendingBotThreadChat(signal, {
-        executionHostId: hostId,
-        worktreeId: workspaceId,
-        sessionId
-      })
-      // Home selects the paired workspace and starts its ordinary tab subscription.
-      if (!navigate(() => openBotHome(bot))) {
-        return
-      }
-      const current = (): boolean => {
-        const { activeWorktreeId, activeWorkspaceExecutionHostId, activeView } =
-          useAppStore.getState()
-        return (
-          !signal.aborted &&
-          currentPairing() &&
-          activeWorktreeId === workspaceId &&
-          activeWorkspaceExecutionHostId === hostId &&
-          activeView === 'terminal'
-        )
-      }
-      await activateAiVaultStructuredSession(
-        { structuredSession: { workspaceId, sessionId } },
-        {
-          deps: {
-            ...structuredSessionOpenFeedback,
-            ...pairedBotThreadOpenDeps(workspaceId, sessionId, target, signal, current, (args) =>
-              navigate(() => activateStructuredAgentSessionById(args))
-            )
-          },
-          retry: () => openBotLinkHome(botId, conversation)
-        },
-        target
-      )
-      return
-    }
-    case 'pick':
-      // Ids are random per computer, so two that match can't be told apart from the link.
-      toast.info(
-        translate(
-          'bots.deepLink.pick',
-          'More than one computer has a bot for this link: {{hosts}}. Open it from the sidebar.',
-          { hosts: hostNames(resolution.matches.map((match) => match.hostId)) }
-        )
-      )
-      return
-    case 'unreachable':
-      sayUnreachable(resolution.hostIds)
-      return
-    case 'update-needed':
-      toast.info(
-        translate('bots.deepLink.updateNeeded', 'Update Orca on {{hosts}} to open this bot here.', {
-          hosts: hostNames(resolution.hostIds)
-        })
-      )
-      return
-    case 'missing':
-      // An unknown or deleted bot opens nothing, as before bare links were read.
-      if (link) {
-        sayThreadMissing()
-      }
+  const { hostId, bot } = match
+  if (!link) {
+    await openBotHomeTab(bot)
+    return
   }
+  const { conversation, signal, navigate } = link
+  const target = botTarget(bot)
+  const environmentId = runtimeTargetEnvironmentId(target)
+  const registration = environmentId ? getRuntimeEnvironmentRegistration(environmentId) : undefined
+  const currentPairing = (): boolean =>
+    !environmentId || getRuntimeEnvironmentRegistration(environmentId) === registration
+  if (environmentId) {
+    const connection = getRuntimeEnvironmentConnectionGeneration(environmentId)
+    bindPendingBotThreadHost(
+      signal,
+      () =>
+        currentPairing() && getRuntimeEnvironmentConnectionGeneration(environmentId) === connection
+    )
+  }
+  const sessionId =
+    hostId === LOCAL_EXECUTION_HOST_ID ? null : await serverThreadSession(bot, conversation)
+  if (signal.aborted || !currentPairing()) {
+    return
+  }
+  if (!sessionId) {
+    sayThreadMissing()
+    return
+  }
+  const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+  bindPendingBotThreadChat(signal, {
+    executionHostId: hostId,
+    worktreeId: workspaceId,
+    sessionId
+  })
+  // Home selects the paired workspace and starts its ordinary tab subscription.
+  if (!navigate(() => openBotHome(bot))) {
+    return
+  }
+  const current = (): boolean => {
+    const { activeWorktreeId, activeWorkspaceExecutionHostId, activeView } = useAppStore.getState()
+    return (
+      !signal.aborted &&
+      currentPairing() &&
+      activeWorktreeId === workspaceId &&
+      activeWorkspaceExecutionHostId === hostId &&
+      activeView === 'terminal'
+    )
+  }
+  await activateAiVaultStructuredSession(
+    { structuredSession: { workspaceId, sessionId } },
+    {
+      deps: {
+        ...structuredSessionOpenFeedback,
+        ...pairedBotThreadOpenDeps(workspaceId, sessionId, target, signal, current, (args) =>
+          navigate(() => activateStructuredAgentSessionById(args))
+        )
+      },
+      retry: () => openBotLinkHome(botId, conversation)
+    },
+    target
+  )
 }
 
 /** The owner's "Review in Orca": each connected computer in turn, until the one with the request's bot takes it. */
@@ -249,7 +261,7 @@ export async function openAccessRequestLink(token: string): Promise<void> {
   if (outcome.kind === 'not-here') {
     const notHere = resolveAccessRequestNotHere(botLinkHostAnswers())
     if (notHere.kind === 'unreachable') {
-      sayUnreachable(notHere.hostIds)
+      sayBotHostUnreachable(notHere.hostIds)
       return
     }
   }
