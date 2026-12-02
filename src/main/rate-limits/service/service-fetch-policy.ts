@@ -17,7 +17,10 @@ import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/c
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 
 export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchTargets {
-  private readonly livePublishedAt = new WeakMap<ProviderRateLimits, number>()
+  private readonly livePublication = new WeakMap<
+    ProviderRateLimits,
+    { at: number; pending: boolean }
+  >()
 
   protected isClaudeOAuthUsageEnabled(): boolean {
     return this.claudeOAuthUsageEnabledResolver?.() ?? true
@@ -191,20 +194,20 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       this.activeFailureStreakByProvider[provider] = 0
       this.state = { ...this.state, [provider]: reading }
     }
-    const last = previous && this.livePublishedAt.get(previous)
+    const last = previous && this.livePublication.get(previous)?.at
     if (last != null && reading.updatedAt >= last && reading.updatedAt - last < 1000) {
       // Keep the newest snapshot readable. The next report outside the burst can publish it.
-      this.livePublishedAt.set(reading, last)
+      this.livePublication.set(reading, { at: last, pending: true })
       return
     }
-    this.livePublishedAt.set(reading, reading.updatedAt)
+    this.livePublication.set(reading, { at: reading.updatedAt, pending: false })
     this.pushToRenderer(true)
   }
 
   protected publishPendingLiveUsage(reading: ProviderRateLimits, now: number): void {
-    const last = this.livePublishedAt.get(reading)
-    if (last !== undefined && last < reading.updatedAt && now - last >= 1000) {
-      this.livePublishedAt.set(reading, now)
+    const publication = this.livePublication.get(reading)
+    if (publication?.pending && now - publication.at >= 1000) {
+      this.livePublication.set(reading, { at: now, pending: false })
       this.pushToRenderer(true)
     }
   }
