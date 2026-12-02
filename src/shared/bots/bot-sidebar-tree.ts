@@ -50,9 +50,8 @@ export type BotSidebarChatView<T> = {
 
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
-  /** The open workspace when no listed chat has it, so the sidebar still shows where you are. A worker
-   *  lists only under a listed chat; the rest stay in the Chats tab. */
-  stray: T[]
+  /** The bot's Workspaces list, for workspaces without a listed chat. */
+  unmatchedWorkspaces: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
 }
@@ -74,16 +73,23 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   foldOf: (chatId: string) => BotChatFold | undefined
   /** "Show more" steps taken per chat id. */
   stepsOf: (chatId: string) => number
-  activeLineId: string | null
+  activeLine?: T
+  /** A surface may also omit quiet tabs from the list. */
+  listsChat?: (chat: BotChatTreeChat) => boolean
 }): BotSidebarTree<T> {
-  const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
+  const { groups, unmatchedWorkspaces } = groupBotWorkspacesByChat(
+    input.chats,
+    input.workspaces,
+    input.workspaceChats,
+    input.listsChat
+  )
   const liveIds = botLiveWorkspaceIds(input.chats)
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
     const limit = chatLinesLimit(workspaces, liveIds, steps)
-    const page = visibleWithOverflow(workspaces, limit, (line) => line.id === input.activeLineId)
+    const page = visibleWithOverflow(workspaces, limit, (line) => line === input.activeLine)
     return {
       chat,
       foldable,
@@ -93,30 +99,27 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
       paging:
         page.hiddenCount === 0
           ? null
-          : { count: nextStepCount(workspaces, limit, page.visible.length, input.activeLineId) },
+          : { count: nextStepCount(workspaces, limit, page.visible.length, input.activeLine) },
       steps
     }
   })
-  const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
   return {
     chats,
-    stray: input.workspaces.filter(
-      (line) => line.id === input.activeLineId && !listed.has(line.id)
-    ),
+    unmatchedWorkspaces,
     notes: botSidebarLineNotes(input.chats)
   }
 }
 
 /** The lines a chat's next step adds: the open line kept past the cap already shows, and a step that
  *  would leave one line hidden shows it too. */
-function nextStepCount(
-  lines: readonly { id: string }[],
+function nextStepCount<T>(
+  lines: readonly T[],
   limit: number,
   shown: number,
-  keptId: string | null
+  kept: T | undefined
 ): number {
   const nextLimit = limit + CHAT_TREE_CAPS.step
-  const keptPastNext = shown > limit && lines.findIndex((line) => line.id === keptId) >= nextLimit
+  const keptPastNext = kept !== undefined && shown > limit && lines.indexOf(kept) >= nextLimit
   const next = Math.min(lines.length, nextLimit) + (keptPastNext ? 1 : 0)
   return (next >= lines.length - 1 ? lines.length : next) - shown
 }
