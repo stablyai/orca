@@ -119,8 +119,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     }
   }
 
-  /** Retry blind Enter and drafts held by Windows input-record pastes, unopened dsh launchpads or
-   *  OpenCode's async paste; retries cannot fail a submitted prompt. */
+  /** Retry blind Enter and drafts held by Windows input-record pastes, starting dsh launchpads and
+   *  chat composers or OpenCode's async paste; retries cannot fail a submitted prompt. */
   private async resubmitHeldAgentPrompt(
     ptyId: string,
     generation: number,
@@ -132,9 +132,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const prompt = held.prompt
     const openCode = agent === 'opencode' || agent === 'opencode2'
     const gated = held.heldBudgetMs > 0 && prompt !== undefined
-    // Why: the draft reader knows dsh's launchpad, which its first-run guide covers once ready.
-    const readsLaunchDraft = agent === 'dsh'
-    let blind = options.composerReady === true && !readsLaunchDraft && retryDelayMs !== undefined
+    // Why: the draft reader knows dsh's launchpad and chat composer; its first-run guide covers them once ready.
+    const readsDshDraft = agent === 'dsh'
+    let blind = options.composerReady === true && !readsDshDraft && retryDelayMs !== undefined
     if (!blind && !gated) {
       return 0
     }
@@ -162,7 +162,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
           // dsh paints its draft at once and OpenCode once a file stat resolves, so gone means
           // it was taken (or dsh's guide covers it).
-          if (gatedResubmits > 0 || readsLaunchDraft || openCode) {
+          if (gatedResubmits > 0 || readsDshDraft || openCode) {
             return resubmits
           }
           continue

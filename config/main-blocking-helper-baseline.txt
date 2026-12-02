@@ -18,10 +18,10 @@
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
+2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
 1 src/main/agent-hooks/server/server-opencode-binder.ts
 1 src/main/agent-hooks/server/server-runtime-env.ts
 1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
-2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
 4 src/main/agent-hooks/server/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
 2 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
@@ -380,6 +380,7 @@
 1 src/main/daemon/admission/host-terminal-policy.ts
 1 src/main/daemon/admission/legacy-restore-records.ts
 13 src/main/daemon/daemon-entry.ts
+9 src/main/daemon/daemon-relay-entry.ts # standalone relay daemon entry one-shot startup calls
 7 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 1 src/main/daemon/endpoint/identity/daemon-process-inspection.ts
 4 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
@@ -421,6 +422,8 @@
 1 src/main/daemon/process-scopes/daemon-rttime-limit.ts
 3 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
 2 src/main/daemon/process-scopes/terminal-scopes.ts
+1 src/main/daemon/provider-relay/lazy-relay-daemon-host.ts # one-shot lazy relay daemon launch when primary PTY host is Rust
+3 src/main/daemon/provider-relay/provider-relay-windows-jobs.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check), in the daemon
 3 src/main/daemon/providers/adapter/daemon-pty-daemon-recovery.ts
 1 src/main/daemon/providers/adapter/daemon-pty-runtime-state.ts
 1 src/main/daemon/providers/adapter/daemon-pty-session-control.ts
@@ -1141,7 +1144,7 @@
 3 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-11 src/main/runtime/orchestration/db/orchestration-db.ts
+12 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches side table and triggers once at database open
 1 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 6 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 16 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
@@ -1428,8 +1431,9 @@
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
 5 src/main/workspaces/catalog/repo-worktrees.ts
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history.ts
+1 src/main/workspaces/cleanup/workspace-cleanup-enabled-rules.ts # evaluateWorkspaceCleanupPass extracted from workspace-cleanup-runner.ts (net-zero move of existing decideWorkspaceCleanups call)
 4 src/main/workspaces/cleanup/workspace-cleanup-removal-step.ts # folder workspace group (#44715): decideWorkspaceCleanups wraps the per-workspace decision; same orca.yaml read, now also for folder siblings in the re-check
-2 src/main/workspaces/cleanup/workspace-cleanup-runner.ts
+1 src/main/workspaces/cleanup/workspace-cleanup-runner.ts
 3 src/main/workspaces/creation/preparation/worktree-create-preparation-pool.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation.ts

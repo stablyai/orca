@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import {
   captureOffscreenPage,
@@ -86,4 +87,39 @@ export function sendGuestCdpCommand(
     return readRemoteCliAdmittedPage(guest.id, () => captureOffscreenPage(guest, send))
   }
   return readRemoteCliAdmittedPage(guest.id, send)
+}
+
+const VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS = 5_000
+
+/** Pipelines `Emulation.setDeviceMetricsOverride` and best-effort `Emulation.setVisibleSize` inside one offscreen viewport gate. */
+export function sendGuestViewportMetricsCommands(
+  guest: WebContents,
+  metricsParams: Record<string, unknown>,
+  visibleSizeParams: Record<string, unknown>
+): Promise<void> {
+  bumpGuestDeviceMetricsEpoch(guest)
+  return readRemoteCliAdmittedPage(guest.id, () =>
+    changeOffscreenPageViewport(guest, async () => {
+      // Check and send in one task: isCrashed flips in the task that removes the view.
+      if (guest.isDestroyed() || guest.isCrashed()) {
+        throw new BrowserError(
+          'browser_cdp_error',
+          'The page crashed; its viewport can be changed again once it reloads.'
+        )
+      }
+      // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
+      const setMetrics = Promise.resolve(
+        guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams)
+      )
+      const setVisibleSize = withTimeout(
+        Promise.resolve(guest.debugger.sendCommand('Emulation.setVisibleSize', visibleSizeParams)),
+        VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS,
+        undefined
+      )
+      const [metricsResult] = await Promise.allSettled([setMetrics, setVisibleSize])
+      if (metricsResult.status === 'rejected') {
+        throw metricsResult.reason
+      }
+    })
+  )
 }

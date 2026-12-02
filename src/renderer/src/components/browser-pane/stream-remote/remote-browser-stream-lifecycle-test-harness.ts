@@ -135,6 +135,12 @@ export function createHarness(
         }),
       emitFrame: (bytes) => callbacks.onBinary?.(bytes),
       emitViewportUpdated: (viewport) => respond({ type: 'viewportUpdated', ...viewport }),
+      emitViewportUpdateFailed: (message, requestId) =>
+        respond({
+          type: 'viewportUpdateFailed',
+          message,
+          ...(requestId !== undefined ? { requestId } : {})
+        }),
       emitEnd: () => respond({ type: 'end', subscriptionId: 'sub-1' }),
       emitStreamError: (message) => respond({ type: 'error', message }),
       emitMalformedSuccess: () => respond(null),

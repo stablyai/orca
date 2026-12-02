@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, rename } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, realpath, rename } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
@@ -28,12 +28,15 @@ export function macDaemonCopyBundlePath(directory: string): string {
   return join(directory, 'app.noindex', MAC_TERMINAL_HOST_BUNDLE)
 }
 
-function describeCopy(directory: string): MacDaemonBundle {
+function describeCopy(
+  directory: string,
+  entryFileName: 'daemon-entry.js' | 'daemon-relay-entry.js' = 'daemon-entry.js'
+): MacDaemonBundle {
   const contents = join(macDaemonCopyBundlePath(directory), 'Contents')
   return {
     directory,
     execPath: join(contents, 'MacOS', MAC_TERMINAL_HOST_EXECUTABLE),
-    entryPath: join(contents, 'Resources', 'daemon', 'out', 'main', 'daemon-entry.js')
+    entryPath: join(contents, 'Resources', 'daemon', 'out', 'main', entryFileName)
   }
 }
 
@@ -73,7 +76,8 @@ async function readCodesignField(
 
 export async function materializeMacDaemonBundle(
   root: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 ): Promise<MacDaemonBundle> {
   // After an update, process.execPath may name the new bundle instead of the running one.
   const running = await inspectMacProcessCodeIdentity(process.pid)
@@ -87,7 +91,13 @@ export async function materializeMacDaemonBundle(
     throw new Error('The macOS terminal host has an unexpected CDHash')
   }
   const name = `${MAC_DAEMON_COPY_PREFIX}${cdhash}`
-  const copy = describeCopy(join(root, name))
+  const resolvedEntry =
+    entryFileName && entryFileName !== 'daemon-entry.js'
+      ? await access(join(source, 'Contents', 'Resources', 'daemon', 'out', 'main', entryFileName))
+          .then(() => entryFileName)
+          .catch(() => 'daemon-entry.js' as const)
+      : 'daemon-entry.js'
+  const copy = describeCopy(join(root, name), resolvedEntry)
   // Only verified copies are published, so later launches can reuse them without re-verification.
   if (existsSync(copy.directory)) {
     return copy
