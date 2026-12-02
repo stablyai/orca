@@ -27,7 +27,7 @@ it('persists the publishing grant from a paired runtime only on a host with the 
   const directory = mkdtempSync(join(tmpdir(), 'orca-artifact-sharing-'))
   try {
     const dataFile = join(directory, 'state.json')
-    const store = createSqliteTestStore(Store, { dataFile, initializeHomeWorkspace: false })
+    const store = createSqliteTestStore(Store, { dataFile })
     store.updateSettings({ artifactSharingEnabled: false })
     const runtime = new OrcaRuntimeService(store)
     function call(callerScope: RpcCallerScope, method: string, params?: unknown) {

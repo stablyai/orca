@@ -25,11 +25,12 @@ type HowToStep = { key: string; title: string; description: string }
 function readArtifactSharing(
   settings: HostSettingsReply & { artifactSharingBlockedByTeam?: boolean }
 ): { enabled: boolean; blockedByTeam?: boolean } | undefined {
-  if (typeof settings.artifactSharingEnabled === 'boolean') {
-    return {
-      enabled: settings.artifactSharingEnabled,
-      blockedByTeam: settings.artifactSharingBlockedByTeam
-    }
+  if (typeof settings.artifactSharingEnabled !== 'boolean') {
+    return undefined
+  }
+  return {
+    enabled: settings.artifactSharingEnabled,
+    blockedByTeam: settings.artifactSharingBlockedByTeam
   }
 }
 
