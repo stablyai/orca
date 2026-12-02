@@ -1259,8 +1259,7 @@
           "checkAgain": "重新检查",
           "executionContextOnHost": "{{agent}} · {{host}}",
           "commandWarningOnHost": "该命令会在 {{host}} 上该 bot 的主文件夹中运行。添加或保存时，原生检查可能会启动它。请只添加你信任的软件"
-        },
-        "hostMcpNone": "此主机上没有 MCP 工具"
+        }
       },
       "editPicture": "编辑 bot 头像",
       "retry": "重试",
