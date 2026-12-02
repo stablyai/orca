@@ -6,7 +6,10 @@ import type * as WorkerChildModule from '../../../worker-thread-child-process/wo
 import { WorkerThreadChildProcessHost } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { serveWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-server'
 import type { WorkerRequestTransport } from '../../../worker-threads/worker-thread-transport'
-import { launchPlainProcessSpecOnPosixWorker } from './process-spec-worker-launch'
+import {
+  launchPlainProcessSpecOnPosixWorker,
+  launchProcessSpecOnWindowsWorker
+} from './process-spec-worker-launch'
 
 const workerMock: {
   readyNow: boolean
@@ -24,6 +27,7 @@ vi.mock(
     const actual = await importOriginal<typeof WorkerChildModule>()
     return {
       ...actual,
+      canSpawnOnWorkerThread: () => workerMock.host?.available() ?? false,
       spawnWorkerReadyNow: () => workerMock.readyNow,
       spawnProcessOnWorkerThread: (
         spec: Parameters<typeof actual.spawnProcessOnWorkerThread>[0]
@@ -34,6 +38,37 @@ vi.mock(
         workerMock.lastChild = workerMock.host.spawn(spec)
         return workerMock.lastChild
       }
+    }
+  }
+)
+
+it.skipIf(process.platform !== 'win32')(
+  'reports loss without releasing a Git writer whose spawn could not be verified',
+  async () => {
+    const transport = Object.assign(new EventEmitter(), {
+      postMessage: () => queueMicrotask(() => transport.emit('exit', 1)),
+      terminate: async () => 0,
+      unref: () => {}
+    })
+    const host = new WorkerThreadChildProcessHost(() => transport, true)
+    workerMock.host = host
+    try {
+      const ready = host.whenReady()
+      transport.emit('message', { type: 'ready' })
+      expect(await ready).toBe(true)
+      const lifecycle: string[] = []
+      const reportTerminated = () => lifecycle.push('terminated')
+      const result = runProcess({
+        program: process.execPath,
+        terminationBarrier: true,
+        onChildTerminated: reportTerminated,
+        launch: (spec) =>
+          launchProcessSpecOnWindowsWorker(spec, () => lifecycle.push('lost'), reportTerminated)
+      })
+      await expect(result).rejects.toMatchObject({ code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' })
+      expect(lifecycle).toEqual(['lost'])
+    } finally {
+      workerMock.host = null
     }
   }
 )

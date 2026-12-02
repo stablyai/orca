@@ -92,6 +92,10 @@ export class WorkerThreadChildProcessHost {
     return this.ensureWorker() && this.ready ? this.ready.promise : Promise.resolve(false)
   }
 
+  get startupFailed(): boolean {
+    return this.failedToStart
+  }
+
   /** Starts a cold worker without waiting; its first message is 'ready', so having answered means loaded. */
   isReady(): boolean {
     return this.ensureWorker() && this.workerAnswered
@@ -110,7 +114,11 @@ export class WorkerThreadChildProcessHost {
       const ready = Promise.withResolvers<boolean>()
       this.ready = { promise: ready.promise, settle: ready.resolve }
     }
-    return this.host.ensure() !== null
+    const available = this.host.ensure() !== null
+    if (!available && this.reuseUntilExit) {
+      this.failedToStart = true
+    }
+    return available
   }
 
   spawn(spec: WorkerThreadChildSpec): WorkerThreadChildProcess {
@@ -235,6 +243,7 @@ export class WorkerThreadChildProcessHost {
   // Worker death closes stdin for graceful stop but proves no child exit; omit close so drain windows/home locks still expire normally.
   private abandonAll(message: string): void {
     this.ready?.settle(false)
+    const isolatedWorkerCouldSpawn = this.reuseUntilExit && this.workerAnswered
     if (!this.workerAnswered && !this.failedToStart) {
       this.failedToStart = true
       console.warn(`[worker-thread-child-process] worker died before answering. ${message}`)
@@ -250,11 +259,11 @@ export class WorkerThreadChildProcessHost {
     for (const owner of abandonedOwners) {
       owner.reject(Object.assign(new Error(message), { code: WORKER_CHILD_ABANDONED_CODE }))
     }
-    // The worker posts a pid in the turn it creates the process and its messages arrive before 'exit',
-    // so a child without one was never created (queued, or the worker was not ready): it fails to start.
     for (const child of abandoned) {
+      // OS process loss can interrupt CreateProcessW before its PID is sent.
+      child.spawnOutcomeUnverified = isolatedWorkerCouldSpawn && child.pid === undefined
       child.receive({
-        type: child.pid === undefined ? 'spawn-error' : 'error',
+        type: child.pid === undefined && !child.spawnOutcomeUnverified ? 'spawn-error' : 'error',
         id: child.id,
         error: { message, code: WORKER_CHILD_ABANDONED_CODE }
       })
@@ -282,7 +291,10 @@ export function setWindowsGitWorkerFactory(factory: WorkerThreadFactory): void {
 
 function shared(route?: ProcessWorkerRoute): WorkerThreadChildProcessHost {
   if (route === 'git' && process.platform === 'win32' && windowsGitWorkerFactory) {
-    return (windowsGitHost ??= new WorkerThreadChildProcessHost(windowsGitWorkerFactory, true))
+    windowsGitHost ??= new WorkerThreadChildProcessHost(windowsGitWorkerFactory, true)
+    if (!windowsGitHost.startupFailed) {
+      return windowsGitHost
+    }
   }
   return (sharedHost ??= new WorkerThreadChildProcessHost(createSpawnerWorker))
 }
@@ -306,7 +318,12 @@ export function spawnProcessOnWorkerThread(
 
 /** Resolves true once a spawn would reach a worker that loaded its entry; false means spawn locally. */
 export function whenSpawnWorkerReady(route?: ProcessWorkerRoute): Promise<boolean> {
-  return workerDisabled() ? Promise.resolve(false) : shared(route).whenReady()
+  if (workerDisabled()) {
+    return Promise.resolve(false)
+  }
+  const host = shared(route)
+  const ready = host.whenReady()
+  return host === windowsGitHost ? ready.then((ok) => ok || shared().whenReady()) : ready
 }
 
 /** Never waits: false while the worker boots (the boot starts), so the caller spawns locally meanwhile. */
@@ -322,5 +339,6 @@ export function spawnProviderOwnerOnWorkerThread(
 
 /** True when a spawn now would reach a live worker; callers that must not fail can spawn locally instead. */
 export function canSpawnOnWorkerThread(route?: ProcessWorkerRoute): boolean {
-  return shared(route).available()
+  const host = shared(route)
+  return host.available() || (host === windowsGitHost && shared().available())
 }
