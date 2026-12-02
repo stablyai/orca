@@ -30524,6 +30524,7 @@
       "sortManualDescription": "Drag bots to arrange them. New bots go on top.",
       "sortSmartDescription": "Bots that need you, then most recent activity.",
       "hidePaused": "Hide paused bots",
+      "hideShared": "Hide shared agents",
       "hideSleepingBots": "Hide sleeping bots",
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
       "hideSleepingWorkers": "Hide sleeping workers",

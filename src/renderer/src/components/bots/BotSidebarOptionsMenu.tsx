@@ -1,5 +1,5 @@
 import React from 'react'
-import { GitBranch, Moon, Pause } from 'lucide-react'
+import { GitBranch, Moon, Pause, Users } from 'lucide-react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
@@ -19,6 +19,10 @@ import {
 } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import {
+  isSharedBotHost,
+  useSharedBotHosts
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   BOT_SIDEBAR_SORT_CHOICES,
   countActiveBotSidebarFilters,
@@ -68,9 +72,14 @@ export function BotSidebarOptionsMenu({
   entries: readonly HostedEntry[]
 }): React.JSX.Element {
   const t = useTranslate()
-  // Hosts lists only the computers that run a bot.
+  const anyShared = useSharedBotHosts().length > 0
+  // Hosts lists only this account's own computers that run a bot, never a shared agent's host.
   const { hostOptions } = useSidebarHostScopeOptions()
-  const botHostOptions = botSidebarHostOptions(hostOptions, entries)
+  const botHostOptions = botSidebarHostOptions(
+    hostOptions,
+    entries,
+    (hostId) => anyShared && isSharedBotHost(hostId)
+  )
   const showHosts = useAppStore((s) =>
     shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, s.botsVisibleHostIds)
   )
@@ -78,6 +87,8 @@ export function BotSidebarOptionsMenu({
   const setView = useAppStore((s) => s.setBotSidebarView)
   const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
   const activeFilterCount = countActiveBotSidebarFilters(view) + Number(hostFiltered)
+  // Only while something is shared with this account, or while it's on so it can be undone.
+  const showHideShared = anyShared || view.hideSharedBots
   const title = t('bots.options.title', 'Bot options')
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
@@ -138,6 +149,14 @@ export function BotSidebarOptionsMenu({
         checked={view.hideSleepingWorkers}
         onChange={(hideSleepingWorkers) => setView({ hideSleepingWorkers })}
       />
+      {showHideShared ? (
+        <FilterToggleRow
+          icon={<Users className="size-3.5" />}
+          label={t('bots.options.hideShared', 'Hide shared agents')}
+          checked={view.hideSharedBots}
+          onChange={(hideSharedBots) => setView({ hideSharedBots })}
+        />
+      ) : null}
     </SidebarOptionsPopover>
   )
 }
