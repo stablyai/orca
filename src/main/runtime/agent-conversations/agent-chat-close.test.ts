@@ -22,13 +22,18 @@ import { closeFinishedAgentChats, closeFinishedBotChat } from './agent-chat-clos
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { projectStructuredSessionTab } from '../session-tabs/chat/structured-session-tab-publication'
 
+type Rig = Awaited<ReturnType<typeof createQueuedMessageTestRig>>
+type Harness = ReturnType<ReturnType<typeof createOrchestrationRpcHarness>['setup']>
+type SessionId = ReturnType<typeof testOrcaSessionId>
+type Bot = ReturnType<typeof makeTestBot>
+
 async function withSettledBotChat(
   run: (ctx: {
-    rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>>
-    runtime: ReturnType<ReturnType<typeof createOrchestrationRpcHarness>['setup']>['runtime']
-    ctx: ReturnType<ReturnType<typeof createOrchestrationRpcHarness>['setup']>['ctx']
-    bot: ReturnType<typeof makeTestBot>
-    sessionId: ReturnType<typeof testOrcaSessionId>
+    rig: Rig
+    runtime: Harness['runtime']
+    ctx: Harness['ctx']
+    bot: Bot
+    sessionId: SessionId
   }) => Promise<void>
 ) {
   const sessionId = testOrcaSessionId('6970f8ab-6dc4-4715-99d1-39300c993f0f')
@@ -77,17 +82,50 @@ async function withSettledBotChat(
   }
 }
 
-type ChatCloseRuntime = ReturnType<
-  ReturnType<typeof createOrchestrationRpcHarness>['setup']
->['runtime']
-
 // The store is protected; the tests write a client selection through it as a paired client's navigation would.
-const selectionsOf = (runtime: ChatCloseRuntime): ClientSessionTabSelectionStore =>
+const selectionsOf = (runtime: Harness['runtime']): ClientSessionTabSelectionStore =>
   runtime['clientSessionTabSelections']
 
 const options = { olderThanMs: 60 * 60_000 }
 
-type SavedTabExtra = { lastFocusedAt?: number; isPinned?: boolean }
+type SavedTabExtra = { id?: string; lastFocusedAt?: number; isPinned?: boolean }
+
+function stubSavedTab(
+  runtime: Harness['runtime'],
+  sessionId: string,
+  worktreeId: string,
+  extra: SavedTabExtra = {}
+) {
+  vi.spyOn(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected; the stub keeps its name and session shape.
+    runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
+    'getWorkspaceSessionForWorktree'
+  ).mockReturnValue({
+    unifiedTabs: {
+      [worktreeId]: [
+        { id: 'tab-1', entityId: sessionId, contentType: 'agent-session', worktreeId, ...extra }
+      ]
+    }
+  })
+}
+
+/** Runs `land` inside the writer's check: after its admission, before the hide commits. */
+function landBeforeHideCommits(rig: Rig, land: () => void) {
+  const hide = rig.host.setSessionTabVisibility.bind(rig.host)
+  return vi
+    .spyOn(rig.host, 'setSessionTabVisibility')
+    .mockImplementation((id, visible, tab, opts) =>
+      hide(id, visible, tab, {
+        ...opts,
+        check: () => {
+          opts?.check?.()
+          if (!visible) {
+            land()
+          }
+        }
+      })
+    )
+}
 
 it('retires an old non-Worker bot tab while its conversation still accepts mail', () =>
   withSettledBotChat(async ({ rig, ctx, runtime, bot, sessionId }) => {
@@ -163,21 +201,9 @@ it('drops the journal hide when a phone selects the tab after admission but befo
     expect(tabId).toEqual(expect.any(String))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a frame with the chat's own tab in its workspace is all the selection store reads.
     const frame = { worktree: workspaceId, tabs: [{ id: tabId }], tabGroups: [] } as never
-    const hide = rig.host.setSessionTabVisibility.bind(rig.host)
-    const visibility = vi
-      .spyOn(rig.host, 'setSessionTabVisibility')
-      .mockImplementation((id, visible, tab, opts) =>
-        hide(id, visible, tab, {
-          ...opts,
-          // The writer is held after its admission check; the phone's pick lands before the commit.
-          check: () => {
-            opts?.check?.()
-            if (!visible) {
-              selectionsOf(runtime).activate(frame, 'phone', tabId!)
-            }
-          }
-        })
-      )
+    const visibility = landBeforeHideCommits(rig, () =>
+      selectionsOf(runtime).activate(frame, 'phone', tabId!)
+    )
     expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
     // No durable hide and no compensating restore: the selection won at the write itself.
     expect(visibility.mock.calls.map(([, visible]) => visible)).toEqual([false])
@@ -190,42 +216,33 @@ it('drops the journal hide when the desktop window selects the tab before the wr
   withSettledBotChat(async ({ rig, ctx, runtime, bot, sessionId }) => {
     const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
     const tabId = rig.host.getSessionTabId(sessionId)!
-    const hide = rig.host.setSessionTabVisibility.bind(rig.host)
-    vi.spyOn(rig.host, 'setSessionTabVisibility').mockImplementation((id, visible, tab, opts) =>
-      hide(id, visible, tab, {
-        ...opts,
-        // Held after admission: the window's live graph lands with the tab active, the profile save has not.
-        check: () => {
-          opts?.check?.()
-          if (!visible) {
-            runtime.storeMobileSessionSnapshot(workspaceId, {
-              worktree: workspaceId,
-              publicationEpoch: 'desktop',
-              snapshotVersion: 1,
-              activeGroupId: null,
-              activeTabId: tabId,
-              activeTabType: 'agent-session',
-              tabGroups: [],
-              tabs: [
-                {
-                  type: 'agent-session',
-                  id: tabId,
-                  title: 'Bot chat',
-                  sessionId,
-                  agent: 'claude',
-                  isActive: true
-                }
-              ]
-            })
+    // The window's live graph lands with the tab active; the profile save has not.
+    landBeforeHideCommits(rig, () =>
+      runtime.storeMobileSessionSnapshot(workspaceId, {
+        worktree: workspaceId,
+        publicationEpoch: 'desktop',
+        snapshotVersion: 1,
+        activeGroupId: null,
+        activeTabId: tabId,
+        activeTabType: 'agent-session',
+        tabGroups: [],
+        tabs: [
+          {
+            type: 'agent-session',
+            id: tabId,
+            title: 'Bot chat',
+            sessionId,
+            agent: 'claude',
+            isActive: true
           }
-        }
+        ]
       })
     )
     expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({ candidates: 1, closed: 0 })
     expect(rig.store.listVisibleSessionIds()).toContain(sessionId)
   }))
 
-it('keeps the exact tab when a client selection lands while the window’s reply is still held', () =>
+it('keeps the exact tab when a client selection lands while the window reply is still held', () =>
   withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
     vi.mocked(runtime.readChatCloseRevision).mockRestore()
     let probes = 0
@@ -249,26 +266,11 @@ it('keeps the exact tab when a client selection lands while the window’s reply
     expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
   }))
 
-it('does not count a phone’s drafts as covered by the window’s answer', () =>
+it('does not count phone drafts as covered by the window answer', () =>
   withSettledBotChat(async ({ runtime, sessionId }) => {
     vi.mocked(runtime.readChatCloseProtection).mockRestore()
     const workspaceId = folderWorkspaceKey('w1')
-    vi.spyOn(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
-      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
-      'getWorkspaceSessionForWorktree'
-    ).mockReturnValue({
-      unifiedTabs: {
-        [workspaceId]: [
-          {
-            id: 'tab-1',
-            entityId: sessionId,
-            contentType: 'agent-session',
-            worktreeId: workspaceId
-          }
-        ]
-      }
-    })
+    stubSavedTab(runtime, sessionId, workspaceId)
     const read = () => runtime.readChatCloseProtection(sessionId, workspaceId, new Set(['tab-1']))
     expect(read()).toBeNull()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a one-tab frame is the smallest snapshot the store keeps a state for; only the worktree id and tab id matter.
@@ -282,22 +284,7 @@ it('keeps every workspace protected while a phone paired before the upgrade stay
   withSettledBotChat(async ({ runtime, sessionId }) => {
     vi.mocked(runtime.readChatCloseProtection).mockRestore()
     const workspaceId = folderWorkspaceKey('w1')
-    vi.spyOn(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
-      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
-      'getWorkspaceSessionForWorktree'
-    ).mockReturnValue({
-      unifiedTabs: {
-        [workspaceId]: [
-          {
-            id: 'tab-1',
-            entityId: sessionId,
-            contentType: 'agent-session',
-            worktreeId: workspaceId
-          }
-        ]
-      }
-    })
+    stubSavedTab(runtime, sessionId, workspaceId)
     let unrecordedPhonePaired = true
     runtime.setUnrecordedPhoneExposureSource(() => unrecordedPhonePaired)
     const read = () => runtime.readChatCloseProtection(sessionId, workspaceId, new Set(['tab-1']))
@@ -334,11 +321,7 @@ it('keeps the tab when anything that guards it was written during the close, eve
     expect(rig.host.isSessionTabVisible(sessionId)).toBe(true)
   }))
 
-async function attachChat(
-  rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>>,
-  sessionId: ReturnType<typeof testOrcaSessionId>,
-  bot: ReturnType<typeof makeTestBot>
-) {
+async function attachChat(rig: Rig, sessionId: SessionId, bot: Bot) {
   const attach = await rig.host.attach(
     QUEUED_RIG_CALLER,
     hostTestAttachParams(null, {
@@ -395,95 +378,34 @@ it('keeps the Home Chat and the session it continued into after /clear', () =>
     })
   }))
 
-it('protects a chat the user once focused, since its composer draft leaves no other trace on the host', () =>
+it.each([
+  ['its own spelling', 'repo-1::/v/\u30d7/task'],
+  ['another spelling', 'repo-1::/v/\u30d5\u309a/task']
+])('reads a focus or pin saved under %s of the worktree', (_, savedUnder) =>
   withSettledBotChat(async ({ runtime, sessionId }) => {
     vi.mocked(runtime.readChatCloseProtection).mockRestore()
-    const workspaceId = folderWorkspaceKey('w1')
-    const tab = (lastFocusedAt?: number) => ({
-      id: 'tab-1',
-      entityId: sessionId,
-      contentType: 'agent-session',
-      worktreeId: workspaceId,
-      ...(lastFocusedAt === undefined ? {} : { lastFocusedAt })
-    })
-    const protection = (lastFocusedAt?: number) => {
-      vi.spyOn(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
-        runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
-        'getWorkspaceSessionForWorktree'
-      ).mockReturnValue({ unifiedTabs: { [workspaceId]: [tab(lastFocusedAt)] } })
-      return runtime.readChatCloseProtection(sessionId, workspaceId, new Set(['tab-1']))
-    }
-    expect(protection(1_700_000_000_000)).toBe('focused')
-    expect(protection(undefined)).toBeNull()
-  }))
-
-it('moves the revision when the chat is focused or pinned', () =>
-  withSettledBotChat(async ({ runtime, sessionId }) => {
     vi.mocked(runtime.readChatCloseRevision).mockRestore()
-    const workspaceId = folderWorkspaceKey('w1')
-    const saved = (extra: SavedTabExtra = {}) => ({
-      unifiedTabs: {
-        [workspaceId]: [
-          {
-            id: 'tab-1',
-            entityId: sessionId,
-            contentType: 'agent-session',
-            worktreeId: workspaceId,
-            ...extra
-          }
-        ]
+    const worktree = 'repo-1::/v/\u30d7/task'
+    const read = (extra?: SavedTabExtra) => {
+      stubSavedTab(runtime, sessionId, savedUnder, extra)
+      return {
+        revision: runtime.readChatCloseRevision(sessionId, worktree),
+        protection: runtime.readChatCloseProtection(sessionId, worktree, new Set(['tab-1']))
       }
-    })
-    const stub = vi.spyOn(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
-      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
-      'getWorkspaceSessionForWorktree'
-    )
-    const revision = (extra?: SavedTabExtra) => {
-      stub.mockReturnValue(saved(extra))
-      return runtime.readChatCloseRevision(sessionId, workspaceId)
     }
-    const rested = revision()
-    expect(revision()).toBe(rested)
-    expect(revision({ lastFocusedAt: 1_700_000_000_000 })).not.toBe(rested)
-    expect(revision({ isPinned: true })).not.toBe(rested)
-  }))
-
-it('reads a focus or pin saved under another spelling of the same worktree', () =>
-  withSettledBotChat(async ({ runtime, sessionId }) => {
-    vi.mocked(runtime.readChatCloseProtection).mockRestore()
-    vi.mocked(runtime.readChatCloseRevision).mockRestore()
-    const nfc = 'repo-1::/v/プ/task'
-    const nfd = 'repo-1::/v/プ/task'
-    const stub = vi.spyOn(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
-      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
-      'getWorkspaceSessionForWorktree'
-    )
-    const saveUnderNfd = (extra: SavedTabExtra = {}) =>
-      stub.mockReturnValue({
-        unifiedTabs: {
-          [nfd]: [
-            {
-              id: 'tab-1',
-              entityId: sessionId,
-              contentType: 'agent-session',
-              worktreeId: nfd,
-              ...extra
-            }
-          ]
-        }
-      })
-    saveUnderNfd()
-    const rested = runtime.readChatCloseRevision(sessionId, nfc)
-    saveUnderNfd({ lastFocusedAt: 1_700_000_000_000 })
-    expect(runtime.readChatCloseRevision(sessionId, nfc)).not.toBe(rested)
-    expect(runtime.readChatCloseProtection(sessionId, nfc, new Set(['tab-1']))).toBe('focused')
-    saveUnderNfd({ isPinned: true })
-    expect(runtime.readChatCloseRevision(sessionId, nfc)).not.toBe(rested)
-    expect(runtime.readChatCloseProtection(sessionId, nfc, new Set(['tab-1']))).toBe('pinned')
-  }))
+    const rested = read()
+    expect(read()).toEqual(rested)
+    expect(rested.protection).toBeNull()
+    for (const [extra, protection] of [
+      [{ lastFocusedAt: 1_700_000_000_000 }, 'focused'],
+      [{ isPinned: true }, 'pinned']
+    ] as const) {
+      const moved = read(extra)
+      expect(moved.protection).toBe(protection)
+      expect(moved.revision).not.toBe(rested.revision)
+    }
+  })
+)
 
 it('reads a live chat row published under another spelling of the same worktree as that chat', () =>
   withSettledBotChat(async ({ runtime }) => {
@@ -507,22 +429,6 @@ it('reads a live chat row published under another spelling of the same worktree 
     )
     runtime.mobileSessionTabsByWorktree.set(nfd, published.get(nfd)!)
     const tabId = published.get(nfd)!.tabs.find((tab) => tab.type === 'agent-session')!.id
-    vi.spyOn(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the saved-session read is protected and only this test stubs it; the stub keeps the method name and returns the same session shape.
-      runtime as unknown as { getWorkspaceSessionForWorktree: () => unknown },
-      'getWorkspaceSessionForWorktree'
-    ).mockReturnValue({
-      unifiedTabs: {
-        [nfd]: [
-          {
-            id: tabId,
-            entityId: sessionId,
-            contentType: 'agent-session',
-            worktreeId: nfd,
-            isPinned: true
-          }
-        ]
-      }
-    })
+    stubSavedTab(runtime, sessionId, nfd, { id: tabId, isPinned: true })
     expect(runtime.readChatCloseProtection(sessionId, nfc, new Set([tabId]))).toBe('pinned')
   }))
