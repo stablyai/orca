@@ -1,0 +1,134 @@
+---
+title: Managed Configuration (MDM)
+description: Require organization sign-in, control telemetry, and bind macOS, Windows, and Linux devices to your team's policies.
+---
+
+By default, Orca is local-first and sign-in is optional. Device administrators can deploy a lightweight, read-only OS managed configuration via MDM (Jamf Pro, Kandji, Microsoft Intune, Fleet, Group Policy, or Linux `/etc`) to require signing in with an approved organization on startup.
+
+Unmanaged machines are unaffected and keep Orca's default local-first behavior.
+
+## Configuration keys
+
+| Key                 | Type                                 | Default                            | Behavior                                                                                                                         |
+| ------------------- | ------------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `requireSignIn`     | Boolean (or DWORD `1`)               | `true` when `allowedOrgIds` is set | Locks Orca Desktop, `orcad`, and `orca` CLI behind a sign-in gate until connected.                                               |
+| `allowedOrgIds`     | `string[]` or comma-separated string | _Optional_                         | Pins the device to one or more organization IDs (`org_...`). Prevents personal-account bypasses and restricts org switching.     |
+| `ssoDomainHint`     | Hostname string                      | _Optional_                         | Passed as `domain_hint` during PKCE sign-in to route directly to your identity provider.                                         |
+| `offlineGraceHours` | Integer (`1`–`720`)                  | `72`                               | Hours a signed-in device may continue working offline (while enforcing cached team policies) before requiring an online refresh. |
+| `disableTelemetry`  | Boolean (or DWORD `1`)               | `false`                            | Forces desktop telemetry off regardless of local user settings. Can be used on its own or alongside `requireSignIn`.             |
+
+Key names are matched case-insensitively (`RequireSignIn` and `requireSignIn` are both accepted).
+
+## macOS (Jamf Pro, Kandji, Intune, Fleet)
+
+Deploy a System-scope `.mobileconfig` Configuration Profile targeting preference domain `com.stablyai.orca`. macOS installs it as a root-owned plist at `/Library/Managed Preferences/com.stablyai.orca.plist`.
+
+You can download a pre-filled `.mobileconfig` from **Orca Cloud Console → Settings → Enterprise → Device management (MDM)**.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadType</key>
+      <string>com.stablyai.orca</string>
+      <key>PayloadIdentifier</key>
+      <string>com.stablyai.orca.managed-signin</string>
+      <key>PayloadUUID</key>
+      <string>A1B2C3D4-E5F6-4789-A012-3456789ABCDE</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>RequireSignIn</key>
+      <true/>
+      <key>AllowedOrgIds</key>
+      <array>
+        <string>org_YOUR_ORG_ID</string>
+      </array>
+      <key>SsoDomainHint</key>
+      <string>example.com</string>
+      <key>OfflineGraceHours</key>
+      <integer>72</integer>
+    </dict>
+  </array>
+  <key>PayloadScope</key>
+  <string>System</string>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>F1E2D3C4-B5A6-4987-A654-3210FEDCBA98</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>
+```
+
+Verify on a managed Mac:
+
+```bash
+plutil -p "/Library/Managed Preferences/com.stablyai.orca.plist"
+```
+
+## Windows (ADMX / Group Policy & Microsoft Intune)
+
+Orca reads admin-owned policy values from `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\StablyAI\Orca`.
+
+### Option A: ADMX / ADML templates (recommended for GPO & Intune)
+
+Download `Orca.admx` and `Orca.adml` from **Orca Cloud Console → Settings → Enterprise → Device management (MDM)**:
+
+- **Group Policy (AD):** Copy `Orca.admx` to `%SystemRoot%\PolicyDefinitions\` and `Orca.adml` to `%SystemRoot%\PolicyDefinitions\en-US\`, then configure under **Computer Configuration → Administrative Templates → Orca**.
+- **Microsoft Intune:** Go to **Devices → Configuration → Import ADMX** and upload `Orca.admx` + `Orca.adml`.
+
+### Option B: Registry (`.reg`)
+
+```reg
+Windows Registry Editor Version 5.00
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\StablyAI\Orca]
+"RequireSignIn"=dword:00000001
+"AllowedOrgIds"="org_YOUR_ORG_ID"
+"SsoDomainHint"="example.com"
+"OfflineGraceHours"=dword:00000048
+```
+
+Verify on Windows:
+
+```powershell
+reg query HKLM\SOFTWARE\Policies\StablyAI\Orca
+```
+
+## Linux & Headless Servers (`orcad` + systemd)
+
+Write a root-owned JSON file at `/etc/orca/managed-policy.json` with mode `0644`. Orca rejects symlinks, non-root ownership, or group/world-writable permissions and fails closed.
+
+```bash
+sudo install -d -o root -g root -m 0755 /etc/orca
+sudo tee /etc/orca/managed-policy.json >/dev/null <<'EOF'
+{
+  "requireSignIn": true,
+  "allowedOrgIds": ["org_YOUR_ORG_ID"],
+  "ssoDomainHint": "example.com",
+  "offlineGraceHours": 72,
+  "disableTelemetry": true
+}
+EOF
+sudo chown root:root /etc/orca/managed-policy.json
+sudo chmod 0644 /etc/orca/managed-policy.json
+```
+
+### Headless `orcad` with systemd
+
+On a shared or remote Linux server running `orcad` under `systemd`, `/etc/orca/managed-policy.json` is loaded automatically at daemon startup:
+
+- All non-auth RPCs and `orca` CLI commands are blocked until the host is signed in with an approved organization.
+- Administrators or users can sign in a headless host via `orca auth login` (the `status.get` and `orcaAccount.*` RPC methods remain accessible for sign-in).
+- Ensure `/etc/orca/managed-policy.json` is readable by the service user (`0644`, owned by `root:root`).
+
+## Security guarantees
+
+- **Fail-closed:** If an OS managed file or registry key exists but is malformed, symlinked, or unreadable due to restricted permissions, Orca locks with a policy error instead of falling back to unmanaged mode.
+- **Endpoint pinning:** On packaged builds with an active managed policy, `ORCA_CLOUD_*` environment variable overrides are ignored so local users cannot redirect sign-in to another server.
+- **Full-surface gating:** While non-compliant, Orca does not mount the workspace shell, blocks direct PTY IPC (`pty:spawn` / `pty:write`), and fences `orcad` / CLI RPCs.
