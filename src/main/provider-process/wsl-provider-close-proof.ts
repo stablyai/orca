@@ -1,21 +1,25 @@
 import { createHash } from 'node:crypto'
-import { constants } from 'node:fs'
-import { link, lstat, mkdir, open, unlink } from 'node:fs/promises'
 import { release } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { readNodeFileHandleWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import { openDirectory } from '../../shared/open-directory'
-import {
-  bestEffortFsyncDirectory,
-  stageSecurePosixFile
-} from '../../shared/secure-storage/secure-file-async-write'
 import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { readOrcadProcessIncarnationAsync } from '../orcad/instance-lock/orcad-process-start-time'
 import { isWslGuestProcessAsync } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { providerOwnershipDirectory } from './provider-ownership-journal'
 import type { ObserveProviderWorkloadExit } from './provider-workload-exit'
+import {
+  MAX_PROOF_BYTES,
+  publishWslProviderCloseReceipt,
+  readReceipt,
+  removeDurableReceipt,
+  removeReceipt,
+  reuseWslProviderCloseReceipt,
+  syncReceiptDirectory,
+  validateReceiptDirectory,
+  type PublishedWslProviderCloseReceipt
+} from './wsl-provider-close-receipt'
 
 type DirectWorkload = {
   sessionId: string
@@ -36,15 +40,22 @@ type ProviderCloseProof = {
   settle: () => Promise<void>
 }
 
-const MAX_PROOF_BYTES = 4096
+type ActiveClose = {
+  observers: Set<() => boolean>
+  receipt: PublishedWslProviderCloseReceipt
+}
+
 const RECEIPT_NAME = /^[a-f0-9]{64}\.json$/
 const DISTRO_INSTANCE = /^[a-f0-9-]{36}:\d+$/i
 const publicationQueue = new Map<string, Promise<void>>()
 
 /** An explicit WSL close outlives the writer lease if its descendants still lack exit proof. */
 export class WslProviderCloseProofs {
-  private readonly active = new Map<string, Set<() => boolean>>()
+  private readonly active = new Map<string, ActiveClose>()
   private readonly pendingDirectory: string
+  private readonly censusDirectoriesToSync = new Set<string>()
+  private readonly censusRetired = new Map<string, ActiveClose>()
+  private pendingScan: Promise<boolean> | undefined
 
   constructor(
     private readonly directory: string,
@@ -71,54 +82,33 @@ export class WslProviderCloseProofs {
         }
       }
       requireCurrent()
-      const createdRoot = await mkdir(dirname(this.directory), { recursive: true, mode: 0o700 })
-      await validateReceiptDirectory(dirname(this.directory))
-      await ensureReceiptDirectory(this.pendingDirectory)
-      await ensureReceiptDirectory(this.directory)
-      const pendingPath = join(this.pendingDirectory, name)
-      const receiptPath = join(this.directory, name)
-      const draft = await stageSecurePosixFile(pendingPath, body, true)
-      let pendingCreated = false
-      let receiptCreated = false
-      try {
-        requireCurrent()
-        pendingCreated = await publishReceipt(draft, pendingPath, body)
-        requireCurrent()
-        receiptCreated = await publishReceipt(pendingPath, receiptPath, body)
-        await unlinkReceipt(draft)
-        await Promise.all([
-          bestEffortFsyncDirectory(this.directory),
-          bestEffortFsyncDirectory(this.pendingDirectory),
-          bestEffortFsyncDirectory(dirname(this.directory)),
-          createdRoot && bestEffortFsyncDirectory(dirname(createdRoot))
-        ])
-        if ((await readReceipt(pendingPath))?.toString('utf8') !== body) {
-          throw new Error('WSL direct provider close publication was lost')
-        }
-        requireCurrent()
-      } catch (error) {
-        await unlinkReceipt(draft)
-        if (receiptCreated) {
-          await removeReceipt(this.directory, name, body)
-        }
-        if (pendingCreated) {
-          await removeReceipt(this.pendingDirectory, name, body)
-        }
-        throw error
+      const files = {
+        name,
+        body,
+        directory: this.directory,
+        pendingDirectory: this.pendingDirectory
       }
-      const owners = this.active.get(name) ?? new Set<() => boolean>()
-      this.active.set(name, owners)
+      let active = this.active.get(name)
+      if (active) {
+        await reuseWslProviderCloseReceipt(files, active.receipt, requireCurrent)
+        requireCurrent()
+      } else {
+        const receipt = await publishWslProviderCloseReceipt(files, requireCurrent)
+        active = { observers: new Set(), receipt }
+        this.active.set(name, active)
+      }
+      const { observers } = active
       const publishingClose = () => false
-      owners.add(publishingClose)
+      observers.add(publishingClose)
       return {
         observe: (proven) => {
-          owners.add(proven)
-          owners.delete(publishingClose)
+          observers.add(proven)
+          observers.delete(publishingClose)
         },
         settle: async () => {
           await this.serialize(name, async () => {
-            owners.delete(publishingClose)
-            await this.recheck(name)
+            observers.delete(publishingClose)
+            await this.retireProvenClose(name)
           })
         }
       }
@@ -126,12 +116,33 @@ export class WslProviderCloseProofs {
   }
 
   async hasPending(): Promise<boolean> {
+    const scan = (this.pendingScan ??= this.scanPending().finally(() => {
+      this.pendingScan = undefined
+    }))
+    return (await scan) || this.active.size > 0
+  }
+
+  private async scanPending(): Promise<boolean> {
     const distro = this.distroInstance()
-    return (
+    const pending =
       (await this.hasPendingIn(this.pendingDirectory, distro)) ||
-      (await this.hasPendingIn(this.directory, distro)) ||
-      this.active.size > 0
+      (await this.hasPendingIn(this.directory, distro))
+    const flushes = await Promise.allSettled(
+      [...this.censusDirectoriesToSync].map(async (directory) => {
+        await syncReceiptDirectory(directory)
+        this.censusDirectoriesToSync.delete(directory)
+      })
     )
+    if (flushes.some((flush) => flush.status === 'rejected')) {
+      return true
+    }
+    for (const [name, retired] of this.censusRetired) {
+      if (this.active.get(name) === retired) {
+        this.active.delete(name)
+      }
+    }
+    this.censusRetired.clear()
+    return pending
   }
 
   private async hasPendingIn(directory: string, distro: string | null): Promise<boolean> {
@@ -145,10 +156,11 @@ export class WslProviderCloseProofs {
           return true
         }
         const pending = await this.serialize(entry.name, async () => {
-          const buffer = await readReceipt(join(directory, entry.name))
-          if (!buffer) {
+          const receipt = await readReceipt(join(directory, entry.name))
+          if (!receipt) {
             return false
           }
+          const { buffer } = receipt
           const proofDistro: unknown = JSON.parse(buffer.toString('utf8')).distro
           if (
             typeof proofDistro !== 'string' ||
@@ -157,11 +169,12 @@ export class WslProviderCloseProofs {
           ) {
             return true
           }
-          if (proofDistro !== distro) {
-            await this.retire(entry.name)
-            return false
+          const active = this.active.get(entry.name)
+          if (proofDistro === distro && !closeProven(active)) {
+            return true
           }
-          return !(await this.recheck(entry.name))
+          await this.retireInCensus(entry.name, active)
+          return false
         })
         if (pending) {
           return true
@@ -181,102 +194,30 @@ export class WslProviderCloseProofs {
     )
   }
 
-  private async recheck(name: string): Promise<boolean> {
-    const owners = this.active.get(name)
-    if (!owners?.size || ![...owners].every((proven) => proven())) {
-      return false
-    }
-    await this.retire(name)
-    return true
-  }
-
-  private async retire(name: string): Promise<void> {
-    await removeReceipt(this.directory, name)
-    await removeReceipt(this.pendingDirectory, name)
-    this.active.delete(name)
-  }
-}
-
-async function ensureReceiptDirectory(directory: string): Promise<void> {
-  await mkdir(directory, { recursive: true, mode: 0o700 })
-  await validateReceiptDirectory(directory)
-}
-
-async function validateReceiptDirectory(directory: string): Promise<void> {
-  const stats = await lstat(directory)
-  if (!stats.isDirectory() || (stats.mode & 0o077) !== 0 || stats.uid !== process.getuid?.()) {
-    throw new Error('WSL direct provider close directory is not private')
-  }
-}
-
-async function readReceipt(path: string): Promise<Buffer | null> {
-  const handle = await open(
-    path,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-  ).catch((error: unknown) => {
-    if (!hasErrorCode(error, 'ENOENT')) {
-      throw error
-    }
-    return null
-  })
-  if (!handle) {
-    return null
-  }
-  try {
-    const { buffer, stats } = await readNodeFileHandleWithinLimit(handle, MAX_PROOF_BYTES, {
-      regularFileOnly: true
-    })
-    if ((stats.mode & 0o077) !== 0 || stats.uid !== process.getuid?.()) {
-      throw new Error('WSL direct provider close receipt is not private')
-    }
-    return buffer
-  } finally {
-    await handle.close()
-  }
-}
-
-async function publishReceipt(source: string, target: string, body: string): Promise<boolean> {
-  try {
-    // The existing claim belongs to its original close. Both names can share one durable inode.
-    await link(source, target)
-    return true
-  } catch (error) {
-    if (!hasErrorCode(error, 'EEXIST') || (await readReceipt(target))?.toString('utf8') !== body) {
-      throw error
-    }
-    return false
-  }
-}
-
-async function unlinkReceipt(path: string): Promise<void> {
-  await unlink(path).catch(ignoreMissing)
-}
-
-async function removeReceipt(
-  directory: string,
-  name: string,
-  expectedBody?: string
-): Promise<void> {
-  try {
-    await validateReceiptDirectory(directory)
-    const path = join(directory, name)
-    if (
-      expectedBody !== undefined &&
-      (await readReceipt(path))?.toString('utf8') !== expectedBody
-    ) {
+  private async retireProvenClose(name: string): Promise<void> {
+    if (!closeProven(this.active.get(name))) {
       return
     }
-    await unlinkReceipt(path)
-    await bestEffortFsyncDirectory(directory)
-  } catch (error) {
-    ignoreMissing(error)
+    await removeDurableReceipt(this.directory, name)
+    await removeDurableReceipt(this.pendingDirectory, name)
+    this.active.delete(name)
+  }
+
+  private async retireInCensus(name: string, active: ActiveClose | undefined): Promise<void> {
+    for (const directory of [this.directory, this.pendingDirectory]) {
+      if (await removeReceipt(directory, name)) {
+        this.censusDirectoriesToSync.add(directory)
+      }
+    }
+    if (active) {
+      this.censusRetired.set(name, active)
+    }
   }
 }
 
-function ignoreMissing(error: unknown): void {
-  if (!hasErrorCode(error, 'ENOENT')) {
-    throw error
-  }
+function closeProven(active: ActiveClose | undefined): boolean {
+  const observers = active?.observers
+  return Boolean(observers?.size && [...observers].every((prove) => prove()))
 }
 
 let localProofs: Promise<WslProviderCloseProofs | null> | undefined
