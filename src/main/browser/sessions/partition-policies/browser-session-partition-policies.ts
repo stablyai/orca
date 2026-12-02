@@ -21,6 +21,10 @@ import {
   type BrowserSessionPermissionOptions
 } from '../../site-settings/permissions/browser-session-permission-handlers'
 import { registerBrowserSessionSitePermissions } from '../../site-settings/permissions/browser-site-permission-memory'
+import {
+  installBrowserSessionFileProtocolGuard,
+  removeBrowserSessionFileProtocolGuard
+} from './browser-session-file-protocol-guard'
 
 const configuredPartitions = new Set<string>()
 const userAgentPolicyDisposerBySession = new WeakMap<Session, () => void>()
@@ -73,6 +77,8 @@ export async function installBrowserSessionPartitionPolicies(
     userAgentExceptions?: boolean
     /** False for a session that blocks all network itself, so no certificate exception can apply. */
     certificateRequestGuard?: boolean
+    /** False for sessions that already cancel non-preview schemes (e.g. document preview). */
+    fileProtocolGuard?: boolean
   } = {}
 ): Promise<void> {
   const { partition } = profile
@@ -91,6 +97,9 @@ export async function installBrowserSessionPartitionPolicies(
 
   if (options.certificateRequestGuard !== false) {
     browserManager.installCertificateRequestGuard(sess)
+  }
+  if (options.fileProtocolGuard !== false) {
+    installBrowserSessionFileProtocolGuard(sess)
   }
   if (options?.permissions === 'deny') {
     sess.setPermissionRequestHandler((_webContents, permission, callback) =>
@@ -136,6 +145,7 @@ export function clearBrowserSessionPartitionPolicies(partition: string, sess: Se
   retireBrowserSessionUserAgentPolicy(sess)
   configuredPartitions.delete(partition)
   browserManager.removeCertificateRequestGuard(sess)
+  removeBrowserSessionFileProtocolGuard(sess)
   sess.removeListener('will-download', handleWillDownload)
   sess.removeListener('will-download', handleDeniedWillDownload)
   sess.removeListener('file-system-access-restricted', denyRestrictedFileSystemAccess)

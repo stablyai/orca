@@ -159,6 +159,11 @@ export function installDocPreviewProtocolHandler(): void {
     },
     // Previews have no browsing-page download flow or ambient device permissions. The block above
     // already cancels all network, and the certificate guard would replace it as onBeforeRequest.
-    { downloads: 'deny', permissions: 'deny', certificateRequestGuard: false }
+    {
+      downloads: 'deny',
+      permissions: 'deny',
+      certificateRequestGuard: false,
+      fileProtocolGuard: false
+    }
   )
 }
