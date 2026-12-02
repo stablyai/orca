@@ -18,7 +18,7 @@ import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { readKimiWireSessionWorkDir } from '../../../ai-vault/scanners/kimi/session-scanner-kimi-paths'
 import { parseHermesSqliteSessionViaWorker } from '../../../ai-vault/scanners/hermes/session-scanner-hermes-worker'
 import { readOpenCodeTranscriptSignalViaWorker } from '../../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
-import { samePiDirectory } from '../../../pi/rpc/launch/rpc-launch-resolution'
+import { samePiDirectory } from '../../../pi/rpc/launch/pi-session-header'
 import { admitTranscriptPath } from '../../transcript-discovery/transcript-path-admission'
 import { adoptedDirectoryProbes } from './adopted-directory-probe'
 import {

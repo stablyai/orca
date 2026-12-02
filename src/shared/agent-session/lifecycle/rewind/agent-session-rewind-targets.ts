@@ -1,5 +1,9 @@
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../records/agent-session-fork'
-import { isAgentSessionRewindTarget, savedRewindKeys } from './agent-session-rewind'
+import {
+  isAgentSessionRewindTarget,
+  savedRewindKeys,
+  type AgentSessionRewindSupport
+} from './agent-session-rewind'
 import { readAgentJournalTurn } from '../records/agent-session-turn-record'
 import type { StructuredAgentSessionState } from '../../view/live-read/structured-agent-session-reducer'
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
@@ -9,16 +13,21 @@ import {
   isAgentSessionContextClear
 } from '../../conversation-context/agent-session-context-clear'
 
-/** User messages past `floor` the host can rewind to. */
+/** User messages past `floor` the host can rewind to. A sent row needs a provider item id to be cut,
+ *  unless the host cuts at the prompt text itself (Pi). */
 export function agentSessionRewindTargetIds(
   {
     items,
-    submissions
+    submissions,
+    support
   }: Pick<StructuredAgentSessionState, 'submissions'> & {
     items: readonly AgentJournalRenderItem[]
+    support?: AgentSessionRewindSupport
   },
   floor: number
 ): ReadonlySet<string> {
+  // The host cuts at the prompt text the agent received (Pi), so sent rows need no provider item id.
+  const cutsAtPrompt = support?.supported === true && support.cutsAtPrompt === true
   const opener = turnOpeners(items)
   const keys = savedRewindKeys(submissions)
   return new Set(
@@ -26,7 +35,9 @@ export function agentSessionRewindTargetIds(
       .filter(
         (item) =>
           item.sequence > floor &&
-          (keys.nativeIdentity(item.itemId) !== null || !keys.hasSubmission(item.itemId)) &&
+          (cutsAtPrompt ||
+            keys.nativeIdentity(item.itemId) !== null ||
+            !keys.hasSubmission(item.itemId)) &&
           isAgentSessionRewindTarget(item, (turn) => opener.get(turn))
       )
       .map((item) => item.itemId)

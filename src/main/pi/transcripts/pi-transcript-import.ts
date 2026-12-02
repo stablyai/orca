@@ -4,7 +4,7 @@ import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-ac
 import { walkSessionFiles } from '../../ai-vault/discovery/session-scanner-discovery'
 import { piSessionHistorySessionsDir } from '../../ai-vault/discovery/session-scanner-agent-sources'
 import { directoryTranscriptImport } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
-import { readPiSessionHeader } from '../rpc/launch/rpc-launch-resolution'
+import { readPiSessionHeader } from '../rpc/launch/pi-session-header'
 
 export const PI_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: () => piSessionHistorySessionsDir(),

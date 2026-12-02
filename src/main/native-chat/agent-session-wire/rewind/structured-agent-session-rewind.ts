@@ -1,9 +1,7 @@
-import { usableJournalHistoryOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type {
   AgentSessionRewindParams,
-  AgentSessionRewindRecord,
   AgentSessionRewindResult
 } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionMutationResult } from '../../../../shared/agent-session/agent-session-wire'
@@ -21,13 +19,10 @@ import { readHostStructuredAgentSessionWork } from '../observations/structured-a
 import { conversationCommandBlocked } from '../operations/structured-conversation-command-admission'
 import { completedStructuredRewind } from './structured-rewind-replay'
 import { rewindRefusal, rewindRefusalBehindClear } from './structured-rewind-refusal'
-import {
-  isStructuredRewindTarget,
-  providerItemIdOf,
-  structuredRewindCut
-} from './structured-rewind-cut'
+import { isStructuredRewindTarget, structuredRewindCut } from './structured-rewind-cut'
 import { recoverStructuredRewind } from './structured-rewind-recovery'
 import { persistRewindRecord } from './structured-rewind-record'
+import { recordPreparedStructuredRewind } from './structured-rewind-prepare'
 
 import {
   rewindInDoubt,
@@ -48,11 +43,11 @@ export async function rewindStructuredAgentSession(
   } = context
   const fields = { itemId: params.itemId, expectedEpoch: params.expectedEpoch }
   const operation = { method: 'agentSession.rewind', fields }
-  // A fork can be saved without a running agent; other rewinds require the provider itself.
+  // A fork saves at rest unless its provider forks through the agent; other rewinds need the agent.
   const agent = store.getConversation(sessionId)?.provider
-  const rewindsByFork =
-    agent !== undefined &&
-    context.deps.agents.registration(agent)?.adapter.forkForRewind !== undefined
+  const provider =
+    agent === undefined ? undefined : context.deps.agents.registration(agent)?.adapter
+  const forksAtRest = provider?.forkForRewind !== undefined && !provider.forksThroughAgent
   const run = async (selection: ReadyOperationSelection) => {
     let completionReceipt: JournalOperationReceipt | undefined
     const result = await admitAndRunAgentSessionMutation<AgentSessionRewindResult>({
@@ -62,7 +57,7 @@ export async function rewindStructuredAgentSession(
       logger: context.deps.logger,
       callerKey: caller.callerKey,
       envelope: params.envelope,
-      prepareSession: rewindsByFork
+      prepareSession: forksAtRest
         ? sendPreparation(context, params.envelope, { refusesInRun: true }, selection)
         : openWithReadyStructuredAgentSessionChild(context, params.envelope, selection),
       journal: () => context.sessions.get(sessionId)?.journal,
@@ -78,7 +73,7 @@ export async function rewindStructuredAgentSession(
       now: context.now,
       plan: {
         ...operation,
-        ...(rewindsByFork ? { conversationWrite: true } : {}),
+        ...(forksAtRest ? { conversationWrite: true } : {}),
         recoverUnknownFromDurableState: true,
         settledOutcome: (rewind: AgentSessionRewindResult) => ({
           status: 'succeeded' as const,
@@ -139,6 +134,7 @@ export async function rewindStructuredAgentSession(
             'beforeMessage' in cut
               ? await ctx.adapter.forkForRewind?.({
                   record,
+                  fence: ctx.fence,
                   beforeMessage: cut.beforeMessage,
                   rewindOperationId: clientOperationId
                 })
@@ -157,34 +153,24 @@ export async function rewindStructuredAgentSession(
           if ('beforeTurnId' in cut && !proof?.ok) {
             return rewindRefusal(proof?.reason ?? 'unsupported')
           }
-          const contextFloor = (await ctx.journal.reads.rewindTarget(params.itemId)).floor
-          const prepared: AgentSessionRewindRecord = {
-            operationId: clientOperationId,
-            callerKey: caller.callerKey,
-            itemId: params.itemId,
-            providerItemId: await providerItemIdOf(ctx.journal, params.itemId),
-            expectedEpoch: params.expectedEpoch,
-            phase: 'prepared',
-            ...(fork?.ok
-              ? {
-                  providerFork: {
-                    ...fork.fork,
-                    ...(usableJournalHistoryOrigin(await ctx.journal.reads.historyOrigin())
-                      ?.kind === 'native_copy'
-                      ? {}
-                      : { coverage: undefined })
-                  }
-                }
-              : {}),
-            ...(proof?.ok ? { providerRevert: proof.revert } : {}),
-            ...(contextFloor && record.providerContextBoundary
-              ? {
-                  contextClearOperationId: record.providerContextBoundary.operationId,
-                  contextClearSequence: contextFloor.sequence
-                }
-              : {})
-          }
-          await persistRewindRecord(store, sessionId, ctx.fence, prepared)
+          // Once forked, a failed read or save stops the agent, so it never runs on an unrecorded fork.
+          const { prepared, contextFloor } = await recordPreparedStructuredRewind({
+            store,
+            journal: ctx.journal,
+            logger: context.deps.logger,
+            sessionId,
+            fence: ctx.fence,
+            record,
+            rewind: {
+              operationId: clientOperationId,
+              callerKey: caller.callerKey,
+              itemId: params.itemId,
+              expectedEpoch: params.expectedEpoch
+            },
+            fork: fork?.ok ? fork.fork : undefined,
+            revert: proof?.ok ? proof.revert : undefined,
+            stopForkedAgent: () => stopForFork(context, sessionId)
+          })
           ctx.publish()
           store.requireWritableRecord(sessionId)
           const provider =
@@ -257,7 +243,7 @@ export async function rewindStructuredAgentSession(
     operation,
     run,
     {
-      needsAgent: () => !rewindsByFork,
+      needsAgent: () => !forksAtRest,
       beforeAgent: () => rewindRefusalBehindClear(context.sessions.get(sessionId)?.journal, params)
     }
   )
