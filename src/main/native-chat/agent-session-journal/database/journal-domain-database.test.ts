@@ -26,8 +26,15 @@ import {
 } from './journal-domain-database'
 import { readMailWithdrawal } from '../writing/mail-withdrawal-receipts'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { migrateJournalDomainSchema } from '../journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
+import { readJournalDomainOutline } from '../journal-domain-outline'
+import { readJournalDomainEarliestAcceptedOperationSequence } from '../journal-domain-send-and-prompt-reads'
+import { sqlJournalStatusItems } from '../journal-sql-status-items'
+import { JournalSqlScope } from '../journal-sql-scope'
+import { JournalSqlStatusContext } from '../journal-sql-status-context'
+import { readJournalSqlTurnUsageLimit } from '../journal-sql-usage-limit-lookup'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -416,4 +423,72 @@ it('records the original as last absorbed without copying its later profile meta
       .get()
   ).toEqual({ value: 'history still owed' })
   reopened.close()
+})
+
+it('skips full-table journal_items index builds on populated upgrades and serves reads via baseline indexes', () => {
+  const deferredIndexes = [
+    'journal_items_outline_source',
+    'journal_items_opener_sequence',
+    'journal_items_root_turn_position',
+    'journal_items_usage_limit_status'
+  ]
+  const indexNames = (db: Database.Database): string[] =>
+    db
+      .prepare("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'journal_items_%'")
+      .all()
+      .map((row) => String(row.name))
+
+  // A brand-new empty DB creates all additive journal_items indexes immediately.
+  const freshFile = join(directory(), 'fresh.db')
+  const fresh = open(freshFile)
+  for (const name of deferredIndexes) {
+    expect(indexNames(fresh)).toContain(name)
+  }
+
+  // Simulate an existing v1.4.286 DB with populated journal_items and without the 4 post-v1.4.286 indexes.
+  const upgradedFile = join(directory(), 'upgraded.db')
+  const seeded = new Database(upgradedFile)
+  seeded.exec(JOURNAL_DOMAIN_SCHEMA_001)
+  seeded.pragma('user_version = 2')
+  seeded.exec(`
+    INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
+      VALUES('s1', 'w1', 'ep1', 2, 0, 1);
+    INSERT INTO journal_items(
+      session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+      hidden, root, kind, message_role, turn_id, turn_item_id, opener_item_id,
+      payload_json, outline_source_json, placement_json
+    ) VALUES (
+      's1', 'ep1', 'turn-1', 1, 1, 1, 0, 1,
+      0, 1, 'turn', NULL, 't1', 'turn-1', '${agentJournalSubmissionKey('op-1')}',
+      '{"itemId":"turn-1","sequence":1,"body":{"kind":"turn","turnId":"t1","state":"completed"}}',
+      NULL, '{}'
+    );
+    INSERT INTO journal_submission_attempts(
+      session_id, epoch, message_id, attempt_sequence, attempt_index, current, item_id, ordinal,
+      submitted_at, fingerprint, dispatch_state, dispatch_fence, payload_json, outline_json
+    ) VALUES (
+      's1', 'ep1', 'op-1', 1, 0, 1, 'msg-1', 1,
+      1000, 'fp-1', 'accepted', 1, '{"messageId":"op-1","itemId":"msg-1"}', '{"messageId":"op-1"}'
+    );
+  `)
+  seeded.close()
+
+  const upgraded = open(upgradedFile)
+  for (const name of deferredIndexes) {
+    expect(indexNames(upgraded)).not.toContain(name)
+  }
+
+  // All 4 query paths succeed without requiring the deferred indexes.
+  const scope = new JournalSqlScope(upgraded, 's1', 'ep1')
+  expect(readJournalDomainOutline(scope, 64 * 1024).outline.sessionId).toBe('s1')
+  expect(readJournalDomainEarliestAcceptedOperationSequence(scope, ['op-1'], 2, 'ep1')).toBe(1)
+  const statusContext = new JournalSqlStatusContext(scope)
+  const rootTurns = [
+    ...sqlJournalStatusItems(scope, (itemId) => statusContext.item(itemId), {
+      kind: 'turns',
+      root: true
+    })
+  ]
+  expect(rootTurns.map((entry) => entry.item.itemId)).toEqual(['turn-1'])
+  expect(readJournalSqlTurnUsageLimit(statusContext, 'turn-1')).toBeNull()
 })

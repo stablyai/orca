@@ -6,7 +6,10 @@ import type { AgentJournalSubmission } from '../../../shared/agent-session/journ
 import type Database from '../../sqlite/sync-database'
 import { boundJournalConversationOutline } from './journal-outline-budget'
 import type { JournalOutlineSource } from './journal-domain-outline-source'
-import { OUTLINE_SOURCE_ROW_SQL } from './database/journal-submission-window-indexes'
+import {
+  hasJournalLookupIndex,
+  OUTLINE_SOURCE_ROW_SQL
+} from './database/journal-submission-window-indexes'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
 
@@ -40,9 +43,12 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
       // A damaged cache can be reconstructed from the current compact source.
     }
   }
+  const outlineIndex = hasJournalLookupIndex(db, 'journal_items_outline_source')
+    ? 'journal_items_outline_source'
+    : 'journal_items_send_place'
   const sources = db
     .prepare(`SELECT outline_source_json FROM journal_items
-    INDEXED BY journal_items_outline_source WHERE session_id=? AND epoch=? AND ${OUTLINE_SOURCE_ROW_SQL}
+    INDEXED BY ${outlineIndex} WHERE session_id=? AND epoch=? AND ${OUTLINE_SOURCE_ROW_SQL}
     ORDER BY sequence,sequence_index,ordinal`)
     .all(...prefix)
     .map((row) => scope.decode<JournalOutlineSource>(row.outline_source_json))

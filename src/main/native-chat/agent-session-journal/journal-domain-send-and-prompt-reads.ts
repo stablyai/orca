@@ -6,6 +6,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { sendHeads, type Send } from './journal-operation-window-sends'
 import {
+  hasJournalLookupIndex,
   OPENER_TURN_ROW_SQL,
   QUEUE_CARD_CONSUMED_AS_SQL,
   SEND_QUEUED_CARD_SQL,
@@ -215,9 +216,11 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
       earliest = sequence
     }
   }
-  const openerStmt = scope.db
-    .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_opener_sequence
-    WHERE session_id=? AND epoch=? AND opener_item_id=? AND ${OPENER_TURN_ROW_SQL}
+  const openerIndex = hasJournalLookupIndex(scope.db, 'journal_items_opener_sequence')
+    ? 'journal_items_opener_sequence'
+    : 'journal_items_opener'
+  const openerStmt = scope.db.prepare(`SELECT sequence FROM journal_items INDEXED BY ${openerIndex}
+    WHERE session_id=? AND epoch=? AND opener_item_id=? AND opener_item_id IS NOT NULL AND ${OPENER_TURN_ROW_SQL}
     AND sequence>? AND sequence<?
     ORDER BY sequence ASC LIMIT 1`)
   const probedKeys = new Set<string>()

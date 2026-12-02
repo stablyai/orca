@@ -3,6 +3,7 @@ import {
   JOURNAL_ASYNC_QUESTION_ROWS,
   JOURNAL_PERSON_PROMPT_ROWS
 } from './database/journal-async-question-index'
+import { hasJournalLookupIndex } from './database/journal-submission-window-indexes'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
   readJournalDomainStopStates,
@@ -43,7 +44,9 @@ export function* sqlJournalStatusItems(
       if (selection.root) {
         predicates.push('root=1')
         // Without stats SQLite ties on journal_items_status_turn and scans subagent turns.
-        indexedBy = 'INDEXED BY journal_items_root_turn_position'
+        if (hasJournalLookupIndex(scope.db, 'journal_items_root_turn_position')) {
+          indexedBy = 'INDEXED BY journal_items_root_turn_position'
+        }
       }
       ascending = selection.direction === 'asc'
       single = selection.first === true

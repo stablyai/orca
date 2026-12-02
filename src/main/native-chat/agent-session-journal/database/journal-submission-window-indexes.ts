@@ -20,7 +20,7 @@ export const JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL = `(CASE WHEN json_valid(pay
 
 // No user_version change: older builds never name these indexes, and SQLite keeps them current on
 // every write. They let a window through one turn find its sends without visiting every send.
-const JOURNAL_SUBMISSION_WINDOW_INDEXES = `
+const JOURNAL_BASELINE_LOOKUP_INDEXES = `
 CREATE INDEX IF NOT EXISTS journal_submission_queued_card
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_submission_queued_card_settled
@@ -32,7 +32,11 @@ CREATE INDEX IF NOT EXISTS journal_submission_answered_turn
 CREATE INDEX IF NOT EXISTS journal_submission_provider_item
   ON journal_submission_attempts(session_id, epoch, provider_item_id) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_items_send_place
-  ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};
+  ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};`
+
+// Additive journal_items indexes added after v1.4.286: never built synchronously over an existing
+// populated journal_items table, which would scan gigabytes before chats can open.
+const JOURNAL_EMPTY_TABLE_ITEMS_INDEXES = `
 CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
   ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${OPENER_TURN_ROW_SQL};
 CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
@@ -47,7 +51,32 @@ CREATE INDEX IF NOT EXISTS journal_items_opener_sequence
 const AGENT_SESSION_TAB_LOOKUP_INDEX = `
 CREATE INDEX IF NOT EXISTS agent_session_tabs_session ON agent_session_tabs(session_id);`
 
+const journalItemIndexesByDb = new WeakMap<Database.Database, ReadonlySet<string>>()
+
+/** Cached check for an additive `journal_items` index that upgraded databases omit to keep startup instant. */
+export function hasJournalLookupIndex(db: Database.Database, indexName: string): boolean {
+  let names = journalItemIndexesByDb.get(db)
+  if (!names) {
+    const rows = db.pragma("index_list('journal_items')")
+    const set = new Set<string>()
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        if (row && typeof row === 'object' && 'name' in row && typeof row.name === 'string') {
+          set.add(row.name)
+        }
+      }
+    }
+    names = set
+    journalItemIndexesByDb.set(db, names)
+  }
+  return names.has(indexName)
+}
+
 /** Lookup indexes added without a user_version change. */
 export function ensureJournalLookupIndexes(db: Database.Database): void {
-  db.exec(`${JOURNAL_SUBMISSION_WINDOW_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`)
+  db.exec(`${JOURNAL_BASELINE_LOOKUP_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`)
+  if (db.prepare('SELECT 1 FROM journal_items LIMIT 1').get() === undefined) {
+    db.exec(JOURNAL_EMPTY_TABLE_ITEMS_INDEXES)
+    journalItemIndexesByDb.delete(db)
+  }
 }
