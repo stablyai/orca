@@ -32103,6 +32103,7 @@
       "removing": "Removing…",
       "installed": "Installed",
       "inWsl": "Approved, added inside WSL",
+      "removeWslUnavailable": "Remove isn’t available for WSL yet",
       "pending": "Added when it next starts",
       "approved": "Approved, not added yet",
       "notInstalled": "Not installed",
