@@ -20,15 +20,18 @@ it('leaves guest files alone if Codex consent is revoked while its writer is que
   const predecessor = runExclusivelyForCodexTrustConfig(tomlPath, () => pending.promise)
   let enabled = true
   try {
-    const install = installManagedHooksIntoWslRuntime({
-      configPath,
-      tomlPath,
-      scriptPath,
-      commandScriptPath: '/home/guest/.codex/.orca/agent-hooks/codex-hook.sh',
-      trustConfigPath: '/home/guest/.codex/hooks.json',
-      linuxRuntimeHome: '/home/guest/.codex',
-      wslDistro: 'test-distro'
-    }, () => enabled)
+    const install = installManagedHooksIntoWslRuntime(
+      {
+        configPath,
+        tomlPath,
+        scriptPath,
+        commandScriptPath: '/home/guest/.codex/.orca/agent-hooks/codex-hook.sh',
+        trustConfigPath: '/home/guest/.codex/hooks.json',
+        linuxRuntimeHome: '/home/guest/.codex',
+        wslDistro: 'test-distro'
+      },
+      () => enabled
+    )
     enabled = false
     pending.resolve()
     expect(await install).toBeNull()

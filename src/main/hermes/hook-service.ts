@@ -27,6 +27,7 @@ import {
   getPluginFilesState,
   listManagedProfileHomes,
   readConfigFile,
+  removeOwnedHermesPluginFiles,
   writeConfigFile,
   writePluginFiles
 } from './hermes-home-filesystem'
@@ -186,8 +187,19 @@ export class HermesHookService {
     return installHermesHooksRemote(sftp, remoteHome)
   }
 
-  remove(): AgentHookInstallStatus {
+  remove(canModify?: (path: string) => boolean): AgentHookInstallStatus {
     const configPath = getConfigPath()
+    const pluginDir = getPluginDir()
+    const removePlugin = (dir: string): void => {
+      if (canModify) {
+        removeOwnedHermesPluginFiles(dir)
+      } else {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    if (canModify && (!canModify(configPath) || !canModify(pluginDir))) {
+      throw new Error('Hermes hooks are redirected outside the guest home.')
+    }
     const parsed = readConfigFile(configPath)
     if (!parsed.ok) {
       return {
@@ -211,12 +223,16 @@ export class HermesHookService {
     if (next.content !== parsed.content) {
       writeConfigFile(configPath, next.content)
     }
-    const pluginDir = getPluginDir()
     if (getPluginFilesState(pluginDir).managed) {
-      rmSync(pluginDir, { recursive: true, force: true })
+      removePlugin(pluginDir)
     }
     updateManagedProfiles(removeOrcaStatusContent, {
-      afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
+      beforeConfig: (dir) => {
+        if (canModify && (!canModify(dir) || !canModify(getConfigPath(dirname(dirname(dir)))))) {
+          throw new Error('Hermes profile hooks are redirected outside the guest home.')
+        }
+      },
+      afterConfig: removePlugin
     })
     return this.getStatus()
   }

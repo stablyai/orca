@@ -8,7 +8,7 @@ import { removeWslGuestAgentHooks } from './agent-hook-removal'
 async function main(): Promise<void> {
   const agents = process.argv.slice(2).filter(isAgentHookTarget)
   const { environment } = createNodeServiceEnvironment({
-    getPath: (name) => name === 'userData' ? getOrcaUserDataPath() : homedir(),
+    getPath: (name) => (name === 'userData' ? getOrcaUserDataPath() : homedir()),
     getAppPath: () => __dirname,
     getVersion: () => '',
     isPackaged: () => true

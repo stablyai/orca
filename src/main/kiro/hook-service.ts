@@ -41,7 +41,10 @@ import {
   removeManagedKiroHooks,
   serializeKiroAgentConfig
 } from './hook-settings'
-import { getKiroRemoteStandaloneHooksFilePath } from './standalone-hook-settings'
+import {
+  getKiroRemoteStandaloneHooksFilePath,
+  getKiroStandaloneHooksFilePath
+} from './standalone-hook-settings'
 import {
   getKiroStandaloneHooksStatus,
   installKiroStandaloneHooks,
@@ -267,8 +270,10 @@ export class KiroHookService {
     }
   }
 
-  remove(): AgentHookInstallStatus {
-    removeKiroStandaloneHooks()
+  remove(canModify: (path: string) => boolean = () => true): AgentHookInstallStatus {
+    if (canModify(getKiroStandaloneHooksFilePath())) {
+      removeKiroStandaloneHooks()
+    }
     const agentsDir = getKiroAgentsDir()
     const files = readLocalAgentFiles(agentsDir)
     if (files === null) {
@@ -276,7 +281,7 @@ export class KiroHookService {
     }
     const isManaged = getKiroManagedCommandMatcher()
     for (const file of files) {
-      if ('error' in file) {
+      if ('error' in file || !canModify(join(agentsDir, file.fileName))) {
         continue
       }
       const next = removeManagedKiroHooks(file.config, isManaged)

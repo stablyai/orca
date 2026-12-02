@@ -186,7 +186,11 @@ export class CodexHookService {
   ): Promise<AgentHookInstallStatus> {
     if (isHooksEnabled()) {
       // Install hooks into the managed account's launch home, where its Codex reads trust.
-      const wslStatus = await this.installForRuntimeHomeSerialized(runtimeHomePath, target, isHooksEnabled)
+      const wslStatus = await this.installForRuntimeHomeSerialized(
+        runtimeHomePath,
+        target,
+        isHooksEnabled
+      )
       // A WSL home skipped for a stopped distro must not fall to the host writer, over UNC.
       if (!wslStatus && runtimeHomePath && isCodexWslRuntimeHome(runtimeHomePath, target)) {
         return skippedWslHookInstallStatus(runtimeHomePath)

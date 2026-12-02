@@ -36,12 +36,13 @@ export async function removeSavedHostCodexAccountHooks(
     if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
       continue
     }
-    const ownership = () => resolveHostCodexManagedHomeVerdict({
-      candidatePath: account.managedHomePath,
-      expectedAccountId: account.id,
-      managedAccountsRoot,
-      systemCodexHomePath
-    })
+    const ownership = () =>
+      resolveHostCodexManagedHomeVerdict({
+        candidatePath: account.managedHomePath,
+        expectedAccountId: account.id,
+        managedAccountsRoot,
+        systemCodexHomePath
+      })
     try {
       const verdict = ownership()
       if (verdict.kind === 'untrusted') {

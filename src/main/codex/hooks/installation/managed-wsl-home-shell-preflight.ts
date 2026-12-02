@@ -62,7 +62,11 @@ export async function prepareManagedWslCodexHomeBeforeShellLaunch(args: {
     WSL_MANAGED_HOME_REALPATH_TIMEOUT_MS,
     null
   )
-  if (!realHome || !wslRuntimeHomePathsEqual(realHome, target.runtimeHomePath) || !args.isHooksEnabled()) {
+  if (
+    !realHome ||
+    !wslRuntimeHomePathsEqual(realHome, target.runtimeHomePath) ||
+    !args.isHooksEnabled()
+  ) {
     return null
   }
   const install =

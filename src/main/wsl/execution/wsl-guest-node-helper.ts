@@ -5,6 +5,7 @@ import { ensureWslPinnedRuntime } from './wsl-pinned-runtime'
 import { relayBundleCandidates } from './relay-bundle-paths'
 import { describeWslProcessFailure } from './wsl-process-failure'
 import { runWslProcess, type WslSpec } from './wsl-runner'
+import { buildWslExistingNodeSearch } from './wsl-existing-node-search'
 
 async function runGuest(
   distro: string,
@@ -49,7 +50,7 @@ async function findBundledHelper(filename: string): Promise<string | null> {
 // Per distro: the pinned Node and each helper's guest path, so a warm run is one wsl.exe, not six.
 const resolvedGuests = new Map<string, { node: string; helpers: Map<string, string> }>()
 
-/** Runs a bundled guest helper on Orca's pinned Node inside the distro; returns its stdout. */
+/** Runs a bundled guest helper inside the distro and returns its stdout. */
 export async function runWslGuestNodeHelper(args: {
   distro: string
   helperFilename: string
@@ -58,6 +59,8 @@ export async function runWslGuestNodeHelper(args: {
   helperArgs: readonly string[]
   timeoutMs: number
   maxOutputBytes?: number
+  /** Removal uses the same Node search as the relay without installing a runtime. */
+  useExistingRuntime?: boolean
   /** Throws once the distro stopped; `wsl -d` would boot it again. */
   requireRunning?: () => Promise<void>
 }): Promise<string> {
@@ -69,6 +72,25 @@ export async function runWslGuestNodeHelper(args: {
   const run = async (spec: WslSpec, timeoutMs?: number) => {
     await requireRunning()
     return runGuest(args.distro, spec, timeoutMs)
+  }
+  if (args.useExistingRuntime) {
+    await requireRunning()
+    return runGuest(
+      args.distro,
+      {
+        script: [
+          'unset NODE_OPTIONS',
+          ...buildWslExistingNodeSearch(),
+          'helper=$(wslpath -a -u "$1") || exit',
+          'shift',
+          'exec "$n" "$helper" "$@"'
+        ].join('\n'),
+        args: [helper, ...args.helperArgs],
+        loginPath: 'none'
+      },
+      args.timeoutMs,
+      args.maxOutputBytes
+    )
   }
   const key = args.distro.toLowerCase()
   const runHelper = async (node: string, guestHelper: string): Promise<string> => {

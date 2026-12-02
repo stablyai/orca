@@ -61,7 +61,8 @@ export const AGENT_HOOK_METHODS = [
           ORCA_CODEX_HOME: params.orcaCodexHome,
           WSL_DISTRO_NAME: params.wslDistro
         },
-        isHooksEnabled: () => isAgentStatusHooksEnabledForAgent(runtime.requireStore().getSettings(), 'codex')
+        isHooksEnabled: () =>
+          isAgentStatusHooksEnabledForAgent(runtime.requireStore().getSettings(), 'codex')
       })
     }
   })

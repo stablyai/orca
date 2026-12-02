@@ -28,7 +28,10 @@ import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-age
 
 export type ConsentServiceStore = {
   getSettings: () => Partial<
-    Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookConsent' | 'disabledTuiAgents' | 'codexManagedAccounts'>
+    Pick<
+      GlobalSettings,
+      'agentStatusHooksEnabled' | 'agentHookConsent' | 'disabledTuiAgents' | 'codexManagedAccounts'
+    >
   >
   updateSettings: (
     updates: Partial<GlobalSettings>,
@@ -94,16 +97,18 @@ export function createAgentHookConsentService(
       // Always attempt removal so a retry after a failed removal still cleans up.
       const accounts = store.getSettings().codexManagedAccounts ?? []
       const statuses = await removeManagedAgentHooks({ agents: [...agents] })
-      const failedAccounts = agents.includes('codex') && accounts.length
-        ? await import('../../codex/hooks/installation/codex-saved-account-hook-removal').then(
-            ({ removeSavedHostCodexAccountHooks }) => removeSavedHostCodexAccountHooks(accounts)
-          )
-        : []
-      const failedGuests = process.platform === 'win32'
-        ? await import('../wsl-relay/wsl-guest-hook-removal').then(
-            ({ removeRunningWslGuestHooks }) => removeRunningWslGuestHooks(agents, accounts)
-          )
-        : new Set<AgentHookTarget>()
+      const failedAccounts =
+        agents.includes('codex') && accounts.length
+          ? await import('../../codex/hooks/installation/codex-saved-account-hook-removal').then(
+              ({ removeSavedHostCodexAccountHooks }) => removeSavedHostCodexAccountHooks(accounts)
+            )
+          : []
+      const failedGuests =
+        process.platform === 'win32'
+          ? await import('../wsl-relay/wsl-guest-hook-removal').then(
+              ({ removeRunningWslGuestHooks }) => removeRunningWslGuestHooks(agents, accounts)
+            )
+          : new Set<AgentHookTarget>()
       return statuses.map((status) => {
         if (status.state === 'error') {
           return status
@@ -117,7 +122,11 @@ export function createAgentHookConsentService(
           }
         }
         if (failedGuests.has(status.agent)) {
-          return { ...status, state: 'error', detail: 'Could not remove hooks from every running WSL distro.' }
+          return {
+            ...status,
+            state: 'error',
+            detail: 'Could not remove hooks from every running WSL distro.'
+          }
         }
         return status
       })

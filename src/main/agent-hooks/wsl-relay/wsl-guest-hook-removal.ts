@@ -31,9 +31,11 @@ async function removeCodexHooksInDistro(
   const failures: unknown[] = []
   for (const account of accounts) {
     const wsl = parseWslUncPath(account.managedHomePath)
-    const path = wsl ?? (account.managedHomeRuntime === 'wsl' && account.wslDistro && account.wslLinuxHomePath
-      ? { distro: account.wslDistro, linuxPath: account.wslLinuxHomePath }
-      : null)
+    const path =
+      wsl ??
+      (account.managedHomeRuntime === 'wsl' && account.wslDistro && account.wslLinuxHomePath
+        ? { distro: account.wslDistro, linuxPath: account.wslLinuxHomePath }
+        : null)
     if (!path || path.distro.toLowerCase() !== distro.toLowerCase()) {
       continue
     }
@@ -47,7 +49,11 @@ async function removeCodexHooksInDistro(
   for (const home of new Set(homes)) {
     try {
       // The cleanup never needs a background canonical-path probe for an absent home.
-      const plan = createCodexWslRuntimeHookInstallPlan(home, undefined, (_distro, linuxPath) => linuxPath)
+      const plan = createCodexWslRuntimeHookInstallPlan(
+        home,
+        { runtime: 'wsl', wslDistro: distro },
+        (_distro, linuxPath) => linuxPath
+      )
       if (plan) {
         await removeWslRuntimeCodexHooks(plan, requireRunning)
       }
@@ -97,6 +103,7 @@ export async function removeRunningWslGuestHooks(
           helperLabel: 'agent hook removal',
           helperArgs: otherAgents,
           requireRunning,
+          useExistingRuntime: true,
           timeoutMs: 15_000
         })
         const result: unknown = JSON.parse(stdout)

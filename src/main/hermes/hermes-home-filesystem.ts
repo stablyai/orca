@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
@@ -56,6 +56,14 @@ function getManifestPath(pluginDir: string): string {
 
 function getInitPath(pluginDir: string): string {
   return join(pluginDir, '__init__.py')
+}
+
+export function removeOwnedHermesPluginFiles(pluginDir: string): void {
+  for (const filePath of [getManifestPath(pluginDir), getInitPath(pluginDir)]) {
+    if (readFileSync(filePath, 'utf8').includes(HERMES_PLUGIN_MARKER)) {
+      rmSync(filePath)
+    }
+  }
 }
 
 type ConfigFileReadResult =

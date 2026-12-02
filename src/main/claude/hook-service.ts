@@ -313,6 +313,11 @@ export class ClaudeHookService {
     return this.getStatus()
   }
 
+  removeGuestHooks(guestHome: string): AgentHookInstallStatus {
+    const configPath = getRemoteConfigPath(guestHome, this.options.settings)
+    return this.stripManagedHooksAt(configPath) ? this.getStatus() : this.unparsableSettings(configPath)
+  }
+
   /** For a Remove that lands while an account's setup still runs. */
   removeProfileHooks(configDir: string): void {
     this.stripManagedHooksAt(getConfigPath(this.options.settings, configDir))
