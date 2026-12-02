@@ -843,4 +843,132 @@ describe('local browser WebRTC proxy policy hardening (STA-21528, STA-21529)', (
       'https://dedupe.example.com/'
     ])
   })
+
+  it('gives coalesced baseline and URL callers independent timeouts without sharing timeout failure or leaking timers (STA-21765)', async () => {
+    vi.useFakeTimers()
+    const localSession = getFakeSession(ORCA_BROWSER_PARTITION)
+    await applyProxySettingsToSession(localSession, {}, { env: {} })
+
+    const siblingTab = attachGuest(ORCA_BROWSER_PARTITION, 'https://sibling-21765.example.com/call')
+    cleanups.push(() => siblingTab.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    const queueUrlResolvers = (targetUrl: string): ((value: string) => void)[] => {
+      const resolvers: ((value: string) => void)[] = []
+      localSession.resolveProxyMock.mockImplementation((url: string) =>
+        url === targetUrl
+          ? new Promise<string>((resolve) => {
+              resolvers.push(resolve)
+            })
+          : Promise.resolve('DIRECT')
+      )
+      return resolvers
+    }
+
+    // 1. tabA starts baseline P1 at t=0; tabB joins P1 at t=4s. At t=5s tabA times out ->
+    // siblingTab & tabA fence (STA-21631), while tabB unlocks immediately when P1 resolves DIRECT at t=5.1s.
+    const baselineResolvers = queueUrlResolvers(PROXY_PROBE_URL)
+    const tabA = attachGuest(ORCA_BROWSER_PARTITION, 'https://caller-a.example.com/')
+    cleanups.push(() => tabA.close())
+    await vi.advanceTimersByTimeAsync(4_000)
+    const tabB = attachGuest(ORCA_BROWSER_PARTITION, 'https://caller-b.example.com/')
+    cleanups.push(() => tabB.close())
+    expect(baselineResolvers).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(tabA.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(tabB.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    await vi.advanceTimersByTimeAsync(100)
+    baselineResolvers[0]!('DIRECT')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tabB.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    expect(baselineResolvers).toHaveLength(2)
+    baselineResolvers[1]!('DIRECT')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(tabA.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(vi.getTimerCount()).toBe(0)
+
+    // 2. A superseding focus event before P1 settles DIRECT keeps tabD fail-closed.
+    const focusBaselines = queueUrlResolvers(PROXY_PROBE_URL)
+    await vi.advanceTimersByTimeAsync(FOCUS_REVERIFY_COOLDOWN_MS)
+    const tabC = attachGuest(ORCA_BROWSER_PARTITION, 'https://caller-c.example.com/')
+    cleanups.push(() => tabC.close())
+    await vi.advanceTimersByTimeAsync(4_000)
+    const tabD = attachGuest(ORCA_BROWSER_PARTITION, 'https://caller-d.example.com/')
+    cleanups.push(() => tabD.close())
+    expect(focusBaselines).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    localSession.resolveProxyMock.mockImplementation((url: string) =>
+      url === PROXY_PROBE_URL
+        ? Promise.resolve('PROXY superseding-focus.example:8080')
+        : Promise.resolve('DIRECT')
+    )
+    app.emit('browser-window-focus')
+    await vi.advanceTimersByTimeAsync(0)
+    focusBaselines[0]!('DIRECT')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tabD.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    localSession.resolveProxyMock.mockResolvedValue('DIRECT')
+    reverifyLocalBrowserWebRtcPolicies()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('default')
+
+    // 3. When ALL coalesced baseline waiters time out (tabE at t=5s, tabF at t=9s),
+    // late DIRECT settlement at t=12s still recovers every tab cleanly with zero timers left.
+    const lateBaselines = queueUrlResolvers(PROXY_PROBE_URL)
+    const tabE = attachGuest(ORCA_BROWSER_PARTITION, 'https://caller-e.example.com/')
+    cleanups.push(() => tabE.close())
+    await vi.advanceTimersByTimeAsync(4_000)
+    const tabF = attachGuest(ORCA_BROWSER_PARTITION, 'https://caller-f.example.com/')
+    cleanups.push(() => tabF.close())
+    expect(lateBaselines).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(lateBaselines).toHaveLength(1)
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(tabF.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+
+    await vi.advanceTimersByTimeAsync(3_000)
+    localSession.resolveProxyMock.mockResolvedValue('DIRECT')
+    lateBaselines[0]!('DIRECT')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(siblingTab.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(tabE.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(tabF.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(vi.getTimerCount()).toBe(0)
+
+    // 4. Non-baseline coalesced URL probe: after tabG times out while tabH is waiting,
+    // tabI dispatches a fresh probe instead of joining timed-out U1, while tabH still succeeds on U1.
+    const urlResolvers = queueUrlResolvers('https://coalesced-url-21765.example.com/')
+    const tabG = attachGuest(ORCA_BROWSER_PARTITION, 'https://coalesced-url-21765.example.com/g')
+    cleanups.push(() => tabG.close())
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(4_000)
+    const tabH = attachGuest(ORCA_BROWSER_PARTITION, 'https://coalesced-url-21765.example.com/h')
+    cleanups.push(() => tabH.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(urlResolvers).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(1_050)
+    const tabI = attachGuest(ORCA_BROWSER_PARTITION, 'https://coalesced-url-21765.example.com/i')
+    cleanups.push(() => tabI.close())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tabG.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    expect(urlResolvers).toHaveLength(2)
+
+    urlResolvers[0]!('DIRECT')
+    urlResolvers[1]!('DIRECT')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tabH.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(tabI.getWebRTCIPHandlingPolicy()).toBe('default')
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })
