@@ -1,3 +1,7 @@
+import { hmac } from '@noble/hashes/hmac'
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex } from '@noble/hashes/utils'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   isWindowsAbsolutePathLike,
@@ -12,6 +16,13 @@ import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspace
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
 import { resolveEditorModelOwner } from '../model-lifetime/identity/editor-model-owner'
+
+const windowSalt = createNonSecureContextUuid()
+
+/** Legacy tab IDs can contain paths. Keep their identity opaque across frame remounts. */
+export function pluginEditorDocumentId(tabId: string): string {
+  return bytesToHex(hmac(sha256, windowSalt, tabId))
+}
 
 /** Identify this view's file, including when a different workspace is focused. */
 export function pluginEditorWorkerDocument(

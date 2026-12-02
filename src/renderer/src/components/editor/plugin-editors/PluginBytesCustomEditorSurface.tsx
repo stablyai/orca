@@ -60,12 +60,14 @@ function SurfaceMessage({
 export default function PluginBytesCustomEditorSurface({
   editor,
   file,
+  tabId,
   fileContent,
   onSave,
   reloadContent
 }: {
   editor: ActivePluginCustomEditor
   file: OpenFile
+  tabId: string
   fileContent: FileContent
   onSave: (content: string) => Promise<boolean>
   reloadContent: (file: OpenFile) => void
@@ -183,6 +185,7 @@ export default function PluginBytesCustomEditorSurface({
         <PluginCustomEditorFrame
           editor={editor}
           file={file}
+          tabId={tabId}
           content=""
           readOnly={file.readOnly === true}
           onContentChange={noopContentChange}

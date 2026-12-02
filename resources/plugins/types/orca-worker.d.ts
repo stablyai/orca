@@ -40,7 +40,7 @@ declare module 'orca/worker' {
     id: string
     surface: 'panel' | 'editor'
     contributionId: string
-    /** Opaque id of the open custom editor view, stable across its requests. */
+    /** Opaque id of this custom editor tab, stable when switching away and back. */
     documentId?: string
     /** A workspace file opened in this editor, available to workers with workspace:read.
      *  workspaceId and hostId match workspace.list; path is relative to that workspace. */

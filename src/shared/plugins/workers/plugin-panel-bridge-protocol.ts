@@ -33,7 +33,7 @@ export type PluginEditorDocument = z.infer<typeof pluginEditorDocumentSchema>
 
 export const pluginEditorCallerSchema = lazyZodSchema(() =>
   z.object({
-    documentId: z.uuid(),
+    documentId: z.hash('sha256'),
     document: pluginEditorDocumentSchema.optional().catch(undefined)
   })
 )
@@ -45,7 +45,7 @@ export const pluginPanelCallerSchema = lazyZodSchema(() =>
     id: z.string().min(1).max(64),
     surface: z.enum(['panel', 'editor']),
     contributionId: z.string().min(1).max(256),
-    documentId: z.uuid().optional(),
+    documentId: z.hash('sha256').optional(),
     document: pluginEditorDocumentSchema.optional()
   })
 )

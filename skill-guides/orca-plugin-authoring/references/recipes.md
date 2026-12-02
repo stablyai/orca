@@ -112,7 +112,8 @@ let the action through, so count blocks after deciding (`void orca.host.call(...
 ## A rich editor with a library
 
 When a custom editor calls its worker, the handler receives `panel.documentId`, which identifies
-that open view. With `workspace:read`, `panel.document` also identifies the file when it belongs to a workspace.
+the open tab even after switching away and back. With `workspace:read`, `panel.document` also
+identifies the file when it belongs to a workspace.
 Use `document.workspaceId` and `document.hostId` to find the row in `workspace.list` and resolve
 `document.path` relative to that workspace. Unsaved edits keep the same file identity.
 

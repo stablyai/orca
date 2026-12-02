@@ -30,7 +30,7 @@ import {
 } from './plugin-editor-capture-status'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { pluginEditorWorkerDocument } from './plugin-editor-worker-document'
+import { pluginEditorDocumentId, pluginEditorWorkerDocument } from './plugin-editor-worker-document'
 import { createCustomEditorHost } from './plugin-custom-editor-host'
 import type {
   CustomEditorBinaryDocument,
@@ -40,6 +40,7 @@ import type {
 type PluginCustomEditorFrameProps = {
   editor: ActivePluginCustomEditor
   file: OpenFile
+  tabId: string
   content: string
   readOnly: boolean
   onContentChange: (content: string) => void
@@ -63,6 +64,7 @@ function FrameMessage({ children }: { children: React.ReactNode }): React.JSX.El
 export default function PluginCustomEditorFrame({
   editor,
   file,
+  tabId,
   content,
   readOnly,
   onContentChange,
@@ -77,8 +79,10 @@ export default function PluginCustomEditorFrame({
   const [saveBlocked, setSaveBlocked] = useState(false)
   const frameRef = useRef<PluginFrameElement | null>(null)
   // Why random: window.name is readable inside the frame, so it must not carry the file's path.
-  const [documentId] = useState(createBrowserUuid)
-  const frameName = `${PLUGIN_PANEL_FRAME_NAME_PREFIX}editor:${documentId}`
+  const [frameName] = useState(
+    () => `${PLUGIN_PANEL_FRAME_NAME_PREFIX}editor:${createBrowserUuid()}`
+  )
+  const documentId = useMemo(() => pluginEditorDocumentId(tabId), [tabId])
   // Why refs: the host is built once per frame; props change on every keystroke.
   const latestRef = useRef({
     file,
