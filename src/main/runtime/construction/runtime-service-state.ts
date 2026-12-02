@@ -38,14 +38,14 @@ import { OrchestrationMailboxNotificationCoordinator } from '../orchestration/ma
 import { RuntimeMessageWaiters } from '../orchestration/mailbox/runtime-message-waiters'
 import type { RuntimeMessageWaiter } from '../orchestration/mailbox/runtime-message-waiters'
 import type { WorkerTurnStopReportDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-report'
-import type { LostWorkerReport } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence'
-import { terminalLastOutput } from '../terminal/output/tail/terminal-tail-read'
 import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-skill-command-contract'
 import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-terminal-stream-consumers'
 import type { RecentPtyOutputBuffer } from '../terminal/output/recent-pty-output-buffer'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
 import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
+import { cancelRuntimeRestoredMailRedrive } from './runtime-restored-mail-redrive-cancel'
+import { createRuntimeLostWorkerReport } from './runtime-lost-worker-report'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWithAgentOrchestrationDependencies {
   protected abstract isSleptAgentLeaf(leaf: RuntimeLeafRecord): boolean
@@ -297,10 +297,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       deliverForHandle: (...mail) => this.deliverPendingMessagesForHandle(...mail),
       notifyMessageArrived: (...mail) => this.notifyMessageArrived(...mail),
       resolveMessageWaiters: (waiters) => this.messageWaiters.resolveNotified(waiters),
-      cancelRestoredRedrive: (handle) =>
-        (
-          this as unknown as { cancelRestoredMailRedrive(handle: string): void }
-        ).cancelRestoredMailRedrive(handle),
+      cancelRestoredRedrive: (handle) => cancelRuntimeRestoredMailRedrive(this, handle),
       repointScheduler: this.mailPointerRepointScheduler
     })
 
@@ -331,12 +328,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     candidate: LegacyWorkerTerminalRecoveryPlan['candidates'][number]
   ): boolean
 
-  protected readonly lostWorkerReport: LostWorkerReport = {
-    reportDeps: this.workerTurnStopReportDeps,
-    lastOutput: async (ptyId) =>
-      terminalLastOutput(this.ptysById.get(ptyId)) ??
-      (await LazyTerminalIo.loadTerminalHistoryLastOutput(ptyId))
-  }
+  protected readonly lostWorkerReport = createRuntimeLostWorkerReport(
+    this.workerTurnStopReportDeps,
+    (ptyId) => this.ptysById.get(ptyId)
+  )
 
   protected readonly skillCommands!: RuntimeSkillCommandOwner
 
