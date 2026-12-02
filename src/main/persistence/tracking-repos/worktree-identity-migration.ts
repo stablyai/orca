@@ -3,7 +3,12 @@ import {
   worktreeWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { withCrossStoreChildKey } from '../../../shared/worktree/lineage/cross-store-lineage-records'
+import {
+  workspaceSessionPartitionHostId,
+  workspaceSessionPartitionIdsForHost
+} from '../../../shared/workspace-session/workspace-session-partition-owner'
 import { migrateWorkspaceSessionWorktreeIdentity } from './worktree-identity-session-migration'
 import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -33,6 +38,24 @@ export function hasWorktreeIdentityMigrationCollision(
     sessionCollides(state.workspaceSession) ||
     Object.values(state.workspaceSessionsByHostId ?? {}).some(sessionCollides) ||
     worktreeKeyedRecords(state).some((record) => newWorktreeId in record)
+  )
+}
+
+/** True when migrateWorktreeIdentity(state, oldWorktreeId, newWorktreeId) would rewrite a session
+ *  partition `hostId` does not own; canonical locator aliases stay host-scoped, so such a rewrite
+ *  would strand the other host's saved session under an id its alias no longer names. */
+export function worktreeIdentityMigrationTouchesOtherHostSessions(
+  state: PersistedState,
+  oldWorktreeId: string,
+  newWorktreeId: string,
+  hostId: ExecutionHostId
+): boolean {
+  const owned = new Set<ExecutionHostId>(workspaceSessionPartitionIdsForHost(hostId))
+  return Object.entries(state.workspaceSessionsByHostId ?? {}).some(
+    ([partition, session]) =>
+      !owned.has(workspaceSessionPartitionHostId(partition)) &&
+      !!session &&
+      migrateWorkspaceSessionWorktreeIdentity(session, oldWorktreeId, newWorktreeId) !== null
   )
 }
 
@@ -77,7 +100,15 @@ export function migrateWorktreeIdentity(
   if (newMeta) {
     const prior = newMeta.priorWorktreeIds ?? []
     if (!prior.includes(oldWorktreeId)) {
-      newMeta.priorWorktreeIds = [...prior, oldWorktreeId]
+      // Replace the row: saves memoize each row's JSON by reference, so an in-place edit is never written.
+      const withPrior = { ...newMeta, priorWorktreeIds: [...prior, oldWorktreeId] }
+      state.worktreeMeta[newWorktreeId] = withPrior
+      const byIdentity = state.worktreeMetaByIdentity ?? {}
+      for (const identityKey of Object.keys(byIdentity)) {
+        if (byIdentity[identityKey] === newMeta) {
+          byIdentity[identityKey] = withPrior
+        }
+      }
       changed = true
     }
   }

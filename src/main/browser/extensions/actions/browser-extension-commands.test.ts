@@ -70,4 +70,18 @@ describe('readBrowserExtensionCommands', () => {
     expect(readBrowserExtensionCommands(manifest, 'linux')[0].shortcut).toBe('Ctrl+Shift+Y')
     expect(readBrowserExtensionCommands(manifest, 'darwin')[0].shortcut).toBe('⇧⌘Y')
   })
+
+  it('reads Option as Alt in a mac suggested_key, as Chrome does', () => {
+    const manifest = {
+      commands: {
+        toggle: {
+          suggested_key: { default: 'Alt+Shift+K', mac: 'Option+Shift+K' },
+          description: 'Toggle'
+        }
+      }
+    }
+    expect(readBrowserExtensionCommands(manifest, 'darwin')[0].shortcut).toBe('⌥⇧K')
+    expect(readBrowserExtensionCommands(manifest, 'win32')[0].shortcut).toBe('Alt+Shift+K')
+    expect(parseExtensionShortcut('Option+Shift+K', 'linux')).toBeNull()
+  })
 })

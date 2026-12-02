@@ -29,8 +29,13 @@ type RuntimeWorkspaceSessionDependencies = {
   hasRuntimeOwnedPtyCandidate: (
     session: WorkspaceSessionState,
     worktreeId: string,
-    tabs: WorkspaceSessionState['tabsByWorktree'][string]
+    tabs: WorkspaceSessionState['tabsByWorktree'][string],
+    expiredLeaseTabIdsByWorktree?: ReadonlyMap<string, ReadonlySet<string | undefined>>
   ) => boolean
+  collectRecentExpiredSshLeaseTabIdsByWorktree?: () => ReadonlyMap<
+    string,
+    ReadonlySet<string | undefined>
+  >
   getCachedWorktrees?: () => readonly CachedWorktreeHost[] | null
 }
 
@@ -202,9 +207,14 @@ export class RuntimeWorkspaceSessionController {
       return new Map()
     }
     const repos = store?.getRepos?.() ?? []
-    const repoHostIdByRepoId = new Map(
-      repos.map((repo) => [repo.id, getRepoExecutionHostId(repo)] as const)
-    )
+    const repoHostIdByRepoId = new Map<string, ExecutionHostId>()
+    const twinRepoIds = new Set<string>()
+    for (const repo of repos) {
+      if (repoHostIdByRepoId.has(repo.id)) {
+        twinRepoIds.add(repo.id)
+      }
+      repoHostIdByRepoId.set(repo.id, getRepoExecutionHostId(repo))
+    }
     const folderHostIdByWorkspaceId = new Map(
       (store?.getFolderWorkspaces?.() ?? []).map((workspace) => {
         if (ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -236,11 +246,19 @@ export class RuntimeWorkspaceSessionController {
       sessionsByHostId.set(hostId, session)
     }
     const sessionHostIds = [...sessionsByHostId.keys()]
+    const expiredLeaseTabIdsByWorktree = !includeAllPersistedWorktrees
+      ? this.deps.collectRecentExpiredSshLeaseTabIdsByWorktree?.()
+      : undefined
     for (const [hostId, session] of sessionsByHostId) {
       for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
         if (
           !includeAllPersistedWorktrees &&
-          !this.deps.hasRuntimeOwnedPtyCandidate(session, worktreeId, tabs)
+          !this.deps.hasRuntimeOwnedPtyCandidate(
+            session,
+            worktreeId,
+            tabs,
+            expiredLeaseTabIdsByWorktree
+          )
         ) {
           continue
         }
@@ -250,7 +268,9 @@ export class RuntimeWorkspaceSessionController {
         const catalogOwnerHostId =
           scope?.type === 'folder'
             ? (folderHostIdByWorkspaceId.get(scope.folderWorkspaceId) ?? null)
-            : (this.getTwinRepoHostId(store, repoId, rawWorktreeId, repos) ??
+            : ((twinRepoIds.has(repoId)
+                ? this.getTwinRepoHostId(store, repoId, rawWorktreeId, repos)
+                : null) ??
               repoHostIdByRepoId.get(repoId) ??
               LOCAL_EXECUTION_HOST_ID)
         const ownerHostId = this.resolveHostId(

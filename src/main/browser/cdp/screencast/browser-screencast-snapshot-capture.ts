@@ -56,7 +56,7 @@ export function createBrowserScreencastSnapshotCapture(
   const { holdPaint } = options
 
   let snapshotGeneration = 0
-  let generationAbort = new AbortController()
+  let generationAbort: AbortController | null = null
   let deferredCleanMark: number | undefined
   let cleanMarkRetryTimer: ReturnType<typeof setTimeout> | null = null
   let cleanMarkRetryMark: number | undefined
@@ -87,8 +87,9 @@ export function createBrowserScreencastSnapshotCapture(
 
   const advanceGeneration = (): number => {
     snapshotGeneration += 1
-    generationAbort.abort()
-    generationAbort = new AbortController()
+    const current = generationAbort
+    generationAbort = null
+    current?.abort()
     return snapshotGeneration
   }
 
@@ -152,11 +153,10 @@ export function createBrowserScreencastSnapshotCapture(
     generation?: number,
     cleanMark?: number
   ): Promise<void> => {
-    // Capture resize and generation epochs at enqueue time so superseding work aborts queued captures immediately.
+    // Capture resize epoch at enqueue time so superseding resizes abort queued captures immediately.
     const resizeSignal = deps.getResizeAbortSignal?.()
-    const generationSignal = generation !== undefined ? generationAbort.signal : undefined
     return deps.runExclusive(() =>
-      captureSnapshotFrame(initialOnly, generation, cleanMark, resizeSignal, generationSignal)
+      captureSnapshotFrame(initialOnly, generation, cleanMark, resizeSignal)
     )
   }
 
@@ -164,8 +164,7 @@ export function createBrowserScreencastSnapshotCapture(
     initialOnly: boolean,
     generation?: number,
     cleanMark?: number,
-    resizeSignal?: AbortSignal,
-    generationSignal?: AbortSignal
+    resizeSignal?: AbortSignal
   ): Promise<void> => {
     const deferCleanMark = (): void => {
       if (cleanMark !== undefined && !isClosed() && !isStopping()) {
@@ -203,11 +202,13 @@ export function createBrowserScreencastSnapshotCapture(
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
       const offscreen = webContents.isOffscreen?.() === true
-      const signals = [stopSignal, resizeSignal, generationSignal].filter(
-        (signal): signal is AbortSignal => signal !== undefined
-      )
-      const captureSignal = signals.length === 1 ? stopSignal : AbortSignal.any(signals)
       if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
+        const generationSignal =
+          generation !== undefined ? (generationAbort ??= new AbortController()).signal : undefined
+        const signals = [stopSignal, resizeSignal, generationSignal].filter(
+          (signal): signal is AbortSignal => signal !== undefined
+        )
+        const captureSignal = signals.length === 1 ? stopSignal : AbortSignal.any(signals)
         try {
           const nativeImage = await captureScreencastNativePageImage({
             webContents,
@@ -242,15 +243,13 @@ export function createBrowserScreencastSnapshotCapture(
           deferCleanMark()
           return
         }
-        const clip =
-          viewportWidth && viewportHeight
-            ? { x: 0, y: 0, width: viewportWidth, height: viewportHeight, scale: 1 }
-            : undefined
         const screenshotParams = {
           format: options.format,
           ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
           // Keep fallback frames in the live viewport's coordinate space under mobile emulation and DPR.
-          ...(clip ? { clip } : {}),
+          ...(viewportWidth && viewportHeight
+            ? { clip: { x: 0, y: 0, width: viewportWidth, height: viewportHeight, scale: 1 } }
+            : {}),
           captureBeyondViewport: false
         }
         // Not raced with stop: a clipped capture Chromium finishes late re-applies the phone metrics after the clear.

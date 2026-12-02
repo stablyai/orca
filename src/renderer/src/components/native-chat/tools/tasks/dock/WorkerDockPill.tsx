@@ -51,8 +51,10 @@ function WorkerDockChipLabel({ label }: { label: string }) {
   return (
     <span data-worker-dock-pill-title="" className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden">
       <span className={rest.length ? 'shrink-0' : 'min-w-0 truncate'}>{lead}</span>
-      {/* A no-break space: a plain one would collapse at the item's edge. */}
-      {rest.length ? <span className="shrink-0">{`\u00a0· ${rest.join(' · ')}`}</span> : null}
+      {/* Each trailing segment wraps on its own, so a narrow pane drops the rightmost count first. */}
+      {rest.map((part, index) => (
+        <span key={index} className="shrink-0">{`\u00a0· ${part}`}</span>
+      ))}
     </span>
   )
 }

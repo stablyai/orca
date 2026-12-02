@@ -13,7 +13,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildChatHistorySweepSummary } from '../../../workspaces/cleanup/chat-history/chat-history-sweep-summary'
@@ -35,6 +35,8 @@ import { rolloutStem } from './codex-rollout-names'
 
 const WRITTEN = new Date('2026-01-01T12:00:00.000Z')
 const RECENT = new Date('2026-01-02T11:59:50.000Z')
+const LATE_FORK_SWEEP_TIME = new Date(2030, 2, 5, 12)
+const LATE_FORK_WRITE_TIME = new Date(2030, 2, 5, 11, 59, 50)
 const DATED = ['sessions', '2026', '11', '01']
 const uuid = (n: number): string => `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
 const NAMED = (n: number, date = '2026-11-01'): string =>
@@ -43,6 +45,7 @@ const NAMED = (n: number, date = '2026-11-01'): string =>
 let root: string | undefined
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   if (root) {
     rmSync(root, { recursive: true, force: true })
@@ -100,6 +103,8 @@ function createInProcessReferencesWorker(data: CodexRolloutReferencesWorkerData)
     switch (request.op) {
       case 'scan':
         return refs.scan(request.homes)
+      case 'refresh':
+        return refs.refresh(request.homes, request.verifyOnly)
       case 'getIncompleteReasons':
         return refs.getIncompleteReasons ? refs.getIncompleteReasons() : []
       case 'isReferenced':
@@ -144,7 +149,105 @@ function exists(path: string): boolean {
   }
 }
 
+function todayRolloutPath(home: string, id: number): string {
+  return join(home, 'sessions', '2030', '03', '05', NAMED(id, '2030-03-05'))
+}
+
 describe('codex-rollout-history-references edge cases', () => {
+  it.each([
+    'fork',
+    'attached child',
+    'unfinished fork',
+    'archived fork',
+    'unrelated chat'
+  ] as const)('checks for a late fork before unlinking an ancestor (%s)', async (child) => {
+    vi.setSystemTime(LATE_FORK_SWEEP_TIME)
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-late-fork-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    const parent = write(join(home, ...DATED, NAMED(2701)), paginatedRollout('/gone'))
+    const childPath = todayRolloutPath(home, 2702)
+    mkdirSync(dirname(childPath), { recursive: true })
+    utimesSync(dirname(childPath), WRITTEN, WRITTEN)
+    const archived = join(home, 'archived_sessions')
+    mkdirSync(archived)
+    utimesSync(archived, WRITTEN, WRITTEN)
+    const finalPath = child === 'archived fork' ? join(archived, basename(childPath)) : childPath
+    const content =
+      child === 'unrelated chat'
+        ? paginatedRollout('/live')
+        : child === 'unfinished fork'
+          ? ''
+          : forkRollout('/live', uuid(2701), { attached: child === 'attached child' })
+    const controller = new AbortController()
+    const client = createCodexRolloutHistoryReferencesClient(
+      controller.signal,
+      createInProcessReferencesWorker
+    )
+
+    try {
+      const result = await deleteCodexRolloutsPermanently(
+        [{ agent: 'codex', filePath: parent }],
+        async () => {
+          write(childPath, content, LATE_FORK_WRITE_TIME)
+          if (finalPath !== childPath) {
+            renameSync(childPath, finalPath)
+          }
+          utimesSync(dirname(finalPath), LATE_FORK_WRITE_TIME, LATE_FORK_WRITE_TIME)
+          return true
+        },
+        async () => ({ homes: [home], protectedRoots: [] }),
+        client
+      )
+
+      expect(exists(parent)).toBe(child !== 'unrelated chat')
+      expect(exists(finalPath)).toBe(true)
+      expect(result.deleted).toBe(child === 'unrelated chat' ? 1 : 0)
+      expect(result.failed).toBe(0)
+    } finally {
+      await client.close()
+    }
+  })
+
+  it.each([1, 2])(
+    'keeps the last ancestor copy when a fork appears during the final workspace check (%i copies)',
+    async (copies) => {
+      vi.setSystemTime(LATE_FORK_SWEEP_TIME)
+      root = mkdtempSync(join(tmpdir(), 'orca-codex-late-fork-copy-'))
+      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+      const home = join(root, 'codex')
+      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+      const content = paginatedRollout('/gone')
+      const parent = write(join(home, ...DATED, NAMED(2703)), content)
+      const ancestorPaths = [parent]
+      if (copies === 2) {
+        ancestorPaths.push(write(join(home, 'archived_sessions', NAMED(2703)), content))
+      }
+      const childPath = todayRolloutPath(home, 2704)
+      mkdirSync(dirname(childPath), { recursive: true })
+      utimesSync(dirname(childPath), WRITTEN, WRITTEN)
+
+      const result = await deleteCodexRolloutsPermanently(
+        [{ agent: 'codex', filePath: parent }],
+        async () => true,
+        async () => ({ homes: [home], protectedRoots: [] }),
+        undefined,
+        async () => {
+          if (ancestorPaths.filter(exists).length === 1) {
+            write(childPath, forkRollout('/live', uuid(2703)), LATE_FORK_WRITE_TIME)
+            utimesSync(dirname(childPath), LATE_FORK_WRITE_TIME, LATE_FORK_WRITE_TIME)
+          }
+          return true
+        }
+      )
+
+      expect(ancestorPaths.filter(exists)).toHaveLength(1)
+      expect(exists(childPath)).toBe(true)
+      expect(result.failed).toBe(0)
+    }
+  )
+
   it('discovers a fork moved into a newly created archived_sessions dir during the sessions walk', async () => {
     root = mkdtempSync(join(tmpdir(), 'orca-codex-new-archive-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))

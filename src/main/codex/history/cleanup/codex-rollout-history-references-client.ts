@@ -93,7 +93,7 @@ function isFreedForkParents(value: unknown): value is FreedForkParents {
 }
 
 /**
- * The backfill's one-shot fork index, run in its own worker thread so walking large rollout
+ * The backfill's fork index, run in its own worker thread so walking large rollout
  * directories stays off Electron main. `close` terminates the worker once the sweep finishes.
  */
 export function createCodexRolloutHistoryReferencesClient(
@@ -185,6 +185,8 @@ export function createCodexRolloutHistoryReferencesClient(
       scannedHomes.set(key, { complete, absentRoots: absentAfter })
       return complete
     },
+    refresh: async (homes, verifyOnly) =>
+      (await call({ op: 'refresh', homes, verifyOnly })) === true,
     getIncompleteReasons: async () => {
       if (cachedReasons !== null) {
         return cachedReasons

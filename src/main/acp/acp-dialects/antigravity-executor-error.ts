@@ -11,6 +11,7 @@ const EXECUTOR_API_ERROR =
   /^(\u26a0 agent executor error: [^\n]*?Error (\d{3}), Message: ([^\n]*?)), Status: ([A-Z_]+)(?:, Details: ([^\n]*))?$/
 const PLACEHOLDER_MODEL_ENUM = /^MODEL_PLACEHOLDER_[A-Za-z0-9_]+$/
 const UNKNOWN_PLACEHOLDER_MODEL_KEY = /\bunknown model key MODEL_PLACEHOLDER_[A-Za-z0-9_]+\b/
+const UNKNOWN_MODEL_ID_ERROR = /(?:^|:\s*)Unknown model ID:\s*(\S+)$/
 
 export const ANTIGRAVITY_POISONED_MODEL_MESSAGE =
   'Antigravity lost its model configuration and reset this session. Send your message again to continue.'
@@ -20,6 +21,21 @@ export const isAntigravityPlaceholderModel = (value: string): boolean =>
 
 export const isAntigravityUnknownPlaceholderModelError = (text: string | undefined): boolean =>
   text !== undefined && UNKNOWN_PLACEHOLDER_MODEL_KEY.test(text)
+
+export function isAntigravityUnknownModelIdError(
+  text: string | undefined,
+  requestedModel: string
+): boolean {
+  if (!text || isAntigravityPlaceholderModel(requestedModel)) {
+    return false
+  }
+  const matched = UNKNOWN_MODEL_ID_ERROR.exec(text.trim())?.[1]?.replace(/\.$/, '')
+  return (
+    matched !== undefined &&
+    !isAntigravityPlaceholderModel(matched) &&
+    (matched === requestedModel || matched.startsWith(`${requestedModel}-`))
+  )
+}
 
 /** agy's executor-error line for a Google API error as Google's sentence first, then the whole
  *  line, broken at its Status and Details, under Details. Other notices keep their own words. */
