@@ -31,6 +31,8 @@
         "denied": "Access denied (403)",
         "historyPermission": "Ask a repository administrator for build history access (repo-cnb-history:r).",
         "reviewRequest": "Review request",
+        "pendingWrite": "CNB did not confirm the result. Check CNB and allow a new attempt only if you can verify the change did not arrive.",
+        "releasePending": "I checked CNB. Allow a new attempt",
         "requestDetails": "Request details",
         "noActivity": "No comments yet.",
         "addAssignees": "Add assignees",

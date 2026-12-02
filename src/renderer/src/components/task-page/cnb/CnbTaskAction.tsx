@@ -84,10 +84,11 @@ export function CnbTaskAction({
                     : {}
   const [fields, setFields] = useState(defaults),
     [preview, setPreview] = useState<CnbTaskResult>(),
+    [pendingId, setPendingId] = useState<string>(),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   const lock = useRef(false),
-    [requestId] = useState(() => createNonSecureContextUuid())
+    [requestId, setRequestId] = useState(() => createNonSecureContextUuid())
   async function submit() {
     if (lock.current) {
       return
@@ -97,15 +98,22 @@ export function CnbTaskAction({
     setError('')
     try {
       const result = await requestCnb({
-        mode: preview ? 'confirm' : 'preview',
+        mode: pendingId ? 'releasePending' : preview ? 'confirm' : 'preview',
         repo,
         kind,
         ...(row ? { number: row.number } : {}),
         action,
         fields,
-        ...(preview ? { requestId, stamp: preview.stamp } : {})
+        ...(preview ? { requestId, stamp: preview.stamp } : {}),
+        pendingId
       })
-      if (preview) {
+      if (pendingId) {
+        setPendingId(undefined)
+        setPreview(undefined)
+        setRequestId(createNonSecureContextUuid())
+      } else if (result.pendingId) {
+        setPendingId(result.pendingId)
+      } else if (preview) {
         onSaved(result.message ?? 'CNB OK')
       } else {
         setPreview(result)
@@ -187,16 +195,17 @@ export function CnbTaskAction({
             </label>
           ))
         )}
+        {pendingId && <DialogError>{label('pendingWrite')}</DialogError>}
         {error && <DialogError>{error}</DialogError>}
         <DialogFooter>
           <DialogCancel variant="ghost" />
-          {preview && (
+          {preview && !pendingId && (
             <Button variant="outline" disabled={busy} onClick={() => setPreview(undefined)}>
               {label('back')}
             </Button>
           )}
           <Button disabled={busy} onClick={() => void submit()}>
-            {label(preview ? 'confirm' : 'preview')}
+            {label(pendingId ? 'releasePending' : preview ? 'confirm' : 'preview')}
           </Button>
         </DialogFooter>
       </DialogContent>

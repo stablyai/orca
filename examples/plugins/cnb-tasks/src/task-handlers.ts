@@ -36,11 +36,12 @@ export function registerTasks(
           stamp: fingerprint
         }
       }
-      if (q.mode !== 'confirm' || q.stamp !== fingerprint || !/^[-a-f0-9]{36}$/.test(q.requestId)) {
+      if (
+        (q.mode !== 'confirm' && q.mode !== 'releasePending') ||
+        q.stamp !== fingerprint ||
+        !/^[-a-f0-9]{36}$/.test(q.requestId)
+      ) {
         throw new Notice('预览已更改，请重新确认。')
-      }
-      if (!token) {
-        throw new Notice(`请先在 CNB 插件保存具有 ${plan.scope} 权限的令牌。`)
       }
       const pending = `pending.${fingerprint}`,
         receipt = `sent.${q.requestId}`
@@ -49,11 +50,21 @@ export function registerTasks(
       }
       locks.add(pending)
       try {
+        const stored = await orca.storage.get(pending)
+        const pendingId = stored === true ? 'legacy' : typeof stored === 'string' ? stored : null
+        if (q.mode === 'releasePending') {
+          if (!pendingId || pendingId !== q.pendingId || signal.aborted) {
+            throw new Notice('待核对请求已变更。请重新预览。')
+          }
+          await orca.storage.delete(pending)
+          return {}
+        }
         if (await orca.storage.get(receipt)) {
           return { message: '已提交，请刷新查看。' }
         }
-        if (await orca.storage.get(pending)) {
+        if (pendingId) {
           if (
+            token &&
             plan.method === 'PATCH' &&
             ['close', 'reopen', 'edit', 'editComment'].includes(q.action)
           ) {
@@ -63,7 +74,9 @@ export function registerTasks(
                 : q.kind === 'issues'
                   ? 'repo-issue:r'
                   : 'repo-pr:r'
-            const current: unknown = await callCnb(plan.path, token, signal, scope)
+            const current: unknown = await callCnb(plan.path, token, signal, scope).catch(
+              () => null
+            )
             if (
               current &&
               typeof current === 'object' &&
@@ -76,12 +89,15 @@ export function registerTasks(
               return { message: '已在 CNB 核对到预期结果。未重复提交。' }
             }
           }
-          throw new Notice('上次提交结果待核对，同一请求已暂停。请在 CNB 核对；未再次发送。')
+          return { pendingId }
+        }
+        if (!token) {
+          throw new Notice(`请先在 CNB 插件保存具有 ${plan.scope} 权限的令牌。`)
         }
         if (signal.aborted) {
           throw new Notice('提交已取消。请重新预览后确认。')
         }
-        await orca.storage.set(pending, true)
+        await orca.storage.set(pending, q.requestId)
         try {
           const result = await callCnb(plan.path, token, signal, plan.scope, plan.method, plan.body)
           if (q.action === 'merge' && result?.merged !== true) {
@@ -93,8 +109,9 @@ export function registerTasks(
         } catch (error) {
           if (error instanceof Rejected) {
             await orca.storage.delete(pending)
+            throw error
           }
-          throw error
+          return { pendingId: q.requestId }
         }
       } finally {
         locks.delete(pending)

@@ -51,6 +51,8 @@ export function TaskPageSourceBar({
     handleLinearTeamSelectionChange,
     handleLinearScopeOpen
   } = model
+  const hasCnbSource = hasCnb && visibleSourceOptions.some(({ id }) => id === 'github')
+  const cnbSelected = hasCnbSource && taskSource === 'github' && model.forgeSource === 'cnb'
   return (
     <>
       <div
@@ -58,9 +60,7 @@ export function TaskPageSourceBar({
         data-contextual-tour-target="tasks-source-filters"
       >
         {visibleSourceOptions.map((source) => {
-          const active =
-            taskSource === source.id &&
-            !(hasCnb && source.id === 'github' && model.forgeSource === 'cnb')
+          const active = taskSource === source.id && !(source.id === 'github' && cnbSelected)
           const sourceAvailabilityNotice = taskSourceAvailabilityNoticeByProvider[source.id] ?? null
           const sourceDisabled = source.disabled || sourceAvailabilityNotice?.blocking
           return (
@@ -116,10 +116,11 @@ export function TaskPageSourceBar({
             </Tooltip>
           )
         })}
-        {hasCnb && (
+        {hasCnbSource && (
           <Button
             size="xs"
-            variant={taskSource === 'github' && model.forgeSource === 'cnb' ? 'secondary' : 'ghost'}
+            variant={cnbSelected ? 'secondary' : 'ghost'}
+            aria-pressed={cnbSelected}
             aria-label={t('tasks.cnb.navigate', 'Browse CNB tasks')}
             onClick={() => {
               taskSourceManuallyChangedRef.current = true

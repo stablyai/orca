@@ -30,7 +30,7 @@ export const cnbActions = [
 ] as const
 export type CnbAction = (typeof cnbActions)[number]
 export type CnbTaskRequest = {
-  mode: 'config' | 'configure' | 'scopes' | 'read' | 'preview' | 'confirm'
+  mode: 'config' | 'configure' | 'scopes' | 'read' | 'preview' | 'confirm' | 'releasePending'
   repo?: string
   kind?: CnbKind
   number?: string
@@ -41,6 +41,7 @@ export type CnbTaskRequest = {
   search?: string
   action?: CnbAction
   fields?: Record<string, string>
+  pendingId?: string
   stamp?: string
   requestId?: string
 }
@@ -83,6 +84,7 @@ export type CnbTaskResult = {
   }[]
   checkSummary?: { state: string; sha: string }
   scopes?: string[]
+  pendingId?: string
   message?: string
   preview?: string
   stamp?: string

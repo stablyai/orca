@@ -18,7 +18,7 @@ export function CnbIntegrationCard() {
   const t = useTranslate()
   const label = useCnbLabels()
   const [revision, refresh] = useState(0)
-  const { data, error } = useCnbRead(installed ? { mode: 'config' } : null, revision)
+  const { data, error } = useCnbRead(installed ? { mode: 'config' } : null, revision, true)
   const connected = !!data?.repo && !!data.hasToken
   const status = !data
     ? error
@@ -35,6 +35,7 @@ export function CnbIntegrationCard() {
       protectedStore={!!data.protected}
       hasToken={!!data.hasToken}
       native={!!data.nativeVersion}
+      revision={revision}
       onSaved={() => refresh((n) => n + 1)}
     />
   ) : (
@@ -58,7 +59,16 @@ export function CnbIntegrationCard() {
         )
       }
     >
-      {installed && <IntegrationCardDetails>{editor}</IntegrationCardDetails>}
+      {installed && (
+        <IntegrationCardDetails>
+          {editor}
+          {data && error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </IntegrationCardDetails>
+      )}
     </IntegrationCardShell>
   )
 }
@@ -68,12 +78,14 @@ function CnbConnectorEditor({
   protectedStore,
   hasToken,
   native,
+  revision,
   onSaved
 }: {
   repo: string
   protectedStore: boolean
   hasToken: boolean
   native: boolean
+  revision: number
   onSaved: () => void
 }) {
   const label = useCnbLabels()
@@ -82,7 +94,10 @@ function CnbConnectorEditor({
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const permissions = useCnbRead(native && hasToken && repo ? { mode: 'scopes', repo } : null, 0)
+  const permissions = useCnbRead(
+    native && hasToken && repo ? { mode: 'scopes', repo } : null,
+    revision
+  )
   async function save(write: () => Promise<unknown>, credential: boolean) {
     if (busy) {
       return
@@ -107,7 +122,10 @@ function CnbConnectorEditor({
         className="grid gap-1.5"
         onSubmit={(e) => {
           e.preventDefault()
-          void save(() => requestCnb({ mode: 'configure', repo: draft }), false)
+          void save(async () => {
+            const result = await requestCnb({ mode: 'configure', repo: draft })
+            setDraft((value) => (value === draft ? (result.repo ?? value) : value))
+          }, false)
         }}
       >
         <Label id={`${id}-repo-label`} htmlFor={`${id}-repo`}>

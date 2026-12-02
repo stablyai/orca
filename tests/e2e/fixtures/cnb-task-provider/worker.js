@@ -25,6 +25,8 @@ const failingPull = {
     'Release evidence: validate the workspace association across repositories, check every required pipeline and preserve the complete review history after restart'
 }
 export default function activate(orca) {
+  let commentAttempt = 'first'
+  let pendingId
   const comments = [{ title: 'fixture-maintainer', body: 'Ready for review.' }]
   orca.panels.handle('config', async () => {
     const protection = await orca.host.call('secrets.protection')
@@ -63,9 +65,20 @@ export default function activate(orca) {
         stamp: await previewIdentity(q),
         preview: `POST /fixture/workbench/-/${q.kind}/${q.number}/comments\n${q.fields.body}`
       }
+    } else if (q.mode === 'releasePending') {
+      if (!pendingId || q.pendingId !== pendingId || q.stamp !== (await previewIdentity(q))) {
+        return { ok: false, message: 'Pending request differs' }
+      }
+      pendingId = undefined
+      commentAttempt = 'released'
+      value = {}
     } else if (q.mode === 'confirm') {
       if (q.stamp !== (await previewIdentity(q))) {
         return { ok: false, message: 'Preview differs from confirmed request' }
+      }
+      if (commentAttempt !== 'released') {
+        pendingId ??= q.requestId
+        return { ok: true, value: { pendingId } }
       }
       comments.push({ title: 'fixture-maintainer', body: q.fields.body })
       value = { message: 'CNB OK' }
@@ -86,6 +99,9 @@ export default function activate(orca) {
     } else if (q.section === 'builds' && q.number === '82') {
       return { ok: false, message: 'CNB HTTP 403 · repo-cnb-history:r' }
     } else if (q.section === 'list' || q.section === 'detail') {
+      if (q.section === 'list' && (!q.page || !q.state)) {
+        return { ok: false, message: 'List requires page and state' }
+      }
       value = {
         rows:
           q.kind === 'issues'

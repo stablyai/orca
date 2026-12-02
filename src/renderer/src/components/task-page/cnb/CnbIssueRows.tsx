@@ -197,10 +197,10 @@ export function CnbIssueRows({
               >
                 {label('checks')}
               </Button>
-              <span>{row.merge || row.state}</span>
+              <span>{row.merge || label(row.state)}</span>
             </>
           ) : (
-            <span>{row.state}</span>
+            <span>{label(row.state)}</span>
           )}
           <span>{row.updated?.slice(0, 10) || '—'}</span>
           <Button

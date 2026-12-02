@@ -159,6 +159,12 @@ test('filters same-number issues and confirms the CNB workspace @golden', async 
   await expect(editor.getByText(/POST \/fixture/)).toBeVisible()
   await page.screenshot({ path: info.outputPath('mutation-preview.png') })
   await editor.getByRole('button', { name: 'Confirm submission' }).click()
+  await expect(editor.getByText(/CNB did not confirm the result/)).toBeVisible()
+  await page.screenshot({ path: info.outputPath('mutation-pending.png') })
+  await editor.getByRole('button', { name: 'I checked CNB. Allow a new attempt' }).click()
+  await expect(detail.getByText('Confirmed with the fixture.')).toHaveCount(0)
+  await editor.getByRole('button', { name: 'Preview request' }).click()
+  await editor.getByRole('button', { name: 'Confirm submission' }).click()
   await expect(detail.getByText('Confirmed with the fixture.')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(cnb).toBeFocused()
@@ -317,6 +323,8 @@ test('filters same-number issues and confirms the CNB workspace @golden', async 
 test('retains the configured repository through a CNB worker upgrade @golden', async ({
   orcaPage: page
 }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.evaluate(() => window.__store!.getState().updateSettings({ uiLanguage: 'en' }))
   const fs = await import('node:fs/promises')
   const source = info.outputPath('upgrade-source')
   await fs.cp(path.resolve('examples/plugins/cnb-tasks'), source, { recursive: true })
@@ -328,7 +336,7 @@ test('retains the configured repository through a CNB worker upgrade @golden', a
   )
   await fs.writeFile(
     path.join(source, 'legacy.js'),
-    `export default function(orca){orca.panels.handle('config',async()=>({ok:true,value:{repo:await orca.storage.get('repo')||''}}));orca.panels.handle('configure',async q=>{await orca.storage.set('repo',q.repo);if ((await orca.host.call('secrets.protection')).status === 'os-keyring') await orca.secrets.set('token','fixture-upgrade');return {ok:true,value:q.repo}})}`
+    `export default function(orca){orca.panels.handle('config',async()=>({ok:true,value:{repo:await orca.storage.get('repo')||''}}));orca.panels.handle('configure',async q=>{await orca.storage.set('repo',q.repo);if ((await orca.host.call('secrets.protection')).status === 'os-keyring') await orca.secrets.set('token','fixture-upgrade');return {ok:true,value:q.repo}});orca.panels.handle('issues',async()=>({ok:true,value:{issues:[{number:'1',title:'Fixture legacy issue',state:'open'}],more:false}}))}`
   )
   const install = () =>
     page.evaluate(async (source) => {
@@ -351,6 +359,28 @@ test('retains the configured repository through a CNB worker upgrade @golden', a
   )
   const legacy = await page.evaluate(() => window.api.plugins.cnbNativeTasks!({ mode: 'config' }))
   expect(legacy).toMatchObject({ repo: 'fixture/upgrade', hasToken: legacy.protected })
+  const legacyList = () =>
+    page.evaluate(() =>
+      window.api.plugins.cnbNativeTasks!({
+        mode: 'read',
+        kind: 'issues',
+        section: 'list',
+        repo: 'fixture/upgrade',
+        page: 2
+      })
+    )
+  expect((await legacyList()).rows?.[0]?.title).toBe('Fixture legacy issue')
+  await expect(
+    page.evaluate(() =>
+      window.api.plugins.cnbNativeTasks!({
+        mode: 'read',
+        kind: 'issues',
+        section: 'list',
+        repo: 'fixture/upgrade',
+        search: 'stale fixture keyword'
+      })
+    )
+  ).rejects.toThrow('Install CNB Tasks 0.2.0')
   await fs.writeFile(manifest, latest)
   await fs.rm(path.join(source, 'legacy.js'))
   expect(await install()).toBe('0.2.0')
@@ -370,4 +400,10 @@ test('retains the configured repository through a CNB worker upgrade @golden', a
     })
   )
   expect(plan.preview).toContain('POST /fixture/upgrade/-/issues')
+  await page.evaluate(() => {
+    const state = window.__store!.getState()
+    state.openSettingsTarget({ pane: 'integrations', repoId: null })
+    state.openSettingsPage()
+  })
+  await expect(page.getByRole('textbox', { name: 'CNB repository' })).toHaveValue('fixture/upgrade')
 })

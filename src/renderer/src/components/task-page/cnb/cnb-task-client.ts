@@ -9,7 +9,8 @@ export const requestCnb = (q: CnbTaskRequest): Promise<CnbTaskResult> =>
   window.api.plugins.cnbNativeTasks!(q)
 export function useCnbRead(
   q: CnbTaskRequest | null,
-  revision: number
+  revision: number,
+  retainData = false
 ): { data?: CnbTaskResult; error?: string } {
   const key = JSON.stringify(q)
   const [state, set] = useState<{
@@ -31,15 +32,23 @@ export function useCnbRead(
       },
       (error) => {
         if (alive) {
-          set({ key, revision, error: String(error.message ?? error) })
+          set((previous) => ({
+            key,
+            revision,
+            data: retainData && previous?.key === key ? previous.data : undefined,
+            error: String(error.message ?? error)
+          }))
         }
       }
     )
     return () => {
       alive = false
     }
-  }, [key, revision])
-  return state?.key === key && state.revision === revision ? state : {}
+  }, [key, retainData, revision])
+  if (state?.key !== key) {
+    return {}
+  }
+  return state.revision === revision ? state : retainData ? { data: state.data } : {}
 }
 export function openCnbWorkspace(repo: string, kind: CnbKind, number: string) {
   useAppStore.getState().openModal('new-workspace-composer', {

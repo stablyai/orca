@@ -31,6 +31,8 @@
         "denied": "访问被拒绝（403）",
         "historyPermission": "请联系仓库管理员开通构建历史读取权限（repo-cnb-history:r）。",
         "reviewRequest": "核对请求",
+        "pendingWrite": "CNB 未确认本次操作的结果。请在 CNB 核对，确认操作未生效后再允许重新提交。",
+        "releasePending": "已核对 CNB，允许重新提交",
         "requestDetails": "请求详情",
         "noActivity": "暂无评论。",
         "addAssignees": "添加指派人",

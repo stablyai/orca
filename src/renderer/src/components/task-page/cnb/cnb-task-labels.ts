@@ -24,6 +24,11 @@ export function useCnbLabels() {
       'tasks.cnb.native.permissionRequired',
       'Token permissions are required for this action.'
     ),
+    pendingWrite: t(
+      'tasks.cnb.native.pendingWrite',
+      'CNB did not confirm the result. Check CNB and allow a new attempt only if you can verify the change did not arrive.'
+    ),
+    releasePending: t('tasks.cnb.native.releasePending', 'I checked CNB. Allow a new attempt'),
     editComment: t('tasks.cnb.native.editComment', 'Edit comment'),
     removeReviewers: t('tasks.cnb.native.removeReviewers', 'Remove reviewers'),
     lineReview: t('tasks.cnb.native.lineReview', 'Comment on a line'),

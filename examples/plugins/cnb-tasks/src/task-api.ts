@@ -30,6 +30,7 @@ export type NativeQuery = {
   search?: string
   action: string
   fields?: Record<string, string>
+  pendingId?: string
   stamp?: string
   requestId: string
 }

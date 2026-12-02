@@ -93,7 +93,15 @@ async function requestPlugin(service: PluginService, name: string, input: unknow
 const requestSchema = lazyZodSchema(() =>
   z
     .object({
-      mode: z.enum(['config', 'configure', 'scopes', 'read', 'preview', 'confirm']),
+      mode: z.enum([
+        'config',
+        'configure',
+        'scopes',
+        'read',
+        'preview',
+        'confirm',
+        'releasePending'
+      ]),
       repo: z.string().max(500).optional(),
       kind: z.enum(['issues', 'pulls']).optional(),
       number: z
@@ -111,7 +119,8 @@ const requestSchema = lazyZodSchema(() =>
       action: z.enum(cnbActions).optional(),
       fields: z.record(z.string().max(30), z.string().max(64000)).optional(),
       stamp: z.string().max(64).optional(),
-      requestId: z.string().uuid().optional()
+      requestId: z.string().uuid().optional(),
+      pendingId: z.union([z.literal('legacy'), z.string().uuid()]).optional()
     })
     .strict()
 )
@@ -153,6 +162,7 @@ const nativeResult = lazyZodSchema(() => {
       )
       .optional(),
     more: z.boolean().optional(),
+    pendingId: field,
     message: field,
     preview: field,
     stamp: field,
@@ -196,7 +206,7 @@ export async function cnbNativeTasks(
     throw new Error('CNB repository changed. Refresh the list.')
   }
   if (!cfg.nativeVersion) {
-    if (q.mode === 'read' && q.kind === 'issues' && q.section === 'list') {
+    if (q.mode === 'read' && q.kind === 'issues' && q.section === 'list' && !q.search?.trim()) {
       const data = issuePage.parse(
         await requestPlugin(service, 'issues', {
           repo: q.repo,
@@ -206,9 +216,13 @@ export async function cnbNativeTasks(
       )
       return { rows: data.issues, more: data.more }
     }
-    throw new Error('Install CNB Tasks 0.2.0 to use native details and pull requests.')
+    throw new Error('Install CNB Tasks 0.2.0 to use native details, search, and pull requests.')
   }
-  return nativeResult.parse(await requestPlugin(service, 'nativeTasks', q))
+  const nativeQuery =
+    q.mode === 'read' && q.section === 'list'
+      ? { ...q, page: q.page ?? 1, state: q.state ?? 'open' }
+      : q
+  return nativeResult.parse(await requestPlugin(service, 'nativeTasks', nativeQuery))
 }
 
 async function hasCnbKeyring(service: PluginService): Promise<boolean> {

@@ -1,3 +1,4 @@
+import { normalizeVisibleTaskProviders } from '../../../../../shared/work-items/task-providers'
 import { useAppStore } from '@/store/index'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 
@@ -41,6 +42,11 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     return
   }
   if (entry.source === 'cnb') {
+    const { settings } = useAppStore.getState()
+    if (!normalizeVisibleTaskProviders(settings?.visibleTaskProviders).includes('github')) {
+      applyWorktreeNavViewEntry('tasks')
+      return
+    }
     useAppStore.setState({
       activeView: 'tasks',
       githubTaskDrawerWorkItem: null,

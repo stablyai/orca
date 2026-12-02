@@ -34,7 +34,10 @@ test('opens the CNB integration provider from Tasks and edits existing plugin se
     await host.cnbNativeTasks!({ mode: 'configure', repo: '' })
   }, path.resolve('tests/e2e/fixtures/cnb-task-provider'))
   await page.locator('[data-app-rail-item="tasks"]').click()
-  await page.getByRole('button', { name: 'Browse CNB tasks' }).click()
+  const browseCnb = page.getByRole('button', { name: 'Browse CNB tasks' })
+  await expect(browseCnb).toHaveAttribute('aria-pressed', 'false')
+  await browseCnb.click()
+  await expect(browseCnb).toHaveAttribute('aria-pressed', 'true')
   const link = page.getByRole('button', { name: 'Configure CNB', exact: true })
   await expect(link).toHaveCount(1)
   await page.screenshot({ path: info.outputPath('empty-tasks.png') })
@@ -55,10 +58,19 @@ test('opens the CNB integration provider from Tasks and edits existing plugin se
     await expect(token).toHaveValue('')
     await page.getByRole('button', { name: 'Remove token' }).click()
     await expect(page.getByRole('button', { name: 'Remove token' })).toHaveCount(0)
-    await token.fill(crypto.randomUUID())
+    const fixtureToken = crypto.randomUUID()
+    await token.fill(fixtureToken)
+    await repo.fill('fixture/intermediate')
+    await page.getByRole('button', { name: 'Save repository' }).click()
+    await expect(page.getByRole('button', { name: 'Save repository' })).toBeDisabled()
+    await expect(token).toHaveValue(fixtureToken)
+    await repo.fill('fixture/updated')
     await page.getByRole('button', { name: 'Save token' }).click()
     await expect(page.getByRole('button', { name: 'Remove token' })).toBeVisible()
     await expect(token).toHaveValue('')
+    await expect(repo).toHaveValue('fixture/updated')
+    await page.getByRole('button', { name: 'Save repository' }).click()
+    await expect(page.getByRole('button', { name: 'Save repository' })).toBeDisabled()
   } else {
     await expect(token).toBeDisabled()
   }
@@ -75,6 +87,15 @@ test('opens the CNB integration provider from Tasks and edits existing plugin se
     await expect(link).toHaveCount(0)
   }
   await page.screenshot({ path: info.outputPath('connected-tasks.png') })
+  const defaultPage = await page.evaluate(() =>
+    window.api.plugins.cnbNativeTasks!({
+      mode: 'read',
+      kind: 'issues',
+      section: 'list',
+      repo: 'fixture/updated'
+    })
+  )
+  expect(defaultPage.rows?.[0]?.title).toBe('CNB fixture issue')
   await page.evaluate(async () => {
     const state = window.__store!.getState()
     await state.updateSettings({ botsEnabled: true })
