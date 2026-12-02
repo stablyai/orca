@@ -3,6 +3,7 @@ import type * as NodeFs from 'node:fs'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { getCodexSettingsBaselinePath } from './config-settings-baseline'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotion'
 
@@ -27,6 +28,8 @@ it('retries the mirror when a save prevents the daemon guard from reaching the m
     mkdirSync(systemHomePath)
     writeFileSync(runtimeConfig, 'model = "previous"\n')
     expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+    const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+    const baseline = readFileSync(baselinePath, 'utf8')
 
     vi.mocked(renameSync).mockImplementation((source, target) => {
       if (source === runtimeConfig) {
@@ -40,6 +43,7 @@ it('retries the mirror when a save prevents the daemon guard from reaching the m
 
     expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(false)
     expect(readFileSync(runtimeConfig, 'utf8').trim()).toBe(saved.trim())
+    expect(readFileSync(baselinePath, 'utf8')).toBe(baseline)
 
     vi.mocked(renameSync).mockImplementation(fs.renameSync)
     expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
