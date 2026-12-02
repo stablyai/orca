@@ -25,7 +25,7 @@ export function useEditorTabTarget(file: OpenFile & { tabId?: string }, t: Trans
   const repo = useAppStore((state) =>
     worktree ? resolveReviewRepository(state.repos, worktree) : null
   )
-  const isOpenedForEdit = usePerforceEditedTab(file, worktree?.path ?? null, repo)
+  const isOpenedForEdit = usePerforceEditedTab(file, worktree?.path ?? null, repo, worktree?.hostId)
   const repoSuffix = placedElsewhere && repo ? ` · ${repo.displayName}` : ''
   const tabLabel = `${isOpenedForEdit ? 'E ' : ''}${getEditorDisplayLabel(file, undefined, t)}${repoSuffix}`
   return { worktree, repo, tabLabel }
