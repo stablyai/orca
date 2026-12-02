@@ -102,12 +102,29 @@ export function installOrcadShutdownSignals(
       : 0
     const totalDeadlineMs = deadlineMs + prepareBudgetMs
     const prepareController = beforeStop ? new AbortController() : null
-    const deadlineTimer = setTimeout(() => {
+    let exited = false
+    let stopDeadlineTimer: ReturnType<typeof setTimeout> | undefined
+    const clearDeadlines = (): void => {
+      clearTimeout(deadlineTimer)
+      if (stopDeadlineTimer) {
+        clearTimeout(stopDeadlineTimer)
+      }
+    }
+    const finishExit = (code: number): void => {
+      if (exited) {
+        return
+      }
+      exited = true
+      clearDeadlines()
+      exit(code)
+    }
+    const expire = (exceededMs: number): void => {
       prepareController?.abort()
-      console.error(`orcad: shutdown after ${signal} exceeded ${totalDeadlineMs}ms — exiting`)
+      console.error(`orcad: shutdown after ${signal} exceeded ${exceededMs}ms — exiting`)
       markFailed()
-      exit(1)
-    }, totalDeadlineMs)
+      finishExit(1)
+    }
+    const deadlineTimer = setTimeout(() => expire(totalDeadlineMs), totalDeadlineMs)
     const run = async (): Promise<void> => {
       if (beforeStop && prepareController) {
         await runBoundedOrcadStopPrepare(
@@ -116,19 +133,22 @@ export function installOrcadShutdownSignals(
           `orcad: managed stop preparation after ${signal} exceeded ${prepareBudgetMs}ms — continuing shutdown`,
           prepareController
         )
+        if (exited) {
+          return
+        }
+        // Enforce the shutdown budget from entry into stop() even when preparation finishes early.
+        stopDeadlineTimer = setTimeout(() => expire(deadlineMs), deadlineMs)
       }
       await stop()
     }
     run()
       .then(() => {
-        clearTimeout(deadlineTimer)
-        exit(exitCode)
+        finishExit(exitCode)
       })
       .catch((error) => {
-        clearTimeout(deadlineTimer)
         console.error(`orcad: shutdown after ${signal} failed:`, error)
         markFailed()
-        exit(resolveOrcadExitCode(error))
+        finishExit(resolveOrcadExitCode(error))
       })
     return true
   }

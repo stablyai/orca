@@ -191,6 +191,35 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
     expect(exits).toEqual([1])
   })
 
+  it('enforces the 15-second shutdown budget from entry into stop() even when preparation finishes immediately', async () => {
+    vi.useFakeTimers()
+    const exits: number[] = []
+    let retracted = false
+    const requestShutdown = installOrcadShutdownSignals(
+      () => new Promise<void>(() => {}),
+      ORCAD_SHUTDOWN_DEADLINE_MS,
+      { exit: (code) => exits.push(code) }
+    )
+
+    expect(
+      requestShutdown(
+        'stop request',
+        () => {
+          retracted = true
+        },
+        0,
+        {
+          run: async () => {},
+          deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+        }
+      )
+    ).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(ORCAD_SHUTDOWN_DEADLINE_MS)
+    expect(retracted).toBe(true)
+    expect(exits).toEqual([1])
+  })
+
   it('prevents aborted or superseded retirement replies from releasing another operation fence while still proving late retirement', async () => {
     vi.useFakeTimers()
     const firstReply = Promise.withResolvers<DaemonIdleRetirementResult>()
