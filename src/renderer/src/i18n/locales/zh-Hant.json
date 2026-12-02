@@ -23564,6 +23564,7 @@
           "term": "詞語或片語",
           "heardAs": "聽成（選填）",
           "heardAsLabel": "聽成",
+          "heardAsHelp": "以半形逗號分隔不同聽法，或每行貼上一種。",
           "add": "新增",
           "repoNameHint": "將儲存庫名稱用作提示",
           "repoNameHintDescription": "幫助辨識儲存庫名稱。",

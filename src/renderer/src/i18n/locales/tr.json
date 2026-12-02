@@ -23875,6 +23875,7 @@
           "term": "Sözcük veya ifade",
           "heardAs": "Duyulan biçim (isteğe bağlı)",
           "heardAsLabel": "Duyulan biçim",
+          "heardAsHelp": "Alternatifleri virgülle ayırın veya her satıra bir tane yapıştırın.",
           "add": "Ekle",
           "repoNameHint": "Depo adını ipucu olarak kullan",
           "repoNameHintDescription": "Depo adının tanınmasına yardımcı olur.",

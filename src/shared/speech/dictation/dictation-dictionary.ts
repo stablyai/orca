@@ -37,6 +37,26 @@ export function normalizeDictationTerms(value: unknown): DictationTerm[] | undef
   return terms.slice(0, MAX_DICTATION_TERMS)
 }
 
+export function addDictationAliases(
+  terms: readonly DictationTerm[],
+  term: string,
+  heardAs: string
+): DictationTerm[] | undefined {
+  const spelling = term.trim()
+  const aliases = heardAs
+    .split(/[,\r\n]/)
+    .map((alias) => alias.trim())
+    .filter(Boolean)
+  if (aliases.length === 0 && terms.some((entry) => entry.term === spelling)) {
+    return
+  }
+  const entries = aliases.length
+    ? aliases.map((alias) => ({ term: spelling, heardAs: alias }))
+    : [{ term: spelling }]
+  const next = normalizeDictationTerms([...terms, ...entries])
+  return next && next.length > terms.length ? next : undefined
+}
+
 /**
  * The dictionary for a dictation into `repo` (none for a folder workspace): its terms first, so a repo's
  * spelling wins over a personal one, then the personal terms, then its name as a hint unless that's off.

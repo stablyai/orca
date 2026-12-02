@@ -23885,6 +23885,7 @@
           "term": "Mot ou expression",
           "heardAs": "Entendu comme (facultatif)",
           "heardAsLabel": "Entendu comme",
+          "heardAsHelp": "Séparez les variantes par des virgules ou collez-en une par ligne.",
           "add": "Ajouter",
           "repoNameHint": "Utiliser le nom du dépôt comme indice",
           "repoNameHintDescription": "Aide à reconnaître le nom du dépôt.",

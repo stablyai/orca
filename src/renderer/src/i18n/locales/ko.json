@@ -23123,6 +23123,7 @@
           "term": "단어 또는 구문",
           "heardAs": "들리는 말(선택)",
           "heardAsLabel": "들리는 말",
+          "heardAsHelp": "들리는 말을 쉼표로 구분하거나 한 줄에 하나씩 붙여넣으세요.",
           "add": "추가",
           "repoNameHint": "저장소 이름을 힌트로 사용",
           "repoNameHintDescription": "저장소 이름을 더 잘 인식하도록 돕습니다.",

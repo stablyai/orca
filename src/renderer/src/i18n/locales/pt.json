@@ -25048,6 +25048,7 @@
           "term": "Palavra ou frase",
           "heardAs": "Ouvido como (opcional)",
           "heardAsLabel": "Ouvido como",
+          "heardAsHelp": "Separe as variantes com vírgulas ou cole uma por linha.",
           "add": "Adicionar",
           "repoNameHint": "Usar o nome do repositório como dica",
           "repoNameHintDescription": "Ajuda a reconhecer o nome do repositório.",

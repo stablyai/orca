@@ -23893,6 +23893,7 @@
           "term": "Wort oder Wendung",
           "heardAs": "Gehört als (optional)",
           "heardAsLabel": "Gehört als",
+          "heardAsHelp": "Trenne alternative Schreibweisen durch Kommas oder füge je eine pro Zeile ein.",
           "add": "Hinzufügen",
           "repoNameHint": "Repo-Namen als Hinweis verwenden",
           "repoNameHintDescription": "Hilft, den Namen des Repos zu erkennen.",

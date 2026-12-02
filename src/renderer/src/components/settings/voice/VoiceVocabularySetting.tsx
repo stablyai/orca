@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { Plus, X } from 'lucide-react'
 import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
 import {
   MAX_DICTATION_TERMS,
   MAX_DICTATION_TERM_LENGTH,
+  addDictationAliases,
   type DictationTerm
 } from '../../../../../shared/speech/dictation/dictation-dictionary'
 import {
@@ -135,14 +136,10 @@ export function VoiceVocabularySetting({
       ) : null}
       <VocabularyAddRow
         full={terms.length >= MAX_DICTATION_TERMS}
-        onAdd={(entry) => {
-          // A term already keys its own spelling, so a bare one needs no second entry.
-          const exists = terms.some(
-            (other) =>
-              other.term === entry.term && (!entry.heardAs || other.heardAs === entry.heardAs)
-          )
-          if (!exists) {
-            saveTerms([...terms, entry])
+        onAdd={(term, heardAs) => {
+          const next = addDictationAliases(terms, term, heardAs)
+          if (next) {
+            saveTerms(next)
           }
         }}
       />
@@ -204,9 +201,10 @@ function VocabularyAddRow({
   onAdd
 }: {
   full: boolean
-  onAdd: (entry: DictationTerm) => void
+  onAdd: (term: string, heardAs: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const aliasHelpId = useId()
   const [term, setTerm] = useState('')
   const [heardAs, setHeardAs] = useState('')
   const canAdd = !full && term.trim() !== ''
@@ -215,7 +213,7 @@ function VocabularyAddRow({
     if (!canAdd) {
       return
     }
-    onAdd({ term: term.trim(), ...(heardAs.trim() ? { heardAs: heardAs.trim() } : {}) })
+    onAdd(term, heardAs)
     setTerm('')
     setHeardAs('')
   }
@@ -240,16 +238,33 @@ function VocabularyAddRow({
       <Input
         className="h-8 min-w-36 flex-1"
         value={heardAs}
-        maxLength={MAX_DICTATION_TERM_LENGTH}
         placeholder={t('components.settings.voice.vocabulary.heardAs', 'Heard as (optional)')}
         aria-label={t('components.settings.voice.vocabulary.heardAsLabel', 'Heard as')}
+        aria-describedby={aliasHelpId}
         onChange={(event) => setHeardAs(event.target.value)}
         onKeyDown={addOnEnter}
+        onPaste={(event) => {
+          const pasted = event.clipboardData.getData('text')
+          if (/[\r\n]/.test(pasted)) {
+            event.preventDefault()
+            const input = event.currentTarget
+            const start = input.selectionStart ?? input.value.length
+            const end = input.selectionEnd ?? start
+            input.setRangeText(pasted.replace(/\r\n|[\r\n]/g, ', '), start, end, 'end')
+            setHeardAs(input.value)
+          }
+        }}
       />
       <Button type="button" variant="outline" size="sm" disabled={!canAdd} onClick={add}>
         <Plus className="size-3.5" />
         {t('components.settings.voice.vocabulary.add', 'Add')}
       </Button>
+      <p id={aliasHelpId} className="w-full text-xs text-muted-foreground">
+        {t(
+          'components.settings.voice.vocabulary.heardAsHelp',
+          'Separate aliases with commas, or paste one per line.'
+        )}
+      </p>
     </div>
   )
 }

@@ -24200,6 +24200,7 @@
           "term": "Word or phrase",
           "heardAs": "Heard as (optional)",
           "heardAsLabel": "Heard as",
+          "heardAsHelp": "Separate aliases with commas, or paste one per line.",
           "add": "Add",
           "repoNameHint": "Use the repo name as a hint",
           "repoNameHintDescription": "Helps recognize the repo's name.",
