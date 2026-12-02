@@ -34,6 +34,7 @@ import {
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
 import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
 import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'
+import { readJournalVacuumCompactionEligibility } from './database/journal-domain-vacuum-compaction'
 import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
 import {
   discardJournalDomainImportPage,
@@ -256,5 +257,10 @@ export function applyJournalSqlMaintenance(
       return commitPreparedStoredOutputRow(db, operation.prepared)
     case 'derived-json-cleanup':
       return cleanupJournalDerivedJsonPage(db)
+    case 'vacuum-compaction-state':
+      return {
+        kind: 'vacuum-compaction-state',
+        eligibility: readJournalVacuumCompactionEligibility(db)
+      }
   }
 }

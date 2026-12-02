@@ -28,6 +28,8 @@ export function journalSqlTimingOp(command: JournalSqlRequest['command']): strin
     case 'promote':
     case 'stored-output-writes':
     case 'text-tail-writes':
+    case 'vacuum-snapshot-prepare':
+    case 'vacuum-snapshot-stage':
       return command.type
   }
 }

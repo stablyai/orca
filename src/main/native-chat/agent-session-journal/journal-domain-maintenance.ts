@@ -4,6 +4,7 @@ import type Database from '../../sqlite/sync-database'
 import type { JournalStoredOutputCompaction } from './journal-stored-output-compaction'
 import type { JournalStoredOutputPreparedRow } from './journal-stored-output-oversized'
 import type { JournalDerivedJsonCleanup } from './journal-derived-json-cleanup'
+import type { JournalVacuumCompactionEligibility } from './database/journal-domain-vacuum-paths'
 
 export type JournalDomainMaintenance =
   | { kind: 'domain-retired-prune'; sessionId: string; epoch: string | null; generation: number }
@@ -13,6 +14,7 @@ export type JournalDomainMaintenance =
   | { kind: 'stored-output-compaction' }
   | { kind: 'stored-output-commit-prepared'; prepared: JournalStoredOutputPreparedRow }
   | { kind: 'derived-json-cleanup' }
+  | { kind: 'vacuum-compaction-state' }
 
 export type JournalDomainMaintenanceResult =
   | { kind: 'domain-retired'; deleted: number; more: boolean }
@@ -20,6 +22,7 @@ export type JournalDomainMaintenanceResult =
   | { kind: 'compaction-state'; completedAt: number | null }
   | JournalStoredOutputCompaction
   | JournalDerivedJsonCleanup
+  | { kind: 'vacuum-compaction-state'; eligibility: JournalVacuumCompactionEligibility }
 
 const RETIRED_PAGE_BYTES = 1024 * 1024
 // Only a ready head naming another epoch proves retirement; import shells have no epoch.

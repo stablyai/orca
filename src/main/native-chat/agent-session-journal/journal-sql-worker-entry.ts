@@ -1,52 +1,39 @@
-import { legacyDestinationFileIdentity } from './journal-legacy-retirement-files'
-import { JournalForkStages } from './journal-fork-stages'
-import { JOURNAL_ASYNC_QUESTION_INDEXES } from './database/journal-async-question-index'
-import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './database/journal-producer-ordinal-index'
-import { JOURNAL_ENDED_TURN_COUNTS_SCHEMA } from './database/journal-ended-turn-counts'
-import { runJournalTransaction } from './database/journal-database'
-import { mkdirSync, lstatSync } from 'node:fs'
-import { dirname } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import type Database from '../../sqlite/sync-database'
-import { journalDatabasePath, journalDomainDatabasePath } from './database/journal-host-database'
-import {
-  initializeJournalDomainDatabase,
-  openJournalDomainDatabase
-} from './database/journal-domain-database'
-import {
-  JournalLegacyCustody,
-  observeJournalLegacyCustody
-} from './database/journal-legacy-custody'
-import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
-import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
-import { JournalSqlBatch } from './journal-sql-batch'
-import { JournalSqlCommand } from './journal-sql-command'
+import type { JournalForkStages } from './journal-fork-stages'
+import type { JournalLegacyCustody } from './database/journal-legacy-custody'
+import type { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
+import type { JournalSqlBatch } from './journal-sql-batch'
+import type { JournalSqlCommand } from './journal-sql-command'
 import {
   journalSqlLeavesForksAlone,
   type JournalSqlWriteContext,
   type JournalSqlWriteRequest
 } from './journal-sql-write-request'
-import { runJournalSqlWorkerWrites } from './journal-sql-worker-writes'
+import {
+  didBatchMutateJournal,
+  legacyDestinationIdentity,
+  legacyDestinationMain,
+  openJournalSqlWorkerSession,
+  postJournalSqlWriteResponses,
+  runJournalSqlWorkerWrites
+} from './journal-sql-worker-writes'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 import { tryFoldJournalTextTails } from './journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
-import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
+import { JournalSqlQueueClock } from './journal-sql-writer-timing'
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
-import { JournalSqlWalParking } from './journal-sql-wal-parking'
+import type { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import {
+  discardStagedVacuumSwapOnWrite,
+  runJournalVacuumSnapshotControl
+} from './database/journal-domain-vacuum-compaction'
 import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
 import { setJournalTextTailWrites } from './journal-text-tail-writes'
 
 installWorkerSendLedger('orca-journal-sql-writer')
-
-function legacyDestinationMain(filename: string): string {
-  return legacyDestinationFileIdentity(lstatSync(filename, { bigint: true }))
-}
-
-function legacyDestinationIdentity(filename: string) {
-  return { main: legacyDestinationMain(filename), wal: legacyDestinationMain(`${filename}-wal`) }
-}
 
 if (
   !parentPort ||
@@ -60,7 +47,16 @@ const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
 setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
 setJournalTextTailWrites(workerData.textTailWrites !== false)
-const CONTROL_COMMANDS = new Set(['close', 'promote', 'stored-output-writes', 'text-tail-writes'])
+const CONTROL_COMMANDS = new Set([
+  'close',
+  'promote',
+  'stored-output-writes',
+  'text-tail-writes',
+  'vacuum-snapshot-prepare',
+  'vacuum-snapshot-stage'
+])
+let commitRevision = 0
+let pendingSwapStaged = false
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
@@ -81,42 +77,18 @@ const gate = { ms: 0 }
 
 async function open(): Promise<void> {
   try {
-    mkdirSync(dirname(workerData.filename), { recursive: true })
-    const sourcePath = journalDatabasePath(stateDirectory)
-    // Guard against losing a source while initialization reads it. The anchor is captured below.
-    const beforeInitialization =
-      workerData.filename === journalDomainDatabasePath(stateDirectory)
-        ? observeJournalLegacyCustody(sourcePath)
-        : undefined
-    if (beforeInitialization) {
-      await initializeJournalDomainDatabase(stateDirectory)
-    }
-    const opened = openJournalDomainDatabase(workerData.filename)
-    db = opened.db
-    try {
-      destinationMain = legacyDestinationMain(workerData.filename)
-    } catch {
-      /* Cleanup eligibility never gates opening a chat. */
-    }
-    readOnly = opened.readOnly
-    if (!readOnly && beforeInitialization) {
-      legacyCustody = new JournalLegacyCustody(sourcePath, beforeInitialization)
-    }
-    if (!readOnly) {
-      // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
-      db.pragma('cache_size = -16384')
-      db.exec(`${JOURNAL_ASYNC_QUESTION_INDEXES};${JOURNAL_PRODUCER_ORDINAL_INDEX}`)
-      runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
-    }
-    forks = new JournalForkStages(db, stateDirectory)
-    commands = new JournalSqlCommand(db, stateDirectory, forks)
-    if (!readOnly) {
-      checkpoint = new JournalCheckpointOwner(db, workerData.filename, {
-        relief: journalWalWriterRelief(db, workerData.filename)
-      })
-      parking = new JournalSqlWalParking(checkpoint)
-    }
-    batch = new JournalSqlBatch(db, checkpoint && journalSqlTimedGate(checkpoint, gate))
+    const session = await openJournalSqlWorkerSession(workerData.filename, stateDirectory, gate)
+    ;({
+      db,
+      readOnly,
+      destinationMain,
+      legacyCustody,
+      forks,
+      commands,
+      checkpoint,
+      parking,
+      batch
+    } = session)
     reply({ type: 'ready', readOnly })
     scheduleIdleShrink()
   } catch (error) {
@@ -253,19 +225,24 @@ async function drain(): Promise<void> {
       responses = []
     }
     const walFrames = checkpoint?.log ?? 0
-    // A transfer failure after COMMIT must surface as a lost acknowledgement, never a rollback.
-    for (const [index, response] of responses.entries()) {
-      const request = writes[index]!
-      reply({
-        ...response,
-        timing: {
-          depth,
-          ...clock.timing(request, startedAt, gate.ms, runMs),
-          batch: writes.length,
-          walFrames
-        }
-      })
+    if (didBatchMutateJournal(writes, responses, rolledBack)) {
+      commitRevision++
+      if (pendingSwapStaged) {
+        pendingSwapStaged = false
+        discardStagedVacuumSwapOnWrite(workerData.filename)
+      }
     }
+    postJournalSqlWriteResponses({
+      writes,
+      responses,
+      depth,
+      startedAt,
+      gateMs: gate.ms,
+      runMs,
+      walFrames,
+      clock,
+      reply
+    })
     gate.ms = 0
   }
   for (const request of retried ? [] : pending) {
@@ -274,6 +251,21 @@ async function drain(): Promise<void> {
   if (parking && !queue.hasBulk) {
     // A send that promoted every bulk write must not leave its old WAL wait rechecking.
     parking.release(false)
+  }
+  for (const request of pending) {
+    const response = runJournalVacuumSnapshotControl(request, {
+      db,
+      dbPath: workerData.filename,
+      readOnly,
+      fault,
+      commitRevision,
+      markPendingSwapStaged: (staged) => {
+        pendingSwapStaged = staged
+      }
+    })
+    if (response) {
+      reply(response)
+    }
   }
   if (close) {
     try {

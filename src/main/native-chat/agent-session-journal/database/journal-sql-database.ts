@@ -10,6 +10,7 @@ import { JournalSqlConversions } from '../journal-sql-conversions'
 import { JournalSqlActivity, JournalSqlSendingChats } from '../journal-sql-activity'
 import { createJournalSqlMaintenance } from '../journal-sql-maintenance-owner'
 import type { JournalSqlBackgroundMaintenance } from '../journal-sql-background-maintenance'
+import type { JournalVacuumCompactionPassOptions } from '../journal-vacuum-compaction-pass'
 import type { JournalOpenRecovery, JournalWriterCommand } from '../journal-writer-command'
 import type { JournalWriterCommit } from '../journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from '../journal-writer-effects'
@@ -25,6 +26,8 @@ type JournalSqlDatabaseOptions = {
   onMaintenanceError: (error: unknown, sessionId?: string) => void
   /** Each periodic maintenance pass, for owners that recover their own work on it. */
   onMaintenanceTick?: () => void
+  /** Optional overrides for the idle background compaction pass (primarily tests). */
+  vacuumCompaction?: JournalVacuumCompactionPassOptions
 }
 
 export class JournalSqlDatabase {

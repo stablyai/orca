@@ -8,9 +8,10 @@ import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 import { DeletedChatsDiscardPass } from '../../telemetry/deleted-chats-telemetry'
 import { JournalStoredOutputPass } from './journal-stored-output-pass'
 import { JournalDerivedJsonCleanupPass } from './journal-derived-json-cleanup-pass'
+import { runJournalPeriodicMaintenance } from './journal-sql-maintenance-owner'
+import type { JournalVacuumCompactionPass } from './journal-vacuum-compaction-pass'
 
 const MINUTE = 60_000
-const COMPACTION_INTERVAL = 6 * 60 * MINUTE
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
 export class JournalSqlBackgroundMaintenance {
@@ -19,10 +20,10 @@ export class JournalSqlBackgroundMaintenance {
   private discover = false
   private sweep = false
   private periodic = false
-  private reclaim = 0
+  reclaim = 0
   /** Resumed when compressed writes turn back on. */
   readonly storedOutput = new JournalStoredOutputPass()
-  private readonly derivedJsonCleanup = new JournalDerivedJsonCleanupPass()
+  readonly derivedJsonCleanup = new JournalDerivedJsonCleanupPass()
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -49,6 +50,7 @@ export class JournalSqlBackgroundMaintenance {
   }
 
   legacy?: { run(): Promise<void> }
+  vacuumCompaction?: JournalVacuumCompactionPass
 
   start(): Promise<void> {
     if (this.stopped.signal.aborted) {
@@ -90,19 +92,37 @@ export class JournalSqlBackgroundMaintenance {
     this.timer.unref()
   }
 
+  resumeFromVacuum(): void {
+    if (this.hasPendingWork) {
+      void this.requestRun()
+    }
+  }
+
+  private get vacuumPaused(): boolean {
+    return Boolean(this.vacuumCompaction?.isInFlight || this.vacuumCompaction?.hasPendingSwap)
+  }
+
+  private get hasPendingWork(): boolean {
+    return (
+      !this.stopped.signal.aborted &&
+      !this.vacuumPaused &&
+      (this.discover || this.sweep || this.periodic)
+    )
+  }
+
   private requestRun(): Promise<void> {
+    if (this.vacuumPaused) {
+      return this.running ?? Promise.resolve()
+    }
     this.running ??= this.run().finally(() => {
       this.running = undefined
     })
-    return this.running.then(() =>
-      !this.stopped.signal.aborted && (this.discover || this.sweep || this.periodic)
-        ? this.requestRun()
-        : undefined
-    )
+    return this.running.then(() => (this.hasPendingWork ? this.requestRun() : undefined))
   }
 
   stop(): void {
     this.stopped.abort()
+    this.vacuumCompaction?.stop()
     clearTimeout(this.timer)
     this.timer = undefined
   }
@@ -114,12 +134,12 @@ export class JournalSqlBackgroundMaintenance {
   async boundary(): Promise<boolean> {
     while (!this.stopped.signal.aborted) {
       await this.runOrdinaryWork()
-      if (this.periodic) {
+      if (this.periodic && !this.vacuumPaused) {
         continue
       }
       await this.activity.waitForIdle(AbortSignal.any([this.stopped.signal, this.wake.signal]))
       await setImmediate()
-      if (!this.periodic) {
+      if (!this.periodic || this.vacuumPaused) {
         return !this.stopped.signal.aborted
       }
     }
@@ -127,55 +147,36 @@ export class JournalSqlBackgroundMaintenance {
   }
 
   private async run(): Promise<void> {
-    while (!this.stopped.signal.aborted && (this.discover || this.sweep || this.periodic)) {
-      await this.runOrdinaryWork().then(() => this.legacy?.run())
-      if (this.discover || this.resume) {
+    while (this.hasPendingWork) {
+      await this.runOrdinaryWork().then(() => (this.vacuumPaused ? undefined : this.legacy?.run()))
+      if (!this.vacuumPaused && (this.discover || this.resume)) {
         const compare = this.discover
         this.discover = this.resume = false
-        try {
-          if (compare) {
-            await this.conversions.compareLegacyChats(() => this.boundary())
-          }
-          await this.savedChats.run()
-        } catch (error) {
-          this.report(error)
-        }
+        await (
+          compare ? this.conversions.compareLegacyChats(() => this.boundary()) : Promise.resolve()
+        )
+          .then(() => this.savedChats.run())
+          .catch((error: unknown) => this.report(error))
       }
+    }
+    if (!this.stopped.signal.aborted && !this.vacuumPaused) {
+      await this.vacuumCompaction?.runWhenIdle()
     }
   }
 
   private async runOrdinaryWork(): Promise<void> {
+    if (this.vacuumPaused) {
+      return
+    }
     if (this.periodic && !this.stopped.signal.aborted) {
       this.periodic = false
       this.sweep = true
-      try {
-        const state = await this.writer.maintain({ kind: 'compaction-state' })
-        if (
-          !state ||
-          typeof state !== 'object' ||
-          !('kind' in state) ||
-          state.kind !== 'compaction-state'
-        ) {
-          throw new Error('journal writer returned no compaction state')
-        }
-        const now = Date.now()
-        if (state.completedAt === null || now - state.completedAt >= COMPACTION_INTERVAL) {
-          await this.pages({ kind: 'event-tail-prune', now })
-          if (!this.stopped.signal.aborted) {
-            await this.writer.maintain({ kind: 'compaction-complete', now: Date.now() })
-          }
-        }
-        await this.pages({ kind: 'page-reclaim' }, this.reclaim)
-        await this.storedOutput.tick(this)
-        await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
-      } catch (error) {
-        this.report(error)
-      }
+      await runJournalPeriodicMaintenance(this).catch((error: unknown) => this.report(error))
     }
     if (this.sweep && !this.stopped.signal.aborted) {
       this.sweep = false
-      await this.retiredPages().catch((error) => this.report(error))
-      await this.forgottenChats().catch((error) => this.report(error))
+      await this.retiredPages().catch((error: unknown) => this.report(error))
+      await this.forgottenChats().catch((error: unknown) => this.report(error))
     }
   }
 
