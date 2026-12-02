@@ -46,12 +46,38 @@ export type MobileSessionViewModeController = {
   toggleTabChatView: (tabId: string) => void
 }
 
-// Overlay per-tab overrides on the focus-reloaded device default so Settings changes apply without remounting or changing pinned sessions.
+const NO_HOST_VIEWS: ReadonlyMap<string, MobileSessionView> = new Map()
+
+// The host's stored view wins so every client opens a tab alike; per-tab overrides and the focus-reloaded device default cover hosts that store none.
 export function useMobileSessionViewMode(args: {
   hostId: string
   worktreeId: string
+  hostViews?: ReadonlyMap<string, MobileSessionView>
+  onViewChosen?: (tabId: string, view: MobileSessionView) => void
 }): MobileSessionViewModeController {
-  const { hostId, worktreeId } = args
+  const { hostId, worktreeId, hostViews = NO_HOST_VIEWS, onViewChosen } = args
+  // A pick shows at once and holds until the host's snapshot reports it back.
+  const [pendingViews, setPendingViews] = useState<ReadonlyMap<string, MobileSessionView>>(
+    () => new Map()
+  )
+  const onViewChosenRef = useRef(onViewChosen)
+  onViewChosenRef.current = onViewChosen
+  useEffect(() => {
+    setPendingViews(new Map())
+  }, [hostId, worktreeId])
+  useEffect(() => {
+    setPendingViews((current) => {
+      const settled = [...current].filter(([tabId, view]) => hostViews.get(tabId) === view)
+      if (settled.length === 0) {
+        return current
+      }
+      const next = new Map(current)
+      for (const [tabId] of settled) {
+        next.delete(tabId)
+      }
+      return next
+    })
+  }, [hostViews])
   const scope = useMemo(() => ({ hostId, worktreeId }), [hostId, worktreeId])
   const [settledScope, setSettledScope] = useState<typeof scope | null>(null)
   const [defaultViewReady, setDefaultViewReady] = useState(false)
@@ -133,6 +159,10 @@ export function useMobileSessionViewMode(args: {
 
   const isTabChatView = useCallback(
     (tabId: string): boolean => {
+      const chosen = pendingViews.get(tabId) ?? hostViews.get(tabId)
+      if (chosen) {
+        return chosen === 'chat'
+      }
       if (!isOverrideScope(viewOverridesState, hostId, worktreeId)) {
         return false
       }
@@ -140,8 +170,12 @@ export function useMobileSessionViewMode(args: {
       // Before scope hydration only explicit user toggles can enable chat; stale cross-host defaults must not.
       return (override ?? (viewOverridesState.loaded ? defaultView : 'terminal')) === 'chat'
     },
-    [defaultView, hostId, viewOverridesState, worktreeId]
+    [defaultView, hostId, hostViews, pendingViews, viewOverridesState, worktreeId]
   )
+  const hostViewsRef = useRef(hostViews)
+  hostViewsRef.current = hostViews
+  const pendingViewsRef = useRef(pendingViews)
+  pendingViewsRef.current = pendingViews
 
   const setTabView = useCallback(
     (tabId: string, nextView: MobileSessionView) => {
@@ -156,6 +190,8 @@ export function useMobileSessionViewMode(args: {
           }
       const overrides = new Map(currentScope.overrides)
       overrides.set(tabId, nextView)
+      setPendingViews((pending) => new Map(pending).set(tabId, nextView))
+      onViewChosenRef.current?.(tabId, nextView)
       const next = { ...currentScope, overrides }
       viewOverridesStateRef.current = next
       setViewOverridesState(next)
@@ -205,9 +241,11 @@ export function useMobileSessionViewMode(args: {
     (tabId: string) => {
       const current = viewOverridesStateRef.current
       const fallbackView = current.loaded ? defaultViewRef.current : 'terminal'
-      const currentlyChat =
-        isOverrideScope(current, hostId, worktreeId) &&
-        (current.overrides.get(tabId) ?? fallbackView) === 'chat'
+      const chosen = pendingViewsRef.current.get(tabId) ?? hostViewsRef.current.get(tabId)
+      const currentlyChat = chosen
+        ? chosen === 'chat'
+        : isOverrideScope(current, hostId, worktreeId) &&
+          (current.overrides.get(tabId) ?? fallbackView) === 'chat'
       setTabView(tabId, currentlyChat ? 'terminal' : 'chat')
     },
     [hostId, setTabView, worktreeId]

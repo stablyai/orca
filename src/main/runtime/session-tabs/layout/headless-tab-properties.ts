@@ -68,6 +68,14 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       return { updated: true }
     }
     const authoritativeWindow = this.hasAuthoritativeWindow()
+    // The window owns the layout, so it switches the tab and republishes the mode to every client.
+    if (
+      authoritativeWindow &&
+      args.viewMode !== undefined &&
+      this.notifier?.setTabViewMode?.({ worktreeId, tabId: hostTabId, viewMode: args.viewMode })
+    ) {
+      args = { ...args, viewMode: undefined }
+    }
     if (
       authoritativeWindow &&
       (args.color !== undefined || args.isPinned !== undefined || args.viewMode !== undefined)

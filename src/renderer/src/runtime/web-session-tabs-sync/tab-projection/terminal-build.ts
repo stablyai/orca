@@ -182,9 +182,12 @@ export function buildMirroredTerminalTabs(
     const isPinned = existing
       ? existing.isPinned === true
       : surfaces.some((surface) => surface.isPinned)
-    // Why: viewMode echoes back through host snapshots, so prefer the client's record during the echo window and adopt the host value only without a prior tab.
-    const hostViewModeSurface = surfaces.find((surface) => surface.viewMode)
-    const viewMode = existing ? existing.viewMode : hostViewModeSurface?.viewMode
+    // Why: a switch made on another client moves the host's value; an unchanged one is this client's echo window, so its own pick stays.
+    const hostViewMode = surfaces.find((surface) => surface.viewMode)?.viewMode
+    const viewMode =
+      existing && hostViewMode === existing.hostViewMode
+        ? existing.viewMode
+        : (hostViewMode ?? existing?.viewMode)
     return {
       tab: {
         id: localTabId,
@@ -208,6 +211,7 @@ export function buildMirroredTerminalTabs(
         color,
         isPinned,
         ...(viewMode ? { viewMode } : {}),
+        ...(hostViewMode ? { hostViewMode } : {}),
         sortOrder: sortOffset + index,
         createdAt: existing?.createdAt ?? now + index,
         // Why: launchAgent is host-owned lifecycle metadata; once the host omits it, don't resurrect stale startup intent.
