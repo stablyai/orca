@@ -106,12 +106,20 @@ export function connectMobileNativeChatScrollContact(
       onEnd()
     }
   }
+  // A page hidden mid-press can lose the lift, which would hold growth until the next touch.
+  const onVisibility = () => {
+    if (active()) {
+      pointers.clear()
+      endTouch(true)
+    }
+  }
   viewport.addEventListener('pointerdown', onPointerStart, listenOptions)
   viewport.addEventListener('touchstart', onTouchStart, listenOptions)
   endTarget.addEventListener('pointerup', onPointerEnd, listenOptions)
   endTarget.addEventListener('pointercancel', onPointerEnd, listenOptions)
   endTarget.addEventListener('touchend', onTouchEnd, listenOptions)
   endTarget.addEventListener('touchcancel', onTouchEnd, listenOptions)
+  endTarget.addEventListener('visibilitychange', onVisibility, listenOptions)
   return {
     active,
     dispose: () => {
@@ -125,6 +133,7 @@ export function connectMobileNativeChatScrollContact(
       endTarget.removeEventListener('pointercancel', onPointerEnd, listenOptions)
       endTarget.removeEventListener('touchend', onTouchEnd, listenOptions)
       endTarget.removeEventListener('touchcancel', onTouchEnd, listenOptions)
+      endTarget.removeEventListener('visibilitychange', onVisibility, listenOptions)
     }
   }
 }
