@@ -551,22 +551,33 @@ impl PtySession {
                         }
                         Err(_) => break,
                         Ok(n) => {
-                            let chunk = &buf[..n];
-                            if session_ref.startup_query_authority.load(Ordering::Acquire) {
-                                // Answer ConPTY startup CPR/DA1 queries before a renderer attaches so
-                                // Windows ConPTY does not stall waiting for cursor position reports.
-                                let (answer_cpr, answer_da1) =
-                                    scan_startup_queries(&mut query_carry, chunk);
+                            let raw_chunk = &buf[..n];
+                            let filtered_buf: Vec<u8>;
+                            let chunk: &[u8] = if session_ref
+                                .startup_query_authority
+                                .load(Ordering::Acquire)
+                            {
+                                // Answer and strip ConPTY startup CPR/DA1 queries before a renderer attaches so
+                                // Windows ConPTY does not stall AND xterm.js does not send duplicate replies
+                                // into PowerShell PSReadLine stdin.
+                                let (filtered, answer_cpr, answer_da1) =
+                                    filter_startup_queries(&mut query_carry, raw_chunk);
                                 if answer_cpr {
                                     let _ = session_ref.write_raw(b"\x1b[1;1R");
                                 }
                                 if answer_da1 {
                                     let _ = session_ref.write_raw(b"\x1b[?1;2c");
                                 }
+                                filtered_buf = filtered;
+                                &filtered_buf
                             } else if !query_carry.is_empty() {
-                                query_carry.clear();
-                                query_carry.shrink_to_fit();
-                            }
+                                let mut combined = std::mem::take(&mut query_carry);
+                                combined.extend_from_slice(raw_chunk);
+                                filtered_buf = combined;
+                                &filtered_buf
+                            } else {
+                                raw_chunk
+                            };
                             #[cfg(windows)]
                             {
                                 let (lock, cv) = &*win_ready_reader;
@@ -1437,7 +1448,7 @@ fn release_allocator_memory() {
 #[cfg(not(target_os = "macos"))]
 fn release_allocator_memory() {}
 
-fn scan_startup_queries(query_carry: &mut Vec<u8>, chunk: &[u8]) -> (bool, bool) {
+fn filter_startup_queries(query_carry: &mut Vec<u8>, chunk: &[u8]) -> (Vec<u8>, bool, bool) {
     let scan_buf: Vec<u8>;
     let scan: &[u8] = if query_carry.is_empty() {
         chunk
@@ -1445,26 +1456,41 @@ fn scan_startup_queries(query_carry: &mut Vec<u8>, chunk: &[u8]) -> (bool, bool)
         scan_buf = [&query_carry[..], chunk].concat();
         &scan_buf
     };
-    let cpr_end = scan
-        .windows(4)
-        .rposition(|w| w == b"\x1b[6n")
-        .map(|i| i + 4);
-    let da1_end = scan
-        .windows(3)
-        .rposition(|w| w == b"\x1b[c")
-        .map(|i| i + 3)
-        .max(
-            scan.windows(4)
-                .rposition(|w| w == b"\x1b[0c")
-                .map(|i| i + 4),
-        );
-    // Keep only the unmatched tail of scan (at most 3 bytes) so multi-byte
-    // split queries match and completed queries are never answered twice.
-    let consumed = cpr_end.unwrap_or(0).max(da1_end.unwrap_or(0));
-    let tail_start = consumed.max(scan.len().saturating_sub(3));
     query_carry.clear();
-    query_carry.extend_from_slice(&scan[tail_start..]);
-    (cpr_end.is_some(), da1_end.is_some())
+    let mut out = Vec::with_capacity(scan.len());
+    let mut answer_cpr = false;
+    let mut answer_da1 = false;
+    let mut i = 0;
+    while i < scan.len() {
+        let rest = &scan[i..];
+        if rest.starts_with(b"\x1b[6n") {
+            answer_cpr = true;
+            i += 4;
+            continue;
+        }
+        if rest.starts_with(b"\x1b[0c") {
+            answer_da1 = true;
+            i += 4;
+            continue;
+        }
+        if rest.starts_with(b"\x1b[c") {
+            answer_da1 = true;
+            i += 3;
+            continue;
+        }
+        // Hold a trailing partial prefix of `\x1b[6n`, `\x1b[c`, or `\x1b[0c` for the next chunk.
+        if rest.len() <= 3
+            && (b"\x1b[6n".starts_with(rest)
+                || b"\x1b[0c".starts_with(rest)
+                || b"\x1b[c".starts_with(rest))
+        {
+            query_carry.extend_from_slice(rest);
+            break;
+        }
+        out.push(scan[i]);
+        i += 1;
+    }
+    (out, answer_cpr, answer_da1)
 }
 
 fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
@@ -1704,7 +1730,7 @@ fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_utf8_stream, resolve_windows_shell_command_args, scan_startup_queries};
+    use super::{decode_utf8_stream, filter_startup_queries, resolve_windows_shell_command_args};
 
     fn next_rand(state: &mut u64) -> u64 {
         *state ^= *state << 13;
@@ -1780,12 +1806,15 @@ mod tests {
             stream.extend(std::iter::repeat_n(b'y', post));
 
             let mut carry = Vec::new();
+            let mut filtered_out = Vec::new();
             let mut cpr_hits = 0usize;
             let mut da1_hits = 0usize;
             let mut pos = 0;
             while pos < stream.len() {
                 let step = ((next_rand(&mut rng) % 4) as usize + 1).min(stream.len() - pos);
-                let (cpr, da1) = scan_startup_queries(&mut carry, &stream[pos..pos + step]);
+                let (filtered, cpr, da1) =
+                    filter_startup_queries(&mut carry, &stream[pos..pos + step]);
+                filtered_out.extend_from_slice(&filtered);
                 if cpr {
                     cpr_hits += 1;
                 }
@@ -1794,8 +1823,13 @@ mod tests {
                 }
                 pos += step;
             }
+            filtered_out.extend_from_slice(&carry);
+            let mut expected = Vec::with_capacity(pre + post);
+            expected.extend(std::iter::repeat_n(b'x', pre));
+            expected.extend(std::iter::repeat_n(b'y', post));
             assert_eq!(cpr_hits, usize::from(exp_cpr), "CPR count mismatch for {stream:?}");
             assert_eq!(da1_hits, usize::from(exp_da1), "DA1 count mismatch for {stream:?}");
+            assert_eq!(filtered_out, expected, "stripped bytes mismatch for {stream:?}");
         }
     }
 
