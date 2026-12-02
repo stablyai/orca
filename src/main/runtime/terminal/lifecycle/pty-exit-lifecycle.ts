@@ -327,11 +327,9 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       !options.hostLost &&
       !options.paneRespawning
     ) {
-      this.retireExitedCoordinatorRuns(
-        new Set([...exitPaneKeys, ...exitedSurfaces.map((s) => s.paneKey)]),
-        ptyId,
-        exitIncarnationId
-      )
+      // An uncertified exit, such as a failed stop, may leave the process running.
+      const lostCause = processDeathCertified ? exitCause : null
+      this.endLostTerminal({ exitPaneKeys, exitedSurfaces, ptyId, exitIncarnationId, lostCause })
     }
     this.pruneDisconnectedPtyRecords()
     if (pty && endedOnItsOwn && !preservesIntentionallyStoppedSurface) {

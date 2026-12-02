@@ -27,6 +27,7 @@ export type WorkerTerminalReleaseRuntime = StructuredSessionSurfaceRuntime &
     | 'notifyMessageArrived'
     | 'isWorkerAgentInTurn'
     | 'sleptAgentHandleForPane'
+    | 'paneHasSleepRecord'
   > &
   // Lower runtime layers declare neither; without them a release closes its chat.
   Partial<
