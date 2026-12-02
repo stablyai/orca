@@ -83,6 +83,7 @@ function stateDotTooltipLabel(
 
 type Props = {
   showModel?: boolean
+  showLastResponse?: boolean
   agent: DashboardAgentRowData
   onDismiss: (paneKey: string) => void
   /** Navigate to this agent's tab; paneKey lets the caller mark-visit the exact clicked row. */
@@ -115,6 +116,7 @@ type Props = {
 const DashboardAgentRow = React.memo(function DashboardAgentRow({
   agent,
   showModel = true,
+  showLastResponse = true,
   onDismiss,
   onActivate,
   now,
@@ -391,12 +393,14 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             : null)
         }
       />
-      <DashboardAgentRowMessage
-        expanded={expanded}
-        isInterrupted={isInterrupted}
-        stoppedByUser={agentMainAgentVerdict(agent.entry) === 'cancellation'}
-        lastAssistantMessage={lastAssistantMessage}
-      />
+      {showLastResponse || isInterrupted ? (
+        <DashboardAgentRowMessage
+          expanded={expanded}
+          isInterrupted={isInterrupted}
+          stoppedByUser={agentMainAgentVerdict(agent.entry) === 'cancellation'}
+          lastAssistantMessage={showLastResponse ? lastAssistantMessage : ''}
+        />
+      ) : null}
     </div>
   )
 })

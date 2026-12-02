@@ -36,6 +36,7 @@ type Props = {
   onPress?: (paneKey: string) => void
   onLongPress?: () => void
   trailing?: ReactNode
+  showLastResponse?: boolean
 }
 
 // Match compact desktop DashboardAgentRow: state→identity→message/prompt→age.
@@ -48,18 +49,17 @@ function WorktreeAgentRowComponent({
   isReadOnly,
   onPress,
   onLongPress,
-  trailing
+  trailing,
+  showLastResponse = true
 }: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const dotState = childRow?.displayState ?? agentDotState(agent, now)
   // Visuals render only in transcript; row keeps surrounding prose and treats visual-only reply as empty.
-  const reply = agent.lastAssistantMessage
+  const reply = showLastResponse ? agent.lastAssistantMessage : null
   const label = agentDisplayLabel(
-    reply
-      ? { ...agent, lastAssistantMessage: withoutNativeChatVisualDirectiveLines(reply) }
-      : agent,
+    { ...agent, lastAssistantMessage: reply ? withoutNativeChatVisualDirectiveLines(reply) : null },
     now,
     t
   )

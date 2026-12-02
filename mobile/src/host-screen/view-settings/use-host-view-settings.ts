@@ -201,6 +201,11 @@ export function useHostViewSettings(args: {
     [persistViewSettings]
   )
 
+  const setShowAgentLastResponse = useCallback(
+    (value: boolean) => persistViewSettings({ showAgentLastResponse: value }),
+    [persistViewSettings]
+  )
+
   const toggleCardProperty = useCallback(
     (property: WorktreeCardProperty) => {
       const current = viewRef.current.worktreeCardProperties
@@ -277,6 +282,7 @@ export function useHostViewSettings(args: {
     setAgentActivityDisplayMode,
     setCardLayout,
     setProjectOrderBy,
+    setShowAgentLastResponse,
     toggleCardProperty,
     handleGroupChange,
     handleSortChange,

@@ -197,6 +197,7 @@ function CardPropertyRows(props: {
   choices: readonly WorkspaceViewChoice<WorktreeCardProperty>[]
 }) {
   const styles = useThemedStyles(hostScreenStylesSheet)
+  const t = useMobileTranslation()
   const { settings, state } = props.controller
   return (
     <ListGroup style={styles.optionGroup}>
@@ -208,6 +209,11 @@ function CardPropertyRows(props: {
           onPress={() => settings.toggleCardProperty(choice.id)}
         />
       ))}
+      <CheckRow
+        label={t('hostScreen.workspaceOptionControls.agentLastResponse', 'Agent last response')}
+        checked={state.view.showAgentLastResponse}
+        onPress={() => settings.setShowAgentLastResponse(!state.view.showAgentLastResponse)}
+      />
     </ListGroup>
   )
 }

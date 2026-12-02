@@ -97,6 +97,7 @@ function getCompactAgentTime(agent: DashboardAgentRowData, now: number): string 
 
 type CompactAgentRowProps = {
   showModel?: boolean
+  showLastResponse?: boolean
   agent: DashboardAgentRowData
   now: number
   parentConversationDescription?: string
@@ -119,6 +120,7 @@ type CompactAgentRowProps = {
 export const CompactAgentRow = React.memo(function CompactAgentRow({
   agent,
   showModel = true,
+  showLastResponse = true,
   now,
   parentConversationDescription,
   onActivate,
@@ -164,7 +166,14 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   }
   const stableMessage =
     turnHoldable && !currentMessage && held?.turn === turn ? held.message : undefined
-  const secondary = getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
+  // An empty override drops the assistant text so the line falls back to status or agent type.
+  const secondary = getCompactAgentSecondary(
+    agent,
+    now,
+    showLastResponse ? stableMessage : '',
+    presentation,
+    t
+  )
   const { leadingText, trailingText } = getCompactAgentLineOrder(agent, primary, secondary, t)
   const shownText = (text: string): string =>
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text
