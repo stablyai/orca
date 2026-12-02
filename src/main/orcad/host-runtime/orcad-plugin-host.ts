@@ -35,13 +35,13 @@ import { watchTeamPluginPolicy } from '../../startup/plugin-startup/team-plugin-
 const PLUGIN_MARKETPLACE_STARTUP_DELAY_MS = 15_000
 
 /** Plugins on headless `orca serve`: desktop's hooks, events and RPC, minus windows and panels. */
-export function startOrcadPluginHost(input: {
+export async function startOrcadPluginHost(input: {
   runtime: OrcaRuntimeService
   store: Store
   agentHookServer: AgentHookServer
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-}): { pluginService: PluginService; discovered: Promise<void> } {
+}): Promise<PluginService> {
   const { runtime, store, agentHookServer, userDataPath, registerCleanup } = input
   const app = getAppEnvironment()
   const hostVersion = pluginHostVersion(app.getVersion())
@@ -55,6 +55,10 @@ export function startOrcadPluginHost(input: {
     ensurePluginMarketplaceServices: null
   }
   const killList = host.pluginKillListService!
+  // As on desktop, cached revocations load before any discovery path (startup, settings, policy).
+  await killList
+    .initialize()
+    .catch((error) => console.warn('[plugins] failed to load plugin safety list:', error))
   const getPluginBlock = (key: string) => killList.find(key) ?? findTeamPluginBlock(key)
   const ensureMarketplaceServices = createLazyPluginMarketplaceServicesLoader({
     core: host,
@@ -137,11 +141,9 @@ export function startOrcadPluginHost(input: {
     emitPluginWorktreeLifecycle(service, event)
   )
 
-  // Cached revocations load before discovery, so a revoked resident plugin never starts.
-  const discovered = killList
+  // Hook dispatch reads discovery's result, so the host is not ready (and no launch starts) before it.
+  await service
     .initialize()
-    .catch((error) => console.warn('[plugins] failed to load plugin safety list:', error))
-    .then(() => service.initialize())
     .catch((error) => console.warn('[plugins] failed to initialize plugin service:', error))
   syncKillList(pluginSystemEnabled())
   // No windows to notify of required-plugin failures; `orca plugin list` reads them.
@@ -166,5 +168,5 @@ export function startOrcadPluginHost(input: {
     killList.dispose()
     await service.dispose()
   })
-  return { pluginService: service, discovered }
+  return service
 }

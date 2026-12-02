@@ -244,16 +244,15 @@ export async function activateBackendRuntime(
   )
   registerCleanup(runtime.attachAgentStatusStore(agentHookServer))
 
-  // Uncapped: hook dispatch reads discovery's result, so no launch may start before it settles.
+  // Before PTY registration: no launch may start before plugin discovery settles.
   const { startOrcadPluginHost } = await import('../orcad/host-runtime/orcad-plugin-host')
-  const { discovered } = startOrcadPluginHost({
+  await startOrcadPluginHost({
     runtime,
     store: profileStore,
     agentHookServer,
     userDataPath: runtimeUserDataPath,
     registerCleanup
   })
-  await discovered
 
   // Headless registration threads Store into persistence; account homes prefer client then host selection.
   // WSL has no host selection and keeps the desktop-prepared environment.
