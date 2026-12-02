@@ -146,7 +146,9 @@ export function settleWorkerTerminalRelease(
     .prepare(
       `UPDATE worker_terminal_resources
        SET release_state = 'released', ownership_state = 'released',
-           release_completed_at = datetime('now'), release_error = NULL,
+           release_completed_at = CASE WHEN process_incarnation LIKE 'structured:%'
+             THEN strftime('%Y-%m-%d %H:%M:%f', 'now') ELSE datetime('now') END,
+           release_error = NULL,
            updated_at = datetime('now')
        WHERE id = ? AND release_state IN ('requested', 'releasing', 'unknown')
          AND (? IS NULL OR owner_dispatch_id = ?)`

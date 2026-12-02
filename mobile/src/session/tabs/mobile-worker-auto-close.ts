@@ -111,7 +111,8 @@ export function useMobileWorkerAutoClose(
     }
     return pollWorkerAutoClose(
       () => readMobileWorkerAutoClose(client, subject),
-      (next) => publishWorkerAutoClose(key, next)
+      (next) => publishWorkerAutoClose(key, next),
+      { pollStoppedChat: true }
     )
   }, [client, connState, key, supported])
 

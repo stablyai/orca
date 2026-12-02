@@ -109,7 +109,7 @@ export function structuredWorkerReleasedAfter(
   return (
     resource?.release_state === 'released' &&
     releasedAt !== null &&
-    Date.parse(releasedAt) >= Math.floor(turnEndedAt / 1000) * 1000
+    Date.parse(releasedAt) >= turnEndedAt
   )
 }
 

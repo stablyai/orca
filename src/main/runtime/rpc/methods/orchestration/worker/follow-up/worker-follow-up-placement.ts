@@ -1,4 +1,5 @@
 import { resolveResumeLaunchRecipe } from '../../../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import { isReopenedChatTabId } from '../../../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
@@ -153,8 +154,9 @@ export async function reopenWorkerChat(
     (host.isSessionTabVisible(sessionId) &&
       record?.sleptAt === undefined &&
       (releasedAt === null ||
+        isReopenedChatTabId(host.getSessionTabId(sessionId) ?? '') ||
         host.reads.agentRunning(sessionId) ||
-        (record?.providerHandleChain.at(-1)?.observedAt ?? 0) >= releasedAt + 1000))
+        (record?.providerHandleChain.at(-1)?.observedAt ?? 0) > releasedAt))
   await publishChatTabInBackground(runtime, host, sessionId)
   return {
     handle,

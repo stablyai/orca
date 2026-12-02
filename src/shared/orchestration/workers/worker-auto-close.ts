@@ -79,7 +79,8 @@ const SETTLED_POLL_MS = 60_000
 /** Reads now and again until the returned stop is called. */
 export function pollWorkerAutoClose(
   read: () => Promise<WorkerAutoCloseState | null>,
-  onState: (state: WorkerAutoCloseState | null) => void
+  onState: (state: WorkerAutoCloseState | null) => void,
+  options?: { pollStoppedChat?: true }
 ): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -87,10 +88,14 @@ export function pollWorkerAutoClose(
     void read().then((state) => {
       if (!stopped) {
         onState(state)
-        if (state?.kept === false && state.stopped) {
+        const stoppedChat = state?.kept === false && state.stopped === true
+        if (stoppedChat && !options?.pollStoppedChat) {
           return
         }
-        timer = setTimeout(poll, state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS)
+        timer = setTimeout(
+          poll,
+          state && !state.kept && !stoppedChat ? TEMPORARY_POLL_MS : SETTLED_POLL_MS
+        )
       }
     })
   }
