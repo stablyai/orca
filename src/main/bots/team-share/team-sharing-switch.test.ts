@@ -221,6 +221,27 @@ describe('the agents shared with this account', () => {
   })
 })
 
+it('offers sharing in a rig forced on with no Orca Cloud to answer, signed out', async () => {
+  process.env.ORCA_TEST_TEAM_SHARING = '1'
+  const dir = mkdtempSync(join(tmpdir(), 'team-sharing-rig-'))
+  dirs.push(dir)
+  const { registerSharedBotHostsHandlers } = await import('../../ipc/shared-bot-hosts')
+  const hosts = registerSharedBotHostsHandlers({
+    userDataPath: dir,
+    cloud: () => null,
+    homes: { folderWorkspaceIds: () => [], deleteFolderWorkspace: async () => {} },
+    phoneSharesChanged: () => {}
+  })
+  try {
+    await hosts.refresh()
+    expect(await handlers.get('sharedBotHosts:list')!({})).toMatchObject({ sharing: true })
+  } finally {
+    delete process.env.ORCA_TEST_TEAM_SHARING
+    hosts.stop()
+    await hosts.flushed()
+  }
+})
+
 describe('the agents this computer shares', () => {
   const sharedOnly = makeTestBot({ id: 'bot-1', shares: [share] })
 

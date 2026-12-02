@@ -12,10 +12,12 @@ import {
 const TEAM_SHARING_TEST_SWITCH = 'ORCA_TEST_TEAM_SHARING'
 
 export function teamSharingOn(): boolean {
-  return (
-    isActiveCloudFlagOn(ORCA_CLOUD_TEAM_SHARING_FLAG) ||
-    unshippedTestSwitchOn(TEAM_SHARING_TEST_SWITCH)
-  )
+  return isActiveCloudFlagOn(ORCA_CLOUD_TEAM_SHARING_FLAG) || teamSharingForcedForRigs()
+}
+
+/** A dev build's forced switch: a rig has no Orca Cloud to answer that it takes shares. */
+export function teamSharingForcedForRigs(): boolean {
+  return unshippedTestSwitchOn(TEAM_SHARING_TEST_SWITCH)
 }
 
 /** Calls `listener` each time sharing turns on or off, live. */
