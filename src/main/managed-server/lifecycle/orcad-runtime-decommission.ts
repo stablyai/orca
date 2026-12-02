@@ -55,7 +55,7 @@ export async function stopManagedOrcadEnvironment(
       return refuse(
         'live',
         'orcad_stop_active_environment',
-        'This server is the default host for new projects. Choose another one under New projects open on before stopping it.'
+        'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before stopping it.'
       )
     }
     const stopped = await stopRemote(userDataPath, environment, deployment, args.signal)
@@ -116,7 +116,7 @@ async function forgetLinkedEnvironment(
     return refuse(
       'live',
       'orcad_forget_active_environment',
-      'This server is the default host for new projects. Choose another one under New projects open on before forgetting it.'
+      'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before forgetting it.'
     )
   }
   await unlinkEnvironmentLocally(userDataPath, environment, deployment, policy)

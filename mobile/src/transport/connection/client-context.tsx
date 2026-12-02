@@ -21,6 +21,7 @@ import {
 import { HostOpenRetryScheduler } from './host-open-retry-scheduler'
 import { openHostClientEntry, type HostClientStoreEntry } from './host-entry-opener'
 import { shouldPreserveActiveRelay } from '../relay/relay-reconnect-preservation'
+import { requestHostBundleRefresh } from '../../mobile-web-shell/update-recovery/host-bundle-refresh'
 import {
   connectionLogStore,
   recordConnectionRevival
@@ -253,6 +254,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         // Keep a Relay-active host on its existing recovery state; rebuilding the
         // facade starts the unreachable direct endpoint before Relay can race it.
         entry.client.notifyForeground('app-resume')
+        requestHostBundleRefresh(hostId)
         return
       }
       // Preserve owners across close/re-pair while keeping observers from becoming owners.
@@ -274,6 +276,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       }
       // Keep Retry amber throughout reopen.
       notifyHostState(hostId, 'connecting')
+      // Notify after closing the retiring client so mounted screens wait for the replacement connection.
+      requestHostBundleRefresh(hostId)
       await openEntry(hostId, true)
     },
     [openEntry]

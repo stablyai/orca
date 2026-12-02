@@ -58,6 +58,7 @@ export async function createBotGroup(
       createdAt: Date.now()
     }
     groups.store.put(group)
+    groups.trackHomeFolderId?.(group.folderWorkspaceId)
     groups.changed()
     return group
   } catch (error) {
@@ -189,6 +190,7 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const group = groups.store.get(groupId)
     groups.store.deleteGroup(groupId)
+    groups.untrackHomeFolderId?.(group.folderWorkspaceId)
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())

@@ -44,7 +44,7 @@ export async function applyAcpMessageOptions(
   /** The agent's own model command when its model option is absent or rejects the value. */
   modelCommand?: (value: string) => Promise<void>
 ): Promise<boolean> {
-  if (!requested) {
+  if (!requested || session.turns?.steerCancel.is('recycling')) {
     return true
   }
   const options = withListedModel(session, requested)
@@ -57,6 +57,9 @@ export async function applyAcpMessageOptions(
       confirmsListedEffortAtSend(session.spec.agent) &&
       session.options.refusesEffort(value)
     ) {
+      if (session.options.replacedBackend) {
+        continue
+      }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
         new AgentSessionOptionRejectedError(detail),
@@ -76,11 +79,14 @@ export async function applyAcpMessageOptions(
       continue
     }
     try {
-      if (key === 'model' && !session.options.write(key, value)) {
+      const write = session.options.write(key, value)
+      if (key === 'model' && !write) {
         if (!modelCommand) {
           continue
         }
         await modelCommand(value)
+      } else if (write && session.options.adoptSatisfiedWrite(key, value, write)) {
+        continue
       } else {
         await setOption(key, value).catch((error: unknown) =>
           key === 'model' &&
@@ -95,7 +101,7 @@ export async function applyAcpMessageOptions(
     } catch (error) {
       signal?.throwIfAborted()
       if (!isCurrent()) {
-        return false
+        return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
       }
       if (error instanceof AgentSessionOptionRejectedError) {
         throw error
@@ -116,7 +122,7 @@ export async function applyAcpMessageOptions(
       throw new AgentSessionOptionRejectedError(error)
     }
     if (!isCurrent()) {
-      return false
+      return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
     }
   }
   return true
@@ -131,23 +137,28 @@ function withListedModel(
   const { model, ...rest } = options
   const { chatModelIds, unlistedChatModel } = session.spec.dialect
   // A model this session already applied is listed.
-  if (!unlistedChatModel || !model || session.options.appliedInput.get('model') === model) {
+  if (
+    (!unlistedChatModel && !session.options.replacedBackend) ||
+    !model ||
+    session.options.appliedInput.get('model') === model
+  ) {
     return options
   }
   const listed = session.options.read().models.map((entry) => entry.id)
   if (listed.includes(chatModelIds?.get(model) ?? model)) {
     return options
   }
-  const named = unlistedChatModel(model, listed)
-  return named
-    ? {
-        ...rest,
-        model: named.model,
-        thinking: named.thinking,
-        effort: rest.effort ?? named.effort,
-        fastMode: rest.fastMode ?? named.fastMode
-      }
-    : options
+  const named = unlistedChatModel?.(model, listed)
+  if (named) {
+    return {
+      ...rest,
+      model: named.model,
+      thinking: named.thinking,
+      effort: rest.effort ?? named.effort,
+      fastMode: rest.fastMode ?? named.fastMode
+    }
+  }
+  return session.options.replacedBackend && listed.length > 0 ? rest : options
 }
 
 /** The running model's own spelling of an effort it lists under another name. */

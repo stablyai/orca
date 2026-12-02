@@ -7,20 +7,20 @@ import {
   type BotChangeScope,
   type BotNeedsYouCounts
 } from '../../shared/bots/bot-change-scope'
-import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
 import { botItemViewsFromRows, type BotItemViewDeps } from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
-import { botItemsStoreFile } from './bot-items-input'
+import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
   type BotItemAutomations,
   type BotItemGitHubCache
 } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
+import type { ItemWaitEnded } from '../../shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -137,18 +137,18 @@ export class BotItemsHost {
   }
 
   private async recover(): Promise<void> {
-    const path = botItemsStoreFile(getProfileUserDataPath())
-    if (!this.stores.has(path)) {
-      const exists = await access(path).then(
-        () => true,
-        () => false
-      )
-      if (!exists) {
-        return
-      }
-      this.store()
+    if (await this.existingStore()) {
+      await this.sendOwedMail()
     }
-    await this.sendOwedMail()
+  }
+
+  /** This profile's store, opened only when its items file exists. */
+  async existingStore(startUsageLimitWaits = true): Promise<BotItemsRemote | null> {
+    const path = botItemsStoreFile(getProfileUserDataPath())
+    if (!this.stores.has(path) && !(await botItemsFileExists(path))) {
+      return null
+    }
+    return this.store(startUsageLimitWaits)
   }
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
@@ -219,6 +219,19 @@ export class BotItemsHost {
     const scope = botItemsChangeScope(items)
     if (scope) {
       this.deps.notify(scope)
+    }
+  }
+
+  /** A linked automation ended: each item linking it records how. Never fails what ended it; with no
+   *  items file yet, nothing links it. */
+  async waitEnded(ended: ItemWaitEnded): Promise<void> {
+    try {
+      const items = await (await this.existingStore())?.waitEnded(ended)
+      if (items?.length) {
+        this.changed(items)
+      }
+    } catch (error) {
+      warn(error)
     }
   }
 

@@ -1,6 +1,7 @@
-import { app, powerMonitor } from 'electron'
+import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
+import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { ReleaseBuildListOptions } from '../releases/updater-release-build-cache'
 import {
   managesUpdates,
@@ -23,7 +24,6 @@ import { createUpdaterDiagnosticLogger } from '../linux-package/linux-package-in
 import { registerAutoUpdaterHandlers } from '../updater-events'
 import { getServeUpdateHandoffFailure } from '../serve-update-handoff'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
-import { AUTO_UPDATE_CHECK_INTERVAL_MS, TEAM_POLICY_CHECK_RETRY_MS } from './updater-state'
 import { UpdaterDownloadInstall } from './updater-download-install'
 import type { TeamRestartOptions } from './updater-required-restart'
 import { sameTeamUpdateRestartScope } from './team-update-restart-record'
@@ -51,6 +51,7 @@ export type UpdaterSetupOptions = {
   onTeamUpdatePolicyChanged?: (listener: () => void) => void
   teamRestart?: TeamRestartOptions
   getUpdateDelayDays?: () => number
+  getAutomaticUpdateMode?: () => AutomaticUpdateMode
   getAutomaticUpdates?: () => boolean
   installMode?: UpdateInstallMode
   onBeforeQuitFailure?: PreQuitCleanupFailureMode
@@ -70,6 +71,16 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   }
 
   applyAutomaticUpdatesSetting(): void {
+    if (!this.areBackgroundUpdateChecksEnabled()) {
+      this.clearAutomaticUpdateTimers()
+      return
+    }
+    if (this.autoUpdaterInitialized) {
+      this.armAutomaticUpdateSchedules()
+    }
+    if (!this.isAutomaticDownloadAndInstallEnabled()) {
+      return
+    }
     if (this.currentStatus.state === 'downloaded' && !this.currentStatus.installing) {
       this.publishDownloadStatus(this.currentStatus)
     } else {
@@ -157,6 +168,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     this.getTeamUpdatePolicy = opts?.getTeamUpdatePolicy ?? null
     this.teamRestartOptions = opts?.teamRestart
     this.getUpdateDelayDays = opts?.getUpdateDelayDays ?? null
+    this.getAutomaticUpdateMode = opts?.getAutomaticUpdateMode ?? null
     this.getAutomaticUpdates = opts?.getAutomaticUpdates ?? null
     this.updateInstallMode = opts?.installMode ?? 'interactive'
     this.lastInstallDeferralVersion = { download: null, install: null }
@@ -227,10 +239,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       if (!checkNeeded || this.invalidateTeamRestart()) {
         return
       }
-      this.teamPolicyCheckPending = true
-      if (!this.runBackgroundUpdateCheck()) {
-        this.scheduleAutomaticUpdateCheck(TEAM_POLICY_CHECK_RETRY_MS)
-      }
+      this.applyTeamPolicyUpdateChange(next)
     })
 
     registerAutoUpdaterHandlers({
@@ -298,40 +307,11 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       }
     })
 
-    void this.checkForUpdateNudge()
-    this.scheduleUpdateNudgeCheck()
-
-    const checkDailyOnWake = () => {
-      void this.checkForUpdateNudge()
-      if (
-        this.backgroundCheckLaunchPending ||
-        this.currentStatus.state === 'checking' ||
-        this.currentStatus.state === 'downloading'
-      ) {
-        return
-      }
-      const lastCheck = this._getLastUpdateCheckAt?.() ?? null
-      const msSince = lastCheck === null ? Number.POSITIVE_INFINITY : Date.now() - lastCheck
-      if (msSince >= AUTO_UPDATE_CHECK_INTERVAL_MS) {
-        this.runBackgroundUpdateCheck()
-        this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
-      }
-    }
-    powerMonitor.on('resume', checkDailyOnWake)
-    app.on('browser-window-focus', checkDailyOnWake)
-
-    const lastUpdateCheckAt = opts?.getLastUpdateCheckAt?.() ?? null
-    const msSinceLastCheck =
-      lastUpdateCheckAt === null ? Number.POSITIVE_INFINITY : Date.now() - lastUpdateCheckAt
-    if (
-      msSinceLastCheck >= AUTO_UPDATE_CHECK_INTERVAL_MS ||
-      previousPolicy?.forceUpdates ||
-      requiredMinimumVersion(previousPolicy, app.getVersion())
-    ) {
-      this.runBackgroundUpdateCheck()
-      this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
-    } else {
-      this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS - msSinceLastCheck)
-    }
+    this.startAutomaticUpdateMonitors({
+      lastUpdateCheckAt: opts?.getLastUpdateCheckAt?.() ?? null,
+      forceImmediate: Boolean(
+        previousPolicy?.forceUpdates || requiredMinimumVersion(previousPolicy, app.getVersion())
+      )
+    })
   }
 }

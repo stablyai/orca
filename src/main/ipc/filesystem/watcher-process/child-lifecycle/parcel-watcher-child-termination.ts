@@ -15,13 +15,33 @@ export function wasWatcherChildSignalled(child: ChildProcess): boolean {
   return signalledChildren.has(child)
 }
 
+const WATCHER_STDIN_EOF_GRACE_MS = 250
+
+function requestGracefulChildExit(child: ChildProcess): void {
+  if (typeof child.send !== 'function' && child.stdin && !child.stdin.destroyed) {
+    child.stdin.end()
+    // Give stdin-EOF teardown a brief window to release Windows handles cleanly before SIGTERM/TerminateProcess.
+    const killTimer = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        try {
+          child.kill()
+        } catch {
+          // Termination deadline handles stuck processes.
+        }
+      }
+    }, WATCHER_STDIN_EOF_GRACE_MS)
+    killTimer.unref?.()
+    child.once('exit', () => clearTimeout(killTimer))
+    child.once('close', () => clearTimeout(killTimer))
+    return
+  }
+  child.kill()
+}
+
 /** Sends the graceful signal once; a later awaited termination only escalates and waits. */
 export function signalWatcherChild(child: ChildProcess): void {
   signalledChildren.add(child)
-  if (child.stdin && !child.stdin.destroyed) {
-    child.stdin.end()
-  }
-  child.kill()
+  requestGracefulChildExit(child)
 }
 
 export function registerWatcherChildPhysicalExit(child: ChildProcess): () => void {
@@ -102,10 +122,7 @@ export function terminateWatcherChild(child: ChildProcess): Promise<boolean> {
     }
     signalledChildren.add(child)
     try {
-      if (child.stdin && !child.stdin.destroyed) {
-        child.stdin.end()
-      }
-      child.kill()
+      requestGracefulChildExit(child)
     } catch {
       finish(false)
     }

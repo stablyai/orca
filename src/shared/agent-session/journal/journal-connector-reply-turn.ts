@@ -13,22 +13,30 @@ export type ConnectorReplyStamp = AgentJournalConnectorDelivery & { ownerAsked?:
 
 /** A bot's final words for a request: none when its quiet marker silences them. A reply that is
  *  nothing but the marker is a deliberate silence; otherwise only the trailing marker goes
- *  (addressedBotWords), unless `silencedWhole`: a row admitted under the older rule, where the
- *  marker silenced the whole reply. */
+ *  (addressedBotWords), unless `silencedWhole`: a row admitted under the older rule whose turn's
+ *  last message ended with the marker, which silenced the whole reply. */
 export function connectorReplyWords(
   prose: string,
   { bot, silencedWhole }: { bot: boolean; silencedWhole?: boolean }
 ): string | null {
-  if (!bot || !isQuietBotResult(prose)) {
+  if (!bot) {
     return prose
   }
-  return silencedWhole ? null : addressedBotWords(prose)
+  // The older rule's reader decides from the turn's last message, which a quiet-only message
+  // leaves out of the answer (structuredAgentSessionTurnReply).
+  if (silencedWhole) {
+    return null
+  }
+  return isQuietBotResult(prose) ? addressedBotWords(prose) : prose
 }
 
 /** The outcome a turn's end gives one request it answered. prose: its own root prose (empty when
- *  it wrote none). A success that wrote nothing is done without an answer, never a failure. */
+ *  it wrote none). A success that wrote nothing is done without an answer, never a failure. A
+ *  cancellation made only to take a newer message (`steered`) closes silently, answered together
+ *  with the turn that takes the newer message. */
 export function connectorReplyTurnOutcome(turn: {
   outcome: 'success' | 'failure' | 'cancellation' | 'superseded' | 'interruption'
+  steered?: boolean
   prose: string
   bot: boolean
   silencedWhole?: boolean
@@ -47,7 +55,7 @@ export function connectorReplyTurnOutcome(turn: {
     case 'failure':
       return { outcome: 'failed' }
     case 'cancellation':
-      return { outcome: 'cancelled' }
+      return { outcome: turn.steered ? 'unattributed' : 'cancelled' }
     case 'superseded':
     case 'interruption':
       return { outcome: 'interrupted' }

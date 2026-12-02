@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -14,15 +14,15 @@ import { useBrowserAddressBarInlineCompletion } from './use-browser-address-bar-
 import { useBrowserAddressBarSwitchToTab } from './use-browser-address-bar-switch-to-tab'
 import { useBrowserAddressBarEditHandoff } from './use-browser-address-bar-edit-handoff'
 import { useBrowserAddressBarOverlay } from './browser-address-bar-expansion'
-import { useBrowserAddressBarClickSelect } from './use-browser-address-bar-click-select'
+import {
+  blurFocusedWebview,
+  useBrowserAddressBarClickSelect
+} from './use-browser-address-bar-click-select'
 import { useBrowserAddressBarDismissal } from './use-browser-address-bar-dismissal'
 import { useBrowserAddressBarEscape } from './use-browser-address-bar-escape'
 import { useBrowserAddressBarSuggestionPreview } from './use-browser-address-bar-suggestion-preview'
 import { useRemoveSuggestionRow } from './use-browser-address-bar-row-removal'
-import {
-  isRemovableHistoryRow,
-  isRemoveRowShortcut
-} from '../../history/browser-history-row-removal'
+import { useBrowserAddressBarKeyDown } from './use-browser-address-bar-keydown'
 import type { BrowserAddressBarEditSessionBinding } from './use-browser-address-bar-edit-session'
 import BrowserAddressBarSuggestionList from './BrowserAddressBarSuggestionList'
 import { BrowserLoadProgress } from './browser-load-progress'
@@ -243,77 +243,21 @@ export default function BrowserAddressBar({
     onSubmit()
   }, [clearSuggestionPreview, noteTyped, onSubmit, value])
 
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (handleEscapeKeyDown(event)) {
-        return
-      }
-      if (open && selectedRow && isRemovableHistoryRow(selectedRow) && isRemoveRowShortcut(event)) {
-        event.preventDefault()
-        removeSuggestion(selectedRow)
-        return
-      }
-
-      if (switchToTab.handleTabKey(event, selectedRow)) {
-        return
-      }
-
-      if (event.key === 'Enter' && open) {
-        event.preventDefault()
-        if (switchFocused) {
-          switchToTab.switchToTab(selectedValue)
-          return
-        }
-        // Enter follows the bar text, including the highlighted preview; direct row clicks select independently.
-        submitTypedValue()
-        return
-      }
-
-      if (!open || suggestions.length === 0) {
-        return
-      }
-
-      const isPreviewing = prePreviewValueRef.current !== null
-
-      if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        const idx = suggestions.findIndex((s) => s.url === selectedValue)
-        // Row zero already describes Enter; ArrowDown must advance instead of previewing it again.
-        const next = idx !== -1 && idx < suggestions.length - 1 ? idx + 1 : 0
-        selectSuggestionAtIndex(next)
-        return
-      }
-
-      if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        const idx = suggestions.findIndex((s) => s.url === selectedValue)
-        const startIdx = Math.max(idx, 0)
-        if (!isPreviewing) {
-          const next = startIdx > 0 ? startIdx - 1 : suggestions.length - 1
-          selectSuggestionAtIndex(next)
-          return
-        }
-        if (startIdx <= 0) {
-          restoreTypedQuery()
-          return
-        }
-        selectSuggestionAtIndex(startIdx - 1)
-      }
-    },
-    [
-      open,
-      suggestions,
-      selectedValue,
-      switchToTab,
-      selectedRow,
-      switchFocused,
-      selectSuggestionAtIndex,
-      restoreTypedQuery,
-      handleEscapeKeyDown,
-      removeSuggestion,
-      submitTypedValue
-    ]
-  )
+  const handleKeyDown = useBrowserAddressBarKeyDown({
+    open,
+    suggestions,
+    selectedValue,
+    selectedRow,
+    switchFocused,
+    prePreviewValueRef,
+    handleEscapeKeyDown,
+    removeSuggestion,
+    handleTabKey: switchToTab.handleTabKey,
+    switchToTab: switchToTab.switchToTab,
+    submitTypedValue,
+    selectSuggestionAtIndex,
+    restoreTypedQuery
+  })
 
   useBrowserAddressBarDismissal(open, dismissSuggestions)
 
@@ -326,6 +270,11 @@ export default function BrowserAddressBar({
       dismissSuggestionsRef.current = null
     }
   }, [dismissSuggestions, dismissSuggestionsRef])
+
+  const addressBarLabel = t(
+    'auto.components.browser.pane.browser.address.bar.placeholder',
+    'Search or enter URL'
+  )
 
   return (
     // Keep the globe clickable when squeezed and stretch to the toolbar’s fixed slot height.
@@ -344,7 +293,8 @@ export default function BrowserAddressBar({
           setOpen(next)
         }}
       >
-        <PopoverTrigger asChild>
+        {/* Anchor without PopoverTrigger so <form> does not carry button/dialog-trigger semantics or toggle closed on click. */}
+        <PopoverAnchor asChild>
           <form
             ref={setAddressBarFormRef}
             data-orca-browser-address-bar-overlay={overlay ? 'true' : undefined}
@@ -355,6 +305,14 @@ export default function BrowserAddressBar({
                 ? 'absolute inset-x-2 top-1/2 z-30 h-8 -translate-y-1/2 bg-background shadow-[0_10px_24px_rgba(0,0,0,0.18)]'
                 : 'relative min-w-0 flex-1'
             )}
+            // Focus on press when clicking padding or the leading icon so a focused guest yields immediately.
+            onMouseDown={(event) => {
+              if (event.target !== inputRef.current) {
+                event.preventDefault()
+                blurFocusedWebview()
+                inputRef.current?.focus()
+              }
+            }}
             // Forward padding clicks when the squeezed input has zero width.
             onClick={() => inputRef.current?.focus()}
             onSubmit={(event) => {
@@ -366,10 +324,8 @@ export default function BrowserAddressBar({
             <Input
               ref={inputRef}
               value={value}
-              placeholder={t(
-                'auto.components.browser.pane.browser.address.bar.placeholder',
-                'Search or enter URL'
-              )}
+              placeholder={addressBarLabel}
+              aria-label={addressBarLabel}
               onFocus={handleFocus}
               onMouseDown={addressBarClickSelect.onMouseDown}
               onClick={addressBarClickSelect.onClick}
@@ -402,9 +358,10 @@ export default function BrowserAddressBar({
               aria-autocomplete="list"
             />
             {trailing && !open ? (
-              // Why: the form focuses its input (and toggles suggestions) on any click inside it.
+              // Why: the form focuses its input on any press/click inside it.
               <span
                 className="flex shrink-0 items-center gap-0.5"
+                onMouseDown={(event) => event.stopPropagation()}
                 onClick={(event) => event.stopPropagation()}
               >
                 {trailing}
@@ -412,7 +369,7 @@ export default function BrowserAddressBar({
             ) : null}
             <BrowserLoadProgress loading={loading} failed={loadFailed} />
           </form>
-        </PopoverTrigger>
+        </PopoverAnchor>
         {suggestions.length > 0 && (
           <PopoverContent
             align="start"

@@ -78,6 +78,25 @@ it('keeps compressed tool-output writes on for stable builds until the kill swit
   expect(resolve({ state: 'off' })).toBe(false)
 })
 
+it('deletes the old chat journal on no build, prerelease included, until the block admits a share', () => {
+  const resolve = (entry: unknown, appVersion: string, installId: string | null = 'install') =>
+    resolveRolloutFlag('legacy-journal-delete', {
+      config: parseRolloutConfig({
+        rollout: { version: 1, flags: entry ? { 'legacy-journal-delete': entry } : {} }
+      }),
+      appVersion,
+      installId
+    })
+  for (const appVersion of ['1.4.290', '1.4.290-hourly.202612010000']) {
+    expect(resolve(undefined, appVersion)).toBe(false)
+    expect(resolve({ state: 'default' }, appVersion)).toBe(false)
+    expect(resolve({ state: 'on', percent: 0 }, appVersion)).toBe(false)
+    expect(resolve({ state: 'on', percent: 50 }, appVersion, null)).toBe(false)
+    expect(resolve({ state: 'on', percent: 100 }, appVersion)).toBe(true)
+    expect(resolve({ state: 'off' }, appVersion)).toBe(false)
+  }
+})
+
 it('keeps a saved kill switch when the next entry is unreadable, and drops it only when removed', () => {
   const off = flags({ state: 'off' })
   const payload = (entry: unknown) => ({

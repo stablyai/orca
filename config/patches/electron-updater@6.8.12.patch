@@ -1,3 +1,19 @@
+diff --git a/out/AppImageUpdater.js b/out/AppImageUpdater.js
+index 452e93f819eaeb5e6532a831255adc70d854df4b..d69081f1ec2e245218c0f47d2c1731e5c6d1578b 100644
+--- a/out/AppImageUpdater.js
++++ b/out/AppImageUpdater.js
+@@ -104,8 +104,10 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+             APPIMAGE_SILENT_INSTALL: "true",
+         };
+         if (options.isForceRunAfter) {
++            // Orca: keep the launch data root (stablyai/orca#53161); Chromium reads only the --user-data-dir=PATH form.
++            const userDataDir = require("electron").app.commandLine.getSwitchValue("user-data-dir");
+             // eslint-disable-next-line @typescript-eslint/no-floating-promises
+-            this.spawnLog(destination, [], env);
++            this.spawnLog(destination, userDataDir ? [`--user-data-dir=${userDataDir}`] : [], env);
+         }
+         else {
+             env.APPIMAGE_EXIT_AFTER_INSTALL = "true";
 diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
 index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f534ecc9ccb 100644
 --- a/out/windowsExecutableCodeSignatureVerifier.js

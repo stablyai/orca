@@ -62,6 +62,8 @@ type Watch = {
   retried: boolean
   /** Bumped by a journal reset: a read begun before it describes the replaced journal. */
   generation: number
+  /** Disposers for recorded stall entries owned by this watch. */
+  clearStalls: Set<() => void>
   cancelTimer: () => void
   unsubscribe: () => void
 }
@@ -107,6 +109,7 @@ export class ChatWorkerModelWait {
       reading: new Map(),
       retried: false,
       generation: 0,
+      clearStalls: new Set(),
       cancelTimer: () => {},
       unsubscribe: () => {}
     }
@@ -128,9 +131,20 @@ export class ChatWorkerModelWait {
     const watch = this.watches.get(sessionId)
     if (watch) {
       this.watches.delete(sessionId)
+      this.clearWatchStalls(watch)
       watch.cancelTimer()
       watch.unsubscribe()
     }
+  }
+
+  private clearWatchStalls(watch: Watch): void {
+    if (watch.clearStalls.size === 0) {
+      return
+    }
+    for (const clear of watch.clearStalls) {
+      clear()
+    }
+    watch.clearStalls.clear()
   }
 
   private changed(sessionId: string, watch: Watch, itemIds: readonly string[] | null): void {
@@ -140,12 +154,14 @@ export class ChatWorkerModelWait {
       watch.plain.clear()
       watch.reading.clear()
       watch.activityAt = this.now()
+      this.clearWatchStalls(watch)
       return
     }
     for (const itemId of itemIds) {
       if (watch.plain.has(itemId)) {
         watch.activityAt = this.now()
         watch.lastRetry = undefined
+        this.clearWatchStalls(watch)
       } else if (watch.reading.has(itemId)) {
         // A tool streaming its output commits often: one read in flight, then one for the latest.
         watch.reading.set(itemId, true)
@@ -195,6 +211,7 @@ export class ChatWorkerModelWait {
     }
     watch.activityAt = this.now()
     watch.lastRetry = undefined
+    this.clearWatchStalls(watch)
     // A queued follow-up runs as a new provider turn under the same working status.
     if (body.kind === 'turn' && body.state === 'running' && body.turnId !== watch.turnId) {
       if (watch.turnId !== undefined) {
@@ -236,11 +253,15 @@ export class ChatWorkerModelWait {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS - waited)
       return
     }
+    this.clearWatchStalls(watch)
     this.report(sessionId, {
       kind: 'waiting',
       stretchKey: `${watch.turnKey}:${watch.activityAt}`,
       waitedMs: waited,
-      ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {})
+      ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {}),
+      onStallRecorded: (clear) => {
+        watch.clearStalls.add(clear)
+      }
     })
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
