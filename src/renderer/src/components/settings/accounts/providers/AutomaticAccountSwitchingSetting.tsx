@@ -16,8 +16,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { OrderedAccountProvider } from '../../../../../../shared/agent-accounts/provider-account-order'
-import { automaticAccountSwitchAcceptedAt } from '../../../../../../shared/settings/host-owned-settings'
-import { readHostOwnedSetting } from '../../../../../../shared/settings/host-owned-settings'
+import {
+  automaticAccountSwitchAcceptedAt,
+  readHostOwnedSetting
+} from '../../../../../../shared/settings/host-owned-settings'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
@@ -55,8 +57,6 @@ export function AutomaticAccountSwitchingSetting({
   }
   const value = environmentId ? remoteValue : model.settings.automaticAccountSwitching
   const enabled = automaticAccountSwitchAcceptedAt(value, provider) !== undefined
-  const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  const providerName = provider === 'claude' ? 'Claude' : 'Codex'
   const save = (on: boolean) => {
     const patch = {
       automaticAccountSwitching: { [provider]: on ? { acceptedAt: Date.now() } : null }
@@ -72,7 +72,7 @@ export function AutomaticAccountSwitchingSetting({
   return (
     <>
       <SettingsSwitchRow
-        label={title}
+        label={t('accounts.automaticSwitch.title', 'Switch accounts automatically')}
         checked={enabled}
         disabled={saving}
         onChange={() => (enabled ? save(false) : setAccepted(false))}
@@ -84,7 +84,7 @@ export function AutomaticAccountSwitchingSetting({
               {t(
                 'accounts.automaticSwitch.dialogTitle',
                 'Switch {{provider}} accounts automatically?',
-                { provider: providerName }
+                { provider: provider === 'claude' ? 'Claude' : 'Codex' }
               )}
             </DialogTitle>
             <DialogDescription>

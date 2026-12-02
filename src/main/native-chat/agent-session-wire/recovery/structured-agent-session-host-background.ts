@@ -47,7 +47,7 @@ function beginAccountSwitch(
       store.getRecord(id) === record &&
       isUsageLimitChatOpen(store, id) &&
       !cancelsCut(record.usageLimitContinueCancel, cut) &&
-      !auto.isWorkspaceAsleep(record.location.workspaceId, store.hostId)
+      !auto.isWorkspaceAsleep(record.location.workspaceId, record.location.executionHostId)
     return {
       collect: (id: string, cut: HostUsageLimitCut) => {
         const { turnEndedAt } = cut
