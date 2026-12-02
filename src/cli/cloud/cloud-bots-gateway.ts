@@ -26,9 +26,17 @@ export type Gateway = {
 /** A gateway failure in the CLI's words. Codes and the server's message stay in `error.data`. */
 export function cloudBotsError(
   op: CloudBotsGatewayOp,
-  failure: CloudBotsGatewayFailure,
+  received: CloudBotsGatewayFailure,
   requestId?: string
 ): RuntimeClientError {
+  // A run link someone may not inspect reads exactly like an unknown one, byte for byte, in text and
+  // --json: no server code, status or message survives, since "no access" would tell them the link
+  // is their team's.
+  const failure: CloudBotsGatewayFailure =
+    op === 'resolveRunLink' &&
+    (received.code === 'capability_required' || received.code === 'not_found')
+      ? { code: 'not_found', status: 404 }
+      : received
   const data = (nextSteps: string[], extra: Record<string, unknown> = {}) => ({
     code: failure.code,
     status: failure.status,

@@ -55,6 +55,25 @@ function fixtureFor(method: string, path: string): unknown {
   const routes: [string, RegExp, () => unknown][] = [
     ['GET', /^\/v1\/team\/cloud-bots$/, () => c1('ListBotsResponse')],
     ['GET', /^\/v1\/team\/cloud-bots\/needs-you$/, () => c1('NeedsYouResponse')],
+    // A run link resolves to the fixture run; tests refuse one with an answer override.
+    [
+      'GET',
+      /^\/v1\/team\/cloud-bots\/links\/[A-Za-z0-9_-]{22}$/,
+      () => ({ runId: RUN, botId: BOT, conversationId: CONV })
+    ],
+    // The control plane's /v1/me for these credentials (not a gateway route).
+    [
+      'GET',
+      /^\/v1\/me$/,
+      () => ({
+        accountId: 'org:acme',
+        userId: 'user_requester',
+        orgId: 'acme',
+        role: 'member',
+        via: 'user',
+        scopes: ['bots:read', 'bots:write']
+      })
+    ],
     ['GET', /^\/v1\/team\/cloud-bots\/runs$/, () => run('ListRunsResponse')],
     ['GET', /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}$/, () => run('RunDetail')],
     ['GET', /^\/v1\/team\/cloud-bots\/runs\/cbr_[0-9a-f]{24}\/board$/, () => run('RunBoard')],
