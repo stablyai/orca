@@ -42,6 +42,7 @@ import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
 import { discardAgyListingSession } from './agy-listing-session-discard'
 import { antigravityChatNamingHome } from './antigravity-chat-naming-home'
+import { observeAntigravityChildSessions } from './antigravity-child-session-observer'
 import { AGY_CONVERSATION_BACKEND } from './agy-conversation-backend'
 import {
   AGY_SKIP_PERMISSIONS_FLAG,
@@ -172,6 +173,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
+  observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
   privateTempDirectory: true,
   // `session/load` replays the whole conversation, which the chat already holds.
