@@ -158,6 +158,7 @@ function Section({
             onConnect={() => {}}
             onDisconnect={() => {}}
             onRemove={() => {}}
+            onRename={() => {}}
             onMakeDefault={() => {}}
             onMakeLocalDefault={web ? undefined : () => {}}
             onCheckForUpdates={() => {}}
