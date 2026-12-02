@@ -99,8 +99,8 @@ function FailedBody({
           <Collapsible>
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" size="xs" className="group -ml-1.5">
-                <ChevronRight className="transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
                 {t('bots.new.wslSetup.details', 'Details')}
+                <ChevronRight className="transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent animation="height">

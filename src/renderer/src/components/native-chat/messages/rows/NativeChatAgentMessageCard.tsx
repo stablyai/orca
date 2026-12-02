@@ -294,6 +294,7 @@ function SingleAgentMessageCard({
               renderText={() => (
                 <NativeChatMarkdown
                   rowKey={message.id}
+                  data-native-chat-find-entry={message.id}
                   content={text}
                   variant="document"
                   className="text-sm"
@@ -343,6 +344,7 @@ function MergedAgentMessage({
       {text.trim() ? (
         <NativeChatMarkdown
           rowKey={message.id}
+          data-native-chat-find-entry={message.id}
           content={text}
           variant="document"
           className="text-sm"

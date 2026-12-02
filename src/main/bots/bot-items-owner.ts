@@ -79,17 +79,18 @@ export class BotItemsOwner extends BotItemsWrites {
       // item on with a line still open: replies go to it.
       const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
       const asking = question !== null || waitingAsk !== null
-      if (
-        questionEventId !== undefined &&
-        question?.id !== questionEventId &&
-        waitingAsk !== questionEventId
-      ) {
-        throw new BotItemError(
-          'item_changed',
-          asking
-            ? `Item ${item.number} has a new question. Read it, then reply.`
-            : `Item ${item.number} no longer has an open question.`
-        )
+      if (questionEventId !== undefined) {
+        if (!isOpenBotItemStatus(item.status)) {
+          throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
+        }
+        if (question?.id !== questionEventId && waitingAsk !== questionEventId) {
+          throw new BotItemError(
+            'item_changed',
+            asking
+              ? `Item ${item.number} has a new question. Read it, then reply.`
+              : `Item ${item.number} no longer has an open question.`
+          )
+        }
       }
       // While the bot asks, a comment not sent as plain is the answer: it names the question (a quick
       // reply's own, else the ask waiting), and the move it makes says so. A plain one leaves the item

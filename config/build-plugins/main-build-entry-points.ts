@@ -13,6 +13,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
     'src/main/browser/extensions/native-messaging/browser-extension-native-host-supervisor-entry.ts'
   ),
   'daemon-entry': resolve('src/main/daemon/daemon-entry.ts'),
+  'daemon-relay-entry': resolve('src/main/daemon/daemon-relay-entry.ts'),
   'plugin-host-entry': resolve('src/main/plugins/workers/plugin-host-entry.ts'),
   'plugin-source-transpile-worker-entry': resolve(
     'src/main/plugins/panels/plugin-source-transpile-worker-entry.ts'
@@ -28,6 +29,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   'foreign-sqlite-reader-entry': resolve(
     'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts'
+  ),
+  // A saved Claude chat's active branch is read off main.
+  'journal-claude-import-worker-entry': resolve(
+    'src/main/native-chat/agent-session-journal/history-import/journal-claude-import-worker-entry.ts'
   ),
   'journal-sql-reader-entry': resolve(
     'src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts'
