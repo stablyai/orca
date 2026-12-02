@@ -1,5 +1,6 @@
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
+import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
 import type { JiraSavedFilterState } from '../jira/jira-saved-filters'
@@ -115,6 +116,8 @@ export type PersistedUIState = {
   botSidebarView?: BotSidebarView
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
   botChatFolds?: Record<string, BotChatFold>
+  /** Activity's per-item read/clear/unread marks on bots' Needs you items, keyed host\0bot\0uid; this device's own. */
+  botItemActivityMarks?: Record<string, BotItemActivityMark>
   /** Agents-view: include child (orchestration-dispatched) agent threads. Absent means off. */
   agentsShowChildAgents?: boolean
   /** Agents-view compact thread rows. Absent means on. */
@@ -218,7 +221,7 @@ export type PersistedUIState = {
   usagePercentageDisplayChangeNoticeDismissed?: boolean
   /** One-time Compact notice; load decides eligibility before filling missing preferences. */
   statusBarCompactChangeNoticeDismissed?: boolean
-  /** User dismissed the Alpha notice at the top of Settings > Plugins. */
+  /** Retired Alpha banner dismissal; kept because a paired client from an older build may still send it. */
   pluginsAlphaNoticeDismissed?: boolean
   /** User-hidden empty-state usage CTA; permanently hides the "Connect AI accounts" prompt even if providers are later disconnected. */
   usageEmptyStateDismissed?: boolean

@@ -125,12 +125,12 @@ export function BrowserPageAnnotationTray({
                 <button
                   ref={headerRef}
                   type="button"
-                  className="flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="flex min-h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-sm text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
-                  <ToggleChevron className="size-4 shrink-0 text-muted-foreground" />
                   <span className="truncate">
                     {t('auto.components.right.sidebar.SourceControl.cc474e0b8c', 'Notes')}
                   </span>
+                  <ToggleChevron className="size-4 shrink-0 text-muted-foreground" />
                 </button>
               </CollapsibleTrigger>
             </TooltipTrigger>

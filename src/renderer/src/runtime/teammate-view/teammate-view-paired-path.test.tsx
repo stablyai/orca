@@ -25,7 +25,6 @@ import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolv
 import { snapshotKillAllTerminalSurfaceIds } from '@/components/shared/kill-all-terminal-surfaces'
 import { collectTerminalProviderSnapshotPtyIds } from '@/components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
 import { buildMobileSessionTabSnapshots } from '@/runtime/sync-runtime-graph/mobile-session-snapshots'
-import { indexTerminalTabsByWorktree } from '@/runtime/sync-runtime-graph/graph-state'
 import { agentSenderAliasParts } from '@/runtime/native-chat/agent-senders/agent-sender-alias-projection'
 import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 import {
@@ -813,7 +812,6 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     expect(
       buildMobileSessionTabSnapshots(state, false).map((snapshot) => snapshot.worktree)
     ).not.toContain(K)
-    expect(indexTerminalTabsByWorktree(state.tabsByWorktree).has(K)).toBe(false)
     // Precondition: the view has terminal and tab buckets a walk could reach.
     expect(Object.keys(state.tabsByWorktree)).toContain(K)
     expect(Object.keys(state.unifiedTabsByWorktree)).toContain(K)

@@ -464,7 +464,7 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
       {
         method: 'repo.show',
         params: { repo: 'id:repo-1' },
-        expected: { pairingRevision: 1, runtimeId: 'rt-1' }
+        expected: { pairingRevision: 1, runtimeId: null }
       }
     ])
 

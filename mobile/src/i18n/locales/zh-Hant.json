@@ -6768,7 +6768,11 @@
       "connectorFix": "登入或修正",
       "questions": "{{count}} 個問題",
       "signInApps": "登入 {{count}} 個應用程式",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "已傳送「{{answer}}」",
+      "answer": "回答…",
+      "changed": "你的回答送出前內容已變更。請再確認一次。",
+      "alreadySent": "已經送出了。"
     },
     "chat": {
       "nothingToReport": "沒有需要回報的內容",

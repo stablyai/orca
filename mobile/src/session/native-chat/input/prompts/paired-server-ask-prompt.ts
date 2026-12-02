@@ -23,6 +23,25 @@ export function pairedServerAccessTitle(card: PairedServerAskCard, t: Translate)
   })
 }
 
+/** A Needs you row's lines; a newer host's one prompt per server carries none of the server's words. */
+export function pairedServerAskRowText(
+  card: PairedServerAskCard,
+  from: string,
+  botName: string,
+  t: Translate
+): { title: string; subtitle: string } {
+  if (card.kind === 'server_access') {
+    return { title: pairedServerAccessTitle(card, t), subtitle: card.serverName || '' }
+  }
+  return {
+    title: t('bots.needs.pairedAsk', '{{from}} wants to message {{name}}', {
+      from,
+      name: card.botName ?? botName
+    }),
+    subtitle: [card.serverName, card.subject].filter(Boolean).join(' · ')
+  }
+}
+
 /** A newer host's one prompt per server answers for the server; an older host's card (no `kind`)
  *  answers one message and shows it, as that host still expects. */
 export function pairedServerAskPrompt(

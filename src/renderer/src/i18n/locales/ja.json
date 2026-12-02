@@ -14148,9 +14148,7 @@
           "use": "使用"
         },
         "PluginsAlphaNotice": {
-          "label": "アルファ版：",
-          "body": "プラグインのインターフェースは変更される可能性があります。細かな違いが生じることがあります。",
-          "dismiss": "アルファ版のお知らせを閉じる"
+          "body": "プラグインのインターフェースは変更される可能性があります。細かな違いが生じることがあります。"
         },
         "PluginStatus": {
           "needsReview": "レビュー待ち",
@@ -21627,7 +21625,7 @@
         "copyIdentity": "{{value0}} をコピー",
         "detachedCommit": "コミット {{head}}（ブランチではありません）",
         "mainCheckout": "メインチェックアウト",
-        "turnWorking": "このチャットの Agent が作業中です。ターンが終わってからブランチを切り替えてください。",
+        "turnWorking": "このターンの完了を待ってください。",
         "worktree": "ワークツリー"
       },
       "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。再試行すると、メッセージを入力した状態でチャットを開きます。",
@@ -22045,6 +22043,7 @@
         "opensAntigravitySettings": "設定 → アカウント → Antigravity を開きます",
         "signIn": "サインイン",
         "signsInClaudeAccount": "この Claude アカウントにサインインします",
+        "signsInCodexAccount": "この Codex アカウントにサインインします",
         "runsCommand": "ターミナルで {{command}} を実行します",
         "thenSlashCommand": "サインインしてから {{slashCommand}} を入力してください。",
         "signsInAgy": "ブラウザで Google を使って agy にサインインします"
@@ -24903,7 +24902,7 @@
       "conflict": "ブランチを切り替える前に {{operation}} を完了または中止してください。",
       "dirty_one": "ブランチを切り替える前に、変更された {{count}} 個のファイルをコミットまたは破棄してください。",
       "dirty_other": "ブランチを切り替える前に、変更された {{count}} 個のファイルをコミットまたは破棄してください。",
-      "agentWorking": "このワークスペースで Agent が作業中です。完了してからブランチを切り替えるか、停止している場合はそのタブを閉じてください。",
+      "agentWorking": "Agent の完了を待ってください。",
       "listFailed": "ローカルブランチを一覧表示できませんでした。ピッカーを開き直してください。",
       "discoveryFailed": "リモートブランチを検索できませんでした。ローカルブランチへの切り替えやブランチの作成は引き続き可能です。",
       "switchFailed": "ブランチを切り替えられませんでした。もう一度お試しください。",

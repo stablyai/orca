@@ -316,7 +316,7 @@
       "dirty_one": "Faça commit ou descarte {{count}} arquivo alterado antes de trocar de branch.",
       "dirty_other": "Faça commit ou descarte {{count}} arquivos alterados antes de trocar de branch.",
       "dirty_many": "Faça commit ou descarte {{count}} arquivos alterados antes de trocar de branch.",
-      "agentWorking": "Um agente está trabalhando neste espaço de trabalho. Troque de branch quando ele terminar ou feche a aba dele se ele tiver parado.",
+      "agentWorking": "Aguarde o agente terminar.",
       "listFailed": "O Orca não conseguiu listar os branches locais. Tente reabrir o seletor.",
       "discoveryFailed": "O Orca não encontrou branches remotos. Você ainda pode trocar para branches locais ou criar um branch.",
       "switchFailed": "O Orca não conseguiu trocar de branch. Tente novamente.",
@@ -11287,9 +11287,7 @@
           "use": "Usar"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha:",
-          "body": "A interface de plugins pode mudar. Espere nuances.",
-          "dismiss": "Dispensar aviso Alpha"
+          "body": "A interface de plugins pode mudar. Espere nuances."
         },
         "PluginStatus": {
           "needsReview": "Precisa de revisão",
@@ -23701,7 +23699,7 @@
         "copyIdentity": "Copiar {{value0}}",
         "detachedCommit": "Commit {{head}} (não é uma branch)",
         "mainCheckout": "Checkout principal",
-        "turnWorking": "O agente deste chat está trabalhando. Troque de branch quando o turno dele terminar.",
+        "turnWorking": "Aguarde este turno terminar.",
         "worktree": "Worktree"
       },
       "explicitChatWindows": "O chat deste agente ainda não está disponível no Windows. Abra-o em um terminal.",
@@ -24008,6 +24006,7 @@
         "opensAntigravitySettings": "Abre Configurações → Contas → Antigravity",
         "signIn": "Entrar",
         "signsInClaudeAccount": "Faz login nesta conta do Claude",
+        "signsInCodexAccount": "Faz login nesta conta do Codex",
         "runsCommand": "Executa {{command}} em um terminal",
         "thenSlashCommand": "Entre e depois digite {{slashCommand}}.",
         "signsInAgy": "Faz login do agy com o Google no seu navegador"

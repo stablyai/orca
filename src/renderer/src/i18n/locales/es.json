@@ -14467,9 +14467,7 @@
           "use": "Usar"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha:",
-          "body": "La interfaz de plugins puede cambiar. Espera matices.",
-          "dismiss": "Descartar aviso Alpha"
+          "body": "La interfaz de plugins puede cambiar. Espera matices."
         },
         "PluginStatus": {
           "needsReview": "Requiere revisión",
@@ -22128,7 +22126,7 @@
         "copyIdentity": "Copiar {{value0}}",
         "detachedCommit": "Commit {{head}} (no es una rama)",
         "mainCheckout": "Checkout principal",
-        "turnWorking": "El agente de este chat está trabajando. Cambia de rama cuando termine su turno.",
+        "turnWorking": "Espera a que termine este turno.",
         "worktree": "Worktree"
       },
       "creationChatNotOpened": "Tu worktree está listo, pero no se pudo abrir el chat. Reintenta para abrirlo con tu mensaje.",
@@ -22465,6 +22463,7 @@
         "opensAntigravitySettings": "Abre Ajustes → Cuentas → Antigravity",
         "signIn": "Iniciar sesión",
         "signsInClaudeAccount": "Inicia sesión en esta cuenta de Claude",
+        "signsInCodexAccount": "Inicia sesión en esta cuenta de Codex",
         "runsCommand": "Ejecuta {{command}} en un terminal",
         "thenSlashCommand": "Inicia sesión y luego escribe {{slashCommand}}.",
         "signsInAgy": "Inicia sesión en agy con Google en tu navegador"
@@ -26270,7 +26269,7 @@
       "dirty_one": "Confirma o descarta {{count}} archivo modificado antes de cambiar de rama.",
       "dirty_other": "Confirma o descarta {{count}} archivos modificados antes de cambiar de rama.",
       "dirty_many": "Confirma o descarta {{count}} archivos modificados antes de cambiar de rama.",
-      "agentWorking": "Un agente está trabajando en este espacio de trabajo. Cambia de rama cuando termine, o cierra su pestaña si se ha detenido.",
+      "agentWorking": "Espera a que termine el agente.",
       "listFailed": "Orca no pudo listar las ramas locales. Vuelve a abrir el selector.",
       "discoveryFailed": "Orca no encontró ramas remotas. Aún puedes cambiar a ramas locales o crear una rama.",
       "switchFailed": "Orca no pudo cambiar de rama. Inténtalo de nuevo.",

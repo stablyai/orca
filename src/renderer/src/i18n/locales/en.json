@@ -15358,9 +15358,7 @@
           "use": "Use"
         },
         "PluginsAlphaNotice": {
-          "label": "Alpha:",
-          "body": "The plugin interface may change. Expect nuances.",
-          "dismiss": "Dismiss Alpha notice"
+          "body": "The plugin interface may change. Expect nuances."
         },
         "PluginStatus": {
           "needsReview": "Needs review",
@@ -22997,7 +22995,7 @@
         "copyIdentity": "Copy {{value0}}",
         "detachedCommit": "Commit {{head}} (not a branch)",
         "mainCheckout": "Main checkout",
-        "turnWorking": "This chat's agent is working. Switch branches after its turn finishes.",
+        "turnWorking": "Wait for this chat's turn to finish.",
         "worktree": "Worktree"
       },
       "creationChatNotOpened": "Your worktree is ready, but the chat could not open. Retry to open it with your message.",
@@ -23395,6 +23393,7 @@
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
         "signsInClaudeAccount": "Signs in this Claude account",
+        "signsInCodexAccount": "Signs in this Codex account",
         "runsCommand": "Runs {{command}} in a terminal",
         "thenSlashCommand": "Sign in, then type {{slashCommand}}.",
         "signsInAgy": "Signs agy in with Google in your browser"
@@ -25604,7 +25603,7 @@
       "conflict": "Finish or abort the {{operation}} before switching branches.",
       "dirty_one": "Commit or discard {{count}} changed file before switching branches.",
       "dirty_other": "Commit or discard {{count}} changed files before switching branches.",
-      "agentWorking": "An agent is working in this workspace. Switch branches after it finishes, or close its tab if it has stopped.",
+      "agentWorking": "Wait for the agent to finish.",
       "listFailed": "Orca couldn't list local branches. Try reopening the picker.",
       "discoveryFailed": "Orca couldn't find remote branches. You can still switch local branches or create a branch.",
       "switchFailed": "Orca couldn't switch branches. Try again.",
@@ -32118,7 +32117,20 @@
     "toDo": "To do",
     "openInBotMacHint": "Open in bot (⌘-click)",
     "openInBotOtherHint": "Open in bot (Ctrl-click)",
-    "openInBot": "Open in bot"
+    "openInBot": "Open in bot",
+    "showRead": "Show read activity",
+    "select": "Select",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "clear": "Clear",
+    "selectRows": "Select rows",
+    "selectMenu": "Select by",
+    "pickAll": "All",
+    "pickNone": "None",
+    "pickRead": "Read",
+    "pickUnread": "Unread",
+    "pickedCount": "{{count}} selected",
+    "unreads": "Unreads"
   },
   "orchestration": {
     "progressNote": {

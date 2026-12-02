@@ -6952,7 +6952,11 @@
       "connectorFix": "Entre ou corrija",
       "questions": "{{count}} perguntas",
       "signInApps": "Entrar em {{count}} apps",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "“{{answer}}” enviado",
+      "answer": "Responder…",
+      "changed": "Mudou antes de sua resposta ser enviada. Confira de novo.",
+      "alreadySent": "Já foi enviado."
     },
     "access": {
       "titleOne": "Conceder a {{person}} acesso a {{name}}?",

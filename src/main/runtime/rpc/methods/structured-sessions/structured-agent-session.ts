@@ -56,6 +56,7 @@ import {
   ConversationCommandParams,
   CreateParams,
   CreateSupportParams,
+  FindParams,
   HistoryParams,
   RewindParams,
   SendParams,
@@ -191,6 +192,23 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     }
   }),
   ...STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS,
+  defineMethod({
+    name: 'agentSession.find',
+    permission: 'workspace',
+    share: SHARE_BY_SESSION,
+    params: FindParams,
+    handler: async ({ sessionId, ...input }, ctx) => {
+      const host = await requireInstalledHost(ctx, sessionId)
+      const { findInStructuredAgentSession } =
+        await import('../../../../native-chat/transcript-find/structured-agent-session-find')
+      return findInStructuredAgentSession(
+        await host.journalReads(sessionId),
+        sessionId,
+        input,
+        ctx.signal
+      )
+    }
+  }),
   defineMethod({
     name: 'agentSession.history',
     permission: 'workspace',

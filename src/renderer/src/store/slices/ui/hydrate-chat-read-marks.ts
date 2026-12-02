@@ -64,19 +64,16 @@ export function hydrateChatReadMarks(
   const liveRetain = livePaneKeysToRetain(state)
   baseline = { ...baseline }
   for (const field of CHAT_READ_MARK_FIELDS) {
-    const retain = field === 'activityClearedAtByPaneKey' ? liveRetain : undefined
+    // Live panes keep every mark: an evicted read mark would turn a read row unread again.
     baseline[field] = web
-      ? capWebChatReadMarkRecord(field, baseline[field], retain)
-      : capPaneKeyTimestampRecord(baseline[field], retain)
+      ? capWebChatReadMarkRecord(field, baseline[field], liveRetain)
+      : capPaneKeyTimestampRecord(baseline[field], liveRetain)
   }
 
   if (localMarks) {
     for (const field of WEB_CHAT_READ_MARK_FIELDS) {
       const current = pending[field]
-      const retain =
-        field === 'activityClearedAtByPaneKey' && liveRetain
-          ? { ...liveRetain, ...current }
-          : current
+      const retain = liveRetain ? { ...liveRetain, ...current } : current
       localMarks[field] = retain
         ? capWebChatReadMarkRecord(field, localMarks[field], retain)
         : baseline[field]

@@ -772,6 +772,7 @@ describe('the share guard', () => {
         'agentSession.cancel',
         'agentSession.currentRequests',
         'agentSession.earlierOperations',
+        'agentSession.find',
         'agentSession.history',
         'agentSession.item',
         'agentSession.liveTextShown',
