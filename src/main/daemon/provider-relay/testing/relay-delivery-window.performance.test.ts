@@ -74,14 +74,15 @@ function captureStream() {
 const flushMicrotasks = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 function resolveForceGc(): () => void {
-  const bunObj = jsonObject(Reflect.get(globalThis, 'Bun'))
+  const globals = jsonObject(globalThis)
+  const bunObj = jsonObject(globals?.Bun)
   const bunGc = bunObj?.gc
   if (typeof bunGc === 'function') {
     return () => {
       bunGc(true)
     }
   }
-  const globalGc: unknown = Reflect.get(globalThis, 'gc')
+  const globalGc = globals?.gc
   if (typeof globalGc === 'function') {
     return () => {
       globalGc()

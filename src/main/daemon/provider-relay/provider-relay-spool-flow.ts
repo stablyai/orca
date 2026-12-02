@@ -13,12 +13,12 @@ type FlowFileReplay = {
   path: string
   after: number
   current: () => boolean
-  deliver: (record: ProviderRelayRecord) => Promise<boolean>
+  deliver: (record: ProviderRelayRecord) => boolean | Promise<boolean>
   onCancel?: (cancel: () => void) => void
 }
 
 async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayOutcome> {
-  const replayLine = async (line: string): Promise<boolean> => {
+  const replayLine = (line: string): boolean | Promise<boolean> => {
     if (line.length === 0 || !replay.current()) {
       return replay.current()
     }
@@ -53,14 +53,16 @@ async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayO
         continue
       }
       const newline = chunk.indexOf('\n')
-      if (!(await replayLine(partial + parts.join('') + chunk.slice(0, newline)))) {
+      const first = replayLine(partial + parts.join('') + chunk.slice(0, newline))
+      if (typeof first === 'boolean' ? !first : !(await first)) {
         return 'stale'
       }
       parts = []
       const lines = chunk.slice(newline + 1).split('\n')
       partial = lines.pop() ?? ''
       for (const line of lines) {
-        if (!(await replayLine(line))) {
+        const next = replayLine(line)
+        if (typeof next === 'boolean' ? !next : !(await next)) {
           return 'stale'
         }
       }
@@ -87,16 +89,27 @@ async function replaySpoolFileRecordsFlow(
   const sent: number[] = []
   const outcome = await replaySpoolFileFlow({
     ...replay,
-    deliver: async (record) => {
+    deliver: (record) => {
       if (record.seq <= highest || !replay.index.has(record.seq)) {
         return true
       }
-      if (!(await replay.deliver(record))) {
-        return false
+      const res = replay.deliver(record)
+      if (typeof res === 'boolean') {
+        if (!res) {
+          return false
+        }
+        highest = record.seq
+        sent.push(record.seq)
+        return true
       }
-      highest = record.seq
-      sent.push(record.seq)
-      return true
+      return res.then((ok) => {
+        if (!ok) {
+          return false
+        }
+        highest = record.seq
+        sent.push(record.seq)
+        return true
+      })
     }
   })
   if (outcome === 'stale') {
