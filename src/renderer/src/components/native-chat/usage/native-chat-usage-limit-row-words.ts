@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-limit-auto-continue-setting'
+import type { NextAccountInOrder } from '../../../../../shared/agent-accounts/next-account-in-order'
 
 /** unknown: no time to wait for. waiting: before Continue applies. ready: Continue applies now. */
 export type UsageLimitPhase = 'unknown' | 'waiting' | 'ready'
@@ -36,6 +37,9 @@ export type UsageLimitRowWordsInput = {
   actionable?: boolean
   /** The account the chat moved to, itself out of quota until `manualTime`. */
   limitedAccount?: string
+  accountRecovery?: NextAccountInOrder
+  accountBackAt?: number
+  formatAccountTime?: (at: number, copyKey: string, short?: boolean) => string
 }
 
 export type UsageLimitRowWords = {
@@ -198,6 +202,59 @@ function backSubline(time: string, today: boolean, t: Translate): string {
     : t('components.native-chat.usageLimitActions.backOn', 'Back {{time}}', { time })
 }
 
+function accountWaitWords(input: UsageLimitRowWordsInput, t: Translate) {
+  const recovery = input.accountRecovery
+  const { accountBackAt, formatAccountTime } = input
+  if (recovery?.kind === 'all-spent') {
+    if (accountBackAt !== undefined && formatAccountTime) {
+      const key = 'components.native-chat.usageLimitActions.allAccountsSpentUntil'
+      return {
+        text: t(
+          'components.native-chat.usageLimitActions.allAccountsSpentUntil',
+          'All {{agent}} accounts are out · first back {{time}}',
+          {
+            agent: input.agent,
+            time: formatAccountTime(accountBackAt, key, true)
+          }
+        ),
+        tooltip: formatAccountTime(accountBackAt, key)
+      }
+    }
+    return {
+      text: t(
+        'components.native-chat.usageLimitActions.allAccountsSpent',
+        'All {{agent}} accounts are out',
+        { agent: input.agent }
+      ),
+      tooltip: null
+    }
+  }
+  if (recovery?.kind === 'next-spent' && accountBackAt !== undefined && formatAccountTime) {
+    const key = 'components.native-chat.usageLimitActions.accountOutOfQuota'
+    return {
+      text: t(
+        'components.native-chat.usageLimitActions.accountOutOfQuota',
+        '{{account}} is out of quota until {{time}}',
+        {
+          account: recovery.nextSpent.label,
+          time: formatAccountTime(accountBackAt, key, true)
+        }
+      ),
+      tooltip: formatAccountTime(accountBackAt, key)
+    }
+  }
+  if (recovery?.kind === 'blocked') {
+    return {
+      text: t(
+        'components.native-chat.usageLimitActions.accountUnavailable',
+        'This chat cannot move to another account. Hand it off to another agent instead.'
+      ),
+      tooltip: null
+    }
+  }
+  return null
+}
+
 function subline(
   input: UsageLimitRowWordsInput,
   t: Translate
@@ -270,8 +327,9 @@ export function usageLimitRowWords(
   input: UsageLimitRowWordsInput,
   t: Translate
 ): UsageLimitRowWords {
+  const accountWait = accountWaitWords(input, t)
   const status = accessibleStatus(input, t)
-  const shownSubline = subline(input, t)
+  const shownSubline = accountWait ?? subline(input, t)
   return {
     title:
       input.phase !== 'ready'
@@ -291,7 +349,7 @@ export function usageLimitRowWords(
     sublineTooltip: shownSubline.tooltip,
     summary: t('components.native-chat.usageLimitActions.srSummary', '{{sentence}} {{status}}', {
       sentence: input.sentence,
-      status
+      status: accountWait ? `${accountWait.text} ${status}` : status
     })
   }
 }

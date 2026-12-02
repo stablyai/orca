@@ -100,6 +100,7 @@ export function readJournalSqlUsageLimitCut(
     turnItemId: latest.item.itemId,
     chain: readUsageLimitChain(state, latest.item.itemId),
     ...(fence === undefined ? {} : { fence }),
+    ...(limit.window === undefined ? {} : { window: limit.window }),
     ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
     turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt
   }

@@ -102,6 +102,7 @@ export function useStructuredAgentSessionOptionState(args: {
             canSwitchAccount: acceptedSupport.result.canSwitchAccount === true,
             canSwitchAntigravityAccount:
               acceptedSupport.result.canSwitchAntigravityAccount === true,
+            accountRecovery: acceptedSupport.result.accountRecovery,
             rewind: acceptedSupport.result.rewind ?? {
               supported: false as const,
               reason: 'unsupported' as const
@@ -260,7 +261,8 @@ export function useStructuredAgentSessionOptionState(args: {
     sessionSupport: {
       acceptsImages: support?.acceptsImages,
       canSwitchAccount: support?.canSwitchAccount,
-      canSwitchAntigravityAccount: support?.canSwitchAntigravityAccount
+      canSwitchAntigravityAccount: support?.canSwitchAntigravityAccount,
+      accountRecovery: support?.accountRecovery
     },
     rereadOptions,
     receiveCatalog,

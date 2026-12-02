@@ -13,7 +13,10 @@ type RecoverySession = {
 }
 type RecoveryDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'resolveLaunchEnv' | 'resolveWorkspacePath' | 'canSwitchAntigravityAccount'
+  | 'resolveLaunchEnv'
+  | 'resolveWorkspacePath'
+  | 'canSwitchAntigravityAccount'
+  | 'usageLimitAutoContinue'
 > & {
   store: Pick<StructuredAgentSessionHostDeps['store'], 'getRecord'>
 }
@@ -25,15 +28,21 @@ async function recoveryIdentity(session: RecoverySession, deps: RecoveryDeps, se
   const cut = await session.journal.reads.usageLimitCut()
   const record = deps.store.getRecord(sessionId)
   return cut && record
-    ? JSON.stringify([
-        cursor,
-        cut.turnItemId,
-        record.provider,
-        record.providerHandleChain,
-        record.accountHome,
-        record.launchDirectory,
-        record.lease.runtimeFence
-      ])
+    ? {
+        cut,
+        record,
+        key: JSON.stringify([
+          cursor,
+          cut.turnItemId,
+          record.provider,
+          record.providerHandleChain,
+          record.accountHome,
+          record.launchDirectory,
+          record.options?.model,
+          record.location.wslDistro,
+          record.lease.runtimeFence
+        ])
+      }
     : null
 }
 
@@ -45,8 +54,8 @@ export async function readStructuredSessionRecovery(
 ) {
   try {
     const deps = context.deps
-    const key = await recoveryIdentity(session, deps, sessionId)
-    if (!key) {
+    const identity = await recoveryIdentity(session, deps, sessionId)
+    if (!identity) {
       contexts.delete(session)
       return { canSwitchAccount: false }
     }
@@ -55,10 +64,7 @@ export async function readStructuredSessionRecovery(
       cache = {}
       contexts.set(session, cache)
     }
-    const record = deps.store.getRecord(sessionId)
-    if (!record) {
-      return { canSwitchAccount: false }
-    }
+    const { cut, record, key } = identity
     const overlay = await deps.resolveLaunchEnv?.(record.provider)
     const launchEnv = {
       ...(record.provider === 'claude'
@@ -77,11 +83,23 @@ export async function readStructuredSessionRecovery(
         return false
       })
     ])
-    const result = canSwitchAntigravityAccount
-      ? { ...options, canSwitchAntigravityAccount }
-      : options
+    const accountRecovery = await deps.usageLimitAutoContinue
+      ?.readAccountRecovery?.({
+        record,
+        cut,
+        launchEnv,
+        transcriptPath: options.transcriptPath
+      })
+      .catch(() => undefined)
+    const result = {
+      ...options,
+      ...(canSwitchAntigravityAccount ? { canSwitchAntigravityAccount } : {}),
+      ...(accountRecovery
+        ? { accountRecovery: { ...accountRecovery, turnItemId: cut.turnItemId } }
+        : {})
+    }
     const current = await context.conversation(sessionId)
-    return current === session && key === (await recoveryIdentity(session, deps, sessionId))
+    return current === session && key === (await recoveryIdentity(session, deps, sessionId))?.key
       ? result
       : { canSwitchAccount: false }
   } catch (error: unknown) {
