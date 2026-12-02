@@ -56,7 +56,7 @@ class Runtime extends OrcaRuntimeService {
         error: 'Worker exited',
         options: { workerProcessExited: true },
         processExited: true,
-        gone: { reason: 'exited' }
+        gone: { reason: 'exited', lastOutput: undefined }
       },
       this.workerTurnStopReportDeps
     )

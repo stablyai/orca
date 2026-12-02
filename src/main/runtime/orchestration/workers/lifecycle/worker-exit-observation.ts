@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
+import { isPotentiallyLiveRemoteAttachment } from '../../db/federation/remote-attachment-liveness'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import {
   observeWorker,
@@ -115,10 +116,12 @@ export function armPendingGoneReportRetry(
       return false
     }
     const presence = readWorkerPresence(db, dispatchId)
+    if (presence?.presence !== 'gone' || presence.report === null) {
+      return false
+    }
     return (
-      presence?.presence === 'gone' &&
-      presence.report !== null &&
-      db.getDispatchContextById(dispatchId) !== undefined
+      db.getDispatchContextById(dispatchId) !== undefined ||
+      isPotentiallyLiveRemoteAttachment(db.getRemoteDispatchAttachment(dispatchId))
     )
   }
   if (deps.retryGoneReport && hasPendingReport()) {
@@ -149,15 +152,22 @@ export function observeRemoteWorkerExit(
   ) {
     return
   }
-  observeWorker(
-    db,
-    { kind: 'remote', attachment },
-    {
-      presence: 'gone',
-      fence: exit.processIncarnation ?? exit.handle,
-      legacyStopKey: 'gone',
-      gone: { from: exit.handle, ...exit.gone }
-    },
-    deps
-  )
+  let sent = false
+  try {
+    sent = observeWorker(
+      db,
+      { kind: 'remote', attachment },
+      {
+        presence: 'gone',
+        fence: exit.processIncarnation ?? exit.handle,
+        legacyStopKey: 'gone',
+        gone: { from: exit.handle, ...exit.gone }
+      },
+      deps
+    )
+  } finally {
+    if (!sent) {
+      armPendingGoneReportRetry(db, attachment.dispatch_id, deps)
+    }
+  }
 }

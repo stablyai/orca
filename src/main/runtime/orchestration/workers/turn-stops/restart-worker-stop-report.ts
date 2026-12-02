@@ -216,7 +216,10 @@ export async function reportWorkerStopsAcrossRestart(
     const state = db.getWorkerDispatch(dispatchId)?.state
     // No receipt outlives a restart: a start still undecided is decided now, as its live report would be.
     if (state === 'starting' || state === 'start_unknown') {
-      visit(dispatchId, () => deps.reportUnconfirmedStart(dispatchId))
+      visit(dispatchId, async () => {
+        await deps.reportUnconfirmedStart(dispatchId)
+        armPendingGoneReportRetry(db, dispatchId, deps.reportDeps)
+      })
       continue
     }
     // A stop its coordinator asked for is no news, nor is a worker resuming after the restart.
