@@ -19,12 +19,11 @@ import {
   type PreflightRuntimeContext
 } from '../ipc/preflight/preflight-runtime-target'
 import { defaultWslCliDistroAsync } from '../git/command-runner/host-routing/wsl-command-resolution'
+import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
 import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
 import {
-  execCommandInWslOrThrow,
-  execLocalPreflightCommandOrThrow,
   findRunnableLocalCommand,
   isCommandAvailable
 } from '../ipc/preflight/preflight-command-exec'
@@ -33,7 +32,6 @@ import {
   readDefaultDistroGlab,
   WSL_PREFLIGHT_CACHE_TTL_MS
 } from './default-wsl-glab-preflight'
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   detectRemoteWindowsTerminalCapabilities,
   type RemoteWindowsTerminalCapabilities
@@ -172,43 +170,6 @@ export async function refreshShellPathAndDetectAgents(
   }
 }
 
-// Local auth must use the verified binary, bypassing dead PATH shims; WSL resolves inside its guest (#22975).
-async function isGhAuthenticated(probe: CommandRuntime): Promise<boolean> {
-  try {
-    await (probe.wslTarget
-      ? execCommandInWslOrThrow(probe.wslTarget, `${quotePosixShell('gh')} auth status`)
-      : execLocalPreflightCommandOrThrow(probe.binary ?? 'gh', ['auth', 'status'], {
-          configuredProxy: true
-        }))
-    return true
-  } catch (error) {
-    // Some nonzero auth results retain success markers; preserve compatibility with partial output.
-    const stdout = (error as { stdout?: string }).stdout ?? ''
-    const stderr = (error as { stderr?: string }).stderr ?? ''
-    const output = `${stdout}\n${stderr}`
-    return output.includes('Logged in') || output.includes('Active account: true')
-  }
-}
-
-// glab versions split auth status across stdout/stderr; inspect both.
-async function isGlabAuthenticated(
-  probe: Pick<CommandRuntime, 'wslTarget' | 'binary'>
-): Promise<boolean> {
-  try {
-    await (probe.wslTarget
-      ? execCommandInWslOrThrow(probe.wslTarget, `${quotePosixShell('glab')} auth status`)
-      : execLocalPreflightCommandOrThrow(probe.binary ?? 'glab', ['auth', 'status'], {
-          configuredProxy: true
-        }))
-    return true
-  } catch (error) {
-    const stdout = (error as { stdout?: string }).stdout ?? ''
-    const stderr = (error as { stderr?: string }).stderr ?? ''
-    const output = `${stdout}\n${stderr}`
-    return output.includes('Logged in')
-  }
-}
-
 export async function runPreflightCheck(
   force = false,
   context?: PreflightRuntimeContext
@@ -322,8 +283,14 @@ async function executePreflightCheck(
     detectCommandRuntime('glab', context)
   ])
 
+  const previousGhAuthenticated = wslTarget
+    ? cachedByWslDistro.get(preflightCacheKey(wslTarget))?.result.gh.authenticated
+    : cached?.gh.authenticated
+
   const [ghAuthenticated, glabAuthenticated, bitbucket, azureDevOps, gitea] = await Promise.all([
-    ghProbe.installed ? isGhAuthenticated(ghProbe) : Promise.resolve(false),
+    ghProbe.installed
+      ? isGhAuthenticated(ghProbe, previousGhAuthenticated)
+      : Promise.resolve(false),
     glabProbe.installed ? isGlabAuthenticated(glabProbe) : Promise.resolve(false),
     getBitbucketAuthStatus(),
     getAzureDevOpsAuthStatus(),

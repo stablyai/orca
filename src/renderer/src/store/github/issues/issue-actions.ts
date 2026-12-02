@@ -70,26 +70,35 @@ export const createIssueActions = (
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })
-        set((s) => ({
-          issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
-            data: issue,
-            fetchedAt: Date.now()
-          })
-        }))
-        return issue
+        set((s) => {
+          // A background poll that returns null (e.g. rate-limited or offline) keeps the last shown issue.
+          const existing = s.issueCache[cacheKey]?.data ?? null
+          return {
+            issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
+              data: issue ?? (options?.background === true ? existing : null),
+              fetchedAt: Date.now()
+            })
+          }
+        })
+        return (
+          issue ??
+          (options?.background === true ? (get().issueCache[cacheKey]?.data ?? null) : null)
+        )
       } catch (err) {
         // A poll refused for a stopped WSL distro keeps the issue it last showed.
         if (isWslDistroNotRunningRefusal(err)) {
           return get().issueCache[cacheKey]?.data ?? null
         }
         console.error('Failed to fetch issue:', err)
+        const existing =
+          options?.background === true ? (get().issueCache[cacheKey]?.data ?? null) : null
         set((s) => ({
           issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
-            data: null,
+            data: existing,
             fetchedAt: Date.now()
           })
         }))
-        return null
+        return existing
       } finally {
         inflightIssueRequests.delete(cacheKey)
       }
