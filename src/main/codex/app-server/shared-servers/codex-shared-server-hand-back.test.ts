@@ -50,7 +50,7 @@ async function handBack(server: CodexSharedServer): Promise<boolean> {
 
 /** The relay drops, and a held line waits for its ack, so a detach's flush can't finish yet. */
 async function dropRelayWithFlushHeld(chat: LeavingChat) {
-  chat.relay.channel.sink().disconnected()
+  chat.relay.channel.sink().disconnected(false)
   chat.relay.durable.hold = Promise.withResolvers<void>()
   chat.relay.channel.emit(JSON.stringify({ method: 'account/updated', params: {} }))
   await settleTurns()
@@ -64,7 +64,7 @@ it.skipIf(process.platform === 'win32')(
   "a relay lost with its daemon reaches the server's exit marked as lost",
   async () => {
     const chat = await leaving()
-    chat.relay.channel.sink().disconnected()
+    chat.relay.channel.sink().disconnected(false)
     chat.relay.connect.reject(new Error('the daemon is gone'))
     await vi.waitFor(() => expect(chat.exits).toHaveBeenCalled())
     expectExits(chat, [true])
@@ -111,7 +111,7 @@ it.skipIf(process.platform === 'win32')(
   'a reconnect failing after the hand-off settled: only the hand-back exits, and the run is kept',
   async () => {
     const chat = await leaving()
-    chat.relay.channel.sink().disconnected()
+    chat.relay.channel.sink().disconnected(false)
     expect(await handBack(chat.server)).toBe(true)
     chat.relay.connect.reject(new Error('another daemon start answered'))
     await settleTurns()
@@ -129,7 +129,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const chat = await leaving(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
     const handing = vi.spyOn(chat.server.keep, 'handToDaemon')
-    chat.relay.channel.sink().disconnected()
+    chat.relay.channel.sink().disconnected(false)
     // Its open-work replies are lines no ack covers yet: the hand-off's flush waits on them.
     chat.relay.durable.hold = Promise.withResolvers<void>()
     await vi.advanceTimersByTimeAsync(60_000)
@@ -153,7 +153,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const chat = await leaving(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
     const handing = vi.spyOn(chat.server.keep, 'handToDaemon')
-    chat.relay.channel.sink().disconnected()
+    chat.relay.channel.sink().disconnected(false)
     chat.relay.detachFails = new Error('the daemon no longer knows this relay')
     await vi.advanceTimersByTimeAsync(60_000)
     await vi.waitFor(() => expect(handing).toHaveBeenCalledTimes(1))
