@@ -55,8 +55,8 @@ const CONNECT_WAIT_MS = 1_000
  * Whether the chat's last run may still be running, decided only by where it ran: a run in this
  * app ended with its app; a relayed run is decided by its own daemon start, or, when that start
  * can't be reached, by its daemon and agent processes both proven gone. `fresh` asks the daemon
- * again (sends, failed attaches, retries after `unknown`). `observe` only reads the verdict: the
- * chat's recovery state (its reattach row, its unknown mark) is left to the chat's own asks.
+ * again (sends, failed attaches, retries after `unknown`). An `observe` read leaves the chat's
+ * recovery state to its own asks while accounting for the relay owner in lifecycle checks.
  */
 export async function providerRelayRunLiveness(
   record: ProviderRelayRunRecord,
@@ -97,9 +97,7 @@ async function decide(
     forget()
     return 'gone'
   }
-  if (ask !== null) {
-    retainProviderRelay(placement.daemon.instance, placement.relayId)
-  }
+  retainProviderRelay(placement.daemon.instance, placement.relayId)
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
   const listing = client
     ? await withTimeout(
@@ -149,9 +147,7 @@ async function decide(
       waitMs
     )
   ) {
-    if (ask !== null) {
-      settleProviderRelay(placement.daemon.instance, placement.relayId)
-    }
+    settleProviderRelay(placement.daemon.instance, placement.relayId)
     forget()
     return 'gone'
   }
