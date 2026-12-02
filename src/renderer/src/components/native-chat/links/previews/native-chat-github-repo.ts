@@ -154,6 +154,7 @@ export function createNativeChatRepoSelector(
 /** The git repo behind the chat's workspace, with its GitHub remotes once resolved. */
 export function useNativeChatGitHubRepo(
   worktreeId: string | undefined,
+  isVisible: boolean,
   hostId?: ExecutionHostId
 ): NativeChatGitHubRepo | null {
   const selectRepo = useMemo(
@@ -165,12 +166,17 @@ export function useNativeChatGitHubRepo(
   const [resolved, setResolved] = useState(() => ({
     repo,
     originKey: readCachedOriginKey(repo),
-    issueSourceKey: null as string | null,
     failed: false
   }))
   const originKey = resolved.repo === repo ? resolved.originKey : readCachedOriginKey(repo)
-  const issueSourceKey = resolved.repo === repo ? resolved.issueSourceKey : null
   const failed = resolved.repo === repo && resolved.failed
+  const [issueSource, setIssueSource] = useState<{
+    repo: Repo
+    originKey: string
+    sourceKey: string | null
+  } | null>(null)
+  const issueSourceKey =
+    issueSource?.repo === repo && issueSource.originKey === originKey ? issueSource.sourceKey : null
 
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -178,22 +184,30 @@ export function useNativeChatGitHubRepo(
       return
     }
     let cancelled = false
-    void resolveRepoSlug(repo).then(async (key) => {
-      if (cancelled) {
-        return
-      }
-      setResolved({ repo, originKey: key, issueSourceKey: null, failed: !key })
-      if (key && needsIssueSource) {
-        const source = await resolveReferenceSource(repo, key)
-        if (!cancelled) {
-          setResolved({ repo, originKey: key, issueSourceKey: source, failed: false })
-        }
+    void resolveRepoSlug(repo).then((key) => {
+      if (!cancelled) {
+        setResolved({ repo, originKey: key, failed: !key })
       }
     })
     return () => {
       cancelled = true
     }
-  }, [repo, needsIssueSource, attempt])
+  }, [repo, attempt])
+
+  useEffect(() => {
+    if (!isVisible || !repo || !originKey || !needsIssueSource) {
+      return
+    }
+    let cancelled = false
+    void resolveReferenceSource(repo, originKey).then((sourceKey) => {
+      if (!cancelled) {
+        setIssueSource({ repo, originKey, sourceKey })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isVisible, repo, originKey, needsIssueSource])
 
   // A failed origin lookup is cached briefly; ask again once it expires so cards recover.
   useEffect(() => {
