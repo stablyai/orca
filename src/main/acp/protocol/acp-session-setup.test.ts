@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { ACP_PROTOCOL_VERSION, type InitializeResponse } from '../generated/acp-protocol.generated'
+import { AcpAgentError, AcpAuthRequiredError } from '../transport/acp-errors'
 import { setupAcpSession } from './acp-session-setup'
 
 const INITIALIZED: InitializeResponse = {
@@ -59,4 +60,45 @@ it('refuses before opening a session when the required auth method is not advert
     )
   ).rejects.toThrow('Update Antigravity.')
   expect(calls).toEqual([])
+})
+
+it('falls back to session/load when session/resume fails with a non-404 agent error and loadSession is advertised', async () => {
+  const calls: string[] = []
+  const started = await setupAcpSession(
+    INITIALIZED,
+    { cwd: '/workspace', mcpServers: [], sessionId: 'conv-1', resumePreference: 'resume' },
+    async (method, _params, schema) => {
+      calls.push(method)
+      if (method === 'session/resume') {
+        throw new AcpAgentError(
+          -32603,
+          'Failed to read session conv-1; retry, or load it with session/load'
+        )
+      }
+      return schema.parse({})
+    }
+  )
+  expect(started.kind).toBe('load')
+  expect(calls).toEqual(['session/resume', 'session/load'])
+})
+
+it('does not fall back to session/load on resource-not-found, temporary, or auth errors from session/resume', async () => {
+  for (const error of [
+    new AcpAgentError(-32002, 'Conversation not found'),
+    new AcpAgentError(-32603, 'session_busy'),
+    new AcpAuthRequiredError('Sign in required')
+  ]) {
+    const calls: string[] = []
+    await expect(
+      setupAcpSession(
+        { ...INITIALIZED, authMethods: [] },
+        { cwd: '/workspace', mcpServers: [], sessionId: 'conv-1', resumePreference: 'resume' },
+        async (method) => {
+          calls.push(method)
+          throw error
+        }
+      )
+    ).rejects.toThrow(error.message)
+    expect(calls).toEqual(['session/resume'])
+  }
 })

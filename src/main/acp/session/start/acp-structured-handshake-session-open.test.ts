@@ -600,4 +600,46 @@ describe('pre-session authenticate failure on reopen', () => {
     await tracked.result
     expect(tracked.calls).toEqual(['session/resume'])
   })
+
+  it('falls back from session/resume to session/load and replaces with restore-failed if both fail', async () => {
+    const { result: loadedResult, calls: loadedCalls } = await reopenAntigravityWithApiKey({
+      request: async (method) => {
+        if (method === 'session/resume') {
+          throw new AcpAgentError(
+            -32603,
+            'Failed to read session saved-conv-1; retry, or load it with session/load'
+          )
+        }
+        return {}
+      }
+    })
+    const loaded = await loadedResult
+    expect(loadedCalls).toEqual(['authenticate', 'session/resume', 'session/load'])
+    expect(loaded.link).toMatchObject({
+      origin: 'resumed',
+      handle: { nativeId: 'saved-conv-1' }
+    })
+
+    const { result: replacedResult, calls: replacedCalls } = await reopenAntigravityWithApiKey({
+      request: async (method) => {
+        if (method === 'session/resume' || method === 'session/load') {
+          throw new AcpAgentError(-32603, 'Failed to read session saved-conv-1')
+        }
+        return method === 'session/new' ? { sessionId: 'replacement-conv' } : {}
+      }
+    })
+    const replaced = await replacedResult
+    expect(replacedCalls).toEqual([
+      'authenticate',
+      'session/resume',
+      'session/load',
+      'authenticate',
+      'session/new'
+    ])
+    expect(replaced.link).toMatchObject({
+      origin: 'created',
+      handle: { nativeId: 'replacement-conv' },
+      replaces: { key: 'k', reason: 'restore-failed', replacedAt: 42 }
+    })
+  })
 })

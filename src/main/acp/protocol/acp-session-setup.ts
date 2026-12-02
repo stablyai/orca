@@ -6,10 +6,13 @@ import {
 import type { z } from 'zod'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
+  AcpAgentError,
   AcpAuthRequiredError,
   AcpRpcError,
   acpAuthRequiredError,
-  markAcpAuthenticateFailure
+  isAcpAuthenticateFailure,
+  markAcpAuthenticateFailure,
+  temporaryAcpProviderAnswer
 } from '../transport/acp-errors'
 import {
   NewSessionResponseSchema,
@@ -113,6 +116,18 @@ async function authenticateAcpSession(
   }
 }
 
+const ACP_RESOURCE_NOT_FOUND = -32002
+
+function canFallBackToSessionLoad(error: unknown): boolean {
+  return (
+    error instanceof AcpAgentError &&
+    !(error instanceof AcpAuthRequiredError) &&
+    !isAcpAuthenticateFailure(error) &&
+    !temporaryAcpProviderAnswer(error) &&
+    error.code !== ACP_RESOURCE_NOT_FOUND
+  )
+}
+
 export async function setupAcpSession(
   initialized: InitializeResponse,
   options: AcpSessionStartOptions,
@@ -137,28 +152,36 @@ export async function setupAcpSession(
     const capabilities = initialized.agentCapabilities
     const load = capabilities?.loadSession === true
     const resume = capabilities?.sessionCapabilities?.resume != null
+    const loadSession = async (): Promise<AcpSessionStarted> => ({
+      kind: 'load',
+      sessionId,
+      response: await request(
+        'session/load',
+        { ...params, sessionId },
+        loadSessionSchema,
+        (response) => received?.({ kind: 'load', sessionId, response })
+      )
+    })
     if (load && (resumePreference !== 'resume' || !resume)) {
-      return {
-        kind: 'load',
-        sessionId,
-        response: await request(
-          'session/load',
-          { ...params, sessionId },
-          loadSessionSchema,
-          (response) => received?.({ kind: 'load', sessionId, response })
-        )
-      }
+      return loadSession()
     }
     if (resume) {
-      return {
-        kind: 'resume',
-        sessionId,
-        response: await request(
-          'session/resume',
-          { ...params, sessionId },
-          resumeSessionSchema,
-          (response) => received?.({ kind: 'resume', sessionId, response })
-        )
+      try {
+        return {
+          kind: 'resume',
+          sessionId,
+          response: await request(
+            'session/resume',
+            { ...params, sessionId },
+            resumeSessionSchema,
+            (response) => received?.({ kind: 'resume', sessionId, response })
+          )
+        }
+      } catch (error) {
+        if (load && canFallBackToSessionLoad(error)) {
+          return loadSession()
+        }
+        throw error
       }
     }
     throw new AcpRpcError(-32601, 'ACP agent cannot load or resume this session')

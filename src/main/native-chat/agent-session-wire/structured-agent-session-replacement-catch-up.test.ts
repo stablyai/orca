@@ -19,8 +19,10 @@ import { JournalReaderAdmission } from '../agent-session-journal/journal-sql-rea
 import { journalSqlReads } from '../agent-session-journal/journal-sql-reads'
 import {
   createReplacementCatchUpFailureTracker,
-  readReplacementCatchUp
+  readReplacementCatchUp,
+  replacementOwingCatchUp
 } from './structured-agent-session-replacement-catch-up'
+import { restartContinuationBody } from './recovery/structured-agent-session-restart-continuation-envelope'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { beginSubmissionHandover } from './delivery/structured-agent-session-handover'
@@ -674,6 +676,103 @@ it('withdraws queued catch-up exports before reader admission when aborted and r
     expect(continuationExecutions).toBe(1)
     expect(admission.stats()).toMatchObject({ inFlight: 0, unconsumed: 0, waiting: 0 })
   } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+it('carries bounded earlier history once into a restart continuation after a restore-failed replacement', async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-cold-resume-catch-up-'))
+  const record = agentSessionRecordFixture()
+  const { sessionId } = record
+  const replacement: AgentSessionProviderHandleLink = {
+    linkId: 'cold-replacement',
+    origin: 'created',
+    mintedAtFence: 2,
+    observedAt: 2,
+    handle: { transport: 'acp', agent: 'antigravity', nativeId: 'replacement-native' },
+    replaces: { reason: 'restore-failed', key: 'lost-conversation', replacedAt: 2 }
+  }
+  record.provider = 'antigravity'
+  record.providerHandleChain = [replacement]
+  expect(replacementOwingCatchUp(record)).toEqual(replacement)
+
+  try {
+    const database = await openTestAgentSessionDatabase(stateDirectory)
+    const journal = await AgentSessionJournal.open({
+      database,
+      identity: {
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: 'local',
+        agent: 'antigravity',
+        providerHandle: replacement.handle
+      }
+    })
+    try {
+      const scope = AGENT_JOURNAL_THREAD_SCOPE
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'before-restart-user' },
+        {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'Inspect the build scripts and summarize failures.' }]
+        },
+        { fence: 1, turnScope: scope }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'before-restart-assistant' },
+        {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'Checking package.json and CI scripts now.' }]
+        },
+        { fence: 1, turnScope: scope }
+      )
+      const continuationBody = restartContinuationBody({
+        activity: { state: 'working', prompts: [], tasks: [] }
+      })
+      const continuationSubmission: AgentJournalSubmission = {
+        clientMessageId: 'restart-cont-1',
+        fence: 2,
+        payloadFingerprint: 'fp-cont',
+        dispatchState: 'pending',
+        providerItemId: null,
+        reason: null,
+        source: { kind: 'user' },
+        submittedAt: 2,
+        resolvedAt: null
+      }
+      const first = structuredAgentSessionRideAlong(
+        { sessionId, journal, record: () => record },
+        continuationSubmission,
+        continuationBody
+      )
+      await first.claim(2, scope)
+      await first.prepareCatchUp()
+      const carried = messageWords(first.outgoing(continuationBody))
+      expect(carried).toContain('Inspect the build scripts and summarize failures.')
+      expect(carried).toContain('Checking package.json and CI scripts now.')
+      expect(carried).toContain('Orca restarted.')
+      await first.taken(2)
+
+      const followUpBody: AgentJournalMessageItem = {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Continue with the next check.' }]
+      }
+      const followUp = structuredAgentSessionRideAlong(
+        { sessionId, journal, record: () => record },
+        { ...continuationSubmission, clientMessageId: 'follow-up-1' },
+        followUpBody
+      )
+      await followUp.claim(2, scope)
+      await followUp.prepareCatchUp()
+      expect(messageWords(followUp.outgoing(followUpBody))).toBe('Continue with the next check.')
+    } finally {
+      await journal.close()
+    }
+  } finally {
+    await closeTestAgentSessionDatabase(stateDirectory)
     await rm(stateDirectory, { recursive: true, force: true })
   }
 })
