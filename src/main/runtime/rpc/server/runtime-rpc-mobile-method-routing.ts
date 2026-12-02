@@ -177,6 +177,7 @@ export const EXECUTION_HOST_METHODS = [
   'github.prFileContents',
   'github.prForBranch',
   'github.removePRReviewers',
+  'github.repoIssueSource',
   'github.repoSlug',
   'github.requestPRReviewers',
   'github.rerunPRChecks',

@@ -21965,15 +21965,6 @@
         "timelineTerminal": "Explorar la cronología de la sesión en la terminal",
         "exportTerminal": "Exportar la sesión en la terminal"
       },
-      "modelDescriptions": {
-        "grok_4_7": "El modelo de vanguardia más reciente de xAI",
-        "grok_4_6": "El modelo de vanguardia anterior de xAI",
-        "grok_4_5": "Un modelo de vanguardia anterior de xAI",
-        "fable": "El más capaz para las tareas más difíciles y largas",
-        "opus": "Ideal para tareas cotidianas y complejas",
-        "sonnet": "Eficiente para tareas rutinarias",
-        "haiku": "El más rápido para respuestas breves"
-      },
       "transcript": {
         "imageFallback": "Imagen"
       },
@@ -28991,11 +28982,9 @@
       "sortName": "Nombre",
       "sortManualDescription": "Arrastra los bots para ordenarlos. Los bots nuevos van arriba.",
       "sortSmartDescription": "Primero los bots que te necesitan, luego los de actividad más reciente.",
-      "filters": "Filtros",
       "hidePaused": "Ocultar bots en pausa",
       "hideSleepingWorkers": "Ocultar trabajadores inactivos",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
-      "allHidden": "Todos los bots están en pausa y ocultos.",
       "activeFilters_many": "Opciones de bots ({{count}} filtros activos)"
     },
     "new": {
@@ -29456,7 +29445,7 @@
         "notSent": "No enviado.",
         "retry": "Reintentar",
         "discard": "Descartar",
-        "reopened": "· Elemento reabierto",
+        "reopenedTo": "· Elemento reabierto con estado",
         "workerFailed": "Trabajador detenido:",
         "workerFinished": "Trabajador finalizado:",
         "anotherAgent": "Otro agente",

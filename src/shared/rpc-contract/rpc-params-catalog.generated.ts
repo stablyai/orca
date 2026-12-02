@@ -100,7 +100,7 @@ import {
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams
 } from './accounts/accounts-params'
-import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
+import { AgentHookDecideParams, PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
 import {
   AntigravityAccountMutationParams,
   AntigravityAccountSelectParams,
@@ -293,6 +293,7 @@ import {
   GrabAwait,
   GrabCancel,
   GrabCaptureSelection,
+  GrabNavigate,
   GrabPickedPresent,
   GrabSetMode,
   GrabViewportBridge
@@ -522,10 +523,11 @@ import {
   UpdatePrTitle
 } from './github/github-pull-request-update-params'
 import {
+  GitHubRepoIssueSource,
   RepoIssueCommandRead,
   RepoSelector,
-  RepoShow,
   RepoWithGitHubAccountExpectation,
+  RepoWithHost,
   SlugRepo
 } from './github/github-repo-target-params'
 import {
@@ -845,6 +847,8 @@ import {
   ProjectGroupUpdate,
   ProjectGroupUpdateMany,
   RepoClone,
+  RepoCloneCancel,
+  RepoCloneCancellable,
   RepoCreate,
   RepoHooksCheck,
   RepoHooksRead,
@@ -1243,7 +1247,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.check': AgentCliUpdateCheckParams,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
+  'agentHooks.decide': AgentHookDecideParams,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
+  'agentHooks.statuses': null,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
@@ -1534,6 +1540,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.grab.cancel': GrabCancel,
   'browser.grab.captureSelection': GrabCaptureSelection,
   'browser.grab.extractHover': BrowserTarget,
+  'browser.grab.navigate': GrabNavigate,
   'browser.grab.pickedPresent': GrabPickedPresent,
   'browser.grab.setMode': GrabSetMode,
   'browser.grab.viewportBridge': GrabViewportBridge,
@@ -1810,6 +1817,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.project.workItemDetailsBySlug': ProjectWorkItemDetailsBySlug,
   'github.rateLimit': RateLimit,
   'github.removePRReviewers': RemovePrReviewers,
+  'github.repoIssueSource': GitHubRepoIssueSource,
   'github.repoSlug': RepoSelector,
   'github.repoUpstream': RepoSelector,
   'github.requestPRReviewers': RequestPrReviewers,
@@ -2193,6 +2201,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.baseRefDefault': RepoSelector,
   'repo.checkCloneTarget': RepoClone,
   'repo.clone': RepoClone,
+  'repo.cloneCancel': RepoCloneCancel,
+  'repo.cloneCancellable': RepoCloneCancellable,
   'repo.create': RepoCreate,
   'repo.defaultCreateParent': null,
   'repo.gitAvailable': null,
@@ -2209,7 +2219,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.setBaseRef': RepoSetBaseRef,
   'repo.setHidden': RepoSetHidden,
   'repo.setupScriptImports': RepoSelector,
-  'repo.show': RepoShow,
+  'repo.show': RepoWithHost,
   'repo.sparsePresets': RepoSelector,
   'repo.update': RepoUpdate,
   'runtime.automaticWork.resume': null,

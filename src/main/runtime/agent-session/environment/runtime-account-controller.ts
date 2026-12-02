@@ -105,8 +105,11 @@ export class RuntimeAccountController {
   }
 
   /** Before a launch for `agent` this host starts: the first account push, then a Claude refresh. */
-  prepareHostAgentLaunch(agent: string | null | undefined): Promise<void> {
-    return this.hostAccounts.prepareHostAgentLaunch(agent)
+  prepareHostAgentLaunch(
+    agent: string | null | undefined,
+    assertActive?: () => void
+  ): Promise<void> {
+    return this.hostAccounts.prepareHostAgentLaunch(agent, assertActive)
   }
 
   /** The desktop-selected account env for a process `agent` starts here; empty when none. */

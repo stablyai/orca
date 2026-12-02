@@ -3,6 +3,7 @@ import type { RuledScreen } from './screen-input-veto'
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
 const IDLE_CARET_RE = /^>$|^>\s+[a-z][a-z-]*\s+mode:\s/i
+const COMPOSER_CARET_RE = /^>(?:$|\s)/
 const BRAILLE_SPINNER_RE = new RegExp(String.raw`^[\u2800-\u28ff]`)
 const SIGNING_IN_LINE_RE = new RegExp(String.raw`^(?:[\u2800-\u28ff]\s*)?signing in\.\.\.$`, 'i')
 // agy 1.4.x-1.5.x renders announcement cards with a left bar (`┃ esc to dismiss`); also match light/boxed variants.
@@ -11,6 +12,10 @@ const ANNOUNCEMENT_DISMISS_LINE_RE = new RegExp(
   'i'
 )
 const BOX_BOTTOM_BORDER_RE = new RegExp(String.raw`^[\u2570\u2514\u2500\u256f\u2518]+$`)
+const PICKER_FOOTER_RE = new RegExp(
+  String.raw`\u2191\/\u2193|enter\s+(?:select|confirm)|tab\s+complete`,
+  'i'
+)
 const NON_IDLE_FOOTER_RE = new RegExp(
   String.raw`esc to cancel|\u2191\/\u2193|enter\s+(?:select|confirm)|tab\s+complete`,
   'i'
@@ -20,6 +25,7 @@ const SIGN_IN_SUPERSEDED_RE = new RegExp(
   'i'
 )
 const MAX_FOOTER_ROWS = 8
+const MAX_COMPOSER_DRAFT_ROWS = 20
 const SIGNING_IN_TAIL_LINES = 3
 
 function nonBlankTrimmed(lines: readonly string[]): string[] {
@@ -137,6 +143,46 @@ export function findAntigravityAnnouncementBannerIndex(normalizedTail: string): 
   }
   const rowIndex = findAnnouncementLineInRows(rows)
   return rowIndex === -1 ? null : offsets[rowIndex]
+}
+
+/** True when Antigravity's bordered composer box (`─` / `> ...` / `─`) owns the screen without a banner or picker. */
+export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
+  const rows = nonBlankTrimmed(lines)
+  if (rows.length < 3 || isAntigravitySigningInScreen(rows)) {
+    return false
+  }
+  const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_COMPOSER_DRAFT_ROWS + 10))
+  const rules: number[] = []
+  for (let i = start; i < rows.length; i += 1) {
+    if (COMPOSER_RULE_RE.test(rows[i])) {
+      rules.push(i)
+    }
+  }
+  for (let pair = rules.length - 1; pair >= 1; pair -= 1) {
+    const top = rules[pair - 1]
+    const bottom = rules[pair]
+    const innerRows = bottom - top - 1
+    if (innerRows < 1 || innerRows > MAX_COMPOSER_DRAFT_ROWS) {
+      continue
+    }
+    if (rows.length - 1 - bottom > MAX_FOOTER_ROWS + 8) {
+      break
+    }
+    if (!COMPOSER_CARET_RE.test(rows[top + 1])) {
+      continue
+    }
+    if (top > 0) {
+      const above = BOX_BOTTOM_BORDER_RE.test(rows[top - 1]) ? top - 2 : top - 1
+      if (above >= 0 && ANNOUNCEMENT_DISMISS_LINE_RE.test(rows[above])) {
+        return false
+      }
+    }
+    if (rows.slice(bottom + 1).some((line) => PICKER_FOOTER_RE.test(line))) {
+      return false
+    }
+    return true
+  }
+  return false
 }
 
 /** Screen-level input veto for Antigravity: blocks settling during sign-in or over an announcement banner. */

@@ -11,7 +11,6 @@ import {
 import { readScreenInputVeto, type RuledScreen } from './screen-input-veto'
 import { screenClearsBlockedTail } from './blocked-tail-screen-clear'
 import {
-  findAntigravityAnnouncementBannerIndex,
   hasAntigravityAnnouncementBanner,
   isAntigravitySigningInScreen,
   isAntigravitySigningInTail
@@ -237,17 +236,13 @@ export function ptyTuiIdleEvidence(
           ? 'agent-startup-menu-prompt'
           : null
       }
-      const bannerOnly =
-        reason === 'agent-startup-menu-prompt' &&
-        findAntigravityAnnouncementBannerIndex(tail.toLowerCase()) !== null
-      if (bannerOnly) {
+      clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
+      if (clearingScreenText === null && !source.readScreenClearingBlockedTail) {
         const caughtUp = source.readCaughtUpRuledScreen?.(pty.ptyId)
         if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
           clearingScreenText = caughtUp.lines.join('\n')
-          return null
         }
       }
-      clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
       return clearingScreenText === null ? reason : null
     },
     // Why the paint fence on screens: a reused pane still shows the previous agent's ready screen

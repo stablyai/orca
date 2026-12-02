@@ -28,6 +28,7 @@ import type {
   MobileNativeChatSendOutcome
 } from './mobile-native-chat-send'
 import { dispatchMobileStructuredCommand } from '../commands/mobile-structured-composer-command'
+import type { MobileStructuredGoalCommands } from '../../input/tasks/use-mobile-structured-thread-goal'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
 import { sendMobileStructuredAgentSessionMessage } from '../../agent-session/mobile-structured-agent-session-send'
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
@@ -74,7 +75,8 @@ export function useMobileStructuredSendWithOutcome(args: {
     | 'compactInstructions'
     | 'changeThreadGoal'
     | 'openMcpPanel'
-  >
+  > &
+    Pick<MobileStructuredGoalCommands, 'setGoalObjective'>
   sessionCommands?: readonly AgentSessionSlashCommand[]
   onSendError: MobileNativeChatSendErrorReporter
   // Older hosts accept neither per-chat model nor effort.
@@ -155,10 +157,12 @@ export function useMobileStructuredSendWithOutcome(args: {
         )
         return 'rejected'
       }
-      if (objective !== null && controller.changeThreadGoal) {
-        return (await controller.changeThreadGoal({ kind: 'set', objective }))
-          ? 'accepted'
-          : 'rejected'
+      if (objective !== null && controller.setGoalObjective) {
+        const goalOutcome = await controller.setGoalObjective(objective)
+        if (goalOutcome === 'goalsDisabled') {
+          intent?.onGoalsDisabled?.()
+        }
+        return goalOutcome === 'accepted' ? 'accepted' : 'rejected'
       }
       const messageText = objective === null ? text : `/goal ${objective}`
       const pickedModeSkill =

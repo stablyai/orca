@@ -139,17 +139,17 @@ function itemLine(prefix: string, text: string, isTask: boolean): string {
 }
 
 // Nested lines are left as written because the reader keeps indented rule lines as items.
-function escapeRuleText(marker: string, text: string, depth: number): string {
-  return depth === 0 && marker === '- ' ? escapeBulletRuleText(text) : text
+function escapeRuleText(marker: string, text: string, indent: string): string {
+  return !indent && marker === '- ' ? escapeBulletRuleText(text) : text
 }
 
-// Indent two spaces per list level; prefer markup item number over position to preserve pasted/split browser renumbering.
-export function listMarkdown(element: Element, depth: number): string {
+// Children start at the parent's content column; prefer markup item number over position to keep pasted/split renumbering.
+// legacyChildIndent writes older builds' two-space children under numbered items without code, for comparing saved sources.
+export function listMarkdown(element: Element, indent = '', legacyChildIndent = false): string {
   const tag = element.tagName.toLowerCase()
   const isTask = element.getAttribute('data-type') === 'taskList'
   const parsedStart = tag === 'ol' ? Number.parseInt(element.getAttribute('start') ?? '1', 10) : 1
   const orderedStart = Number.isFinite(parsedStart) ? parsedStart : 1
-  const indent = '  '.repeat(depth)
   return Array.from(element.children)
     .map((item, index) => {
       if (item.tagName.toLowerCase() !== 'li') {
@@ -170,19 +170,16 @@ export function listMarkdown(element: Element, depth: number): string {
       const line = blocks
         ? indent +
           marker +
-          escapeRuleText(marker, blocks, depth)
+          escapeRuleText(marker, blocks, indent)
             .split('\n')
             .map((text, lineIndex) => (lineIndex === 0 || !text ? text : continuation + text))
             .join('\n')
-        : itemLine(indent + marker, escapeRuleText(marker, listItemText(item), depth), isTask)
-      // Children of a wide ordered marker start at its content column, or readers end the item.
-      const nestedIndent = blocks
-        ? ' '.repeat(Math.max(0, continuation.length - indent.length - 2))
-        : ''
+        : itemLine(indent + marker, escapeRuleText(marker, listItemText(item), indent), isTask)
+      const childIndent =
+        legacyChildIndent && tag === 'ol' && !blocks ? `${indent}  ` : continuation
       const nested = directNestedLists(item)
-        .map((list) => listMarkdown(list, depth + 1))
+        .map((list) => listMarkdown(list, childIndent, legacyChildIndent))
         .filter(Boolean)
-        .map((markdown) => (nestedIndent ? markdown.replace(/^(?=.)/gm, nestedIndent) : markdown))
         .join('\n')
       return nested ? `${line}\n${nested}` : line
     })
