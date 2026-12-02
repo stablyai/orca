@@ -41,9 +41,10 @@ it('restores guest DOM focus when its split becomes focused again while the brow
     isActive: true,
     addressBarInputRef: { current: null }
   }
+  const guestRef = { current: guest }
   const { rerender, unmount } = renderHook(
     ({ chromeShortcutScope }: { chromeShortcutScope: BrowserChromeShortcutScope }) => {
-      const guestFocus = useElementGuestFocus({ current: guest })
+      const guestFocus = useElementGuestFocus(guestRef)
       return useBrowserPageChromeFocus({ ...args, chromeShortcutScope, guestFocus })
     },
     { initialProps: { chromeShortcutScope: 'focused' } }
@@ -59,6 +60,46 @@ it('restores guest DOM focus when its split becomes focused again while the brow
   unmount()
   guest.remove()
   other.remove()
+})
+
+it('preserves address-bar edit focus when the window blurs and returns', () => {
+  let windowFocused = true
+  vi.spyOn(document, 'hasFocus').mockImplementation(() => windowFocused)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const guest = document.createElement('input')
+  const addressBar = document.createElement('input')
+  document.body.append(guest, addressBar)
+  const guestRef = { current: guest }
+  const addressBarInputRef = { current: addressBar }
+  const { unmount } = renderHook(() => {
+    const guestFocus = useElementGuestFocus(guestRef)
+    return useBrowserPageChromeFocus({
+      browserTabId: 'page-1',
+      workspaceId: 'workspace-1',
+      isActive: true,
+      chromeShortcutScope: 'focused',
+      addressBarInputRef,
+      guestFocus
+    })
+  })
+
+  expect(document.activeElement).toBe(guest)
+  addressBar.value = 'draft'
+  addressBar.focus()
+  addressBar.setSelectionRange(2, 4)
+  windowFocused = false
+  act(() => window.dispatchEvent(new Event('blur')))
+  expect(document.activeElement).toBe(addressBar)
+
+  windowFocused = true
+  act(() => window.dispatchEvent(new Event('focus')))
+
+  expect(document.activeElement).toBe(addressBar)
+  expect(addressBar.selectionStart).toBe(2)
+  expect(addressBar.selectionEnd).toBe(4)
+  unmount()
+  guest.remove()
+  addressBar.remove()
 })
 
 it('waits for a background owned target window before restoring guest focus', () => {
