@@ -69,10 +69,12 @@ afterEach(() => {
 async function startRuntime(
   agent: Agent,
   db: OrchestrationDb,
-  settle?: (data: string) => WriteSettlement | Promise<WriteSettlement>
+  settle?: (data: string) => WriteSettlement | Promise<WriteSettlement>,
+  foregroundObservation = true
 ) {
   const { runtime } = await createRuntime(db, { launchAgent: agent })
   const writes: { ptyId: string; data: string }[] = []
+  const listProcesses = vi.fn(async () => [])
   runtime.setPtyController({
     write: (ptyId, data) => {
       writes.push({ ptyId, data })
@@ -84,7 +86,8 @@ async function startRuntime(
     },
     kill: vi.fn(),
     getForegroundProcess: async () => agent,
-    supportsForegroundObservation: () => true,
+    supportsForegroundObservation: () => foregroundObservation,
+    listProcesses,
     inspectProcess: async (ptyId) => ({
       foregroundProcess: agent,
       hasChildProcesses: true,
@@ -106,14 +109,15 @@ async function startRuntime(
     handle === COORDINATOR ? COORDINATOR_PANE : paneKeyOf(handle)
   )
   await runtime.listTerminals()
-  const title = async (ptyId: string, state: 'working' | 'idle') => {
-    runtime.onPtyData(ptyId, `\x1b]0;${TITLES[agent][state]}\x07`, 1)
+  const title = async (ptyId: string, state: 'working' | 'idle' | 'permission') => {
+    const text = state === 'permission' ? `${agent} action required` : TITLES[agent][state]
+    runtime.onPtyData(ptyId, `\x1b]0;${text}\x07`, 1)
     await runtime.serializeMainTerminalBuffer(ptyId)
   }
   const typed = (ptyId = PTY_ID) =>
     writes.filter((write) => write.ptyId === ptyId).map((write) => write.data)
   await title(PTY_ID, 'working')
-  return { runtime, title, typed }
+  return { runtime, title, typed, listProcesses }
 }
 
 /** One Claude or Codex worker terminal mid-turn on a Dispatch of the coordinator's Run. */
@@ -122,11 +126,12 @@ async function setUp(
   options: {
     settle?: (data: string) => WriteSettlement | Promise<WriteSettlement>
     staleDispatchProcess?: boolean
+    foregroundObservation?: boolean
   } = {}
 ) {
   vi.useFakeTimers()
   const db = createDatabase('orca-turn-stop-')
-  const started = await startRuntime(agent, db, options.settle)
+  const started = await startRuntime(agent, db, options.settle, options.foregroundObservation)
   const run = db.createRun({
     objective: 'Interrupt a terminal worker',
     coordinatorHandle: COORDINATOR,
@@ -157,6 +162,15 @@ function pruneRecord(runtime: Runtime, ptyId: string): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: drives the runtime's own protected pruning step on its own record.
   const internals = runtime as unknown as { dropDisconnectedPtyRecord(id: string): void }
   internals.dropDisconnectedPtyRecord(ptyId)
+}
+
+/** Mailboxes waiting on a later redrive in the pointer delivery's own state. */
+function parkedMailboxes(runtime: Runtime): number {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads the runtime's own pointer state to prove nothing outlives a hold.
+  const internals = runtime as unknown as {
+    orchestrationMailboxPointerDelivery: { state: { parkedTypesByMailbox: Map<string, unknown> } }
+  }
+  return internals.orchestrationMailboxPointerDelivery.state.parkedTypesByMailbox.size
 }
 
 function pointers(typed: string[]): number {
@@ -191,12 +205,15 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
 
   it('presses Stop once for a burst of 12 interrupts in one turn, then types one pointer for all', async () => {
     const { db, title, send, typed } = await setUp('codex')
+    const reservationReads = vi.spyOn(db, 'hasPendingMailboxPointerForPty')
     try {
       for (let i = 0; i < 12; i += 1) {
         await send(true, `Pivot ${i}`)
       }
       await vi.advanceTimersByTimeAsync(2_000)
       expect(typed()).toEqual([ESC])
+      // Arm and pre-write only: repeats stop at the spent turn, before admission's SQL and screen reads.
+      expect(reservationReads).toHaveBeenCalledTimes(2)
 
       await title(PTY_ID, 'idle')
       await vi.advanceTimersByTimeAsync(1_000)
@@ -213,8 +230,12 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     const { db, send, typed } = await setUp('claude')
     try {
       await send(true)
-      await vi.advanceTimersByTimeAsync(9_500)
+      await vi.advanceTimersByTimeAsync(500)
+      // The hold owns the retry: no ordinary recheck reads the mailbox while it stands.
+      const mailboxReads = vi.spyOn(db, 'getPendingMailboxPointerMessages')
+      await vi.advanceTimersByTimeAsync(9_000)
       expect(typed()).toEqual([ESC])
+      expect(mailboxReads).not.toHaveBeenCalled()
 
       await vi.advanceTimersByTimeAsync(2_000)
       expect(pointers(typed())).toBe(1)
@@ -293,6 +314,38 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     }
   })
 
+  it('presses no Stop in a turn that resumed from a permission prompt, since earlier input may be queued', async () => {
+    const { db, title, send, typed } = await setUp('codex')
+    try {
+      await title(PTY_ID, 'permission')
+      await title(PTY_ID, 'working')
+      await send(true)
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(stops(typed())).toBe(0)
+      expect(pointers(typed())).toBe(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('presses no Stop and lists no sessions where the owner cannot observe the foreground', async () => {
+    const { db, send, typed, listProcesses } = await setUp('claude', {
+      foregroundObservation: false
+    })
+    try {
+      await send(true)
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(stops(typed())).toBe(0)
+      expect(pointers(typed())).toBe(1)
+      expect(listProcesses).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ targetOwnerOnly: true })
+      )
+    } finally {
+      db.close()
+    }
+  })
+
   it('lets an explicit check read the mail while the hold stands', async () => {
     const { db, runtime, send, typed } = await setUp('codex')
     try {
@@ -305,6 +358,10 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
         runtime
       )
       expect(JSON.stringify(checked)).toContain('Read me now')
+
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(pointers(typed())).toBe(0)
+      expect(parkedMailboxes(runtime)).toBe(0)
     } finally {
       db.close()
     }

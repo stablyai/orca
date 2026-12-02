@@ -10,6 +10,8 @@ export type TerminalTurnStopTarget = {
   paneKey: string
   mailbox: string
   processIncarnation: string
+  /** The main agent's turn start from its hook row when arming; null when no fresh row existed. */
+  hookStartedAt: number | null
 }
 
 /** One armed hold; both calls act only while this exact hold is the PTY's current one. */
@@ -29,8 +31,8 @@ type TurnStop = TerminalTurnStopTarget & {
 type TerminalTurnStopsDependencies = {
   /** The running turn's identity from keyed facts; null once the agent is not working in it. */
   observeTurn: (target: TerminalTurnStopTarget) => string | null
-  /** Ordinary delivery for the PTY, as a refusal's recheck runs it. */
-  redeliver: (ptyId: string) => void
+  /** Ordinary delivery once the hold ends. */
+  redeliver: (target: TerminalTurnStopTarget) => void
   /** Ordinary retry of the mailbox through whoever owns it then. */
   repoint: (mailbox: string) => void
   now?: () => number
@@ -48,9 +50,14 @@ export class TerminalTurnStops {
     this.now = deps.now ?? (() => performance.now())
   }
 
-  /** Hold this turn; null when a hold already stands on the PTY or this turn was stopped before. */
+  /** A hold already stands on this PTY, or this turn was stopped before: arming would do nothing. */
+  isSpent(ptyId: string, turn: string): boolean {
+    return this.stopsByPtyId.has(ptyId) || this.stoppedTurnByPtyId.get(ptyId) === turn
+  }
+
+  /** Hold this turn; null when the PTY's hold or this turn is already spent. */
   arm(target: TerminalTurnStopTarget, turn: string): TerminalTurnStopLease | null {
-    if (this.stopsByPtyId.has(target.ptyId) || this.stoppedTurnByPtyId.get(target.ptyId) === turn) {
+    if (this.isSpent(target.ptyId, turn)) {
       return null
     }
     this.stoppedTurnByPtyId.delete(target.ptyId)
@@ -116,7 +123,7 @@ export class TerminalTurnStops {
     }
     this.forget(stop)
     try {
-      this.deps.redeliver(stop.ptyId)
+      this.deps.redeliver(stop)
     } catch {
       // Durable mail remains available to explicit check or the terminal's next input edge.
     }

@@ -260,7 +260,9 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
   }
 
-  private redrive(mailboxHandle: string, force = false): void {
+  /** Queue the mailbox's ordinary delivery through whoever owns it then, taking any parked retry;
+   *  without `force`, only a parked mailbox is redriven. */
+  redrive(mailboxHandle: string, force = false): void {
     const parkedTypes = this.state.takeRedelivery(mailboxHandle, force)
     if (parkedTypes === undefined) {
       return

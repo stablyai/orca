@@ -97,11 +97,15 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
 
   /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
   protected checkDeliverySettledAndArmRecheck(ptyId: string): boolean {
-    if (this.isAgentSettledForDelivery(ptyId)) {
+    const refusal = this.deliveryRefusal(ptyId)
+    if (refusal === null) {
       this.clearDeliveryRecheck(ptyId)
       return true
     }
-    this.armDeliveryRecheck(ptyId)
+    // A Stop's hold redelivers when it ends; a recheck meanwhile would only refuse again.
+    if (refusal === 'no-terminal' || refusal.kind !== 'stopping') {
+      this.armDeliveryRecheck(ptyId)
+    }
     return false
   }
 
@@ -189,8 +193,20 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       : this.ordinaryDeliveryRefusal(ptyId)
   }
 
-  /** The gate without an interrupt's own hold, which the Stop key it guards must also pass. */
-  protected ordinaryDeliveryRefusal(ptyId: string): MailboxDeliveryHold | 'no-terminal' | null {
+  /** The gate a Stop key must pass: the ordinary one, plus the blocked-tail reading ordinary mail
+   *  skips, since Esc would answer a prompt. */
+  protected refusesTurnStop(ptyId: string): boolean {
+    const pty = this.ptysById.get(ptyId)
+    return (
+      !pty ||
+      this.ordinaryDeliveryRefusal(ptyId) !== null ||
+      evaluateTuiIdle(
+        ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () => readTerminalWaitText(pty))
+      ).kind === 'blocked'
+    )
+  }
+
+  private ordinaryDeliveryRefusal(ptyId: string): MailboxDeliveryHold | 'no-terminal' | null {
     const pty = this.ptysById.get(ptyId)
     if (!pty) {
       return 'no-terminal'

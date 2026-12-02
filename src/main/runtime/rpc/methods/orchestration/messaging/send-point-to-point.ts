@@ -208,8 +208,12 @@ export function sendPointToPointMessage(args: {
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
   if (params.interrupt) {
+    // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
     interruptWorkerTurnAndNudge(db, to, committed.nudge, (nudge) =>
-      runtime.interruptTerminalWorkerAndNudge(to, takenByWaiter, nudge)
+      runtime.interruptTerminalWorkerAndNudge(
+        { addressed: params.to ?? to, mailbox: to, takenByWaiter },
+        nudge
+      )
     )
   } else {
     committed.nudge()
