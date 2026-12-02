@@ -550,20 +550,17 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     await pass.runWhenIdle()
     expect(workerCalls).toBe(2)
 
-    // Real child abort cleans up all temp DB + sidecar files for that run after child exit.
+    // Real child abort cleans up this run's temp DB + sidecars after child exit without touching others.
     const realAbortDir = tempStateDir()
     const realAbortDb = await initializeJournalDomainDatabase(realAbortDir)
-    {
-      const { db } = openJournalDomainDatabase(realAbortDb)
-      try {
-        const maxRowId = seedBloatedStore(db, 800)
-        setBackfillCursors(db, maxRowId, maxRowId)
-        db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
-      } finally {
-        db.close()
-      }
-    }
     const realRev = readDatabaseFileRevision(realAbortDb)!.revision
+    const runArtifactPrefix = `.journal-domain-compact-999999-${process.pid}-777.db`
+    const unrelatedArtifact = `.journal-domain-compact-999999-${process.pid}-888.db`
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      writeFileSync(join(realAbortDir, `${runArtifactPrefix}${suffix}`), 'partial')
+    }
+    writeFileSync(join(realAbortDir, unrelatedArtifact), 'other-run')
+
     const realAbort = new AbortController()
     const realPromise = runBackgroundJournalVacuumWorker({
       sourcePath: realAbortDb,
@@ -572,19 +569,12 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       expectedFileRevision: realRev,
       signal: realAbort.signal
     })
-    await vi.waitFor(
-      () =>
-        expect(
-          readdirSync(realAbortDir).some((name) => name.startsWith('.journal-domain-compact-'))
-        ).toBe(true),
-      { timeout: 10_000 }
-    )
-    realAbort.abort()
+    queueMicrotask(() => realAbort.abort())
     const realOutcome = await realPromise
     expect(realOutcome).toEqual({ status: 'aborted' })
     expect(
       readdirSync(realAbortDir).filter((name) => name.startsWith('.journal-domain-compact-'))
-    ).toEqual([])
+    ).toEqual([unrelatedArtifact])
   })
 
   it('discards pending swap on late live write or external write before next launch', async () => {
