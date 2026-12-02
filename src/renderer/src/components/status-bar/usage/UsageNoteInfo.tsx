@@ -9,6 +9,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
   const [hoverOpen, setHoverOpen] = React.useState(false)
   const [keyboardOpen, setKeyboardOpen] = React.useState(false)
   const [pinned, setPinned] = React.useState(false)
+  const [menuEl, setMenuEl] = React.useState<HTMLElement | null>(null)
 
   // Why: a menu item holds focus while highlighted, so the row's own focus drives the keyboard case.
   React.useEffect(() => {
@@ -16,16 +17,49 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     if (!item) {
       return
     }
+    setMenuEl(item.closest<HTMLElement>('[role="menu"]'))
     const onFocus = (): void => setKeyboardOpen(isKeyboardOrVirtualFocus())
     if (document.activeElement === item) {
       onFocus()
     }
     const onBlur = (): void => setKeyboardOpen(false)
+    // Why: a click whose press and release straddle the icon boundary lands on the row and must not select it.
+    let downOnIcon = false
+    let upOnIcon = false
+    const onIcon = (event: Event): boolean =>
+      event.target instanceof Node && Boolean(iconRef.current?.contains(event.target))
+    const onPointerDown = (event: PointerEvent): void => {
+      downOnIcon = onIcon(event)
+      upOnIcon = false
+    }
+    const onPointerUp = (event: PointerEvent): void => {
+      upOnIcon = onIcon(event)
+    }
+    const onKeyDown = (): void => {
+      downOnIcon = false
+      upOnIcon = false
+    }
+    const onClick = (event: MouseEvent): void => {
+      const straddled = downOnIcon !== upOnIcon
+      downOnIcon = false
+      upOnIcon = false
+      if (straddled) {
+        event.stopPropagation()
+      }
+    }
     item.addEventListener('focus', onFocus)
     item.addEventListener('blur', onBlur)
+    item.addEventListener('pointerdown', onPointerDown, true)
+    item.addEventListener('pointerup', onPointerUp, true)
+    item.addEventListener('keydown', onKeyDown, true)
+    item.addEventListener('click', onClick, true)
     return () => {
       item.removeEventListener('focus', onFocus)
       item.removeEventListener('blur', onBlur)
+      item.removeEventListener('pointerdown', onPointerDown, true)
+      item.removeEventListener('pointerup', onPointerUp, true)
+      item.removeEventListener('keydown', onKeyDown, true)
+      item.removeEventListener('click', onClick, true)
     }
   }, [])
 
@@ -42,12 +76,12 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     const unpin = (): void => setPinned(false)
     document.addEventListener('pointerdown', onPointerDown, true)
     // Why: a wheel-scrolled roster moves the row away from a pinned note.
-    document.addEventListener('scroll', unpin, true)
+    menuEl?.addEventListener('scroll', unpin, true)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('scroll', unpin, true)
+      menuEl?.removeEventListener('scroll', unpin, true)
     }
-  }, [pinned])
+  }, [pinned, menuEl])
 
   return (
     <Tooltip open={pinned || hoverOpen || keyboardOpen} onOpenChange={setHoverOpen}>
@@ -72,6 +106,8 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
       <TooltipContent
         side="top"
         align="end"
+        collisionBoundary={menuEl ?? undefined}
+        collisionPadding={0}
         wrap="normal"
         onEscapeKeyDown={(event) => {
           // Why: Esc closes the note first and leaves the menu open.
@@ -84,7 +120,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
         }}
         className="max-w-[240px]"
       >
-        <span aria-hidden className="text-[11px]">
+        <span aria-hidden className="text-2xs [overflow-wrap:anywhere]">
           {note}
         </span>
       </TooltipContent>
