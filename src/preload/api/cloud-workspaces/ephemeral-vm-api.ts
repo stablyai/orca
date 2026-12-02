@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { OpenShellAccessRequestList } from '../../../shared/remote-runtime/openshell/openshell-access-requests'
 
 export type EphemeralVmApi = {
   listRecipes: (args: { repoId: string }) => Promise<{
@@ -93,4 +94,12 @@ export type EphemeralVmApi = {
   listPendingCheckouts: () => Promise<PendingVmCheckout[]>
   /** Every window's pending VM checkouts, whenever any window's set changes. */
   onPendingCheckoutsChanged: (callback: (checkouts: PendingVmCheckout[]) => void) => () => void
+  /** Network rules OpenShell drafted for blocked connections in Orca's running sandboxes. */
+  listOpenShellAccessRequests: () => Promise<OpenShellAccessRequestList>
+  decideOpenShellAccessRequest: (args: {
+    runtimeId: string
+    chunkId: string
+    decision: 'approve' | 'reject'
+    reason?: string
+  }) => Promise<{ ok: true } | { ok: false; error: string }>
 }
