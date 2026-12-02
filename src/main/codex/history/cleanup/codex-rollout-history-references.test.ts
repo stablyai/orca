@@ -13,7 +13,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildChatHistorySweepSummary } from '../../../workspaces/cleanup/chat-history/chat-history-sweep-summary'
@@ -155,48 +155,57 @@ function todayRolloutPath(home: string, id: number): string {
 }
 
 describe('codex-rollout-history-references edge cases', () => {
-  it.each(['fork', 'attached child', 'unfinished fork', 'unrelated chat'] as const)(
-    'checks for a late fork before unlinking an ancestor (%s)',
-    async (child) => {
-      root = mkdtempSync(join(tmpdir(), 'orca-codex-late-fork-'))
-      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
-      const home = join(root, 'codex')
-      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
-      const parent = write(join(home, ...DATED, NAMED(2701)), paginatedRollout('/gone'))
-      const childPath = todayRolloutPath(home, 2702)
-      mkdirSync(dirname(childPath), { recursive: true })
-      const content =
-        child === 'unrelated chat'
-          ? paginatedRollout('/live')
-          : child === 'unfinished fork'
-            ? ''
-            : forkRollout('/live', uuid(2701), { attached: child === 'attached child' })
-      const controller = new AbortController()
-      const client = createCodexRolloutHistoryReferencesClient(
-        controller.signal,
-        createInProcessReferencesWorker
+  it.each([
+    'fork',
+    'attached child',
+    'unfinished fork',
+    'archived fork',
+    'unrelated chat'
+  ] as const)('checks for a late fork before unlinking an ancestor (%s)', async (child) => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-late-fork-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    const parent = write(join(home, ...DATED, NAMED(2701)), paginatedRollout('/gone'))
+    const childPath = todayRolloutPath(home, 2702)
+    mkdirSync(dirname(childPath), { recursive: true })
+    const archived = join(home, 'archived_sessions')
+    mkdirSync(archived)
+    const finalPath = child === 'archived fork' ? join(archived, basename(childPath)) : childPath
+    const content =
+      child === 'unrelated chat'
+        ? paginatedRollout('/live')
+        : child === 'unfinished fork'
+          ? ''
+          : forkRollout('/live', uuid(2701), { attached: child === 'attached child' })
+    const controller = new AbortController()
+    const client = createCodexRolloutHistoryReferencesClient(
+      controller.signal,
+      createInProcessReferencesWorker
+    )
+
+    try {
+      const result = await deleteCodexRolloutsPermanently(
+        [{ agent: 'codex', filePath: parent }],
+        async () => {
+          write(childPath, content, new Date())
+          if (finalPath !== childPath) {
+            renameSync(childPath, finalPath)
+          }
+          return true
+        },
+        async () => ({ homes: [home], protectedRoots: [] }),
+        client
       )
 
-      try {
-        const result = await deleteCodexRolloutsPermanently(
-          [{ agent: 'codex', filePath: parent }],
-          async () => {
-            write(childPath, content, new Date())
-            return true
-          },
-          async () => ({ homes: [home], protectedRoots: [] }),
-          client
-        )
-
-        expect(exists(parent)).toBe(child !== 'unrelated chat')
-        expect(exists(childPath)).toBe(true)
-        expect(result.deleted).toBe(child === 'unrelated chat' ? 1 : 0)
-        expect(result.failed).toBe(0)
-      } finally {
-        await client.close()
-      }
+      expect(exists(parent)).toBe(child !== 'unrelated chat')
+      expect(exists(finalPath)).toBe(true)
+      expect(result.deleted).toBe(child === 'unrelated chat' ? 1 : 0)
+      expect(result.failed).toBe(0)
+    } finally {
+      await client.close()
     }
-  )
+  })
 
   it('keeps the last ancestor copy when a fork appears during a multi-copy deletion', async () => {
     root = mkdtempSync(join(tmpdir(), 'orca-codex-late-fork-copy-'))
