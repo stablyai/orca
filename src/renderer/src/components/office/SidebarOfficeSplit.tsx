@@ -64,10 +64,8 @@ export function SidebarOfficeSplit({
       ref={containerRef}
       data-sidebar-office-section=""
       className={cn(
-        'relative flex min-h-12 shrink-0 flex-col border-worktree-sidebar-border pb-2',
+        'relative flex min-h-12 shrink-0 flex-col border-worktree-sidebar-section-divider pb-2',
         projectsBelow ? 'scroll-mb-1 border-b' : 'scroll-mt-1 border-t',
-        '[[data-sidebar-content-viewport]>&]:-mr-1 [[data-sidebar-content-viewport]>&]:pr-1',
-        '[&_.worktree-sidebar-scrollbar]:[scrollbar-gutter:stable]',
         'max-h-[30%]'
       )}
     >

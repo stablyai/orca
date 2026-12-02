@@ -99,7 +99,7 @@ export function SidebarOfficeSection({
       ) : (
         <div
           role="list"
-          className="relative flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-y-contain pb-1 pl-1 scrollbar-sleek"
+          className="relative flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-y-contain px-1 pb-1 scrollbar-sleek"
         >
           {offices.map((office) => (
             <SidebarOfficeRow key={office.id} office={office} />
