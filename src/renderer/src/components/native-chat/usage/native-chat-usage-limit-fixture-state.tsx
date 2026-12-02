@@ -88,18 +88,20 @@ export function usageLimitFixtureMessages(block: NativeChatTextBlock): NativeCha
 function autoState(
   state: UsageLimitFixtureState,
   now: number,
-  cancel: () => void
+  cancel: () => void,
+  resume: () => void
 ): NativeChatUsageLimitAutoContinueState | null {
   if (!state.auto || (state.resetIn === undefined && state.autoIn === undefined)) {
     return null
   }
-  return state.auto === 'scheduled'
-    ? {
-        kind: 'scheduled',
-        resetsAt: now + (state.autoIn ?? state.resetIn ?? 0) * MINUTE + OFFSET,
-        cancel
-      }
-    : { kind: state.auto }
+  if (state.auto === 'scheduled') {
+    return {
+      kind: 'scheduled',
+      resetsAt: now + (state.autoIn ?? state.resetIn ?? 0) * MINUTE + OFFSET,
+      cancel
+    }
+  }
+  return state.auto === 'cancelled' ? { kind: 'cancelled', resume } : { kind: 'failed' }
 }
 
 /** The host's stop view and the row's actions for one seeded stop; `children` gets its block. */
@@ -124,7 +126,13 @@ export function UsageLimitFixtureProviders({
       offeredTurnItemId: null,
       continueNow: () => {},
       usageLimitTurnItemId: stopped ? 'cut-turn' : null,
-      usageLimitAutoContinue: autoState({ ...state, auto }, now, () => setAuto('cancelled')),
+      // The clock cancels a schedule and the same clock turns a cancelled cut back on.
+      usageLimitAutoContinue: autoState(
+        { ...state, auto },
+        now,
+        () => setAuto('cancelled'),
+        () => setAuto('scheduled')
+      ),
       ...(state.limitedAccount
         ? {
             usageLimitLimitedAccount: state.limitedAccount.email,

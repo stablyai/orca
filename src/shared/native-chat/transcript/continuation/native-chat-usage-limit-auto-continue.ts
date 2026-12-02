@@ -5,7 +5,7 @@ import type { NativeChatUsageLimitCut } from './native-chat-usage-limit-cut'
 
 type PublishedUsageLimitContinue = AgentSessionStatusSummary['usageLimitContinue']
 export type NativeChatUsageLimitContinueState = NonNullable<PublishedUsageLimitContinue>['state']
-export type NativeChatUsageLimitAutoContinueKind = 'off' | 'scheduled' | 'cancelled'
+export type NativeChatUsageLimitAutoContinueKind = 'off' | 'scheduled' | 'cancelled' | 'failed'
 
 type CutKey = Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'> | null | undefined
 
@@ -53,7 +53,9 @@ export function usageLimitLimitedAccountForCut(
   return publishedForCut(published, cut)?.limitedAccount
 }
 
-/** Null hides the line. "Off" only points at this machine's own setting, so other hosts hide it. */
+/** Null hides the line. "Off" only points at this machine's own setting, so other hosts hide it.
+ *  A "failed" cut (retry budget spent) still shows its clock: the person can cancel Orca's
+ *  schedule or see why it stopped, and it never offers this machine's setting. */
 export function nativeChatUsageLimitAutoContinueKind(
   state: NativeChatUsageLimitContinueState | undefined,
   { schedulable, localHost }: { schedulable: boolean; localHost: boolean }
@@ -64,7 +66,7 @@ export function nativeChatUsageLimitAutoContinueKind(
   if (state === 'off') {
     return localHost ? 'off' : null
   }
-  return state === 'scheduled' ? 'scheduled' : 'cancelled'
+  return state === 'scheduled' ? 'scheduled' : state === 'cancelled' ? 'cancelled' : 'failed'
 }
 
 /** Settled facts that leave this machine no say in the chat's automatic continue: the host lacks

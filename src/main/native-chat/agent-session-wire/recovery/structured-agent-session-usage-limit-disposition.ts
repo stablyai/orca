@@ -92,7 +92,7 @@ export type UsageLimitContinueAttempt = {
   unconfirmed?: boolean
 }
 
-function isUsageLimitAttemptExhausted(
+export function isUsageLimitAttemptExhausted(
   cut: HostUsageLimitCut,
   attempt: UsageLimitContinueAttempt | undefined
 ): boolean {

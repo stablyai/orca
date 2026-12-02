@@ -303,3 +303,30 @@ describe('a receipt', () => {
     })
   })
 })
+
+describe('the person turning automatic continue back on', () => {
+  const cut = { turnItemId: 'turn-1', resetsAt: NOW + 60_000 }
+
+  it('withdraws only their own cancel of this cut and persists the change', async () => {
+    const store = await openTestAgentSessionRecordStore(root)
+    await liveChat(store, 'chat-a-0001')
+    await store.cancelUsageLimitContinue('chat-a-0001', cut)
+    expect(store.getRecord('chat-a-0001')?.usageLimitContinueCancel).toEqual(cut)
+
+    await store.resumeUsageLimitContinue('chat-a-0001', cut)
+    expect(store.getRecord('chat-a-0001')?.usageLimitContinueCancel).toBeUndefined()
+    const reopened = await openTestAgentSessionRecordStore(root, { mode: 'observe' })
+    expect(reopened.getRecord('chat-a-0001')?.usageLimitContinueCancel).toBeUndefined()
+  })
+
+  it('leaves a cancel of another cut in place', async () => {
+    const store = await openTestAgentSessionRecordStore(root)
+    await liveChat(store, 'chat-a-0001')
+    const other = { turnItemId: 'turn-0', resetsAt: NOW + 30_000 }
+    await store.cancelUsageLimitContinue('chat-a-0001', other)
+
+    await store.resumeUsageLimitContinue('chat-a-0001', cut)
+    // Resuming this cut never clears a cancel the person put on a different one.
+    expect(store.getRecord('chat-a-0001')?.usageLimitContinueCancel).toEqual(other)
+  })
+})
