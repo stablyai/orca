@@ -162,6 +162,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  ws@>=8 <8.23.0: ^8.23.1
+
 patchedDependencies:
   picomatch@4.0.7: 7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c
 
@@ -216,8 +219,8 @@ importers:
         specifier: ^4.157.0
         version: 4.157.0(@cloudflare/workers-types@5.20261104.1)(@types/node@24.19.2)
       ws:
-        specifier: ^8.22.2
-        version: 8.22.2
+        specifier: ^8.23.1
+        version: 8.23.1
 
   apps/push:
     dependencies:
@@ -286,8 +289,8 @@ importers:
         specifier: ^1.0.3
         version: 1.0.3
       ws:
-        specifier: ^8.22.2
-        version: 8.22.2
+        specifier: ^8.23.1
+        version: 8.23.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -354,8 +357,8 @@ importers:
         specifier: ^4.157.0
         version: 4.157.0(@cloudflare/workers-types@5.20261104.1)(@types/node@24.19.2)
       ws:
-        specifier: ^8.22.2
-        version: 8.22.2
+        specifier: ^8.23.1
+        version: 8.23.1
 
   apps/relay-fence-broker:
     dependencies:
@@ -404,8 +407,8 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
       ws:
-        specifier: ^8.22.2
-        version: 8.22.2
+        specifier: ^8.23.1
+        version: 8.23.1
 
   packages/cloud-database:
     dependencies:
@@ -1675,20 +1678,8 @@ packages:
       '@cloudflare/workers-types':
         optional: true
 
-  ws@8.21.0:
-    resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.22.2:
-    resolution: {integrity: sha512-/rEZ2ejown2N5gxVTHUu9bVVC7ttu0/Tgzf5hbTOixR3Fs7mbbXgn2DbdbcKgJOmpQMtrIUWivtYuVMnp/W/yA==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -2349,7 +2340,7 @@ snapshots:
       sharp: 0.35.5(@types/node@24.19.2)
       undici: 7.30.1
       workerd: 1.20261103.1
-      ws: 8.21.0
+      ws: 8.23.1
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -2616,9 +2607,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  ws@8.21.0: {}
-
-  ws@8.22.2: {}
+  ws@8.23.1: {}
 
   xtend@4.0.2: {}
 

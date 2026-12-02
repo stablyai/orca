@@ -1,4 +1,5 @@
 // This host's link to the Orca Cloud connector, as whichever Orca account it is signed in to.
+import { connectorOutboundBody } from './connector-item-links'
 import { connectorAccountName } from './connector-token-mint'
 import type { z } from 'zod'
 import type { ConnectorCloudStatus } from '../../shared/bots/connector-cloud-status'
@@ -215,6 +216,15 @@ export class ConnectorCloud {
     return account ? await this.transportFor(account).call(path, body, schema, options) : SIGNED_OUT
   }
 
+  // Agents' item links in what goes out, decided against this cloud's hello and the item numbers.
+  private outbound(path: string, body: unknown): Promise<unknown> {
+    const known = this.options.botItemNumbers
+    return connectorOutboundBody(path, body, {
+      cloudFeatures: this.cloudFeatures(),
+      known: known ?? (async () => null)
+    })
+  }
+
   private activeAccount(): string | null {
     return this.signingOut || this.options.isFenced() ? null : this.options.account()
   }
@@ -226,7 +236,9 @@ export class ConnectorCloud {
         transport: new ConnectorAccountTransport(
           this.options.origin,
           this.options.mintFor(account),
-          this.options.fetchImpl
+          this.options.fetchImpl,
+          Date.now,
+          (path, body) => this.outbound(path, body)
         )
       }
     }

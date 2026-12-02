@@ -98,6 +98,35 @@ it('lets App Server history settle a dynamic tool row saved while it was running
   expect(projectCodexHistoryItem(source, saved)).toMatchObject({ state: 'failed' })
 })
 
+it('retains only the cut copy of an unsaved large dynamic tool result during catch-up', () => {
+  const whole = `${'line of report output\n'.repeat(60_000)}done`
+  const source = historySourceItem({
+    ...call,
+    status: 'completed',
+    contentItems: [{ type: 'inputText', text: whole }]
+  })!
+  // Bounded ahead of the 16 MiB import workspace and catch-up plan budgets.
+  expect(retainedSize(source, null)).toBeLessThan(68 * 1024)
+  // The retained text is the saved cut copy byte for byte, so saved rows reconcile without churn.
+  const saved = capJournalToolOutput(
+    {
+      itemId: 'call-1',
+      revision: 1,
+      sequence: 1,
+      observedAt: 0,
+      body: codexJournalItem({
+        ...call,
+        status: 'completed',
+        contentItems: [{ type: 'inputText', text: whole }]
+      }).body!
+    },
+    undefined
+  )
+  expect(source.contentItems).toEqual([
+    { type: 'inputText', text: saved.body.kind === 'tool-call' ? saved.body.output!.head : '' }
+  ])
+})
+
 it('holds the saved cut copy of a large dynamic tool result during catch-up', () => {
   const whole = `${'line of report output\n'.repeat(60_000)}done`
   const report = (text: string): CodexThreadItem => ({

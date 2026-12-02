@@ -1,5 +1,6 @@
 import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
+import { verifyRelayedAntigravityGeneration } from './relay-antigravity-generation'
 import { verifyRelayedGitHubAuthority } from './relay-github-authority'
 import { createRelayedBrowserTab } from './relayed-browser-tab-create'
 import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../shared/github/work-items/work-item-target'
@@ -22,6 +23,7 @@ import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-d
 import { RELAYED_STREAM_CARRIERS } from './relayed-stream-carriers'
 import {
   declareRelayedPhoneCapabilities,
+  relayedSourceControlGenerationOperation,
   rewriteRelayedPhoneRequest,
   withRelayedDesktopDefaults,
   type RelayedDesktopDefaults
@@ -133,14 +135,17 @@ export class MobileDesktopRelay {
           ) {
             return
           }
-          const verification = verifyRelayedGitHubAuthority({
+          const verifyArgs = {
             method: request.method,
             frame: outgoing,
             socket,
             replies: link.replies,
             isCurrent: () => this.isCurrent(link),
             timeoutMs: RELAY_CONNECT_TIMEOUT_MS
-          })
+          }
+          const verification =
+            verifyRelayedGitHubAuthority(verifyArgs) ??
+            verifyRelayedAntigravityGeneration(verifyArgs)
           if (verification) {
             await verification
           }
@@ -154,6 +159,7 @@ export class MobileDesktopRelay {
                 request.id,
                 request.method === 'browser.tabCreate' ||
                   request.method === 'status.get' ||
+                  relayedSourceControlGenerationOperation(request.method) !== undefined ||
                   (error instanceof Error && error.message === GITHUB_EXACT_OPERATION_UNSUPPORTED)
                   ? 'remote_runtime_unavailable'
                   : 'runtime_source_mismatch',

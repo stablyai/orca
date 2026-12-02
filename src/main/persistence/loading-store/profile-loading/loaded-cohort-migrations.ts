@@ -55,7 +55,10 @@ export class LoadedCohortMigrationOperations {
     ] as const) {
       if (typeof state.settings?.[key] !== 'boolean') {
         this.runtime.loadNeedsSave = true
-        state = { ...state, settings: { ...state.settings, [key]: existingProfile } }
+        state = {
+          ...state,
+          settings: { ...state.settings, [key]: existingProfile || NEW_PROFILE_COHORT_SEEDS[key] }
+        }
       }
     }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
