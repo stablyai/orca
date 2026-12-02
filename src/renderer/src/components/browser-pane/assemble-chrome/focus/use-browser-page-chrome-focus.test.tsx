@@ -2,9 +2,21 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
+import type { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
 import { useElementGuestFocus } from './browser-page-guest-focus'
 import { useBrowserPageChromeFocus } from './use-browser-page-chrome-focus'
 
+const foregroundHook = vi.hoisted(() => ({ forceEnabled: false }))
+vi.mock('@/attention/use-orca-window-foreground-focused', async (importOriginal) => {
+  const actual = await importOriginal<{
+    useOrcaWindowForegroundFocused: typeof useOrcaWindowForegroundFocused
+  }>()
+  return {
+    ...actual,
+    useOrcaWindowForegroundFocused: (enabled: boolean) =>
+      actual.useOrcaWindowForegroundFocused(enabled || foregroundHook.forceEnabled)
+  }
+})
 vi.mock('@/store/index', () => ({
   useAppStore: (select: (state: { consumeAddressBarFocusRequest: () => boolean }) => unknown) =>
     select({ consumeAddressBarFocusRequest: () => false })
@@ -20,6 +32,7 @@ vi.mock('../../host-guest/drag/use-webview-drag-passthrough-active', () => ({
 }))
 
 beforeEach(() => {
+  foregroundHook.forceEnabled = false
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: { ui: { onFocusBrowserAddressBar: () => () => {} } }
@@ -27,10 +40,15 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  foregroundHook.forceEnabled = false
   vi.restoreAllMocks()
 })
 
 it('restores guest DOM focus when its split becomes focused again while the browser tab stays active', () => {
+  // Keep window foreground independent of split scope so this tests splitFocused itself.
+  foregroundHook.forceEnabled = true
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const guest = document.createElement('input')
   const other = document.createElement('input')
   document.body.append(guest, other)
