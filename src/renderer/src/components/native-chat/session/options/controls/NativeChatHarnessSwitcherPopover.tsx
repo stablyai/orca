@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
-import { AgentPickerAgentTabs } from '../../../../agent/AgentPickerAgentRail'
+import { AgentPickerAgentRail } from '../../../../agent/AgentPickerAgentRail'
 import { AgentLaunchSetupPanel } from '../../../../agent/AgentLaunchSetupPanel'
 import {
   useAgentPickerDraftScope,
@@ -57,6 +57,7 @@ function OtherAgentSetupPane({
   draftScope,
   pendingSwitch,
   disabled,
+  frame,
   onCommit,
   onClose
 }: {
@@ -64,9 +65,10 @@ function OtherAgentSetupPane({
   draftScope: AgentPickerDraftOwner
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | undefined
   disabled: boolean
+  frame: (pane: ReactNode) => ReactNode
   onCommit: (agent: TuiAgent, options: Record<string, string> | undefined) => void
   onClose: () => void
-}): React.JSX.Element | null {
+}): ReactNode {
   const t = useTranslate()
   const seed = useMemo(() => pendingDraftForEntry(entry, pendingSwitch), [entry, pendingSwitch])
   const setup = useAgentPickerSetup({
@@ -79,7 +81,8 @@ function OtherAgentSetupPane({
     open: true
   })
   if (!setup.ready) {
-    return null
+    // The rail stays put while the pane's setup loads.
+    return frame(null)
   }
   const commitDraft = (draft: AgentPickerDraft, close: boolean): void => {
     const chatDraft: AgentPickerDraft = { ...draft, surface: 'chat' }
@@ -100,6 +103,7 @@ function OtherAgentSetupPane({
       getDraft={setup.getDraft}
       disabled={disabled}
       autoFocus
+      frame={frame}
       onDraftChange={(next, edit) => {
         const previousEffort = setup.getDraft()?.choices.options?.effort
         setup.change(next)
@@ -187,18 +191,23 @@ function HarnessSwitcherBody({
   ]
   const activeAgentLabel = structuredAgentLabel(harnessSwitch.activeAgent)
 
-  // Clicking a tab browses that agent's models without committing until the user picks a model,
+  // Picking a rail agent browses its models without committing until the user picks a model,
   // effort, Enter, or Switch — matching the launch picker.
-  const handleSelectTab = (next: TuiAgent): void => {
-    onSelectPane(next)
-  }
+  const frame = (pane: ReactNode): ReactNode =>
+    chatEntries.length > 0 ? (
+      <AgentPickerAgentRail entries={chatEntries} pane={currentPaneAgent} onSelect={onSelectPane}>
+        {pane}
+      </AgentPickerAgentRail>
+    ) : (
+      pane
+    )
 
   return (
     <div
       className="scrollbar-sleek flex min-h-0 flex-col overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
       data-agent-launch-picker="true"
       onKeyDownCapture={(event) => {
-        // Shift+Tab from search returns focus to the active agent tab.
+        // Shift+Tab from search returns focus to the selected rail agent.
         if (
           event.key === 'Tab' &&
           event.shiftKey &&
@@ -213,47 +222,42 @@ function HarnessSwitcherBody({
         }
       }}
     >
-      {chatEntries.length > 0 ? (
-        <AgentPickerAgentTabs
-          entries={chatEntries}
-          pane={currentPaneAgent}
-          onSelect={handleSelectTab}
-        />
-      ) : null}
       {showingLiveActive || !paneEntry ? (
         <>
-          {model.kind.type === 'select' && !model.action ? (
-            <NativeChatModelCombobox
-              choices={model.kind.choices}
-              currentValue={model.fallbackModel ?? model.kind.currentValue}
-              readOnly={!model.settable}
-              readOnlyReason={modelReason}
-              busy={pendingIds.has(model.id) || harnessSwitch.switching}
-              onSelect={(value) => onSetOption(model, value)}
-              cliUpdate={cliUpdate}
-              placeholder={t('agentPicker.searchAgentModels', 'Search {{agent}} models…', {
-                agent: activeAgentLabel
-              })}
-            />
-          ) : (
-            <NativeChatSessionOptionWriteGroup
-              busy={pendingIds.has(model.id)}
-              className="flex flex-col p-1"
-            >
-              {modelReason && !model.settable ? (
-                <div className="px-2 py-1 text-xs text-muted-foreground">{modelReason}</div>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                disabled={!model.settable}
-                className="w-full justify-start"
-                onClick={() => onAction(model)}
+          {frame(
+            model.kind.type === 'select' && !model.action ? (
+              <NativeChatModelCombobox
+                choices={model.kind.choices}
+                currentValue={model.fallbackModel ?? model.kind.currentValue}
+                readOnly={!model.settable}
+                readOnlyReason={modelReason}
+                busy={pendingIds.has(model.id) || harnessSwitch.switching}
+                onSelect={(value) => onSetOption(model, value)}
+                cliUpdate={cliUpdate}
+                placeholder={t('agentPicker.searchAgentModels', 'Search {{agent}} models…', {
+                  agent: activeAgentLabel
+                })}
+              />
+            ) : (
+              <NativeChatSessionOptionWriteGroup
+                busy={pendingIds.has(model.id)}
+                className="flex flex-col p-1"
               >
-                {nativeChatSessionOptionActionLabel(model, say)}
-              </Button>
-            </NativeChatSessionOptionWriteGroup>
+                {modelReason && !model.settable ? (
+                  <div className="px-2 py-1 text-xs text-muted-foreground">{modelReason}</div>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={!model.settable}
+                  className="w-full justify-start"
+                  onClick={() => onAction(model)}
+                >
+                  {nativeChatSessionOptionActionLabel(model, say)}
+                </Button>
+              </NativeChatSessionOptionWriteGroup>
+            )
           )}
           {orderedInlineOptions.length > 0 ? (
             <div className="flex min-h-9 min-w-0 shrink-0 items-center border-t border-border px-2.5 py-1.5">
@@ -291,6 +295,7 @@ function HarnessSwitcherBody({
               : undefined
           }
           disabled={harnessSwitch.switching}
+          frame={frame}
           onCommit={(agent, nextOptions) => {
             onNotePick()
             void harnessSwitch.switchTo(agent, nextOptions)

@@ -1,9 +1,13 @@
-import { useRef, useState, type Ref } from 'react'
+import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
 import { AgentLaunchSurfaceButtons } from './AgentLaunchSetupFooter'
-import { AgentPickerAgentTabs, AgentPickerBlankTerminalPane } from './AgentPickerAgentRail'
+import {
+  AgentPickerAgentRail,
+  AgentPickerBlankTerminalPane,
+  type AgentPickerAgentRailProps
+} from './AgentPickerAgentRail'
 import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-search-rows'
 import { useAgentPickerSetup } from './agent-launch-picker-drafts'
 import { useRetiredAgentPickerDrafts } from './AgentLaunchPickerMenu'
@@ -52,13 +56,13 @@ type AgentLaunchPickerDropdownProps = {
   onPaneChange: (agent: Agent) => void
   onPick: AgentLaunchPickerDropdownPick
   onClose: () => void
-  /** Rows under the card that are not agents; `leading` ones go over the agent tabs instead. */
+  /** Rows under the card that are not agents; `leading` ones go over the agent rail instead. */
   choices?: readonly AgentPickerChoice[]
-  /** A tile ahead of the agent tabs, also listed by search; current when the form holds no agent. */
+  /** A tile atop the agent rail, also listed by search; current when the form holds no agent. */
   blankTerminal?: AgentPickerChoice
 }
 
-/** A form's agent dropdown: agent tabs over the shared setup card, then where the agent opens. */
+/** A form's agent dropdown: the agent rail beside the shared setup card, then where the agent opens. */
 export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps) {
   const t = useTranslate()
   const { entries, agent, draftScope, onPaneChange, blankTerminal } = props
@@ -100,13 +104,33 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       </DropdownMenuItem>
     )
   }
+  const rail: AgentPickerAgentRailProps = {
+    entries,
+    pane: terminalPane ? null : pane.agent,
+    blankTerminal,
+    defaultAgent: props.defaultAgent,
+    onSetDefault: props.onSetDefault,
+    onSelect: (next) => {
+      setTerminalPane(false)
+      showPane(next)
+      if (props.selectAgentOnTab && next !== agent) {
+        props.onPick(next)
+      }
+    },
+    onLeaveUp: leadingChoices?.length
+      ? () =>
+          [...(leadingRows.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
+            .at(-1)
+            ?.focus()
+      : undefined
+  }
   return (
     <div
       // Why: search and two model rows stay whole in a short window; the menu scrolls instead.
       className="scrollbar-sleek flex min-h-0 flex-col overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
       data-agent-launch-picker="true"
       onKeyDownCapture={(event) => {
-        // Shift+Tab from the search goes back to the agent tabs.
+        // Shift+Tab from the search goes back to the agent rail.
         if (
           event.key === 'Tab' &&
           event.shiftKey &&
@@ -134,37 +158,14 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           }
         />
       ) : null}
-      <AgentPickerAgentTabs
-        entries={entries}
-        onLeaveUp={
-          leadingChoices?.length
-            ? () =>
-                [
-                  ...(leadingRows.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ??
-                    [])
-                ]
-                  .at(-1)
-                  ?.focus()
-            : undefined
-        }
-        pane={terminalPane ? null : pane.agent}
-        blankTerminal={blankTerminal}
-        defaultAgent={props.defaultAgent}
-        onSetDefault={props.onSetDefault}
-        onSelect={(next) => {
-          setTerminalPane(false)
-          showPane(next)
-          if (props.selectAgentOnTab && next !== agent) {
-            props.onPick(next)
-          }
-        }}
-      />
       {terminalPane && blankTerminal ? (
-        <AgentPickerBlankTerminalPane
-          label={blankTerminal.label}
-          disabled={props.disabled}
-          onClose={props.onClose}
-        />
+        <AgentPickerAgentRail {...rail}>
+          <AgentPickerBlankTerminalPane
+            label={blankTerminal.label}
+            disabled={props.disabled}
+            onClose={props.onClose}
+          />
+        </AgentPickerAgentRail>
       ) : (
         // Why keyed: each agent's pane owns its own kept setup and search.
         <AgentLaunchPickerPane
@@ -175,6 +176,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           initialQuery={switched ? '' : props.initialQuery}
           entry={pane}
           onShowAgent={showPane}
+          frame={(search) => <AgentPickerAgentRail {...rail}>{search}</AgentPickerAgentRail>}
         />
       )}
     </div>
@@ -197,12 +199,14 @@ function AgentLaunchPickerPane({
   blankTerminal,
   onPick,
   onClose,
-  onShowAgent
+  onShowAgent,
+  frame
 }: AgentLaunchPickerDropdownProps & {
   leadingChoices?: readonly AgentPickerChoice[]
   entry: AgentPickerEntry
   /** Shows another agent's pane, for a search pick that keeps the dropdown open. */
   onShowAgent: (agent: Agent) => void
+  frame: (search: ReactNode) => ReactNode
 }) {
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
@@ -288,7 +292,8 @@ function AgentLaunchPickerPane({
     }
   }
   if (!setup.ready) {
-    return null
+    // The rail stays put while the pane's setup loads.
+    return frame(null)
   }
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
   return (
@@ -301,6 +306,7 @@ function AgentLaunchPickerPane({
       autoFocus={false}
       initialQuery={initialQuery}
       searchInputRef={searchInputRef}
+      frame={frame}
       search={{
         entries,
         current: agent ? { agent, model: currentModel } : undefined,

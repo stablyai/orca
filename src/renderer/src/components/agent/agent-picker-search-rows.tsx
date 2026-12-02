@@ -19,7 +19,7 @@ export type AgentPickerChoice = {
   onSetDefault?: () => void
   /** The form holds it now; the row shows a check. */
   checked?: boolean
-  /** First in a form's dropdown, over the agent tabs, rather than under the card. */
+  /** First in a form's dropdown, over the agent rail, rather than under the card. */
   leading?: boolean
   onSelect: () => void
 }
