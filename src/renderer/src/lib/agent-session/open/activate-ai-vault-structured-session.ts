@@ -13,9 +13,6 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { readBotGroups } from '../../bot-group-catalog-snapshot'
-import { openBotGroupRoom } from '../../bot-group-catalog'
-import { botGroupRoomOfRow } from '../../bot-group-room-history'
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   StructuredSessionOpenSource,
@@ -28,19 +25,22 @@ import { showChatOpenUnavailable, type ChatOpenUnavailable } from './chat-open-f
 import { openOnPairedServer, pairedServerToAsk } from './paired-server-open'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
+import { watchChatOpenIntent } from './chat-open-intent'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { openBotGroupMemberRoom } from './open-bot-group-member-room'
 
-type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps & {
-  unavailable: (agent?: string, context?: ChatOpenUnavailable) => void
-  gone: (agent?: string) => void
-  hostCannotOpen: (agent?: string) => void
-}
+type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
+  StructuredSessionOpenFeedback
 
 /** `terminalGone` replaces the shared pane-unavailable notice for callers that name the agent themselves;
  *  `notLocated` the one for an agent its host answered it cannot find. */
-export type StructuredSessionOpenFeedback = Pick<
-  StructuredSessionActivationDeps,
-  'unavailable' | 'gone' | 'hostCannotOpen'
-> & { terminalGone?: () => void; notLocated?: (agent?: string) => void }
+export type StructuredSessionOpenFeedback = {
+  unavailable: (agent?: string, context?: ChatOpenUnavailable) => void
+  gone: (agent?: string) => void
+  hostCannotOpen: (agent?: string) => void
+  terminalGone?: () => void
+  notLocated?: (agent?: string) => void
+}
 
 /** The open remedies' words, so labelled opens (the orchestration panel) say the same thing. */
 export const structuredSessionOpenFeedbackText = {
@@ -77,30 +77,53 @@ export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
 export async function activateAiVaultStructuredSession(
   session: Pick<AiVaultSession, 'structuredSession'> & { agent?: string },
   /** `retry`: what Retry repeats, so a caller with a prerequisite step repeats it too. */
-  options?: { deps?: StructuredSessionActivationDeps; retry: () => Promise<unknown> },
+  options?: {
+    deps?: StructuredSessionActivationDeps
+    retry: () => Promise<unknown>
+    requireBotGroupRoom?: boolean
+  },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
   if (!session.structuredSession) {
     return false
   }
-  // A group member's session reopens the room it talks in, not the member's own chat.
-  const room = botGroupRoomOfRow(readBotGroups(), session)
-  if (room) {
-    if (!options?.deps?.signal) {
-      cancelPendingBotThreadOpen()
-    }
-    await openBotGroupRoom(room.group, room.roomId, room.label)
-    return true
+  if (!options?.deps?.signal) {
+    cancelPendingBotThreadOpen()
   }
-  await openDesktopStructuredSession(
-    { kind: 'history', structuredSession: session.structuredSession, agent: session.agent },
-    {
-      target,
-      deps: options?.deps,
-      retry: options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, target))
+  const intent = watchChatOpenIntent()
+  const current = () => !intent.moved()
+  const retry =
+    options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, target))
+  const source = {
+    kind: 'history',
+    structuredSession: session.structuredSession,
+    agent: session.agent
+  } as const
+  try {
+    if (
+      isBotGroupMemberSession(session.structuredSession.sessionId) &&
+      (await openBotGroupMemberRoom(
+        session,
+        openingPairedHostId(source, target) ?? LOCAL_EXECUTION_HOST_ID,
+        {
+          current: () => current() && options?.deps?.current?.() !== false,
+          feedback: options?.deps ?? structuredSessionOpenFeedback,
+          requireRoom: options?.requireBotGroupRoom,
+          retry
+        }
+      ))
+    ) {
+      return true
     }
-  )
-  return true
+    await openDesktopStructuredSessionWhileCurrent(
+      source,
+      { target, deps: options?.deps, retry },
+      current
+    )
+    return true
+  } finally {
+    intent.stop()
+  }
 }
 
 type DesktopStructuredSessionOpenOptions = {
@@ -115,10 +138,21 @@ export async function openDesktopStructuredSession(
   source: StructuredSessionOpenSource,
   options: DesktopStructuredSessionOpenOptions = {}
 ): Promise<StructuredSessionOpenResult> {
-  const { target, deps, locate, feedback, retry } = options
-  if (!deps?.signal) {
+  if (!options.deps?.signal) {
     cancelPendingBotThreadOpen()
   }
+  const intent = watchChatOpenIntent()
+  return openDesktopStructuredSessionWhileCurrent(source, options, () => !intent.moved()).finally(
+    intent.stop
+  )
+}
+
+async function openDesktopStructuredSessionWhileCurrent(
+  source: StructuredSessionOpenSource,
+  options: DesktopStructuredSessionOpenOptions,
+  current: () => boolean
+): Promise<StructuredSessionOpenResult> {
+  const { target, deps, locate, feedback, retry } = options
   // Read when the open starts: the selection may move before it settles.
   const pairedHostId = openingPairedHostId(source, target)
   const retryOpen = retry === 'open' ? () => openDesktopStructuredSession(source, options) : retry
@@ -126,6 +160,7 @@ export async function openDesktopStructuredSession(
   const result = await openDesktopStructuredSessionInteraction(source, {
     target,
     deps,
+    current,
     locate,
     present: (answer, owner) => {
       pairedServer = pairedServerToAsk(answer, owner)
@@ -148,12 +183,11 @@ export async function openDesktopStructuredSession(
   const agent = source.kind === 'sender' ? source.displayName : source.agent
   const base = feedback ?? deps ?? structuredSessionOpenFeedback
   return openOnPairedServer(pairedServer, agent, base, (host, onServer) =>
-    openDesktopStructuredSession(source, {
-      ...options,
-      locate: undefined,
-      target: host,
-      feedback: onServer
-    })
+    openDesktopStructuredSessionWhileCurrent(
+      source,
+      { ...options, locate: undefined, target: host, feedback: onServer },
+      current
+    )
   )
 }
 

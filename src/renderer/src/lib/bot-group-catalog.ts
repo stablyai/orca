@@ -62,11 +62,21 @@ export class BotGroupRoomUnavailableError extends Error {
 export async function openBotGroupRoom(
   group: BotGroup,
   roomId: string,
-  label: string
+  label: string,
+  current?: () => boolean
 ): Promise<void> {
-  await useAppStore
-    .getState()
-    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group)) })
+  try {
+    await useAppStore
+      .getState()
+      .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group)) })
+  } catch (error) {
+    if (current?.() !== false) {
+      throw error
+    }
+  }
+  if (current?.() === false) {
+    return
+  }
   // Group homes are not sidebar rows, so there is nothing to reveal.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
     executionHostId: group.hostId,

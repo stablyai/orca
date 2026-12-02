@@ -1,9 +1,9 @@
 import { useAppStore } from '@/store'
-import { botThreadOpenRevision } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { botThreadOpenRevision } from './bot-thread-open-lifecycle'
 
 /** Whether the user moved to another workspace, view or host, picked a workspace still being
- *  created, or opened a bot thread link, since a bot open was asked for. */
-export type BotOpenIntent = {
+ *  created, or opened a bot thread link, since a chat open was asked for. */
+export type ChatOpenIntent = {
   /** True once any such move happened, even if the window later came back. */
   moved: () => boolean
   /** True once a thread link began opening since the ask. Still read after `stop`, which ends only
@@ -21,31 +21,29 @@ type WorkspaceSelection = {
   activePendingCreationId: string | null
 }
 
-function workspaceKey(state: WorkspaceSelection): string {
-  return [
-    state.activeView,
-    state.activeWorkspaceKey ?? state.activeWorktreeId,
-    state.activeWorkspaceExecutionHostId,
-    state.activePendingCreationId
-  ].join('\0')
-}
-
 /**
  * Starts at the user's click and watches only workspace-level selection: a server's tab frames
  * change tabs inside a workspace, never which workspace is shown, so they can't count as a move.
  */
-export function watchBotOpenIntent(
+export function watchChatOpenIntent(
   store: {
-    getState: () => WorkspaceSelection
-    subscribe: (listener: () => void) => () => void
+    subscribe: (
+      listener: (state: WorkspaceSelection, previous: WorkspaceSelection) => void
+    ) => () => void
   } = useAppStore
-): BotOpenIntent {
-  const asked = workspaceKey(store.getState())
+): ChatOpenIntent {
   const links = botThreadOpenRevision()
   const linkOpened = (): boolean => botThreadOpenRevision() !== links
   let moved = false
-  let unsubscribe: (() => void) | null = store.subscribe(() => {
-    if (workspaceKey(store.getState()) !== asked) {
+  let unsubscribe: (() => void) | null = store.subscribe((state, previous) => {
+    if (
+      state.activeView !== previous.activeView ||
+      state.activeWorktreeId !== previous.activeWorktreeId ||
+      (state.activeWorkspaceKey ?? state.activeWorktreeId) !==
+        (previous.activeWorkspaceKey ?? previous.activeWorktreeId) ||
+      state.activeWorkspaceExecutionHostId !== previous.activeWorkspaceExecutionHostId ||
+      state.activePendingCreationId !== previous.activePendingCreationId
+    ) {
       moved = true
       unsubscribe?.()
       unsubscribe = null

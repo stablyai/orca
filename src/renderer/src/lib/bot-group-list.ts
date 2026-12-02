@@ -1,89 +1,77 @@
 // Every host's group list as a hook, apart from bot-group-catalog so tab bars can read it without the store.
 import { useSyncExternalStore } from 'react'
 import type { BotGroup } from '../../../shared/bots/bot-group'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'
 import {
-  hasListedLocalBotGroups,
   publishBotGroups,
   readBotGroups,
+  readBotGroupsOnHost,
   subscribeToBotGroupChanges
 } from './bot-group-catalog-snapshot'
 
 let watchers = 0
-const requests = new Map<ExecutionHostId, number>()
+const requests = new Map<ExecutionHostId, Promise<void>>()
+const BOT_GROUP_OPEN_READ_TIMEOUT_MS = 5_000
 
 /** Re-reads one host's groups; a slower earlier read never undoes a later one. */
-export function refreshBotHostGroups(hostId: ExecutionHostId): Promise<void> {
-  const read = readBotHostGroups(hostId)
-  if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    localRead = read
-    const clear = (): void => {
-      if (localRead === read) {
-        localRead = null
+export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSignal): Promise<void> {
+  const read = Promise.resolve()
+    .then(async () => {
+      const result = await waitForPromiseWithSignal(
+        callRuntimeRpc<{ groups: BotGroup[] }>(
+          botHostTarget(hostId),
+          'bots.groups.list',
+          {},
+          {
+            signal
+          }
+        ),
+        signal
+      )
+      if (requests.get(hostId) === read) {
+        publishBotGroups(result.groups, hostId)
       }
-    }
-    read.then(clear, clear)
-  }
+    })
+    .finally(() => {
+      if (requests.get(hostId) === read) {
+        requests.delete(hostId)
+      }
+    })
+  requests.set(hostId, read)
   return read
 }
 
-// This machine's newest group read while it is pending.
-let localRead: Promise<void> | null = null
-
-async function readBotHostGroups(hostId: ExecutionHostId): Promise<void> {
-  const revision = (requests.get(hostId) ?? 0) + 1
-  requests.set(hostId, revision)
-  const result = await callRuntimeRpc<{ groups: BotGroup[] }>(
-    botHostTarget(hostId),
-    'bots.groups.list'
-  )
-  if (revision === requests.get(hostId)) {
-    publishBotGroups(result.groups, hostId)
-  }
-}
-
 /** Re-reads every listed host's groups. */
-export async function refreshBotGroups(): Promise<void> {
-  await forEachBotHost(({ hostId }) => refreshBotHostGroups(hostId).catch(console.error))
+export async function refreshBotGroups(joinPending = false): Promise<void> {
+  await forEachBotHost(({ hostId }) =>
+    ((joinPending && requests.get(hostId)) || refreshBotHostGroups(hostId)).catch(console.error)
+  )
 }
 
-/** Settles true once this machine's groups are published, false if the latest read for them fails. */
-export function whenLocalBotGroupsListed(): Promise<boolean> {
-  if (hasListedLocalBotGroups()) {
-    return Promise.resolve(true)
+/** Resolve the room against the host's list, joining any read already in flight. */
+export async function readBotGroupsForOpen(
+  hostId: ExecutionHostId
+): Promise<readonly BotGroup[] | undefined> {
+  const pending = requests.get(hostId)
+  const cached = readBotGroupsOnHost(hostId)
+  if (!pending && cached) {
+    return cached
   }
-  return new Promise((resolve) => {
-    const finish = (listed: boolean): void => {
-      stop()
-      resolve(listed)
+  const signal = AbortSignal.timeout(BOT_GROUP_OPEN_READ_TIMEOUT_MS)
+  let read = pending ?? refreshBotHostGroups(hostId, signal)
+  while (!signal.aborted) {
+    await waitForPromiseWithSignal(read, signal).catch(() => undefined)
+    const newer = requests.get(hostId)
+    if (!newer || newer === read) {
+      break
     }
-    const stop = subscribeToBotGroupChanges(() => {
-      if (hasListedLocalBotGroups()) {
-        finish(true)
-      }
-    })
-    // Follows whichever read is newest, so a read another caller started is joined, never repeated.
-    const follow = (read: Promise<void>): void => {
-      const next = (): void => {
-        const newer = localRead && localRead !== read ? localRead : null
-        if (hasListedLocalBotGroups()) {
-          finish(true)
-        } else if (newer) {
-          follow(newer)
-        } else {
-          finish(false)
-        }
-      }
-      read.then(next, next)
-    }
-    follow(localRead ?? refreshBotHostGroups(LOCAL_EXECUTION_HOST_ID))
-  })
+    read = newer
+  }
+  return readBotGroupsOnHost(hostId)
 }
 
 let stopListening: (() => void) | null = null
@@ -91,7 +79,7 @@ let stopListening: (() => void) | null = null
 export function watchBotGroups(listener: () => void): () => void {
   if (watchers++ === 0) {
     stopListening = onBotsChanged(refresh, undefined, { kinds: ['groups', 'bot'] })
-    void refreshBotGroups()
+    void refreshBotGroups(true)
   }
   const stop = subscribeToBotGroupChanges(listener)
   return () => {
