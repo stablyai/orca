@@ -48,7 +48,11 @@ function describeJsonParseError(raw: string, error: unknown): string {
     return `card: invalid JSON at line ${line}, column ${column} (${message})`
   }
   const parseErrors: ParseError[] = []
-  parseJsonc(raw, parseErrors, { allowTrailingComma: false, disallowComments: true })
+  try {
+    parseJsonc(raw, parseErrors, { allowTrailingComma: false, disallowComments: true })
+  } catch {
+    return `card: invalid JSON (${message})`
+  }
   if (parseErrors.length > 0) {
     const { line, column } = lineAndColumnAt(raw, parseErrors[0]!.offset)
     return `card: invalid JSON at line ${line}, column ${column} (${message})`

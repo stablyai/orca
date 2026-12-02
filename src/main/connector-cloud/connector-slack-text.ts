@@ -25,15 +25,18 @@ export function slackReview(review: ConnectorReview): ConnectorReview {
   }
 }
 
-const WSL_UNC_PATH =
-  /(?:\\\\|\/\/)wsl(?:\$|\.localhost)(?:[\\/][^\s<>[\]{}`"'|*]+(?:\s+(?![A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s<>[\]{}`"'|*]+(?=[\\/]))*)+/gi
+const WSL_UNC_OR_URL =
+  /(?<url>(?<![\w.+-])[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s<>[\]{}`"'|*]+)|(?<wsl>(?<![\w./:~$%-])(?:\\\\|\/\/)wsl(?:\$|\.localhost)(?:[\\/][^\s,<>[\]{}`"'|*]+(?:\s+(?![A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s,<>[\]{}`"'|*]+(?=[\\/]))*)+)/gi
 
 /** Redacts local paths, including Windows WSL UNC paths (`\\wsl$\...`, `\\wsl.localhost\...`). */
 function redactCardText(text: string): string {
-  const withoutWslUnc = text.replace(
-    WSL_UNC_PATH,
-    (match) => match.split(/[\\/]+/).findLast(Boolean) ?? '~'
-  )
+  const withoutWslUnc = text.replace(WSL_UNC_OR_URL, (match, ...args) => {
+    const groups = args.at(-1)
+    if (groups && typeof groups === 'object' && 'url' in groups && groups.url !== undefined) {
+      return match
+    }
+    return match.split(/[\\/]+/).findLast(Boolean) ?? '~'
+  })
   return redactLocalPaths(withoutWslUnc)
 }
 
