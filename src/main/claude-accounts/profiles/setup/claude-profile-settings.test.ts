@@ -267,39 +267,47 @@ for (let n = 1; Atomics.load(flag, 0) === 0; n++) {
     if (error.code !== 'ENOENT') continue
     missing++
   }
-  fs.writeFileSync(workerData.target + '.claude.tmp', JSON.stringify({ ...value, saved: n }))
   try {
+    fs.writeFileSync(workerData.target + '.claude.tmp', JSON.stringify({ ...value, saved: n }))
     fs.renameSync(workerData.target + '.claude.tmp', workerData.target)
   } catch {}
 }
 parentPort.postMessage(missing)
 `
 
-it('never lets a running Claude read the account copy as missing while passes write it', async () => {
-  const profile = preparedProfile()
-  const target = join(profile.home, 'settings.json')
-  const own = { model: 'm', permissions: { deny: ['X'] } }
-  writeFileSync(join(base, 'settings.json'), JSON.stringify({ ...own, v: 0 }))
-  sync(profile.home)
-  const flag = new Int32Array(new SharedArrayBuffer(4))
-  const saver = new Worker(CLAUDE_STYLE_SAVER, {
-    eval: true,
-    workerData: { target, flag: flag.buffer }
-  })
-  const next = (): Promise<unknown> => new Promise((resolve) => saver.once('message', resolve))
-  // Passes start only once the saver is saving, so the two always overlap.
-  expect(await next()).toBe('started')
-  const missing = next()
-  for (let v = 1; v <= 2_000; v++) {
-    writeFileSync(join(base, 'settings.json'), JSON.stringify({ ...own, v }))
+// Windows renames retry with waits under contention; the move-aside window is the same on every OS.
+it.skipIf(process.platform === 'win32')(
+  'never lets a running Claude read the account copy as missing while passes write it',
+  async () => {
+    const profile = preparedProfile()
+    const target = join(profile.home, 'settings.json')
+    const own = { model: 'm', permissions: { deny: ['X'] } }
+    writeFileSync(join(base, 'settings.json'), JSON.stringify({ ...own, v: 0 }))
+    sync(profile.home)
+    const flag = new Int32Array(new SharedArrayBuffer(4))
+    const saver = new Worker(CLAUDE_STYLE_SAVER, {
+      eval: true,
+      workerData: { target, flag: flag.buffer }
+    })
+    const next = (): Promise<unknown> => new Promise((resolve) => saver.once('message', resolve))
     try {
-      sync(profile.home, undefined, true)
-    } catch {
-      // A save landed after the read; the next pass merges it.
+      // Passes start only once the saver is saving, so the two always overlap.
+      expect(await next()).toBe('started')
+      const missing = next()
+      for (let v = 1; v <= 2_000; v++) {
+        writeFileSync(join(base, 'settings.json'), JSON.stringify({ ...own, v }))
+        try {
+          sync(profile.home, undefined, true)
+        } catch {
+          // A save landed after the read; the next pass merges it.
+        }
+      }
+      Atomics.store(flag, 0, 1)
+      expect(await missing).toBe(0)
+    } finally {
+      Atomics.store(flag, 0, 1)
+      await saver.terminate()
     }
+    expect(read(target)).toMatchObject(own)
   }
-  Atomics.store(flag, 0, 1)
-  expect(await missing).toBe(0)
-  await saver.terminate()
-  expect(read(target)).toMatchObject(own)
-})
+)

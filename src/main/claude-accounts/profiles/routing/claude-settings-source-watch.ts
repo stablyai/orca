@@ -16,6 +16,7 @@ export class ClaudeSettingsSourceWatch {
   private disposed = false
   /** The file's content at the last pass, so saves that change no value start none. */
   private lastText: string | null | undefined
+  private awaited: Promise<boolean> | undefined
 
   constructor(
     private readonly home: () => string,
@@ -135,7 +136,17 @@ export class ClaudeSettingsSourceWatch {
             return
           }
           this.lastText = text
-          if (!(await this.changed())) {
+          const pass = this.changed()
+          // A save during a pending pass joins it; one continuation per pass, not per save.
+          if (pass === this.awaited) {
+            return
+          }
+          this.awaited = pass
+          const ok = await pass
+          if (this.awaited === pass) {
+            this.awaited = undefined
+          }
+          if (!ok) {
             this.lastText = undefined
           }
         })

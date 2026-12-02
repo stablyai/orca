@@ -538,6 +538,27 @@ it('keeps one pending join across an empty pass that just ended', async () => {
   expect(await first).toBe(false)
 })
 
+it('holds only pending requests however many saves join a pass', async () => {
+  for (const accounts of [5, 50]) {
+    const join = new ClaudeProfileSettingsPassJoin()
+    const pending = Array.from({ length: accounts }, () =>
+      Promise.withResolvers<ClaudeProfileSettingsResult>()
+    )
+    const pass = join.join(pending.map((request) => request.promise))
+    // Ten saves per account: each finishes one account's request and asks it again.
+    for (let save = 0; save < 10 * accounts; save++) {
+      const slot = save % accounts
+      pending[slot].resolve({ surfaces: {}, warnings: [] })
+      await Promise.resolve()
+      pending[slot] = Promise.withResolvers<ClaudeProfileSettingsResult>()
+      void join.join([pending[slot].promise])
+      expect(join.waiting).toBeLessThanOrEqual(accounts)
+    }
+    pending.forEach((request) => request.resolve({ surfaces: {}, warnings: [] }))
+    expect(await pass).toBe(true)
+  }
+})
+
 it('syncs settings when a terminal refreshes its account', async () => {
   const { router, homes, editBase, accountSettings } = setUp({ ids: ['a'], activeId: 'a' })
   editBase({ model: 'one' })

@@ -77,36 +77,53 @@ export class ClaudeProfileSettingsWaiters {
   }
 }
 
+type PassState = {
+  /** Only requests still pending: at most one background waiter per account. */
+  waits: Set<Promise<ClaudeProfileSettingsResult>>
+  ok: boolean
+  done: PromiseWithResolvers<boolean>
+}
+
 /** One pending join for full passes; a save during it adds its requests instead of a second join. */
 export class ClaudeProfileSettingsPassJoin {
-  private current: {
-    waits: Set<Promise<ClaudeProfileSettingsResult>>
-    pass: Promise<boolean>
-  } | null = null
+  private current: PassState | null = null
+
+  /** Requests the pending pass still waits for; each is let go as soon as it settles. */
+  get waiting(): number {
+    return this.current?.waits.size ?? 0
+  }
 
   /** Resolves false when any request it waited for was not synced. */
   join(requests: Promise<ClaudeProfileSettingsResult>[]): Promise<boolean> {
-    const current = this.current
-    if (current) {
-      // Background waiters are shared, so the set holds at most one entry per account and save.
-      requests.forEach((request) => current.waits.add(request))
-      return current.pass
-    }
-    const waits = new Set(requests)
-    const pass = (async () => {
-      // Lets `current` be set first, even when there is nothing to wait for.
-      await Promise.resolve()
-      let ok = true
-      // Also visits requests that later saves add while this loop waits.
-      for (const wait of waits) {
-        const result = await wait
-        ok &&= result !== null && result.warnings.length === 0
+    const current = this.current ?? this.begin()
+    for (const request of requests) {
+      if (current.waits.has(request)) {
+        continue
       }
-      // Detached in the step the loop ends, so a later save starts a new pass.
-      this.current = null
-      return ok
-    })()
-    this.current = { waits, pass }
-    return pass
+      current.waits.add(request)
+      const settle = (result: ClaudeProfileSettingsResult): void => {
+        current.ok &&= result !== null && result.warnings.length === 0
+        current.waits.delete(request)
+        this.finishIfDone(current)
+      }
+      void request.then(settle, () => settle(null))
+    }
+    // A pass with nothing to wait for ends once this caller holds its promise.
+    queueMicrotask(() => this.finishIfDone(current))
+    return current.done.promise
+  }
+
+  private begin(): PassState {
+    this.current = { waits: new Set(), ok: true, done: Promise.withResolvers() }
+    return this.current
+  }
+
+  /** Detached in the step its last request settles, so a later save starts a new pass. */
+  private finishIfDone(current: PassState): void {
+    if (current.waits.size > 0 || this.current !== current) {
+      return
+    }
+    this.current = null
+    current.done.resolve(current.ok)
   }
 }
