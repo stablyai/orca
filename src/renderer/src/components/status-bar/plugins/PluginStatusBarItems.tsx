@@ -12,6 +12,8 @@ import {
   usePluginStatusBarItems,
   type ActivePluginStatusBarItem
 } from '@/store/plugins/status-bar/plugin-status-bar-items'
+import type { PluginStatusBarItemAlignment } from '../../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
+import { attachSidewaysWheel } from '../../tab-bar/strip/tab-strip-scroll-metrics'
 
 const ITEM_CLASS =
   'inline-flex items-center gap-1 rounded px-1 py-0.5 text-muted-foreground data-[pressable=true]:cursor-pointer data-[pressable=true]:hover:bg-accent/70 data-[pressable=true]:hover:text-foreground data-[tone=accent]:text-primary data-[tone=danger]:text-destructive data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text'
@@ -72,24 +74,36 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
 }
 
 /** Items enabled plugins declare in `contributes.statusBarItems`. */
-export function PluginStatusBarItems(): React.JSX.Element {
+export function PluginStatusBarItems({
+  alignment = 'right'
+}: {
+  alignment?: PluginStatusBarItemAlignment
+}): React.JSX.Element | null {
   const items = usePluginStatusBarItems()
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  return (
-    <>
-      {items
-        // An item whose press runs an inactive floating action would do nothing, so it is left out.
-        .filter(
-          (item) =>
-            !item.command ||
-            !isPluginCommandInactiveFloatingWorkspaceAlias(
-              item.command,
-              floatingWorkspaceShortcutsActive
-            )
-        )
-        .map((item) => (
-          <PluginStatusBarItem key={item.key} item={item} />
-        ))}
-    </>
+  const visibleItems = items.filter(
+    (item) =>
+      item.alignment === alignment &&
+      (!item.command ||
+        !isPluginCommandInactiveFloatingWorkspaceAlias(
+          item.command,
+          floatingWorkspaceShortcutsActive
+        ))
   )
+  if (visibleItems.length === 0) {
+    return null
+  }
+  const segments = visibleItems.map((item) => <PluginStatusBarItem key={item.key} item={item} />)
+  if (alignment === 'left') {
+    return (
+      <div
+        ref={attachSidewaysWheel}
+        data-plugin-status-bar-group="left"
+        className="-me-4 flex min-w-0 max-w-[35%] shrink-[999] items-center self-stretch overflow-x-auto scrollbar-none"
+      >
+        <div className="flex w-max items-center gap-3 pe-4">{segments}</div>
+      </div>
+    )
+  }
+  return <>{segments}</>
 }
