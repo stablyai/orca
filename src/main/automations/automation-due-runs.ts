@@ -3,7 +3,6 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import { onceClaimed, onceDueAt, onceRunFinished } from '../../shared/automation-once'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
-import { scheduledRunIsDue } from '../../shared/automations/scheduling/automation-schedule-spread'
 import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
 /** Runs what is due, in list order; a malformed one never stops the rest. */
@@ -22,7 +21,12 @@ export async function runDueAutomations(input: {
     if (automation.once && (await removeFinishedWait(ctx, automation.id))) {
       continue
     }
-    if (!automation.enabled || !automationIsDue(automation, now)) {
+    if (
+      !automation.enabled ||
+      !automationIsDue(automation, now, (occurrence) =>
+        ctx.store.getAutomationScheduleSpreadMs(automation, occurrence)
+      )
+    ) {
       continue
     }
     try {
@@ -43,14 +47,15 @@ export async function runDueAutomations(input: {
 
 /** A wait's deadline is the exact time its owner named; only a schedule is spread. */
 export function automationIsDue(
-  automation: Pick<
-    Automation,
-    'id' | 'once' | 'createdAt' | 'rrule' | 'dtstart' | 'timezone' | 'nextRunAt'
-  >,
-  now: number
+  automation: Pick<Automation, 'once' | 'createdAt' | 'nextRunAt'>,
+  now: number,
+  spreadMs: (occurrence: number) => number
 ): boolean {
   const onceDue = onceDueAt(automation)
-  return onceDue === null ? scheduledRunIsDue(automation, now) : onceDue <= now
+  if (onceDue !== null) {
+    return onceDue <= now
+  }
+  return automation.nextRunAt <= now && automation.nextRunAt + spreadMs(automation.nextRunAt) <= now
 }
 
 /** A wait goes once its one run has finished, however it ended; true when it went. */

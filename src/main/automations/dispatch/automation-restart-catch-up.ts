@@ -4,10 +4,6 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationTriggerRunContext } from '../automation-trigger-runs'
 import { describeStrandedAutomationRun } from '../observation/run-completion-watcher'
 import { missedBeyondGrace } from './dispatch-refusal'
-import {
-  automationScheduleSpreadMs,
-  scheduledRunIsDue
-} from '../../../shared/automations/scheduling/automation-schedule-spread'
 
 /**
  * Per automation, its newest scheduled run when Orca stopped before claiming it. Its occurrence
@@ -51,6 +47,8 @@ export function restartCatchUpDecision(input: {
   wakeGateDelayMs: number
   /** The occurrence a due pass at `now` would run. */
   latestOccurrence: number | null
+  /** The held run's spread after its occurrence, which is not lateness. */
+  heldSpreadMs: number
 }): 'launch' | 'due' | 'strand' | 'settled' {
   const { automation, run } = input
   if (!run || run.status !== 'pending') {
@@ -65,13 +63,14 @@ export function restartCatchUpDecision(input: {
       scheduledFor: run.scheduledFor,
       now: input.now,
       wakeGateDelayMs: input.wakeGateDelayMs,
-      spreadMs: automationScheduleSpreadMs(automation, run.scheduledFor)
+      spreadMs: input.heldSpreadMs
     })
   ) {
     return 'strand'
   }
-  // A due occurrence starts this pass: the same one reuses this row, a newer one replaces it.
-  if (scheduledRunIsDue(automation, input.now)) {
+  // A newer occurrence came, even one still in its spread: the same one reuses this row, a newer
+  // one replaces it, so the held row never runs right before it.
+  if (automation.nextRunAt <= input.now) {
     return input.latestOccurrence === run.scheduledFor ? 'due' : 'strand'
   }
   return 'launch'
@@ -161,7 +160,11 @@ function heldRunDecision(
       wakeGateDelayMs: pass.ctx.wakeGateDelayMs,
       latestOccurrence: automation
         ? pass.ctx.store.getLatestAutomationOccurrence(automation, pass.now)
-        : null
+        : null,
+      heldSpreadMs:
+        automation && run
+          ? pass.ctx.store.getAutomationScheduleSpreadMs(automation, run.scheduledFor)
+          : 0
     })
   } catch (error) {
     console.error('[automations] could not evaluate a schedule held across restart', error)

@@ -10,7 +10,6 @@ import {
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed } from '../../shared/automation-once'
-import { automationScheduleSpreadMs } from '../../shared/automations/scheduling/automation-schedule-spread'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -22,7 +21,13 @@ export type AutomationOnceEffects = {
 }
 
 export type AutomationTriggerRunContext = {
-  store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getLatestAutomationOccurrence'>
+  store: Pick<
+    Store,
+    | 'listAutomations'
+    | 'listAutomationRuns'
+    | 'getLatestAutomationOccurrence'
+    | 'getAutomationScheduleSpreadMs'
+  >
   runs: AutomationRunWriter
   /** The wait the wake gate imposed before this scheduler pass. */
   wakeGateDelayMs: number
@@ -61,7 +66,7 @@ export async function runScheduledOccurrence(
       scheduledFor,
       now,
       wakeGateDelayMs: ctx.wakeGateDelayMs,
-      spreadMs: automationScheduleSpreadMs(automation, scheduledFor)
+      spreadMs: ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
     })
   ) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
