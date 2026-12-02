@@ -3,8 +3,12 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
-import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type {
+  BrowserCookieImportResult,
+  BrowserCookieImportSelection
+} from '../../../shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import { importCookiesIntoBrowserProfile } from '../../browser/cookies/imports/browser-profile-cookie-import'
 import { browserCookieImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookiesIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
@@ -98,13 +102,8 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
     'browser:session:importFromBrowser',
     async (
       event,
-      args: {
-        profileId: string
-        browserFamily: string
-        browserProfile?: string
-        sshTargetId?: unknown
-        sites?: unknown
-      }
+      args: { profileId: string; sshTargetId?: unknown; sites?: unknown } &
+        BrowserCookieImportSelection
     ): Promise<BrowserCookieImportResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
@@ -114,14 +113,24 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
         return { ok: false, reason: sites.reason }
       }
       const cookieImportOptions = sites.sites ? { sites: sites.sites } : undefined
-      const sshTargetId = sshRouteTargetId(args)
-      if (sshTargetId) {
+      const selection =
+        'refreshSourceId' in args
+          ? { refreshSourceId: args.refreshSourceId }
+          : { browserFamily: args.browserFamily, browserProfile: args.browserProfile }
+      if (args.sshTargetId !== undefined) {
+        // An SSH page keeps its own manual import; this desktop's saved Chrome profile never feeds it.
+        if ('refreshSourceId' in selection) {
+          return browserCookieImportFailure('savedChromeProfileUnavailable')
+        }
+        const sshTargetId = sshRouteTargetId(args)
+        if (!sshTargetId) {
+          return browserCookieImportFailure('sshHostDisconnected')
+        }
         return importCookiesIntoSshRoutePartition({
           sshTargetId,
           browserProfileId: args.profileId,
           targetRegistered: await isRegisteredSshTarget(sshTargetId),
-          browserFamily: args.browserFamily,
-          browserProfile: args.browserProfile,
+          ...selection,
           cookieImportOptions
         })
       }
@@ -129,20 +138,10 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
       if (!profile) {
         return browserCookieImportFailure('profileNotFound')
       }
-      const source = await browserCookieImportSource({
-        browserFamily: args.browserFamily,
-        browserProfile: args.browserProfile,
-        cookieImportOptions
-      })
-      if ('reason' in source) {
-        return source
-      }
-      const result = await source.importInto(profile.partition)
+      const result = await importCookiesIntoBrowserProfile(profile, (previous) =>
+        browserCookieImportSource({ ...selection, cookieImportOptions }, previous)
+      )
       if (result.ok) {
-        browserSessionRegistry.updateProfileSource(args.profileId, {
-          ...source.badge,
-          importedAt: Date.now()
-        })
         return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
       }
       return result

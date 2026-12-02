@@ -10,6 +10,7 @@ import type { DetectedBrowser } from './browser-cookie-source-profiles'
 export async function resolveCookieImportBrowser(request: {
   browserFamily: string
   browserProfile?: string
+  refresh?: true
 }): Promise<DetectedBrowser | BrowserCookieImportFailure> {
   // Profile names become filesystem path segments.
   if (
@@ -22,14 +23,24 @@ export async function resolveCookieImportBrowser(request: {
   if (!detected) {
     return browserCookieImportFailure('browserNotFound')
   }
+  // A refresh may only re-read the directory a Local State listing still knows.
+  if (
+    request.refresh &&
+    (!detected.profilesFromLocalState ||
+      !detected.profiles.some((profile) => profile.directory === request.browserProfile))
+  ) {
+    return browserCookieImportFailure('savedChromeProfileUnavailable')
+  }
   if (!request.browserProfile || request.browserProfile === detected.selectedProfile) {
     return detected
   }
   const reselected = await selectBrowserProfile(detected, request.browserProfile)
   return (
     reselected ??
-    browserCookieImportFailure('browserProfileDatabaseMissing', {
-      profile: request.browserProfile
-    })
+    (request.refresh
+      ? browserCookieImportFailure('savedChromeProfileUnavailable')
+      : browserCookieImportFailure('browserProfileDatabaseMissing', {
+          profile: request.browserProfile
+        }))
   )
 }

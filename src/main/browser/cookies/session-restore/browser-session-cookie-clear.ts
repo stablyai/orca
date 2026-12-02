@@ -1,10 +1,17 @@
-import type { Session } from 'electron'
+import { session, type Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
-import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
+import {
+  withCookieImportSourceLock,
+  withCookieMutationLock
+} from '../mutation/cookie-mutation-lock'
 import { groupByScope, noteScopeChange } from './browser-session-cookie-scopes'
 import { scheduleSave, writeTrackedSnapshot } from './browser-session-cookie-restore'
-import { isSessionCookieSnapshotAbsent, snapshotPath } from './browser-session-cookie-snapshot-file'
+import {
+  isSessionCookieSnapshotAbsent,
+  routeSnapshotPath,
+  snapshotPath
+} from './browser-session-cookie-snapshot-file'
 import {
   admittedSessionCookieTracker,
   pendingSnapshotRemoval,
@@ -44,6 +51,37 @@ export async function clearBrowserProfileCookieJar(
     .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(profile.partition))
     .catch(() => {})
   return clearBrowserCookieJar(target, snapshotPath(profile.id))
+}
+
+/** Clears a profile jar inside its import admission, so a refresh validated earlier cannot badge the cleared jar;
+ *  false when `clearSource` found the profile changed. */
+export async function clearBrowserProfileCookieJarWithSource(
+  profile: { id: string; partition: string },
+  clearSource: () => boolean | Promise<boolean>
+): Promise<boolean> {
+  const target = session.fromPartition(profile.partition)
+  return withCookieImportSourceLock(target, async () => {
+    if (!(await clearSource())) {
+      return false
+    }
+    await clearBrowserProfileCookieJar(target, profile)
+    return true
+  })
+}
+
+/** A route jar's clear under the same admission; it keeps the route snapshot path, so it never removes a profile's. */
+export async function clearRouteCookieJarWithSource(
+  partition: string,
+  clearSource: () => boolean | Promise<boolean>
+): Promise<boolean> {
+  const target = session.fromPartition(partition)
+  return withCookieImportSourceLock(target, async () => {
+    if (!(await clearSource())) {
+      return false
+    }
+    await clearBrowserCookieJar(target, routeSnapshotPath(partition))
+    return true
+  })
 }
 
 /** For a clear already made in the live jar: see `clearCookiesDurably`. */

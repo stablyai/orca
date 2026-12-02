@@ -5,18 +5,20 @@ import {
   parseCookieImportSites
 } from '../../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserCookieImportSelection } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
+import { importCookiesIntoBrowserProfile } from '../../../browser/cookies/imports/browser-profile-cookie-import'
+import { resolveBrowserImportSelection } from '../../../browser/cookies/sources/browser-cookie-detection'
+import { resolveCookieImportBrowser } from '../../../browser/cookies/sources/resolve-cookie-import-browser'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
 export type RuntimeProfileCookieImportParams = {
   profileId: string
-  browserFamily: string
-  browserProfile?: string
   browserPageId?: string
   agentApproval?: true
   supportsPartitionSkippedCookies?: true
   sites?: string[]
-}
+} & BrowserCookieImportSelection
 
 /** A host's own import: its browsers into its profile's jar, for paired clients and the CLI. */
 export async function importCookiesIntoRuntimeProfile(
@@ -44,36 +46,20 @@ export async function importCookiesIntoRuntimeProfile(
     }
   }
   if (
+    'browserProfile' in params &&
     params.browserProfile &&
     (/[/\\]/.test(params.browserProfile) || params.browserProfile.includes('..'))
   ) {
     return browserCookieImportFailure('invalidBrowserProfile')
   }
 
-  const [det, imp] = await Promise.all([
-    import('../../../browser/cookies/sources/browser-cookie-detection'),
-    import('../../../browser/cookies/browser-cookie-import')
-  ])
-  const browsers = await det.detectInstalledBrowsers()
-  let browser = browsers.find((candidate) => candidate.family === params.browserFamily)
-  if (!browser) {
-    return browserCookieImportFailure('browserNotFound')
-  }
-
-  if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
-    const reselected = await det.selectBrowserProfile(browser, params.browserProfile)
-    if (!reselected) {
-      return browserCookieImportFailure('browserProfileDatabaseMissing', {
-        profile: params.browserProfile
-      })
-    }
-    browser = reselected
-  }
-
-  const profileName =
-    browser.profiles.find((candidate) => candidate.directory === browser.selectedProfile)?.name ??
-    browser.selectedProfile
   if (params.agentApproval && sites.sites) {
+    // Approval names the source before any write; the import's admission re-validates a refresh token.
+    const selection = resolveBrowserImportSelection(params, profile.source)
+    const browser = 'reason' in selection ? selection : await resolveCookieImportBrowser(selection)
+    if ('reason' in browser) {
+      return browser
+    }
     const approval = await requestAgentCookieApproval({
       action: 'import',
       partition: profile.partition,
@@ -81,26 +67,29 @@ export async function importCookiesIntoRuntimeProfile(
       browserPageId: params.browserPageId,
       sites: sites.sites,
       sourceKey: `${browser.family}\0${browser.selectedProfile}`,
-      sourceLabel: formatSourceLabel(browser.family, profileName, browser.label)
+      sourceLabel: formatSourceLabel(
+        browser.family,
+        browser.profiles.find((entry) => entry.directory === browser.selectedProfile)?.name,
+        browser.label
+      )
     })
     if (!approval.approved) {
       return { ok: false, reasonCode: 'notAuthorized', reason: approval.reason }
     }
   }
 
-  const result = await imp.importCookiesFromBrowser(browser, profile.partition, {
-    canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true,
-    ...(sites.sites ? { sites: sites.sites } : {})
-  })
+  const { browserCookieImportSource } =
+    await import('../../../browser/cookies/route-partition/browser-route-partition-cookie-import')
+  const result = await importCookiesIntoBrowserProfile(profile, (previous) =>
+    browserCookieImportSource(params, previous, {
+      canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true,
+      ...(sites.sites ? { sites: sites.sites } : {})
+    })
+  )
   if (!result.ok) {
     return result
   }
 
-  browserSessionRegistry.updateProfileSource(params.profileId, {
-    browserFamily: browser.family,
-    profileName,
-    importedAt: Date.now()
-  })
   return { ...result, profileId: params.profileId, executorRuntimeId: runtimeId }
 }
 

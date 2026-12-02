@@ -26031,7 +26031,8 @@
         "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요.",
         "noCookiesForSites": "{{sites}}의 쿠키를 찾을 수 없습니다.",
         "serverCantImportSites": "선택한 사이트를 가져오려면 이 서버의 Orca를 업데이트하세요.",
-        "noRefreshSource": "이 프로필에 새로고침할 브라우저 가져오기가 없습니다."
+        "noRefreshSource": "이 프로필에 새로고침할 브라우저 가져오기가 없습니다.",
+        "savedChromeProfileUnavailable": "The saved Chrome profile is unavailable. Use Import cookies to choose a profile again."
       },
       "notice": {
         "failed": "쿠키를 가져오지 못했습니다: {{reason}}",
@@ -26051,7 +26052,9 @@
         "refreshSingle": "{{source}}에서 이 프로필의 {{site}} 쿠키를 새로고침합니다. 다른 사이트는 변경되지 않습니다.",
         "refreshMany": "{{source}}에서 이 프로필의 {{sites}} 쿠키를 새로고침합니다. 다른 사이트는 변경되지 않습니다.",
         "deny": "허용 안 함"
-      }
+      },
+      "refreshChrome": "Refresh from Chrome",
+      "refreshedChrome": "Refreshed {{profile}} from Chrome."
     },
     "passwords": {
       "savePrompt": {

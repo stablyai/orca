@@ -62,6 +62,7 @@ import type {
   BrowserCertificateProceedResult,
   BrowserCookieImportResult,
   BrowserClientHostCookieImportArgs,
+  BrowserCookieImportSelection,
   BrowserProfileCookieImportArgs,
   BrowserLoadError,
   BrowserSessionProfile,
@@ -232,12 +233,8 @@ export type BrowserApi = {
     environmentId: string
   }) => Promise<DetectedBrowserInfo[] | null>
   sessionImportFromBrowser: (
-    args: BrowserProfileCookieImportArgs & {
-      browserFamily: string
-      browserProfile?: string
-      /** Registrable domains to import; omitted imports every site. */
-      sites?: string[]
-    }
+    args: BrowserProfileCookieImportArgs &
+      BrowserCookieImportSelection & { sites?: string[] }
   ) => Promise<BrowserCookieImportResult>
   /** This desktop's source profile sites, most cookies first. */
   sessionListSourceSites: (args: {
@@ -247,16 +244,13 @@ export type BrowserApi = {
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportFromBrowserForClientHost: (
-    args: BrowserClientHostCookieImportArgs & {
-      browserFamily: string
-      browserProfile?: string
-      sites?: string[]
-    }
+    args: BrowserClientHostCookieImportArgs &
+      BrowserCookieImportSelection & { sites?: string[] }
   ) => Promise<BrowserCookieImportResult | null>
   /** Import sources of a paired server's or SSH host's jars on this desktop, keyed by browser profile ID. */
   sessionClientRouteImportSources: (
     args: { environmentId: string } | { sshTargetId: string }
-  ) => Promise<Record<string, BrowserSessionProfileSource>>
+  ) => Promise<Record<string, BrowserSessionProfileSource> | null>
   /** Site permissions are local to this computer and browser profile. */
   sitePermissionsList: (args: { profileId: string }) => Promise<BrowserSitePermissionEntry[]>
   /** Null forgets the answer so the site is asked again. */

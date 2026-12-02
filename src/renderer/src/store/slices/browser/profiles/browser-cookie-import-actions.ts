@@ -56,18 +56,21 @@ export function createBrowserCookieImportActions(
   return {
     importCookiesFromBrowser: async (
       profileId,
-      browserFamily,
+      source,
       browserProfile?,
       pageRoute?,
       sites?
     ) => {
+      const selection =
+        typeof source === 'string'
+          ? { browserFamily: source, browserProfile }
+          : { refreshSourceId: source.refreshSourceId }
       const siteScope = sites ? { sites: [...sites] } : {}
       if (pageRoute?.kind === 'ssh') {
         const sshResult = await importSshPageCookies(get, pageRoute, () =>
           window.api.browser.sessionImportFromBrowser({
             profileId,
-            browserFamily,
-            browserProfile,
+            ...selection,
             sshTargetId: pageRoute.sshTargetId,
             ...siteScope
           })
@@ -78,7 +81,10 @@ export function createBrowserCookieImportActions(
         return sshResult
       }
       const initialState = get()
-      const hostId = pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(initialState)
+      const hostId =
+        typeof source === 'string'
+          ? (pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(initialState))
+          : source.hostId
       const executionHostLabel = selectExecutionHostDisplayLabel(initialState, hostId)
       const parsedHostId = parseExecutionHostId(hostId)
       const runtimeEnvironmentId =
@@ -104,8 +110,7 @@ export function createBrowserCookieImportActions(
               profileId,
               pageRoute
             ),
-            browserFamily,
-            browserProfile,
+            ...selection,
             ...siteScope
           })
           ranOnClient = clientHostResult != null
@@ -114,7 +119,7 @@ export function createBrowserCookieImportActions(
             clientHostResult ??
             (await importOnServer(
               runtimeEnvironmentId,
-              { profileId, browserFamily, browserProfile, supportsPartitionSkippedCookies: true },
+              { profileId, ...selection, supportsPartitionSkippedCookies: true },
               siteScope.sites,
               pairingRevision
             ))
@@ -178,8 +183,7 @@ export function createBrowserCookieImportActions(
         const result: BrowserCookieImportResult = await window.api.browser.sessionImportFromBrowser(
           {
             profileId,
-            browserFamily,
-            browserProfile,
+            ...selection,
             ...(parsedHostId?.kind === 'ssh' ? { sshTargetId: parsedHostId.targetId } : {}),
             ...siteScope
           }

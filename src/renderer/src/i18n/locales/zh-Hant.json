@@ -648,7 +648,8 @@
         "fileNoValidCookies_one": "找不到有效的 Cookie。因欄位缺漏或無效，已略過 {{count}} 筆資料。",
         "noCookiesForSites": "找不到 {{sites}} 的 Cookie。",
         "serverCantImportSites": "請更新此伺服器上的 Orca 以匯入所選網站。",
-        "noRefreshSource": "此設定檔沒有可重新整理的瀏覽器匯入記錄。"
+        "noRefreshSource": "此設定檔沒有可重新整理的瀏覽器匯入記錄。",
+        "savedChromeProfileUnavailable": "The saved Chrome profile is unavailable. Use Import cookies to choose a profile again."
       },
       "notice": {
         "failed": "Cookie 匯入失敗：{{reason}}",
@@ -668,7 +669,9 @@
         "refreshSingle": "從 {{source}} 重新整理此設定檔中 {{site}} 的 Cookie。不會影響其他網站。",
         "refreshMany": "從 {{source}} 重新整理此設定檔中 {{sites}} 的 Cookie。不會影響其他網站。",
         "deny": "不允許"
-      }
+      },
+      "refreshChrome": "Refresh from Chrome",
+      "refreshedChrome": "Refreshed {{profile}} from Chrome."
     },
     "passwords": {
       "savePrompt": {

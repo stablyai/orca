@@ -1,9 +1,16 @@
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type {
+  BrowserCookieImportResult,
+  BrowserCookieImportSelection,
+  BrowserSessionProfileSource
+} from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   browserCookieImportFailure,
   type BrowserCookieImportFailure
 } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { recordClientRouteCookieImportSource } from './client-route-cookie-import-source-store'
+import {
+  openClientRouteCookieImportSources,
+  withChromeDirectory
+} from './client-route-cookie-import-source-store'
 import {
   browserCookieImportSource,
   cookieFileImportSource,
@@ -30,17 +37,20 @@ type ClientRouteCookieImportTarget = {
   browserPageId?: string
 }
 
-export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget & {
-  browserFamily: string
-  browserProfile?: string
-  cookieImportOptions?: CookieImportOptions
-}
+export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget &
+  BrowserCookieImportSelection & {
+    cookieImportOptions?: CookieImportOptions
+  }
 
 /** Main derives the destination partition; null delegates to the server-side import RPC. */
 export async function importCookiesIntoClientRoutePartition(
   request: ClientRouteCookieImportRequest
 ): Promise<BrowserCookieImportResult | null> {
-  return importIntoClientRoutePartition(request, async () => browserCookieImportSource(request))
+  return importIntoClientRoutePartition(
+    request,
+    async (previous) => browserCookieImportSource(request, previous),
+    'refreshSourceId' in request ? 'refresh' : 'manual'
+  )
 }
 
 /** Null when this desktop does not host the environment's pages; a remote file is never read. */
@@ -48,12 +58,15 @@ export async function importCookieFileIntoClientRoutePartition(
   target: ClientRouteCookieImportTarget,
   pickFile: () => Promise<string | null>
 ): Promise<BrowserCookieImportResult | null> {
-  return importIntoClientRoutePartition(target, () => cookieFileImportSource(pickFile))
+  return importIntoClientRoutePartition(target, () => cookieFileImportSource(pickFile), 'manual')
 }
 
 async function importIntoClientRoutePartition(
   target: ClientRouteCookieImportTarget,
-  resolveSource: () => Promise<RouteCookieImportSource | BrowserCookieImportFailure>
+  resolveSource: (
+    previous: BrowserSessionProfileSource | undefined
+  ) => Promise<RouteCookieImportSource | BrowserCookieImportFailure>,
+  authority: 'refresh' | 'manual'
 ): Promise<BrowserCookieImportResult | null> {
   const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
   if (!routeIdentity) {
@@ -67,17 +80,29 @@ async function importIntoClientRoutePartition(
   if ('reason' in destination) {
     return destination
   }
-  const imported = await importIntoRoutePartition(destination, resolveSource)
+  const sourceRoute = { ...routeIdentity, environmentId: target.environmentId }
+  const imported = await importIntoRoutePartition(
+    destination,
+    async () => {
+      // Only the profile's own jar has a recorded source; a page's jar is never refreshed from one.
+      const previous =
+        target.browserPageId === undefined
+          ? (await openClientRouteCookieImportSources(sourceRoute)).sources[
+              destination.profileId
+            ]
+          : undefined
+      return resolveSource(previous)
+    },
+    async (partition, source) => {
+      if (destination.isProfileJar(partition)) {
+        // Badge this desktop’s server-route jar, rather than the local profile jar.
+        const sourceStore = await openClientRouteCookieImportSources(sourceRoute)
+        await sourceStore.record(destination.profileId, withChromeDirectory(source, authority))
+      }
+    }
+  )
   if (!imported.ok) {
     return imported
-  }
-  if (destination.isProfileJar(imported.partition)) {
-    // Badge this desktop’s server-route jar, rather than the local profile jar.
-    await recordClientRouteCookieImportSource({
-      route: target.environmentId,
-      profileId: destination.profileId,
-      source: { ...imported.source.badge, importedAt: Date.now() }
-    })
   }
   const result = { ...imported.result, profileId: destination.profileId }
   return destination.label === null

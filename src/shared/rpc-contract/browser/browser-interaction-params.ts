@@ -141,16 +141,47 @@ export const ProfileClearGoogleCookies = lazyZodSchema(() =>
 
 export const ProfileClearCookies = ProfileClearGoogleCookies
 
+/** A browser and optional profile, or the saved Chrome profile a refresh names; never both. */
+const importSelectionShape = {
+  refreshSourceId: z.uuid().optional(),
+  browserFamily: OptionalString,
+  browserProfile: OptionalString
+}
+
+function refineImportSelection<T extends z.ZodObject>(schema: T) {
+  return schema
+    .superRefine(({ refreshSourceId, browserFamily, browserProfile }, ctx) => {
+      if (refreshSourceId && (browserFamily !== undefined || browserProfile !== undefined)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Choose a browser or refresh a saved Chrome profile'
+        })
+      } else if (!refreshSourceId && !browserFamily) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['browserFamily'],
+          message: 'Missing required --browser-family'
+        })
+      }
+    })
+    .transform(({ refreshSourceId, browserFamily, browserProfile, ...target }) =>
+      refreshSourceId
+        ? { ...target, refreshSourceId }
+        : { ...target, browserFamily: browserFamily!, browserProfile }
+    )
+}
+
 export const ProfileImportFromBrowser = lazyZodSchema(() =>
-  z.object({
-    profileId: requiredString('Missing required --profile'),
-    browserFamily: requiredString('Missing required --browser-family'),
-    browserProfile: OptionalString,
-    supportsPartitionSkippedCookies: z.literal(true).optional(),
-    sites: z
-      .never({ message: 'Use browser.profileImportSitesFromBrowser to import chosen sites.' })
-      .optional()
-  })
+  refineImportSelection(
+    z.object({
+      profileId: requiredString('Missing required --profile'),
+      supportsPartitionSkippedCookies: z.literal(true).optional(),
+      sites: z
+        .never({ message: 'Use browser.profileImportSitesFromBrowser to import chosen sites.' })
+        .optional(),
+      ...importSelectionShape
+    })
+  )
 )
 
 export const ProfileListSourceSites = lazyZodSchema(() =>
@@ -175,15 +206,16 @@ export const ProfileRefreshCookies = lazyZodSchema(() =>
 
 /** A separate method so an older host refuses chosen sites instead of importing every site. */
 export const ProfileImportSitesFromBrowser = lazyZodSchema(() =>
-  z.object({
-    profileId: requiredString('Missing required --profile'),
-    browserFamily: requiredString('Missing required --browser-family'),
-    browserProfile: OptionalString,
-    browserPageId: OptionalString,
-    agentApproval: z.literal(true).optional(),
-    supportsPartitionSkippedCookies: z.literal(true).optional(),
-    sites: z.array(z.string().max(253)).min(1, 'Choose at least one site to import.').max(1000)
-  })
+  refineImportSelection(
+    z.object({
+      profileId: requiredString('Missing required --profile'),
+      browserPageId: OptionalString,
+      agentApproval: z.literal(true).optional(),
+      supportsPartitionSkippedCookies: z.literal(true).optional(),
+      sites: z.array(z.string().max(253)).min(1, 'Choose at least one site to import.').max(1000),
+      ...importSelectionShape
+    })
+  )
 )
 
 export const Drag = lazyZodSchema(() =>

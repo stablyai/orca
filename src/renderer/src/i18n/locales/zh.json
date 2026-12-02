@@ -26049,7 +26049,8 @@
         "fileNoValidCookies_one": "未找到有效的 Cookie。由于字段缺失或无效，已跳过 {{count}} 条记录。",
         "noCookiesForSites": "未找到 {{sites}} 的 Cookie。",
         "serverCantImportSites": "请更新此服务器上的 Orca 以导入所选网站。",
-        "noRefreshSource": "此配置文件没有可刷新的浏览器导入记录。"
+        "noRefreshSource": "此配置文件没有可刷新的浏览器导入记录。",
+        "savedChromeProfileUnavailable": "The saved Chrome profile is unavailable. Use Import cookies to choose a profile again."
       },
       "notice": {
         "failed": "Cookie 导入失败：{{reason}}",
@@ -26069,7 +26070,9 @@
         "refreshSingle": "从 {{source}} 刷新此配置文件中 {{site}} 的 Cookie。不会影响其他网站。",
         "refreshMany": "从 {{source}} 刷新此配置文件中 {{sites}} 的 Cookie。不会影响其他网站。",
         "deny": "不允许"
-      }
+      },
+      "refreshChrome": "Refresh from Chrome",
+      "refreshedChrome": "Refreshed {{profile}} from Chrome."
     },
     "googleCookieClear": {
       "signInKeyword": "登录",

@@ -1,6 +1,14 @@
 import { access, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  browserCookieImportFailure,
+  type BrowserCookieImportFailure
+} from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import type {
+  BrowserCookieImportSelection,
+  BrowserSessionProfileSource
+} from '../../../../shared/browser/workspaces/browser-workspace-types'
+import {
   CHROMIUM_BROWSERS,
   browserRootPath,
   discoverChromiumProfiles,
@@ -152,7 +160,11 @@ async function detectChromiumBrowser(
     return null
   }
   const requireCookies = options?.requireCookies !== false
-  const { profiles: candidates, preferredDirectories } = discoverChromiumProfiles(root)
+  const {
+    profiles: candidates,
+    preferredDirectories,
+    fromLocalState
+  } = discoverChromiumProfiles(root)
   const probed = await Promise.all(
     candidates.map(async (profile) => {
       const profileDir = join(root, profile.directory)
@@ -194,6 +206,7 @@ async function detectChromiumBrowser(
     cookiesPath:
       defaultEntry.cookiesPath ?? join(root, defaultEntry.profile.directory, 'Network', 'Cookies'),
     profiles: eligibleEntries.map((entry) => entry.profile),
+    profilesFromLocalState: fromLocalState,
     selectedProfile: defaultEntry.profile.directory,
     rootPath: root
   }
@@ -233,6 +246,36 @@ export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   }
 
   return detected
+}
+
+export type BrowserImportProfile = {
+  browserFamily: string
+  browserProfile?: string
+  refresh?: true
+}
+
+export function resolveBrowserImportSelection(
+  selection: BrowserCookieImportSelection,
+  previous: BrowserSessionProfileSource | null | undefined
+): BrowserImportProfile | BrowserCookieImportFailure {
+  if ('refreshSourceId' in selection) {
+    const saved = previous?.browserFamily === 'chrome' ? previous.chromeProfile : undefined
+    if (
+      !saved?.id ||
+      saved.id !== selection.refreshSourceId ||
+      !isSafeBrowserProfileDirectory(saved.directory)
+    ) {
+      return browserCookieImportFailure('savedChromeProfileUnavailable')
+    }
+    return { browserFamily: 'chrome', browserProfile: saved.directory, refresh: true }
+  }
+  if (selection.browserProfile && !isSafeBrowserProfileDirectory(selection.browserProfile)) {
+    return browserCookieImportFailure('invalidBrowserProfile')
+  }
+  if (!selection.browserFamily) {
+    return browserCookieImportFailure('browserNotFound')
+  }
+  return selection
 }
 
 export async function selectBrowserProfile(

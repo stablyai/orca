@@ -1730,7 +1730,8 @@
         "pageChanged": "Esta página foi fechada ou mudou de perfil durante a importação. Tente novamente.",
         "noCookiesForSites": "Nenhum cookie encontrado para {{sites}}.",
         "serverCantImportSites": "Atualize o Orca neste servidor para importar os sites escolhidos.",
-        "noRefreshSource": "Não há nenhuma importação de navegador para atualizar neste perfil."
+        "noRefreshSource": "Não há nenhuma importação de navegador para atualizar neste perfil.",
+        "savedChromeProfileUnavailable": "The saved Chrome profile is unavailable. Use Import cookies to choose a profile again."
       },
       "notice": {
         "failed": "Não foi possível importar cookies: {{reason}}",
@@ -1751,7 +1752,9 @@
         "refreshSingle": "Atualize os cookies de {{site}} de {{source}} neste perfil. Outros sites não são alterados.",
         "refreshMany": "Atualize os cookies de {{sites}} de {{source}} neste perfil. Outros sites não são alterados.",
         "deny": "Não permitir"
-      }
+      },
+      "refreshChrome": "Refresh from Chrome",
+      "refreshedChrome": "Refreshed {{profile}} from Chrome."
     },
     "googleCookieClear": {
       "signInKeyword": "entrar",

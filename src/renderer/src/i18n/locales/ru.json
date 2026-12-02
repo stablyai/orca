@@ -704,7 +704,8 @@
         "pageChanged": "Эта страница была закрыта или сменила профиль во время импорта. Попробуйте ещё раз.",
         "noCookiesForSites": "Файлы cookie для {{sites}} не найдены.",
         "serverCantImportSites": "Обновите Orca на этом сервере, чтобы импортировать выбранные сайты.",
-        "noRefreshSource": "Для этого профиля нет импорта из браузера, который можно обновить."
+        "noRefreshSource": "Для этого профиля нет импорта из браузера, который можно обновить.",
+        "savedChromeProfileUnavailable": "The saved Chrome profile is unavailable. Use Import cookies to choose a profile again."
       },
       "notice": {
         "failed": "Не удалось импортировать файлы cookie: {{reason}}",
@@ -726,7 +727,9 @@
         "refreshSingle": "Обновить файлы cookie сайта {{site}} из {{source}} в этом профиле. Другие сайты не затрагиваются.",
         "refreshMany": "Обновить файлы cookie для {{sites}} из {{source}} в этом профиле. Другие сайты не затрагиваются.",
         "deny": "Не разрешать"
-      }
+      },
+      "refreshChrome": "Refresh from Chrome",
+      "refreshedChrome": "Refreshed {{profile}} from Chrome."
     },
     "passwords": {
       "savePrompt": {

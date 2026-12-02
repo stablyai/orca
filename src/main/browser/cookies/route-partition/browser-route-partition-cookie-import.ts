@@ -1,9 +1,14 @@
+import { session } from 'electron'
 import type {
   BrowserCookieImportResult,
+  BrowserCookieImportSelection,
   BrowserSessionProfileSource
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { resolveBrowserImportSelection } from '../sources/browser-cookie-detection'
+import { importedBrowserProfileBadge } from '../sources/browser-cookie-source-profiles'
 import { resolveCookieImportBrowser } from '../sources/resolve-cookie-import-browser'
+import { withCookieImportSourceLock } from '../mutation/cookie-mutation-lock'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -17,6 +22,7 @@ export type RouteCookieImportSource = {
     partition: string,
     options?: { saveSessionCookies?: boolean }
   ) => Promise<BrowserCookieImportResult>
+  /** `chromeProfile` is present only when a Local State listing proved the directory, so a refresh may re-read it. */
   badge: Omit<BrowserSessionProfileSource, 'importedAt'>
 }
 
@@ -34,7 +40,9 @@ export async function importIntoRoutePartition(
     currentPartition: () => string | null
     routeChanged: (settled: string | null) => BrowserCookieImportFailure
   },
-  resolveSource: () => Promise<RouteCookieImportSource | BrowserCookieImportFailure>
+  resolveSource: () => Promise<RouteCookieImportSource | BrowserCookieImportFailure>,
+  /** Records what the jar now holds inside the same admission as the write; skipped for a zero-cookie import. */
+  recordSource?: (partition: string, source: BrowserSessionProfileSource) => Promise<void>
 ): Promise<
   | {
       ok: true
@@ -44,10 +52,6 @@ export async function importIntoRoutePartition(
     }
   | BrowserCookieImportFailure
 > {
-  const source = await resolveSource()
-  if ('reason' in source) {
-    return source
-  }
   let partition: string | null = null
   for (;;) {
     try {
@@ -63,52 +67,68 @@ export async function importIntoRoutePartition(
     }
     await waitForBrowserRoutePartitionRetirement(partition)
   }
-  // Saved session cookies go back first, or the next page's restore would overwrite the import.
-  const { restoreBrowserRoutePartitionSessionCookies } =
-    await import('../session-restore/browser-session-cookie-route-restore')
-  await restoreBrowserRoutePartitionSessionCookies(partition)
-  const result = await source.importInto(partition, { saveSessionCookies: false })
-  // Check the route before saving the snapshot so a disconnect during that save does not
-  // misreport cookies that already imported into this jar.
-  let settled: string | null
-  try {
-    settled = destination.currentPartition()
-  } catch {
-    settled = null
-  }
-  if (result.ok && result.summary.importedCookies > 0) {
-    const { saveSessionCookiesAfterImport } =
-      await import('../session-restore/browser-session-cookie-save-now')
-    await saveSessionCookiesAfterImport(partition)
-    if (settled === partition) {
-      // A disconnect during the post-import save keeps success, but a re-pair/switch must not badge the new jar.
-      let settledAfterSave: string | null
-      try {
-        settledAfterSave = destination.currentPartition()
-      } catch {
-        settledAfterSave = null
-      }
-      if (settledAfterSave !== null && settledAfterSave !== partition) {
-        return destination.routeChanged(settledAfterSave)
+  // One admission per jar covers source validation, the saved-cookie restore, the write and the provenance.
+  return withCookieImportSourceLock(session.fromPartition(partition), async () => {
+    // Saved session cookies go back first, or the next page's restore would overwrite the import.
+    const { restoreBrowserRoutePartitionSessionCookies } =
+      await import('../session-restore/browser-session-cookie-route-restore')
+    await restoreBrowserRoutePartitionSessionCookies(partition)
+    const source = await resolveSource()
+    if ('reason' in source) {
+      return source
+    }
+    const result = await source.importInto(partition, { saveSessionCookies: false })
+    // Check the route before saving the snapshot so a disconnect during that save does not
+    // misreport cookies that already imported into this jar.
+    let settled: string | null
+    try {
+      settled = destination.currentPartition()
+    } catch {
+      settled = null
+    }
+    if (result.ok && result.summary.importedCookies > 0) {
+      const { saveSessionCookiesAfterImport } =
+        await import('../session-restore/browser-session-cookie-save-now')
+      await saveSessionCookiesAfterImport(partition)
+      if (settled === partition) {
+        // A disconnect during the post-import save keeps success, but a re-pair/switch must not badge the new jar.
+        let settledAfterSave: string | null
+        try {
+          settledAfterSave = destination.currentPartition()
+        } catch {
+          settledAfterSave = null
+        }
+        if (settledAfterSave !== null && settledAfterSave !== partition) {
+          return destination.routeChanged(settledAfterSave)
+        }
       }
     }
-  }
-  if (settled !== partition) {
-    return destination.routeChanged(settled)
-  }
-  if (!result.ok) {
-    return result
-  }
-  return { ok: true, result, partition, source }
+    if (settled !== partition) {
+      return destination.routeChanged(settled)
+    }
+    if (!result.ok) {
+      return result
+    }
+    if (recordSource && result.summary.importedCookies > 0) {
+      await recordSource(partition, { ...source.badge, importedAt: Date.now() })
+    }
+    return { ok: true, result, partition, source }
+  })
 }
 
-export async function browserCookieImportSource(request: {
-  browserFamily: string
-  browserProfile?: string
-  detectedBrowser?: DetectedBrowser
-  cookieImportOptions?: CookieImportOptions
-}): Promise<RouteCookieImportSource | BrowserCookieImportFailure> {
-  const browser = request.detectedBrowser ?? (await resolveCookieImportBrowser(request))
+export async function browserCookieImportSource(
+  request: BrowserCookieImportSelection & {
+    detectedBrowser?: DetectedBrowser
+    cookieImportOptions?: CookieImportOptions
+  },
+  /** The source the destination last recorded, which alone may authorise a refresh. */
+  previous?: BrowserSessionProfileSource | null
+): Promise<RouteCookieImportSource | BrowserCookieImportFailure> {
+  const selection = resolveBrowserImportSelection(request, previous)
+  if ('reason' in selection) {
+    return selection
+  }
+  const browser = request.detectedBrowser ?? (await resolveCookieImportBrowser(selection))
   if ('reason' in browser) {
     return browser
   }
@@ -120,12 +140,7 @@ export async function browserCookieImportSource(request: {
           ? { saveSessionCookies: options.saveSessionCookies }
           : {})
       }),
-    badge: {
-      browserFamily: browser.family,
-      profileName:
-        browser.profiles.find((entry) => entry.directory === browser.selectedProfile)?.name ??
-        browser.selectedProfile
-    }
+    badge: importedBrowserProfileBadge(browser)
   }
 }
 

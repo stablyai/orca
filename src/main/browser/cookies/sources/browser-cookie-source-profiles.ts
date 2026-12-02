@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -23,11 +24,31 @@ export type DetectedBrowser = {
   keychainService?: string
   keychainAccount?: string
   profiles: BrowserProfile[]
+  // True only when the profiles came from Local State, not the Default fallback.
+  profilesFromLocalState?: boolean
   selectedProfile: string
   // Firefox only: maps each discovered profile id to its folder (main-process only).
   profileFolders?: ReadonlyMap<string, string>
   // Chromium only: the install root chosen at detection, reused by every category of one import.
   rootPath?: string
+}
+
+/** The badge for a detected browser's selected profile. `chromeProfile` is minted only when a Local
+ *  State listing named the directory, so the Default fallback never offers a refresh that would refuse. */
+export function importedBrowserProfileBadge(
+  browser: DetectedBrowser
+): Omit<BrowserSessionProfileSource, 'importedAt'> {
+  const directory = browser.selectedProfile
+  return {
+    browserFamily: browser.family,
+    profileName:
+      browser.profiles.find((profile) => profile.directory === directory)?.name ?? directory,
+    ...(browser.family === 'chrome' &&
+      browser.profilesFromLocalState &&
+      browser.profiles.some((profile) => profile.directory === directory) && {
+        chromeProfile: { directory, id: randomUUID() }
+      })
+  }
 }
 
 export type ChromiumBrowserDef = {
@@ -172,8 +193,9 @@ export async function browserRootPath(def: ChromiumBrowserDef): Promise<string |
   })
 }
 
-export function isSafeBrowserProfileDirectory(directory: string): boolean {
+export function isSafeBrowserProfileDirectory(directory: unknown): directory is string {
   return (
+    typeof directory === 'string' &&
     directory.length > 0 &&
     directory !== '.' &&
     !directory.includes('\0') &&
@@ -186,6 +208,8 @@ export function isSafeBrowserProfileDirectory(directory: string): boolean {
 export type DiscoveredChromiumProfiles = {
   profiles: BrowserProfile[]
   preferredDirectories: string[]
+  // False when Local State was unreadable or listed nothing, so profiles is the Default fallback.
+  fromLocalState: boolean
 }
 
 function readPreferredProfileDirectories(profileSection: Record<string, unknown>): string[] {
@@ -208,6 +232,12 @@ function readPreferredProfileDirectories(profileSection: Record<string, unknown>
 }
 
 // Local State maps profile directories to display names and recency hints.
+const fallback: DiscoveredChromiumProfiles = {
+  profiles: [{ name: 'Default', directory: 'Default' }],
+  preferredDirectories: [],
+  fromLocalState: false
+}
+
 export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiumProfiles {
   try {
     const localStatePath = join(browserRoot, 'Local State')
@@ -216,7 +246,7 @@ export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiu
     const profileSection =
       isRecord(localState) && isRecord(localState.profile) ? localState.profile : null
     if (!profileSection || !isRecord(profileSection.info_cache)) {
-      return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+      return fallback
     }
     const profiles: BrowserProfile[] = []
     for (const [dir, info] of Object.entries(profileSection.info_cache)) {
@@ -238,14 +268,15 @@ export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiu
       )
     }
     if (profiles.length === 0) {
-      return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+      return fallback
     }
     return {
       profiles,
-      preferredDirectories: readPreferredProfileDirectories(profileSection)
+      preferredDirectories: readPreferredProfileDirectories(profileSection),
+      fromLocalState: true
     }
   } catch {
-    return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+    return fallback
   }
 }
 

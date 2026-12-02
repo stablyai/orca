@@ -112,24 +112,29 @@ export async function clearBrowserProfileCookies(
     return false
   }
   try {
-    // Clear import metadata first so quitting during storage cleanup cannot leave a stale source badge.
-    ctx.profiles.set(profileId, { ...profile, source: null })
-    const meta = ctx.loadPersistedMeta()
-    const pendingCookieImports = { ...meta.pendingCookieImports }
-    delete pendingCookieImports[profile.partition]
-    ctx.persistMeta({
-      ...(profileId === 'default'
-        ? { defaultSource: null, pendingCookieDbPath: null }
-        : { profiles: [...ctx.profiles.values()].filter((p) => p.id !== 'default') }),
-      pendingCookieImports
-    })
-    ctx.onProfilesChanged()
-
     await ctx.lazyInit.ensureInitialized(profile.partition)
-    const { clearBrowserProfileCookieJar } =
+    // The clear shares the profile jar's import admission, so a refresh cannot badge it after this.
+    const { clearBrowserProfileCookieJarWithSource } =
       await import('../../cookies/session-restore/browser-session-cookie-clear')
-    await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile)
-    return true
+    return await clearBrowserProfileCookieJarWithSource(profile, async () => {
+      const current = ctx.profiles.get(profileId)
+      if (current?.partition !== profile.partition) {
+        return false
+      }
+      // Clear import metadata first so quitting during storage cleanup cannot leave a stale source badge.
+      ctx.profiles.set(profileId, { ...current, source: null })
+      const meta = ctx.loadPersistedMeta()
+      const pendingCookieImports = { ...meta.pendingCookieImports }
+      delete pendingCookieImports[profile.partition]
+      ctx.persistMeta({
+        ...(profileId === 'default'
+          ? { defaultSource: null, pendingCookieDbPath: null }
+          : { profiles: [...ctx.profiles.values()].filter((p) => p.id !== 'default') }),
+        pendingCookieImports
+      })
+      ctx.onProfilesChanged()
+      return true
+    })
   } catch {
     return false
   }

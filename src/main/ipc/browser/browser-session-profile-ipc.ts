@@ -11,6 +11,7 @@ import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
+import { importCookiesIntoBrowserProfile } from '../../browser/cookies/imports/browser-profile-cookie-import'
 import { detectInstalledBrowsers } from '../../browser/cookies/sources/browser-cookie-detection'
 import { cookieFileImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookieFileIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
@@ -141,12 +142,8 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       if ('reason' in source) {
         return source
       }
-      const result = await source.importInto(profile.partition)
+      const result = await importCookiesIntoBrowserProfile(profile, () => source)
       if (result.ok) {
-        browserSessionRegistry.updateProfileSource(args.profileId, {
-          ...source.badge,
-          importedAt: Date.now()
-        })
         return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
       }
       return result

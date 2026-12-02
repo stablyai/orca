@@ -40,6 +40,8 @@ function renderProfileTrigger(
           browserPageId="page-1"
           allProfiles={allProfiles}
           effectiveProfileId={effectiveProfileId}
+          pageRoute={{ kind: 'local' }}
+          canRefreshFromChrome={false}
           onSwitchProfile={noop}
           onNewProfile={noop}
         />

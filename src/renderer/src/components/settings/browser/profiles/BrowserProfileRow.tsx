@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Import, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { refreshChromeProfileCookies } from '@/lib/browser/cookies/refresh-chrome-profile-cookies'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type {
   BrowserCookieImportSummary,
   BrowserSessionProfile
@@ -22,6 +24,8 @@ import type {
 } from '../../../browser-pane/import/browser-data-import-model'
 
 export type BrowserProfileRowProps = {
+  /** The host whose Settings shows this row; a Chrome refresh runs on it. */
+  hostId: ExecutionHostId
   profile: BrowserSessionProfile
   detectedBrowsers: DetectedImportBrowser[]
   importState: {
@@ -39,6 +43,7 @@ export type BrowserProfileRowProps = {
 }
 
 export function BrowserProfileRow({
+  hostId,
   profile,
   importState,
   isActive,
@@ -132,6 +137,18 @@ export function BrowserProfileRow({
           className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1"
           onClick={(e) => e.stopPropagation()}
         >
+          {profile.source?.chromeProfile ? (
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="xs"
+              disabled={isImporting || isRefreshing || clearingCookies}
+              onClick={() => void refreshChromeProfileCookies(profile, hostId)}
+            >
+              {isImporting ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+              {t('browser.cookieImport.refreshChrome', 'Refresh from Chrome')}
+            </Button>
+          ) : null}
           {refreshSource ? (
             <Button
               type="button"
