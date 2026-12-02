@@ -741,6 +741,13 @@
       }
     },
     "repository": {
+      "customIcon": {
+        "choose": "上传、粘贴或拖放图片",
+        "formats": "支持 PNG、JPG、WebP 和 GIF",
+        "failed": "无法设置项目图标。请尝试较小的 PNG、JPG、WebP 或 GIF 图片。",
+        "title": "项目图标",
+        "shared": "立即保存，适用于此项目的所有工作区。"
+      },
       "iconPickErrors": {
         "notPng": "仓库图标必须是 PNG 文件",
         "tooLarge": "仓库图标图片不得超过 256 KB"
