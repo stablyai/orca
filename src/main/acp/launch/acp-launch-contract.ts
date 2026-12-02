@@ -216,6 +216,8 @@ export type AcpLaunchSpec = {
 export type AcpChildSessionObserver = {
   /** Signals a live root session update that may have created or changed child sessions. */
   observeUpdate(update: unknown): void
+  /** Begins polling and emission after a deferred attach load completes. */
+  start?(): void
   dispose(): void
 }
 
@@ -224,6 +226,8 @@ export type AcpChildSessionObserverFactory = (input: {
   providerSessionId: string
   emit: (method: string, params: unknown) => void
   now: () => number
+  /** Seed initial cursors at attach start, deferring polling/emission until `start()`. */
+  deferred?: boolean
 }) => AcpChildSessionObserver | null
 
 /** Reads on the host the agent runs on; a missing or unreadable file contributes none. */

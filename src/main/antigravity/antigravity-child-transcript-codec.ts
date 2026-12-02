@@ -196,10 +196,15 @@ export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscr
         }
       }
     }
-  } else if (entry.type === 'GENERIC' && SPAWN_RESULT_LINE.test(content)) {
-    const id = /"conversationId"\s*:\s*"([^"]+)"/.exec(content)?.[1]
-    if (id) {
-      directives.push({ kind: 'spawned', id })
+  } else if (entry.type === 'GENERIC') {
+    const marker = SPAWN_RESULT_LINE.exec(content)
+    if (marker) {
+      const id = /"conversationId"\s*:\s*"([^"]+)"/.exec(
+        content.slice(marker.index + marker[0].length)
+      )?.[1]
+      if (id) {
+        directives.push({ kind: 'spawned', id })
+      }
     }
   } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
     const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(content)?.[1]

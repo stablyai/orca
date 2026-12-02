@@ -627,30 +627,32 @@ describe('createAntigravityChildSessionObserver', () => {
       }
     }
 
-    slot.open({
-      launch,
-      lane,
-      providerSessionId: rootId,
-      attaching: true,
-      onReplayOverflow: () => {},
-      now: () => 2_000
-    })
+    try {
+      slot.open({
+        launch,
+        lane,
+        providerSessionId: rootId,
+        attaching: true,
+        onReplayOverflow: () => {},
+        now: () => 2_000
+      })
 
-    // While attaching, nothing is dropped or emitted prematurely.
-    expect(lane.translator.subagents.has(workerId)).toBe(false)
+      // While attaching, nothing is dropped or emitted prematurely.
+      expect(lane.translator.subagents.has(workerId)).toBe(false)
 
-    slot.finishLoad()
-    await vi.waitFor(() => {
-      expect(lane.translator.subagents.has(workerId)).toBe(true)
-      expect(
-        evidence.some(
-          (ev) =>
-            ev.type === 'live' && ev.child.handle.id === workerId && ev.child.state === 'working'
-        )
-      ).toBe(true)
-    })
-
-    slot.dispose()
+      slot.finishLoad()
+      await vi.waitFor(() => {
+        expect(lane.translator.subagents.has(workerId)).toBe(true)
+        expect(
+          evidence.some(
+            (ev) =>
+              ev.type === 'live' && ev.child.handle.id === workerId && ev.child.state === 'working'
+          )
+        ).toBe(true)
+      })
+    } finally {
+      slot.dispose()
+    }
   })
 
   it('keeps the text of two children that reach the same step index', () => {

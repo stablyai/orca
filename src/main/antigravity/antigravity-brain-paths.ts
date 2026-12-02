@@ -1,6 +1,6 @@
 // Brain directory resolution, safe conversation ID checks, and bounded incremental JSONL tailing.
 
-import { open, readFile, stat } from 'node:fs/promises'
+import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
@@ -129,6 +129,66 @@ export async function readAntigravitySubagentLabel(
   } catch {
     return null
   }
+}
+
+export async function readSubagentWakeSnapshot(
+  brainDir: string,
+  rootSessionId: string,
+  childSessionId: string
+): Promise<{ id: string; label: string; tail: FileTail } | null> {
+  if (
+    !isSafeAntigravityConversationId(rootSessionId) ||
+    !isSafeAntigravityConversationId(childSessionId) ||
+    childSessionId === rootSessionId
+  ) {
+    return null
+  }
+  const transcriptPath = antigravityTranscriptPath(brainDir, childSessionId)
+  try {
+    const st = await stat(transcriptPath)
+    if (!st.isFile()) {
+      return null
+    }
+  } catch {
+    return null
+  }
+  const tail = emptyFileTail()
+  await seedFileTailAtEnd(transcriptPath, tail)
+  const label =
+    (await readAntigravitySubagentLabel(brainDir, rootSessionId, childSessionId)) ?? 'Subagent'
+  return { id: childSessionId, label, tail }
+}
+
+export async function readExistingSubagentSnapshots(
+  brainDir: string,
+  rootSessionId: string,
+  maxCount = 256
+): Promise<{ id: string; label: string; tail: FileTail }[]> {
+  if (!isSafeAntigravityConversationId(rootSessionId)) {
+    return []
+  }
+  const dir = join(brainDir, rootSessionId, '.system_generated', 'subagents')
+  let entries: string[]
+  try {
+    entries = await readdir(dir)
+  } catch {
+    return []
+  }
+  const results: { id: string; label: string; tail: FileTail }[] = []
+  for (const name of entries) {
+    if (results.length >= maxCount || !name.endsWith('.json')) {
+      continue
+    }
+    const id = name.slice(0, -5)
+    if (!isSafeAntigravityConversationId(id) || id === rootSessionId) {
+      continue
+    }
+    const tail = emptyFileTail()
+    await seedFileTailAtEnd(antigravityTranscriptPath(brainDir, id), tail)
+    const label = (await readAntigravitySubagentLabel(brainDir, rootSessionId, id)) ?? 'Subagent'
+    results.push({ id, label, tail })
+  }
+  return results
 }
 
 export function isSafeAntigravityConversationId(id: string): boolean {

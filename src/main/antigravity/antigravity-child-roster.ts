@@ -94,6 +94,24 @@ export class AntigravityChildRoster {
     return created
   }
 
+  seedRetired(id: string, label: string, tail: FileTail): void {
+    if (
+      !isSafeAntigravityConversationId(id) ||
+      id === this.rootSessionId ||
+      this.children.has(id) ||
+      this.retiredCursors.has(id)
+    ) {
+      return
+    }
+    this.retiredCursors.set(id, { tail, stepCursor: 0, tokens: 0, label })
+    if (this.retiredCursors.size > MAX_RETIRED_CURSORS) {
+      const oldest = this.retiredCursors.keys().next().value
+      if (oldest !== undefined) {
+        this.retiredCursors.delete(oldest)
+      }
+    }
+  }
+
   reopenSubagent(id: string): TrackedAntigravityChild | null {
     const existing = this.children.get(id)
     if (existing) {
@@ -104,23 +122,39 @@ export class AntigravityChildRoster {
     return retired ? this.ensure(id, 'subagent', retired.label, 'completed') : null
   }
 
-  syncSwarmMember(member: {
-    id: string
-    label: string
-    state: NativeChatSubagentState
-  }): { child: TrackedAntigravityChild; becameTerminal: boolean; restarted: boolean } | null {
-    if (member.state === 'stopped' && !this.children.has(member.id)) {
-      return null
+  syncSwarmMember(
+    member: {
+      id: string
+      label: string
+      state: NativeChatSubagentState
+    },
+    ignoreNewStopped: boolean
+  ):
+    | { kind: 'ignored' }
+    | { kind: 'blocked' }
+    | {
+        kind: 'synced'
+        child: TrackedAntigravityChild
+        becameTerminal: boolean
+        restarted: boolean
+      } {
+    if (!isSafeAntigravityConversationId(member.id) || member.id === this.rootSessionId) {
+      return { kind: 'ignored' }
+    }
+    const hadChild = this.children.has(member.id)
+    if (ignoreNewStopped && member.state === 'stopped' && !hadChild) {
+      return { kind: 'ignored' }
     }
     const prevState = this.children.get(member.id)?.state
     const child = this.ensure(member.id, 'swarm', member.label, member.state)
     if (!child) {
-      return null
+      return { kind: 'blocked' }
     }
     const becameTerminal =
-      prevState !== undefined &&
-      !isTerminalChildState(prevState) &&
-      isTerminalChildState(member.state)
+      (!hadChild && isTerminalChildState(member.state)) ||
+      (prevState !== undefined &&
+        !isTerminalChildState(prevState) &&
+        isTerminalChildState(member.state))
     const restarted =
       prevState !== undefined && isTerminalChildState(prevState) && member.state === 'working'
     child.state = member.state
@@ -129,7 +163,7 @@ export class AntigravityChildRoster {
     } else if (restarted) {
       child.needsFinalDrain = false
     }
-    return { child, becameTerminal, restarted }
+    return { kind: 'synced', child, becameTerminal, restarted }
   }
 
   shouldPollTranscript(child: TrackedAntigravityChild): boolean {
