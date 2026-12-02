@@ -8,6 +8,7 @@ import {
   ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
   parseOrcadProfilePreflight,
   orcadProfilePreflightResponseSchema,
+  type OrcadPreflightRuntimeIdentity,
   type OrcadProfilePreflightResponse
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { readOrcadArtifactIdentity } from '../artifact-slots/orcad-artifact-identity'
@@ -82,6 +83,12 @@ export function forgetBundledOrcadStartupQualification(): void {
   pendingQualification = null
 }
 
+function currentOrcadPreflightRuntimeIdentity(): OrcadPreflightRuntimeIdentity {
+  return isBunCompiledExecutable()
+    ? { runtime: 'bun', runtimeVersion: process.versions.bun ?? process.versions.node }
+    : ORCAD_NODE_RUNTIME_IDENTITY
+}
+
 async function runStartupPreflightChild(directory: string, identity: string): Promise<void> {
   const nonce = randomUUID()
   // Keep disposable SQLite ownership and native state out of the serving process.
@@ -101,7 +108,12 @@ async function runStartupPreflightChild(directory: string, identity: string): Pr
     throw new Failure(`The bundled Orca runtime failed readiness: ${result.stderr}`)
   }
   try {
-    parseOrcadProfilePreflight(result.stdout, nonce, ORCAD_NODE_RUNTIME_IDENTITY, identity)
+    parseOrcadProfilePreflight(
+      result.stdout,
+      nonce,
+      currentOrcadPreflightRuntimeIdentity(),
+      identity
+    )
   } catch (cause) {
     throw new OrcadBundledRuntimeError('The bundled runtime returned invalid readiness identity', {
       cause
@@ -138,11 +150,13 @@ export async function runOrcadProfilePreflight(
   if (isRunningAsBundledOrcadRuntime(directory)) {
     await preflightOrcadNativeRuntime(options)
   }
+  const runtimeIdentity = isBunCompiledExecutable()
+    ? { runtime: 'bun' as const, runtimeVersion: process.versions.bun ?? process.versions.node }
+    : { runtime: 'node' as const, runtimeVersion: process.versions.node }
   const response: OrcadProfilePreflightResponse = {
     type: 'orca_profile_state_ready',
     nonce: checkedNonce,
-    runtime: 'node',
-    runtimeVersion: process.versions.node,
+    ...runtimeIdentity,
     artifactVersion,
     ...result,
     ...(options.servedUserDataPath === undefined
