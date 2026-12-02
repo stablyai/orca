@@ -8,6 +8,8 @@ export type HelloMessage = {
   frontConnectionId?: string
   /** Stream framing the client can read. Daemons that predate it ignore it and stay on NDJSON. */
   streamFraming?: string
+  /** Sent on control hellos by apps that reattach Windows kept agents; an older one can't. */
+  windowsProviderRelay?: true
 }
 
 export type DaemonEndpointIdentity = {

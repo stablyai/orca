@@ -72,6 +72,7 @@
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
           "grokBillingUsageMissing": "Grok billing response did not include credit usage",
+          "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",
           "grokSignInExpired": "Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.",
           "grokUsageFailedHttp": "Grok usage request failed (HTTP {{status}})",
@@ -82,7 +83,9 @@
           "kimiCredentialsUnreadable": "Unable to read Kimi credentials",
           "kimiNotSignedIn": "Not signed in to Kimi Code",
           "kimiQuotaWindowsMissing": "Kimi usage response did not include quota windows",
-          "kimiSessionExpired": "Kimi session expired — run kimi {{where}}, then retry usage.",
+          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Orca, then retry usage.",
+          "kimiSessionExpiredWsl": "Kimi session expired — run kimi inside WSL ({{distro}}), then retry usage.",
+          "kimiSessionExpiredWslDefault": "Kimi session expired — run kimi in the default WSL distro, then retry usage.",
           "kimiUsageFailedHttp": "Kimi usage request failed (HTTP {{status}})",
           "kimiUsageRequestFailed": "Kimi usage request failed",
           "kimiUsageUnauthorizedHttp": "Kimi usage request unauthorized (HTTP {{status}})",
@@ -161,6 +164,7 @@
       "remoteSchedulingUnavailable": "Remote-server automation scheduling is not available from this Orca client yet. Run this automation on the remote server or update Orca when durable remote scheduling is available.",
       "repoDetached": "Repository is no longer attached to the selected automation host.",
       "repoUnavailable": "Repository for the selected automation host is no longer available.",
+      "runCancelled": "Cancelled before Orca saw it finish.",
       "targetMissing": "The automation host is no longer registered, so this automation has nowhere to run.",
       "targetReplaced": "The automation host was removed and re-registered, so this automation must be re-adopted before it can run.",
       "targetSetupMismatch": "Automation run target no longer matches the selected project host setup.",
@@ -358,6 +362,7 @@
       "groupReplierNotMember": "Choose a current room member in Room replies.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
+      "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookAsleep": "The last look was missed because this computer was asleep.",
       "lookCouldNotStart": "The last look couldn't start.",
       "lookInterrupted": "Orca stopped during the last look.",
@@ -416,6 +421,8 @@
         "workingCount_one": "{{count}} working",
         "workingCount_other": "{{count}} working"
       },
+      "memberAgents_one": "{{count}} agent",
+      "memberAgents_other": "{{count}} agents",
       "memberCount_one": "{{count}} bot",
       "memberCount_other": "{{count}} bots",
       "membersHere_one": "{{names}} is here.",
@@ -881,9 +888,15 @@
         "watches": "Your Orca workspaces and their pull requests"
       }
     },
-    "upNext": {
-      "showMore_one": "Show {{count}} more",
-      "showMore_other": "Show {{count}} more"
+    "tidyUp": {
+      "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
+      "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+      "merged_one": "Merged {{count}} repeated line",
+      "merged_other": "Merged {{count}} repeated lines",
+      "moved_one": "Moved {{count}} old line to the archive",
+      "moved_other": "Moved {{count}} old lines to the archive",
+      "readChats_one": "read {{count}} chat",
+      "readChats_other": "read {{count}} chats"
     },
     "webhooks": {
       "hookCount_one": "{{count}} hook",
@@ -1145,13 +1158,13 @@
   "home": {
     "bots": {
       "waits": {
-        "access_one": "access request",
+        "access_one": "{{count}} access request",
         "access_other": "{{count}} access requests",
-        "items_one": "item",
+        "items_one": "{{count}} item",
         "items_other": "{{count}} items",
-        "questions_one": "question",
+        "questions_one": "{{count}} question",
         "questions_other": "{{count}} questions",
-        "workers_one": "worker",
+        "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers"
       }
     }
@@ -1250,6 +1263,8 @@
       "threadSubtitle_other": "{{author}} · {{count}} messages"
     },
     "tab": {
+      "fileComments_one": "{{count}} comment",
+      "fileComments_other": "{{count}} comments",
       "filesChanged_one": "{{count}} file changed",
       "filesChanged_other": "{{count}} files changed"
     }

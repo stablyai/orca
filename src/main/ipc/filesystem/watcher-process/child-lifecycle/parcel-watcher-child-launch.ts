@@ -1,7 +1,7 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { constants as fsConstants, writeFileSync } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
   createWatcherCanaryDirectory,
@@ -12,8 +12,15 @@ import {
   registerWatcherChildPhysicalExit,
   wasWatcherChildSignalled
 } from './parcel-watcher-child-termination'
+import { isBunCompiledExecutable } from '../../../../../shared/runtime/bun-compiled-executable'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot,
+  resolveEntryScriptDir,
+  type WorkerEntryLayout
+} from '../../../../worker-threads/worker-thread-entry-path'
 
 export type LaunchedWatcherChild = {
   child: ChildProcess
@@ -21,7 +28,7 @@ export type LaunchedWatcherChild = {
 }
 
 let probedRustSidecarPath: string | null = null
-let rustSidecarProbeStarted = false
+let rustSidecarProbePromise: Promise<string | null> | null = null
 let rustSidecarDisabledAfterFailure = false
 
 export function resetRustSidecarStateForTest(): void {
@@ -32,40 +39,62 @@ function isRustSidecarEnabled(): boolean {
   return process.env.ORCA_USE_RUST_WATCHER !== '0'
 }
 
-function rustSidecarCandidates(): string[] {
+export function rustSidecarCandidates(
+  layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
+): string[] {
   const binName = process.platform === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
-  const resourcesPath =
-    'resourcesPath' in process && typeof process.resourcesPath === 'string'
-      ? process.resourcesPath
-      : null
+  const execDir = dirname(process.execPath)
+  // Electron's argv[1] is a user argument, not a script: only plain-Node hosts (orcad) get a script dir.
+  const scriptDir = resolveEntryScriptDir()
+  // Never resolve relative to process.cwd(): a cloned repo could plant native/orca-sidecar/... and run at startup.
+  const checkoutRoot = resolveDevCheckoutRoot(layout)
+  const devCandidates = checkoutRoot
+    ? [
+        join(checkoutRoot, 'native/orca-sidecar/.build', process.arch, binName),
+        join(checkoutRoot, 'native/orca-sidecar/target/release', binName)
+      ]
+    : []
   return [
-    ...(resourcesPath ? [join(resourcesPath, 'bin', binName)] : []),
-    resolve(process.cwd(), 'native', 'orca-sidecar', '.build', process.arch, binName),
-    resolve(process.cwd(), 'native', 'orca-sidecar', 'target', 'release', binName)
+    ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
+    ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),
+    join(execDir, 'bin', binName),
+    join(execDir, binName),
+    ...devCandidates
   ]
 }
 
-function startRustSidecarProbe(): void {
-  if (rustSidecarProbeStarted) {
-    return
+function startRustSidecarProbe(): Promise<string | null> {
+  if (rustSidecarProbePromise) {
+    return rustSidecarProbePromise
   }
-  rustSidecarProbeStarted = true
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
-  void (async () => {
+  rustSidecarProbePromise = (async () => {
     for (const candidate of rustSidecarCandidates()) {
       try {
         await access(candidate, mode)
         probedRustSidecarPath = candidate
-        return
+        return candidate
       } catch {
         // Try next candidate path.
       }
     }
+    return null
   })()
+  return rustSidecarProbePromise
+}
+
+export function awaitRustSidecarProbe(): Promise<string | null> {
+  if (!isRustSidecarEnabled() || rustSidecarDisabledAfterFailure) {
+    return Promise.resolve(null)
+  }
+  if (process.env.ORCA_SIDECAR_BIN) {
+    return Promise.resolve(process.env.ORCA_SIDECAR_BIN)
+  }
+  return startRustSidecarProbe()
 }
 
 if (isRustSidecarEnabled()) {
-  startRustSidecarProbe()
+  void startRustSidecarProbe()
 }
 
 function resolveRustSidecarPath(allowRustSidecar: boolean): string | null {
@@ -85,6 +114,7 @@ function forkNodeWatcherChild(entryPath: string, canaryDir: string | null): Chil
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
+      ...(isBunCompiledExecutable() ? { BUN_BE_BUN: '1' } : {}),
       ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
     },
     ...(process.platform === 'win32' ? { windowsHide: true } : {})

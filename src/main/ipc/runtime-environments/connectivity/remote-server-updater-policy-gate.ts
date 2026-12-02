@@ -94,6 +94,9 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   deps?: RemoteServerReleaseDeps
 }): Promise<RemoteServerUpdaterPolicyDecision> {
   const { method, runtimeId, signal } = options
+  if (signal?.aborted) {
+    return cancelled(method, runtimeId)
+  }
   const policyContext = options.getPolicyContext()
   const hostStatus = await options.getHostStatus()
   if (signal?.aborted) {
@@ -144,20 +147,17 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     if (!parsed.success) {
       return fail(method, 'invalid_argument', 'Invalid updater.install parameters.', hostRuntimeId)
     }
-    const verdict = validatePinnedInstallPolicy(
-      currentVersion,
-      parsed.data.expectedVersion,
-      policyContext
-    )
+    const { expectedVersion } = parsed.data
+    const verdict = validatePinnedInstallPolicy(currentVersion, expectedVersion, policyContext)
     if (verdict !== 'allow') {
       return blockedByPolicy(method, hostRuntimeId)
     }
     if (
       teamManaged &&
-      parsed.data.expectedVersion &&
+      expectedVersion &&
       !(await isPinnedInstallAllowedByDelay({
         currentVersion,
-        expectedVersion: parsed.data.expectedVersion,
+        expectedVersion,
         hostPlatform: hostStatus.hostPlatform,
         installMode: hostStatus.remoteUpdateSupport?.installMode,
         team: effectiveTeam,

@@ -82,12 +82,10 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       zcode: this.state.zcode,
       muse: this.state.muse
     }
-    // A hidden Muse meter keeps an idle snapshot, which must not force a full refresh on every focus.
-    const museEnabled = this.museUsageEnabledResolver?.() ?? true
+    // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
     return Object.entries(byProvider)
-      .filter(([provider]) => provider !== 'muse' || museEnabled)
+      .filter(([provider]) => this.isProviderActiveForPolling(provider as ActiveRateLimitProvider))
       .filter(([provider]) => provider !== 'claude' || this.isClaudeOAuthUsageEnabled())
-      .filter(([provider]) => provider !== 'antigravity' || this.isAntigravityUsageEnabled())
       .map(([provider, limits]) => ({
         provider: provider as ActiveRateLimitProvider,
         limits

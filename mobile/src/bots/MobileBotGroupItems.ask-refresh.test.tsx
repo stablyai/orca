@@ -5,6 +5,8 @@ import { BotItemsOwnerList } from '../../../src/shared/rpc-contract/bots-items-p
 import { makeTestBotItem } from '../../../src/shared/bots/bot-item.test-fixture'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
+import { holdNeedsYouAnswer } from './items/needs-you-held-answers'
+import { needsYouAskKey, type PhoneAsk } from './items/phone-needs-you-asks'
 
 vi.mock('react-native', () => ({
   View: 'View',
@@ -13,6 +15,7 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
   StyleSheet: { create: (x: unknown) => x, hairlineWidth: 1 },
   useColorScheme: () => 'light',
+  AppState: { addEventListener: () => ({ remove() {} }) },
   Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove() {} }) }
 }))
 vi.mock(
@@ -63,10 +66,11 @@ vi.mock('../components/nav-bar/NavBarButton', () => ({
   NavBarButton: (props: { accessibilityLabel: string; onPress: () => void; active?: boolean }) =>
     createElement('Button', props)
 }))
-vi.mock('../components/feedback/TransientToast', () => ({
-  TransientToast: () => null,
-  useTransientToast: () => ({ message: null, showToast: () => {} })
-}))
+vi.mock('../components/feedback/TransientToast', () => {
+  // Stable, as the real one is: a new one each render would send held answers.
+  const showToast = () => {}
+  return { TransientToast: () => null, useTransientToast: () => ({ message: null, showToast }) }
+})
 vi.mock('../components/feedback/MobileStateView', () => ({
   MobileNoMatchState: ({ message }: { message: string }) => createElement('Text', {}, message),
   MobileStateView: ({ title }: { title: string }) => createElement('Text', {}, title),
@@ -85,6 +89,7 @@ vi.mock('../components/controls/MobileSwitch', () => ({
     createElement('Switch', { onValueChange, accessibilityLabel: 'Needs you only' })
 }))
 vi.mock('./MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
+vi.mock('./MobileBotFaceStack', () => ({ MobileBotFaceStack: () => null }))
 vi.mock('./items/MobileBotItemsTab', () => ({
   ReadFailed: ({ onRetry }: { onRetry: () => void }) =>
     createElement('Button', { label: 'Retry', onPress: onRetry }),
@@ -92,7 +97,7 @@ vi.mock('./items/MobileBotItemsTab', () => ({
 }))
 vi.mock('./items/MobileBotNeedsYouGroup', () => ({
   MobileBotNeedsYouGroup: ({ asks }: { asks: { title: string }[] }) =>
-    createElement('Asks', {}, asks.map((ask) => ask.title).join(','))
+    createElement('Asks', { asks }, asks.map((ask) => ask.title).join(','))
 }))
 vi.mock('./items/MobileBotItemRow', () => ({ MobileBotItemRow: () => null }))
 vi.mock('./items/MobileBotItemPage', () => ({ MobileBotItemPage: () => null }))
@@ -359,3 +364,51 @@ it.each([false, true])(
     expect(text()).not.toContain('Nothing needs you')
   }
 )
+
+it('hides a group ask answered under the key its row answers with', async () => {
+  await act(async () => {
+    renderer = create(createElement(MobileBotGroupItems, props()))
+  })
+  await act(async () => {
+    request('bots.groups.list').resolve(response({ groups: [group] }))
+  })
+  await flush()
+  await act(async () => {
+    request('bots.items.owner.list').resolve(
+      response({ items: [planned], counts: {}, seenEventId: 'e10' })
+    )
+    request('bots.chatTree').resolve(
+      response(
+        tree([
+          {
+            chatId: 'example-chat',
+            title: 'Example question',
+            origin: 'side',
+            live: 'needs-you',
+            lastActiveAt: 1,
+            unread: false,
+            closed: false,
+            running: [],
+            runningTotal: 0,
+            finished: [],
+            finishedTotal: 0,
+            failedTotal: 0
+          }
+        ])
+      )
+    )
+  })
+  await flush()
+  const asks: PhoneAsk[] = renderer.root.findAll((node) => Array.isArray(node.props.asks))[0]!.props
+    .asks
+  const [ask] = asks
+  let held = { undo: () => false }
+  act(() => {
+    held = holdNeedsYouAnswer(needsYouAskKey(ask), async () => null)
+  })
+  expect(text()).not.toContain('Example question')
+  act(() => {
+    expect(held.undo()).toBe(true)
+  })
+  expect(text()).toContain('Example question')
+})

@@ -434,7 +434,8 @@
       "copyFailed": "Kopieren fehlgeschlagen",
       "copyMessage": "Nachricht kopieren",
       "selectText": "Text auswählen",
-      "rewind": "Bis hierher zurücksetzen"
+      "rewind": "Bis hierher zurücksetzen",
+      "title": "Nachricht"
     },
     "nativeChatImageViewer": {
       "closeImage": "Bild schließen",
@@ -1285,6 +1286,7 @@
       }
     },
     "messageTime": {
+      "today": "Heute {{time}}",
       "yesterday": "Gestern {{time}}"
     },
     "pairedServerAsk": {
@@ -1410,6 +1412,11 @@
     },
     "authFailedBannerActions": {
       "repair": "Erneut koppeln"
+    },
+    "desktopLinkPairing": {
+      "message": "Dieses Telefon wurde über einen Link für eine andere Orca-App gekoppelt, daher sind seine Chats ausgeblendet. Mit dem Code auf dem Computer unter Einstellungen → Mobil erneut koppeln oder orca pair --mobile auf dem Server ausführen.",
+      "repair": "Erneut koppeln",
+      "title": "Chats sind auf diesem Telefon ausgeblendet"
     },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Zurücksetzung bereits erfolgt",
@@ -1541,7 +1548,6 @@
       "editFileNote": "Dateinotiz bearbeiten",
       "stale": "Veraltet",
       "untracked": "Nicht versioniert",
-      "notStaged": "Nicht vorgemerkt",
       "viewed": "Angesehen",
       "renamedFrom": "Umbenannt von {{oldPath}}",
       "threadsWhenInSync_one": "Der zugehörige GitHub-Kommentar erscheint hier, sobald dieser Branch dem Pull Request entspricht.",
@@ -1570,7 +1576,8 @@
       "deletedLine": "Gelöschte Zeile",
       "deletedLineNumber": "Gelöschte Zeile {{number}}",
       "editNoteOnLine": "Notiz zu Zeile {{number}} bearbeiten",
-      "selectLine": "Zeile {{number}} auswählen"
+      "selectLine": "Zeile {{number}} auswählen",
+      "fileLine": "Zeile {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Zum Neuordnen ziehen",
@@ -1597,9 +1604,7 @@
       "dismissNotice": "Hinweis verwerfen"
     },
     "htmlPreview": {
-      "preview": "Vorschau",
       "previewRenderedHtml": "Gerendertes HTML in der Vorschau anzeigen",
-      "source": "Quelltext",
       "title": "HTML-Vorschau",
       "viewHtmlSource": "HTML-Quelltext anzeigen"
     },
@@ -1880,7 +1885,6 @@
       "title": "Dateien",
       "search": "Zu Datei wechseln",
       "noMatches": "Keine passenden Dateien",
-      "current": "aktuell",
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
@@ -2347,8 +2351,6 @@
       "unconfirmed": "Der Upload konnte nicht bestätigt werden. Prüfe den Ordner."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Geladenen Markdown-Quelltext kopieren",
-      "copySource": "Markdown-Quelltext kopieren",
       "previewMode": "Vorschau",
       "sourceMode": "Quelltext",
       "viewPreview": "Gerenderte Markdown-Vorschau anzeigen",
@@ -2409,11 +2411,13 @@
       "notUtf8": "Diese Datei ist kein UTF-8-Text und kann daher hier nicht gespeichert werden",
       "cannotOverwrite": "Die Datei auf dem Datenträger kann hier nicht mehr bearbeitet werden",
       "tooLargeToSave": "Zu groß zum Speichern vom Smartphone aus",
-      "title": "Vorschau"
+      "title": "Vorschau",
+      "fileActions": "Weitere Dateiaktionen"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Dateivorschau",
-      "truncatedNote": "Vorschau gekürzt. Dateigröße: {{size}}."
+      "truncatedNote": "Vorschau gekürzt. Dateigröße: {{size}}.",
+      "lineNotLoaded": "Zeile {{line}} ist nicht im geladenen Teil. Das Ende wird angezeigt.",
+      "linePastEnd": "Zeile {{line}} liegt hinter dem Dateiende. Das Ende wird angezeigt."
     },
     "markdownPreviewImage": {
       "expandFallback": "Bild vergrößern",
@@ -2434,6 +2438,10 @@
       "discard": "Verwerfen",
       "restore": "Wiederherstellen",
       "unsavedFrom": "Nicht gespeicherte Änderungen von {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "In Sitzung öffnen",
+      "saveFirst": "Speichere zuerst deine Änderungen"
     }
   },
   "home": {
@@ -2518,13 +2526,13 @@
       "offManyTitle": "Bots sind auf deinen Computern ausgeschaltet",
       "offManyBody": "Zum Aktivieren Orca auf jedem Computer öffnen und zu „Einstellungen › Bots › Bots aktivieren“ gehen.",
       "waits": {
-        "questions_one": "Frage",
+        "questions_one": "{{count}} Frage",
         "questions_other": "{{count}} Fragen",
-        "access_one": "Zugriffsanfrage",
+        "access_one": "{{count}} Zugriffsanfrage",
         "access_other": "{{count}} Zugriffsanfragen",
-        "workers_one": "Worker",
+        "workers_one": "{{count}} Worker",
         "workers_other": "{{count}} Worker",
-        "items_one": "Eintrag",
+        "items_one": "{{count}} Eintrag",
         "items_other": "{{count}} Einträge"
       },
       "pairComputer": "Einen Computer koppeln, um seine Bots hier zu sehen.",
@@ -2738,12 +2746,15 @@
     "workspaceOptionsSheet": {
       "backToOptions": "Zurück zu den Arbeitsbereichsoptionen",
       "cardDisplay": "Kartendarstellung",
+      "showSleeping": "Ruhende",
+      "showDefaultBranch": "Standard-Branch",
+      "showAutomationWorkspaces": "Automatisierungen",
+      "showCliWorkspaces": "CLI",
+      "showOtherDevicesWorkspaces": "Andere Geräte",
+      "showNoBranch": "Ohne Branch",
       "cardLayout": "Kartenlayout",
       "exceptDefaultBranch": "Außer Standard-Branch",
-      "filters": "Filter",
       "groupBy": "Gruppieren nach",
-      "hideDefaultBranch": "Standard-Branch ausblenden",
-      "hideSleeping": "Ruhende Arbeitsbereiche ausblenden",
       "localLinux": "Lokales Linux",
       "localMac": "Lokaler Mac",
       "localWindows": "Lokales Windows",
@@ -2755,10 +2766,6 @@
       "done": "Fertig",
       "reset": "Leeren",
       "computers": "Computer",
-      "hideAutomationWorkspaces": "Automatisierungs-Arbeitsbereiche ausblenden",
-      "hideCliWorkspaces": "CLI-Arbeitsbereiche ausblenden",
-      "hideOtherDevicesWorkspaces": "Arbeitsbereiche anderer Geräte ausblenden",
-      "hideNoBranch": "Arbeitsbereiche ohne Branch ausblenden",
       "saving": "Wird gespeichert…",
       "stillSaving": "Wird noch gespeichert…",
       "thisComputer": "Dieser Computer",
@@ -3013,7 +3020,8 @@
       "willMergeWhenReady": "Wird gemergt, sobald möglich",
       "mergeWhenReady": "Mergen, sobald möglich",
       "viewedOf": "{{viewed}} von {{total}} angesehen",
-      "commentsOnFiles": "{{comments}} Kommentare in {{files}} Dateien",
+      "fileComments_one": "{{count}} Kommentar",
+      "fileComments_other": "{{count}} Kommentare",
       "filesChanged_one": "{{count}} Datei geändert",
       "filesChanged_other": "{{count}} Dateien geändert",
       "editDescription": "Beschreibung bearbeiten",
@@ -3077,13 +3085,19 @@
       "namesAndMore": "{{names}} und {{count}} weitere",
       "running": "{{count}} laufend",
       "filterComments": "Kommentare filtern",
+      "unresolved": "Ungelöst",
+      "all": "Alle",
+      "resolved": "Gelöst",
+      "commentsSubtitleUnresolved": "#{{number}} · {{count}} ungelöst",
+      "commentsSubtitleAll": "#{{number}} · {{count}} insgesamt",
+      "comment": "Kommentar",
+      "previewSuggestion": "Änderungsvorschlag",
+      "previewNoText": "Nur Code oder Bilder",
+      "showAll": "Alle anzeigen",
       "commentOnPr": "#{{number}} kommentieren…",
-      "unresolvedCount": "Ungelöst {{count}}",
       "allCount": "Alle {{count}}",
       "noUnresolved": "Keine ungelösten Threads.",
-      "resolvedCount": "Erledigt {{count}}",
       "hideBots": "Bots ausblenden",
-      "bot": "Bot",
       "commentActions": "Weitere Optionen für diesen Kommentar",
       "replyAndMore": "{{body}} (+{{count}} weitere)",
       "severityCritical": "Kritisch",
@@ -3289,8 +3303,7 @@
       "workflow": "Arbeitsablauf im Hintergrund"
     },
     "browserTabActionSheet": {
-      "hardReload": "Ohne Cache neu laden",
-      "title": "Browser"
+      "hardReload": "Ohne Cache neu laden"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "Andere Tabs schließen"
@@ -3339,9 +3352,6 @@
       "branch": "Branch",
       "staged": "Vorgemerkt",
       "unstaged": "Nicht vorgemerkt",
-      "positionUncommitted": "{{position}} von {{count}} · nicht committet",
-      "positionInCommit": "{{position}} von {{count}} in diesem Commit",
-      "positionViewed": "{{position}} von {{count}} · {{viewedCount}} angesehen",
       "commitFiles_one": "{{count}} Datei",
       "commitFiles_other": "{{count}} Dateien",
       "uncommittedFiles_one": "{{count}} nicht committet",
@@ -3521,8 +3531,7 @@
       "sourceControl": "Quellcodeverwaltung",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
-      "items": "Einträge",
-      "textSize": "Textgröße"
+      "items": "Einträge"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",
@@ -3545,9 +3554,6 @@
       "photos": "Fotos",
       "skills": "Skills",
       "workspaceFile": "Datei im Arbeitsbereich"
-    },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Einklappen"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Im Terminal fortsetzen"
@@ -3691,8 +3697,6 @@
       "discard": "Verwerfen",
       "discardChanges": "Änderungen verwerfen",
       "discardMessage": "Entwurf auf dem Smartphone durch die neueste Datei vom Desktop ersetzen?",
-      "file": "Datei",
-      "markdown": "Markdown",
       "markdownNote": "Markdown-Notiz",
       "newTab": "Neuer Tab",
       "notesCopied": "Notizen kopiert",
@@ -3713,7 +3717,10 @@
       "terminalName": "Terminal-Name",
       "allowAutoClose": "Automatisches Schließen erlauben",
       "agents": "Agenten",
-      "renameTerminalFailed": "Das Terminal konnte nicht umbenannt werden. {{reason}}"
+      "renameTerminalFailed": "Das Terminal konnte nicht umbenannt werden. {{reason}}",
+      "renameChat": "Chat umbenennen",
+      "chatName": "Chat-Name",
+      "renameChatFailed": "Der Chat konnte nicht umbenannt werden. {{reason}}"
     },
     "sourceControlLaunchAgent": {
       "noEnabledAgent": "Auf dem Host dieses Arbeitsbereichs wurde kein aktivierter KI-Agent erkannt.",
@@ -3766,7 +3773,8 @@
     },
     "useCloseActions": {
       "closeFailed": "Der Tab konnte nicht geschlossen werden. Versuche es erneut.",
-      "closeFailedDesktopNotReady": "Der Tab konnte nicht geschlossen werden. Orca wird auf deinem Computer noch geladen. Versuche es gleich noch einmal."
+      "closeFailedDesktopNotReady": "Der Tab konnte nicht geschlossen werden. Orca wird auf deinem Computer noch geladen. Versuche es gleich noch einmal.",
+      "chatNameEmpty": "Ein Chat-Name darf nicht leer sein"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Browser-Befehl fehlgeschlagen",
@@ -3822,7 +3830,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "Kopieren fehlgeschlagen",
-      "copyPathFailed": "Pfad konnte nicht kopiert werden",
       "markdownTitle": "Markdown",
       "pathCopied": "Pfad kopiert",
       "saveFailed": "Speichern fehlgeschlagen",
@@ -4107,11 +4114,6 @@
       "closeTab": "Tab schließen"
     },
     "tabRows": {
-      "browser": "Browser",
-      "markdown": "Markdown-Notiz",
-      "file": "Datei",
-      "chat": "Chat",
-      "terminal": "Terminal",
       "asks": "Fragt",
       "allowTool": "{{tool}} zulassen?"
     },
@@ -4139,14 +4141,6 @@
       "hint": "Zeigt alle Tabs",
       "needYou_one": "{{count}} braucht dich",
       "needYou_other": "{{count}} brauchen dich"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat-Text",
-      "size": "Größe",
-      "moreChat": "Weitere Texteinstellungen",
-      "terminalTitle": "Terminal-Text",
-      "pointsAndColumns": "{{points}} · {{count}} Spalten",
-      "moreTerminal": "Weitere Terminal-Einstellungen"
     },
     "terminalChatContinuation": {
       "busy": "Ein anderer Chat oder ein anderes Terminal wird geöffnet. Warte kurz und versuche es dann erneut.",
@@ -5617,6 +5611,7 @@
     "hostWorkspaceListStates": {
       "checkHost": "Prüfen, ob der Computer wach ist und Orca läuft",
       "empty": "Keine Arbeitsbereiche",
+      "tapPlusToStart": "Auf + tippen, um einen zu starten",
       "loadFailed": "Arbeitsbereiche von diesem Host konnten nicht geladen werden.",
       "pairingRefused": "Kopplung abgelehnt",
       "pairAgain": "Über Orca auf dem Computer erneut koppeln.",
@@ -5709,8 +5704,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Das ursprüngliche Agentenfenster kann nicht mehr geöffnet werden. Gespeicherte Ausgaben bleiben hier.",
       "allRuns": "Alle Ausführungen",
       "scheduledFor": "Geplant für",
-      "capturedTruncated": "Erfasst {{date}} · Ausgabe vom Host gekürzt",
-      "capturedDate": "Erfasst {{date}}",
       "openAgent": "Agenten öffnen",
       "retryHistory": "Verlauf erneut laden",
       "fullOutputUnavailable": "Die vollständige Ausgabe konnte nicht geladen werden.",
@@ -5857,7 +5850,8 @@
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
-      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet."
+      "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet.",
+      "runCancelled": "Abgebrochen, bevor Orca das Ende dieses Laufs gesehen hat."
     },
     "botTarget": {
       "fieldLabel": "Bot oder Projekt",
@@ -6059,7 +6053,9 @@
           "kimiCredentialsMissingToken": "In der Kimi-Zugangsdatendatei fehlt ein Zugriffstoken",
           "kimiQuotaWindowsMissing": "Die Kimi-Nutzungsantwort enthielt keine Kontingent-Zeitfenster",
           "wslKimiHomeUnavailable": "WSL-Kimi-Home-Verzeichnis für {{distro}} nicht verfügbar",
-          "kimiSessionExpired": "Kimi-Sitzung abgelaufen — kimi {{where}} ausführen und dann die Nutzung erneut abrufen.",
+          "kimiSessionExpiredLocal": "Kimi-Sitzung abgelaufen — führe kimi auf dem Computer aus, auf dem Orca läuft, und rufe dann die Nutzungsdaten erneut ab.",
+          "kimiSessionExpiredWsl": "Kimi-Sitzung abgelaufen — führe kimi in WSL ({{distro}}) aus und rufe dann die Nutzungsdaten erneut ab.",
+          "kimiSessionExpiredWslDefault": "Kimi-Sitzung abgelaufen — führe kimi in der Standard-WSL-Distribution aus und rufe dann die Nutzungsdaten erneut ab.",
           "kimiUsageUnauthorizedHttp": "Kimi-Nutzungsanfrage nicht autorisiert (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi-Nutzungsanfrage fehlgeschlagen (HTTP {{status}})",
           "grokNotSignedIn": "Nicht bei Grok angemeldet — grok login ausführen",
@@ -6095,6 +6091,7 @@
           "kimiCredentialsUnreadable": "Kimi-Zugangsdaten konnten nicht gelesen werden",
           "kimiUsageRequestFailed": "Kimi-Nutzungsanfrage fehlgeschlagen",
           "grokUsageRequestFailed": "Grok-Nutzungsanfrage fehlgeschlagen",
+          "grokBuild2UsageUnsupported": "Grok-Nutzung ist für Anmeldungen über Grok Build 2.0 noch nicht verfügbar",
           "rpcTimeout": "RPC-Zeitüberschreitung",
           "rpcFailed": "RPC fehlgeschlagen",
           "signInWithChatgpt": "Mit ChatGPT anmelden",
@@ -6171,6 +6168,7 @@
     },
     "sections": {
       "needsYou": "Benötigt dich",
+      "failed": "Fehlgeschlagen",
       "working": "In Arbeit",
       "done": "Erledigt",
       "offline": "Offline",
@@ -6320,18 +6318,15 @@
       "looked": "Zuletzt umgesehen: {{time}}",
       "yesterdayAt": "gestern {{time}}",
       "looking": "Sieht sich um…",
-      "start": "Starten",
       "dismiss": "Ausblenden",
       "dismissTitle": "{{title}} ausblenden",
-      "showMore_one": "{{count}} weiteren anzeigen",
-      "showMore_other": "{{count}} weitere anzeigen",
+      "openSource": "{{source}} öffnen",
       "empty": "Keine Vorschläge vom letzten Umsehen.",
       "notYet": "{{name}} hat sich noch nicht umgesehen. Wähle in den Einstellungen „Jetzt umsehen“, sonst sieht sich der Bot ein paar Mal am Tag von selbst um.",
       "startFailed": "Dieser Vorschlag ist nicht mehr aufgeführt.",
       "lookNowRunning": "Sieht sich bereits um.",
       "lookNowPaused": "Schalte den Bot ein, damit er sich umsieht.",
       "lookNowFailed": "Das Umsehen konnte nicht gestartet werden. Versuche es erneut.",
-      "showMore": "{{count}} weitere anzeigen",
       "newInUpNext": "{{count}} neu unter „Vorschläge“"
     },
     "lookAround": {
@@ -6495,11 +6490,15 @@
       "never": "Noch nicht",
       "tidying": "Wird aufgeräumt…",
       "now": "Jetzt aufräumen",
-      "merged": "Zusammengeführte wiederholte Zeilen: {{count}}",
+      "merged_one": "{{count}} wiederholte Zeile zusammengeführt",
+      "merged_other": "{{count}} wiederholte Zeilen zusammengeführt",
       "replaced": "Als ersetzt markiert: {{fact}}",
-      "filed": "In memory/{{topic}}.md abgelegte Zeilen: {{count}}",
-      "moved": "Ins Archiv verschobene alte Zeilen: {{count}}",
-      "readChats": "Gelesene Chats: {{count}}",
+      "filed_one": "{{count}} Zeile in memory/{{topic}}.md abgelegt",
+      "filed_other": "{{count}} Zeilen in memory/{{topic}}.md abgelegt",
+      "moved_one": "{{count}} alte Zeile ins Archiv verschoben",
+      "moved_other": "{{count}} alte Zeilen ins Archiv verschoben",
+      "readChats_one": "{{count}} Chat gelesen",
+      "readChats_other": "{{count}} Chats gelesen",
       "took": "dauerte {{value}} min",
       "learned": "Aus Chats gelernt",
       "tidied": "Aufgeräumt",
@@ -6667,7 +6666,8 @@
         "showMore": "Mehr anzeigen",
         "placeOf": "{{index}} von {{total}}",
         "previous": "Vorheriges Element",
-        "next": "Nächstes Element"
+        "next": "Nächstes Element",
+        "numberLabel": "Element {{number}}"
       },
       "readFailedShort": "Laden fehlgeschlagen.",
       "lastRead": "Die zuletzt geladenen Einträge werden angezeigt.",
@@ -6723,7 +6723,6 @@
         "replaced": "Der Agent hat eine neue Frage gestellt. Lies sie und antworte dann.",
         "replacedByNewer": "Durch eine neuere Frage ersetzt",
         "skipped": "Übersprungen",
-        "notNow": "Jetzt nicht",
         "heldImagesLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Fotos aufnimmt. Entferne einige und versuche es erneut.",
         "heldSkillsLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Skills aufnimmt. Entferne einige und versuche es erneut.",
         "heldTextLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Zeichen aufnimmt. Kürze eine Antwort und versuche es erneut."
@@ -6768,14 +6767,17 @@
       "whereItRuns": "{{need}} · dort öffnen, wo es läuft",
       "actionFor": "{{action}}: {{title}}",
       "open": "Öffnen",
-      "chat": "Dein Chat mit {{name}}",
       "access": "{{person}} hat um Zugriff gebeten",
       "fixConnector": "{{name}} öffnen",
       "pairedAsk": "{{from}} möchte {{name}} eine Nachricht senden",
       "connectorFix": "Anmelden oder Problem beheben",
       "questions": "{{count}} Fragen",
       "signInApps": "Bei {{count}} Apps anmelden",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "„{{answer}}“ gesendet",
+      "answer": "Antworten…",
+      "changed": "Es hat sich geändert, bevor deine Antwort ankam. Sieh es dir noch einmal an.",
+      "alreadySent": "Es wurde bereits gesendet."
     },
     "access": {
       "titleOne": "{{person}} Zugriff auf {{name}} geben?",
@@ -7783,7 +7785,7 @@
     "new": {
       "failed": "Bot konnte nicht erstellt werden",
       "title": "Neuer Bot",
-      "runsOnHost": "Läuft auf {{host}}.",
+      "runsOnHost": "Läuft auf {{host}}",
       "shuffle": "Anderes Bild",
       "namePlaceholder": "Gib deinem Bot einen Namen",
       "purposeLabel": "Identität",
@@ -7941,6 +7943,7 @@
     },
     "composio": {
       "viaComposio": "über Composio",
+      "viaComposioLine": "Über Composio",
       "group": "Weitere Apps über Composio",
       "showMore": "Mehr anzeigen",
       "loading": "Apps von Composio werden gelesen…",
@@ -8004,6 +8007,7 @@
     "homeFile": {
       "offline": "{{file}} öffnet sich, sobald {{host}} wieder da ist.",
       "retry": "Erneut versuchen",
+      "readFailed": "{{name}} konnte nicht gelesen werden",
       "reading": "{{file}} wird gelesen…"
     },
     "soul": {
@@ -8324,6 +8328,7 @@
     "headerValue": "Wert",
     "removeHeader": "Header entfernen",
     "headers": "Header",
+    "reenterHeader": "Header erneut eingeben",
     "headerEmpty": "Leer",
     "addHeader": "Header hinzufügen",
     "addButton": "Hinzufügen",
@@ -8342,6 +8347,7 @@
     "fromPlugins": "Aus Plugins",
     "inYourAgents": "In den Agenteneinstellungen",
     "needsSignIn": "Anmeldung erforderlich",
+    "unreadableHttp": "Gespeicherte Anmeldung oder Schlüssel nicht lesbar. Melde dich erneut an oder gib unten die Header neu ein.",
     "signIn": "Anmelden",
     "projectsOnly": "Nur {{projects}}",
     "moreFor": "Weitere Aktionen für {{name}}",

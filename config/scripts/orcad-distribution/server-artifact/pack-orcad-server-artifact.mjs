@@ -114,7 +114,7 @@ function stageSlot(templateDir, target, slotDir) {
     )
   }
   // Hashed like a desktop slot without the optional browser, which this tarball omits.
-  const version = computeOrcadFullVersion(slotDir, { target })
+  const version = computeOrcadFullVersion(slotDir, { target, agentBrowserFilename: null })
   writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)
   return version
 }
@@ -229,10 +229,9 @@ export async function packOrcaServerArtifact({ templateDir, target, outDir }) {
 
   const archive = join(outDir, `${name}.tar.gz`)
   rmSync(archive, { force: true })
-  createTar(
+  await createTar(
     {
       file: archive,
-      sync: true,
       cwd: stagingRoot,
       gzip: { level: 9 },
       portable: true,

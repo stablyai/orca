@@ -25,7 +25,6 @@ import {
   removeEveryoneWhoCanAsk,
   type SheetBot
 } from './bot-sheet-operations'
-import { MobileConnectorSourceIcon } from './MobileConnectorSourceIcon'
 import { MobileBotWhoCanAskPicker } from './MobileBotWhoCanAskPicker'
 import { MobileBotPairedServers } from './MobileBotPairedServers'
 import type { RouteBot } from './use-route-bot'
@@ -64,10 +63,7 @@ function ConnectorPeople(props: {
       : connector.notYet
   return (
     <View>
-      <SectionHeader
-        title={connector.title}
-        icon={<MobileConnectorSourceIcon source={connector.kind} size={14} />}
-      />
+      <SectionHeader title={connector.title} />
       <ListGroup separatorInset={WHO_FACE_INSET}>
         {connector.listed.map((member) => (
           <MobileWhoCanAskPersonRow

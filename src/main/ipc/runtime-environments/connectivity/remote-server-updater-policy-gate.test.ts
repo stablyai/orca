@@ -7,7 +7,9 @@ import { downloadRemoteServerUpdate } from '../../../../shared/remote-runtime/ho
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MobileDesktopRelayHost } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
 import { enforceRelayedUpdaterFrame } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
-import { RelayedPhoneReplies } from '../../../runtime/mobile-desktop-relay/relayed-phone-frames'
+import { RelayLink } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-link'
+import { RelayedPhoneReplies } from '../../../runtime/mobile-desktop-relay/relayed-phone-replies'
+import { runRelayedRequestPreflight } from '../../../runtime/mobile-desktop-relay/relayed-request-preflight'
 import { RUNTIME_PASSTHROUGH_CODES } from '../../../runtime/rpc/runtime-passthrough-codes'
 import { UpdaterRemoteStatus } from '../../../updater/lifecycle/updater-remote-status'
 import {
@@ -507,6 +509,103 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       status: { state: 'downloaded', version: '2.2.0' }
     })
   })
+})
+
+it('refuses an unpinned relayed install and skips work for stale updater requests', async () => {
+  const host: MobileDesktopRelayHost = {
+    environmentId: 'env_1',
+    fence: '1\0rt_host',
+    pairing: { v: 2, endpoint: 'ws://127.0.0.1:6769', deviceToken: 'tok_1', publicKeyB64: 'pub_1' }
+  }
+  const reply = vi.fn<(frame: string) => void>()
+  const socket = { send: vi.fn(() => true), close: () => {} }
+  const link = new RelayLink(
+    host.environmentId,
+    {
+      connectionId: 'conn_1',
+      deviceId: 'phone_1',
+      deviceToken: 'phone_token',
+      clientCapabilities: () => [],
+      reply,
+      sendBinary: () => true
+    },
+    () => 1,
+    async () => ({ host, socket, hostToken: host.pairing.deviceToken })
+  )
+  const getPolicyContext = vi.fn(() => ({
+    teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
+    emergencyFloor: null,
+    memberChannel: null,
+    getUpdateDelayDays: () => 0
+  }))
+  const getHostStatus = vi.fn(async () => hostStatus())
+  const resolveTarget = vi.fn(async () => ({
+    kind: 'target' as const,
+    targetTag: 'v2.1.0',
+    delayedUpdate: null
+  }))
+  const preflight = (method: string, isCurrent = () => true) => {
+    const request = { id: method, method }
+    link.replies.noteForwarded(request.id)
+    return runRelayedRequestPreflight({
+      hosts: {
+        list: () => ({
+          environments: [],
+          statusByEnvironmentId: new Map(),
+          sshTargetLabels: new Map(),
+          sshConnectionStates: new Map()
+        }),
+        resolve: async () => host,
+        call: async () => {
+          throw new Error('Unexpected host call')
+        },
+        hostsBrowserPage: () => false,
+        onEnvironmentRetired: () => () => {},
+        onStatusChanged: () => () => {},
+        watchChanges: () => ({ close: () => {}, current: () => true }),
+        enforceUpdaterPolicy: ({ method, params, signal }) =>
+          enforceRemoteServerUpdaterPolicy({
+            method,
+            params,
+            signal,
+            runtimeId: 'rt_host',
+            getPolicyContext,
+            getHostStatus,
+            resolveTarget
+          })
+      },
+      link,
+      request,
+      outgoing: JSON.stringify(request),
+      socket,
+      host,
+      pendingGeneration: null,
+      isCurrent,
+      timeoutMs: 1_000
+    })
+  }
+
+  expect(await preflight('updater.check', () => false)).toBeNull()
+  expect(getPolicyContext).not.toHaveBeenCalled()
+  expect(getHostStatus).not.toHaveBeenCalled()
+  expect(resolveTarget).not.toHaveBeenCalled()
+
+  expect(await preflight('updater.install')).toBeNull()
+  expect(reply).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(reply.mock.calls[0][0])).toMatchObject({
+    id: 'updater.install',
+    ok: false,
+    error: { code: 'remote_update_policy_blocked' }
+  })
+
+  getHostStatus.mockImplementationOnce(async () => {
+    link.abortController.abort()
+    return hostStatus()
+  })
+  expect(await preflight('updater.check')).toBeNull()
+  expect(resolveTarget).not.toHaveBeenCalled()
+  expect(reply).toHaveBeenCalledTimes(1)
+  expect(socket.send).not.toHaveBeenCalled()
 })
 
 describe('enforceRelayedUpdaterFrame', () => {

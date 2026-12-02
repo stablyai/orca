@@ -9,8 +9,6 @@ import type {
 
 installWorkerSendLedger('orca-codex-rollout-references')
 
-// Listing and diffing archive-sized folders before each deletion stays off Electron main.
-
 if (!parentPort) {
   throw new Error('Codex rollout references worker must run with a parent port.')
 }
@@ -25,23 +23,22 @@ const references = createCodexRolloutHistoryReferences(cachePath, controller.sig
 
 async function run(request: Exclude<CodexRolloutReferencesRequest, { op: 'abort' }>) {
   switch (request.op) {
-    case 'prepare':
-      return references.prepare(request.homes)
-    case 'refresh':
-      return references.refresh(request.homes)
-    case 'refreshBlocked':
-      return references.refreshBlocked(request.homes)
+    case 'scan':
+      return references.scan(request.homes)
+    case 'getIncompleteReasons':
+      return references.getIncompleteReasons ? references.getIncompleteReasons() : []
     case 'isReferenced':
       return references.isReferenced(request.rolloutId)
+    case 'hasAttachedChild':
+      return references.hasAttachedChild(request.threadId)
     case 'forget':
-      return references.forget(request.rolloutId, request.paths)
+      return references.forget(request.rolloutId, request.threadId)
     case 'save':
       await references.save()
       return undefined
   }
 }
 
-// One at a time, in order: a refresh must see every earlier forget.
 let queue = Promise.resolve()
 port.on('message', (request: CodexRolloutReferencesRequest) => {
   if (request.op === 'abort') {

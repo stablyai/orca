@@ -2,7 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import {
+  agentSessionConversationView,
+  type AgentSessionConversationView
+} from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { formatOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
@@ -127,5 +134,55 @@ it('tells the bot a deleted worker chat in its own workspace worked for', () => 
   committed([DELETED], false)
 
   expect(changed).toHaveBeenCalledWith({ botIds: [bot.id], kinds: ['chats'] })
+  index.dispose()
+})
+
+it("tells the bot when its chat's tab moves to or from the background, and not on a commit that moved none", () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-tree-index-'))
+  const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
+  db = orchestration
+  const bot = makeTestBot()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: CHAT }))
+  const chat = agentSessionConversationView({
+    ...base,
+    location: { ...base.location, workspaceId: home }
+  })
+  const retired = new Set<string>()
+  const background = new Set<string>()
+  let committed: (ids: readonly string[], tabsChanged: boolean) => void = () => {}
+  const changed = vi.fn()
+  const index = createBotChatTreeIndex({
+    bots: () => [bot],
+    records: () => ({
+      getRecord: (id) => (id === CHAT ? chat : null),
+      listRecords: () => [chat],
+      isSessionTabRetired: (id) => retired.has(id),
+      isSessionInBackground: (id) => background.has(id),
+      onRecordsChanged: (listener) => {
+        committed = listener
+        return () => {}
+      }
+    }),
+    db: () => orchestration,
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    inputs: () => ({ bot, workspaceId: home, links: [], automationById: new Map(), runs: [] }),
+    changed
+  })
+  index.base(bot)
+
+  committed([], true)
+  expect(changed).not.toHaveBeenCalled()
+
+  retired.add(CHAT)
+  background.add(CHAT)
+  committed([], true)
+  expect(changed).toHaveBeenCalledWith({ botIds: [bot.id], kinds: ['chats'] })
+
+  retired.clear()
+  background.clear()
+  committed([], true)
+  expect(changed).toHaveBeenCalledTimes(2)
+  expect(changed).toHaveBeenLastCalledWith({ botIds: [bot.id], kinds: ['chats'] })
   index.dispose()
 })

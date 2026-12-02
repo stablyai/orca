@@ -86,16 +86,19 @@ export type DaemonLaunchPolicy = {
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
   spawnAdmission?: 'observe' | 'enforce'
-  /** Replace a stale-version daemon once it drains on every platform, not only macOS. */
   recycleStaleDaemonOnEveryPlatform?: boolean
+  disableRustDaemon?: boolean
+  macLaunchdLabelSuffix?: string
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }
 
 export function createOutOfProcessLauncher(
   runtimeDir: string,
-  { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission }: DaemonLaunchPolicy = {}
+  policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
+  const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
   return async (socketPath, tokenPath, suppliedPidPath, suppliedLaunchNonce) => {
-    const entryPath = getDaemonEntryPath()
+    const entryPath = getDaemonEntryPath(policy.entryFileName)
     // Adoption and preflight share one absolute recovery budget.
     const launchStartedAtMs = Date.now()
     const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
@@ -146,7 +149,7 @@ export function createOutOfProcessLauncher(
         resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
       let generation = resolveGeneration()
       const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
-      const rustBinPath = await resolveRustDaemonBinary()
+      const rustBinPath = policy.disableRustDaemon ? null : await resolveRustDaemonBinary()
       const userDataPath = environment.getPath('userData')
       const rustParams = {
         entryPath: rustBinPath ?? entryPath,
@@ -167,7 +170,9 @@ export function createOutOfProcessLauncher(
         if (handedOver) {
           adoptionClient = handedOver.client
           return await preserveDaemon().catch(async (error) => {
-            await terminateLaunchedDaemonChild(handedOver.child)
+            if (!handedOver.ownsTransferredSessions) {
+              await handedOver.shutdown?.()
+            }
             throw error
           })
         }
@@ -209,21 +214,17 @@ export function createOutOfProcessLauncher(
         try {
           return await preserveDaemon()
         } catch (error) {
-          await terminateLaunchedDaemonChild(rustLaunched.child)
+          await rustLaunched.shutdown?.()
           throw error
         }
       }
       const macHandle = await launchMacDaemonFromStableBundle(
         {
+          ...rustParams,
           entryPath,
-          userDataPath,
           runtimeDir,
-          socketPath,
-          tokenPath,
-          pidPath,
-          launchNonce,
-          macosLoginSessionWatch,
-          ...(spawnAdmission ? { spawnAdmission } : {})
+          macLaunchdLabelSuffix: policy.macLaunchdLabelSuffix,
+          entryFileName: policy.entryFileName
         },
         launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS
       )

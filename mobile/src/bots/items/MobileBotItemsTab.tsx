@@ -44,6 +44,8 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { openPhoneAsk, type PhoneAsk, type PhoneAskOpeners } from './phone-needs-you-asks'
 import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
+import type { ToastContent } from '../../components/feedback/toast-content'
+import { useNeedsYouAnswersOwner } from './needs-you-held-answers'
 import { shownRowCount } from '../../../../src/shared/list-overflow'
 
 export function MobileBotItemsTab({
@@ -88,11 +90,12 @@ export function MobileBotItemsTab({
   asks: readonly PhoneAsk[]
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
-  showToast: (message: string) => void
+  showToast: (toast: string | ToastContent) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
+  useNeedsYouAnswersOwner(true, showToast)
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])
@@ -112,8 +115,10 @@ export function MobileBotItemsTab({
       disabled={!online}
       renderItem={() => null}
       onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
+      onDeclineAccess={askOpeners.decline}
       client={client}
-      onSkipFailed={showToast}
+      hostName={hostName}
+      showToast={showToast}
     />
   )
   if (!read) {
@@ -180,7 +185,7 @@ export function MobileBotItemsTab({
     )
   } else {
     const disabled = failed || !online
-    const row = (item: BotItem, id: BotItemGroupId) => (
+    const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => (
       <MobileBotItemRow
         key={item.uid}
         item={item}
@@ -193,7 +198,10 @@ export function MobileBotItemsTab({
         onPress={() =>
           selecting ? toggle(item) : onOpen(item, botItemWalkOf(groups, closedTotal, item.uid))
         }
-        onLongPress={() => (selecting ? toggle(item) : setSheet({ kind: 'row', item }))}
+        onLongPress={(anchor) =>
+          selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
+        }
+        answers={selecting ? undefined : answers}
       />
     )
     // Paused and offline say so elsewhere, as on the desktop.
@@ -212,10 +220,12 @@ export function MobileBotItemsTab({
           items={groups.needs_you}
           now={now}
           disabled={disabled}
-          renderItem={(item) => row(item, id)}
+          renderItem={(item, answers) => row(item, id, answers)}
           onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
+          onDeclineAccess={askOpeners.decline}
           client={client}
-          onSkipFailed={showToast}
+          hostName={hostName}
+          showToast={showToast}
         />
       ) : (
         <ItemGroup
@@ -312,16 +322,21 @@ export function ItemGroup({
   return (
     <View>
       <SectionHeader
-        title={`${botItemGroupName(id, t)} ${total}`}
+        title={botItemGroupName(id, t)}
+        count={total}
+        accessibilityLabel={`${botItemGroupName(id, t)} ${total}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
-        trailing={
+        action={
           onCancelAll && !folded ? (
             <MobileBotTextButton
               label={t('bots.items.stale.cancelAll', 'Cancel all')}
               onPress={onCancelAll}
             />
-          ) : fresh.length > 0 && folded ? (
+          ) : undefined
+        }
+        trailing={
+          fresh.length > 0 && folded ? (
             <View style={styles.fresh}>
               <View style={styles.unseen} />
               <Text style={styles.freshText}>

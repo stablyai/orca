@@ -147,6 +147,10 @@ export async function enforceRelayedUpdaterFrame(
   phone: Pick<RelayedPhone, 'reply'>,
   isCurrent: () => boolean
 ): Promise<string | null> {
+  const { signal } = link.abortController
+  if (!isCurrent() || signal.aborted) {
+    return null
+  }
   if (request.method === 'status.get' || request.method === 'updater.getStatus') {
     await hosts.prepareRelayedStatus?.()
     return frame
@@ -168,9 +172,9 @@ export async function enforceRelayedUpdaterFrame(
     host,
     method: request.method,
     params: parsed.params,
-    signal: link.abortController.signal
+    signal
   })
-  if (!isCurrent()) {
+  if (!isCurrent() || signal.aborted) {
     return null
   }
   if (decision.kind === 'respond') {
