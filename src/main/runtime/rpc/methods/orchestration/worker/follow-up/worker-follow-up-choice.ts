@@ -116,7 +116,8 @@ export async function chooseWorkerFollowUpPlacement(
             reopen: () =>
               reopenWorkerChat(runtime, db, handle, {
                 externalCustody: !released(resource),
-                releasedAt: resource.release_completed_at
+                // Older releases stored whole seconds and could have closed a tab the user reopened.
+                releasedAt: resource.release_completed_at?.includes('.')
                   ? orchestrationTimestampToMs(resource.release_completed_at)
                   : null
               })
