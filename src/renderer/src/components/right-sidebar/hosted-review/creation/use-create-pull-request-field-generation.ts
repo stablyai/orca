@@ -1,3 +1,4 @@
+import { hostedReviewBaseForGeneration } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -170,7 +171,7 @@ export function useCreatePullRequestFieldGeneration({
         const result = await generateRuntimePullRequestFields(
           requestContext,
           {
-            base: base.trim(),
+            base: hostedReviewBaseForGeneration(base),
             title,
             body,
             draft,

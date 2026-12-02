@@ -15,6 +15,7 @@ import {
   localizedCreateException
 } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import {
+  hostedReviewBaseForGeneration,
   normalizeHostedReviewHeadRef,
   normalizeHostedReviewBaseRef as stripBaseRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
@@ -134,6 +135,7 @@ export function useSourceControlCreatePrIntentReview({
             { ...operationGitContext(target, useAppStore.getState().settings), repo: activeRepo },
             {
               ...fields,
+              base: hostedReviewBaseForGeneration(fields.base),
               provider: eligibility.provider,
               useTemplate: currentDefaults.useTemplate
             }

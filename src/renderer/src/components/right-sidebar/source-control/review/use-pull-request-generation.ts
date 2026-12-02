@@ -1,3 +1,7 @@
+import {
+  hostedReviewBaseForGeneration,
+  hostedReviewBaseNeedsExactRefSupport
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { resolveSourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import {
   useSourceControlState,
@@ -153,7 +157,7 @@ export function useSourceControlPullRequestGeneration({
               connectionId: context.connectionId
             },
             {
-              base: seed.base.trim(),
+              base: hostedReviewBaseForGeneration(seed.base),
               title: seed.title,
               body: seed.body,
               draft: seed.draft,
@@ -184,7 +188,9 @@ export function useSourceControlPullRequestGeneration({
               record,
               requestId,
               result: {
-                base: result.fields.base.trim(),
+                base: hostedReviewBaseNeedsExactRefSupport(seed.base)
+                  ? seed.base
+                  : result.fields.base.trim(),
                 title: result.fields.title,
                 body: result.fields.body,
                 draft: result.fields.draft

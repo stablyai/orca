@@ -173,10 +173,20 @@ async function preparePullRequestBranch(
   execGit: GitExec,
   base: string
 ): Promise<PullRequestBranchPreparation> {
-  const { comparisonBase, fetchTarget } = resolveComparisonBase(
-    base,
-    await getPullRequestRemoteRefState(execGit, base, MAX_PULL_REQUEST_CONTEXT_BYTES)
+  if (base.startsWith('refs/heads/')) {
+    return { comparisonBase: base, branchChanged: false }
+  }
+  const remotePrefix = 'refs/remotes/'
+  const isTrackingRef = base.startsWith(remotePrefix)
+  const selector = isTrackingRef ? base.slice(remotePrefix.length) : base
+  const state = await getPullRequestRemoteRefState(
+    execGit,
+    selector,
+    MAX_PULL_REQUEST_CONTEXT_BYTES
   )
+  const { comparisonBase, fetchTarget } = isTrackingRef
+    ? { comparisonBase: base, fetchTarget: parseRemoteBranch(selector, state.remotes) }
+    : resolveComparisonBase(selector, state)
   // Fetch only selected base; unrelated stale contributor remotes must not block generation.
   await fetchComparisonBase(execGit, fetchTarget)
   return {

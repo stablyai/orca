@@ -1,3 +1,4 @@
+import { hostedReviewBaseNeedsExactRefSupport } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import {
   getWorkspaceJiraIssueKey,
@@ -141,7 +142,10 @@ export function useCreatePullRequestDialogFields({
       const currentRevisions = fieldRevisionsRef.current
       const nextFields = { base, title, body, draft }
       // Replace only fields unchanged since generation began.
-      if (currentRevisions.base === seedRevisions.base) {
+      if (
+        currentRevisions.base === seedRevisions.base &&
+        !hostedReviewBaseNeedsExactRefSupport(base)
+      ) {
         nextFields.base = fields.base.trim()
         setBase(nextFields.base)
         setBaseQuery('')

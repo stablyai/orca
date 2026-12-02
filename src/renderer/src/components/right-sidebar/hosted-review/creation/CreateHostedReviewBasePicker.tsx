@@ -128,7 +128,9 @@ export function CreateHostedReviewBasePicker({
     }
     if (event.key === 'Enter') {
       event.preventDefault()
-      commitSearch(baseResults[activeResult] ?? (trimmedQuery === baseLabel ? base : baseQuery))
+      commitSearch(
+        baseResults[activeResult] ?? (trimmedQuery && trimmedQuery === baseLabel ? base : baseQuery)
+      )
       return
     }
     if (event.key === 'Escape') {

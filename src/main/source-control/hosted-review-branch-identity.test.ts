@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { createHostedReview } from './hosted-review-creation'
+import { getPullRequestDraftContext } from '../text-generation/pull-request-context/pull-request-context'
 
 let repoPath: string
 let submissions: unknown[]
@@ -24,11 +25,22 @@ beforeAll(() => {
     '-m',
     'Fixture'
   )
+  git('branch', 'origin/topic')
+  git(
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.test',
+    'commit',
+    '--allow-empty',
+    '-m',
+    'Review change'
+  )
   git('remote', 'add', 'origin', 'https://codeberg.org/fixture/repo.git')
   git('update-ref', 'refs/remotes/origin/published-head', 'HEAD')
   git('update-ref', 'refs/remotes/origin/feature', 'HEAD')
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-  git('update-ref', 'refs/remotes/origin/origin/topic', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/origin/topic', 'refs/heads/origin/topic')
   git('update-ref', 'refs/remotes/origin/other', 'HEAD')
   git('update-ref', 'refs/remotes/upstream/Feature', 'HEAD')
   git('config', 'branch.Feature.remote', 'origin')
@@ -92,3 +104,21 @@ it.each([
   expect(await submitReview(base)).toMatchObject({ ok: false, reason })
   expect(submissions).toEqual([])
 })
+
+it.each(['refs/heads/origin/topic', 'refs/remotes/origin/origin/topic'])(
+  'generates review context against %s',
+  async (base) => {
+    const context = await getPullRequestDraftContext(
+      async (args) => ({
+        stdout: execFileSync('git', ['-c', 'remote.origin.url=.', ...args], {
+          cwd: repoPath,
+          encoding: 'utf8',
+          stdio: 'pipe'
+        })
+      }),
+      { base, currentTitle: '', currentBody: '', currentDraft: false }
+    )
+
+    expect(context).toMatchObject({ base, commitSummary: '- Review change' })
+  }
+)

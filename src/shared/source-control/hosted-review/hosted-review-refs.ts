@@ -14,6 +14,18 @@ export function normalizeHostedReviewBaseRef(ref: string): string {
     : trimmed.replace(/^(?:origin|upstream)\//, '')
 }
 
+export function hostedReviewBaseNeedsExactRefSupport(ref: string): boolean {
+  const branch = normalizeHostedReviewBaseRef(ref)
+  return normalizeHostedReviewBaseRef(branch) !== branch
+}
+
+export function hostedReviewBaseForGeneration(ref: string): string {
+  const selector = ref.trim()
+  return selector.startsWith('refs/') || hostedReviewBaseNeedsExactRefSupport(selector)
+    ? selector
+    : normalizeHostedReviewBaseRef(selector)
+}
+
 /** Exclude only a remote's direct symbolic HEAD, preserving branches like feature/HEAD. */
 export function isRemoteHeadRef(ref: string, remotes: readonly string[] = []): boolean {
   // Every true result ends in `/HEAD`, so ordinary refs can skip the remote copy+sort.
@@ -44,7 +56,16 @@ export function normalizeCreateReviewBaseSearchResults(
     }
     seen.add(branch)
     // Keep literal names that would otherwise be read as remote shorthand or a namespace.
-    branches.push(normalizeHostedReviewBaseRef(branch) === branch ? branch : `refs/heads/${branch}`)
+    if (normalizeHostedReviewBaseRef(branch) === branch) {
+      branches.push(branch)
+    } else {
+      branches.push(
+        result.refName.startsWith('refs/remotes/') &&
+          normalizeHostedReviewBaseRef(result.refName) === branch
+          ? result.refName
+          : `refs/heads/${branch}`
+      )
+    }
   }
   return branches
 }
