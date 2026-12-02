@@ -74,6 +74,7 @@ export type UiWindowApi = {
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
+  isFullScreen: () => Promise<boolean>
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void) => () => void
   minimize: () => void
   maximize: () => void

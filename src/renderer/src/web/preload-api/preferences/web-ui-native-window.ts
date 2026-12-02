@@ -30,6 +30,7 @@ export function createWebUiNativeWindowApi() {
     setFloatingFocus: () => {},
     setShortcutRecorderFocused: () => {},
     onRichMarkdownContextCommand: () => noopUnsubscribe,
+    isFullScreen: () => Promise.resolve(false),
     onFullscreenChanged: () => noopUnsubscribe,
     minimize: () => {},
     maximize: () => {},
