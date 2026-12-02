@@ -24,6 +24,7 @@ import { recaptureHostShellEnvironment } from '../environment/structured-agent-s
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 export type StructuredAgentAvailabilityReader = (
   agents: readonly AgentSessionAgentAvailability[]
@@ -96,7 +97,7 @@ async function observeChatProgram(
   try {
     settings = runtime.requireStore().getSettings()
     shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
-    const { command, env } = chatProgram.resolve(shellEnv, settings)
+    const { command, env } = await chatProgram.resolve(shellEnv, settings)
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
       return 'available'
@@ -151,12 +152,14 @@ export function installStructuredAgentAvailability(
     void (capture ? recaptureHostShellEnvironment() : Promise.resolve())
       .catch(() => undefined)
       .then(() =>
-        Promise.all(
-          STRUCTURED_AGENT_RUNTIME_METADATA.map(
-            async (agent): Promise<AgentSessionAgentAvailability> => ({
-              ...(await observeHostAgent(agent, runtime)),
-              chatProgram: await observeChatProgram(agent, runtime)
-            })
+        withCliCommandLookupPass(() =>
+          Promise.all(
+            STRUCTURED_AGENT_RUNTIME_METADATA.map(
+              async (agent): Promise<AgentSessionAgentAvailability> => ({
+                ...(await observeHostAgent(agent, runtime)),
+                chatProgram: await observeChatProgram(agent, runtime)
+              })
+            )
           )
         )
       )

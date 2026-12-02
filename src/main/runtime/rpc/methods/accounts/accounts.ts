@@ -164,7 +164,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       if (params.refreshProvider) {
         await refreshExplicitProviderUsage(runtime.getUsageRateLimits(), params.refreshProvider)
       } else if (params.refreshUsage) {
-        await runtime.refreshAccountsForMobile()
+        await runtime.refreshAccountsForMobile(params.displayedAccounts)
       } else if (params.refreshStaleUsage) {
         // Slow inactive-account probes keep running; the caller gets what settled in time.
         await withTimeout(
