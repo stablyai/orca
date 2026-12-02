@@ -23,6 +23,10 @@ import type { ClaudeProfileSettingsSessionHandle } from '../setup/claude-profile
 import { serializeClaudeAccountSettingsWrites } from './claude-account-settings-writes'
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
 import { ClaudeProfileSettingsPropagation } from './claude-profile-settings-propagation'
+import {
+  ClaudeProfileSettingsPassJoin,
+  type ClaudeProfileSettingsResult
+} from './claude-profile-settings-waiters'
 
 let root: string
 
@@ -517,6 +521,20 @@ it('gives a launch that joins a first setup after its settings step a later read
   await Promise.all([first, second])
   expect(setup.starts).toBe(1)
   expect(accountSettings(homes[0])).toEqual({ model: 'two' })
+})
+
+it('keeps one pending join across an empty pass that just ended', async () => {
+  const join = new ClaudeProfileSettingsPassJoin()
+  const a = Promise.withResolvers<ClaudeProfileSettingsResult>()
+  const b = Promise.withResolvers<ClaudeProfileSettingsResult>()
+  void join.join([])
+  const first = join.join([a.promise])
+  await Promise.resolve()
+  const second = join.join([b.promise])
+  a.resolve({ surfaces: {}, warnings: [] })
+  b.resolve(null)
+  expect(second).toBe(first)
+  expect(await first).toBe(false)
 })
 
 it('syncs settings when a terminal refreshes its account', async () => {
