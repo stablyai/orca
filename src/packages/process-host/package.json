@@ -70,6 +70,11 @@
       "types": "./dist/growing-byte-buffer.d.ts",
       "default": "./dist/growing-byte-buffer.js"
     },
+    "./spawn-resolution": {
+      "orca-source": "./src/spawn-resolution.ts",
+      "types": "./dist/spawn-resolution.d.ts",
+      "default": "./dist/spawn-resolution.js"
+    },
     "./windows-command-line": {
       "orca-source": "./src/windows-command-line.ts",
       "types": "./dist/windows-command-line.d.ts",
