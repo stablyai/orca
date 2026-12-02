@@ -93,3 +93,11 @@ it('drops the queued send when the dictation lands no text', async () => {
   expect(sent).not.toHaveBeenCalled()
   expect(draft()).toBe('')
 })
+
+it('drops the queued send when the dictation lands only whitespace', async () => {
+  const { send, release, deliver, target, sent } = setupQueuedSend()
+  act(() => send())
+  deliver('   ', target)
+  await act(() => release(1))
+  expect(sent).not.toHaveBeenCalled()
+})

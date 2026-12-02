@@ -113,9 +113,9 @@ export function useDictationQueuedSend(
         clear()
         return
       }
-      // An empty transcript lands nothing and misses nothing, so settled() alone would still send
+      // An empty or blank transcript lands no words and misses nothing, so settled() alone would still send
       // whatever the target holds now — text typed after the click, or an empty line.
-      const landed = (await delivery.settled()) && delivery.landedText() !== ''
+      const landed = (await delivery.settled()) && delivery.landedText().trim() !== ''
       // A cancel or failure while the words were landing drops the send.
       const stillQueued = (): boolean => sessionRef.current.run === run
       await sendIfStillQueued(queued.send, landed, stillQueued).finally(() => {
