@@ -6,6 +6,25 @@ import {
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeStructuredSessionAdapterDeps } from '../claude-structured-session-state'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
+import {
+  claudeForeignFrameRefusesStartup,
+  createClaudeInitProof,
+  readClaudeFrameString
+} from '../startup/claude-structured-init-proof'
+
+export function acceptsClaudeAcquisitionMessage(
+  message: Record<string, unknown>,
+  launch: ClaudeStructuredLaunch | null,
+  initProof: ReturnType<typeof createClaudeInitProof>
+): boolean {
+  if (readClaudeFrameString(message, 'session_id') === launch?.providerSessionId) {
+    return true
+  }
+  if (launch && claudeForeignFrameRefusesStartup(message, launch)) {
+    initProof.refuse()
+  }
+  return false
+}
 
 export function reportClaudeAcquisitionUsage(
   input: StructuredAgentSessionAcquireInput,

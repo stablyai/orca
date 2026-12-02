@@ -28,7 +28,10 @@ import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
-import { reportClaudeAcquisitionUsage } from './claude-structured-acquisition-usage'
+import {
+  acceptsClaudeAcquisitionMessage,
+  reportClaudeAcquisitionUsage
+} from './claude-structured-acquisition-message'
 
 export async function acquireClaudeSession({
   input,
@@ -84,13 +87,7 @@ export async function acquireClaudeSession({
       return
     }
     const init = proof.readClaudeInit(message)
-    if (proof.readClaudeFrameString(message, 'session_id') !== launched?.providerSessionId) {
-      if (launched && proof.claudeForeignFrameRefusesStartup(message, launched)) {
-        initProof.refuse()
-      }
-      return
-    }
-    if (handlePluginUi(message)) {
+    if (!acceptsClaudeAcquisitionMessage(message, launched, initProof) || handlePluginUi(message)) {
       return
     }
     reportClaudeAcquisitionUsage(input, deps.onAccountRateLimits, launched, message)
