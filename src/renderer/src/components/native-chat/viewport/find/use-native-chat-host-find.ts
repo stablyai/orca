@@ -92,9 +92,7 @@ export function useNativeChatHostFind({
     query.length > 0 &&
     !isTextSearchQueryTooLarge(query)
   const [answer, setAnswer] = useState<SearchAnswer | null>(null)
-  const [hostActive, setHostActive] = useState<{ request: SearchRequest; place: number } | null>(
-    null
-  )
+  const [hostActive, setHostActive] = useState<{ answer: SearchAnswer; place: number } | null>(null)
   const [range, setRange] = useState<DrawnRange | undefined>()
   const [drawnMatches, setDrawnMatches] = useState<readonly Range[]>([])
   const landingRef = useRef<Landing | null>(null)
@@ -243,14 +241,14 @@ export function useNativeChatHostFind({
     () => (result ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf) : null),
     [drawnMatches, result, itemOf]
   )
-  const pendingPlace = hostActive?.request === request ? hostActive.place : -1
+  const pendingPlace = hostActive?.answer === current ? hostActive.place : -1
   const drawnPlace =
     merge && drawn.activeIndex >= 0 ? (merge.positions[drawn.activeIndex] ?? -1) : -1
   const activePlace = pendingPlace >= 0 ? pendingPlace : drawnPlace
 
   const step = useCallback(
     (direction: 1 | -1) => {
-      if (!merge || !search) {
+      if (!merge || !search || !current) {
         drawn.step(direction)
         return
       }
@@ -272,9 +270,14 @@ export function useNativeChatHostFind({
         drawn.select(index)
         return
       }
-      setHostActive({ request, place: next })
+      setHostActive({ answer: current, place: next })
       const controller = new AbortController()
       stepRef.current = controller
+      const incompleteStep = (): void => {
+        // Only the answer that supplied this index can be invalidated by it.
+        setAnswer((latest) => (latest === current ? { request, result: null } : latest))
+        setHostActive(null)
+      }
       void search(
         { query, range, index: nativeChatFindHostIndexAt(merge, next) },
         controller.signal
@@ -282,8 +285,7 @@ export function useNativeChatHostFind({
         .then((answer) => {
           if (!controller.signal.aborted) {
             if (!answer.complete) {
-              setAnswer({ request, result: null })
-              setHostActive(null)
+              incompleteStep()
             } else if (answer.match) {
               landRef.current(answer.match, query)
             } else {
@@ -293,12 +295,15 @@ export function useNativeChatHostFind({
         })
         .catch((error: unknown) => {
           if (!controller.signal.aborted) {
-            setHostActive(null)
-            fail(error, controller.signal)
+            if (error instanceof Error && error.name === 'AbortError') {
+              setHostActive(null)
+            } else {
+              incompleteStep()
+            }
           }
         })
     },
-    [activePlace, drawn, fail, merge, query, range, request, search]
+    [activePlace, current, drawn, merge, query, range, request, search]
   )
 
   return merge

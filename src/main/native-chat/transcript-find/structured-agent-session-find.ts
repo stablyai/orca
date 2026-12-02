@@ -22,38 +22,39 @@ import {
 } from './structured-agent-session-find-cache'
 
 const YIELD_CHARS = 2 ** 20
-const MAX_COMPLETE_COUNT_ROWS = 2 ** 18
+const MAX_CACHED_COUNT_ROWS = 2 ** 18
+const UNKNOWN_COUNT = -1
 
 function compareRowPosition(a: JournalFindRow, b: JournalFindRow): number {
   return a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex || a.ordinal - b.ordinal
 }
 
 async function countRows(
-  reads: JournalSqlFindReads,
   cache: ReturnType<typeof holdFindCache>['cache'],
   opened: Awaited<ReturnType<typeof openFindRows>>,
   query: string,
   rows: readonly JournalFindRow[],
   firstOnly: boolean,
   signal?: AbortSignal
-): Promise<{ counts: number[] | Uint32Array; complete: boolean }> {
+): Promise<{ counts: number[] | Int32Array; complete: boolean }> {
   signal?.throwIfAborted()
   const folded = buildLocaleLowercaseIndex(query, false).text
   if (!folded || folded.includes(NATIVE_CHAT_FIND_SEGMENT_BREAK)) {
     return { counts: rows.map(() => 0), complete: true }
   }
   const counts = findCounts(cache, folded)
-  const completeKey =
-    !firstOnly && rows.length <= MAX_COMPLETE_COUNT_ROWS ? opened.snapshotKey : undefined
-  if (completeKey !== undefined && counts.complete?.key === completeKey) {
-    return { counts: counts.complete.counts, complete: true }
+  const snapshotKey =
+    !firstOnly && rows.length <= MAX_CACHED_COUNT_ROWS ? opened.snapshotKey : undefined
+  if (snapshotKey !== undefined && counts.snapshot?.key === snapshotKey) {
+    return { counts: counts.snapshot.counts, complete: counts.snapshot.complete }
   }
-  // Reuse the prior complete count vector across revisions in the same epoch so long chats never thrash byRow.
-  const prev = counts.complete?.epoch === opened.epoch ? counts.complete : undefined
+  // Reuse known counts across revisions even if one unchanged row exceeded the reader budget.
+  const prev = counts.snapshot?.epoch === opened.epoch ? counts.snapshot : undefined
   let prevAt = 0
   let lastRow: JournalFindRow | undefined
   const found: number[] = []
   let complete = true
+  let stable = true
   let scanned = 0
   for (let at = 0; at < rows.length; at += JOURNAL_FIND_TEXTS_PAGE) {
     signal?.throwIfAborted()
@@ -81,10 +82,10 @@ async function countRows(
     const missing = chunk.filter(({ cached }) => cached === undefined)
     let missingAt = 0
     let texts: Awaited<ReturnType<typeof opened.readTexts>> | undefined
-    for (const { row, key, cached } of chunk) {
+    for (const { key, cached } of chunk) {
       if (cached === undefined && !texts?.has(key)) {
         texts = undefined
-        texts = await opened.readTexts(missing.slice(missingAt))
+        texts = await opened.readTexts(missing.slice(missingAt), folded)
       }
       let count = cached ?? 0
       const text = cached === undefined ? texts?.get(key) : undefined
@@ -107,33 +108,31 @@ async function countRows(
           }
         }
         counts.byRow.set(key, count)
-      } else if (text === null) {
-        const answer = await reads.findTextCount(
-          { row, epoch: opened.epoch, foldedQuery: folded },
-          signal
-        )
-        signal?.throwIfAborted()
-        if (answer === null) {
-          complete = false
-        } else {
-          count = answer
-          counts.byRow.set(key, count)
-        }
+      } else if (text) {
+        count = text.count
+        counts.byRow.set(key, count)
       } else if (cached === undefined) {
-        complete = false
+        count = UNKNOWN_COUNT
+        if (text === null) {
+          counts.byRow.set(key, count)
+        } else {
+          stable = false
+        }
       }
+      complete &&= count !== UNKNOWN_COUNT
       found.push(count)
       if (firstOnly && count > 0) {
         return { counts: found, complete: false }
       }
     }
   }
-  if (complete && completeKey !== undefined) {
-    counts.complete = {
+  if (stable && snapshotKey !== undefined) {
+    counts.snapshot = {
       epoch: opened.epoch,
-      key: completeKey,
+      key: snapshotKey,
       rows,
-      counts: Uint32Array.from(found)
+      counts: Int32Array.from(found),
+      complete
     }
   }
   return { counts: found, complete }
@@ -159,7 +158,7 @@ export async function findInStructuredAgentSession(
       // The anchor's rows first, then the top: the reader sees a hit before the whole chat is counted.
       const start = firstFrom(rows, input.anchor)
       const order = [...rows.slice(start), ...rows.slice(0, start)]
-      const { counts } = await countRows(reads, cache, opened, input.query, order, true, signal)
+      const { counts } = await countRows(cache, opened, input.query, order, true, signal)
       const hit = order[counts.length - 1]
       const match =
         hit && counts.at(-1)! > 0
@@ -167,15 +166,11 @@ export async function findInStructuredAgentSession(
           : null
       return { totalMatches: 0, complete: false, match, before: 0, covered: [] }
     }
-    const { counts, complete } = await countRows(
-      reads,
-      cache,
-      opened,
-      input.query,
-      rows,
-      false,
-      signal
-    )
+    const { counts, complete } = await countRows(cache, opened, input.query, rows, false, signal)
+    // Older renderers accept a successful full reply as exhaustive.
+    if (!complete) {
+      throw new Error('Could not search the entire chat history')
+    }
     const starts: number[] = []
     let total = 0
     for (const count of counts) {
@@ -216,7 +211,7 @@ export async function findInStructuredAgentSession(
             occurrence,
             index: starts[hitRow] + occurrence
           }
-    return { totalMatches: total, complete, match, before, covered }
+    return { totalMatches: total, complete: true, match, before, covered }
   } finally {
     opened?.release()
     release()

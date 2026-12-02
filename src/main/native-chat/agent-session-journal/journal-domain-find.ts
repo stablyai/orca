@@ -14,8 +14,6 @@ import {
   JOURNAL_FIND_TEXTS_PAGE,
   type JournalFindRowsRead,
   type JournalFindRowsResult,
-  type JournalFindTextCountRead,
-  type JournalFindTextCountResult,
   type JournalFindTextsRead,
   type JournalFindTextsResult
 } from './journal-find-reads'
@@ -28,7 +26,8 @@ const SEARCHABLE = `hidden=0 AND kind='message' AND root=1 AND subagent_row=0
 const FIND_PAGE_SOURCE_BYTES = 8 * 2 ** 20
 const FIND_PAGE_REPLY_BYTES = JOURNAL_READER_REPLY_BYTE_LIMIT / 4
 // Markdown is parsed as a whole. Keep the rare count-only read bounded, too.
-const FIND_SINGLE_SOURCE_BYTES = 32 * 2 ** 20
+const FIND_SINGLE_SOURCE_BYTES = JOURNAL_READER_REPLY_BYTE_LIMIT
+const FIND_SINGLE_REPLY_BYTES = (3 * JOURNAL_READER_REPLY_BYTE_LIMIT) / 4
 
 /** One keyset page of searchable rows since the latest /clear, where the transcript starts. */
 export function readJournalFindRows(
@@ -79,7 +78,7 @@ export function readJournalFindRows(
 /** Each row's drawn prose text, parsed here on the reader rather than on main. */
 export function readJournalFindTexts(
   scope: JournalSqlScope,
-  { itemIds }: JournalFindTextsRead
+  { itemIds, foldedQuery }: JournalFindTextsRead
 ): JournalFindTextsResult {
   const { prefix, epoch } = scope
   const size = findTextSizeStatement(scope)
@@ -96,7 +95,13 @@ export function readJournalFindTexts(
     }
     const bytes = Number(header.bytes)
     const entryBytes = 2 * itemId.length + 128
-    if (replyBytes + entryBytes > FIND_PAGE_REPLY_BYTES) {
+    // Isolate a large row so projections that still fit the text cache can be reused across queries.
+    const large = bytes > FIND_PAGE_SOURCE_BYTES
+    const replyLimit = texts.length === 0 ? FIND_SINGLE_REPLY_BYTES : FIND_PAGE_REPLY_BYTES
+    if (texts.length > 0 && (large || replyBytes + entryBytes + 2 * bytes > replyLimit)) {
+      break
+    }
+    if (replyBytes + entryBytes > replyLimit) {
       if (consumed === 0) {
         throw new Error('Journal Find row identity exceeds the page budget')
       }
@@ -105,43 +110,27 @@ export function readJournalFindTexts(
     if (sourceBytes > 0 && sourceBytes + bytes > FIND_PAGE_SOURCE_BYTES) {
       break
     }
-    let text: string | null = null
-    if (bytes <= FIND_PAGE_SOURCE_BYTES) {
-      sourceBytes += bytes
-      text = foldFindText(scope, payload.get(...prefix, itemId)?.payload_json)
-      if (replyBytes + entryBytes + 2 * text.length > FIND_PAGE_REPLY_BYTES) {
-        if (consumed > 0) {
-          break
-        }
-        text = null
-      }
+    const revision = Number(header.revision)
+    const text =
+      bytes <= FIND_SINGLE_SOURCE_BYTES
+        ? foldFindText(scope, payload.get(...prefix, itemId)?.payload_json)
+        : null
+    sourceBytes += bytes
+    replyBytes += entryBytes
+    if (text !== null && replyBytes + 2 * text.length <= replyLimit) {
+      texts.push({ itemId, revision, text })
+      replyBytes += 2 * text.length
+    } else {
+      // Keep the count from this parse even when the projected string cannot cross the wire.
+      const count = text === null ? null : scanNativeChatFindMatches(text, foldedQuery).count
+      texts.push({ itemId, revision, count })
     }
-    replyBytes += entryBytes + 2 * (text?.length ?? 0)
-    texts.push({ itemId, revision: Number(header.revision), text })
     consumed++
+    if (large || replyBytes > FIND_PAGE_REPLY_BYTES) {
+      break
+    }
   }
   return { kind: 'find-texts', epoch, consumed, texts }
-}
-
-/** Count large messages on the reader without transferring their text. */
-export function readJournalFindTextCount(
-  scope: JournalSqlScope,
-  { row, epoch, foldedQuery }: JournalFindTextCountRead
-): JournalFindTextCountResult {
-  if (scope.epoch !== epoch) {
-    return { kind: 'find-text-count', count: null }
-  }
-  const header = findTextSizeStatement(scope).get(...scope.prefix, row.itemId)
-  if (
-    !header ||
-    Number(header.revision) !== row.revision ||
-    Number(header.bytes) > FIND_SINGLE_SOURCE_BYTES
-  ) {
-    return { kind: 'find-text-count', count: null }
-  }
-  const payload = findTextPayloadStatement(scope).get(...scope.prefix, row.itemId)?.payload_json
-  const text = foldFindText(scope, payload)
-  return { kind: 'find-text-count', count: scanNativeChatFindMatches(text, foldedQuery).count }
 }
 
 function findTextSizeStatement({ db }: JournalSqlScope) {

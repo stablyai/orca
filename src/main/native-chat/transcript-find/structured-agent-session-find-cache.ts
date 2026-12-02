@@ -8,7 +8,7 @@ import type {
 } from '../agent-session-journal/journal-find-reads'
 
 type FindText = string | null
-type FindTextPage = Map<string, FindText | undefined>
+type FindTextPage = Map<string, FindText | { count: number; foldedQuery: string } | undefined>
 type TextBatch = Promise<FindTextPage>
 type RevisionReads = {
   controller: AbortController
@@ -19,11 +19,12 @@ type RevisionReads = {
 
 type QueryCounts = {
   byRow: BoundedMap<string, number>
-  complete?: {
+  snapshot?: {
     epoch: string
     key: string
     rows: readonly JournalFindRow[]
-    counts: Uint32Array
+    counts: Int32Array
+    complete: boolean
   }
 }
 
@@ -129,7 +130,7 @@ type FindRows = {
   epoch: string
   snapshotKey: string | undefined
   rows: JournalFindRow[]
-  readTexts: (chunk: FindChunkRow[]) => TextBatch
+  readTexts: (chunk: FindChunkRow[], foldedQuery: string) => TextBatch
   release: () => void
 }
 
@@ -176,7 +177,8 @@ export async function openFindRows(
           epoch,
           snapshotKey: cache.snapshot?.rows === rows ? key : undefined,
           rows,
-          readTexts: (chunk) => readChunkTexts(reads, cache, reading, epoch, chunk, signal),
+          readTexts: (chunk, foldedQuery) =>
+            readChunkTexts(reads, cache, reading, epoch, chunk, foldedQuery, signal),
           release
         }
       }
@@ -194,6 +196,7 @@ async function readChunkTexts(
   reading: RevisionReads,
   epoch: string,
   chunk: FindChunkRow[],
+  foldedQuery: string,
   signal?: AbortSignal
 ): TextBatch {
   signal?.throwIfAborted()
@@ -213,20 +216,21 @@ async function readChunkTexts(
   }
   let batch = reading.texts.get(first)
   if (!batch) {
-    batch = loadChunkTexts(reads, cache, reading, epoch, missing)
+    batch = loadChunkTexts(reads, cache, reading, epoch, missing, foldedQuery)
     for (const { key } of missing) {
       reading.texts.set(key, batch)
     }
   }
   const page = await waitForPromiseWithSignal(batch, signal)
-  if (!page.has(first)) {
-    // The other reader's byte budget may have ended before this row.
-    return readChunkTexts(reads, cache, reading, epoch, chunk, signal)
-  }
   for (const [key, text] of page) {
-    texts.set(key, text)
+    if (typeof text !== 'object' || text === null || text.foldedQuery === foldedQuery) {
+      texts.set(key, text)
+    }
   }
-  return texts
+  // Another page may have stopped before our row or counted it for another query.
+  return texts.has(first)
+    ? texts
+    : readChunkTexts(reads, cache, reading, epoch, chunk, foldedQuery, signal)
 }
 
 async function loadChunkTexts(
@@ -234,12 +238,14 @@ async function loadChunkTexts(
   cache: FindCache,
   reading: RevisionReads,
   epoch: string,
-  missing: FindChunkRow[]
+  missing: FindChunkRow[],
+  foldedQuery: string
 ): TextBatch {
   const { signal } = reading.controller
   try {
     const result = await reads.findTexts(
       missing.map(({ row }) => row.itemId),
+      foldedQuery,
       signal
     )
     signal.throwIfAborted()
@@ -254,11 +260,19 @@ async function loadChunkTexts(
       recentTextCaches.get(cache.sessionId) === cache.texts
     for (const { key, row } of missing.slice(0, result.consumed)) {
       const found = result.epoch === epoch ? byId.get(row.itemId) : undefined
-      const text = found?.revision === row.revision ? found.text : undefined
-      if (text !== undefined && cachePage) {
-        cache.texts.set(key, text)
+      if (found?.revision !== row.revision) {
+        texts.set(key, undefined)
+        continue
       }
-      texts.set(key, text)
+      if ('count' in found && found.count !== null) {
+        texts.set(key, { count: found.count, foldedQuery })
+      } else {
+        const text = 'text' in found ? found.text : null
+        texts.set(key, text)
+        if (cachePage) {
+          cache.texts.set(key, text)
+        }
+      }
     }
     return texts
   } finally {

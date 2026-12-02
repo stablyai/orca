@@ -8,6 +8,7 @@ import { measureJournalReaderReply } from '../agent-session-journal/journal-sql-
 export function findJournal() {
   const fixture = messageFixture()
   const textReads: string[] = []
+  const countReads: string[] = []
   let headerPages = 0
   const say = (
     sequence: number,
@@ -56,21 +57,19 @@ export function findJournal() {
       }
       return result
     },
-    findTexts: async (itemIds) => {
-      const result = point({ kind: 'find-texts', itemIds })
+    findTexts: async (itemIds, foldedQuery) => {
+      const result = point({ kind: 'find-texts', itemIds, foldedQuery })
       if (result.kind !== 'find-texts') {
         throw new Error(result.kind)
       }
       textReads.push(...itemIds.slice(0, result.consumed))
-      return result
-    },
-    findTextCount: async (input) => {
-      const result = point({ kind: 'find-text-count', ...input })
-      if (result.kind !== 'find-text-count') {
-        throw new Error(result.kind)
+      for (const entry of result.texts) {
+        if ('count' in entry) {
+          countReads.push(entry.itemId)
+        }
       }
-      return result.count
+      return result
     }
   }
-  return { db: fixture.db, say, reads, textReads, headerPages: () => headerPages }
+  return { db: fixture.db, say, reads, textReads, countReads, headerPages: () => headerPages }
 }

@@ -6,7 +6,13 @@ import type { NativeChatFindResult } from '../../../../../../shared/native-chat/
 import { NativeChatFindBar } from './NativeChatFindBar'
 import { NativeChatHostFindContext, type NativeChatHostFind } from './native-chat-host-find'
 
-function Transcript({ search }: { search: NativeChatHostFind['search'] }) {
+function Transcript({
+  search,
+  settled = false
+}: {
+  search: NativeChatHostFind['search']
+  settled?: boolean
+}) {
   const [query, setQuery] = useState('preview')
   const rootRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
@@ -16,7 +22,18 @@ function Transcript({ search }: { search: NativeChatHostFind['search'] }) {
       value={{
         search,
         items: [],
-        liveItems: [],
+        liveItems: settled
+          ? [
+              {
+                itemId: 'latest',
+                revision: 2,
+                sequence: 2,
+                observedAt: 2,
+                turnScope: { kind: 'thread' },
+                body: { kind: 'message', role: 'assistant', state: 'completed', blocks: [] }
+              }
+            ]
+          : [],
         openAt: async () => false,
         returnToLive: () => {}
       }}
@@ -89,3 +106,41 @@ it('clears a known count on host failure and ignores the canceled query on recov
   expect(screen.getByText('Chat search incomplete')).toBeTruthy()
   expect(screen.queryByText(/\/1$/)).toBeNull()
 })
+
+it.each(['failed', 'incomplete'])(
+  'keeps a refreshed count after a %s older step',
+  async (outcome) => {
+    vi.useFakeTimers()
+    const navigation = Promise.withResolvers<NativeChatFindResult>()
+    let totalMatches = 5
+    const search: NativeChatHostFind['search'] = async ({ index }) =>
+      index === undefined
+        ? { complete: true, totalMatches, match: null, covered: [], before: 0 }
+        : navigation.promise
+    const { rerender } = render(<Transcript search={search} />)
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    expect(screen.getByText(/\/6$/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous match' }))
+
+    totalMatches = 7
+    rerender(<Transcript search={search} settled />)
+    await act(() => vi.advanceTimersByTimeAsync(300))
+    expect(screen.getByText(/\/8$/)).toBeTruthy()
+    await act(() => {
+      if (outcome === 'failed') {
+        navigation.reject(new Error('Reader offline'))
+      } else {
+        navigation.resolve({
+          complete: false,
+          totalMatches: 0,
+          match: null,
+          covered: [],
+          before: 0
+        })
+      }
+      return vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.queryByText('Chat search incomplete')).toBeNull()
+    expect(screen.getByText(/\/8$/)).toBeTruthy()
+  }
+)
