@@ -29,9 +29,14 @@ function currentFence(current: QueuedMessageTestRig): number {
 async function switchHarness(
   current: QueuedMessageTestRig,
   agent: 'claude' | 'codex',
-  options?: Record<string, string>
+  options?: Record<string, string>,
+  permissionMode?: string
 ) {
-  const fields = { agent, ...(options && Object.keys(options).length > 0 ? { options } : {}) }
+  const fields = {
+    agent,
+    ...(options && Object.keys(options).length > 0 ? { options } : {}),
+    ...(permissionMode ? { permissionMode } : {})
+  }
   return current.host.mutations.switchProvider(QUEUED_RIG_CALLER, {
     envelope: {
       ...current.envelope(fields, 'agentSession.switchProvider', hostTestOperationId()),
@@ -39,7 +44,8 @@ async function switchHarness(
     },
     agent,
     accountHome: agent === 'claude' ? claudeHome : codexHome,
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    ...(permissionMode ? { permissionMode } : {})
   })
 }
 
@@ -263,5 +269,103 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       'Crash recovery handoff context.'
     )
     expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
+  })
+
+  it('steps down full-access to ask across providers without explicit permissionMode, keeps compatible lower modes, and honors explicit permissionMode', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    await current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: currentFence(current),
+      permissionMode: 'full-access',
+      now: 1_700_000_000_000
+    })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+
+    // Implicit cross-provider switch must step full-access down to ask.
+    expect(await switchHarness(current, 'codex')).toMatchObject({
+      ok: true,
+      value: { agent: 'codex', applied: 'immediate' }
+    })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+    const optionsAfterStepDown = await current.host.readOptions(SESSION)
+    expect(optionsAfterStepDown.current.permissionMode).toBe('ask')
+
+    // Explicit per-destination permissionMode is honored when intentionally passed.
+    expect(await switchHarness(current, 'claude', undefined, 'full-access')).toMatchObject({
+      ok: true,
+      value: { agent: 'claude', applied: 'immediate' }
+    })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+
+    // Compatible lower modes (auto, own) remain intact across providers.
+    await current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: currentFence(current),
+      permissionMode: 'auto',
+      now: 1_700_000_000_001
+    })
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('auto')
+
+    await current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: currentFence(current),
+      permissionMode: 'own',
+      now: 1_700_000_000_002
+    })
+    expect(await switchHarness(current, 'claude')).toMatchObject({ ok: true })
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('own')
+  })
+
+  it('holds queued turns paused and steps down full-access to ask when a staged switch commits', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    await current.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: currentFence(current),
+      permissionMode: 'full-access',
+      now: 1_700_000_000_000
+    })
+
+    const runningId = await current.workingSend()
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const queued = current.send('Do not auto-run on Codex under full-access', 'queue-if-active', {
+      fence: currentFence(current)
+    })
+    expect(await queued.result).toMatchObject({ ok: true })
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({
+      ok: true,
+      value: { agent: 'codex', applied: 'pending' }
+    })
+
+    await current.settleAccepted(runningId, 'turn-full-access')
+    const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+    await eventually(async () => {
+      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect((await journal.queuedMessages.pauses()).length).toBeGreaterThan(0)
+    })
+
+    // Permission stepped down to ask and queued turn stays paused with text preserved.
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore)
+    const historyAfterSwitch = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(historyAfterSwitch.ok).toBe(true)
+    if (historyAfterSwitch.ok) {
+      expect(historyAfterSwitch.page.queuedMessages).toHaveLength(1)
+      expect(historyAfterSwitch.page.queuedMessages?.[0]?.body.blocks).toEqual([
+        { type: 'text', text: 'Do not auto-run on Codex under full-access' }
+      ])
+    }
+
+    // Explicit resume dispatches the queued turn onto Codex.
+    expect(await current.resume()).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
+      'Do not auto-run on Codex under full-access'
+    )
   })
 })

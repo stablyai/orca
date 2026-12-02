@@ -1,3 +1,4 @@
+import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSubmissionSelector } from '../../agent-session-journal/journal-submission-selector'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
@@ -129,4 +130,32 @@ export async function liftStructuredQueueRestartHold(
   fence: number
 ): Promise<void> {
   await journal.write({ kind: 'queue-resume', fence, onlyRestarted: true })
+}
+
+/** Hold pre-switch pending submissions and pause waiting cards so nothing auto-dispatches on switch. */
+export async function holdProviderSwitchQueuedTurns(
+  deps: ConversationCloseDeps,
+  sessionId: string,
+  journal: StructuredAgentSessionHostSession['journal'],
+  fence: number
+): Promise<boolean> {
+  let changed = false
+  const hadPendingSubmission = (
+    await journal.reads.input({ kind: 'recoverable-submissions' })
+  ).submissions.some(isQueuedAgentJournalSubmission)
+  if (hadPendingSubmission) {
+    await holdClosedStructuredAgentSessionSends(
+      deps,
+      sessionId,
+      journal,
+      { mark: 'settled' },
+      'chatClosed'
+    )
+    changed = true
+  }
+  if (journal.queuedMessages.waitingCount() > 0) {
+    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger)
+    changed = true
+  }
+  return changed
 }
