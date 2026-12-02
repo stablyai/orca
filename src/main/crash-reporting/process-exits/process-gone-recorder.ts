@@ -36,7 +36,10 @@ import {
 import { selfInitiatedTreeKillDetails } from './self-initiated-tree-kill-log'
 import { getMainProcessLifecycleIdentity } from './main-process-lifecycle-identity'
 import { captureMinidumpSignature, scheduleCrashpadDumpPrune } from '../capture/crashpad-capture'
-import { capturePtyTreeMemoryAtIncident } from '../memory/pre-gone-pty-tree-memory'
+import {
+  capturePtyTreeMemoryAtIncident,
+  renamePtyTreeMemoryDetails
+} from '../memory/pre-gone-pty-tree-memory'
 import { flushActiveSink, startSpan } from '../../observability/tracer'
 import {
   attachProcessGoneMinidumpSignature,
@@ -93,7 +96,7 @@ function suppressedProcessGoneCoalesceKey(data: CrashReportBreadcrumbData): stri
   ])
 }
 
-// Decode POSIX wait statuses for spans; preserve raw exitCode and exclude launch-failed codes.
+// Decode POSIX wait statuses and Windows exception codes for spans; exclude launch-failed codes.
 function decodedExitCodeAttribute(event: ProcessGoneCrashEvent): Record<string, string> {
   if (event.reason === 'launch-failed' || event.exitCode === null) {
     return {}
@@ -116,15 +119,6 @@ function persistFailureData(event: ProcessGoneCrashEvent, error: unknown) {
     errorMessage: sanitizeCrashReportString(error instanceof Error ? error.message : String(error)),
     ...(errorCode ? { errorCode } : {})
   }
-}
-
-function incidentPtyTreeMemoryDetails(details: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(details).map(([key, value]) => [
-      key.replace(/^ptyTreeMemoryPreGone/, 'ptyTreeMemoryAtDeath'),
-      value
-    ])
-  )
 }
 
 export function recordProcessGoneCrash(
@@ -267,10 +261,13 @@ export function recordProcessGoneCrash(
   )
   void recorded
     .then((report) => {
-      void capturePtyTreeMemoryAtIncident()
+      void capturePtyTreeMemoryAtIncident({ allowCachedFallback: false })
         .then((details) =>
           details
-            ? store.attachDetails(report.id, incidentPtyTreeMemoryDetails(details))
+            ? store.attachDetails(
+                report.id,
+                renamePtyTreeMemoryDetails(details, 'ptyTreeMemoryAtDeath')
+              )
             : undefined
         )
         .catch(() => {})

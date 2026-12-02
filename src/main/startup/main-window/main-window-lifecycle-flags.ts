@@ -4,7 +4,11 @@ import {
   shouldRecordProcessGoneCrash,
   type ExpectedTeardownScope
 } from '../../crash-reporting/process-exits/process-gone-classification'
-import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import {
+  DEFAULT_PROCESS_GONE_DEDUPE_WINDOW_MS,
+  getProcessGoneDedupeKey
+} from '../../crash-reporting/process-exits/process-gone-dedupe'
+import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
 import { isQuittingForUpdate } from '../../updater/updater-service-slot'
@@ -64,12 +68,17 @@ export function recordProcessGoneCrash(
       expectedTeardown
     })
   ) {
-    recordDurableCrashBreadcrumb(
-      'process_gone_envelope',
-      { source, processType, reason, exitCode, expectedTeardown },
-      undefined,
-      webContentsId === undefined ? undefined : rendererCrashBreadcrumbOrigin(webContentsId)
-    )
+    // Async drain keeps envelope capture off recovery scheduling's synchronous disk path.
+    recordCoalescedDurableCrashBreadcrumb({
+      name: 'process_gone_envelope',
+      data: { source, processType, reason, exitCode, expectedTeardown },
+      coalesceKey: `process-gone-envelope:${getProcessGoneDedupeKey(source, processType, reason, exitCode, webContentsId)}`,
+      minIntervalMs: DEFAULT_PROCESS_GONE_DEDUPE_WINDOW_MS,
+      flushMode: 'async',
+      ...(webContentsId === undefined
+        ? {}
+        : { origin: rendererCrashBreadcrumbOrigin(webContentsId) })
+    })
   }
   void import('../../crash-reporting/process-exits/process-gone-recorder')
     .then(({ recordProcessGoneCrash: recordProcessGoneCrashEvent }) =>

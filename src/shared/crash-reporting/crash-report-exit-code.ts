@@ -22,7 +22,7 @@ export function describeWindowsExitCode(exitCode: number): string {
   return name ? `${hex} ${name}` : hex
 }
 
-/** Show raw POSIX wait status before decoded exit/signal meaning; preserve Windows and launch-failed codes unchanged. */
+/** Show raw exit/wait status before decoded POSIX or Windows meaning; preserve launch-failed and clean zero codes unchanged. */
 export function formatCrashReportExitCode(report: {
   exitCode: number | null
   platform: NodeJS.Platform
@@ -32,6 +32,9 @@ export function formatCrashReportExitCode(report: {
     return 'unknown'
   }
   if (report.platform === 'win32') {
+    if (report.reason === 'launch-failed' || report.exitCode === 0) {
+      return String(report.exitCode)
+    }
     return `${report.exitCode} (${describeWindowsExitCode(report.exitCode)})`
   }
   const decoded = report.reason === 'launch-failed' ? null : decodePosixWaitStatus(report.exitCode)

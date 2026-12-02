@@ -1,9 +1,10 @@
 import type { BrowserWindow } from 'electron'
+import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
-  recordCoalescedDurableCrashBreadcrumb,
-  recordDurableCrashBreadcrumb
-} from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { capturePtyTreeMemoryAtIncident } from '../../crash-reporting/memory/pre-gone-pty-tree-memory'
+  capturePtyTreeMemoryAtIncident,
+  renamePtyTreeMemoryDetails
+} from '../../crash-reporting/memory/pre-gone-pty-tree-memory'
 
 /** Windows killed/exit1 cannot identify Task Manager, EDR or Orca as the cause. Retain prior hang/load state to distinguish users terminating a frozen app from unexplained external kills. */
 export type RendererLivenessAtDeath = {
@@ -57,6 +58,7 @@ export function trackRendererLivenessAtDeath(
   const onUnresponsive = (): void => {
     if (unresponsiveSince === null) {
       const epoch = ++captureEpoch
+      unresponsiveSince = now()
       void import('../../hang-watchdog/renderer-hang-capture')
         .then((collector) => {
           if (epoch === captureEpoch && unresponsiveSince !== null && !window.isDestroyed()) {
@@ -64,23 +66,41 @@ export function trackRendererLivenessAtDeath(
           }
         })
         .catch(() => {})
-    }
-    unresponsiveSince ??= now()
-    if (!prolongedUnresponsiveTimer) {
-      prolongedUnresponsiveTimer = setTimeout(() => {
-        prolongedUnresponsiveTimer = null
-        if (unresponsiveSince === null || window.isDestroyed()) {
-          return
-        }
-        void capturePtyTreeMemoryAtIncident()
-          .then((details) => {
-            if (details) {
-              recordDurableCrashBreadcrumb('renderer_unresponsive_terminal_memory', details)
-            }
-          })
-          .catch(() => {})
-      }, PROLONGED_UNRESPONSIVE_MS)
-      prolongedUnresponsiveTimer.unref?.()
+      if (!contents.isDestroyed?.() && !contents.isDevToolsOpened?.()) {
+        prolongedUnresponsiveTimer = setTimeout(() => {
+          prolongedUnresponsiveTimer = null
+          if (
+            epoch !== captureEpoch ||
+            unresponsiveSince === null ||
+            window.isDestroyed() ||
+            contents.isDestroyed?.() ||
+            contents.isDevToolsOpened?.()
+          ) {
+            return
+          }
+          void capturePtyTreeMemoryAtIncident({ allowCachedFallback: true })
+            .then((details) => {
+              if (
+                !details ||
+                epoch !== captureEpoch ||
+                unresponsiveSince === null ||
+                window.isDestroyed()
+              ) {
+                return
+              }
+              recordCoalescedDurableCrashBreadcrumb({
+                name: 'renderer_unresponsive_terminal_memory',
+                data: renamePtyTreeMemoryDetails(details, 'ptyTreeMemoryAtUnresponsive'),
+                coalesceKey: `main-window-renderer-unresponsive-terminal-memory:${contents.id}`,
+                minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS,
+                origin: rendererCrashBreadcrumbOrigin(contents.id),
+                flushMode: 'async'
+              })
+            })
+            .catch(() => {})
+        }, PROLONGED_UNRESPONSIVE_MS)
+        prolongedUnresponsiveTimer.unref?.()
+      }
     }
     recordCoalescedDurableCrashBreadcrumb({
       name: 'renderer_unresponsive',
