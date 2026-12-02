@@ -61,10 +61,10 @@ function startActiveParkedByteWatcherCycle(
     options.workspaceOwner ??
     resolveTerminalNotificationOwner(state, worktreeId, { paneKey, ptyId }) ??
     undefined
-  // Promoted standby watchers seed byte-mode tracking from the bucket’s last live title; fresh registrations fall back to it when they have no own initialTitle.
+  // Prefer the bucket’s verified live title over an incoming tab’s initialTitle; fall back to initialTitle only on non-promoted registration when the bucket has no title yet.
   const initialTitle = context.promoted
     ? context.handoffTitle
-    : (options.initialTitle ?? context.handoffTitle)
+    : (context.handoffTitle ?? options.initialTitle)
 
   let cycleActive = true
   let stopped = false
