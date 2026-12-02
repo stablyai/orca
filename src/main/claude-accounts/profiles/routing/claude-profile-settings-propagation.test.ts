@@ -460,7 +460,8 @@ it('retries an identical save after an account could not be written', async () =
   rmSync(join(homes[0], 'settings.json'))
   mkdirSync(join(homes[0], 'settings.json'))
   editBase({ model: 'two' })
-  await expect.poll(() => sessions.opened, { timeout: 5_000 }).toBe(2)
+  // The second pass has reported the account, so its write failed before the repair.
+  await expect.poll(() => sessions.synced.length, { timeout: 5_000 }).toBe(2)
   rmSync(join(homes[0], 'settings.json'), { recursive: true })
   writeFileSync(join(homes[0], 'settings.json'), '{"model":"one"}')
   editBase({ model: 'two' })
