@@ -188,9 +188,12 @@ export function registerNotificationsNamespace(): void {
     permission: 'notifications',
     methods: {
       create: defineBrowserExtensionMethod(
-        z.union([z.tuple([optionsSchema]), z.tuple([z.string(), optionsSchema])]),
+        z.union([
+          z.tuple([optionsSchema]),
+          z.tuple([z.string().nullable().optional(), optionsSchema])
+        ]),
         (caller, ...args) =>
-          args.length === 2 ? create(caller, args[0], args[1]) : create(caller, '', args[0])
+          args.length === 2 ? create(caller, args[0] ?? '', args[1]) : create(caller, '', args[0])
       ),
       update: defineBrowserExtensionMethod(
         z.tuple([z.string(), optionsSchema]),
