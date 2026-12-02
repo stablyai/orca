@@ -34,6 +34,7 @@ import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/Se
 import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
+import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
@@ -298,6 +299,7 @@ function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React
       ) : null}
       <ServerEnableRow hostId={computer.hostId} host={host} />
       <ComputerBots computer={computer} />
+      <PairedHostServerAccessSwitches hostId={computer.hostId} />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
       <ComposioKeySection
